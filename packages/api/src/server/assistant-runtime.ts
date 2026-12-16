@@ -1246,14 +1246,37 @@ export type AssistantTurnInput = Readonly<{
   variant?: string;
   // Optional metric hook (e.g. SpanHandle.recordMetric) for domain-neutral agent.* metrics.
   recordMetric?: (metric: MetricObservation) => void;
+  // Optional durable step checkpoint snapshot to resume from (skips completed steps).
+  checkpoint?: AssistantTurnCheckpointSnapshot;
+  // Server-issued resume token emitted with each durable checkpoint event.
+  resumeToken?: string;
+  // Persists one durable step checkpoint after all tools of a step finish.
+  onCheckpoint?: (
+    snapshot: AssistantTurnCheckpointSnapshot
+  ) => Promise<void> | void;
+  // Refreshes the checkpoint heartbeat before each model call.
+  onHeartbeat?: () => Promise<void> | void;
 }>;
 
 const assistantTurnLogger = createLogger({ module: "assistant", op: "turn" });
 
+export type AssistantTurnCheckpointSnapshot = Readonly<{
+  step: number;
+  modelCalls: number;
+  inputTokens: number;
+  outputTokens: number;
+  drawingNumber: number;
+  artifactBytesUsed: number;
+  messages: readonly AssistantChatMessage[];
+  trace: readonly AssistantTraceEntry[];
+  proposals: readonly AssistantProposal[];
+}>;
+
 export type AssistantTurnEvent =
   | Readonly<{ type: "text"; modelCall: number; delta: string }>
   | Readonly<{ type: "step"; step: number; tools: string[] }>
-  | Readonly<{ type: "tool"; step: number; call: AssistantTraceEntry }>;
+  | Readonly<{ type: "tool"; step: number; call: AssistantTraceEntry }>
+  | Readonly<{ type: "checkpoint"; step: number; resumeToken: string }>;
 
 /** A confirm tool call the turn did not run: validated arguments and the card text. */
 export type AssistantProposal = Readonly<{
@@ -1271,6 +1294,9 @@ export type AssistantTurnResult = Readonly<{
   modelCalls: number;
   inputTokens: number;
   outputTokens: number;
+  resumeToken?: string;
+  resumedFromStep?: number;
+  checkpoint?: AssistantTurnCheckpointSnapshot;
 }>;
 
 export class AssistantBudgetError extends Error {
@@ -1287,12 +1313,14 @@ export class AssistantTurnError extends Error {
   proposals: AssistantProposal[];
   inputTokens: number;
   outputTokens: number;
+  checkpoint?: AssistantTurnCheckpointSnapshot;
   constructor(
     cause: AssistantModelError,
     trace: AssistantTraceEntry[],
     inputTokens: number,
     outputTokens: number,
-    proposals: AssistantProposal[] = []
+    proposals: AssistantProposal[] = [],
+    checkpoint?: AssistantTurnCheckpointSnapshot
   ) {
     super(cause.message);
     this.name = "AssistantTurnError";
@@ -1301,6 +1329,7 @@ export class AssistantTurnError extends Error {
     this.proposals = proposals;
     this.inputTokens = inputTokens;
     this.outputTokens = outputTokens;
+    if (checkpoint !== undefined) this.checkpoint = checkpoint;
   }
 }
 
@@ -1478,10 +1507,11 @@ export const runAssistantTurn = async (
     ...ASSISTANT_WRITE_TOOLS,
     ...ASSISTANT_CONFIRM_TOOLS,
   ]);
-  const proposals: AssistantProposal[] = [];
+  const resumed = input.checkpoint;
+  const proposals: AssistantProposal[] = resumed ? [...resumed.proposals] : [];
   // Chart tools: drawing ids are numbered per turn; artifact bytes are capped per turn.
-  let drawingNumber = 0;
-  let artifactBytesUsed = 0;
+  let drawingNumber = resumed?.drawingNumber ?? 0;
+  let artifactBytesUsed = resumed?.artifactBytesUsed ?? 0;
   const chartContext = {
     // chart_draw, chart_clear_drawings and teach_steps default to the chart the operator is on.
     chartSymbol: input.page?.chart?.symbol,
@@ -1492,26 +1522,34 @@ export const runAssistantTurn = async (
     turnId: shortTurnId(input.turnId ?? crypto.randomUUID()),
   };
   const today = (input.now ?? (() => new Date()))().toISOString().slice(0, 10);
-  const messages: AssistantChatMessage[] = [
-    {
-      content: assistantSystemPrompt(
-        input.mode,
-        today,
-        input.page,
-        input.teach === true,
-        input.marketNotes
-      ),
-      role: "system",
-    },
-    ...input.history
-      .slice(-ASSISTANT_HISTORY_MESSAGES)
-      .filter((entry) => entry.content.trim().length > 0)
-      .map((entry) => ({
-        content: entry.content.slice(0, ASSISTANT_HISTORY_MESSAGE_MAX_CHARS),
-        role: entry.role,
-      })),
-    { content: input.message, role: "user" },
-  ];
+  const messages: AssistantChatMessage[] =
+    resumed !== undefined &&
+    resumed.messages.length > 0 &&
+    resumed.messages[0]?.role === "system"
+      ? [...resumed.messages]
+      : [
+          {
+            content: assistantSystemPrompt(
+              input.mode,
+              today,
+              input.page,
+              input.teach === true,
+              input.marketNotes
+            ),
+            role: "system",
+          },
+          ...input.history
+            .slice(-ASSISTANT_HISTORY_MESSAGES)
+            .filter((entry) => entry.content.trim().length > 0)
+            .map((entry) => ({
+              content: entry.content.slice(
+                0,
+                ASSISTANT_HISTORY_MESSAGE_MAX_CHARS
+              ),
+              role: entry.role,
+            })),
+          { content: input.message, role: "user" },
+        ];
   const variant = input.variant ?? "control";
   const traced = input.tracer?.start({
     attributes: { mode: input.mode, teach: input.teach === true },
@@ -1536,12 +1574,25 @@ export const runAssistantTurn = async (
       name: "prompt.build",
     })
     .end();
-  const trace: AssistantTraceEntry[] = [];
-  let inputTokens = 0;
-  let outputTokens = 0;
-  let modelCalls = 0;
+  const trace: AssistantTraceEntry[] = resumed ? [...resumed.trace] : [];
+  let inputTokens = resumed?.inputTokens ?? 0;
+  let outputTokens = resumed?.outputTokens ?? 0;
+  let modelCalls = resumed?.modelCalls ?? 0;
   let totalRetries = 0;
-  let steps = 0;
+  let steps = resumed?.step ?? 0;
+  const resumedFromStep = resumed?.step ?? 0;
+
+  const snapshot = (): AssistantTurnCheckpointSnapshot => ({
+    artifactBytesUsed,
+    drawingNumber,
+    inputTokens,
+    messages: [...messages],
+    modelCalls,
+    outputTokens,
+    proposals: [...proposals],
+    step: steps,
+    trace: [...trace],
+  });
 
   const emitMetric = (metric: MetricObservation): void => {
     if (input.recordMetric === undefined) return;
@@ -1650,6 +1701,7 @@ export const runAssistantTurn = async (
   const callModel = async (
     toolChoice: "auto" | "none"
   ): Promise<AssistantCompletion | null> => {
+    await input.onHeartbeat?.();
     if (!(await input.budget.reserve())) return null;
     modelCalls += 1;
     let completion: AssistantCompletion;
@@ -1690,7 +1742,8 @@ export const runAssistantTurn = async (
         trace,
         inputTokens,
         outputTokens,
-        proposals
+        proposals,
+        snapshot()
       );
     }
     const callRetries = completion.retries ?? 0;
@@ -1832,10 +1885,33 @@ export const runAssistantTurn = async (
   // here so the same failure closes it too.
   let openStep: ChatSpanHandle | undefined;
   try {
+    const finalizeStepLimit = async (): Promise<void> => {
+      stopReason = "step_limit";
+      const final = await callModel("none");
+      if (final === null) {
+        stopReason = "budget";
+        content =
+          "Stopped: today's assistant budget ran out during this turn. The tool calls made so far are listed above.";
+      } else if (stopRequested()) {
+        stopReason = "stopped";
+        content = stoppedContent(final.content);
+      } else {
+        content =
+          final.content.trim().length > 0
+            ? final.content
+            : `Stopped after ${maxSteps} tool steps without a final answer.`;
+      }
+    };
+
     while (true) {
       if (stopRequested()) {
         stopReason = "stopped";
         content = stoppedContent("");
+        break;
+      }
+      // Resuming a checkpoint saved at maxSteps jumps straight to final summary (tools disabled).
+      if (steps >= maxSteps) {
+        await finalizeStepLimit();
         break;
       }
       const completion = await callModel("auto");
@@ -1890,24 +1966,21 @@ export const runAssistantTurn = async (
       }
       stepSpan?.end();
       openStep = undefined;
+      // Only persist a step checkpoint when the entire tool batch completed (never leave a partial
+      // assistant tool_calls / tool-response pair in durable state if Stop broke mid-batch).
+      if (!stopRequested()) {
+        await input.onCheckpoint?.(snapshot());
+        if (input.resumeToken !== undefined)
+          emit({
+            resumeToken: input.resumeToken,
+            step: steps,
+            type: "checkpoint",
+          });
+      }
       // Step cap: one last call with tools disabled so the model summarizes what it found. After a
       // Stop the loop top ends the turn instead, so no model call runs after Stop.
       if (steps >= maxSteps && !stopRequested()) {
-        stopReason = "step_limit";
-        const final = await callModel("none");
-        if (final === null) {
-          stopReason = "budget";
-          content =
-            "Stopped: today's assistant budget ran out during this turn. The tool calls made so far are listed above.";
-        } else if (stopRequested()) {
-          stopReason = "stopped";
-          content = stoppedContent(final.content);
-        } else {
-          content =
-            final.content.trim().length > 0
-              ? final.content
-              : `Stopped after ${maxSteps} tool steps without a final answer.`;
-        }
+        await finalizeStepLimit();
         break;
       }
     }
@@ -1918,6 +1991,7 @@ export const runAssistantTurn = async (
   }
   logTurn(stopReason);
   return {
+    checkpoint: snapshot(),
     content,
     inputTokens,
     modelCalls,
@@ -1926,6 +2000,9 @@ export const runAssistantTurn = async (
     steps,
     stopReason,
     trace,
+    ...(input.resumeToken === undefined
+      ? {}
+      : { resumeToken: input.resumeToken, resumedFromStep }),
   };
 };
 

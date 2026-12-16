@@ -128,10 +128,16 @@ export type LiveTurn = Readonly<{
   tools: readonly AssistantToolTraceOutput[];
   /** Tools the current step asked for that have not finished yet. */
   running: readonly string[];
+  /** Latest durable step checkpoint number persisted on the server. */
+  checkpointStep: number;
+  /** Server-issued resume token for this turn when checkpointing is active. */
+  resumeToken: string | null;
 }>;
 
 export const EMPTY_LIVE_TURN: LiveTurn = Object.freeze({
+  checkpointStep: 0,
   modelCall: 0,
+  resumeToken: null,
   running: [],
   text: "",
   tools: [],
@@ -142,6 +148,18 @@ export const applyLiveEvent = (
   event: AssistantSendEvent
 ): LiveTurn => {
   switch (event.type) {
+    case "started": {
+      if (
+        event.resumeToken === undefined &&
+        event.resumedFromStep === undefined
+      )
+        return live;
+      return {
+        ...live,
+        checkpointStep: event.resumedFromStep ?? live.checkpointStep,
+        resumeToken: event.resumeToken ?? live.resumeToken,
+      };
+    }
     case "text": {
       return {
         ...live,
@@ -162,10 +180,27 @@ export const applyLiveEvent = (
         tools: [...live.tools, event.call],
       };
     }
+    case "checkpoint": {
+      return {
+        ...live,
+        checkpointStep: event.step,
+        resumeToken: event.resumeToken,
+      };
+    }
     default: {
       return live;
     }
   }
+};
+
+const mergeById = <Item extends Readonly<{ id: string }>>(
+  existing: readonly Item[],
+  incoming: readonly Item[]
+): Item[] => {
+  const byId = new Map<string, Item>();
+  for (const item of existing) byId.set(item.id, item);
+  for (const item of incoming) byId.set(item.id, item);
+  return [...byId.values()];
 };
 
 type DecideHandler = (id: string, decision: AssistantActionDecision) => void;
@@ -634,6 +669,12 @@ const useAssistantChat = ({
   );
   const appliedArtifacts = useRef(new Set<string>());
   const turnCount = useRef(0);
+  // Reuses one idempotencyKey across retries of the same unchanged failed draft submission;
+  // cleared on success, thread switch or draft change.
+  const pendingIdempotency = useRef<Readonly<{
+    signature: string;
+    key: string;
+  }> | null>(null);
 
   const loadList = useCallback(async () => {
     try {
@@ -655,6 +696,7 @@ const useAssistantChat = ({
   const openThread = useCallback(
     async (threadId: string, keepNotice = false) => {
       const mine = ++generation.current;
+      if (!keepNotice) pendingIdempotency.current = null;
       setActiveId(threadId);
       if (!keepNotice) {
         following.current = true;
@@ -707,6 +749,7 @@ const useAssistantChat = ({
   const newThread = () => {
     generation.current += 1;
     following.current = true;
+    pendingIdempotency.current = null;
     setActiveId(null);
     setTranscript({ type: "empty" });
     setSendError(null);
@@ -772,8 +815,23 @@ const useAssistantChat = ({
             type: "ready",
           });
         }
+        const signature = JSON.stringify([
+          threadId,
+          mode,
+          message,
+          context.teach === true,
+          context.page?.path ?? null,
+          context.page?.title ?? null,
+          context.page?.chart?.symbol ?? null,
+        ]);
+        const idempotencyKey =
+          pendingIdempotency.current?.signature === signature
+            ? pendingIdempotency.current.key
+            : crypto.randomUUID();
+        pendingIdempotency.current = { key: idempotencyKey, signature };
         const output = await gateway.send(
           {
+            idempotencyKey,
             message,
             mode,
             threadId,
@@ -785,6 +843,7 @@ const useAssistantChat = ({
             setLive((current) => applyLiveEvent(current, event));
           }
         );
+        pendingIdempotency.current = null;
         // Artifacts the stream did not deliver (the stored trace repeats the streamed ones).
         artifacts.stored(output.trace);
         setDraft("");
@@ -792,12 +851,11 @@ const useAssistantChat = ({
           const same =
             current.type === "ready" && current.threadId === output.thread.id;
           return {
-            actions: [...(same ? current.actions : []), ...output.actions],
-            messages: [
-              ...(same ? current.messages : []),
+            actions: mergeById(same ? current.actions : [], output.actions),
+            messages: mergeById(same ? current.messages : [], [
               output.userMessage,
               output.reply,
-            ],
+            ]),
             threadId: output.thread.id,
             type: "ready",
           };
@@ -816,6 +874,7 @@ const useAssistantChat = ({
         });
       } catch (error) {
         if (controller.signal.aborted) {
+          pendingIdempotency.current = null;
           setStopNote(STOPPED_NOTE);
           if (threadId !== null) void openThread(threadId, true);
           return void loadList();

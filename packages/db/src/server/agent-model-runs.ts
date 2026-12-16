@@ -1,5 +1,7 @@
 import {
+  AGENT_MODEL_RUN_LIFECYCLE_STATES,
   agentModelRunSourcesFor,
+  canTransitionAgentModelRun,
   isAgentModelRunClosed,
   isTerminalAgentModelRunState,
 } from "@darkfactory/state/agent-model-run";
@@ -44,6 +46,14 @@ export const AGENT_MODEL_RUN_LIST_MAX = 200;
 export const AGENT_MODEL_RUN_EXPORT_MAX = 5000;
 export const AGENT_MODEL_RUN_FACET_VALUES_MAX = 50;
 export const AGENT_MODEL_RUN_BREAKDOWN_MAX = 100;
+export const AGENT_MODEL_RUN_HEARTBEAT_STALE_DEFAULT_MS = 30 * 60 * 1000;
+export const AGENT_MODEL_RUN_HEARTBEAT_STALE_MIN_MS = 60 * 1000;
+export const AGENT_MODEL_RUN_HEARTBEAT_STALE_MAX_MS = 7 * 24 * 60 * 60 * 1000;
+export const AGENT_MODEL_RUN_REAP_LIMIT_DEFAULT = 100;
+export const AGENT_MODEL_RUN_REAP_LIMIT_MAX = 500;
+export const AGENT_MODEL_RUN_STALE_FLAG = "stale_reaped";
+export const AGENT_MODEL_RUN_STALE_REASON_DEFAULT =
+  "Run timed out without heartbeat";
 
 export const AGENT_MODEL_RUN_FACETS = [
   "framework",
@@ -217,6 +227,17 @@ export type AgentModelRunRecordResult = Readonly<{
   created: boolean;
 }>;
 
+export type AgentModelRunReapStaleInput = Readonly<{
+  staleAfterMs?: number;
+  limit?: number;
+  reason?: string;
+}>;
+
+export type AgentModelRunReapStaleResult = Readonly<{
+  cutoff: Date;
+  reaped: AgentModelRun[];
+}>;
+
 export type AgentModelRunsRepository = Readonly<{
   record: (
     input: AgentModelRunRecordInput
@@ -248,6 +269,10 @@ export type AgentModelRunsRepository = Readonly<{
     query: string,
     filters: AgentModelRunFilters
   ) => Promise<AgentModelRunSearchHit[]>;
+  heartbeat: (id: string) => Promise<AgentModelRun | null>;
+  reapStale: (
+    input?: AgentModelRunReapStaleInput
+  ) => Promise<AgentModelRunReapStaleResult>;
 }>;
 
 // Events: at most 5000 per run, appended in batches of up to 200. A finished run accepts late events
@@ -706,6 +731,12 @@ export const createAgentModelRunsRepository = (
             ? ["redacted"]
             : []),
         ]);
+        if (run.status === "queued" || run.status === "running") {
+          await transaction
+            .update(table)
+            .set({ heartbeatAt: now, updatedAt: now })
+            .where(eq(table.id, runId));
+        }
         for (const flag of flags) {
           const value = JSON.stringify([flag]);
           await transaction
@@ -718,7 +749,8 @@ export const createAgentModelRunsRepository = (
               and(
                 eq(table.id, runId),
                 sql`not (${table.flags} @> ${value}::jsonb)`,
-                sql`jsonb_array_length(${table.flags}) < 16`
+                sql`jsonb_array_length(${table.flags}) < 16`,
+                sql`octet_length((${table.flags} || ${value}::jsonb)::text) <= 1024`
               )
             );
         }
@@ -899,6 +931,99 @@ export const createAgentModelRunsRepository = (
 
     get,
 
+    heartbeat: async (id) => {
+      const now = dependencies.now();
+      const activeStatuses = AGENT_MODEL_RUN_LIFECYCLE_STATES.filter(
+        (status) => !isTerminalModelRunStatus(status)
+      );
+      try {
+        const [updated] = await database
+          .update(table)
+          .set({ heartbeatAt: now, updatedAt: now })
+          .where(and(eq(table.id, id), inArray(table.status, activeStatuses)))
+          .returning();
+        if (updated !== undefined) return updated;
+        const current = await get(id);
+        if (current === null) return null;
+        throw new AgentModelRunStateError(
+          current.status,
+          current.status,
+          `run is ${current.status}; heartbeat is only valid for active runs`
+        );
+      } catch (error) {
+        if (error instanceof AgentModelRunStateError) throw error;
+        return mapModelRunWriteError(error, "heartbeat");
+      }
+    },
+
+    reapStale: async (input = {}) => {
+      const staleAfterMs =
+        input.staleAfterMs ?? AGENT_MODEL_RUN_HEARTBEAT_STALE_DEFAULT_MS;
+      if (
+        !Number.isInteger(staleAfterMs) ||
+        staleAfterMs < AGENT_MODEL_RUN_HEARTBEAT_STALE_MIN_MS ||
+        staleAfterMs > AGENT_MODEL_RUN_HEARTBEAT_STALE_MAX_MS
+      ) {
+        throw new AgentModelRunInputError(
+          `staleAfterMs must be an integer between ${AGENT_MODEL_RUN_HEARTBEAT_STALE_MIN_MS} and ${AGENT_MODEL_RUN_HEARTBEAT_STALE_MAX_MS}`
+        );
+      }
+      const limit = clampLimit(
+        input.limit ?? AGENT_MODEL_RUN_REAP_LIMIT_DEFAULT,
+        AGENT_MODEL_RUN_REAP_LIMIT_MAX
+      );
+      const reason =
+        (input.reason ?? AGENT_MODEL_RUN_STALE_REASON_DEFAULT).trim() ||
+        AGENT_MODEL_RUN_STALE_REASON_DEFAULT;
+      const now = dependencies.now();
+      const cutoff = new Date(now.getTime() - staleAfterMs);
+      const reapableStatuses = AGENT_MODEL_RUN_LIFECYCLE_STATES.filter(
+        (status) =>
+          !isTerminalModelRunStatus(status) &&
+          canTransitionAgentModelRun(status, "failed")
+      );
+      const staleFlagJson = JSON.stringify([AGENT_MODEL_RUN_STALE_FLAG]);
+      const livenessAt = sql`coalesce(${table.heartbeatAt}, ${table.updatedAt}, ${table.createdAt})`;
+      try {
+        const reaped = await database.transaction(async (transaction) => {
+          const candidates = await transaction
+            .select({ id: table.id })
+            .from(table)
+            .where(
+              and(
+                inArray(table.status, reapableStatuses),
+                sql`${livenessAt} < ${cutoff.toISOString()}::timestamptz`
+              )
+            )
+            .orderBy(sql`${livenessAt} asc`, asc(table.id))
+            .limit(limit)
+            .for("update", { skipLocked: true });
+          if (candidates.length === 0) return [];
+          const ids = candidates.map((row) => row.id);
+          return await transaction
+            .update(table)
+            .set({
+              error: sql`coalesce(${table.error}, ${reason})`,
+              finishedAt: now,
+              flags: sql`case when not (${table.flags} @> ${staleFlagJson}::jsonb) and jsonb_array_length(${table.flags}) < 16 and octet_length((${table.flags} || ${staleFlagJson}::jsonb)::text) <= 1024 then ${table.flags} || ${staleFlagJson}::jsonb else ${table.flags} end`,
+              reapedAt: now,
+              status: "failed",
+              updatedAt: now,
+            })
+            .where(
+              and(
+                inArray(table.id, ids),
+                inArray(table.status, reapableStatuses)
+              )
+            )
+            .returning();
+        });
+        return { cutoff, reaped };
+      } catch (error) {
+        return mapModelRunWriteError(error, "reap stale runs");
+      }
+    },
+
     list: async ({ filters, limit, cursor }) => {
       const size = clampLimit(limit, AGENT_MODEL_RUN_EXPORT_MAX);
       const conditions = modelRunConditions(filters);
@@ -948,6 +1073,7 @@ export const createAgentModelRunsRepository = (
         flags: uniqueValues(input.flags ?? []),
         framework: input.framework,
         frameworkVersion: input.frameworkVersion ?? null,
+        heartbeatAt: status === "running" ? now : null,
         horizon: input.horizon ?? null,
         id: dependencies.generateId(),
         inputTokens: input.inputTokens ?? 0,
@@ -960,6 +1086,7 @@ export const createAgentModelRunsRepository = (
         purpose: input.purpose ?? "live",
         rating,
         ratingSource: resolveRatingSource(rating, input.ratingSource),
+        reapedAt: null,
         runKey: input.runKey,
         startedAt: input.startedAt ?? (status === "queued" ? null : now),
         status,
@@ -1038,8 +1165,14 @@ export const createAgentModelRunsRepository = (
         changes["finishedAt"] =
           input.finishedAt ??
           sql`coalesce(${table.finishedAt}, ${now.toISOString()}::timestamptz)`;
-      else if (input.finishedAt !== undefined)
-        changes["finishedAt"] = input.finishedAt;
+      else {
+        if (input.finishedAt !== undefined)
+          changes["finishedAt"] = input.finishedAt;
+        // SQL expression keeps `restricted` false for terminal label updates while refreshing
+        // heartbeat_at whenever the updated row is still active (queued/running).
+        changes["heartbeatAt"] =
+          sql`case when ${table.status} in ('queued', 'running') then ${now.toISOString()}::timestamptz else ${table.heartbeatAt} end`;
+      }
       // A finished run is final: only the rating, its source and the flags may still change.
       // Times filled in by coalesce keep a stored value, so repeating a terminal status is allowed.
       const restricted = Object.entries(changes).some(

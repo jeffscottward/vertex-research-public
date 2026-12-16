@@ -80,6 +80,10 @@ export const AGENT_MODEL_RUN_EVENT_BODY_MAX = 16_000;
 const SEQ_MAX = 1_000_000;
 export const AGENT_MODEL_RUN_LIST_MAX = 200;
 export const AGENT_MODEL_RUN_EXPORT_MAX = 5000;
+export const AGENT_MODEL_RUN_HEARTBEAT_STALE_MIN_MS = 60_000;
+export const AGENT_MODEL_RUN_HEARTBEAT_STALE_MAX_MS = 604_800_000;
+export const AGENT_MODEL_RUN_REAP_LIMIT_MAX = 500;
+export const AGENT_MODEL_RUN_REAP_REASON_MAX = 240;
 // A reported time may run ahead of the server clock by at most this much.
 export const AGENT_MODEL_RUN_CLOCK_SKEW_MS = 60_000;
 const FILTER_VALUES_MAX = 20;
@@ -245,6 +249,27 @@ export const AgentModelRunBreakdownInputSchema = z
   .refine(datesInOrder, DATE_ORDER_MESSAGE);
 
 export const AgentModelRunGetInputSchema = z.object({ id: IdSchema }).strict();
+export const AgentModelRunHeartbeatInputSchema = z
+  .object({ id: IdSchema })
+  .strict();
+
+export const AgentModelRunReapStaleInputSchema = z
+  .object({
+    limit: z
+      .number()
+      .int()
+      .min(1)
+      .max(AGENT_MODEL_RUN_REAP_LIMIT_MAX)
+      .optional(),
+    reason: text(AGENT_MODEL_RUN_REAP_REASON_MAX).optional(),
+    staleAfterMs: z
+      .number()
+      .int()
+      .min(AGENT_MODEL_RUN_HEARTBEAT_STALE_MIN_MS)
+      .max(AGENT_MODEL_RUN_HEARTBEAT_STALE_MAX_MS)
+      .optional(),
+  })
+  .strict();
 
 export const AgentModelRunEventKindSchema = z.enum(
   AGENT_MODEL_RUN_EVENT_KIND_VALUES
@@ -392,8 +417,16 @@ export const AgentModelRunSchema = z.object({
   dataSource: z.string().nullable(),
   startedAt: z.date().nullable(),
   finishedAt: z.date().nullable(),
+  heartbeatAt: z.date().nullable(),
+  reapedAt: z.date().nullable(),
   createdAt: z.date(),
   updatedAt: z.date(),
+});
+
+export const AgentModelRunReapStaleOutputSchema = z.object({
+  cutoff: z.date(),
+  reapedCount: z.number().int().nonnegative(),
+  reaped: z.array(AgentModelRunSchema),
 });
 
 const FacetValuesSchema = z.array(
@@ -785,6 +818,29 @@ const frameworks = base
   .input(AgentFrameworksInputSchema)
   .output(AgentFrameworksOutputSchema);
 
+const heartbeat = base
+  .route({
+    method: "POST",
+    operationId: "agentModelRuns.heartbeat",
+    path: "/agent-model-runs/{id}/heartbeat",
+    summary: "Refresh heartbeat_at for an active (queued or running) model run",
+    tags: TAGS,
+  })
+  .input(AgentModelRunHeartbeatInputSchema)
+  .output(AgentModelRunSchema);
+
+const reapStale = base
+  .route({
+    method: "POST",
+    operationId: "agentModelRuns.reapStale",
+    path: "/agent-model-runs/reap-stale",
+    summary:
+      "Atomically fail active (queued or running) model runs whose heartbeat or update is older than staleAfterMs",
+    tags: TAGS,
+  })
+  .input(AgentModelRunReapStaleInputSchema)
+  .output(AgentModelRunReapStaleOutputSchema);
+
 export const agentModelRunsContract = {
   appendEvents,
   benchmark,
@@ -793,7 +849,9 @@ export const agentModelRunsContract = {
   exportCsv,
   frameworks,
   get,
+  heartbeat,
   list,
+  reapStale,
   record,
   search,
   update,
@@ -833,6 +891,15 @@ export type AgentModelRunRecordInput = z.input<
 >;
 export type AgentModelRunUpdateInput = z.input<
   typeof AgentModelRunUpdateInputSchema
+>;
+export type AgentModelRunHeartbeatInput = z.input<
+  typeof AgentModelRunHeartbeatInputSchema
+>;
+export type AgentModelRunReapStaleInput = z.input<
+  typeof AgentModelRunReapStaleInputSchema
+>;
+export type AgentModelRunReapStaleOutput = z.infer<
+  typeof AgentModelRunReapStaleOutputSchema
 >;
 export type AgentModelRunEventOutput = z.infer<typeof AgentModelRunEventSchema>;
 export type AgentModelRunEventKindValue = z.infer<

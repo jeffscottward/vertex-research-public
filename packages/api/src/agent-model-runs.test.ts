@@ -60,6 +60,7 @@ const run = (overrides: Partial<AgentModelRun> = {}): AgentModelRun => ({
   flags: ["rerun"],
   framework: "tradingagents",
   frameworkVersion: "0.2.0+abc123",
+  heartbeatAt: null,
   horizon: "2-4 weeks",
   id: "run-1",
   inputTokens: 100,
@@ -72,6 +73,7 @@ const run = (overrides: Partial<AgentModelRun> = {}): AgentModelRun => ({
   purpose: "live",
   rating: "buy",
   ratingSource: "stated",
+  reapedAt: null,
   runKey: "key-1",
   startedAt: null,
   status: "queued",
@@ -121,6 +123,10 @@ const repositoryDouble = (
   breakdown: vi.fn(async () => []),
   facets: vi.fn(async () => emptyFacets),
   get: vi.fn(async (id: string) => (id === "run-1" ? run() : null)),
+  heartbeat: vi.fn(async (id: string) =>
+    id === "run-1" ? run({ heartbeatAt: at }) : null
+  ),
+  reapStale: vi.fn(async () => ({ cutoff: at, reaped: [] })),
   list: vi.fn(async () => ({ nextCursor: null, runs: [run()] })),
   record: vi.fn(async () => ({ created: true, run: run() })),
   update: vi.fn(async () => run({ status: "running" })),
@@ -1110,6 +1116,89 @@ describe("model run frameworks service", () => {
     );
     expect(AGENT_API_KEY_READ_PROCEDURES.has("agentModelRuns.frameworks")).toBe(
       true
+    );
+  });
+});
+
+describe("model run heartbeat and reapStale service", () => {
+  it("refreshes heartbeat for active runs, maps missing/terminal errors, and requires write access", async () => {
+    const repo = repositoryDouble({
+      heartbeat: vi.fn(async (id: string) => {
+        if (id === "missing") return null;
+        if (id === "done")
+          throw new AgentModelRunStateError("succeeded", "succeeded");
+        return run({ heartbeatAt: at, id, status: "running" });
+      }),
+    });
+    const client = clientFor(OPERATOR, repo);
+    const alive = await client.agentModelRuns.heartbeat({ id: "run-1" });
+    expect(alive.heartbeatAt).toEqual(at);
+
+    await expectCode(
+      client.agentModelRuns.heartbeat({ id: "missing" }),
+      "NOT_FOUND",
+      404
+    );
+    await expectCode(
+      client.agentModelRuns.heartbeat({ id: "done" }),
+      "CONFLICT",
+      409
+    );
+    expect(AGENT_API_KEY_READ_PROCEDURES.has("agentModelRuns.heartbeat")).toBe(
+      false
+    );
+  });
+
+  it("reaps stale runs, scrubs reason, refuses credentials in reason, and requires write access", async () => {
+    const reapedRun = run({
+      error: "worker timed out",
+      finishedAt: at,
+      flags: ["stale_reaped"],
+      reapedAt: at,
+      status: "failed",
+    });
+    const reapStale = vi.fn(async () => ({ cutoff: at, reaped: [reapedRun] }));
+    const client = clientFor(OPERATOR, repositoryDouble({ reapStale }));
+
+    const output = await client.agentModelRuns.reapStale({
+      limit: 10,
+      reason: "worker timed out",
+      staleAfterMs: 300_000,
+    });
+    expect(output).toEqual({
+      cutoff: at,
+      reaped: [expect.objectContaining({ id: "run-1", reapedAt: at })],
+      reapedCount: 1,
+    });
+    expect(reapStale).toHaveBeenCalledWith({
+      limit: 10,
+      reason: "worker timed out",
+      staleAfterMs: 300_000,
+    });
+
+    await expectCode(
+      client.agentModelRuns.reapStale({
+        reason: "Bearer sk-live-secret-token-1234567890",
+      }),
+      "VALIDATION_ERROR",
+      422
+    );
+
+    await expectCode(
+      clientFor(
+        OPERATOR,
+        repositoryDouble({
+          reapStale: vi.fn(async () => {
+            throw new AgentModelRunStorageError("reap");
+          }),
+        })
+      ).agentModelRuns.reapStale({}),
+      "STORAGE_ERROR",
+      503
+    );
+
+    expect(AGENT_API_KEY_READ_PROCEDURES.has("agentModelRuns.reapStale")).toBe(
+      false
     );
   });
 });

@@ -20,6 +20,10 @@
       "import": "./src/agent-model-run-lifecycle.ts",
       "default": "./src/agent-model-run-lifecycle.ts"
     },
+    "./assistant-turn-checkpoint": {
+      "import": "./src/assistant-turn-checkpoint-lifecycle.ts",
+      "default": "./src/assistant-turn-checkpoint-lifecycle.ts"
+    },
     "./backtest-run": {
       "import": "./src/backtest-run-lifecycle.ts",
       "default": "./src/backtest-run-lifecycle.ts"

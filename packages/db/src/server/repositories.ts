@@ -24,6 +24,10 @@ import {
   type OrderConfirmNonceRepository,
 } from "./order-confirm-nonces.ts";
 import {
+  type AssistantCheckpointsRepository,
+  createAssistantCheckpointsRepository,
+} from "./assistant-checkpoints.ts";
+import {
   type Address,
   type AddressType,
   addresses,
@@ -4590,6 +4594,7 @@ export type Repositories = Readonly<{
   orderIntents?: OrderIntentRepository;
   strategyDefinitions?: StrategyDefinitionsRepository;
   assistantActions?: AssistantActionsRepository;
+  assistantCheckpoints?: AssistantCheckpointsRepository;
   autopilot?: AutopilotRepository;
   priceAlerts?: PriceAlertRepository;
   signalAlerts?: SignalAlertRepository;
@@ -4680,6 +4685,10 @@ export const createRepositories = (
     resolveDependencies(dependencies)
   ),
   assistantActions: createAssistantActionsRepository(
+    database,
+    resolveDependencies(dependencies)
+  ),
+  assistantCheckpoints: createAssistantCheckpointsRepository(
     database,
     resolveDependencies(dependencies)
   ),
