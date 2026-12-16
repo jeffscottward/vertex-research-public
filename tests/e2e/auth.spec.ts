@@ -227,6 +227,7 @@ const OPERATOR_ONLY_SIDEBAR_HREFS = [
   "/autopilot",
   "/charts",
   "/flow",
+  "/day-trading",
   "/deployments",
   "/drafts",
   "/engines",

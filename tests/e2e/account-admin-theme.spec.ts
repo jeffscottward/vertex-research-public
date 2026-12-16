@@ -70,6 +70,7 @@ const PORTAL_NAVIGATION_HREFS = [
   "/research",
   "/charts",
   "/flow",
+  "/day-trading",
   "/watchlist",
   "/price-alerts",
   "/news",
