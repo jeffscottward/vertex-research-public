@@ -93,7 +93,7 @@ const computeRemainingBudget = (
 ): number => {
   const elapsedMs = Math.max(0, monotonicNow() - startedAt);
   const consumedMs = Math.max(waitedMs, elapsedMs);
-  return Math.max(0, policy.maxTotalWaitMs - consumedMs);
+  return Math.floor(Math.max(0, policy.maxTotalWaitMs - consumedMs));
 };
 
 const chooseBackoffDelay = (
@@ -242,7 +242,11 @@ export const format429RetryLog = (
   `${label} rate-limited (HTTP 429, attempt ${event.attempt}/${event.maxAttempts}); waiting ${event.delayMs}ms (source=${event.source}, remaining_budget=${event.remainingBudgetMs}ms)`;
 
 const sanitizeSnippet = (text: string, redact?: string): string => {
-  const raw = text.slice(0, 300);
+  const redacted =
+    redact !== undefined && redact !== ""
+      ? text.replaceAll(redact, "[REDACTED]")
+      : text;
+  const raw = redacted.slice(0, 300);
   let cleaned = "";
   let inControl = false;
   for (const ch of raw) {
@@ -257,9 +261,7 @@ const sanitizeSnippet = (text: string, redact?: string): string => {
       inControl = false;
     }
   }
-  return redact !== undefined && redact !== ""
-    ? cleaned.replaceAll(redact, "[REDACTED]")
-    : cleaned;
+  return cleaned;
 };
 
 /** Formats an HTTP failure message with attempt count on 429 exhaustion and key redaction. */

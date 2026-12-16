@@ -312,17 +312,18 @@ describe("postWith429Backoff", () => {
     expect(zeroBudget.exhaustedReason).toBe("budget");
     expect(sleep).not.toHaveBeenCalled();
 
-    // Monotonic elapsed time consumes full budget during attempt 1.
-    const ticks = [1000, 5500];
+    // Monotonic elapsed time consumes full budget during attempt 1 (including sub-ms float floor).
+    const ticks = [1000, 4999.6];
     let tickIdx = 0;
     const elapsedExhausted = await postWith429Backoff(post, URL_TARGET, INIT, {
       backoff: { maxTotalWaitMs: 4000 },
-      monotonicNow: () => ticks[tickIdx++] ?? 5500,
+      monotonicNow: () => ticks[tickIdx++] ?? 4999.6,
       sleep,
     });
     expect(elapsedExhausted.attempts).toBe(1);
     expect(elapsedExhausted.exhaustedReason).toBe("budget");
     expect(elapsedExhausted.remainingBudgetMs).toBe(0);
+    expect(sleep).not.toHaveBeenCalled();
 
     // Backward clock skew (monotonicNow < startedAt) clamps elapsed to 0 and succeeds on retry.
     const skewResponses = [
@@ -430,7 +431,7 @@ describe("format429RetryLog and formatHttpError", () => {
   });
 
   it("formats non-429 errors, exhaustion errors, truncation, sanitization, and secret redaction", () => {
-    const longBody = `echoed secret-key\r\n\t${"x".repeat(350)}`;
+    const longBody = `echoed secret-key\r\n\t\x7f${"x".repeat(350)}`;
     const non429 = formatHttpError(
       "autopilot tick",
       {
@@ -450,8 +451,26 @@ describe("format429RetryLog and formatHttpError", () => {
     expect(non429).not.toContain("secret-key");
     expect(non429).not.toContain("\n");
     expect(non429).not.toContain("\r");
-    // Snippet is bounded to 300 chars before redaction.
+    expect(non429).not.toContain("\x7f");
     expect(non429.length).toBeLessThan(360);
+
+    // A secret straddling the 300-character slice boundary must be redacted before slicing.
+    const boundaryBody = `${"a".repeat(295)}secret-key-tail`;
+    const boundaryErr = formatHttpError(
+      "autopilot tick",
+      {
+        attempts: 1,
+        exhaustedReason: null,
+        remainingBudgetMs: 4000,
+        response: new Response(boundaryBody, { status: 403 }),
+        retryAfterMs: null,
+        text: boundaryBody,
+        totalWaitMs: 0,
+      },
+      "secret-key"
+    );
+    expect(boundaryErr).not.toContain("secret");
+    expect(boundaryErr).toContain("[REDA");
 
     const retriesPlural = formatHttpError("autopilot tick", {
       attempts: 4,

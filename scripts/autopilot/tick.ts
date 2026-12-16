@@ -39,9 +39,10 @@ export const runAutopilotTick = async (
   argv: readonly string[],
   io: AutopilotTickIo
 ): Promise<number> => {
+  let apiKey = "";
   try {
     const origin = new URL(required(io.env, "VERTEX_ORIGIN")).origin;
-    const apiKey = required(io.env, "VERTEX_AGENT_API_KEY");
+    apiKey = required(io.env, "VERTEX_AGENT_API_KEY");
     const [id] = argv;
     const result = await postWith429Backoff(
       io.post,
@@ -73,9 +74,9 @@ export const runAutopilotTick = async (
     io.stdout.write(`${JSON.stringify(body.json ?? null)}\n`);
     return 0;
   } catch (error) {
-    io.stderr.write(
-      `autopilot tick failed: ${error instanceof Error ? error.message : String(error)}\n`
-    );
+    const raw = error instanceof Error ? error.message : String(error);
+    const message = apiKey === "" ? raw : raw.replaceAll(apiKey, "[REDACTED]");
+    io.stderr.write(`autopilot tick failed: ${message}\n`);
     return 1;
   }
 };

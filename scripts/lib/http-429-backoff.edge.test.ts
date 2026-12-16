@@ -358,7 +358,7 @@ describe("postWith429Backoff boundary and edge cases", () => {
     expect(result.remainingBudgetMs).toBeLessThanOrEqual(1000);
   });
 
-  it("handles maxRetries: 0 and negative/zero policy overrides without hanging", async () => {
+  it("handles zero policy overrides (maxRetries: 0 and maxTotalWaitMs: 0) without hanging", async () => {
     const sleeps: number[] = [];
     const zeroRetries = await postWith429Backoff(
       async () => makeResponse(429, "rate limited"),
