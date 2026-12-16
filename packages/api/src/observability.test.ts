@@ -3,14 +3,21 @@ import {
   AuthAuthorizationError,
   type SafeAuthSession,
 } from "@darkfactory/auth/server";
-import type { Repositories } from "@darkfactory/db/server";
+import {
+  type AgentDurableOutcomesRepository,
+  DatabaseConflictError,
+  DatabasePersistenceError,
+  type DurableChatTraceRecord,
+  InvalidRepositoryInputError,
+  type Repositories,
+} from "@darkfactory/db/server";
 import type { SpanHandle } from "@darkfactory/observability/port";
 import { createChatTracer } from "@darkfactory/observability/chat-trace";
 import { createLogger, type LogLevel } from "@darkfactory/observability/logger";
 import { createTelemetryRecorder } from "@darkfactory/observability/telemetry-hooks";
 import { ORPCError } from "@orpc/client";
 import { call } from "@orpc/server";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "./client.ts";
 import {
@@ -61,7 +68,8 @@ const session = (email: string): SafeAuthSession => ({
 
 const clientFor = (
   requestSession: SafeAuthSession | null,
-  span?: SpanHandle
+  span?: SpanHandle,
+  agentDurableOutcomes?: AgentDurableOutcomesRepository
 ) => {
   const fetch = async (request: Request): Promise<Response> => {
     const context = createApiContext(request, {
@@ -74,7 +82,9 @@ const clientFor = (
         telemetryExport: false,
       },
       operatorEmails: ["operator@domain.test"],
-      repositories: {} as unknown as Repositories,
+      repositories: (agentDurableOutcomes === undefined
+        ? {}
+        : { agentDurableOutcomes }) as unknown as Repositories,
       requestId: "request-obs-1",
       requireRole: async () => {
         throw new AuthAuthorizationError(
@@ -417,5 +427,199 @@ describe("observability.recordOutcome procedure", () => {
         score: 0.8,
       })
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("uses PostgreSQL as primary store when agentDurableOutcomes is configured", async () => {
+    const inRamTrace = processChatTracer.start({
+      name: "assistant.turn",
+      sessionId: "thread-pg",
+      variant: "canary",
+    });
+    inRamTrace.end({ status: "ok" });
+
+    const durableRecord = (
+      overrides: Partial<DurableChatTraceRecord> = {}
+    ): DurableChatTraceRecord => ({
+      traceId: inRamTrace.traceId,
+      sessionId: "thread-pg",
+      parentTraceId: null,
+      name: "assistant.turn",
+      requestId: "req-pg",
+      model: "test-model",
+      promptVersion: "assistant-prompt-v1",
+      toolsetVersion: "assistant-tools-v1",
+      variant: "canary",
+      startedAt: at.toISOString(),
+      durationMs: 120,
+      status: "ok",
+      outcome: {
+        status: "scored",
+        score: 0.92,
+        reason: "adopted",
+        updatedAt: at.toISOString(),
+      },
+      inputTokens: 40,
+      outputTokens: 20,
+      errorCode: null,
+      droppedSpans: 0,
+      attributes: { mode: "plan" },
+      spans: [],
+      ...overrides,
+    });
+
+    const recordOutcomeMock = vi.fn().mockResolvedValue(durableRecord());
+    const durableRepo = {
+      recordOutcome: recordOutcomeMock,
+    } as unknown as AgentDurableOutcomesRepository;
+
+    const metrics: unknown[] = [];
+    const span: SpanHandle = {
+      correlation: { requestId: "req-pg" },
+      addEvent: () => undefined,
+      recordMetric: (metric) => {
+        metrics.push(metric);
+      },
+    };
+    const client = clientFor(
+      session("operator@domain.test"),
+      span,
+      durableRepo
+    );
+
+    const res = await client.observability.recordOutcome({
+      traceId: inRamTrace.traceId,
+      status: "scored",
+      score: 0.92,
+      reason: "adopted",
+    });
+    expect(res.recorded).toBe(true);
+    expect(res.trace.outcome.score).toBe(0.92);
+    expect(recordOutcomeMock).toHaveBeenCalledWith({
+      traceId: inRamTrace.traceId,
+      status: "scored",
+      score: 0.92,
+      reason: "adopted",
+    });
+    // Mirrored into processChatTracer when present in RAM.
+    expect(processChatTracer.get(inRamTrace.traceId)?.outcome.score).toBe(0.92);
+    expect(metrics).toHaveLength(1);
+
+    // Works for cross-isolate traces not present in RAM, and defaults expired score to 0.
+    recordOutcomeMock.mockResolvedValueOnce(
+      durableRecord({
+        traceId: "other-isolate-trace",
+        outcome: {
+          status: "expired",
+          score: 0,
+          reason: null,
+          updatedAt: at.toISOString(),
+        },
+      })
+    );
+    const expiredRes = await client.observability.recordOutcome({
+      traceId: "other-isolate-trace",
+      status: "expired",
+    });
+    expect(expiredRes.trace.outcome).toMatchObject({
+      status: "expired",
+      score: 0,
+    });
+    expect(recordOutcomeMock).toHaveBeenLastCalledWith({
+      traceId: "other-isolate-trace",
+      status: "expired",
+      score: 0,
+      reason: null,
+    });
+
+    // Preserves explicit score on expired outcomes.
+    recordOutcomeMock.mockResolvedValueOnce(
+      durableRecord({
+        traceId: "other-isolate-trace",
+        outcome: {
+          status: "expired",
+          score: 0.25,
+          reason: "partial",
+          updatedAt: at.toISOString(),
+        },
+      })
+    );
+    await client.observability.recordOutcome({
+      traceId: "other-isolate-trace",
+      status: "expired",
+      score: 0.25,
+      reason: "partial",
+    });
+    expect(recordOutcomeMock).toHaveBeenLastCalledWith({
+      traceId: "other-isolate-trace",
+      status: "expired",
+      score: 0.25,
+      reason: "partial",
+    });
+
+    // Pending outcome passes score: null.
+    recordOutcomeMock.mockResolvedValueOnce(
+      durableRecord({
+        outcome: {
+          status: "pending",
+          score: null,
+          reason: null,
+          updatedAt: null,
+        },
+      })
+    );
+    await client.observability.recordOutcome({
+      traceId: inRamTrace.traceId,
+      status: "pending",
+    });
+    expect(recordOutcomeMock).toHaveBeenLastCalledWith({
+      traceId: inRamTrace.traceId,
+      status: "pending",
+      score: null,
+      reason: null,
+    });
+
+    // Missing trace in Postgres -> NOT_FOUND.
+    recordOutcomeMock.mockResolvedValueOnce(null);
+    await expect(
+      client.observability.recordOutcome({
+        traceId: "missing-pg",
+        status: "scored",
+        score: 0.5,
+      })
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+
+    // Storage / validation / conflict errors map cleanly.
+    recordOutcomeMock.mockRejectedValueOnce(
+      new DatabasePersistenceError("recordOutcome")
+    );
+    await expect(
+      client.observability.recordOutcome({
+        traceId: inRamTrace.traceId,
+        status: "scored",
+        score: 0.5,
+      })
+    ).rejects.toMatchObject({ code: "STORAGE_ERROR" });
+
+    recordOutcomeMock.mockRejectedValueOnce(
+      new InvalidRepositoryInputError("bad score")
+    );
+    await expect(
+      client.observability.recordOutcome({
+        traceId: inRamTrace.traceId,
+        status: "scored",
+        score: 0.5,
+      })
+    ).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+
+    recordOutcomeMock.mockRejectedValueOnce(
+      new DatabaseConflictError("outcome")
+    );
+    await expect(
+      client.observability.recordOutcome({
+        traceId: inRamTrace.traceId,
+        status: "scored",
+        score: 0.5,
+      })
+    ).rejects.toMatchObject({ code: "CONFLICT" });
   });
 });

@@ -61,7 +61,10 @@ const repositoryFor = (
   return repository;
 };
 
-const mapStorageError = (error: unknown, errors: unknown): never => {
+export const mapDurableStorageError = (
+  error: unknown,
+  errors: unknown
+): never => {
   const failures = factories(errors);
   if (error instanceof InvalidRepositoryInputError) {
     throw failures.VALIDATION_ERROR({
@@ -84,7 +87,7 @@ const runStored = <T>(
   operation: () => Promise<T>,
   errors: unknown
 ): Promise<T> =>
-  operation().catch((error: unknown) => mapStorageError(error, errors));
+  operation().catch((error: unknown) => mapDurableStorageError(error, errors));
 
 export const toDurableChatTraceOutput = (
   trace: DurableChatTraceRecord
@@ -211,6 +214,7 @@ const emitWatcherOutcomeMetric = (
   if (watcher.finalScore === null) return;
   context.span?.recordMetric({
     name: "agent.outcome_score",
+    kind: "histogram",
     value: watcher.finalScore,
     attributes: {
       outcomeStatus: watcher.status === "expired" ? "expired" : "scored",

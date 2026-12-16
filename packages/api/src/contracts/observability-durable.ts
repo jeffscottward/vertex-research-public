@@ -1,6 +1,6 @@
 // What: Runtime-neutral oRPC sub-contracts and Zod schemas for durable PostgreSQL agent
 // trajectories, spans, outbox-backed deferred outcome watchers, and redacted golden/failure
-// eval datasets. Merged into observabilityContract once predecessor assurances lands.
+// eval datasets. Merged into observabilityContract.
 // Research and observability metadata only; zero trading or order routes.
 // Used by: packages/api/src/contracts/observability.ts, packages/api/src/server/observability-durable.ts.
 // See: docs/vertex-rebuild/durable-agent-outcomes-design.md.
@@ -275,6 +275,7 @@ export const observabilityDurableContract = {
         operationId: "observability.traces.list",
         path: "/observability/traces",
         summary: "List durable PostgreSQL agent traces and outcome summaries",
+        tags: ["Observability"],
       })
       .input(DurableTracesListInputSchema)
       .output(DurableTracesListOutputSchema),
@@ -286,6 +287,7 @@ export const observabilityDurableContract = {
         path: "/observability/traces/{traceId}",
         summary:
           "Get one durable PostgreSQL agent trace with its ordered spans",
+        tags: ["Observability"],
       })
       .input(DurableTraceGetInputSchema)
       .output(DurableTraceGetOutputSchema),
@@ -299,6 +301,7 @@ export const observabilityDurableContract = {
         path: "/observability/watchers",
         summary:
           "Register an outbox-backed deferred outcome watcher for a durable trace",
+        tags: ["Observability"],
       })
       .input(DurableWatcherRegisterInputSchema)
       .output(DurableWatcherRegisterOutputSchema),
@@ -309,6 +312,7 @@ export const observabilityDurableContract = {
         operationId: "observability.watchers.list",
         path: "/observability/watchers",
         summary: "List durable deferred outcome watchers",
+        tags: ["Observability"],
       })
       .input(DurableWatchersListInputSchema)
       .output(DurableWatchersListOutputSchema),
@@ -320,6 +324,7 @@ export const observabilityDurableContract = {
         path: "/observability/watchers/events",
         summary:
           "Deliver a deferred outcome event to score matching open watchers with decay",
+        tags: ["Observability"],
       })
       .input(DurableWatcherReceiveEventInputSchema)
       .output(DurableWatcherReceiveEventOutputSchema),
@@ -331,6 +336,7 @@ export const observabilityDurableContract = {
         path: "/observability/watchers/drain",
         summary:
           "Run one fenced outbox worker sweep expiring due deferred outcome watchers",
+        tags: ["Observability"],
       })
       .input(DurableWatcherDrainInputSchema)
       .output(DurableWatcherDrainOutputSchema),
@@ -344,6 +350,7 @@ export const observabilityDurableContract = {
         path: "/observability/eval-dataset",
         summary:
           "List curated golden and failure agent evaluation trajectories",
+        tags: ["Observability"],
       })
       .input(DurableEvalDatasetListInputSchema)
       .output(DurableEvalDatasetListOutputSchema),
@@ -354,6 +361,7 @@ export const observabilityDurableContract = {
         operationId: "observability.evalDataset.annotate",
         path: "/observability/eval-dataset/annotate",
         summary: "Attach or clear a scrubbed curation note on an eval entry",
+        tags: ["Observability"],
       })
       .input(DurableEvalDatasetAnnotateInputSchema)
       .output(DurableEvalDatasetAnnotateOutputSchema),

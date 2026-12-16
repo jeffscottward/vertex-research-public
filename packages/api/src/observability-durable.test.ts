@@ -1,6 +1,9 @@
 import type { SafeAuthSession } from "@darkfactory/auth/server";
 import {
   type AgentDurableOutcomesRepository,
+  clampDurableUnitScore,
+  classifyDurableTrajectory,
+  computeDurableDecayedScore,
   DatabaseConflictError,
   DatabasePersistenceError,
   type DurableChatTraceRecord,
@@ -9,14 +12,25 @@ import {
   InvalidRepositoryInputError,
   type Repositories,
 } from "@darkfactory/db/server";
+import {
+  clampUnitScore,
+  classifyTrajectory,
+  computeDecayedScore,
+} from "@darkfactory/observability/agent-assurances";
+import type { ChatTrace } from "@darkfactory/observability/chat-trace";
 import { call, ORPCError } from "@orpc/server";
 import { describe, expect, it, vi } from "vitest";
+import { createApiClient } from "./client.ts";
 import {
   DurableEvalDatasetAnnotateInputSchema,
   DurableTracesListInputSchema,
   DurableWatcherRegisterInputSchema,
 } from "./contracts/observability-durable.ts";
 import { createApiContext } from "./server/context.ts";
+import {
+  handleApiRequest,
+  isAgentApiKeyProcedurePath,
+} from "./server/handler.ts";
 import { observabilityDurableRouter } from "./server/observability-durable.ts";
 
 const at = new Date("2026-12-15T12:00:00.000Z");
@@ -396,7 +410,20 @@ describe("observabilityDurableContract & observabilityDurableRouter", () => {
     );
     expect(ev.resolved).toHaveLength(1);
     expect(ev.expired).toHaveLength(1);
-    expect(metrics).toHaveLength(2);
+    expect(metrics).toEqual([
+      {
+        name: "agent.outcome_score",
+        kind: "histogram",
+        value: 0.75,
+        attributes: { outcomeStatus: "scored" },
+      },
+      {
+        name: "agent.outcome_score",
+        kind: "histogram",
+        value: 0.1,
+        attributes: { outcomeStatus: "expired" },
+      },
+    ]);
 
     // Null finalScore watcher skips metric emission cleanly
     const nullScoreRepo = createMockRepo({
@@ -523,5 +550,137 @@ describe("observabilityDurableContract & observabilityDurableRouter", () => {
         { context: makeContext({ repo: errUnexpected }) }
       )
     ).rejects.toBeInstanceOf(ORPCError);
+  });
+
+  it("wires durable routes into observabilityContract client and refuses API keys", async () => {
+    expect(
+      isAgentApiKeyProcedurePath(["observability", "traces", "list"])
+    ).toBe(false);
+    expect(
+      isAgentApiKeyProcedurePath(["observability", "watchers", "register"])
+    ).toBe(false);
+    expect(
+      isAgentApiKeyProcedurePath(["observability", "evalDataset", "list"])
+    ).toBe(false);
+
+    const repo = createMockRepo();
+    const client = createApiClient({
+      baseUrl: "https://vertex.test",
+      fetch: (request) => handleApiRequest(request, makeContext({ repo })),
+    });
+
+    const traces = await client.observability.traces.list({ limit: 5 });
+    expect(traces.traces).toHaveLength(1);
+    const dataset = await client.observability.evalDataset.list({});
+    expect(dataset.counts.golden).toBe(1);
+  });
+
+  it("matches @darkfactory/observability/agent-assurances math and trajectory classification", () => {
+    const scoreVectors = [
+      -5, -0, 0, 0.123_456, 0.4, 0.5, 0.849_99, 0.85, 1, 2.5,
+    ];
+    for (const raw of scoreVectors) {
+      expect(clampDurableUnitScore(raw)).toBe(clampUnitScore(raw));
+    }
+
+    const decayVectors: readonly (readonly [
+      number,
+      number,
+      number | undefined,
+    ])[] = [
+      [1, 0, 60_000],
+      [1, 60_000, 60_000],
+      [0.9, 120_000, 60_000],
+      [0.75, 15_000, 30_000],
+      [0.82, 45_000, undefined],
+    ];
+    for (const [raw, elapsed, halfLife] of decayVectors) {
+      expect(computeDurableDecayedScore(raw, elapsed, halfLife)).toBe(
+        computeDecayedScore(raw, elapsed, halfLife)
+      );
+    }
+
+    const traceCases: readonly Pick<ChatTrace, "status" | "outcome">[] = [
+      {
+        status: "error",
+        outcome: {
+          status: "scored",
+          score: 0.99,
+          reason: null,
+          updatedAt: null,
+        },
+      },
+      {
+        status: "ok",
+        outcome: {
+          status: "expired",
+          score: 0.99,
+          reason: null,
+          updatedAt: null,
+        },
+      },
+      {
+        status: "ok",
+        outcome: {
+          status: "scored",
+          score: 0.4,
+          reason: null,
+          updatedAt: null,
+        },
+      },
+      {
+        status: "open",
+        outcome: {
+          status: "pending",
+          score: null,
+          reason: null,
+          updatedAt: null,
+        },
+      },
+      {
+        status: "ok",
+        outcome: {
+          status: "pending",
+          score: null,
+          reason: null,
+          updatedAt: null,
+        },
+      },
+      {
+        status: "ok",
+        outcome: {
+          status: "scored",
+          score: 0.65,
+          reason: null,
+          updatedAt: null,
+        },
+      },
+      {
+        status: "ok",
+        outcome: {
+          status: "scored",
+          score: 0.85,
+          reason: null,
+          updatedAt: null,
+        },
+      },
+      {
+        status: "ok",
+        outcome: { status: "scored", score: 1, reason: null, updatedAt: null },
+      },
+    ];
+    for (const item of traceCases) {
+      const fullTrace = sampleTrace({
+        status: item.status,
+        outcome: item.outcome,
+      });
+      expect(
+        classifyDurableTrajectory({
+          status: item.status,
+          outcomeStatus: item.outcome.status,
+          outcomeScore: item.outcome.score,
+        })
+      ).toBe(classifyTrajectory(fullTrace).bucket);
+    }
   });
 });

@@ -1,13 +1,18 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
-// Observability inspection (observability.snapshot): what this server process measured since it
-// started. Procedure stats come from the oRPC telemetry interceptor (call count, errors, latency);
-// chat traces come from the assistant chat tracer (spans for the prompt build, model calls, tool
-// steps and tool calls, with token counts and timing). Metadata only: no prompt, tool argument,
-// tool result or reply text is ever recorded, and attribute values pass secret and account
-// redaction. In-memory and per process (each Worker isolate or Node process has its own); nothing
-// is stored in Postgres. Operator-only; agent viewers and API keys are refused.
+import {
+  OBSERVABILITY_DURABLE_ERRORS,
+  observabilityDurableContract,
+} from "./observability-durable.ts";
+
+// Observability inspection (observability.snapshot) and durable agent assurances
+// (observability.recordOutcome, traces.*, watchers.*, evalDataset.*). Snapshot reports per-process
+// procedure stats and in-memory chat traces; durable routes and recordOutcome persist redacted
+// traces, spans, [0, 1] outcomes, outbox-backed deferred watchers, and curated golden/failure
+// evaluation entries in PostgreSQL. Metadata only: no prompt, tool argument, tool result or reply
+// text is ever recorded, and attribute values pass secret and account redaction. Operator-only;
+// agent viewers and API keys are refused.
 
 export const OBSERVABILITY_TRACE_LIMIT_MAX = 50;
 export const OBSERVABILITY_TRACE_LIMIT_DEFAULT = 20;
@@ -16,6 +21,13 @@ export const OBSERVABILITY_API_ERRORS = {
   FORBIDDEN: { message: "Forbidden", status: 403 },
   NOT_FOUND: { message: "Trace not found", status: 404 },
   UNAUTHORIZED: { message: "Authentication required", status: 401 },
+} as const;
+
+export const OBSERVABILITY_RECORD_OUTCOME_ERRORS = {
+  ...OBSERVABILITY_API_ERRORS,
+  CONFLICT: OBSERVABILITY_DURABLE_ERRORS.CONFLICT,
+  STORAGE_ERROR: OBSERVABILITY_DURABLE_ERRORS.STORAGE_ERROR,
+  VALIDATION_ERROR: OBSERVABILITY_DURABLE_ERRORS.VALIDATION_ERROR,
 } as const;
 
 export const ObservabilitySnapshotInputSchema = z
@@ -165,16 +177,20 @@ const snapshot = oc
   .output(ObservabilitySnapshotSchema);
 
 const recordOutcome = oc
-  .errors(OBSERVABILITY_API_ERRORS)
+  .errors(OBSERVABILITY_RECORD_OUTCOME_ERRORS)
   .route({
     method: "POST",
     operationId: "observability.recordOutcome",
     path: "/observability/outcomes",
     summary:
-      "Attach a non-binary [0, 1] or pending/expired outcome score to an in-process agent chat trace",
+      "Attach a non-binary [0, 1] or pending/expired outcome score to an agent chat trace (PostgreSQL primary, mirrored in-process)",
     tags: ["Observability"],
   })
   .input(ObservabilityRecordOutcomeInputSchema)
   .output(ObservabilityRecordOutcomeOutputSchema);
 
-export const observabilityContract = { snapshot, recordOutcome };
+export const observabilityContract = {
+  snapshot,
+  recordOutcome,
+  ...observabilityDurableContract,
+};

@@ -17,6 +17,11 @@ import {
   type ObservabilitySnapshot,
 } from "../contracts/observability.ts";
 import type { ApiContext } from "./context.ts";
+import {
+  mapDurableStorageError,
+  observabilityDurableRouter,
+  toDurableChatTraceOutput,
+} from "./observability-durable.ts";
 import { requireOperator } from "./operator-access.ts";
 
 // Process-wide telemetry for the oRPC handler and the assistant: one procedure recorder, one chat
@@ -140,10 +145,56 @@ const snapshot = api.observability.snapshot
     );
   });
 
+const emitOutcomeScoreMetric = (
+  context: ApiContext,
+  trace: Readonly<{
+    name: string;
+    variant: string | null;
+    outcome: Readonly<{ status: string; score: number | null }>;
+  }>
+): void => {
+  if (trace.outcome.score === null) return;
+  context.span?.recordMetric({
+    name: "agent.outcome_score",
+    kind: "histogram",
+    value: trace.outcome.score,
+    attributes: {
+      agent: trace.name,
+      outcomeStatus: trace.outcome.status,
+      ...(trace.variant === null ? {} : { variant: trace.variant }),
+    },
+  });
+};
+
 const recordOutcome = api.observability.recordOutcome
   .use(requireOperator)
-  .handler(({ context, errors, input }) => {
+  .handler(async ({ context, errors, input }) => {
     if (context.callerCanWrite !== true) throw errors.FORBIDDEN();
+    const durableRepository = context.repositories.agentDurableOutcomes;
+    if (durableRepository !== undefined) {
+      const saved = await durableRepository
+        .recordOutcome({
+          traceId: input.traceId,
+          status: input.status,
+          score:
+            input.status === "expired"
+              ? (input.score ?? 0)
+              : (input.score ?? null),
+          reason: input.reason ?? null,
+        })
+        .catch((error: unknown) => mapDurableStorageError(error, errors));
+      if (saved === null) throw errors.NOT_FOUND();
+      processChatTracer.setOutcome(saved.traceId, {
+        status: saved.outcome.status,
+        score: saved.outcome.score,
+        reason: saved.outcome.reason,
+      });
+      emitOutcomeScoreMetric(context, saved);
+      return {
+        recorded: true as const,
+        trace: toDurableChatTraceOutput(saved),
+      };
+    }
     if (
       !processChatTracer.setOutcome(input.traceId, {
         status: input.status,
@@ -154,22 +205,15 @@ const recordOutcome = api.observability.recordOutcome
       throw errors.NOT_FOUND();
     }
     const trace = processChatTracer.get(input.traceId) as ChatTrace;
-    if (trace.outcome.score !== null) {
-      context.span?.recordMetric({
-        name: "agent.outcome_score",
-        kind: "histogram",
-        value: trace.outcome.score,
-        attributes: {
-          agent: trace.name,
-          outcomeStatus: trace.outcome.status,
-          ...(trace.variant === null ? {} : { variant: trace.variant }),
-        },
-      });
-    }
+    emitOutcomeScoreMetric(context, trace);
     return {
       recorded: true as const,
       trace: toChatTraceOutput(trace),
     };
   });
 
-export const observabilityRouter = { snapshot, recordOutcome };
+export const observabilityRouter = {
+  snapshot,
+  recordOutcome,
+  ...observabilityDurableRouter,
+};

@@ -18,11 +18,11 @@
 - **Outbox event (`outbox_events`)**: Existing PostgreSQL table (`packages/db/src/schema/index.ts`) supporting scheduled delivery (`available_at`), handler routing (`handler`), leased worker claims (`lease_owner`, `lease_expires_at`, `fence`), retry tracking (`attempt_count`, `last_error`), and dead-lettering (`dead_at`).
 - **Eval dataset entry**: A curated PostgreSQL reference (`agent_eval_dataset_entries`) marking a persisted golden or failure trajectory for regression testing and variant comparison.
 - **`context.callerCanWrite`**: Boolean set by `requireOperator` (`packages/api/src/server/operator-access.ts`): `true` for a signed-in operator session or write-access agent key, `false` for a read-only agent viewer or read-access key.
-- **Predecessor dependency**: `vertex-agent-assurances-dot2ngir3ka` (currently awaiting push/CI merge) introduces in-process `ChatTrace` lineage/outcomes, `@darkfactory/observability/agent-assurances` primitives, `observability.recordOutcome`, and per-process concurrency limiting (`ASSISTANT_MAX_CONCURRENT_TURNS_PER_USER`, `ASSISTANT_CONCURRENCY_LEASE_TTL_MS`) in `packages/api/src/server/assistant.ts`. This change upgrades those in-process primitives to durable PostgreSQL persistence once the predecessor merges.
+- **Predecessor dependency**: `vertex-agent-assurances-dot2ngir3ka` (merged in PR #628) introduces in-process `ChatTrace` lineage/outcomes, `@darkfactory/observability/agent-assurances` primitives, `observability.recordOutcome`, and per-process concurrency limiting (`ASSISTANT_MAX_CONCURRENT_TURNS_PER_USER`, `ASSISTANT_CONCURRENCY_LEASE_TTL_MS`) in `packages/api/src/server/assistant.ts`. This change upgrades those in-process primitives to durable PostgreSQL persistence.
 
 ## 1 Problem Statement
 
-The in-process production-agent assurances introduced by predecessor PR `vertex-agent-assurances-dot2ngir3ka` (not yet merged) keep all state in per-isolate RAM:
+The in-process production-agent assurances introduced by PR #628 (`vertex-agent-assurances-dot2ngir3ka`) keep all state in per-isolate RAM:
 
 1. **Ephemeral trajectories and outcomes**: `processChatTracer` keeps at most 50 traces in process memory. An isolate restart erases trace history, and `observability.recordOutcome` returns `404` when the scoring request lands on a different isolate than the one that ran the assistant turn.
 2. **Per-isolate concurrency gap**: In-memory `ConcurrencyLimiter` caps 2 concurrent assistant turns per user inside one isolate, allowing `2 × N` concurrent turns across `N` Cloudflare Worker isolates.
@@ -117,7 +117,7 @@ All mutating transactions acquire locks in one canonical order—`agent_chat_tra
 | Worker isolate crash mid-turn | An unreleased concurrency lease stays active until TTL | Leases expire after `ASSISTANT_CONCURRENCY_LEASE_TTL_MS` (10 minutes, matching predecessor PR) and are reclaimed on the next `acquireConcurrencyLease` or periodic tick prune |
 | Best-effort trace persistence failure in `assistant.send` | A transient DB failure after LLM completion means no durable trace row exists for downstream watchers/scoring | Reply stream still completes; failure is logged with `traceId` via structured logger; downstream `recordOutcome` and `watchers.register` return explicit `404 NOT_FOUND` rather than silently succeeding in RAM |
 | PostgreSQL outage during `acquireConcurrencyLease` | Concurrent turn cap cannot be verified across isolates | `assistant.send` fails closed with `STORAGE_ERROR`, matching existing `getThread` / `usage` / `appendMessage` DB error behavior |
-| Clock skew across Cloudflare Workers (`Date.now()` freeze) | JS timestamps may lag between I/O calls | All lease expiry, outbox due checks, and watcher expiration comparisons use PostgreSQL `now()` (with injectable clock only for deterministic unit tests) |
+| Clock skew across Cloudflare Workers (`Date.now()` freeze) | Pure-CPU JS timestamps freeze until an I/O boundary completes | Each repository transaction captures one consistent timestamp via injectable `dependencies.now ?? (() => new Date())` across network-I/O boundaries, and lease/watcher windows operate on minute-to-day horizons |
 
 ### Rollout Sequencing Note
 
@@ -139,7 +139,7 @@ All mutating transactions acquire locks in one canonical order—`agent_chat_tra
 - **Create**: `packages/api/src/contracts/observability-durable.ts`
 - **Create**: `packages/api/src/server/observability-durable.ts`
 - **Create**: `packages/api/src/observability-durable.test.ts` (contract, server, and cross-package math parity tests against `@darkfactory/observability`)
-- **Modify** (after predecessor `vertex-agent-assurances-dot2ngir3ka` merges):
+- **Modify**:
   - `packages/api/src/contracts/observability.ts` (merge durable sub-contracts onto `observabilityContract`)
   - `packages/api/src/server/observability.ts` (merge `observabilityDurableRouter` onto `observabilityRouter`; wire PostgreSQL-primary `recordOutcome`)
   - `packages/api/src/server/assistant.ts` (wire cross-isolate PostgreSQL concurrency leases and best-effort durable trace persistence)
@@ -337,7 +337,7 @@ Error mapping: PostgreSQL `23505` -> `DatabaseConflictError`; `23514` / `22P02` 
 2. **`packages/api/src/server/observability-durable.ts`**:
    - Every procedure (including read procedures, to exclude read-only agent viewers and API keys) runs `requireOperator` and checks `context.callerCanWrite === true`.
    - Emits one `agent.outcome_score` histogram observation per settled watcher in `watchers.receiveEvent` (for both resolved and lazily expired watchers).
-3. **Live wiring (after `vertex-agent-assurances-dot2ngir3ka` merges)**:
+3. **Live wiring**:
    - **`packages/api/src/server/assistant.ts`**:
      - Constants `ASSISTANT_MAX_CONCURRENT_TURNS_PER_USER = 2` and `ASSISTANT_CONCURRENCY_LEASE_TTL_MS = 600_000` live in `packages/api/src/server/assistant-runtime.ts` (added by predecessor PR).
      - When `runtime.concurrencyLimiter === undefined` and `context.repositories.agentDurableOutcomes !== undefined`, `assistantSend` calls `acquireConcurrencyLease({ scopeKey: "assistant:" + userId, holderId: context.requestId, maxConcurrent: ASSISTANT_MAX_CONCURRENT_TURNS_PER_USER, leaseTtlMs: ASSISTANT_CONCURRENCY_LEASE_TTL_MS })`.
@@ -347,14 +347,14 @@ Error mapping: PostgreSQL `23505` -> `DatabaseConflictError`; `23514` / `22P02` 
    - **`packages/api/src/server/observability.ts`**:
      - Merges `observabilityDurableRouter` onto `observabilityRouter`.
      - In `observability.recordOutcome`:
-       - When `context.repositories.agentDurableOutcomes` is defined: calls `recordOutcome` in PostgreSQL first (returning `404 NOT_FOUND` if missing), then mirrors the updated outcome to `processChatTracer` if present in RAM, emits `agent.outcome_score`, and returns the PostgreSQL `ChatTrace` mapped to `ChatTraceSchema`.
+       - When `context.repositories.agentDurableOutcomes` is defined: calls `recordOutcome` in PostgreSQL first (defaulting `expired` score to `0` when omitted, returning `404 NOT_FOUND` if missing), then mirrors the updated outcome to `processChatTracer` if present in RAM, emits `agent.outcome_score`, and returns the PostgreSQL `ChatTrace` mapped to `ChatTraceSchema`.
        - When `context.repositories.agentDurableOutcomes` is undefined (in-memory unit tests): preserves existing `processChatTracer.setOutcome` behavior.
 
 ### Step 5: Scheduled Outbox Tick CLI (`scripts/`)
 
-- **`scripts/agent-outcomes/tick.ts`**: dependency-injected runner `runAgentOutcomesTick({ env, createRepository?, stdout, stderr })`:
-  - Env vars: `DATABASE_URL` (required), `AGENT_OUTCOMES_TICK_LIMIT` (default `50`, clamped `1..100`), `AGENT_OUTCOMES_LEASE_OWNER` (default `agent-outcomes-tick:<hostname>:<pid>`), `AGENT_OUTCOMES_RETENTION_DAYS` (default `90`, `0` skips pruning).
-  - Opens a PostgreSQL pool (`createDatabaseClient`), runs `drainDueWatcherTimeouts` then `pruneRetention` (when `retentionDays > 0`), writes one-line JSON `{ ok: true, claimed, expired, alreadySettled, failed, leaseLost, prunedLeases, prunedWatchers, prunedTraces }` to `stdout`, closes the DB pool in `finally`, and returns exit code `0` (or writes error to `stderr` and returns `1` on config/DB failure).
+- **`scripts/agent-outcomes/tick.ts`**: dependency-injected runner `runAgentOutcomesTick({ env, openRepository?, stdout, stderr })`:
+  - Env vars: `DATABASE_URL` (required), `AGENT_OUTCOMES_TICK_LIMIT` (default `50`, validated in `1..100`, fails closed with exit `1` if out of range), `AGENT_OUTCOMES_LEASE_OWNER` (default `agent-outcomes-tick:<hostname>:<pid>`), `AGENT_OUTCOMES_RETENTION_DAYS` (default `90`, `0` skips pruning).
+  - Opens a PostgreSQL pool (`createNodeDatabase`), runs `drainDueWatcherTimeouts` then `pruneRetention` (when `retentionDays > 0`), writes one-line JSON `{ ok: true, claimed, expired, alreadySettled, failed, leaseLost, prunedLeases, prunedWatchers, prunedTraces }` to `stdout`, closes the DB pool in `finally`, and returns exit code `0` (or writes error to `stderr` and returns `1` on config/DB failure).
 - **`scripts/vertex-agent-outcomes-tick.ts`**: wires `process.env`, `process.stdout`, `process.stderr`, and assigns `process.exitCode`.
 - **`package.json`**: adds `"vertex:agent-outcomes:tick": "bun --no-env-file scripts/vertex-agent-outcomes-tick.ts"`.
 
