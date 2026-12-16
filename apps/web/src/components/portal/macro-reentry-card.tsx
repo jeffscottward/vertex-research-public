@@ -56,10 +56,10 @@ const COMPOSITE_TONE: Readonly<Record<MacroReentryCompositeStatus, BadgeTone>> =
 
 const COMPOSITE_BORDER: Readonly<Record<MacroReentryCompositeStatus, string>> =
   {
-    incomplete: "border-destructive/50",
+    incomplete: "border-destructive-border",
     not_aligned: "border-border",
-    reentry_aligned: "border-emerald-600/70",
-    stale: "border-amber-500/70",
+    reentry_aligned: "border-success-border",
+    stale: "border-warning-border",
   };
 
 const SIGNAL_META: Readonly<
@@ -186,7 +186,7 @@ const DxyPanel = ({
       {freshnessText(signal.ageDays, signal.stale, limitDays)}
     </p>
     {signal.reason === null ? null : (
-      <p className="wrap-anywhere text-amber-600 text-xs dark:text-amber-400">
+      <p className="wrap-anywhere text-warning-foreground text-xs">
         {signal.reason}
       </p>
     )}
@@ -225,7 +225,7 @@ const HyOasPanel = ({
       {freshnessText(signal.ageDays, signal.stale, limitDays)}
     </p>
     {signal.reason === null ? null : (
-      <p className="wrap-anywhere text-amber-600 text-xs dark:text-amber-400">
+      <p className="wrap-anywhere text-warning-foreground text-xs">
         {signal.reason}
       </p>
     )}
@@ -260,13 +260,13 @@ const KreVsSpyPanel = ({
       {freshnessText(signal.ageDays, signal.stale, limitDays)}
     </p>
     {signal.kreLastDate === signal.spyLastDate ? null : (
-      <p className="text-amber-600 text-xs tabular-nums dark:text-amber-400">
+      <p className="wrap-anywhere text-warning-foreground text-xs tabular-nums">
         Latest stored dates differ: KRE {signal.kreLastDate ?? "none"} vs SPY{" "}
         {signal.spyLastDate ?? "none"}.
       </p>
     )}
     {signal.reason === null ? null : (
-      <p className="wrap-anywhere text-amber-600 text-xs dark:text-amber-400">
+      <p className="wrap-anywhere text-warning-foreground text-xs">
         {signal.reason}
       </p>
     )}
@@ -429,7 +429,7 @@ export const MacroReentryCard = ({
       )}
       {data.skewReason === null ? null : (
         <p
-          className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-amber-700 text-xs dark:text-amber-300"
+          className="rounded-md border border-warning-border bg-warning-subtle px-3 py-2 text-warning-foreground text-xs"
           data-macro-reentry-skew=""
           role="status"
         >

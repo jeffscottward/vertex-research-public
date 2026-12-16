@@ -281,7 +281,9 @@ const evaluateHyOasSignal = (
       observationDate === null
         ? "Missing: no valid positive HY_OAS observations stored."
         : points.length === 0
-          ? `Stale/missing: newest stored HY_OAS observation (${observationDate}) is outside the 90-day read window.`
+          ? input.points.length === 0
+            ? `Stale/missing: newest stored HY_OAS observation (${observationDate}) is outside the 90-day read window.`
+            : "Missing: no valid positive HY_OAS observations stored."
           : `Missing: no HY_OAS observation found 7–${MACRO_REENTRY_MAX_PRIOR_GAP_DAYS} calendar days before ${observationDate}.`;
     return {
       ageDays,
@@ -486,6 +488,10 @@ const evaluateCrossSignalSkew = (
   const hyLagBehindEquities = daysBetween(hyOasDate, kreSpyDate);
   if (hyLagBehindEquities > MACRO_REENTRY_MAX_HY_EQUITY_SKEW_DAYS) {
     return `Cross-signal skew: FRED HY_OAS (${hyOasDate}) lags KRE/SPY (${kreSpyDate}) by ${hyLagBehindEquities} calendar days (limit ${MACRO_REENTRY_MAX_HY_EQUITY_SKEW_DAYS}).`;
+  }
+  const hyLeadAheadOfEquities = -hyLagBehindEquities;
+  if (hyLeadAheadOfEquities > MACRO_REENTRY_MAX_DXY_EQUITY_SKEW_DAYS) {
+    return `Cross-signal skew: FRED HY_OAS (${hyOasDate}) leads KRE/SPY (${kreSpyDate}) by ${hyLeadAheadOfEquities} calendar days (limit ${MACRO_REENTRY_MAX_DXY_EQUITY_SKEW_DAYS}).`;
   }
   return null;
 };

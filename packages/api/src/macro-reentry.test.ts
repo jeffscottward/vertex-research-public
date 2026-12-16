@@ -495,6 +495,31 @@ describe("computeMacroReentryChecklist", () => {
     expect(hySkew.skewReason).toContain("Cross-signal skew: FRED HY_OAS");
     expect(hySkew.status).toBe("stale");
     expect(hySkew.reentryActive).toBe(false);
+
+    // Cross-signal skew: HY_OAS leads stalled KRE/SPY by 5 days (KRE/SPY age 5d <= 5d, DXY within 2d)
+    const hyLeadSkew = computeMacroReentryChecklist({
+      ...alignedInput(),
+      dxy: daily([
+        ["2026-12-04", 104.0],
+        ["2026-12-11", 102.0],
+      ]),
+      hyOas: hySeries([
+        ["2026-12-09", 3.6],
+        ["2026-12-16", 3.3],
+      ]),
+      kre: daily([
+        ["2026-12-04", 60.0],
+        ["2026-12-11", 62.0],
+      ]),
+      spy: daily([
+        ["2026-12-04", 600.0],
+        ["2026-12-11", 606.0],
+      ]),
+    });
+    expect(hyLeadSkew.signals.hyOas.status).toBe("pass");
+    expect(hyLeadSkew.skewReason).toContain("leads KRE/SPY");
+    expect(hyLeadSkew.status).toBe("stale");
+    expect(hyLeadSkew.reentryActive).toBe(false);
   });
 
   it("handles missing series, >90-day fallback dates, unexpected HY_OAS unit, and non-overlapping KRE/SPY", () => {
@@ -588,6 +613,15 @@ describe("computeMacroReentryChecklist", () => {
       hyOas: hySeries([], "percent", null),
     });
     expect(emptyHy.signals.hyOas.reason).toContain("no valid positive HY_OAS");
+
+    const allZeroHy = computeMacroReentryChecklist({
+      ...alignedInput(),
+      hyOas: hySeries([["2026-12-14", 0]], "percent", "2026-12-14"),
+    });
+    expect(allZeroHy.signals.hyOas.status).toBe("missing");
+    expect(allZeroHy.signals.hyOas.reason).toBe(
+      "Missing: no valid positive HY_OAS observations stored."
+    );
 
     const singleHy = computeMacroReentryChecklist({
       ...alignedInput(),
