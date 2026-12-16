@@ -75,6 +75,19 @@ const scrubMessage = (
     : {}),
 });
 
+const scrubLeafStrings = <T>(value: T): T => {
+  if (typeof value === "string") return scrubSecretText(value) as T;
+  if (Array.isArray(value))
+    return value.map((item) => scrubLeafStrings(item)) as T;
+  if (value !== null && typeof value === "object") {
+    const next: Record<string, unknown> = {};
+    for (const [key, entry] of Object.entries(value))
+      next[key] = scrubLeafStrings(entry);
+    return next as T;
+  }
+  return value;
+};
+
 const scrubTrace = (
   trace: readonly AssistantCheckpointTraceEntry[]
 ): AssistantCheckpointTraceEntry[] =>
@@ -85,7 +98,9 @@ const scrubTrace = (
       error: entry.error === null ? null : scrubSecretText(entry.error),
       ok: entry.ok,
       tool: entry.tool,
-      ...(entry.artifact === undefined ? {} : { artifact: entry.artifact }),
+      ...(entry.artifact === undefined
+        ? {}
+        : { artifact: scrubLeafStrings(entry.artifact) }),
     }))
   );
 

@@ -955,15 +955,19 @@ export const assistantSend = api.assistant.send
               ? {}
               : {
                   onCheckpoint: async (snap) => {
-                    const saved = await checkpointsRepository.saveStep({
-                      id: checkpoint.id,
-                      inputTokens: snap.inputTokens,
-                      leaseEpoch: checkpoint.leaseEpoch,
-                      modelCalls: snap.modelCalls,
-                      outputTokens: snap.outputTokens,
-                      state: prepareStorableCheckpointState(snap),
-                      step: snap.step,
-                    });
+                    const saved = await stored(
+                      () =>
+                        checkpointsRepository.saveStep({
+                          id: checkpoint.id,
+                          inputTokens: snap.inputTokens,
+                          leaseEpoch: checkpoint.leaseEpoch,
+                          modelCalls: snap.modelCalls,
+                          outputTokens: snap.outputTokens,
+                          state: prepareStorableCheckpointState(snap),
+                          step: snap.step,
+                        }),
+                      errors
+                    );
                     if (saved === null)
                       throw new AssistantCheckpointLeaseLostError(
                         checkpoint.id,
@@ -972,10 +976,14 @@ export const assistantSend = api.assistant.send
                     latestSnapshot = snap;
                   },
                   onHeartbeat: async () => {
-                    const alive = await checkpointsRepository.heartbeat({
-                      id: checkpoint.id,
-                      leaseEpoch: checkpoint.leaseEpoch,
-                    });
+                    const alive = await stored(
+                      () =>
+                        checkpointsRepository.heartbeat({
+                          id: checkpoint.id,
+                          leaseEpoch: checkpoint.leaseEpoch,
+                        }),
+                      errors
+                    );
                     if (!alive)
                       throw new AssistantCheckpointLeaseLostError(
                         checkpoint.id,

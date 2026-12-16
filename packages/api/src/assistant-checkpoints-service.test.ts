@@ -30,6 +30,7 @@ import type { ApiContext } from "./server/context.ts";
 import {
   AssistantCheckpointLeaseLostError,
   DatabasePersistenceError,
+  InvalidRepositoryInputError,
 } from "@darkfactory/db/server";
 import { canonicalAssistantRequestHash } from "./server/turn-checkpoints.ts";
 
@@ -1431,5 +1432,75 @@ describe("assistant.send idempotencyKey, resumeToken, and lease fencing", () => 
     });
     const unexpectedCkpt = [...unexpectedErrStore.checkpoints.values()][0];
     expect(unexpectedCkpt?.status).toBe("failed");
+
+    // 11. InvalidRepositoryInputError on createOrFind maps to VALIDATION_ERROR (422),
+    // and DatabasePersistenceError on heartbeat/saveStep maps to STORAGE_ERROR (503).
+    const invalidInputStore = createMemoryAssistantStore();
+    invalidInputStore.assistantCheckpoints = {
+      ...invalidInputStore.assistantCheckpoints,
+      createOrFind: async () => {
+        throw new InvalidRepositoryInputError("message must not be blank");
+      },
+    };
+    await expect(
+      clientFor(invalidInputStore, scriptClient([])).assistant.send({
+        message: "x",
+        mode: "plan",
+        threadId: "thread-1",
+      })
+    ).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+
+    const hbErrStore = createMemoryAssistantStore();
+    hbErrStore.assistantCheckpoints = {
+      ...hbErrStore.assistantCheckpoints,
+      heartbeat: async () => {
+        throw new DatabasePersistenceError("assistant checkpoint heartbeat");
+      },
+    };
+    const hbErrStream = await clientFor(
+      hbErrStore,
+      scriptClient([])
+    ).assistant.send({
+      message: "Heartbeat DB error",
+      mode: "plan",
+      threadId: "thread-1",
+    });
+    await expect(collectEvents(hbErrStream)).rejects.toMatchObject({
+      code: "STORAGE_ERROR",
+    });
+    expect([...hbErrStore.checkpoints.values()][0]?.status).toBe("failed");
+
+    const saveErrStore = createMemoryAssistantStore();
+    saveErrStore.assistantCheckpoints = {
+      ...saveErrStore.assistantCheckpoints,
+      saveStep: async () => {
+        throw new DatabasePersistenceError("assistant checkpoint save step");
+      },
+    };
+    const saveErrStream = await clientFor(
+      saveErrStore,
+      scriptClient([
+        {
+          content: "",
+          inputTokens: 10,
+          outputTokens: 5,
+          toolCalls: [
+            {
+              function: { arguments: "{}", name: "papers_list" },
+              id: "tc-save-err",
+              type: "function",
+            },
+          ],
+        },
+      ])
+    ).assistant.send({
+      message: "SaveStep DB error",
+      mode: "plan",
+      threadId: "thread-1",
+    });
+    await expect(collectEvents(saveErrStream)).rejects.toMatchObject({
+      code: "STORAGE_ERROR",
+    });
+    expect([...saveErrStore.checkpoints.values()][0]?.status).toBe("failed");
   });
 });

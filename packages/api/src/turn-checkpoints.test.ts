@@ -261,6 +261,45 @@ describe("turn-checkpoints helpers", () => {
       10
     );
     expect(tiny.trace[0]?.artifact).toBeUndefined();
+
+    // Scrubs secret string leaves inside structured artifacts without mutating keys or primitives.
+    const scrubbedArtifactState = prepareStorableCheckpointState({
+      artifactBytesUsed: 64,
+      drawingNumber: 0,
+      messages: [
+        { content: "sys", role: "system" },
+        { content: "teach me", role: "user" },
+      ],
+      proposals: [],
+      trace: [
+        {
+          args: "{}",
+          artifact: {
+            kind: "teach",
+            steps: [
+              {
+                body: "Never paste Bearer sk-live-secret-token-1234567890 here",
+                price: 500,
+                title: "Step 1",
+              },
+            ],
+            topic: "Gamma",
+          },
+          durationMs: 4,
+          error: null,
+          ok: true,
+          tool: "teach_steps",
+        },
+      ],
+    });
+    expect(
+      JSON.stringify(scrubbedArtifactState.trace[0]?.artifact)
+    ).not.toContain("sk-live-secret-token-1234567890");
+    expect(scrubbedArtifactState.trace[0]?.artifact).toMatchObject({
+      kind: "teach",
+      steps: [{ price: 500, title: "Step 1" }],
+      topic: "Gamma",
+    });
   });
 
   it("validates restorable checkpoint messages require a leading system prompt", () => {

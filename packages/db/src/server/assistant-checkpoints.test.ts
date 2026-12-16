@@ -18,6 +18,10 @@ import {
   createAssistantCheckpointsRepository,
 } from "./assistant-checkpoints.ts";
 import type { DatabaseExecutor } from "./client.ts";
+import {
+  DatabasePersistenceError,
+  InvalidRepositoryInputError,
+} from "./repository-errors.ts";
 
 const dialect = new PgDialect();
 const queryOf = (expression: SQL) => dialect.sqlToQuery(expression);
@@ -247,7 +251,7 @@ describe("createAssistantCheckpointsRepository", () => {
         threadId: "thread-1",
         userId: "user-1",
       })
-    ).rejects.toThrow("references missing user message");
+    ).rejects.toBeInstanceOf(DatabasePersistenceError);
   });
 
   it("createOrFind inserts user message, bumps thread, and creates checkpoint atomically", async () => {
@@ -317,7 +321,7 @@ describe("createAssistantCheckpointsRepository", () => {
         threadId: "thread-1",
         userId: "user-1",
       })
-    ).rejects.toThrow("user message insert failed");
+    ).rejects.toBeInstanceOf(DatabasePersistenceError);
 
     const noCkpt = repoFor([[sampleMessage()], [], []]);
     await expect(
@@ -330,7 +334,7 @@ describe("createAssistantCheckpointsRepository", () => {
         threadId: "thread-1",
         userId: "user-1",
       })
-    ).rejects.toThrow("assistant checkpoint insert failed");
+    ).rejects.toBeInstanceOf(DatabasePersistenceError);
   });
 
   it("getByResumeToken and getMessagesByIds scope lookups cleanly", async () => {
@@ -601,7 +605,58 @@ describe("createAssistantCheckpointsRepository", () => {
         toolCalls: [],
         userId: "user-1",
       })
-    ).rejects.toThrow("reply insert failed");
+    ).rejects.toBeInstanceOf(DatabasePersistenceError);
+  });
+
+  it("maps AssistantRecordInputError to InvalidRepositoryInputError and driver errors to DatabasePersistenceError", async () => {
+    const { repository } = repoFor([]);
+    await expect(
+      repository.createOrFind({
+        idempotencyKey: null,
+        initialState: sampleState(),
+        messageContent: "\u0000\u0007",
+        mode: "plan",
+        requestHash: "a".repeat(64),
+        resumeToken: "ckp_0123456789abcdef0123456789abcdef",
+        threadId: "thread-1",
+        userId: "user-1",
+      })
+    ).rejects.toBeInstanceOf(InvalidRepositoryInputError);
+
+    await expect(
+      repository.saveStep({
+        id: "ckpt-1",
+        inputTokens: -1,
+        leaseEpoch: 1,
+        modelCalls: 1,
+        outputTokens: 0,
+        state: sampleState(),
+        step: 1,
+      })
+    ).rejects.toBeInstanceOf(InvalidRepositoryInputError);
+
+    const brokenDb = {
+      select: () => {
+        throw new Error("connection reset by peer");
+      },
+      update: () => {
+        throw new Error("relation assistant_turn_checkpoints does not exist");
+      },
+    } as unknown as DatabaseExecutor;
+    const brokenRepo = createAssistantCheckpointsRepository(brokenDb, {
+      generateId: () => "id-1",
+      now: () => NOW,
+    });
+    await expect(
+      brokenRepo.getByResumeToken({
+        resumeToken: "ckp_0123456789abcdef0123456789abcdef",
+        threadId: "thread-1",
+        userId: "user-1",
+      })
+    ).rejects.toBeInstanceOf(DatabasePersistenceError);
+    await expect(
+      brokenRepo.heartbeat({ id: "ckpt-1", leaseEpoch: 1 })
+    ).rejects.toBeInstanceOf(DatabasePersistenceError);
   });
 
   it("uses ON DELETE cascade on reply_message_id in migration 0114 so deletes never violate finished_check", () => {
