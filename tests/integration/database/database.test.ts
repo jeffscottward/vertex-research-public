@@ -65,9 +65,14 @@ const VERTEX_PRIMARY_KEYS: Readonly<Record<string, string>> = {
   academy_lesson_specs: "slug",
   agent_alert_events: "id",
   agent_alert_rules: "id",
+  agent_chat_spans: "trace_id,span_id",
+  agent_chat_traces: "trace_id",
+  agent_concurrency_leases: "lease_id",
+  agent_eval_dataset_entries: "id",
   agent_memory_entries: "id",
   agent_model_run_events: "id",
   agent_model_runs: "id",
+  agent_outcome_watchers: "watcher_id",
   agent_rollout_experiments: "id",
   agent_steering_directives: "id",
   agent_task_events: "id",
@@ -819,6 +824,7 @@ describe("DF-031 through DF-039 ordinary Postgres persistence", {
     expectedKeys.push(
       // Target of academy_lesson_specs_source_fk (a lesson's course is its source's course).
       "u:academy_lesson_sources:source_id,course",
+      "u:agent_eval_dataset_entries:trace_id",
       "u:passkey:credential_id",
       "u:rate_limit:key",
       "u:session:token",
