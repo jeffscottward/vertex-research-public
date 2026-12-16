@@ -65,4 +65,120 @@ describe("autopilot tick client", () => {
     expect(await runAutopilotTick([], thrown.io)).toBe(1);
     expect(thrown.err.join("")).toContain("offline");
   });
+
+  it("retries HTTP 429 with exponential backoff and Retry-After, logging without leaking the key", async () => {
+    const out: string[] = [];
+    const err: string[] = [];
+    const sleeps: number[] = [];
+    const responses = [
+      new Response(
+        '{"json":{"code":"TOO_MANY_REQUESTS","status":429,"message":"Agent API key rate limit exceeded"}}',
+        { status: 429 }
+      ),
+      new Response("rate limited", {
+        headers: { "retry-after": "1" },
+        status: 429,
+      }),
+      Response.json({ json: { results: [{ id: "camp-1" }] } }),
+    ];
+    let idx = 0;
+    const post = vi.fn(async () => responses[idx++] as Response);
+
+    const exitCode = await runAutopilotTick([], {
+      env,
+      monotonicNow: () => 0,
+      post,
+      random: () => 1,
+      sleep: async (ms) => {
+        sleeps.push(ms);
+      },
+      stderr: { write: (text: string) => err.push(text) },
+      stdout: { write: (text: string) => out.push(text) },
+    });
+
+    expect(exitCode).toBe(0);
+    expect(post).toHaveBeenCalledTimes(3);
+    expect(sleeps).toEqual([500, 1000]);
+    expect(out).toEqual(['{"results":[{"id":"camp-1"}]}\n']);
+    const stderrText = err.join("");
+    expect(stderrText).toContain("attempt 1/4");
+    expect(stderrText).toContain("source=exponential");
+    expect(stderrText).toContain("attempt 2/4");
+    expect(stderrText).toContain("source=retry-after");
+    expect(stderrText).not.toContain("secret-key");
+  });
+
+  it("fails cleanly with attempt count when 429 retries or budget exhaust, and never retries non-429 4xx", async () => {
+    // Exhaust maxRetries
+    const exhaustErr: string[] = [];
+    const exhaustSleeps: number[] = [];
+    const exhaustPost = vi.fn(
+      async () => new Response("rate limit secret-key", { status: 429 })
+    );
+    expect(
+      await runAutopilotTick([], {
+        env,
+        monotonicNow: () => 0,
+        post: exhaustPost,
+        random: () => 0,
+        sleep: async (ms) => {
+          exhaustSleeps.push(ms);
+        },
+        stderr: { write: (text: string) => exhaustErr.push(text) },
+        stdout: { write: () => undefined },
+      })
+    ).toBe(1);
+    expect(exhaustPost).toHaveBeenCalledTimes(4);
+    expect(exhaustSleeps).toEqual([250, 500, 1000]);
+    const exhaustLog = exhaustErr.join("");
+    expect(exhaustLog).toContain(
+      "autopilot tick returned HTTP 429 after 4 attempts (retries exhausted): rate limit [REDACTED]"
+    );
+    expect(exhaustLog).not.toContain("secret-key");
+
+    // Fail fast on oversized Retry-After exceeding budget
+    const budgetErr: string[] = [];
+    const budgetSleep = vi.fn(async () => undefined);
+    const budgetPost = vi.fn(
+      async () =>
+        new Response("long lockout", {
+          headers: { "retry-after": "60" },
+          status: 429,
+        })
+    );
+    expect(
+      await runAutopilotTick([], {
+        backoff: { maxTotalWaitMs: 4000 },
+        env,
+        monotonicNow: () => 0,
+        post: budgetPost,
+        sleep: budgetSleep,
+        stderr: { write: (text: string) => budgetErr.push(text) },
+        stdout: { write: () => undefined },
+      })
+    ).toBe(1);
+    expect(budgetPost).toHaveBeenCalledTimes(1);
+    expect(budgetSleep).not.toHaveBeenCalled();
+    expect(budgetErr.join("")).toContain("backoff budget exhausted");
+    expect(budgetErr.join("")).toContain("60000ms > remaining budget 4000ms");
+
+    // Non-429 4xx fails immediately with 0 retries
+    for (const status of [400, 401, 403]) {
+      const err: string[] = [];
+      const sleep = vi.fn(async () => undefined);
+      const post = vi.fn(async () => new Response("nope", { status }));
+      expect(
+        await runAutopilotTick([], {
+          env,
+          post,
+          sleep,
+          stderr: { write: (text: string) => err.push(text) },
+          stdout: { write: () => undefined },
+        })
+      ).toBe(1);
+      expect(post).toHaveBeenCalledTimes(1);
+      expect(sleep).not.toHaveBeenCalled();
+      expect(err.join("")).toContain(`HTTP ${status}: nope`);
+    }
+  });
 });
