@@ -124,7 +124,10 @@ const recordDroppedListItem = (
   if (item[2] !== undefined) {
     resetOrderedFrom(ordered, indent + 1);
     const current = ordered.get(indent);
-    ordered.set(indent, { count: current?.count ?? 0, renumber: true });
+    ordered.set(indent, {
+      count: current?.count ?? 0,
+      renumber: current === undefined || item[2] !== "1",
+    });
   }
   return indent;
 };
@@ -141,6 +144,9 @@ const rewriteOrderedLine = (
   const indent = (match[1] as string).length;
   resetOrderedFrom(ordered, indent + 1);
   const state = ordered.get(indent) ?? { count: 0, renumber: false };
+  if (state.renumber && state.count === 0 && match[2] === "1") {
+    state.renumber = false;
+  }
   state.count += 1;
   ordered.set(indent, state);
   return state.renumber ? `${match[1]}${state.count}${match[3]}` : line;
@@ -196,13 +202,31 @@ const formatKeptMarkdownLine = (
   return next;
 };
 
-const isDroppedListChild = (
+interface DroppedBlockState {
+  droppedFence: boolean;
+  droppedListIndent: number | undefined;
+}
+
+const isInsideDroppedBlock = (
   line: string,
-  droppedListIndent: number | undefined
-): boolean =>
-  droppedListIndent !== undefined &&
-  line !== "" &&
-  indentOf(line) > droppedListIndent;
+  fence: boolean,
+  state: DroppedBlockState
+): boolean => {
+  if (state.droppedFence) {
+    if (fence) state.droppedFence = false;
+    return true;
+  }
+  if (
+    state.droppedListIndent !== undefined &&
+    line !== "" &&
+    indentOf(line) > state.droppedListIndent
+  ) {
+    if (fence) state.droppedFence = true;
+    return true;
+  }
+  if (line !== "") state.droppedListIndent = undefined;
+  return false;
+};
 
 const pruneMarkdown = (
   source: string,
@@ -211,21 +235,23 @@ const pruneMarkdown = (
 ): string => {
   const kept: string[] = [];
   const ordered = new Map<number, OrderedListState>();
+  const block: DroppedBlockState = {
+    droppedFence: false,
+    droppedListIndent: undefined,
+  };
   let fenced = false;
   let dropped = false;
-  let droppedListIndent: number | undefined;
   for (const line of source.split("\n")) {
     const fence = FENCE.test(line);
     if (fence) fenced = !fenced;
-    if (isDroppedListChild(line, droppedListIndent)) {
+    if (isInsideDroppedBlock(line, fence, block)) {
       dropped = true;
       continue;
     }
-    if (line !== "") droppedListIndent = undefined;
     const next = fence || fenced ? line : pruneLine(line, from, footprint);
     if (next === undefined) {
       dropped = true;
-      droppedListIndent = recordDroppedListItem(line, ordered);
+      block.droppedListIndent = recordDroppedListItem(line, ordered);
       continue;
     }
     // Dropping a paragraph must not leave two blank lines behind.

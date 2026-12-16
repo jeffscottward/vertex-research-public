@@ -351,6 +351,48 @@ describe("withoutOperator", () => {
     );
   });
 
+  it("preserves 1./1. ordered list style and drops whole fenced blocks inside dropped items", () => {
+    const markdown = [
+      "## One-style lists",
+      "",
+      "1. Drop `apps/operator` first.",
+      "1. Keep second.",
+      "1. Keep third.",
+      "",
+      "## Mid-drop one-style list",
+      "",
+      "1. Keep one.",
+      "1. Keep two.",
+      "1. Drop `apps/operator` three:",
+      "   ```sh",
+      "   cat <<EOF",
+      "",
+      "column-zero heredoc line",
+      "EOF",
+      "   ```",
+      "1. Keep four.",
+      "",
+    ].join("\n");
+    const result = withoutOperator(
+      texts({ ...PLANE, "docs/one-style.md": markdown })
+    );
+    expect(result.texts.get("docs/one-style.md")).toBe(
+      [
+        "## One-style lists",
+        "",
+        "1. Keep second.",
+        "1. Keep third.",
+        "",
+        "## Mid-drop one-style list",
+        "",
+        "1. Keep one.",
+        "1. Keep two.",
+        "1. Keep four.",
+        "",
+      ].join("\n")
+    );
+  });
+
   it("changes nothing but env keys when no package is an agent-sdlc brick", () => {
     const readme = "Run `bun run dev`. See [ops](ops.md).\n";
     const result = withoutOperator(
