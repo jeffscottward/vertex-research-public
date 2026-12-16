@@ -1075,8 +1075,8 @@ export const createAgentDurableOutcomesRepository = (
       const eventType = requireDurableText(input.eventType, "eventType", 96);
       const matchKeyHash = hashWatcherMatchKey(eventType, input.matchKey);
       if (
-        !Number.isFinite(input.timeoutMs) ||
-        input.timeoutMs <= 0 ||
+        !Number.isInteger(input.timeoutMs) ||
+        input.timeoutMs < 1 ||
         input.timeoutMs > DURABLE_WATCHER_TIMEOUT_MAX_MS
       ) {
         throw new InvalidRepositoryInputError(

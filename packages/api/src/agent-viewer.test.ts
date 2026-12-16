@@ -322,7 +322,11 @@ const REVIEWED_READS: readonly string[] = [
   "masterRules.search",
   "nautilusArm.status",
   // GET without side effects; the handler itself refuses viewers (operator chat traces).
+  "observability.evalDataset.list",
   "observability.snapshot",
+  "observability.traces.get",
+  "observability.traces.list",
+  "observability.watchers.list",
   "openbb.aisVessels",
   "openbb.changes13f",
   "openbb.cot",

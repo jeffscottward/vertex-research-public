@@ -39,6 +39,7 @@ import { storableTrace } from "./assistant-chart-tools.ts";
 import type { ApiContext } from "./context.ts";
 import { marketNoteAssistantLines } from "./market-notes.ts";
 import { processChatTracer } from "./observability.ts";
+import { mapDurableStorageError } from "./observability-durable.ts";
 import {
   AGENT_VIEWER_PLAN_ONLY_MESSAGE,
   isAgentViewerEmail,
@@ -460,16 +461,14 @@ export const assistantSend = api.assistant.send
       runtime.concurrencyLimiter === undefined &&
       durableOutcomes !== undefined
     ) {
-      const lease = await stored(
-        () =>
-          durableOutcomes.acquireConcurrencyLease({
-            scopeKey: `assistant:${userId}`,
-            holderId: context.requestId,
-            maxConcurrent: ASSISTANT_MAX_CONCURRENT_TURNS_PER_USER,
-            leaseTtlMs: ASSISTANT_CONCURRENCY_LEASE_TTL_MS,
-          }),
-        errors
-      );
+      const lease = await durableOutcomes
+        .acquireConcurrencyLease({
+          scopeKey: `assistant:${userId}`,
+          holderId: context.requestId,
+          maxConcurrent: ASSISTANT_MAX_CONCURRENT_TURNS_PER_USER,
+          leaseTtlMs: ASSISTANT_CONCURRENCY_LEASE_TTL_MS,
+        })
+        .catch((error: unknown) => mapDurableStorageError(error, errors));
       if (lease === null) {
         throw failures.RATE_LIMITED({
           message: `Too many concurrent assistant turns (limit ${ASSISTANT_MAX_CONCURRENT_TURNS_PER_USER} per user)`,

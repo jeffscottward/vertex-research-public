@@ -175359,7 +175359,7 @@
                           "const": true
                         },
                         "message": {
-                          "default": "Durable agent outcome storage unavailable",
+                          "default": "Durable agent outcome database query failed",
                           "type": "string"
                         },
                         "status": {
@@ -176148,7 +176148,7 @@
                           "const": true
                         },
                         "message": {
-                          "default": "Durable agent outcome storage unavailable",
+                          "default": "Durable agent outcome database query failed",
                           "type": "string"
                         },
                         "status": {
@@ -176918,7 +176918,7 @@
                           "const": true
                         },
                         "message": {
-                          "default": "Durable agent outcome storage unavailable",
+                          "default": "Durable agent outcome database query failed",
                           "type": "string"
                         },
                         "status": {
@@ -178463,7 +178463,7 @@
                           "const": true
                         },
                         "message": {
-                          "default": "Durable agent outcome storage unavailable",
+                          "default": "Durable agent outcome database query failed",
                           "type": "string"
                         },
                         "status": {
@@ -179188,7 +179188,7 @@
                           "const": true
                         },
                         "message": {
-                          "default": "Durable agent outcome storage unavailable",
+                          "default": "Durable agent outcome database query failed",
                           "type": "string"
                         },
                         "status": {
@@ -179719,7 +179719,7 @@
                           "const": true
                         },
                         "message": {
-                          "default": "Durable agent outcome storage unavailable",
+                          "default": "Durable agent outcome database query failed",
                           "type": "string"
                         },
                         "status": {
@@ -180262,7 +180262,7 @@
                           "const": true
                         },
                         "message": {
-                          "default": "Durable agent outcome storage unavailable",
+                          "default": "Durable agent outcome database query failed",
                           "type": "string"
                         },
                         "status": {
@@ -180700,7 +180700,7 @@
                           "const": true
                         },
                         "message": {
-                          "default": "Durable agent outcome storage unavailable",
+                          "default": "Durable agent outcome database query failed",
                           "type": "string"
                         },
                         "status": {
@@ -181327,7 +181327,7 @@
                           "const": true
                         },
                         "message": {
-                          "default": "Durable agent outcome storage unavailable",
+                          "default": "Durable agent outcome database query failed",
                           "type": "string"
                         },
                         "status": {

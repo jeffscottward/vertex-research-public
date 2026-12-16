@@ -5,6 +5,7 @@
 // See: docs/vertex-rebuild/durable-agent-outcomes-design.md.
 import { createHash } from "node:crypto";
 import {
+  DURABLE_ATTRIBUTES_MAX_BYTES,
   DURABLE_ATTRIBUTES_MAX_KEYS,
   DURABLE_CHAT_SPAN_KINDS,
   DURABLE_CHAT_TRACE_STATUSES,
@@ -112,17 +113,24 @@ export const sanitizeDurableAttributes = (
     if (Object.keys(out).length >= DURABLE_ATTRIBUTES_MAX_KEYS) break;
     const key = scrubDurableText(rawKey, ATTRIBUTE_KEY_MAX);
     if (key.length === 0) continue;
+    let nextValue: DurableChatAttributeValue | undefined;
     if (isSecretKey(key)) {
-      out[key] = REDACTED;
-      continue;
-    }
-    if (typeof value === "string") {
-      out[key] = scrubDurableText(value, ATTRIBUTE_TEXT_MAX);
+      nextValue = REDACTED;
+    } else if (typeof value === "string") {
+      nextValue = scrubDurableText(value, ATTRIBUTE_TEXT_MAX);
     } else if (typeof value === "number" && Number.isFinite(value)) {
-      out[key] = value;
+      nextValue = value;
     } else if (typeof value === "boolean") {
-      out[key] = value;
+      nextValue = value;
     }
+    if (nextValue === undefined) continue;
+    if (
+      Buffer.byteLength(JSON.stringify({ ...out, [key]: nextValue }), "utf8") >
+      DURABLE_ATTRIBUTES_MAX_BYTES
+    ) {
+      break;
+    }
+    out[key] = nextValue;
   }
   return out;
 };

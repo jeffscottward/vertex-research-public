@@ -107,3 +107,15 @@ CREATE UNIQUE INDEX "agent_outcome_watchers_one_open_per_trace_idx" ON "agent_ou
 CREATE INDEX "agent_outcome_watchers_open_match_idx" ON "agent_outcome_watchers" USING btree ("event_type","match_key_hash","expires_at") WHERE "agent_outcome_watchers"."status" = 'open';--> statement-breakpoint
 CREATE INDEX "agent_outcome_watchers_trace_idx" ON "agent_outcome_watchers" USING btree ("trace_id","registered_at" DESC NULLS LAST);--> statement-breakpoint
 CREATE INDEX "agent_outcome_watchers_open_expires_idx" ON "agent_outcome_watchers" USING btree ("expires_at") WHERE "agent_outcome_watchers"."status" = 'open';
+--> statement-breakpoint
+-- App-role privileges: when an operator applies migrations as another role, the app role
+-- "vertex_research" still gets the privileges the durable agent outcomes repository uses
+-- (upsert/read/prune traces and spans, register/settle/prune deferred watchers, acquire/delete
+-- concurrency leases, and sync/annotate curated eval dataset entries).
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'vertex_research') THEN
+    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "agent_chat_traces", "agent_chat_spans", "agent_outcome_watchers", "agent_concurrency_leases", "agent_eval_dataset_entries" TO "vertex_research";
+  END IF;
+END
+$$;

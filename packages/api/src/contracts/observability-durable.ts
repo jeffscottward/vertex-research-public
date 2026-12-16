@@ -19,7 +19,7 @@ export const OBSERVABILITY_DURABLE_ERRORS = {
     status: 404,
   },
   STORAGE_ERROR: {
-    message: "Durable agent outcome storage unavailable",
+    message: "Durable agent outcome database query failed",
     status: 503,
   },
   UNAUTHORIZED: { message: "Authentication required", status: 401 },

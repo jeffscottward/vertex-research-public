@@ -235,6 +235,16 @@ describe("agent durable outcomes normalization helpers", () => {
     expect(clean["okBool"]).toBe(true);
     expect(clean["okNum"]).toBe(42);
     expect(clean["okStr"]).toBe("[REDACTED]");
+
+    const multibyte: Record<string, unknown> = {};
+    for (let i = 0; i < 16; i += 1) {
+      multibyte[`${"漢".repeat(90)}${i}`] = "漢".repeat(120);
+    }
+    const bounded = sanitizeDurableAttributes(multibyte);
+    expect(Object.keys(bounded).length).toBeLessThan(16);
+    expect(
+      Buffer.byteLength(JSON.stringify(bounded), "utf8")
+    ).toBeLessThanOrEqual(8192);
   });
 
   it("clamps [0, 1] scores and computes exponential decay accurately", () => {
@@ -762,6 +772,14 @@ describe("createAgentDurableOutcomesRepository", () => {
         eventType: "ev",
         matchKey: "k",
         timeoutMs: 0,
+      })
+    ).rejects.toBeInstanceOf(InvalidRepositoryInputError);
+    await expect(
+      repo.registerWatcher({
+        traceId: "tr-1",
+        eventType: "ev",
+        matchKey: "k",
+        timeoutMs: 0.5,
       })
     ).rejects.toBeInstanceOf(InvalidRepositoryInputError);
     await expect(
