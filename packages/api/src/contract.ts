@@ -35,6 +35,7 @@ import { researchScreenContract } from "./contracts/research-screen.ts";
 import { observabilityContract } from "./contracts/observability.ts";
 import { researchStudiesContract } from "./contracts/research-studies.ts";
 import { flowContract } from "./contracts/flow.ts";
+import { dayTradingContract } from "./contracts/day-trading.ts";
 import { connectivityContract } from "./contracts/connectivity.ts";
 import { systemStatusContract } from "./contracts/system-status.ts";
 import { semanticTermsContract } from "./contracts/semantic-terms.ts";
@@ -341,6 +342,7 @@ export const appContract = {
   researchStudies: researchStudiesContract,
   observability: observabilityContract,
   flow: flowContract,
+  dayTrading: dayTradingContract,
   connectivity: connectivityContract,
   systemStatus: systemStatusContract,
   semanticTerms: semanticTermsContract,

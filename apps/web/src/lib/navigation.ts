@@ -17,6 +17,7 @@ import {
   ChartLine,
   ClipboardCheck,
   Coins,
+  Crosshair,
   Dna,
   FileCheck,
   FileText,
@@ -134,6 +135,7 @@ export const PORTAL_RESEARCH_NAVIGATION: readonly NavigationItem[] =
     { href: "/research", icon: MessageSquare, label: "Research" },
     { href: "/charts", icon: ChartCandlestick, label: "Charts" },
     { href: "/flow", icon: AudioWaveform, label: "Flow" },
+    { href: "/day-trading", icon: Crosshair, label: "Day trading" },
     { href: "/watchlist", icon: ListChecks, label: "Watchlist" },
     { href: "/price-alerts", icon: BellRing, label: "Price alerts" },
     { href: "/news", icon: Newspaper, label: "News monitor" },
@@ -206,10 +208,23 @@ const PORTAL_STOCK_SCREENS: NavigationDisclosure = Object.freeze({
   label: "Stock screens",
 });
 
+/**
+ * Rotation: the rotation matrix and sector rotation views under one collapsible sidebar entry,
+ * keeping Markets & Research within the 1440x900 sidebar visibility budget. The items stay in
+ * PORTAL_RESEARCH_NAVIGATION, adjacent.
+ */
+const PORTAL_ROTATION: NavigationDisclosure = Object.freeze({
+  hrefs: Object.freeze(["/rotation-matrix", "/sector-rotation"]),
+  icon: Orbit,
+  id: "rotation",
+  label: "Rotation",
+});
+
 /** Every collapsible sidebar entry. */
 export const PORTAL_SIDEBAR_DISCLOSURES: readonly NavigationDisclosure[] =
   Object.freeze([
     PORTAL_BACKTEST_LAB,
+    PORTAL_ROTATION,
     PORTAL_STOCK_SCREENS,
     PORTAL_SMART_MONEY,
   ]);
@@ -377,6 +392,7 @@ const VERTEX_PORTAL_ROUTE_PATHS = Object.freeze([
   "/autopilot",
   "/charts",
   "/flow",
+  "/day-trading",
   "/deployments",
   "/drafts",
   "/engines",
@@ -457,6 +473,7 @@ export const OPERATOR_PORTAL_ROUTE_PATHS = Object.freeze([
   "/autopilot",
   "/charts",
   "/flow",
+  "/day-trading",
   "/deployments",
   "/drafts",
   "/baskets",
