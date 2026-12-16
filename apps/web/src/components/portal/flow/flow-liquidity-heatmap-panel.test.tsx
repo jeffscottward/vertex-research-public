@@ -48,6 +48,26 @@ const stateOf = (container: HTMLElement) =>
     .querySelector("[data-flow-heatmap]")
     ?.getAttribute("data-flow-heatmap-state");
 
+const chooseTerminalSelect = async (
+  container: HTMLElement,
+  selector: string,
+  value: string
+) => {
+  const trigger = container.querySelector<HTMLButtonElement>(selector);
+  if (trigger === null) throw new Error(`missing combobox ${selector}`);
+  await act(async () => {
+    trigger.click();
+  });
+  const option = trigger.parentElement?.querySelector<HTMLLIElement>(
+    `[role="option"][data-option-value="${value}"]`
+  );
+  if (option === null || option === undefined)
+    throw new Error(`missing option ${value} for ${selector}`);
+  await act(async () => {
+    option.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+  });
+};
+
 describe("FlowLiquidityHeatmapPanel", () => {
   it("renders loading state with reserved height and group title for SPY/ES", async () => {
     const container = await mount(
@@ -479,16 +499,11 @@ describe("FlowLiquidityHeatmapPanel", () => {
     ).length;
     expect(persistentCells).toBeLessThan(depthCells);
     expect(persistentCells).toBeGreaterThan(0);
-    const select = (name: string) =>
-      container.querySelector<HTMLSelectElement>(`[data-flow-heatmap-${name}]`);
-    const choose = async (name: string, value: string) => {
-      const element = select(name);
-      if (element === null) throw new Error(`missing ${name} select`);
-      element.value = value;
-      await act(async () =>
-        element.dispatchEvent(new Event("change", { bubbles: true }))
-      );
-    };
+    expect(container.querySelector("select")).toBeNull();
+    const combobox = (name: string) =>
+      container.querySelector<HTMLButtonElement>(`[data-flow-heatmap-${name}]`);
+    const choose = (name: string, value: string) =>
+      chooseTerminalSelect(container, `[data-flow-heatmap-${name}]`, value);
     // The fixture's price swings flip sides often: a 30 min horizon shows levels in its last column.
     await choose("horizon", "30");
     expect(
@@ -508,17 +523,17 @@ describe("FlowLiquidityHeatmapPanel", () => {
     ).toContain("hottest level");
 
     await choose("horizon", "360");
-    expect(select("horizon")?.value).toBe("360");
+    expect(combobox("horizon")?.getAttribute("data-value")).toBe("360");
     expect(
       container.querySelector("[data-flow-heatmap-horizon-note]")?.textContent
     ).toContain("shorter than the 6h horizon");
     await choose("bin", "0");
-    expect(select("bin")?.value).toBe("0");
+    expect(combobox("bin")?.getAttribute("data-value")).toBe("0");
     expect(
       container.querySelector("[data-flow-heatmap-rule]")?.textContent
     ).toContain("0.25 price bins");
     await choose("threshold", "2");
-    expect(select("threshold")?.value).toBe("2");
+    expect(combobox("threshold")?.getAttribute("data-value")).toBe("2");
     expect(
       container.querySelector("[data-flow-heatmap-rule]")?.textContent
     ).toContain("more than 2× the average bin size");
@@ -629,14 +644,9 @@ describe("FlowLiquidityHeatmapPanel", () => {
         symbol="ES"
       />
     );
+    expect(container.querySelector("select")).toBeNull();
     const toggle = container.querySelector<HTMLButtonElement>(
       "[data-flow-heatmap-visibility]"
-    );
-    const bubbleSelect = container.querySelector<HTMLSelectElement>(
-      "[data-flow-heatmap-bubble-size]"
-    );
-    const paletteSelect = container.querySelector<HTMLSelectElement>(
-      "[data-flow-heatmap-palette]"
     );
     expect(toggle?.textContent).toBe("Heatmap: On");
     expect(toggle?.getAttribute("aria-pressed")).toBe("true");
@@ -678,31 +688,28 @@ describe("FlowLiquidityHeatmapPanel", () => {
           ?.getAttribute("r") ?? "0"
       );
     const standardR = firstRadius();
-    await act(async () => {
-      if (bubbleSelect) {
-        bubbleSelect.value = "large";
-        bubbleSelect.dispatchEvent(new Event("change", { bubbles: true }));
-      }
-    });
+    await chooseTerminalSelect(
+      container,
+      "[data-flow-heatmap-bubble-size]",
+      "large"
+    );
     expect(firstRadius()).toBeGreaterThan(standardR);
 
-    await act(async () => {
-      if (bubbleSelect) {
-        bubbleSelect.value = "hidden";
-        bubbleSelect.dispatchEvent(new Event("change", { bubbles: true }));
-      }
-    });
+    await chooseTerminalSelect(
+      container,
+      "[data-flow-heatmap-bubble-size]",
+      "hidden"
+    );
     expect(
       container.querySelectorAll("[data-flow-heatmap-bubble]")
     ).toHaveLength(0);
 
     // Switch colour palette -> colorblind
-    await act(async () => {
-      if (paletteSelect) {
-        paletteSelect.value = "colorblind";
-        paletteSelect.dispatchEvent(new Event("change", { bubbles: true }));
-      }
-    });
+    await chooseTerminalSelect(
+      container,
+      "[data-flow-heatmap-palette]",
+      "colorblind"
+    );
     expect(
       container
         .querySelector("[data-flow-heatmap-bbo='bid']")

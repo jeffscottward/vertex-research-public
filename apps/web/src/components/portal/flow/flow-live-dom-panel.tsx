@@ -69,7 +69,7 @@ import {
   shouldResetDomClientState,
 } from "../../../features/flow/live-dom-view-model.ts";
 import type { FlowSymbol } from "../../../features/flow/view-model.ts";
-import { FLOW_SELECT_CLASS } from "./flow-control-panel.tsx";
+import { TerminalSelect } from "../terminal-controls.tsx";
 
 export interface LiveDomStreamGateway {
   readonly liveDomStream: (
@@ -791,48 +791,52 @@ export const FlowLiveDomPanel = ({
             {paused ? "Resume live" : "Pause"}
           </Button>
 
-          <label className="space-y-1" htmlFor={cadenceId}>
-            <span className="block text-muted-foreground text-xs">Cadence</span>
-            <select
-              className={FLOW_SELECT_CLASS}
-              data-live-dom-cadence=""
+          <div className="space-y-1">
+            <label
+              className="block text-muted-foreground text-xs"
+              htmlFor={cadenceId}
+            >
+              Cadence
+            </label>
+            <TerminalSelect
+              ariaLabel="Cadence"
               id={cadenceId}
-              onChange={(event) =>
-                setCadenceMs(Number(event.target.value) as FlowLiveDomCadenceMs)
+              onChange={(next) =>
+                setCadenceMs(Number(next) as FlowLiveDomCadenceMs)
               }
-              value={cadenceMs}
-            >
-              {LIVE_DOM_CADENCE_OPTIONS.map((option) => (
-                <option key={option.ms} value={option.ms}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
+              options={LIVE_DOM_CADENCE_OPTIONS.map((option) => ({
+                label: option.label,
+                value: String(option.ms),
+              }))}
+              size="compact"
+              triggerDataAttrs={{ "data-live-dom-cadence": "" }}
+              value={String(cadenceMs)}
+            />
+          </div>
 
-          <label className="space-y-1" htmlFor={windowId}>
-            <span className="block text-muted-foreground text-xs">
-              Vol window
-            </span>
-            <select
-              className={FLOW_SELECT_CLASS}
-              data-live-dom-window=""
-              id={windowId}
-              onChange={(event) => {
-                setSinceState({ symbol: domSymbol, value: null });
-                setWindowSeconds(
-                  Number(event.target.value) as FlowLiveDomWindowSeconds
-                );
-              }}
-              value={windowSeconds}
+          <div className="space-y-1">
+            <label
+              className="block text-muted-foreground text-xs"
+              htmlFor={windowId}
             >
-              {LIVE_DOM_WINDOW_OPTIONS.map((option) => (
-                <option key={option.seconds} value={option.seconds}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
+              Vol window
+            </label>
+            <TerminalSelect
+              ariaLabel="Vol window"
+              id={windowId}
+              onChange={(next) => {
+                setSinceState({ symbol: domSymbol, value: null });
+                setWindowSeconds(Number(next) as FlowLiveDomWindowSeconds);
+              }}
+              options={LIVE_DOM_WINDOW_OPTIONS.map((option) => ({
+                label: option.label,
+                value: String(option.seconds),
+              }))}
+              size="compact"
+              triggerDataAttrs={{ "data-live-dom-window": "" }}
+              value={String(windowSeconds)}
+            />
+          </div>
 
           <Button
             aria-pressed={since !== null}

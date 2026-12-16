@@ -341,6 +341,25 @@ const button = (container: HTMLElement, name: string) => {
 
 const click = (element: HTMLElement) => act(async () => element.click());
 
+const openTab = async (
+  container: HTMLElement,
+  tab: "overview" | "depth" | "options" | "snapshot"
+) => {
+  const target = container.querySelector<HTMLButtonElement>(
+    `[data-flow-tab="${tab}"]`
+  );
+  if (target === null) throw new Error(`Missing flow tab ${tab}`);
+  await click(target);
+};
+
+const pickWindow = async (container: HTMLElement, minutes: string) => {
+  const pill = container.querySelector<HTMLButtonElement>(
+    `[data-flow-window] [data-pill-value="${minutes}"]`
+  );
+  if (pill === null) throw new Error(`Missing window pill ${minutes}`);
+  await click(pill);
+};
+
 const empty: FlowSnapshot = {
   ...labFlowSnapshot("SPY", 60),
   confluence: {
@@ -510,8 +529,13 @@ describe("createBrowserFlowGateway", () => {
     } as unknown as ApiClient;
     const container = await render(<FlowWorkspace />);
     await vi.waitFor(() =>
-      expect(container.querySelector("[data-flow-snapshot]")).not.toBeNull()
+      expect(
+        container
+          .querySelector("[data-flow-state]")
+          ?.getAttribute("data-flow-state")
+      ).toBe("idle")
     );
+    expect(container.querySelector("select")).toBeNull();
     expect(snapshot).toHaveBeenCalledWith({ minutes: 120, symbol: "SPY" });
     // SPY has no streamed tape: the page asks for the future of its group.
     expect(tapeSpeed).toHaveBeenCalledWith({ minutes: 120, symbol: "ES" });
@@ -554,6 +578,31 @@ describe("FlowWorkspace", () => {
           ?.getAttribute("data-flow-state")
       ).toBe("idle")
     );
+    expect(container.querySelector("select")).toBeNull();
+    const methodology = container.querySelector<HTMLDetailsElement>(
+      "details[data-flow-methodology]"
+    );
+    expect(methodology).not.toBeNull();
+    expect(methodology?.open).toBe(false);
+    expect(methodology?.textContent).toContain(
+      "Read-only research view. ES and NQ live DOM streams from active CME L2 depth and tape (recorded fallback when offline), while historical depth is recorded (5 s streamed, 1 min sampled fallback); SPY depth and SPY ticks are sampled, so their totals cover only the seconds shown above."
+    );
+    expect(container.querySelector("[data-flow-overview-kpis]")).not.toBeNull();
+    expect(
+      container
+        .querySelector("[data-flow-overview-tape]")
+        ?.getAttribute("data-flow-overview-tape")
+    ).toBe("SPY");
+    expect(
+      container.querySelectorAll("[data-flow-overview-print]")
+    ).toHaveLength(2);
+    expect(
+      container.querySelectorAll("[data-flow-overview-event]")
+    ).toHaveLength(2);
+    await click(
+      container.querySelector("[data-flow-open-snapshot]") as HTMLButtonElement
+    );
+    expect(container.querySelector("select")).toBeNull();
     const text = container.textContent ?? "";
     expect(container.querySelector("[data-flow-as-of]")?.textContent).toContain(
       "As of Oct 30, 4:00 PM EDT"
@@ -564,9 +613,6 @@ describe("FlowWorkspace", () => {
       container.querySelector("[data-flow-chart] figcaption")?.textContent
     ).toBe(
       "Delta per minute (buy − sell) and cumulative delta. 81 of 121 minutes with tape; shaded minutes have none."
-    );
-    expect(text).toContain(
-      "Read-only research view. ES and NQ live DOM streams from active CME L2 depth and tape (recorded fallback when offline), while historical depth is recorded (5 s streamed, 1 min sampled fallback); SPY depth and SPY ticks are sampled, so their totals cover only the seconds shown above."
     );
     expect(
       container.querySelector('[data-metric="Tape coverage"]')
@@ -656,6 +702,7 @@ describe("FlowWorkspace", () => {
     );
     const container = await render(<FlowWorkspace gateway={gateway} />);
     await flush();
+    await openTab(container, "snapshot");
     await click(button(container, "SPY"));
     expect(calls).toHaveLength(1);
 
@@ -677,23 +724,21 @@ describe("FlowWorkspace", () => {
       container.querySelectorAll('[data-flow-level="flip"] td')
     ).toHaveLength(2);
 
-    const select = container.querySelector(
-      "[data-flow-window]"
-    ) as HTMLSelectElement;
-    expect([...select.options].map((option) => option.textContent)).toEqual([
-      "15 min",
-      "30 min",
-      "60 min",
-      "120 min",
-      "240 min",
-      "390 min (full session)",
-    ]);
-    await act(async () => {
-      select.value = "240";
-      select.dispatchEvent(new Event("change", { bubbles: true }));
-    });
+    const windowGroup = container.querySelector("[data-flow-window]");
+    expect(windowGroup?.getAttribute("data-flow-window")).toBe("120");
+    expect(
+      [...(windowGroup?.querySelectorAll("[data-pill-value]") ?? [])].map(
+        (pill) => pill.textContent
+      )
+    ).toEqual(["15m", "30m", "1h", "2h", "4h", "1D"]);
+    await pickWindow(container, "240");
     await flush();
     expect(calls.at(-1)).toEqual({ minutes: 240, symbol: "ES" });
+    expect(
+      container
+        .querySelector("[data-flow-window]")
+        ?.getAttribute("data-flow-window")
+    ).toBe("240");
 
     const before = calls.length;
     await click(
@@ -721,6 +766,21 @@ describe("FlowWorkspace", () => {
   it("explains a never-collected symbol and empty sections", async () => {
     const { gateway } = fixed(() => empty);
     const container = await render(<FlowWorkspace gateway={gateway} />);
+    await vi.waitFor(() =>
+      expect(
+        container.querySelector("[data-flow-overview-tape]")
+      ).not.toBeNull()
+    );
+    expect(
+      container.querySelector("[data-flow-overview-kpis]")?.textContent
+    ).toContain("No GEX snapshot");
+    expect(
+      container.querySelector("[data-flow-overview-prints-empty]")
+    ).not.toBeNull();
+    expect(
+      container.querySelector("[data-flow-overview-events-empty]")
+    ).not.toBeNull();
+    await openTab(container, "snapshot");
     await vi.waitFor(() =>
       expect(container.querySelector("[data-flow-snapshot]")).not.toBeNull()
     );
@@ -751,6 +811,7 @@ describe("FlowWorkspace", () => {
       optionsFlow: { ...base.optionsFlow, topPrints: [] },
     }));
     const container = await render(<FlowWorkspace gateway={gateway} />);
+    await openTab(container, "snapshot");
     await vi.waitFor(() =>
       expect(
         container.querySelector('[data-flow-empty="prints"]')
@@ -781,6 +842,7 @@ describe("FlowWorkspace", () => {
       },
     }));
     const container = await render(<FlowWorkspace gateway={gateway} />);
+    await openTab(container, "snapshot");
     await vi.waitFor(() =>
       expect(container.querySelector("[data-flow-print]")).not.toBeNull()
     );
@@ -825,6 +887,7 @@ describe("FlowWorkspace", () => {
       },
     }));
     const container = await render(<FlowWorkspace gateway={gateway} />);
+    await openTab(container, "snapshot");
     await vi.waitFor(() =>
       expect(container.querySelector("[data-flow-snapshot]")).not.toBeNull()
     );
@@ -895,12 +958,16 @@ describe("FlowWorkspace", () => {
       return labFlowSnapshot("SPY", 120);
     });
     const container = await render(<FlowWorkspace gateway={gateway} />);
+    await openTab(container, "snapshot");
     await vi.waitFor(() =>
       expect(container.querySelector('[role="alert"]')?.textContent).toMatch(
         /^Load failed \d{2}:\d{2} UTC · Flow snapshot not loaded: STORAGE_ERROR: Flow storage request failed; retry · retrying every 60 s$/u
       )
     );
     expect(container.querySelector("[data-flow-snapshot]")).toBeNull();
+    expect(
+      container.querySelector("[data-flow-snapshot-pending]")
+    ).not.toBeNull();
 
     fail = false;
     await click(
@@ -936,6 +1003,7 @@ describe("FlowWorkspace", () => {
       });
     });
     const container = await render(<FlowWorkspace gateway={gateway} />);
+    await openTab(container, "snapshot");
     await click(button(container, "ES"));
     await vi.waitFor(() =>
       expect(
@@ -987,14 +1055,14 @@ describe("FlowWorkspace control panel", () => {
     await idle(container);
     expect(controlCalls).toEqual([{ group: "sp500" }]);
     const panel = container.querySelector("[data-flow-control]");
-    const snapshot = container.querySelector("[data-flow-snapshot]");
+    const overviewTape = container.querySelector("[data-flow-overview-tape]");
     expect(panel?.textContent).toContain("Who is in control: S&P 500");
     const blocks = [
       ...container.querySelectorAll(
-        "[data-flow-control], [data-flow-snapshot]"
+        "[data-flow-control], [data-flow-overview-tape]"
       ),
     ];
-    expect(blocks).toEqual([panel, snapshot]);
+    expect(blocks).toEqual([panel, overviewTape]);
     expect(container.querySelector("[data-flow-not-collected]")).toBeNull();
     const wallDrift = container.querySelector("[data-wall-drift]");
     expect(wallDrift?.getAttribute("data-wall-drift-ticker")).toBe("SPY");
@@ -1002,6 +1070,7 @@ describe("FlowWorkspace control panel", () => {
       wallDrift?.compareDocumentPosition(panel as Node) ??
         Node.DOCUMENT_POSITION_PRECEDING
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await openTab(container, "snapshot");
     const titles = [...container.querySelectorAll("h2")].map(
       (heading) => heading.textContent
     );
@@ -1052,7 +1121,7 @@ describe("FlowWorkspace control panel", () => {
       <FlowWorkspace gateway={gateway} refreshMs={5000} />
     );
     await idle(container);
-    expect(container.querySelector("[data-flow-snapshot]")).not.toBeNull();
+    expect(container.querySelector("[data-flow-overview-tape]")).not.toBeNull();
     expect(
       container.querySelector("[data-flow-control-empty]")?.textContent
     ).toMatch(/^Control document failed to load \(/u);
@@ -1132,6 +1201,7 @@ describe("FlowWorkspace control panel", () => {
     const { gateway } = fixed(() => fresh);
     const container = await render(<FlowWorkspace gateway={gateway} />);
     await idle(container);
+    await openTab(container, "snapshot");
     expect(container.querySelector("[data-flow-all-fresh]")).not.toBeNull();
     expect(container.querySelectorAll("[data-flow-source]")).toHaveLength(0);
     const toggle = button(container, "Show sources");
@@ -1161,6 +1231,7 @@ describe("FlowWorkspace control panel", () => {
     const { gateway } = fixed(() => authBroken);
     const container = await render(<FlowWorkspace gateway={gateway} />);
     await idle(container);
+    await openTab(container, "snapshot");
     expect(container.querySelector("[data-flow-all-fresh]")).toBeNull();
     expect(container.querySelector("[data-flow-auth-alert]")).not.toBeNull();
     expect(
@@ -1184,6 +1255,7 @@ describe("FlowWorkspace control panel", () => {
     const { gateway: nonAuthGateway } = fixed(() => nonAuthBroken);
     const container2 = await render(<FlowWorkspace gateway={nonAuthGateway} />);
     await idle(container2);
+    await openTab(container2, "snapshot");
     expect(container2.querySelector("[data-flow-all-fresh]")).toBeNull();
     expect(container2.querySelector("[data-flow-auth-alert]")).toBeNull();
     expect(
@@ -1197,13 +1269,14 @@ describe("FlowWorkspace control panel", () => {
     );
     const container = await render(<FlowWorkspace gateway={gateway} />);
     await idle(container);
+    expect(
+      container.querySelector("[data-flow-control]")?.textContent
+    ).toContain("agreement");
+    await openTab(container, "snapshot");
     const confluence = container
       .querySelector("[data-flow-confluence]")
       ?.closest("section, div");
     expect(confluence?.textContent?.toLowerCase()).not.toContain("agree");
-    expect(
-      container.querySelector("[data-flow-control]")?.textContent
-    ).toContain("agreement");
   });
 });
 
@@ -1226,19 +1299,14 @@ describe("FlowWorkspace tape speed panel", () => {
   it("asks for the future of the symbol's group and the selected window", async () => {
     const { gateway, tapeCalls } = fixed(snapshots);
     const container = await render(<FlowWorkspace gateway={gateway} />);
+    await openTab(container, "depth");
     await settled(container, "document");
     expect(panel(container).getAttribute("data-flow-tape-speed")).toBe("ES");
     for (const symbol of ["ES", "QQQ", "NQ"]) {
       await click(button(container, symbol));
       await settled(container, "document");
     }
-    const select = container.querySelector(
-      "[data-flow-window]"
-    ) as HTMLSelectElement;
-    await act(async () => {
-      select.value = "240";
-      select.dispatchEvent(new Event("change", { bubbles: true }));
-    });
+    await pickWindow(container, "240");
     await settled(container, "document");
     expect(tapeCalls).toEqual([
       { minutes: 120, symbol: "ES" },
@@ -1250,24 +1318,37 @@ describe("FlowWorkspace tape speed panel", () => {
     expect(panel(container).getAttribute("data-flow-tape-speed")).toBe("NQ");
   });
 
-  it("sits below the control panel and above the snapshot panels", async () => {
-    const { gateway } = fixed(snapshots);
+  it("renders Depth & Tape panels in order with zero native selects and aborts Live DOM SSE when leaving the tab", async () => {
+    const domSignals: AbortSignal[] = [];
+    const { gateway: baseGateway } = fixed(snapshots);
+    const gateway: FlowGateway = {
+      ...baseGateway,
+      liveDomStream: async (input, options) => {
+        if (options?.signal !== undefined) domSignals.push(options.signal);
+        return baseGateway.liveDomStream(input, options);
+      },
+    };
     const container = await render(<FlowWorkspace gateway={gateway} />);
+    expect(domSignals).toHaveLength(0);
+    await openTab(container, "depth");
     await settled(container, "document");
+    expect(container.querySelector("select")).toBeNull();
+    const names = [
+      "data-flow-tape-speed",
+      "data-live-dom-panel",
+      "data-flow-trade-bubbles",
+      "data-flow-heatmap",
+    ];
     const blocks = [
       ...container.querySelectorAll(
-        "[data-flow-control], [data-flow-tape-speed], [data-flow-snapshot]"
+        names.map((name) => `[${name}]`).join(", ")
       ),
-    ].map((block) =>
-      ["data-flow-control", "data-flow-tape-speed", "data-flow-snapshot"].find(
-        (name) => block.hasAttribute(name)
-      )
-    );
-    expect(blocks).toEqual([
-      "data-flow-control",
-      "data-flow-tape-speed",
-      "data-flow-snapshot",
-    ]);
+    ].map((block) => names.find((name) => block.hasAttribute(name)));
+    expect(blocks).toEqual(names);
+    await vi.waitFor(() => expect(domSignals).toHaveLength(1));
+    expect(domSignals[0]?.aborted).toBe(false);
+    await openTab(container, "overview");
+    expect(domSignals[0]?.aborted).toBe(true);
   });
 
   it("shows a failed read in its panel only, and recovers on refresh", async () => {
@@ -1278,16 +1359,19 @@ describe("FlowWorkspace tape speed panel", () => {
     const container = await render(
       <FlowWorkspace gateway={gateway} refreshMs={5000} />
     );
+    await openTab(container, "depth");
     await settled(container, "failed");
     expect(
       container.querySelector("[data-flow-tape-error]")?.textContent
     ).toMatch(
       /^Load failed \d{2}:\d{2} UTC · Tape speed not loaded: STORAGE_ERROR: down · retrying every 5 s$/u
     );
-    // The other two reads are not affected.
-    expect(container.querySelector("[data-flow-snapshot]")).not.toBeNull();
-    expect(container.querySelector("[data-flow-control-side]")).not.toBeNull();
     expect(container.querySelector("[data-flow-error]")).toBeNull();
+    // Overview panels are not affected.
+    await openTab(container, "overview");
+    expect(container.querySelector("[data-flow-overview-tape]")).not.toBeNull();
+    expect(container.querySelector("[data-flow-control-side]")).not.toBeNull();
+    await openTab(container, "depth");
 
     fail = false;
     await click(button(container, "Refresh"));
@@ -1315,8 +1399,9 @@ describe("FlowWorkspace tape speed panel", () => {
           ?.getAttribute("data-flow-state")
       ).toBe("idle")
     );
-    expect(container.querySelector("[data-flow-snapshot]")).not.toBeNull();
+    expect(container.querySelector("[data-flow-overview-tape]")).not.toBeNull();
     expect(container.querySelector("[data-flow-control-side]")).not.toBeNull();
+    await openTab(container, "depth");
     expect(panelState(container)).toBe("loading");
     expect(panel(container).textContent).toContain("Loading tape speed…");
   });
@@ -1358,8 +1443,7 @@ describe("FlowWorkspace tape speed panel", () => {
     );
     await flush();
     await flush();
-    // The snapshot and the control document are on the page; the tape speed read is still open.
-    expect(container.querySelector("[data-flow-snapshot]")).not.toBeNull();
+    await openTab(container, "depth");
     expect(panelState(container)).toBe("loading");
     await act(async () =>
       answers[0]?.reject({
@@ -1379,7 +1463,6 @@ describe("FlowWorkspace tape speed panel", () => {
     await act(async () => vi.advanceTimersByTimeAsync(5000));
     expect(tapeCalls).toHaveLength(3);
     expect(access(container)).toBeUndefined();
-    expect(container.querySelector("[data-flow-snapshot]")).not.toBeNull();
     expect(panelState(container)).toBe("document");
   });
 
@@ -1402,7 +1485,7 @@ describe("FlowWorkspace tape speed panel", () => {
     // shows the fault.
     await act(async () => vi.advanceTimersByTimeAsync(5000));
     expect(container.querySelector("[data-operator-access]")).toBeNull();
-    expect(container.querySelector("[data-flow-snapshot]")).not.toBeNull();
+    await openTab(container, "depth");
     expect(panelState(container)).toBe("failed");
   });
 
@@ -1419,6 +1502,7 @@ describe("FlowWorkspace tape speed panel", () => {
       return labFlowTapeSpeed(request.symbol, request.minutes);
     });
     const container = await render(<FlowWorkspace gateway={gateway} />);
+    await openTab(container, "depth");
     await settled(container, "document");
     hold = true;
     // Same future: the document of ES stays while the new answer is on its way.
@@ -1436,13 +1520,7 @@ describe("FlowWorkspace tape speed panel", () => {
     await settled(container, "failed");
     hold = true;
     fail = false;
-    const select = container.querySelector(
-      "[data-flow-window]"
-    ) as HTMLSelectElement;
-    await act(async () => {
-      select.value = "60";
-      select.dispatchEvent(new Event("change", { bubbles: true }));
-    });
+    await pickWindow(container, "60");
     // Another window: the failure and the document are cleared.
     expect(panelState(container)).toBe("loading");
     expect(container.querySelector("[data-flow-tape-error]")).toBeNull();
@@ -1461,6 +1539,7 @@ describe("FlowWorkspace tape speed panel", () => {
         : labFlowTapeSpeed(symbol, minutes)
     );
     const container = await render(<FlowWorkspace gateway={gateway} />);
+    await openTab(container, "depth");
     await click(button(container, "NQ"));
     await settled(container, "document");
     expect(panel(container).getAttribute("data-flow-tape-speed")).toBe("NQ");
@@ -1500,9 +1579,10 @@ describe("FlowWorkspace hedging pressure panel", () => {
   const tapeSpeeds = ({ minutes, symbol }: TapeSpeedRequest) =>
     labFlowTapeSpeed(symbol, minutes);
 
-  it("calls once per load for SPY and ES, never for QQQ and NQ, and has no panel for them", async () => {
+  it("calls once per load for SPY and ES, never for QQQ and NQ, and shows empty Options & GEX message for them", async () => {
     const { gateway, hedgingCalls } = fixed(snapshots);
     const container = await render(<FlowWorkspace gateway={gateway} />);
+    await openTab(container, "options");
     await settled(container, "response");
     expect(panel(container)?.getAttribute("data-flow-hedging")).toBe("SPY");
     expect(hedgingCalls).toEqual([{ symbol: "SPY" }]);
@@ -1515,7 +1595,9 @@ describe("FlowWorkspace hedging pressure panel", () => {
     for (const symbol of ["QQQ", "NQ"]) {
       await click(button(container, symbol));
       await vi.waitFor(() =>
-        expect(container.querySelector("[data-flow-snapshot]")).not.toBeNull()
+        expect(
+          container.querySelector("[data-flow-options-empty]")
+        ).not.toBeNull()
       );
       expect(panel(container)).toBeNull();
       if (symbol === "QQQ") {
@@ -1533,14 +1615,18 @@ describe("FlowWorkspace hedging pressure panel", () => {
     ]);
   });
 
-  it("sits below the tape speed panel and above the snapshot panels", async () => {
+  it("renders all 5 Options & GEX panels in order with zero native selects", async () => {
     const { gateway } = fixed(snapshots);
     const container = await render(<FlowWorkspace gateway={gateway} />);
+    await openTab(container, "options");
     await settled(container, "response");
+    expect(container.querySelector("select")).toBeNull();
     const names = [
-      "data-flow-tape-speed",
       "data-flow-hedging",
-      "data-flow-snapshot",
+      "data-flow-pcr",
+      "data-flow-option-bubbles",
+      "data-flow-strike-heatmap",
+      "data-flow-off-exchange-panel",
     ];
     const blocks = [
       ...container.querySelectorAll(
@@ -1561,15 +1647,10 @@ describe("FlowWorkspace hedging pressure panel", () => {
         : labFlowHedgingPressure(symbol)
     );
     const container = await render(<FlowWorkspace gateway={gateway} />);
+    await openTab(container, "options");
     await settled(container, "response");
     hold = true;
-    const select = container.querySelector(
-      "[data-flow-window]"
-    ) as HTMLSelectElement;
-    await act(async () => {
-      select.value = "240";
-      select.dispatchEvent(new Event("change", { bubbles: true }));
-    });
+    await pickWindow(container, "240");
     // Another window: the response of the session stays while the new answer is on its way.
     expect(panelState(container)).toBe("response");
     await click(button(container, "ES"));
@@ -1589,18 +1670,21 @@ describe("FlowWorkspace hedging pressure panel", () => {
     const container = await render(
       <FlowWorkspace gateway={gateway} refreshMs={5000} />
     );
+    await openTab(container, "options");
     await settled(container, "failed");
     expect(
       container.querySelector("[data-flow-hedging-error]")?.textContent
     ).toMatch(
       /^Hedging pressure not loaded: STORAGE_ERROR: down · retrying with the next refresh at \d{2}:\d{2} ET$/u
     );
-    // The other panels are not affected.
-    expect(container.querySelector("[data-flow-snapshot]")).not.toBeNull();
-    expect(container.querySelector("[data-flow-control-side]")).not.toBeNull();
-    expect(container.querySelector("[data-flow-tape-chart]")).not.toBeNull();
     expect(container.querySelector("[data-flow-error]")).toBeNull();
+    // Other tabs are not affected.
+    await openTab(container, "overview");
+    expect(container.querySelector("[data-flow-control-side]")).not.toBeNull();
+    await openTab(container, "depth");
+    expect(container.querySelector("[data-flow-tape-chart]")).not.toBeNull();
     expect(container.querySelector("[data-flow-tape-error]")).toBeNull();
+    await openTab(container, "options");
 
     fail = false;
     await click(button(container, "Refresh"));
@@ -1681,6 +1765,7 @@ describe("FlowWorkspace hedging pressure panel", () => {
     expect(access(container)).toBe("flow");
     await act(async () => vi.advanceTimersByTimeAsync(5000));
     expect(access(container)).toBeUndefined();
+    await openTab(container, "options");
     expect(panelState(container)).toBe("failed");
   });
 
@@ -1697,6 +1782,7 @@ describe("FlowWorkspace hedging pressure panel", () => {
         : labFlowHedgingPressure(symbol)
     );
     const container = await render(<FlowWorkspace gateway={gateway} />);
+    await openTab(container, "options");
     await click(button(container, "ES"));
     await settled(container, "response");
     // The answer for SPY arrives late: ES stays.
@@ -1735,19 +1821,13 @@ describe("FlowWorkspace put/call ratio panel", () => {
   it("loads SPY and ES, skips QQQ and NQ, and keeps the response on a window change", async () => {
     const { gateway, putCallCalls } = fixed(snapshots);
     const container = await render(<FlowWorkspace gateway={gateway} />);
+    await openTab(container, "options");
     await vi.waitFor(() => expect(stateOf(container)).toBe("response"));
     expect(panel(container)?.getAttribute("data-flow-pcr")).toBe("SPY");
     expect(putCallCalls).toEqual([{ symbol: "SPY" }]);
 
     // Window change does not clear the put/call panel (it covers the full session and days).
-    const select =
-      container.querySelector<HTMLSelectElement>("[data-flow-window]");
-    await act(async () => {
-      if (select !== null) {
-        select.value = "60";
-        select.dispatchEvent(new Event("change", { bubbles: true }));
-      }
-    });
+    await pickWindow(container, "60");
     await vi.waitFor(() => expect(putCallCalls).toHaveLength(2));
     expect(stateOf(container)).toBe("response");
 
@@ -1778,6 +1858,7 @@ describe("FlowWorkspace put/call ratio panel", () => {
       ({ symbol }) => (fail ? storageDown() : labFlowPutCallRatio(symbol))
     );
     const container = await render(<FlowWorkspace gateway={gateway} />);
+    await openTab(container, "options");
     await vi.waitFor(() => expect(stateOf(container)).toBe("failed"));
     expect(
       container.querySelector("[data-flow-pcr-error]")?.textContent
@@ -1809,6 +1890,7 @@ describe("FlowWorkspace put/call ratio panel", () => {
           : labFlowPutCallRatio(symbol)
     );
     const slowContainer = await render(<FlowWorkspace gateway={slowGateway} />);
+    await openTab(slowContainer, "options");
     await vi.waitFor(() => expect(pending).toHaveLength(1));
     await click(button(slowContainer, "ES"));
     await vi.waitFor(() => expect(stateOf(slowContainer)).toBe("response"));
@@ -1836,6 +1918,7 @@ describe("FlowWorkspace put/call ratio panel", () => {
     const rejectContainer = await render(
       <FlowWorkspace gateway={rejectGateway} />
     );
+    await openTab(rejectContainer, "options");
     await vi.waitFor(() => expect(pending).toHaveLength(1));
     await click(button(rejectContainer, "ES"));
     await vi.waitFor(() => expect(stateOf(rejectContainer)).toBe("response"));
@@ -1873,6 +1956,7 @@ describe("FlowWorkspace put/call ratio panel", () => {
     forbid = false;
     await act(async () => void (await vi.advanceTimersByTimeAsync(5000)));
     expect(putCallCalls).toHaveLength(2);
+    await openTab(container, "options");
     expect(stateOf(container)).toBe("response");
   });
 });
@@ -1898,18 +1982,11 @@ describe("FlowWorkspace liquidity heatmap", () => {
     );
 
     const container = await render(<FlowWorkspace gateway={gateway} />);
+    await openTab(container, "depth");
     expect(heatmapCalls).toEqual([{ minutes: 120, symbol: "ES" }]);
 
     // Switch to 15 min window before first resolves: stale resolve and stale reject must be ignored
-    const select =
-      container.querySelector<HTMLSelectElement>("[data-flow-window]");
-    expect(select).not.toBeNull();
-    await act(async () => {
-      if (select) {
-        select.value = "15";
-        select.dispatchEvent(new Event("change", { bubbles: true }));
-      }
-    });
+    await pickWindow(container, "15");
     expect(heatmapCalls).toEqual([
       { minutes: 120, symbol: "ES" },
       { minutes: 15, symbol: "ES" },
@@ -1932,7 +2009,7 @@ describe("FlowWorkspace liquidity heatmap", () => {
         .querySelector("[data-flow-heatmap]")
         ?.getAttribute("data-flow-heatmap-state")
     ).toBe("failed");
-    expect(container.querySelector("[data-flow-snapshot]")).not.toBeNull();
+    expect(container.querySelector("[data-flow-error]")).toBeNull();
 
     // Switch SPY -> ES (same group): refresh fires, resolves ok
     await click(button(container, "ES"));
@@ -1990,6 +2067,7 @@ describe("FlowWorkspace strike heatmap", () => {
     const { calls, gateway, strikeHeatmapCalls, putCallCalls } =
       fixed(snapshots);
     const container = await render(<FlowWorkspace gateway={gateway} />);
+    await openTab(container, "options");
     await vi.waitFor(() => expect(stateOf(container)).toBe("response"));
     expect(panel(container)?.getAttribute("data-flow-strike-heatmap")).toBe(
       "SPY"
@@ -2040,6 +2118,7 @@ describe("FlowWorkspace strike heatmap", () => {
         fail ? storageDown() : compactStrikeHeatmap(symbol, bucketMinutes)
     );
     const container = await render(<FlowWorkspace gateway={gateway} />);
+    await openTab(container, "options");
     await vi.waitFor(() => expect(stateOf(container)).toBe("failed"));
     expect(
       container.querySelector("[data-flow-strike-heatmap-error]")?.textContent
@@ -2081,6 +2160,7 @@ describe("FlowWorkspace strike heatmap", () => {
           : compactStrikeHeatmap(symbol, bucketMinutes)
     );
     const slowContainer = await render(<FlowWorkspace gateway={slowGateway} />);
+    await openTab(slowContainer, "options");
     await vi.waitFor(() => expect(stateOf(slowContainer)).toBe("response"));
     const slowBtn5 = slowContainer.querySelector<HTMLButtonElement>(
       '[data-flow-strike-heatmap-bucket="5"]'
@@ -2147,6 +2227,7 @@ describe("FlowWorkspace strike heatmap", () => {
     forbid = false;
     await act(async () => void (await vi.advanceTimersByTimeAsync(5000)));
     expect(strikeHeatmapCalls).toHaveLength(2);
+    await openTab(container, "options");
     expect(stateOf(container)).toBe("response");
   });
 
@@ -2167,6 +2248,7 @@ describe("FlowWorkspace strike heatmap", () => {
         })
     );
     const container = await render(<FlowWorkspace gateway={gateway} />);
+    await openTab(container, "options");
     await vi.waitFor(() => expect(resolveSpy).not.toBeNull());
     await click(button(container, "ES"));
     await vi.waitFor(() => expect(resolveEs).not.toBeNull());
@@ -2202,6 +2284,7 @@ describe("FlowWorkspace option print bubbles", () => {
     const { calls, gateway, optionBubblesCalls, putCallCalls } =
       fixed(snapshots);
     const container = await render(<FlowWorkspace gateway={gateway} />);
+    await openTab(container, "options");
     await vi.waitFor(() => expect(stateOf(container)).toBe("response"));
     expect(panel(container)?.getAttribute("data-flow-option-bubbles")).toBe(
       "SPY"
@@ -2261,6 +2344,7 @@ describe("FlowWorkspace option print bubbles", () => {
         fail ? storageDown() : compactOptionBubbles(symbol, minPremiumUsd)
     );
     const container = await render(<FlowWorkspace gateway={gateway} />);
+    await openTab(container, "options");
     await vi.waitFor(() => expect(stateOf(container)).toBe("failed"));
     expect(
       container.querySelector("[data-flow-option-bubbles-error]")?.textContent
@@ -2301,6 +2385,7 @@ describe("FlowWorkspace option print bubbles", () => {
           : compactOptionBubbles(symbol, minPremiumUsd)
     );
     const slowContainer = await render(<FlowWorkspace gateway={slowGateway} />);
+    await openTab(slowContainer, "options");
     await vi.waitFor(() => expect(stateOf(slowContainer)).toBe("response"));
     const btn100k = slowContainer.querySelector<HTMLButtonElement>(
       '[data-flow-option-bubbles-floor="100000"]'
@@ -2363,6 +2448,7 @@ describe("FlowWorkspace option print bubbles", () => {
     forbid = false;
     await act(async () => void (await vi.advanceTimersByTimeAsync(5000)));
     expect(optionBubblesCalls).toHaveLength(2);
+    await openTab(container, "options");
     expect(stateOf(container)).toBe("response");
   });
 });
@@ -2392,6 +2478,7 @@ describe("FlowWorkspace trade bubbles", () => {
       ({ minutes, symbol }) => labFlowTradeBubbles(symbol, minutes)
     );
     const container = await render(<FlowWorkspace gateway={gateway} />);
+    await openTab(container, "depth");
     await vi.waitFor(() =>
       expect(
         container.querySelector("[data-flow-trade-bubbles-svg]")
@@ -2414,12 +2501,13 @@ describe("FlowWorkspace trade bubbles", () => {
     const errContainer = await render(
       <FlowWorkspace gateway={broken.gateway} />
     );
+    await openTab(errContainer, "depth");
     await vi.waitFor(() =>
       expect(
         errContainer.querySelector("[data-flow-trade-bubbles-error]")
       ).not.toBeNull()
     );
-    expect(errContainer.querySelector("[data-flow-snapshot]")).not.toBeNull();
+    expect(errContainer.querySelector("[data-flow-error]")).toBeNull();
 
     // Stale response and stale rejection ignored after switching symbols.
     const pending: Array<{
@@ -2445,6 +2533,7 @@ describe("FlowWorkspace trade bubbles", () => {
     const slowContainer = await render(
       <FlowWorkspace gateway={slow.gateway} />
     );
+    await openTab(slowContainer, "depth");
     await click(button(slowContainer, "NQ"));
     await vi.waitFor(() =>
       expect(
@@ -2525,6 +2614,7 @@ describe("FlowWorkspace off-exchange print levels", () => {
     );
 
     const container = await render(<FlowWorkspace gateway={gateway} />);
+    await openTab(container, "options");
     await vi.waitFor(() =>
       expect(
         container.querySelector("[data-flow-off-exchange-chart]")
@@ -2558,6 +2648,7 @@ describe("FlowWorkspace off-exchange print levels", () => {
     );
 
     const container = await render(<FlowWorkspace gateway={gateway} />);
+    await openTab(container, "options");
     await vi.waitFor(() =>
       expect(
         container.querySelector("[data-flow-off-exchange-chart]")
@@ -2622,6 +2713,7 @@ describe("FlowWorkspace off-exchange print levels", () => {
           : compactOffExchangeLevels(range)
     );
     const slowContainer = await render(<FlowWorkspace gateway={slowGateway} />);
+    await openTab(slowContainer, "options");
     await vi.waitFor(() =>
       expect(
         slowContainer.querySelector("[data-flow-off-exchange-chart]")
@@ -2695,6 +2787,7 @@ describe("FlowWorkspace off-exchange print levels", () => {
     forbid = false;
     await act(async () => void (await vi.advanceTimersByTimeAsync(5000)));
     expect(offExchangeCalls).toHaveLength(2);
+    await openTab(container, "options");
     expect(
       container.querySelector("[data-flow-off-exchange-chart]")
     ).not.toBeNull();

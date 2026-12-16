@@ -55,10 +55,20 @@ const flushMicrotasks = async (steps = 6) => {
   }
 };
 
-const changeSelect = async (select: HTMLSelectElement, value: string) => {
+const changeTerminalSelect = async (
+  trigger: HTMLButtonElement,
+  value: string
+) => {
   await act(async () => {
-    select.value = value;
-    select.dispatchEvent(new Event("change", { bubbles: true }));
+    trigger.click();
+  });
+  const option = trigger.parentElement?.querySelector<HTMLLIElement>(
+    `[role="option"][data-option-value="${value}"]`
+  );
+  if (option === null || option === undefined)
+    throw new Error(`missing option ${value}`);
+  await act(async () => {
+    option.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
   });
 };
 
@@ -234,14 +244,15 @@ describe("FlowLiveDomPanel", () => {
     await flushMicrotasks();
     expect(resetBtn.textContent).toContain("Reset vol");
 
-    const cadenceSelect = container.querySelector<HTMLSelectElement>(
+    expect(container.querySelector("select")).toBeNull();
+    const cadenceTrigger = container.querySelector<HTMLButtonElement>(
       "[data-live-dom-cadence]"
     )!;
-    await changeSelect(cadenceSelect, "1000");
-    const windowSelect = container.querySelector<HTMLSelectElement>(
+    await changeTerminalSelect(cadenceTrigger, "1000");
+    const windowTrigger = container.querySelector<HTMLButtonElement>(
       "[data-live-dom-window]"
     )!;
-    await changeSelect(windowSelect, "3600");
+    await changeTerminalSelect(windowTrigger, "3600");
     await flushMicrotasks();
     expect(liveDomStream).toHaveBeenLastCalledWith(
       expect.objectContaining({
