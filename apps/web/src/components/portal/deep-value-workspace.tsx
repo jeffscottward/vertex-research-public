@@ -817,7 +817,7 @@ export const DeepValueWorkspace = ({
                                         `No data for ${criterion.label}`
                                       }
                                     >
-                                      {result?.score ?? "—"}
+                                      {result?.score ?? "no data"}
                                     </TableCell>
                                   );
                                 })}

@@ -397,7 +397,7 @@ const badgeCell = (
   key: StrategyBadgeKey
 ): ReactNode => {
   const badge = badgeOf(row, key);
-  return badge === null ? "—" : <BadgeText badge={badge} />;
+  return badge === null ? EMPTY_METRIC : <BadgeText badge={badge} />;
 };
 
 const CardsView = ({

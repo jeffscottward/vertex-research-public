@@ -431,7 +431,7 @@ describe("DeepValueWorkspace", () => {
     );
     return expect(
       container.querySelector('td[title="No data for Longevity"]')?.textContent
-    ).toBe("—");
+    ).toBe("no data");
   });
 
   it("keeps foreign URL params, drops an invalid URL ticker and clamps inputs", async () => {
