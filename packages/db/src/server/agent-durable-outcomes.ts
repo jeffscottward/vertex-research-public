@@ -1405,16 +1405,20 @@ export const createAgentDurableOutcomesRepository = (
       let leaseLost = 0;
 
       // Txn B: fenced per-row settlement following canonical lock order.
-      for (const claimed of claimedRows) {
-        const outcomeKind = await settleClaimedOutboxTimeout(
-          database,
-          claimed,
-          { leaseOwner, maxAttempts, now, generateId }
-        );
-        if (outcomeKind === "expired") expiredCount += 1;
-        else if (outcomeKind === "alreadySettled") alreadySettled += 1;
-        else if (outcomeKind === "leaseLost") leaseLost += 1;
-        else failed += 1;
+      try {
+        for (const claimed of claimedRows) {
+          const outcomeKind = await settleClaimedOutboxTimeout(
+            database,
+            claimed,
+            { leaseOwner, maxAttempts, now, generateId }
+          );
+          if (outcomeKind === "expired") expiredCount += 1;
+          else if (outcomeKind === "alreadySettled") alreadySettled += 1;
+          else if (outcomeKind === "leaseLost") leaseLost += 1;
+          else failed += 1;
+        }
+      } catch (error) {
+        return mapDbError(error, "drainDueWatcherTimeouts.settle");
       }
 
       return {

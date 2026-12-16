@@ -1087,6 +1087,31 @@ describe("createAgentDurableOutcomesRepository", () => {
     await expect(
       createAgentDurableOutcomesRepository(qErr.db).drainDueWatcherTimeouts()
     ).rejects.toBeInstanceOf(DatabasePersistenceError);
+
+    // Fallback outbox update error in Txn B propagates as DatabasePersistenceError
+    const qSettleErr = createQueuedDb([
+      {
+        op: "execute",
+        result: {
+          rows: [
+            {
+              id: "oe-fail",
+              aggregate_id: "w-fail",
+              payload: { watcherId: "w-fail", traceId: "tr-fail" },
+              fence: 1,
+              attempt_count: 1,
+            },
+          ],
+        },
+      },
+      { op: "execute", error: new Error("txn-b-dropped") },
+      { op: "update", error: new Error("fallback-update-boom") },
+    ]);
+    await expect(
+      createAgentDurableOutcomesRepository(
+        qSettleErr.db
+      ).drainDueWatcherTimeouts()
+    ).rejects.toBeInstanceOf(DatabasePersistenceError);
   });
 
   it("acquires and releases cross-isolate concurrency leases and handles errors", async () => {

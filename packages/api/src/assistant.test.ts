@@ -4815,7 +4815,7 @@ describe("production-agent assurances: retries, concurrency limiter, and metrics
     });
     const thread = await client.assistant.threads.create({ title: "Durable" });
     const events = await collect(
-      await client.assistant.send({
+      client.assistant.send({
         threadId: thread.id,
         mode: "plan",
         message: "Check durable path",
@@ -4894,7 +4894,7 @@ describe("production-agent assurances: retries, concurrency limiter, and metrics
       repository: memory.repository,
     });
     const resilientEvents = await collect(
-      await resilientClient.assistant.send({
+      resilientClient.assistant.send({
         threadId: thread.id,
         mode: "plan",
         message: "Resilient turn",
@@ -4912,7 +4912,7 @@ describe("production-agent assurances: retries, concurrency limiter, and metrics
     });
     await expectCode(
       collect(
-        await failingTurnClient.assistant.send({
+        failingTurnClient.assistant.send({
           threadId: thread.id,
           mode: "plan",
           message: "Fail turn",
