@@ -7,7 +7,8 @@ No SDK, prompt reconstruction, output staging, retries, or successful noop.
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field, fields
+import base64
+from dataclasses import asdict, dataclass, field, fields, replace
 from hashlib import sha256
 import json
 import math
@@ -20,6 +21,7 @@ from agents.adapters import _output
 from agents.budget import usd_text, usd_units
 from agents.chat_context import parse_research_chat_human_context_v1
 from agents.evidence import check_output
+from agents.ports import CheckpointStore
 from agents.types import AdvisoryOutput, Evidence, SYSTEM_INSTRUCTION
 from providers.boundary import parse_json
 from providers.ports import HttpRequest
@@ -259,6 +261,69 @@ class ChatTransportResult:
 
 
 @dataclass(frozen=True)
+class ChatStepCheckpoint:
+    """Transient, lease- and digest-bound step checkpoint for ApprovedChatConsumer.
+
+    Never created for an unknown/in-flight dispatch; purged at deadline_at.
+    """
+    schema_version: str
+    stage: str
+    step_index: int
+    resume_token: str
+    run_id: str
+    trace_id: str
+    response_request_id: str
+    plan_id: str
+    plan_sha256: str
+    recipe_digest: str
+    job_id: str
+    lease_id: str
+    lease_epoch: str | int
+    selection_id: str
+    selection_sha256: str
+    deadline_at: str
+    measured_input_tokens: int
+    tokenize_request_sha256: str
+    completion_request: dict[str, Any] | None = field(default=None, repr=False)
+    completion_response: bytes | None = field(default=None, repr=False)
+    completion_proof: dict[str, Any] | None = field(default=None, repr=False)
+    output_tokens: int | None = None
+    completion_cost_usd: str | None = None
+    checkpoint_digest: str = ""
+
+
+def _chat_checkpoint_digest(checkpoint: ChatStepCheckpoint) -> str:
+    body = {
+        "schema_version": checkpoint.schema_version,
+        "stage": checkpoint.stage,
+        "step_index": checkpoint.step_index,
+        "run_id": checkpoint.run_id,
+        "trace_id": checkpoint.trace_id,
+        "response_request_id": checkpoint.response_request_id,
+        "plan_id": checkpoint.plan_id,
+        "plan_sha256": checkpoint.plan_sha256,
+        "recipe_digest": checkpoint.recipe_digest,
+        "job_id": checkpoint.job_id,
+        "lease_id": checkpoint.lease_id,
+        "lease_epoch": checkpoint.lease_epoch,
+        "selection_id": checkpoint.selection_id,
+        "selection_sha256": checkpoint.selection_sha256,
+        "deadline_at": checkpoint.deadline_at,
+        "measured_input_tokens": checkpoint.measured_input_tokens,
+        "tokenize_request_sha256": checkpoint.tokenize_request_sha256,
+        "completion_request": checkpoint.completion_request,
+        "completion_response_b64": (
+            None if checkpoint.completion_response is None
+            else base64.b64encode(checkpoint.completion_response).decode("ascii")
+        ),
+        "completion_proof": checkpoint.completion_proof,
+        "output_tokens": checkpoint.output_tokens,
+        "completion_cost_usd": checkpoint.completion_cost_usd,
+    }
+    return sha256(canonical_chat_input_bytes(body)).hexdigest()
+
+
+@dataclass(frozen=True)
 class _ModelExchange:
     request: dict[str, Any] = field(repr=False)
     response: bytes = field(repr=False)
@@ -266,10 +331,15 @@ class _ModelExchange:
 
 
 class ApprovedChatConsumer:
-    def __init__(self, job: Any, recipe: dict[str, Any]):
+    SUPPORTS_STEP_CHECKPOINTS = True
+
+    def __init__(self, job: Any, recipe: dict[str, Any], *,
+                 checkpoint_store: CheckpointStore[ChatStepCheckpoint] | None = None,
+                 resume_token: str | None = None):
         self.job = job
         self.contracts = job.context.contracts
         self.recipe = self._decode_recipe(recipe)
+        self._recipe_digest = self.contracts.digest(self.recipe)
         self.execution = self.recipe["execution"]
         self.provider = self.execution["provider"]
         self.budgets = self.execution["budgets"]
@@ -280,6 +350,9 @@ class ApprovedChatConsumer:
         self._copies: dict[str, bytes] = {}
         self._evidence: tuple[Evidence, ...] = ()
         self._human = None
+        self._checkpoint_store = checkpoint_store
+        self._resume_token = resume_token
+        self.last_resume_token: str | None = None
         self._validate_bindings()
         self.requests = ModelUseRequests(config=job.config, selection=job.selection,
                                          lease=job.lease, contracts=self.contracts)
@@ -643,6 +716,124 @@ class ApprovedChatConsumer:
                 raise ChatTransportUnknown("chat-model-dispatch-unknown") from None
             raise AdapterUnavailable("chat-model-dispatch-denied") from None
 
+    def _save_step_checkpoint(self, *, stage: str, step_index: int,
+                              measured_input_tokens: int, tokenize_request_sha256: str,
+                              completion_request: dict[str, Any] | None = None,
+                              completion_response: bytes | None = None,
+                              completion_proof: dict[str, Any] | None = None,
+                              output_tokens: int | None = None,
+                              completion_cost_usd: str | None = None) -> None:
+        if self._checkpoint_store is None:
+            return
+        draft = ChatStepCheckpoint(
+            schema_version="1.0.0",
+            stage=stage,
+            step_index=step_index,
+            resume_token="",
+            run_id=self.recipe["run_id"],
+            trace_id=self.recipe["trace_id"],
+            response_request_id=self.recipe["response_request_id"],
+            plan_id=self.recipe["plan_id"],
+            plan_sha256=self.recipe["plan_sha256"],
+            recipe_digest=self._recipe_digest,
+            job_id=self.job.lease["jobId"],
+            lease_id=self.job.lease["leaseId"],
+            lease_epoch=self.job.lease["leaseEpoch"],
+            selection_id=self.execution["selectionId"],
+            selection_sha256=self.execution["selectionSha256"],
+            deadline_at=self.execution["deadlineAt"],
+            measured_input_tokens=measured_input_tokens,
+            tokenize_request_sha256=tokenize_request_sha256,
+            completion_request=completion_request,
+            completion_response=completion_response,
+            completion_proof=completion_proof,
+            output_tokens=output_tokens,
+            completion_cost_usd=completion_cost_usd,
+            checkpoint_digest="",
+        )
+        digest = _chat_checkpoint_digest(draft)
+        token = f"chat-{digest[:24]}-{step_index}"
+        checkpoint = replace(draft, resume_token=token, checkpoint_digest=digest)
+        try:
+            # Best-effort after verified external dispatch: never downgrade a completed
+            # dispatch into status="failed" if checkpoint persistence transiently fails.
+            confirmed = self._checkpoint_store.save(
+                checkpoint, deadline_ns=self.job.deadline, cancellation=self.job.cancel,
+            )
+            if confirmed == token:
+                self.last_resume_token = confirmed
+        except Exception:
+            pass
+
+    def _load_verified_checkpoint(self) -> ChatStepCheckpoint | None:
+        if self._resume_token is None:
+            return None
+        try:
+            _require(self._checkpoint_store is not None, "chat-checkpoint-invalid")
+            _id(self._resume_token)
+            assert self._checkpoint_store is not None
+            loaded = self._checkpoint_store.load(
+                run_id=self.recipe["run_id"],
+                resume_token=self._resume_token,
+                deadline_ns=self.job.deadline,
+                cancellation=self.job.cancel,
+            )
+            _require(isinstance(loaded, ChatStepCheckpoint), "chat-checkpoint-invalid")
+            assert isinstance(loaded, ChatStepCheckpoint)
+            _require(
+                loaded.schema_version == "1.0.0"
+                and loaded.resume_token == self._resume_token
+                and loaded.stage in ("tokenized", "completed")
+                and loaded.step_index == (1 if loaded.stage == "tokenized" else 2)
+                and loaded.run_id == self.recipe["run_id"]
+                and loaded.trace_id == self.recipe["trace_id"]
+                and loaded.response_request_id == self.recipe["response_request_id"]
+                and loaded.plan_id == self.recipe["plan_id"]
+                and loaded.plan_sha256 == self.recipe["plan_sha256"]
+                and loaded.recipe_digest == self._recipe_digest
+                and loaded.job_id == self.job.lease["jobId"]
+                and loaded.lease_id == self.job.lease["leaseId"]
+                and loaded.lease_epoch == self.job.lease["leaseEpoch"]
+                and loaded.selection_id == self.execution["selectionId"]
+                and loaded.selection_sha256 == self.execution["selectionSha256"]
+                and loaded.deadline_at == self.execution["deadlineAt"]
+                and loaded.checkpoint_digest == _chat_checkpoint_digest(loaded),
+                "chat-checkpoint-invalid",
+            )
+            _digest(loaded.tokenize_request_sha256)
+            _integer(loaded.measured_input_tokens, self.policy.maximum_context_tokens)
+            self.last_resume_token = self._resume_token
+            return loaded
+        except Exception:
+            raise AdapterUnavailable("chat-checkpoint-invalid") from None
+
+    def _parse_completion_exchange(self, exchange: _ModelExchange, count: int) -> ChatTransportResult:
+        response = _response_json(exchange.response, maximum_bytes=CHAT_RESPONSE_MAXIMUM_BYTES)
+        _require(type(response) is dict and response.get("model") == self.policy.served_model)
+        usage = response.get("usage")
+        _require(type(usage) is dict)
+        inputs, outputs, total = usage.get("prompt_tokens"), usage.get("completion_tokens"), usage.get("total_tokens")
+        _require(all(type(n) is int and 0 <= n <= 9_007_199_254_740_991 for n in (inputs, outputs, total)) and inputs == count
+                 and outputs <= self.provider["maximumOutputTokens"] and total == inputs + outputs
+                 and total <= min(self.limits.request_tokens, self.limits.attempt_tokens,
+                                  self.limits.selection_tokens, self.policy.maximum_context_tokens))
+        cost = (inputs * usd_units(self.policy.input_usd_per_million)
+                + outputs * usd_units(self.policy.output_usd_per_million) + 999_999) // 1_000_000
+        _require(cost <= usd_units(self.budgets["completionCostUsd"]))
+        choices = response.get("choices")
+        _require(type(choices) is list and len(choices) == 1 and type(choices[0]) is dict
+                 and choices[0].get("finish_reason") == "stop")
+        message = choices[0].get("message")
+        _require(type(message) is dict and message.get("role") == "assistant" and not message.get("refusal")
+                 and not message.get("tool_calls") and not message.get("function_call")
+                 and type(message.get("content")) is str)
+        parsed = _record(_response_json(message["content"].encode("utf-8"), maximum_bytes=500_000), {"output", "tool_requests"})
+        _require(parsed["tool_requests"] == [])
+        advisory = _checked_advisory(parsed["output"], self._evidence)
+        self._check()
+        return ChatTransportResult(count, outputs, usd_text(cost), advisory, self._human, self._evidence,
+                                   exchange.request, exchange.response, exchange.post_return_proof)
+
     def consume(self) -> ChatTransportResult:
         """Single-use, in-memory boundary result; not worker success."""
         with self._lock:
@@ -651,56 +842,129 @@ class ApprovedChatConsumer:
             self._started = True
         try:
             self._check()
+            resumed = self._load_verified_checkpoint()
             admission = self.job.admit_private_research(self.recipe)
             if admission is not None:
                 if admission.get("status") == "unknown":
                     raise ChatTransportUnknown("chat-admission-unknown")
                 raise AdapterUnavailable("chat-admission-unavailable")
             self._load_inputs()
-            measured = _response_json(self._request(self.tokenize, "tokenizeInput", None).response,
-                                      maximum_bytes=self.tokenize.maximum_response_bytes)
-            _require(type(measured) is dict)
-            count, ids = measured.get("count"), measured.get("tokens")
-            _integer(count, self.policy.maximum_context_tokens)
-            _require(type(ids) is list and len(ids) == count and all(type(token) is int and token >= 0 for token in ids)
-                     and type(measured.get("max_model_len")) is int
-                     and measured["max_model_len"] == self.policy.maximum_context_tokens)
-            assert_chat_measured_tokens(limits=self.limits, policy=self.policy, count=count)
-            # Only the measured count is needed during the completion rendezvous.
-            del measured, ids
+            refs = tuple({key: pin[key] for key in _MODEL_REF_KEYS} for pin in self.execution["reviewPins"])
+            if resumed is not None and resumed.stage == "completed":
+                # Re-verify current review receipts, governed copies, capability and endpoint
+                # before accepting a checkpointed completion into publish_chat_output.
+                with self.job.control.rights.operation(self.job.deadline, self.job.cancel):
+                    _require(self._refresh(self.complete) == refs, "chat-checkpoint-invalid")
+                _require(
+                    isinstance(resumed.completion_request, dict)
+                    and isinstance(resumed.completion_response, bytes)
+                    and 1 <= len(resumed.completion_response) <= CHAT_RESPONSE_MAXIMUM_BYTES
+                    and isinstance(resumed.completion_proof, dict),
+                    "chat-checkpoint-invalid",
+                )
+                assert isinstance(resumed.completion_request, dict)
+                assert isinstance(resumed.completion_response, bytes)
+                assert isinstance(resumed.completion_proof, dict)
+                proof = resumed.completion_proof
+                expected_complete_req = self.requests.request(
+                    operation=self.complete.operation,
+                    input_bytes=self._copies["completionInput"],
+                    evidence_refs=refs,
+                    deadline_ns=self.job.deadline,
+                    input_tokens=resumed.measured_input_tokens,
+                    maximum_output_tokens=self.provider["maximumOutputTokens"],
+                    maximum_cost_usd=self.budgets["completionCostUsd"],
+                    tools=self._model_tools(self.complete),
+                )
+                now = self.job.clock.now_ns()
+                _require(
+                    resumed.completion_request.get("requestSha256") == expected_complete_req["requestSha256"]
+                    and self.contracts.validate("ModelUseProof", proof, "1.0.0") is True
+                    and proof.get("decision") == "allowed"
+                    and proof.get("requestSha256") == expected_complete_req["requestSha256"]
+                    and proof.get("jobId") == self.job.lease["jobId"]
+                    and proof.get("leaseId") == self.job.lease["leaseId"]
+                    and proof.get("leaseEpoch") == self.job.lease["leaseEpoch"]
+                    and self.contracts.epoch_ns(proof["checkedAt"]) <= now < self.contracts.epoch_ns(proof["validUntil"]) <= self.job.deadline,
+                    "chat-checkpoint-invalid",
+                )
+                assert_chat_measured_tokens(limits=self.limits, policy=self.policy, count=resumed.measured_input_tokens)
+                result = self._parse_completion_exchange(
+                    _ModelExchange(resumed.completion_request, resumed.completion_response, proof),
+                    resumed.measured_input_tokens,
+                )
+                _require(
+                    result.output_tokens == resumed.output_tokens
+                    and result.completion_cost_usd == resumed.completion_cost_usd,
+                    "chat-checkpoint-invalid",
+                )
+                return result
+
+            if resumed is not None and resumed.stage == "tokenized":
+                expected_tokenize_req = self.requests.request(
+                    operation=self.tokenize.operation,
+                    input_bytes=self._copies["tokenizeInput"],
+                    evidence_refs=refs,
+                    deadline_ns=self.job.deadline,
+                    input_tokens=None,
+                    maximum_output_tokens=0,
+                    maximum_cost_usd=self.budgets["tokenizeCostUsd"],
+                    tools=self._model_tools(self.tokenize),
+                )
+                _require(
+                    resumed.tokenize_request_sha256 == expected_tokenize_req["requestSha256"],
+                    "chat-checkpoint-invalid",
+                )
+                count = resumed.measured_input_tokens
+                tokenize_request_sha256 = resumed.tokenize_request_sha256
+                assert_chat_measured_tokens(limits=self.limits, policy=self.policy, count=count)
+            else:
+                tokenize_exchange = self._request(self.tokenize, "tokenizeInput", None)
+                measured = _response_json(tokenize_exchange.response,
+                                          maximum_bytes=self.tokenize.maximum_response_bytes)
+                _require(type(measured) is dict)
+                count, ids = measured.get("count"), measured.get("tokens")
+                _integer(count, self.policy.maximum_context_tokens)
+                _require(type(ids) is list and len(ids) == count and all(type(token) is int and token >= 0 for token in ids)
+                         and type(measured.get("max_model_len")) is int
+                         and measured["max_model_len"] == self.policy.maximum_context_tokens)
+                assert_chat_measured_tokens(limits=self.limits, policy=self.policy, count=count)
+                tokenize_request_sha256 = tokenize_exchange.request["requestSha256"]
+                # Only the measured count is needed during the completion rendezvous.
+                del measured, ids
+                max_cost = (count * usd_units(self.policy.input_usd_per_million)
+                            + self.provider["maximumOutputTokens"] * usd_units(self.policy.output_usd_per_million) + 999_999) // 1_000_000
+                _require(max_cost <= usd_units(self.budgets["completionCostUsd"]), "chat-completion-cost-budget")
+                self._save_step_checkpoint(
+                    stage="tokenized",
+                    step_index=1,
+                    measured_input_tokens=count,
+                    tokenize_request_sha256=tokenize_request_sha256,
+                )
+
             max_cost = (count * usd_units(self.policy.input_usd_per_million)
                         + self.provider["maximumOutputTokens"] * usd_units(self.policy.output_usd_per_million) + 999_999) // 1_000_000
             _require(max_cost <= usd_units(self.budgets["completionCostUsd"]), "chat-completion-cost-budget")
             # Fixed approved max_completion_tokens is NEVER reallocated here.
             exchange = self._request(self.complete, "completionInput", count)
-            response = _response_json(exchange.response, maximum_bytes=CHAT_RESPONSE_MAXIMUM_BYTES)
-            _require(type(response) is dict and response.get("model") == self.policy.served_model)
-            usage = response.get("usage")
-            _require(type(usage) is dict)
-            inputs, outputs, total = usage.get("prompt_tokens"), usage.get("completion_tokens"), usage.get("total_tokens")
-            _require(all(type(n) is int and 0 <= n <= 9_007_199_254_740_991 for n in (inputs, outputs, total)) and inputs == count
-                     and outputs <= self.provider["maximumOutputTokens"] and total == inputs + outputs
-                     and total <= min(self.limits.request_tokens, self.limits.attempt_tokens,
-                                      self.limits.selection_tokens, self.policy.maximum_context_tokens))
-            cost = (inputs * usd_units(self.policy.input_usd_per_million)
-                    + outputs * usd_units(self.policy.output_usd_per_million) + 999_999) // 1_000_000
-            _require(cost <= usd_units(self.budgets["completionCostUsd"]))
-            choices = response.get("choices")
-            _require(type(choices) is list and len(choices) == 1 and type(choices[0]) is dict
-                     and choices[0].get("finish_reason") == "stop")
-            message = choices[0].get("message")
-            _require(type(message) is dict and message.get("role") == "assistant" and not message.get("refusal")
-                     and not message.get("tool_calls") and not message.get("function_call")
-                     and type(message.get("content")) is str)
-            parsed = _record(_response_json(message["content"].encode("utf-8"), maximum_bytes=500_000), {"output", "tool_requests"})
-            _require(parsed["tool_requests"] == [])
-            advisory = _checked_advisory(parsed["output"], self._evidence)
-            self._check()
-            return ChatTransportResult(count, outputs, usd_text(cost), advisory, self._human, self._evidence,
-                                       exchange.request, exchange.response, exchange.post_return_proof)
+            result = self._parse_completion_exchange(exchange, count)
+            self._save_step_checkpoint(
+                stage="completed",
+                step_index=2,
+                measured_input_tokens=count,
+                tokenize_request_sha256=tokenize_request_sha256,
+                completion_request=exchange.request,
+                completion_response=exchange.response,
+                completion_proof=exchange.post_return_proof,
+                output_tokens=result.output_tokens,
+                completion_cost_usd=result.completion_cost_usd,
+            )
+            return result
         except Exception as error:
             if isinstance(error, ChatTransportUnknown) or getattr(error, "effect", None) == "unknown":
                 raise ChatTransportUnknown("chat-model-outcome-unknown") from None
+            if isinstance(error, AdapterUnavailable) and str(error) == "chat-checkpoint-invalid":
+                raise
             raise AdapterUnavailable("chat-consumer-unavailable") from None
         finally:
             # Dropping these references is not a physical RAM-erasure claim.
@@ -709,7 +973,9 @@ class ApprovedChatConsumer:
             self._human = None
 
 
-def run_research_chat(job: Any, payload: dict[str, Any], *, consumer_type: Any = ApprovedChatConsumer) -> dict[str, Any]:
+def run_research_chat(job: Any, payload: dict[str, Any], *, consumer_type: Any = ApprovedChatConsumer,
+                      checkpoint_store: CheckpointStore[ChatStepCheckpoint] | None = None,
+                      resume_token: str | None = None) -> dict[str, Any]:
     """Compose real governed output/publication; Host retains terminal ownership.
 
     Preconditions and envelope capacity are verified before model admission.
@@ -719,20 +985,35 @@ def run_research_chat(job: Any, payload: dict[str, Any], *, consumer_type: Any =
     """
     from .chat_output import prepare_chat_output, publish_chat_output
     consuming = False
+    consumer: Any = None
     try:
-        consumer = consumer_type(job, payload)
+        if checkpoint_store is not None or resume_token is not None:
+            if not getattr(consumer_type, "SUPPORTS_STEP_CHECKPOINTS", False):
+                raise AdapterUnavailable("chat-checkpoint-unsupported")
+            consumer = consumer_type(job, payload, checkpoint_store=checkpoint_store, resume_token=resume_token)
+        else:
+            consumer = consumer_type(job, payload)
         output_context = prepare_chat_output(job=job, consumer=consumer)
         consuming = True
         result = consumer.consume()
         outputs = publish_chat_output(job=job, consumer=consumer, output_context=output_context, result=result)
-        return {"status": "completed", "outputArtifactIds": list(outputs), "executionAuthorized": False}
+        reply: dict[str, Any] = {"status": "completed", "outputArtifactIds": list(outputs), "executionAuthorized": False}
+        if checkpoint_store is not None and getattr(consumer, "last_resume_token", None):
+            reply["resumeToken"] = consumer.last_resume_token
+        return reply
     except Exception as error:
         if isinstance(error, ChatTransportUnknown) or getattr(error, "effect", None) == "unknown":
             return {"status": "unknown", "reason": "chat-output-effect-unknown",
                     "outputArtifactIds": [], "executionAuthorized": False}
+        if isinstance(error, AdapterUnavailable) and str(error) in ("chat-checkpoint-invalid", "chat-checkpoint-unsupported"):
+            return {"status": "unavailable" if str(error) == "chat-checkpoint-unsupported" else "failed",
+                    "reason": str(error), "outputArtifactIds": [], "executionAuthorized": False}
         if job.cancel.cancelled():
             status, reason = "cancelled", "chat-response-cancelled"
         else:
             status = "failed" if consuming else "unavailable"
             reason = "chat-response-failed" if consuming else "chat-output-prerequisite-unavailable"
-        return {"status": status, "reason": reason, "outputArtifactIds": [], "executionAuthorized": False}
+        reply = {"status": status, "reason": reason, "outputArtifactIds": [], "executionAuthorized": False}
+        if checkpoint_store is not None and getattr(consumer, "last_resume_token", None):
+            reply["resumeToken"] = consumer.last_resume_token
+        return reply

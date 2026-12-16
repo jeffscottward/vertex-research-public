@@ -204,3 +204,4 @@ tests/test_chex_0dte_backtest.py
 tests/test_residual_reversion.py
 tests/test_bearish_options_sleeve.py
 tests/test_bearish_options_sleeve_nautilus.py
+tests/test_step_checkpoints_reaper.py
