@@ -169,11 +169,13 @@ for (const view of [
     await page.goto("/charts");
 
     // The quick pick makes the form agree with the stubbed ES continuous future.
-    await page.getByLabel("Quick pick").selectOption("ES (E-mini S&P)");
-    await page.getByRole("button", { name: "Open", exact: true }).click();
+    await page.getByRole("combobox", { name: "Quick pick" }).click();
+    await page.getByRole("option", { name: "ES (E-mini S&P)" }).click();
+    await page.getByRole("button", { exact: true, name: "Open" }).click();
     await expect(
       page.locator("[data-chart-canvas] canvas").first()
     ).toBeVisible({ timeout: 20_000 });
+    await page.locator('[data-charts-dock-tab="futures-oi"]').click();
 
     const panel = page.locator('[data-futures-oi="ES"]');
     const checkbox = page.getByRole("checkbox", { name: "Open interest" });
@@ -214,6 +216,7 @@ for (const view of [
       )
       .toBeLessThanOrEqual(SUB_PANE_TOLERANCE_PX);
     await checkbox.check();
+    await page.locator('[data-charts-dock-tab="futures-oi"]').click();
     await expect(panel.getByText(NEWEST)).toBeVisible();
     await expect.poll(async () => await chartHeight(page)).toBe(withPane);
     const dailyReads = macroReads;
@@ -222,7 +225,7 @@ for (const view of [
     // 5-minute bars: the control stays, disabled, with its hint; nothing is read.
     await page
       .locator("[data-chart-toolbar]")
-      .getByRole("button", { name: "5m", exact: true })
+      .getByRole("button", { exact: true, name: "5m" })
       .click();
     await expect(checkbox).toBeDisabled();
     // The hint id is generated; the checkbox names its hint as its accessible description.
