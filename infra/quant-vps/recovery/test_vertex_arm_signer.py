@@ -558,6 +558,52 @@ class ArmTest(SignerCase):
             self.assert_error(self.arm(), 2, "kill_switch_active")
         self.assertFalse(self.paths.record.exists())
 
+    def test_kill_switch_aba_during_docker_status_refuses_arm(self) -> None:
+        # TLA+ KillSwitchNeverRearms (docker-window ABA race): Watchdog creates
+        # KILL_SWITCH + advances watchdog_void and operator removes KILL_SWITCH
+        # during docker calls; initial_watchdog_void snapshot before docker catches it.
+        real_docker = self.docker
+
+        def docker_during_aba_kill_switch(argv, timeout):
+            if argv[1] == "exec":
+                now = int(self.clock())
+                self.paths.kill_switch.write_text("watchdog\n")
+                common.raise_void_mark(self.paths.watchdog_void, now)
+                self.clock.offset += 1.0
+                self.paths.kill_switch.unlink()
+            return real_docker(argv, timeout)
+
+        self.docker = docker_during_aba_kill_switch  # type: ignore[assignment]
+        self.assert_error(self.arm(), 2, "kill_switch_active")
+        self.assertFalse(self.paths.record.exists())
+
+    def test_post_write_kill_switch_double_revoke_failure_exits_write_failed(self) -> None:
+        # If KILL_SWITCH appears during write_atomic AND both host_void raise and
+        # ARMED unlink fail with OSError, report exit 3 write_failed + arm_failed audit.
+        real_write = signer.write_atomic
+        real_raise = common.raise_void_mark
+        raise_calls = 0
+
+        def write_then_ks(path, data, mode):
+            real_write(path, data, mode)
+            if path == self.paths.record:
+                self.paths.kill_switch.write_text("watchdog\n")
+
+        def fail_second_raise(path, *args, **kwargs):
+            nonlocal raise_calls
+            raise_calls += 1
+            if raise_calls >= 2:
+                raise OSError("void mark write failed")
+            return real_raise(path, *args, **kwargs)
+
+        with (
+            mock.patch.object(signer, "write_atomic", side_effect=write_then_ks),
+            mock.patch.object(common, "raise_void_mark", side_effect=fail_second_raise),
+            mock.patch.object(Path, "unlink", side_effect=OSError("unlink failed")),
+        ):
+            self.assert_error(self.arm(), 3, "write_failed")
+        self.assertEqual(self.audit_events()[-1]["event"], "arm_failed")
+
     def test_readback_failure_after_write(self) -> None:
         self.docker.fail_exec_after = 1
         result = self.arm()

@@ -309,6 +309,7 @@ class HostOwnerFenceRegressionTests(unittest.IsolatedAsyncioTestCase):
 
     def test_atomic_epoch_commit_rolls_back_wrapper_when_record_genesis_fails(self):
         # TLA+ HostOwnerFence :: NoWedgedEpoch
+        from copy import deepcopy
         import os
         from pathlib import Path
         import tempfile
@@ -371,3 +372,21 @@ class HostOwnerFenceRegressionTests(unittest.IsolatedAsyncioTestCase):
                 with journal.transaction():
                     store.store(retry_wrapper)
             self.assertEqual(store.get(retry_wrapper["snapshot"]), retry_wrapper)
+
+            # Nested SAVEPOINT rollback caught inside an outer transaction must also restore
+            # in-memory journal fields (state, sequence, event_hash, epoch).
+            state_before = deepcopy(journal.state)
+            with journal.mutex:
+                with journal.transaction():
+                    try:
+                        with journal.transaction():
+                            journal.append("pause", {"reason": "nested-test"}, now_ns=200,
+                                           event_id="pause-nested-1")
+                            self.assertEqual(journal.sequence, seq_before + 1)
+                            self.assertIn("nested-test", journal.state["pauseReasons"])
+                            raise ExecutionError("abort-inner-savepoint")
+                    except ExecutionError:
+                        pass
+                    self.assertEqual(journal.sequence, seq_before)
+                    self.assertEqual(journal.event_hash, hash_before)
+                    self.assertEqual(journal.state, state_before)

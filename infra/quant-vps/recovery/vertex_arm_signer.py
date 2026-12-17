@@ -574,15 +574,14 @@ def _check_mark_dirs(paths: Paths) -> None:
                               f"{paths.mark_owner[0]}:{paths.mark_owner[1]}")
 
 
-def _read_marks(paths: Paths, now: int) -> list[int]:
-    values = []
+def _read_marks_by_name(paths: Paths, now: int) -> dict[str, int | None]:
+    marks: dict[str, int | None] = {}
     for name, path in (("host", paths.host_void), ("node", paths.node_void), ("watchdog", paths.watchdog_void)):
         value, readable = common.read_void_mark(path, now)
         if not readable:
             raise SignerError("void_mark_unreadable", f"{name} void mark cannot be read")
-        if value is not None:
-            values.append(value)
-    return values
+        marks[name] = value
+    return marks
 
 
 def cmd_arm(args: argparse.Namespace, ctx: Context) -> tuple[int, dict]:
@@ -608,16 +607,19 @@ def _arm(args: argparse.Namespace, ctx: Context) -> tuple[int, dict]:
     with _SignerLock(paths.lock, SIGNER_LOCK_WAIT_SECONDS):
         key_id = _check_keys(paths)
         _check_mark_dirs(paths)
+        # Snapshot void marks ONCE before the initial kill-switch check and external
+        # docker subprocess calls so an ABA kill-switch create+remove during docker
+        # execution is still detected by watchdog/node void-mark advance.
+        initial_marks = _read_marks_by_name(paths, _now(ctx))
+        initial_watchdog_void = initial_marks["watchdog"]
+        initial_node_void = initial_marks["node"]
         if common.kill_switch_present(paths.kill_switch):
             raise SignerError("kill_switch_active", "remove the kill switch first")
         cid = find_node(ctx.docker, ctx.left(ARM_DEADLINE_SECONDS))
         status = node_status(ctx.docker, cid, ctx.left(ARM_DEADLINE_SECONDS))
         if status["image_version"] != args.confirm_image_version:
             raise SignerError("version_mismatch", "confirmed image version does not match the running node")
-        initial_marks_now = _now(ctx)
-        floor_values = _read_marks(paths, initial_marks_now)
-        initial_watchdog_void, _ = common.read_void_mark(paths.watchdog_void, initial_marks_now)
-        initial_node_void, _ = common.read_void_mark(paths.node_void, initial_marks_now)
+        floor_values = [v for v in initial_marks.values() if v is not None]
         current = record_issued_at(paths.record)
         if current is not None:
             floor_values.append(current)
@@ -686,14 +688,26 @@ def _arm(args: argparse.Namespace, ctx: Context) -> tuple[int, dict]:
         # concurrently during write_atomic, immediately void (>= issued_at) and
         # unlink ARMED so removing KILL_SWITCH can never re-arm this record.
         if _kill_switch_or_void_changed():
+            voided = False
+            unlinked = False
             try:
                 _raise_mark(paths.host_void, max(_now(ctx), issued_at))
+                voided = True
             except OSError:
                 pass
             try:
                 paths.record.unlink(missing_ok=True)
+                unlinked = True
             except OSError:
                 pass
+            if not voided and not unlinked:
+                _audit(ctx, {"event": "arm_failed", "actor": args.by, "error": "write_failed",
+                             "record_id": record_id, "key_id": key_id})
+                raise SignerError(
+                    "write_failed",
+                    "kill switch appeared during arm write; failed to revoke arm record",
+                    3,
+                )
             raise SignerError("kill_switch_active", "kill switch appeared during arm write; record revoked")
         append_event = {"event": "armed", "actor": args.by, "key_id": key_id,
                         **{k: v for k, v in fields.items() if k != "armed_by"}}

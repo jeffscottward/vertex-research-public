@@ -3248,6 +3248,7 @@ describe("net drift + gamma final order gate on vertexOrders", () => {
     const sharedStore: OrderIntentRepository = {
       ...sharedBase,
       acquirePlacementLease: async ({ leaseId, scope }) => {
+        expect(leaseId.length).toBeLessThanOrEqual(128);
         if (activeLeases.has(scope)) return false;
         activeLeases.set(scope, leaseId);
         return true;

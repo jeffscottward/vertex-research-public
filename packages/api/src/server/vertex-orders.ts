@@ -473,7 +473,8 @@ const onePlacementAtATime = api.middleware(
     placingUntil = lease;
     const store = context.repositories.orderIntents;
     const scope = liveAllowed(configOf(context)) ? "live" : "mock";
-    const leaseId = `${context.requestId}:${crypto.randomUUID()}`;
+    // Bound to <= 128 chars (vertex_order_placement_leases_fields_check): 91 + 1 + 36 = 128.
+    const leaseId = `${context.requestId.slice(0, 91)}:${crypto.randomUUID()}`;
     let dbLeaseAcquired = false;
     try {
       if (store?.acquirePlacementLease !== undefined) {

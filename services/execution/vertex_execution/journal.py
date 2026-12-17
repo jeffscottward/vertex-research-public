@@ -453,7 +453,7 @@ class Journal:
             else:
                 db.execute("BEGIN IMMEDIATE")
             self._tx_depth += 1
-            saved_state = (deepcopy(self.state), self.sequence, self.event_hash, self.epoch) if not nested else None
+            saved_state = (deepcopy(self.state), self.sequence, self.event_hash, self.epoch)
             try:
                 epoch = int(db.execute("SELECT value FROM metadata WHERE key='epoch'").fetchone()[0])
                 if epoch != self.epoch:
@@ -464,8 +464,7 @@ class Journal:
                 else:
                     db.execute("COMMIT")
             except BaseException as error:
-                if not nested and saved_state is not None:
-                    self.state, self.sequence, self.event_hash, self.epoch = saved_state
+                self.state, self.sequence, self.event_hash, self.epoch = saved_state
                 try:
                     if nested:
                         if db.in_transaction:

@@ -246,11 +246,13 @@ export const workflowApprovalIdFor = (snapshot: WorkflowSnapshotV1): string => {
       "Workflow approval requires an awaiting implementation effect"
     );
   }
+  // Key by (runId, effectHash) rather than (sequence, journalHeadHash):
+  // pending.payload.sourceSequence and taskRevision are already inside effectHash,
+  // so distinct plans still produce distinct approval IDs while OPERATOR_MESSAGE_ADDED
+  // during awaitingApproval keeps the same approval row ID (TLA+ ApprovalBindingValid).
   return `approval-${sha256Hex(
     canonicalJsonV1({
       runId: snapshot.context.runId,
-      sequence: snapshot.sequence,
-      journalHeadHash: snapshot.journalHeadHash,
       effectHash: hashWorkflowEffectProposalV1(pending),
     })
   )}`;
