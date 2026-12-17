@@ -44,6 +44,8 @@ export const OPENBB_JOBS = [
   "yahoo-dividends",
   "ais-vessels",
   "cross-asset-prices",
+  "macro-sentiment",
+  "naaim-exposure",
 ] as const;
 export const OPENBB_TABLES = [
   "daily_series",
@@ -384,6 +386,18 @@ export const OPENBB_JOB_METADATA = {
     schedule: "calendar",
     smartMoney: false,
   },
+  "macro-sentiment": {
+    label: "Macro & sentiment (FRED)",
+    maxAgeHours: 48,
+    schedule: "calendar",
+    smartMoney: false,
+  },
+  "naaim-exposure": {
+    label: "NAAIM exposure index",
+    maxAgeHours: 48,
+    schedule: "calendar",
+    smartMoney: false,
+  },
   "oecd-cli": {
     label: "OECD CLI",
     maxAgeHours: 72,
@@ -465,6 +479,8 @@ export const OPENBB_JOB_TABLES: Readonly<
   "finra-short-volume": ["short_volume_daily"],
   "fred-keyless": ["macro_points"],
   "global-macro": ["macro_points"],
+  "macro-sentiment": ["macro_points"],
+  "naaim-exposure": ["macro_points"],
   "oecd-cli": ["macro_points"],
   "sec-13f": ["sec_13f_holdings", "sec_13f_filings"],
   "sec-filings": ["sec_filings"],

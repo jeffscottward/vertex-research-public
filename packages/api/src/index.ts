@@ -165,6 +165,11 @@ export * from "./contracts/ibkr-recovery.ts";
 export * from "./contracts/instant-backtest.ts";
 export * from "./contracts/jev-verdict.ts";
 export * from "./contracts/macro-reentry.ts";
+export * from "./contracts/macro-sentiment.ts";
+export {
+  computeYieldCurveTiming,
+  YIELD_CURVE_INVERSION_MIN_RUN,
+} from "./macro-sentiment-readouts.ts";
 export * from "./contracts/market-context.ts";
 export * from "./contracts/market-data.ts";
 export * from "./contracts/market-health.ts";
