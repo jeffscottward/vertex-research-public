@@ -1594,10 +1594,9 @@ def test_collect_and_remeasure_handle_cboe_cycle_gap_and_keep_fetch_errors_stric
     assert s3["errors"]["FARONLY"] == "no DTE-range monthly chain stored"
 
 
-def test_measure_keeps_a_thin_chain_with_parity_noise() -> None:
-    """Thin far LEAPS chains print stale mids (calls about 10% low, puts about 10% high): parity fails by more
-    than the bid-ask. The raw path stays as the selector (ALLOW_FIT off, synthetic parity chains do not yet
-    decide between the probes) and the fit is built for inspection only, so the expiry returns None."""
+def test_measure_records_the_parity_misfit_of_a_thin_chain() -> None:
+    """Thin far LEAPS chains print stale mids (calls about 10% low, puts about 10% high): the parity misfit
+    is recorded on the item so a failed expiry names its cause, and the solved quotes still measure."""
     def thin(call: bool) -> list:
         out = []
         for strike in (90.0, 95.0, 100.0, 105.0, 110.0):
@@ -1607,33 +1606,42 @@ def test_measure_keeps_a_thin_chain_with_parity_noise() -> None:
                                        lastPrice=price, lastTradeDate=FRESH))
         return out
 
-    calls, puts = thin(True), thin(False)
-    shifted = snapshot._shifted(calls, 0.25)
-    assert shifted[0].bid == pytest.approx(calls[0].bid - 0.25)
-    assert snapshot._fit_smiled_ivs(calls[:3], 99.0, T, DISCOUNT, call=True) == {}  # 3 strikes: no fit
-    # Five strikes with stale mids still build a fit whose level is near the true 20% (the audit trail).
-    fit = snapshot._fit_smiled_ivs(calls, 99.0, T, DISCOUNT, call=True)
-    assert snapshot.nearest([SimpleNamespace(strike=k, iv=v) for k, v in fit.items()], 100.0) is not None
-
-
-def test_measure_keeps_the_raw_path_for_a_dense_chain_with_a_last_trade_column() -> None:
-    """Dense chains keep the raw mids even when every row carries lastPrice (the gull-wing smile gives a real
-    stale-last smear): the forward and every leg stay exactly what the mids give."""
-    calls, puts = rows(True), rows(False)
-    for side in (calls, puts):
-        for row in side:
-            row.lastPrice = (row.bid + row.ask) / 2
-    item = snapshot.measure(calls, puts, SPOT, EXPIRY, TODAY)
+    item = snapshot.measure(thin(True), thin(False), SPOT, EXPIRY, TODAY)
     assert item is not None
-    assert item["forward"] == pytest.approx(FORWARD, abs=1e-9)
-    assert item["usableQuotes"] == {"calls": 41, "puts": 41}
+    assert item["parityMisfit"] is not None and item["parityMisfit"] > 0.001
+    # A clean chain records a small misfit.
+    clean = snapshot.measure(rows(True), rows(False), SPOT, EXPIRY, TODAY)
+    assert clean["parityMisfit"] is not None and clean["parityMisfit"] < 0.005
+    # The clean-fit helper stays honest on its own: five stale-mid strikes still build a fit near the 20% level.
+    fit = snapshot._fit_smiled_ivs(thin(True), 99.0, T, DISCOUNT, call=True)
+    assert fit and all(0.05 < iv < 0.60 for iv in fit.values())
 
 
 def test_remeasure_reads_a_csv_last_price_column() -> None:
-    """--remeasure reads stored CSVs, where lastPrice is text; the smear must coerce it and never compare str."""
-    csv_text = "strike,bid,ask,lastPrice\n95,4.10,4.30,4.20\n100,1.80,2.00,1.90\n105,0.70,0.90,0.80\n110,0.35,0.55,0.45\n"
+    """--remeasure reads stored CSVs, where lastPrice is text; the smear must coerce it and a stale last print
+    at every strike must give the median mid-minus-last, not zero."""
+    csv_text = (
+        "strike,bid,ask,lastPrice\n"
+        "95,4.10,4.30,3.78\n"
+        "100,1.80,2.00,1.71\n"
+        "105,0.70,0.90,0.72\n"
+        "110,0.35,0.55,0.40\n"
+    )
     directory = Path(tempfile.mkdtemp())
     path = directory / "AAA-2026-12-18-calls.csv"
     path.write_text(csv_text)
-    csv_rows = snapshot.csv_rows(path)
-    assert snapshot.quote_smear(csv_rows) == pytest.approx(0.0)
+    # Mids 4.20, 1.90, 0.80, 0.45 against last prints 3.78, 1.71, 0.72, 0.40: median of 0.42, 0.19, 0.08, 0.05.
+    smear = snapshot.quote_smear(snapshot.csv_rows(path))
+    assert isinstance(smear, float)
+    assert smear == pytest.approx(0.135)
+
+
+def test_quote_smear_skips_a_row_without_a_mid() -> None:
+    """A stored row with a last trade but no bid/ask has no mid: it must not turn the median into NaN."""
+    rows_with_gap = [
+        SimpleNamespace(strike=100.0, bid=1.8, ask=2.0, lastPrice=1.7),
+        SimpleNamespace(strike=105.0, bid=0.7, ask=0.9, lastPrice=0.7),
+        SimpleNamespace(strike=110.0, bid=0.35, ask=0.55, lastPrice=0.4),
+        SimpleNamespace(strike=115.0, bid=float("nan"), ask=float("nan"), lastPrice=1.9),
+    ]
+    assert snapshot.quote_smear(rows_with_gap) == pytest.approx(0.1)

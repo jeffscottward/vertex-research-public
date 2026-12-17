@@ -82,7 +82,6 @@ ATM_TOLERANCE = 0.02  # floor: 2% of spot for dense ETF grids
 MAX_ATM_TOLERANCE = 0.05  # cap for coarse equity strike grids (half of a $10 step at $205 is 2.4%)
 ATM_IV_PROXY = 0.30  # a neutral annual IV for the fit, only for quotes the solver cannot price
 FIT_MIN_SOLVED = 4  # a fit that fills more quotes than this from the prior is refused
-ALLOW_FIT = False  # the clean fit is built but not selected until synthetic parity chains pass in the real run
 VOL_BOUNDS = (0.005, 5.0)
 MIN_PROVIDER_IV = 0.001
 MAX_IV = 100.0
@@ -368,10 +367,11 @@ def quote_smear(rows) -> float:
     """Median of mid price minus last trade for one side: stale last prints bias the mid by about this much.
     Rows without a usable last trade carry no smear signal; CSV remeasure rows hold lastPrice as text."""
     diffs = sorted(
-        mid_of(row) - last
+        mid - last
         for row in rows
         for last in [_finite_pos(getattr(row, "lastPrice", None))]
-        if last is not None
+        for mid in [mid_of(row)]
+        if last is not None and math.isfinite(mid)
     )
     return statistics.median(diffs) if len(diffs) >= 3 else 0.0
 
@@ -429,33 +429,16 @@ def measure(call_rows, put_rows, spot: float, expiry: str, today: date) -> dict 
     atm_limit = atm_tolerance_for(raw_calls, raw_puts, spot)
     t = days / 365
     discount = math.exp(-RATE * t)
-    # Thin far LEAPS chains print stale mids that break put-call parity by more than the bid-ask and keep the
-    # IVs unsolvable. Compare a clean fit with the raw mids first: median per-strike parity forward error.
-    # The clean fit removes the stale-last smear (quote_smear) and fits one square-root variance curve per side,
-    # which keeps the index level and calibrates the path where mids are unusable.
-    fit_calls = _shifted(calls, quote_smear(calls))
-    fit_puts = _shifted(puts, quote_smear(puts))
-    raw_forward = parity_forward(calls, puts, spot, discount, window=window)
-    fit_forward = parity_forward(fit_calls, fit_puts, spot, discount, window=window)
-    raw_call_iv = {row.strike: implied_vol(mid_of(row) / discount, raw_forward, row.strike, t, call=True) for row in calls} if raw_forward else {}
-    raw_put_iv = {row.strike: implied_vol(mid_of(row) / discount, raw_forward, row.strike, t, call=False) for row in puts} if raw_forward else {}
-    fit_call_iv = _fit_smiled_ivs(fit_calls, fit_forward, t, discount, call=True) if fit_forward else {}
-    fit_put_iv = _fit_smiled_ivs(fit_puts, fit_forward, t, discount, call=False) if fit_forward else {}
-    raw_ivs = {**raw_call_iv, **raw_put_iv}
-    fit_ivs = {**fit_call_iv, **fit_put_iv}
-    fit_usable = raw_forward is None or sum(1 for iv in raw_ivs.values() if iv is not None) < 4
-    if (
-        ALLOW_FIT
-        and fit_usable
-        and fit_forward is not None
-        and fit_ivs
-        and _parity_error(fit_calls, fit_puts, fit_forward, discount) < _parity_error(calls, puts, raw_forward, discount)
-    ):
-        forward, call_iv, put_iv = fit_forward, fit_call_iv, fit_put_iv
-    else:
-        forward, call_iv, put_iv = raw_forward, raw_call_iv, raw_put_iv
+    forward = parity_forward(calls, puts, spot, discount, window=window)
     if forward is None:
         return None
+    # Why an expiry can fail: thin far LEAPS chains print stale mains (calls low, puts high), so the parity
+    # misfit is recorded with the item. The clean alternative (quote_smear plus a square-root variance fit)
+    # is kept in _fit_smiled_ivs for the audit; it is not selected until synthetic parity chains decide
+    # between the two probes in the real run.
+    parity_misfit = _parity_error(calls, puts, forward, discount)
+    call_iv = {row.strike: implied_vol(mid_of(row) / discount, forward, row.strike, t, call=True) for row in calls}
+    put_iv = {row.strike: implied_vol(mid_of(row) / discount, forward, row.strike, t, call=False) for row in puts}
     calls = [row for row in calls if call_iv.get(row.strike) is not None]
     puts = [row for row in puts if put_iv.get(row.strike) is not None]
     atm_call, atm_put = nearest(calls, spot), nearest(puts, spot)
@@ -478,6 +461,7 @@ def measure(call_rows, put_rows, spot: float, expiry: str, today: date) -> dict 
         "callSlope": slope({row.strike: call_iv[row.strike] for row in calls}, spot, atm_iv, t, 0.0, 1.5),
         "putSlope": slope({row.strike: put_iv[row.strike] for row in puts}, spot, atm_iv, t, -1.5, 0.0),
         "usableQuotes": {"calls": len(calls), "puts": len(puts)},
+        "parityMisfit": None if not math.isfinite(parity_misfit) else round(parity_misfit, 6),
     }
 
 
@@ -978,7 +962,7 @@ def collect(
             spot = retry(lambda: float(ticker.fast_info["last_price"]))
             summary["spots"][symbol] = spot
             cal_expiries = set(calibration_expiries([expiry for expiry, _ in chains], today))
-            cal_chains = [(expiry, chain) for expiry, chain in chains if expiry in cal_expiries and chain is not None]
+            cal_chains = [(expiry, chain) for expiry, chain in chains if expiry in cal_expiries]
             measured = [
                 measure(chain.calls.itertuples(), chain.puts.itertuples(), spot, expiry, today)
                 for expiry, chain in cal_chains
