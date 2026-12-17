@@ -1008,8 +1008,13 @@ def collect(
             cal_expiries = calibration_expiries(stored_expiries, today)
             symbol_errors: list[str] = []
             if not cal_expiries:
+                # A monthly inside the 30-75 DTE window can be absent from the listed near monthlies
+                # (for example 2027-01-15 at 29 DTE: 2027-03-19 is 92 DTE and 2028-01-21 is 400 DTE),
+                # while the chain itself is healthy. Extended mode must then report a soft gap, not a
+                # hard error: every symbol would otherwise fail on such days. Strict mode stays closed.
                 symbol_errors.append("no DTE-range monthly chain stored")
-                hard_errors.add(symbol)
+                if min_measured_ratio >= 1.0:
+                    hard_errors.add(symbol)
             else:
                 items, quote_error = _measure_calibration_expiries(
                     cal_expiries,
