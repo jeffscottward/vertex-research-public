@@ -59,7 +59,7 @@ Build command: `gate_v2.py --store ~/.local/share/vertex/leveraged-etf-spreads -
 1. **Rule B (`minReadsPerSession = 3`) adds brittleness for zero benefit:**
    - Across all 472 judged fund-sessions, 440 (93.2%) had 3 counted reads and 32 (6.8%) had 2 reads.
    - Across all 24 `inside-limit` (`<= 4.0%`) fund-sessions, **24 of 24 (100%)** had 3 counted reads.
-   - Raising the minimum from 2 to 3 produces **0 pass/fail changes** on any day or 2-day block, while shifting 3 illiquid failing funds from `fail` to `spread-not-measured` (`fewer-than-2-judged-sessions` increases from 2 to 5 on monthly).
+   - Raising the minimum from 2 to 3 produces **0 pass/fail changes** on any day or 2-day block, while shifting 2 illiquid failing funds (`PTIR`, `YCL`) from `fail` to `spread-not-measured` (`fewer-than-2-judged-sessions` increases from 2 to 4 on monthly; `BITX` keeps 2 judged sessions via its 3 counted Yahoo reads on `2026-11-17`).
 2. **Rule C (`worstReadPct <= 4.0%`) over-penalizes single-snapshot noise:**
    - Across all 460 judged sessions with spreads (`472` judged minus `11 too-few-two-sided-quotes` and `1 no-two-sided-quote`), `readRangePct` has median 4.84 pp (p90 13.20 pp). That dispersion comes from illiquid `> 8%` names.
    - Among `inside-limit` (`<= 4.0%`) sessions (`n = 24`), `readRangePct` has median **0.71 pp** (p90 2.74 pp) and `worstReadPct - valuePct` has median **0.24 pp** (p90 1.72 pp).
