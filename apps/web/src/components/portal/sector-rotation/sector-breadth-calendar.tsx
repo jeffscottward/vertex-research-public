@@ -23,6 +23,7 @@ import {
   sessionRows,
 } from "../../../features/sector-breadth/view-model.ts";
 import { isNotYetCollected } from "../load-failure-next-step.ts";
+import { DarkSelect } from "../wave4-controls.tsx";
 import {
   createBrowserSectorBreadthGateway,
   describeSectorBreadthFailure,
@@ -161,26 +162,23 @@ const Grid = ({ calendar }: { readonly calendar: Calendar }) => {
 const SelectedSession = ({ calendar }: { readonly calendar: Calendar }) => {
   const newest = calendar.sessions.at(-1) as string;
   const [shown, setSession] = useState(newest);
+  const sessionOptions = [...calendar.sessions]
+    .reverse()
+    .map((value) => ({ label: value, value }));
   return (
     <section aria-labelledby="sector-breadth-session" className="space-y-2">
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <h3 className="font-medium text-sm" id="sector-breadth-session">
           Selected session
         </h3>
-        <label className="space-y-1 text-sm">
-          <span className="sr-only">Session</span>
-          <select
-            className="min-h-11 rounded-md border border-input bg-background px-2 text-sm"
-            onChange={(event) => setSession(event.target.value)}
-            value={shown}
-          >
-            {[...calendar.sessions].reverse().map((value) => (
-              <option key={value} value={value}>
-                {value}
-              </option>
-            ))}
-          </select>
-        </label>
+        <DarkSelect
+          ariaLabel="Session"
+          className="w-40"
+          id="sector-breadth-session-select"
+          onChange={setSession}
+          options={sessionOptions}
+          value={shown}
+        />
       </div>
       <ul
         aria-label="Sectors on the selected session"

@@ -9,9 +9,10 @@ import {
   StatusBadge,
 } from "@darkfactory/ui";
 import { useForm } from "@tanstack/react-form";
-import { KeyRound, RotateCcw } from "lucide-react";
+import { Info, KeyRound, RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { DarkSwitch } from "../portal/wave4-controls.tsx";
 import {
   type AccountFeedback,
   AccountFeedbackMessage,
@@ -78,6 +79,41 @@ export const SecurityPanel = ({
     );
   }
   if (state.type === "error") {
+    if (state.kind === "forbidden") {
+      return (
+        <div
+          aria-live="polite"
+          className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-info-border border-l-4 bg-info-subtle/60 p-4"
+          data-viewer-restricted="sessions"
+          role="status"
+        >
+          <div className="flex min-w-0 items-start gap-3">
+            <Info
+              aria-hidden="true"
+              className="mt-0.5 size-4 shrink-0 text-info-foreground"
+            />
+            <div className="min-w-0 space-y-1">
+              <p className="font-semibold text-foreground text-sm">
+                Read-only viewer session
+              </p>
+              <p className="text-muted-foreground text-sm">
+                {state.message} Session revocation and passkey changes require a
+                full member account.
+              </p>
+            </div>
+          </div>
+          <a
+            className={buttonVariants({
+              size: "compact",
+              variant: "outline",
+            })}
+            href="/settings/account/profile"
+          >
+            Back to account
+          </a>
+        </div>
+      );
+    }
     return (
       <div aria-live="assertive" role="alert">
         <InlineNotice
@@ -88,16 +124,6 @@ export const SecurityPanel = ({
                 href="/sign-in?callbackURL=%2Fsettings%2Faccount%2Fsecurity"
               >
                 Sign in
-              </a>
-            ) : state.kind === "forbidden" ? (
-              <a
-                className={buttonVariants({
-                  size: "compact",
-                  variant: "secondary",
-                })}
-                href="/settings/account/profile"
-              >
-                Back to account
               </a>
             ) : (
               <Button onClick={onRetry} size="compact" variant="secondary">
@@ -235,7 +261,7 @@ export const PasswordForm = ({ feedback, onSave }: PasswordFormProps) => {
 
   return (
     <form
-      className="space-y-3"
+      className="max-w-2xl space-y-4 rounded-xl border border-border bg-card p-5"
       id="password-form"
       noValidate
       onSubmit={(event) => {
@@ -249,110 +275,110 @@ export const PasswordForm = ({ feedback, onSave }: PasswordFormProps) => {
       }}
     >
       <AccountFeedbackMessage feedback={feedback} />
-      {[
-        { name: "currentPassword", label: "Current password" },
-        { name: "newPassword", label: "New password" },
-        { name: "confirmPassword", label: "Confirm new password" },
-      ].map((definition) => (
-        <form.Field
-          key={definition.name}
-          name={
-            definition.name as
-              | "currentPassword"
-              | "newPassword"
-              | "confirmPassword"
-          }
-          validators={{
-            onBlur: ({ value, fieldApi }) => {
-              if (value.length === 0) return `${definition.label} is required.`;
-              if (definition.name === "newPassword" && value.length < 12)
-                return "New password must be at least 12 characters.";
-              if (
-                definition.name === "confirmPassword" &&
-                value !== fieldApi.form.getFieldValue("newPassword")
-              )
-                return "Passwords do not match.";
-              return;
-            },
-            onSubmit: ({ value, fieldApi }) => {
-              if (value.length === 0) return `${definition.label} is required.`;
-              if (definition.name === "newPassword" && value.length < 12)
-                return "New password must be at least 12 characters.";
-              if (
-                definition.name === "confirmPassword" &&
-                value !== fieldApi.form.getFieldValue("newPassword")
-              )
-                return "Passwords do not match.";
-              return;
-            },
-          }}
-        >
-          {(field) => {
-            const error = field.state.meta.errors[0];
-            const errorId = `${definition.name}-error`;
-            return (
-              <div className="max-w-md space-y-1">
-                <Label htmlFor={definition.name}>
-                  {definition.label} (required)
-                </Label>
-                <Input
-                  aria-describedby={error === undefined ? undefined : errorId}
-                  aria-invalid={error !== undefined}
-                  aria-required="true"
-                  autoComplete={
+      <div className="grid gap-4 sm:grid-cols-2">
+        {[
+          { name: "currentPassword", label: "Current password" },
+          { name: "newPassword", label: "New password" },
+          { name: "confirmPassword", label: "Confirm new password" },
+        ].map((definition) => (
+          <form.Field
+            key={definition.name}
+            name={
+              definition.name as
+                | "currentPassword"
+                | "newPassword"
+                | "confirmPassword"
+            }
+            validators={{
+              onBlur: ({ value, fieldApi }) => {
+                if (value.length === 0)
+                  return `${definition.label} is required.`;
+                if (definition.name === "newPassword" && value.length < 12)
+                  return "New password must be at least 12 characters.";
+                if (
+                  definition.name === "confirmPassword" &&
+                  value !== fieldApi.form.getFieldValue("newPassword")
+                )
+                  return "Passwords do not match.";
+                return;
+              },
+              onSubmit: ({ value, fieldApi }) => {
+                if (value.length === 0)
+                  return `${definition.label} is required.`;
+                if (definition.name === "newPassword" && value.length < 12)
+                  return "New password must be at least 12 characters.";
+                if (
+                  definition.name === "confirmPassword" &&
+                  value !== fieldApi.form.getFieldValue("newPassword")
+                )
+                  return "Passwords do not match.";
+                return;
+              },
+            }}
+          >
+            {(field) => {
+              const error = field.state.meta.errors[0];
+              const errorId = `${definition.name}-error`;
+              return (
+                <div
+                  className={
                     definition.name === "currentPassword"
-                      ? "current-password"
-                      : "new-password"
+                      ? "space-y-1 sm:col-span-2"
+                      : "space-y-1"
                   }
-                  id={definition.name}
-                  name={definition.name}
-                  onBlur={field.handleBlur}
-                  onChange={(event) => field.handleChange(event.target.value)}
-                  required
-                  type="password"
-                  value={field.state.value}
-                />
-                {error === undefined ? null : (
-                  <p
-                    aria-live="assertive"
-                    className="text-destructive text-sm"
-                    id={errorId}
-                    role="alert"
-                  >
-                    {String(error)}
-                  </p>
-                )}
-              </div>
-            );
-          }}
-        </form.Field>
-      ))}
+                >
+                  <Label htmlFor={definition.name}>
+                    {definition.label} (required)
+                  </Label>
+                  <Input
+                    aria-describedby={error === undefined ? undefined : errorId}
+                    aria-invalid={error !== undefined}
+                    aria-required="true"
+                    autoComplete={
+                      definition.name === "currentPassword"
+                        ? "current-password"
+                        : "new-password"
+                    }
+                    id={definition.name}
+                    name={definition.name}
+                    onBlur={field.handleBlur}
+                    onChange={(event) => field.handleChange(event.target.value)}
+                    required
+                    type="password"
+                    value={field.state.value}
+                  />
+                  {error === undefined ? null : (
+                    <p
+                      aria-live="assertive"
+                      className="text-destructive text-sm"
+                      id={errorId}
+                      role="alert"
+                    >
+                      {String(error)}
+                    </p>
+                  )}
+                </div>
+              );
+            }}
+          </form.Field>
+        ))}
+      </div>
       <form.Field name="revokeOtherSessions">
         {(field) => (
-          <label
-            className="flex min-h-11 cursor-pointer items-start gap-3"
-            htmlFor="revokeOtherSessions"
-          >
-            <input
-              checked={field.state.value}
-              className="mt-1 size-5 accent-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-              id="revokeOtherSessions"
-              name="revokeOtherSessions"
-              onBlur={field.handleBlur}
-              onChange={(event) => field.handleChange(event.target.checked)}
-              type="checkbox"
-            />
-            <span>
-              <span className="block font-medium text-foreground text-sm">
-                Sign out other sessions
-              </span>
-              <span className="block text-muted-foreground text-sm">
-                {field.state.value
-                  ? "All other sessions will sign out after the password changes; this session stays active."
-                  : "Other sessions will remain active after the password changes."}
-              </span>
-            </span>
-          </label>
+          <DarkSwitch
+            checked={field.state.value}
+            className="border-border border-t pt-4 pb-1"
+            description={
+              field.state.value
+                ? "All other sessions will sign out after the password changes; this session stays active."
+                : "Other sessions will remain active after the password changes."
+            }
+            id="revokeOtherSessions"
+            label="Sign out other sessions"
+            name="revokeOtherSessions"
+            onBlur={field.handleBlur}
+            onCheckedChange={(checked) => field.handleChange(checked)}
+          />
         )}
       </form.Field>
       <form.Subscribe

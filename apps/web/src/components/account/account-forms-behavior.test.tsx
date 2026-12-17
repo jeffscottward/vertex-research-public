@@ -167,7 +167,13 @@ const formRuntime = vi.hoisted(() => {
       return button;
     },
     changeChecked: (id: string, checked: boolean): void => {
-      const onChange = controls.get(id)?.props["onChange"];
+      const props = controls.get(id)?.props;
+      const onCheckedChange = props?.["onCheckedChange"];
+      if (typeof onCheckedChange === "function") {
+        (onCheckedChange as (next: boolean) => void)(checked);
+        return;
+      }
+      const onChange = props?.["onChange"];
       if (typeof onChange !== "function")
         throw new Error(`Expected #${id} to accept checked state.`);
       (
@@ -177,9 +183,14 @@ const formRuntime = vi.hoisted(() => {
       )({ target: { checked } });
     },
     changeText: (id: string, value: string): void => {
-      const onChange = controls.get(id)?.props["onChange"];
+      const props = controls.get(id)?.props;
+      const onChange = props?.["onChange"];
       if (typeof onChange !== "function")
         throw new Error(`Expected #${id} to accept text.`);
+      if ("options" in (props ?? {})) {
+        (onChange as (next: string) => void)(value);
+        return;
+      }
       (
         onChange as (
           event: Readonly<{ target: Readonly<{ value: string }> }>
