@@ -561,13 +561,19 @@ class HostRuntime:
             await joined_thread(self.native_approval.install_approval, signed_bytes, now_ns=self.clock.now_ns())
             wrapper = await joined_thread(build_epoch_transition, prepared, journal=self.journal, snapshot=snapshot,
                 transition_id=transition_id, approval_id=approval_id, approval_authority=self.native_approval, now_ns=self.clock.now_ns())
-            # Store signed receipt BEFORE native genesis. Crash after this point
-            # never falls back to an unsigned epoch publication. Approval burns
-            # on local append failure; recovery requires independent review.
-            await joined_thread(self.epoch_store.store, wrapper)
-            actual = await joined_thread(self.owner.record_genesis, snapshot_id, max_age_ms, now_ns=evaluated_ns)
-            if actual != snapshot:
-                raise HostUnavailable("prepared-native-genesis-changed")
+            # Store signed receipt BEFORE native genesis inside ONE atomic SQLite
+            # transaction so a record_genesis failure or mismatch rolls back both
+            # host_epoch_transitions and genesis without wedging epoch E
+            # (TLA+ HostOwnerFence :: NoWedgedEpoch).
+            def _commit_epoch_atomically() -> None:
+                with self.journal.mutex:
+                    with self.journal.transaction():
+                        self.epoch_store.store(wrapper)
+                        actual = self.owner.record_genesis(snapshot_id, max_age_ms, now_ns=evaluated_ns)
+                        if actual != snapshot:
+                            raise HostUnavailable("prepared-native-genesis-changed")
+
+            await joined_thread(_commit_epoch_atomically)
             self.pending_epoch = None
             await joined_thread(self.journal.checkpoint)
 
@@ -874,6 +880,12 @@ class HostRuntime:
             await self.nautilus.close()
         if self.kernel is not None:
             await joined_thread(self.kernel.close)
+        # Only the process currently holding the owner flock may update readiness
+        # to "draining", release the fence, or emit an ownerFenceReleased drain
+        # receipt (TLA+ HostOwnerFence :: NoForgedDrainReceipt & RunningHostNotClobbered).
+        if not self.owner_fence.is_current():
+            self._drained = True
+            return
         await joined_thread(self._readiness, "draining", ["host-stopped"])
         await joined_thread(self.owner_fence.close)
         self._drained = True

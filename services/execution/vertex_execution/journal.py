@@ -304,6 +304,7 @@ class Journal:
         self.connection: sqlite3.Connection | None = None
         self.lock_fd: int | None = None
         self.epoch = 0
+        self._tx_depth = 0
         self.native_fact_factory: Callable[[dict[str, Any], dict[str, Any], int, str | None], tuple[tuple[dict[str, Any], bytes], ...]] | None = None
         parent = self.path.parent
         if parent.is_symlink() or not parent.is_dir() or stat.S_IMODE(parent.stat().st_mode) & 0o077:
@@ -445,16 +446,32 @@ class Journal:
     def transaction(self) -> Iterator[None]:
         with self.mutex:
             db = self._db()
-            db.execute("BEGIN IMMEDIATE")
+            nested = self._tx_depth > 0
+            savepoint = f"vertex_sp_{self._tx_depth}"
+            if nested:
+                db.execute(f"SAVEPOINT {savepoint}")
+            else:
+                db.execute("BEGIN IMMEDIATE")
+            self._tx_depth += 1
+            saved_state = (deepcopy(self.state), self.sequence, self.event_hash, self.epoch) if not nested else None
             try:
                 epoch = int(db.execute("SELECT value FROM metadata WHERE key='epoch'").fetchone()[0])
                 if epoch != self.epoch:
                     raise ExecutionError("stale-owner-epoch")
                 yield
-                db.execute("COMMIT")
+                if nested:
+                    db.execute(f"RELEASE SAVEPOINT {savepoint}")
+                else:
+                    db.execute("COMMIT")
             except BaseException as error:
+                if not nested and saved_state is not None:
+                    self.state, self.sequence, self.event_hash, self.epoch = saved_state
                 try:
-                    if db.in_transaction:
+                    if nested:
+                        if db.in_transaction:
+                            db.execute(f"ROLLBACK TO SAVEPOINT {savepoint}")
+                            db.execute(f"RELEASE SAVEPOINT {savepoint}")
+                    elif db.in_transaction:
                         db.execute("ROLLBACK")
                 except BaseException:
                     self.poisoned = True
@@ -462,6 +479,8 @@ class Journal:
                 if isinstance(error, sqlite3.Error):
                     self.poisoned = True
                 raise
+            finally:
+                self._tx_depth -= 1
 
     def claim(self, *, now_ns: int) -> int:
         with self.mutex:
