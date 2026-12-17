@@ -166,7 +166,7 @@ describe("Week52ScreenPanel", () => {
       rows: [],
     });
     const refreshBtn = Array.from(container.querySelectorAll("button")).find(
-      (btn) => btn.textContent?.includes("Refresh")
+      (btn) => btn.textContent?.includes("Refresh screen")
     )!;
     await act(async () => {
       refreshBtn.click();

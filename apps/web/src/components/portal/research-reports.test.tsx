@@ -937,6 +937,9 @@ describe("research dossier technicals", () => {
     );
     const tech = labResearchTechnicals("AAA");
     const weinstein = tech.weinstein as NonNullable<typeof tech.weinstein>;
+    const weeklyStructure = tech.weeklyStructure as NonNullable<
+      typeof tech.weeklyStructure
+    >;
     const detailContainer = await mount(
       <ResearchReportDetail
         gateway={gatewayOf({
@@ -951,6 +954,10 @@ describe("research dossier technicals", () => {
               maxSessionsBehind: 2,
               sessionsBehind: 50,
               status: "stale",
+            },
+            weeklyStructure: {
+              ...weeklyStructure,
+              isStale: true,
             },
             weinstein: {
               ...weinstein,

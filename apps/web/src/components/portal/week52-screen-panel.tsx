@@ -190,7 +190,7 @@ export const Week52ScreenPanel = ({ gateway }: Week52ScreenPanelProps) => {
         variant="outline"
       >
         <RefreshCw aria-hidden="true" className="size-3.5" />
-        Refresh
+        Refresh screen
       </Button>
     </form>
   );
