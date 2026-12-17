@@ -60,12 +60,12 @@ const seed = () => ({
 });
 
 const THESIS = {
+  ideaDriver:
+    "Systematic trend entry + vol gate; live JEV and net drift checked in preCheck.",
   macroTopDown:
     "VIX 19.5 contango, 3M rate 4.1%, constructive broad equity backdrop.",
   portfolioVolatilityTarget:
     "2% NLV position risk budget within standing 2% max-loss and name caps.",
-  ideaDriver:
-    "Systematic trend entry + vol gate; live JEV and net drift checked in preCheck.",
   systematicProcess:
     "Vertex allocation plan pie v1 sleeve trend (repeatable backtest, anti-tip).",
 };
@@ -122,6 +122,7 @@ const draft = () => ({
   exitRule: "owner_standing_rule_v1",
   exitSchedule: null,
   expiry: "20261218",
+  farExpiry: null,
   id: "d-spy",
   kind: "entry",
   longStrike: 100,

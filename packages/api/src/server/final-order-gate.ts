@@ -11,6 +11,7 @@ import { utcClock } from "./status-time.ts";
 import {
   daysToExpiry,
   type OrderPosition,
+  parseExpiry,
   sameContract,
 } from "./vertex-orders-rules.ts";
 
@@ -61,6 +62,7 @@ export type StructureKind =
   | "long-option"
   | "debit-vertical"
   | "credit-vertical"
+  | "debit-calendar"
   | "risk-reducing"
   | "rejected";
 
@@ -125,6 +127,44 @@ const classifyVertical = (
   };
 };
 
+const classifyCalendar = (
+  first: FinalGateLeg,
+  second: FinalGateLeg,
+  quantity: number,
+  limitPrice: number
+): Structure => {
+  if (first.right !== second.right)
+    return rejected("A calendar spread needs one right on both legs.");
+  if (first.side === second.side)
+    return rejected("A calendar spread needs one BUY leg and one SELL leg.");
+  if (first.strike !== second.strike)
+    return rejected(
+      "A calendar spread needs the same strike on both legs (diagonals are refused)."
+    );
+  const buy = first.side === "BUY" ? first : second;
+  const sell = first.side === "BUY" ? second : first;
+  const buyDate = parseExpiry(buy.expiry);
+  const sellDate = parseExpiry(sell.expiry);
+  if (buyDate === null || sellDate === null)
+    return rejected(
+      "A calendar spread needs valid YYYYMMDD expiries on both legs."
+    );
+  if (buyDate.getTime() <= sellDate.getTime())
+    return rejected(
+      "A short calendar spread (buying the nearer expiry) has undefined risk: refused."
+    );
+  if (!(Number.isFinite(limitPrice) && limitPrice > 0))
+    return rejected(
+      "A long calendar spread needs a finite debit limit above 0."
+    );
+  return {
+    direction: buy.right === "C" ? "bullish" : "bearish",
+    kind: "debit-calendar",
+    maxLoss: round2(limitPrice * quantity * MULTIPLIER),
+    reasons: [],
+  };
+};
+
 export const classifyStructure = (order: FinalGateOrder): Structure => {
   const { legs, quantity, limitPrice } = order;
   if (legs.some((l) => l.secType !== "OPT"))
@@ -150,9 +190,13 @@ export const classifyStructure = (order: FinalGateOrder): Structure => {
     };
   }
   if (legs.length !== 2 || first === undefined || second === undefined)
-    return rejected("Only single legs and two-leg verticals are allowed.");
+    return rejected(
+      "Only single legs, two-leg verticals, and long calendar spreads are allowed."
+    );
 
-  return classifyVertical(first, second, quantity, limitPrice);
+  return first.expiry === second.expiry
+    ? classifyVertical(first, second, quantity, limitPrice)
+    : classifyCalendar(first, second, quantity, limitPrice);
 };
 
 // true when every leg only reduces a held leg of the same instrument: SELL against a long, BUY

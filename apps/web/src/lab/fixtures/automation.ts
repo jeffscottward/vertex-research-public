@@ -635,6 +635,7 @@ export const LAB_GOLIVE_QUEUE: GoLiveQueueOutput = {
       exitRule: "owner_standing_rule_v1",
       exitSchedule: null,
       expiry: "20261218",
+      farExpiry: null,
       id: "lab-draft-1",
       kind: "entry",
       longStrike: 580,

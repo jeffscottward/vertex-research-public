@@ -38,16 +38,23 @@ import {
   type GoLivePlanSeed,
   GoLivePlanSeedSchema,
 } from "../../packages/api/src/contracts/golive-drafts.ts";
+import { CALENDAR_SPREAD_C_PAPER } from "./plans/calendar-spread-c-paper.ts";
 import { FUNDED_LOWER_BAR_PIE } from "./plans/funded-lower-bar-pie.ts";
 
 export const GOLIVE_SEED_PLAN_USAGE =
-  "Usage: bun run vertex:golive:seed-plan --plan funded-lower-bar-pie [--status proposed|approved] [--basis owner_decision|owner_delegation] [--owner-link <discord message url>] [--evidence-link <https url>] [--approved-by <text>] [--write] [--replace-approved]  (an approved plan needs --basis, --owner-link and --approved-by; --evidence-link is required for owner_delegation and optional for owner_decision; --write needs DATABASE_URL, writes nothing when the plan in force is equal, and replaces an approved plan by a proposed one only with --replace-approved)";
+  "Usage: bun run vertex:golive:seed-plan --plan funded-lower-bar-pie|calendar-spread-c-paper [--status proposed|approved] [--basis owner_decision|owner_delegation] [--owner-link <discord message url>] [--evidence-link <https url>] [--approved-by <text>] [--write] [--replace-approved]  (an approved plan needs --basis, --owner-link and --approved-by; --evidence-link is required for owner_delegation and optional for owner_decision; --write needs DATABASE_URL, writes nothing when the plan in force is equal, and replaces an approved plan by a proposed one only with --replace-approved; paper-only plans stay proposed and never replace an approved plan)";
 
 /** Who the repository records as the writer of the plan row. */
 export const GOLIVE_SEED_PLAN_ACTOR = "scripts/golive/seed-plan";
 
+/** Plans restricted to isolated paper/forward promotion (never approved or replacing an approved plan). */
+export const PAPER_ONLY_PLAN_IDS: Readonly<Record<string, true>> = {
+  [CALENDAR_SPREAD_C_PAPER.id]: true,
+};
+
 /** The plan documents this script can write, by id. */
 export const GOLIVE_PLAN_DOCUMENTS: Readonly<Record<string, GoLivePlanSeed>> = {
+  [CALENDAR_SPREAD_C_PAPER.id]: CALENDAR_SPREAD_C_PAPER,
   [FUNDED_LOWER_BAR_PIE.id]: FUNDED_LOWER_BAR_PIE,
 };
 
@@ -157,6 +164,15 @@ export const buildSeedPlan = (
   if (approvedBy === "") {
     throw new UsageError("--approved-by must name who approved; it is blank");
   }
+  const requestedStatus = values["--status"] ?? document.status;
+  if (
+    Object.hasOwn(PAPER_ONLY_PLAN_IDS, planId) &&
+    requestedStatus !== "proposed"
+  ) {
+    throw new UsageError(
+      `Refused: ${planId} is a paper/forward promotion plan and cannot be written with status ${requestedStatus}`
+    );
+  }
   const parsed = GoLivePlanSeedSchema.safeParse({
     ...document,
     approvalBasis: values["--basis"] ?? document.approvalBasis,
@@ -220,6 +236,14 @@ const run = async (
         version: inForce.version,
         written: false,
       });
+    }
+    if (
+      inForce?.status === "approved" &&
+      Object.hasOwn(PAPER_ONLY_PLAN_IDS, plan.id)
+    ) {
+      throw new UsageError(
+        `Refused: ${plan.id} is a paper/forward promotion plan and cannot retire an approved plan in force (${labelOf(inForce)}); target an isolated paper database instead.`
+      );
     }
     if (
       inForce?.status === "approved" &&

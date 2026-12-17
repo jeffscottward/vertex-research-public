@@ -2,6 +2,7 @@ import type { GoLivePlanRecord } from "@darkfactory/db/server";
 import { describe, expect, it, vi } from "vitest";
 
 import { GoLivePlanSeedSchema } from "../../packages/api/src/contracts/golive-drafts.ts";
+import { CALENDAR_SPREAD_C_PAPER } from "./plans/calendar-spread-c-paper.ts";
 import { FUNDED_LOWER_BAR_PIE } from "./plans/funded-lower-bar-pie.ts";
 import {
   buildSeedPlan,
@@ -12,6 +13,7 @@ import {
   type GoLivePlanStore,
   type OpenGoLivePlanStore,
   openGoLivePlanStore,
+  PAPER_ONLY_PLAN_IDS,
   parseSeedPlanArguments,
   runGoLiveSeedPlan,
 } from "./seed-plan.ts";
@@ -79,8 +81,73 @@ describe("funded-lower-bar-pie plan document", () => {
       status: "proposed",
     });
     expect(GOLIVE_PLAN_DOCUMENTS).toEqual({
+      "calendar-spread-c-paper": CALENDAR_SPREAD_C_PAPER,
       "funded-lower-bar-pie": FUNDED_LOWER_BAR_PIE,
     });
+    expect(PAPER_ONLY_PLAN_IDS).toEqual({ "calendar-spread-c-paper": true });
+  });
+
+  it("validates calendar-spread-c-paper as a proposed paper-only calendar plan and blocks approving or replacing an approved plan", async () => {
+    expect(GoLivePlanSeedSchema.parse(CALENDAR_SPREAD_C_PAPER)).toEqual(
+      CALENDAR_SPREAD_C_PAPER
+    );
+    expect(CALENDAR_SPREAD_C_PAPER.status).toBe("proposed");
+    expect(CALENDAR_SPREAD_C_PAPER.sleeves).toHaveLength(1);
+    expect(CALENDAR_SPREAD_C_PAPER.sleeves[0]).toMatchObject({
+      anchorDelta: 0.3,
+      dteMin: 80,
+      dteTarget: 100,
+      farDteMin: 160,
+      farDteTarget: 200,
+      key: "calendar-spread-c",
+      maxTermRatio: 1.1,
+      runKey: "lib/long-calendar-spread-c",
+      structure: "callCalendar",
+      symbols: ["SPY"],
+      widthSigma: 0,
+    });
+
+    // Cannot approve a paper-only plan.
+    expect(() =>
+      buildSeedPlan({
+        "--approved-by": "Owner",
+        "--basis": "owner_decision",
+        "--owner-link": OWNER_LINK,
+        "--plan": "calendar-spread-c-paper",
+        "--status": "approved",
+      })
+    ).toThrow(/paper\/forward promotion plan/);
+
+    // Cannot retire an approved plan in force even with --replace-approved.
+    const approvedInForce = {
+      ...FUNDED_LOWER_BAR_PIE,
+      approvalBasis: "owner_decision" as const,
+      approvedAt: new Date("2026-11-11T00:00:00Z"),
+      approvedBy: "Owner",
+      createdAt: new Date("2026-11-11T00:00:00Z"),
+      exitRule: "owner_standing_rule_v1" as const,
+      ownerMessageUrl: OWNER_LINK,
+      retiredAt: null,
+      status: "approved" as const,
+      updatedAt: new Date("2026-11-11T00:00:00Z"),
+      version: 1,
+    };
+    const host = cli();
+    const { open, store } = storeDouble(
+      undefined,
+      undefined,
+      async () => approvedInForce
+    );
+    const code = await runGoLiveSeedPlan(
+      ["--plan", "calendar-spread-c-paper", "--write", "--replace-approved"],
+      host.io,
+      open
+    );
+    expect(code).toBe(2);
+    expect(store.writePlan).not.toHaveBeenCalled();
+    expect(host.err.join("")).toMatch(
+      /cannot retire an approved plan in force/
+    );
   });
 
   // research/backtests/allocation/funded_pie.py: POSITION_RISK_PCT, OPEN_RISK_CAP_PCT,
@@ -285,7 +352,7 @@ describe("buildSeedPlan", () => {
     [{}, "--plan is required."],
     [
       { "--plan": "other-plan" },
-      "Unknown plan other-plan. Known plans: funded-lower-bar-pie",
+      "Unknown plan other-plan. Known plans: calendar-spread-c-paper, funded-lower-bar-pie",
     ],
     // A name every object has is not a plan.
     [{ "--plan": "constructor" }, "Unknown plan constructor."],

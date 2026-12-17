@@ -1,4 +1,5 @@
 import {
+  GOLIVE_CALENDAR_STRUCTURES,
   GOLIVE_QUOTE_MAX_SPREAD_SHARE,
   GOLIVE_QUOTE_SPREAD_FLOOR,
   GOLIVE_SINGLE_LEG_STRUCTURES,
@@ -131,6 +132,8 @@ export const exitScheduleOf = (
 
 export type GoLiveSpread = Readonly<{
   expiry: string;
+  // YYYYMMDD far expiry for calendar spreads; null/undefined for verticals and single legs.
+  farExpiry?: string | null | undefined;
   longStrike: number;
   // null for a single long option (longCall, longPut).
   shortStrike: number | null;
@@ -159,25 +162,63 @@ const toCents = (dollars: number): number => Math.round(dollars * 100);
 
 const round2 = (value: number): number => Math.round(value * 100) / 100;
 
-// A single long option pays its premium like a debit vertical: limit > 0, max loss = limit x 100.
+// Single long options and long calendar spreads pay a debit like a debit vertical: limit > 0,
+// max loss = limit x 100.
 const isDebit = (structure: Structure): boolean =>
   structure === "callDebitVertical" ||
   structure === "putDebitVertical" ||
-  GOLIVE_SINGLE_LEG_STRUCTURES.has(structure);
+  GOLIVE_SINGLE_LEG_STRUCTURES.has(structure) ||
+  GOLIVE_CALENDAR_STRUCTURES.has(structure);
 
 /**
- * The strike width of a vertical. A single long option has no width: its limit has no upper
- * bound from the strikes and its max loss is the premium, so this is +Infinity.
+ * The strike width of a vertical. Single long options and long calendar spreads have no strike
+ * width cap: their max loss is the debit paid, so this is +Infinity.
  */
 export const strikeWidth = (
-  spread: Readonly<{ longStrike: number; shortStrike: number | null }>
+  spread: Readonly<{
+    longStrike: number;
+    shortStrike: number | null;
+    structure?: Structure;
+  }>
 ): number =>
-  spread.shortStrike === null
+  spread.shortStrike === null ||
+  (spread.structure !== undefined &&
+    GOLIVE_CALENDAR_STRUCTURES.has(spread.structure))
     ? Number.POSITIVE_INFINITY
     : Math.abs(spread.longStrike - spread.shortStrike);
 
+const EXPIRY_DIGITS = /^\d{8}$/u;
+
 /**
- * Throws when the strikes are the wrong way round for the structure (goLiveStrikesFitStructure).
+ * True when both strikes and farExpiry fit the structure: calendars carry a valid YYYYMMDD
+ * farExpiry strictly after near expiry and equal strikes; all other structures carry no farExpiry
+ * and obey vertical or single-leg strike rules.
+ */
+export const goLiveDraftShapeFitsStructure = (
+  spread: Pick<
+    GoLiveSpread,
+    "expiry" | "farExpiry" | "longStrike" | "shortStrike" | "structure"
+  >
+): boolean => {
+  if (
+    !goLiveStrikesFitStructure(
+      spread.structure,
+      spread.longStrike,
+      spread.shortStrike
+    )
+  )
+    return false;
+  if (GOLIVE_CALENDAR_STRUCTURES.has(spread.structure))
+    return (
+      typeof spread.farExpiry === "string" &&
+      EXPIRY_DIGITS.test(spread.farExpiry) &&
+      spread.farExpiry > spread.expiry
+    );
+  return spread.farExpiry === null || spread.farExpiry === undefined;
+};
+
+/**
+ * Throws when the strikes or farExpiry do not fit the structure (goLiveDraftShapeFitsStructure).
  * The limit and the max loss use the width without its sign, so such a draft would get the
  * size of another position: a call debit vertical with swapped strikes is a call credit
  * vertical. collect refuses it; a stored row that has it gets no size and no legs. No sizing
@@ -186,24 +227,24 @@ export const strikeWidth = (
 const assertStrikesFitStructure = (
   spread: Pick<
     GoLiveSpread,
-    "longStrike" | "shortStrike" | "structure" | "symbol"
+    | "expiry"
+    | "farExpiry"
+    | "longStrike"
+    | "shortStrike"
+    | "structure"
+    | "symbol"
   >
 ): void => {
-  if (
-    !goLiveStrikesFitStructure(
-      spread.structure,
-      spread.longStrike,
-      spread.shortStrike
-    )
-  )
+  if (!goLiveDraftShapeFitsStructure(spread))
     throw new Error(
       `${spread.symbol} ${spread.structure}: long strike ${spread.longStrike} and short strike ${spread.shortStrike} are the wrong way round`
     );
 };
 
 /**
- * The combo of one draft: ratio 1, one expiry. A debit vertical lists the bought leg first, a
- * credit vertical the sold leg; a single long option has only the bought leg. limitPrice:
+ * The combo of one draft: ratio 1. A debit vertical or long calendar spread lists the bought leg
+ * first (for calendars, bought at farExpiry and sold at near expiry on the same strike); a credit
+ * vertical lists the sold leg first; a single long option has only the bought leg. limitPrice:
  * positive = debit, negative = credit.
  */
 export const buildCombo = (
@@ -215,11 +256,14 @@ export const buildCombo = (
   const right =
     draft.structure === "callDebitVertical" ||
     draft.structure === "callCreditVertical" ||
-    draft.structure === "longCall"
+    draft.structure === "longCall" ||
+    draft.structure === "callCalendar"
       ? "C"
       : "P";
+  // assertStrikesFitStructure guarantees farExpiry is set iff structure is a calendar spread.
+  const longExpiry = draft.farExpiry ?? draft.expiry;
   const long = {
-    expiry: draft.expiry,
+    expiry: longExpiry,
     ratio: 1,
     right,
     side: "BUY",
@@ -404,14 +448,7 @@ export const approvedOrderFitsDraft = (
   order: VertexComboInput | null
 ): order is VertexComboInput => {
   if (order === null) return false;
-  if (
-    !goLiveStrikesFitStructure(
-      draft.structure,
-      draft.longStrike,
-      draft.shortStrike
-    )
-  )
-    return false;
+  if (!goLiveDraftShapeFitsStructure(draft)) return false;
   const { limitPrice, quantity } = order;
   if (
     !(
