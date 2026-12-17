@@ -215,6 +215,20 @@ export type GoLiveDecideInput =
         decision: "approved";
         approvedOrder: GoLiveApprovedOrderInput;
         expectedRevision: number;
+        /** Trading day to lock (`golive:day:<tradingDay>`) and re-read inside the approval tx. */
+        tradingDay?: string;
+        /** Active approved plan identity verified inside the locked approval transaction. */
+        expectedPlan?: Readonly<{ id: string; version: number }>;
+        /**
+         * Synchronous validator run inside the locked approval transaction with the fresh plan
+         * and trading-day drafts before the approval UPDATE commits.
+         */
+        validateInTransaction?: (
+          state: Readonly<{
+            plan: GoLivePlanRecord | null;
+            records: readonly GoLiveDraftRecord[];
+          }>
+        ) => void;
       }
     >
   | Readonly<
@@ -222,6 +236,9 @@ export type GoLiveDecideInput =
         decision: "rejected";
         approvedOrder?: never;
         expectedRevision?: never;
+        tradingDay?: never;
+        expectedPlan?: never;
+        validateInTransaction?: never;
       }
     >;
 
@@ -672,6 +689,23 @@ export const createGoLiveDraftsRepository = (
 ): GoLiveDraftsRepository => {
   const now = dependencies.now ?? (() => new Date());
 
+  const assertApprovedPlanInTx = (
+    expected: Readonly<{ id: string; version: number }>,
+    plan: GoLivePlanRow | undefined
+  ): void => {
+    if (
+      plan !== undefined &&
+      plan.status === "approved" &&
+      plan.id === expected.id &&
+      plan.version === expected.version
+    )
+      return;
+    throw new GoLivePlanMismatchError(
+      { planId: expected.id, planVersion: expected.version },
+      plan === undefined ? null : { planId: plan.id, planVersion: plan.version }
+    );
+  };
+
   const selectPlanInForce = async (
     executor: DatabaseExecutor
   ): Promise<GoLivePlanRow | undefined> => {
@@ -683,9 +717,45 @@ export const createGoLiveDraftsRepository = (
     return rows[0];
   };
 
+  const selectDraftsForDay = async (
+    executor: DatabaseExecutor,
+    tradingDay: string
+  ): Promise<GoLiveDraftRecord[]> => {
+    const rows = await executor
+      .select()
+      .from(goLiveDrafts)
+      .where(eq(goLiveDrafts.tradingDay, tradingDay))
+      .orderBy(
+        asc(goLiveDrafts.sleeveKey),
+        asc(goLiveDrafts.symbol),
+        asc(goLiveDrafts.id)
+      );
+    return rows.map(draftOf);
+  };
+
+  // Fixed lock order across writePlan, collect, and approve: plan lock first, then optional
+  // trading-day lock. Prevents phantom-insert breaches of maxDrafts in collect(), cross-draft
+  // risk-cap TOCTOU across concurrent approvals, and approvals racing with plan retirement.
+  const lockGoLive = async (
+    transaction: DatabaseExecutor,
+    tradingDay?: string
+  ): Promise<void> => {
+    const planKey = "golive:plan";
+    await transaction.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended(${planKey}, 0))`
+    );
+    if (tradingDay !== undefined) {
+      const dayKey = `golive:day:${tradingDay}`;
+      await transaction.execute(
+        sql`select pg_advisory_xact_lock(hashtextextended(${dayKey}, 0))`
+      );
+    }
+  };
+
   const repository: GoLiveDraftsRepository = {
     collect: (run) =>
       withTransaction(database, async (transaction) => {
+        await lockGoLive(transaction, run.tradingDay);
         const plan = await selectPlanInForce(transaction);
         assertPlanInForce(run, plan);
         const at = now();
@@ -750,42 +820,75 @@ export const createGoLiveDraftsRepository = (
         input.decision === "approved"
           ? eq(goLiveDrafts.revision, readRevision(input.expectedRevision))
           : undefined;
-      // One statement: the state, the decision fields and the approved order change together,
-      // and only while the draft is still proposed. The table check refuses an approved row
-      // without an order and an order on any other state.
-      const decided = await database
-        .update(goLiveDrafts)
-        .set({
-          approvedOrder,
-          decidedAt: at,
-          decidedBy: input.decidedBy,
-          decisionNote: input.note,
-          nodeBadgeAtDecision: input.nodeBadge,
-          revision: NEXT_REVISION,
-          state: input.decision,
-          updatedAt: at,
-        })
-        .where(
-          and(
-            eq(goLiveDrafts.id, input.id),
-            eq(goLiveDrafts.state, "proposed"),
-            asRead
+      const runDecision = async (
+        executor: DatabaseExecutor
+      ): Promise<GoLiveDraftRecord> => {
+        // One statement: the state, the decision fields and the approved order change together,
+        // and only while the draft is still proposed. The table check refuses an approved row
+        // without an order and an order on any other state.
+        const decided = await executor
+          .update(goLiveDrafts)
+          .set({
+            approvedOrder,
+            decidedAt: at,
+            decidedBy: input.decidedBy,
+            decisionNote: input.note,
+            nodeBadgeAtDecision: input.nodeBadge,
+            revision: NEXT_REVISION,
+            state: input.decision,
+            updatedAt: at,
+          })
+          .where(
+            and(
+              eq(goLiveDrafts.id, input.id),
+              eq(goLiveDrafts.state, "proposed"),
+              asRead
+            )
           )
-        )
-        .returning();
-      const row = decided[0];
-      if (row !== undefined) return draftOf(row);
-      const existing = await database
-        .select({ id: goLiveDrafts.id, state: goLiveDrafts.state })
-        .from(goLiveDrafts)
-        .where(eq(goLiveDrafts.id, input.id))
-        .limit(1);
-      const found = existing[0];
-      if (found === undefined) throw new GoLiveDraftNotFoundError(input.id);
-      // Still proposed, and the statement did not match: the draft has another revision.
-      if (found.state === "proposed")
-        throw new GoLiveDraftChangedError(input.id);
-      throw new GoLiveDraftConflictError(input.id);
+          .returning();
+        const row = decided[0];
+        if (row !== undefined) return draftOf(row);
+        const existing = await executor
+          .select({ id: goLiveDrafts.id, state: goLiveDrafts.state })
+          .from(goLiveDrafts)
+          .where(eq(goLiveDrafts.id, input.id))
+          .limit(1);
+        const found = existing[0];
+        if (found === undefined) throw new GoLiveDraftNotFoundError(input.id);
+        // Still proposed, and the statement did not match: the draft has another revision.
+        if (found.state === "proposed")
+          throw new GoLiveDraftChangedError(input.id);
+        throw new GoLiveDraftConflictError(input.id);
+      };
+      if (input.decision === "approved") {
+        return await withTransaction(database, async (transaction) => {
+          await lockGoLive(transaction, input.tradingDay);
+          const needsPlan =
+            input.expectedPlan !== undefined ||
+            input.validateInTransaction !== undefined;
+          const planInForce = needsPlan
+            ? await selectPlanInForce(transaction)
+            : undefined;
+          if (input.expectedPlan !== undefined) {
+            assertApprovedPlanInTx(input.expectedPlan, planInForce);
+          }
+          if (
+            input.validateInTransaction !== undefined &&
+            input.tradingDay !== undefined
+          ) {
+            const records = await selectDraftsForDay(
+              transaction,
+              input.tradingDay
+            );
+            input.validateInTransaction({
+              plan: planInForce === undefined ? null : planOf(planInForce),
+              records,
+            });
+          }
+          return await runDecision(transaction);
+        });
+      }
+      return await runDecision(database);
     },
     lastRun: async (tradingDay) => {
       const rows = await database
@@ -802,24 +905,15 @@ export const createGoLiveDraftsRepository = (
         planVersion: row.planVersion,
       };
     },
-    listDrafts: async ({ tradingDay }) => {
-      const rows = await database
-        .select()
-        .from(goLiveDrafts)
-        .where(eq(goLiveDrafts.tradingDay, tradingDay))
-        .orderBy(
-          asc(goLiveDrafts.sleeveKey),
-          asc(goLiveDrafts.symbol),
-          asc(goLiveDrafts.id)
-        );
-      return rows.map(draftOf);
-    },
+    listDrafts: async ({ tradingDay }) =>
+      await selectDraftsForDay(database, tradingDay),
     planInForce: async () => {
       const row = await selectPlanInForce(database);
       return row === undefined ? null : planOf(row);
     },
     writePlan: (seed, { actor }) =>
       withTransaction(database, async (transaction) => {
+        await lockGoLive(transaction);
         const at = now();
         await transaction
           .update(goLivePlans)

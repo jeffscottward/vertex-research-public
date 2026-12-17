@@ -875,6 +875,58 @@ const collect = api.goLiveDrafts.collect
     return { created, expired, unchanged, updated };
   });
 
+const checkApprovable = (
+  failures: Failures,
+  loaded: Loaded,
+  input: Readonly<{
+    id: string;
+    order: NonNullable<GoLiveDraftOutput["order"]>;
+    outsideTestedEntryRule?: boolean | undefined;
+    revision: number;
+  }>,
+  tradingDay: string
+): Readonly<{
+  activePlan: GoLivePlanRecord;
+  lateAcknowledged: boolean;
+  sized: NonNullable<GoLiveDraftOutput["order"]>;
+}> => {
+  // Nothing is approved while a stored record of the day cannot be shown.
+  const problem = storedProblem(loaded);
+  if (problem !== null) throw failures.STORAGE_ERROR({ message: problem });
+  const draft = viewsOf(loaded, loaded.records).find(
+    (entry) => entry.id === input.id
+  );
+  if (draft === undefined)
+    throw failures.NOT_FOUND({
+      message: `Draft is not in the queue of trading day ${tradingDay}`,
+    });
+  // A late entry is approvable only with the owner's explicit outside-the-tested-rule tick
+  // (owner 2026-11-12); every other reason still refuses.
+  const lateAcknowledged =
+    input.outsideTestedEntryRule === true &&
+    draft.entryBasis === "model_holds_account_does_not";
+  const blocking = draft.notApprovable.filter(
+    (reason) => !(lateAcknowledged && reason === "LATE_ENTRY_NOT_TESTED")
+  );
+  if (loaded.plan === null || blocking.length > 0)
+    throw failures.CONFLICT({
+      message: `Draft cannot be approved: ${blocking.join(", ")}`,
+    });
+  // The owner must have read this draft as it is now: a later run that replaced its quote, its
+  // facts or its entry basis gave it another revision, also when the order is the same.
+  // Checked after the reasons above, so a draft that was decided or expired in between is
+  // named as that.
+  if (draft.revision !== input.revision)
+    throw failures.CONFLICT({ message: DRAFT_CHANGED_MESSAGE });
+  // The owner must have seen the exact order: one cent or one contract of difference refuses.
+  const sized = draft.order;
+  if (sized === null || !sameCombo(input.order, sized))
+    throw failures.CONFLICT({
+      message: "The order is not the order the server sized; reload the queue",
+    });
+  return { activePlan: loaded.plan, lateAcknowledged, sized };
+};
+
 // Records the decision and nothing else. The store has no lookup by id, so the draft must be in
 // the queue of the order session day (orderSessionDay); a draft of another day is NOT_FOUND.
 const approve = api.goLiveDrafts.approve
@@ -889,47 +941,26 @@ const approve = api.goLiveDrafts.approve
     const loaded = await load(context, repository, tradingDay, now, {
       refreshJev: { draftId: input.id },
     });
-    // Nothing is approved while a stored record of the day cannot be shown.
-    const problem = storedProblem(loaded);
-    if (problem !== null) throw failures.STORAGE_ERROR({ message: problem });
-    const draft = viewsOf(loaded, loaded.records).find(
-      (entry) => entry.id === input.id
+    const { activePlan, lateAcknowledged, sized } = checkApprovable(
+      failures,
+      loaded,
+      input,
+      tradingDay
     );
-    if (draft === undefined)
-      throw failures.NOT_FOUND({
-        message: `Draft is not in the queue of trading day ${tradingDay}`,
-      });
-    // A late entry is approvable only with the owner's explicit outside-the-tested-rule tick
-    // (owner 2026-11-12); every other reason still refuses.
-    const lateAcknowledged =
-      input.outsideTestedEntryRule === true &&
-      draft.entryBasis === "model_holds_account_does_not";
-    const blocking = draft.notApprovable.filter(
-      (reason) => !(lateAcknowledged && reason === "LATE_ENTRY_NOT_TESTED")
+    const loadedById = new Map(
+      loaded.records.map((entry) => [entry.id, entry])
     );
-    if (blocking.length > 0)
-      throw failures.CONFLICT({
-        message: `Draft cannot be approved: ${blocking.join(", ")}`,
-      });
-    // The owner must have read this draft as it is now: a later run that replaced its quote, its
-    // facts or its entry basis gave it another revision, also when the order is the same.
-    // Checked after the reasons above, so a draft that was decided or expired in between is
-    // named as that.
-    if (draft.revision !== input.revision)
-      throw failures.CONFLICT({ message: DRAFT_CHANGED_MESSAGE });
-    // The owner must have seen the exact order: one cent or one contract of difference refuses.
-    const sized = draft.order;
-    if (sized === null || !sameCombo(input.order, sized))
-      throw failures.CONFLICT({
-        message:
-          "The order is not the order the server sized; reload the queue",
-      });
+    let viewLoaded: Loaded = loaded;
     const record = await storeCall(failures, () =>
       repository.decide({
         // The order this server sized just now. The request body is only compared with it.
         approvedOrder: sized,
         decidedBy: context.principal.userId,
         decision: "approved",
+        expectedPlan: {
+          id: activePlan.id,
+          version: activePlan.version,
+        },
         // The revision the owner read, which is the revision of the draft this request read: a
         // collect that changes the draft before the write refuses the write.
         expectedRevision: input.revision,
@@ -941,9 +972,37 @@ const approve = api.goLiveDrafts.approve
               1000
             )
           : (input.note ?? null),
+        tradingDay,
+        validateInTransaction: ({ plan, records }) => {
+          const target = records.find((entry) => entry.id === input.id);
+          if (target !== undefined) {
+            if (target.state !== "proposed")
+              throw failures.CONFLICT({
+                message: "The draft is no longer proposed",
+              });
+            if (target.revision !== input.revision)
+              throw failures.CONFLICT({ message: DRAFT_CHANGED_MESSAGE });
+          }
+          // Preserve live quotes fetched before the DB lock for unchanged proposed drafts while
+          // using authoritative locked DB states, approved orders, revisions, and active plan.
+          const merged = records.map((entry) => {
+            const prior = loadedById.get(entry.id);
+            if (
+              entry.state === "proposed" &&
+              prior !== undefined &&
+              prior.revision === entry.revision
+            ) {
+              return { ...entry, quote: prior.quote };
+            }
+            return entry;
+          });
+          const lockedLoaded: Loaded = { ...loaded, plan, records: merged };
+          checkApprovable(failures, lockedLoaded, input, tradingDay);
+          viewLoaded = lockedLoaded;
+        },
       })
     );
-    return decidedView(loaded, record);
+    return decidedView(viewLoaded, record);
   });
 
 const reject = api.goLiveDrafts.reject
