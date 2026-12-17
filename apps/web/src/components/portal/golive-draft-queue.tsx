@@ -226,7 +226,6 @@ const Notice = ({
     <details
       className="rounded-lg border border-warning-border bg-warning-subtle px-3.5 py-2 text-warning-foreground"
       data-golive-policy-ribbon=""
-      role="note"
     >
       <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 font-medium text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <span>
@@ -239,6 +238,7 @@ const Notice = ({
       <p
         className="mt-2 border-warning-border/40 border-t pt-2 font-medium text-sm"
         data-golive-notice=""
+        role="note"
       >
         {parts.before}
         <Link

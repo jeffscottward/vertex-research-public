@@ -113,13 +113,15 @@ export const TerminalSwitch = ({
           "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors",
           checked
             ? "border-[var(--vx-viz-gold)] bg-[var(--vx-viz-gold)]"
-            : "border-border bg-muted"
+            : "border-border-strong bg-muted"
         )}
       >
         <span
           className={cn(
-            "block size-3.5 rounded-full bg-background shadow-xs transition-transform",
-            checked ? "translate-x-4" : "translate-x-0.5"
+            "block size-3.5 rounded-full shadow-xs transition-transform",
+            checked
+              ? "translate-x-4 bg-background"
+              : "translate-x-0.5 bg-muted-foreground"
           )}
         />
       </span>
@@ -305,7 +307,7 @@ const riskBarColor = (
 ): string => {
   if (tone === "gold") return "bg-[var(--vx-viz-gold)]";
   if (tone === "info") return "bg-[var(--vx-viz-cyan)]";
-  if (ratio >= 0.9) return "bg-[var(--vx-viz-bear)]";
+  if (ratio >= 0.9) return "bg-destructive";
   if (ratio >= 0.65) return "bg-[var(--vx-viz-gold)]";
   return "bg-[var(--vx-viz-bull)]";
 };
@@ -334,7 +336,7 @@ export const RiskCapBar = ({
         aria-valuemax={limitPct}
         aria-valuemin={0}
         aria-valuenow={currentPct}
-        className="h-2 w-full overflow-hidden rounded-full bg-muted"
+        className="h-2 w-full overflow-hidden rounded-full border border-border-strong bg-background"
         role="progressbar"
       >
         <div
