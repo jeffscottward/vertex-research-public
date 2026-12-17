@@ -461,21 +461,54 @@ const requireOwner = api.middleware(async ({ context, next, errors }) => {
 // before `place`) still refuses new orders while its outcome is unknown.
 const PLACEMENT_LEASE_MS = 2 * BRIDGE_TIMEOUT_MS + 30_000;
 let placingUntil = 0;
-const onePlacementAtATime = api.middleware(async ({ next, errors }) => {
-  const now = Date.now();
-  if (placingUntil > now)
-    throw (errors as unknown as Failures).RATE_LIMITED({
-      message: "Another order is being placed. Try again when it finishes.",
-    });
-  const lease = now + PLACEMENT_LEASE_MS;
-  placingUntil = lease;
-  try {
-    return await next();
-  } finally {
-    // A late finish of an expired lease must not end a newer one.
-    if (placingUntil === lease) placingUntil = 0;
+const onePlacementAtATime = api.middleware(
+  async ({ context, next, errors }) => {
+    const failures = errors as unknown as Failures;
+    const now = Date.now();
+    if (placingUntil > now)
+      throw failures.RATE_LIMITED({
+        message: "Another order is being placed. Try again when it finishes.",
+      });
+    const lease = now + PLACEMENT_LEASE_MS;
+    placingUntil = lease;
+    const store = context.repositories.orderIntents;
+    const scope = liveAllowed(configOf(context)) ? "live" : "mock";
+    const leaseId = `${context.requestId}:${crypto.randomUUID()}`;
+    let dbLeaseAcquired = false;
+    try {
+      if (store?.acquirePlacementLease !== undefined) {
+        let acquired: boolean;
+        try {
+          acquired = await store.acquirePlacementLease({
+            leaseId,
+            scope,
+            ttlMs: PLACEMENT_LEASE_MS,
+          });
+        } catch {
+          throw failures.AUDIT_UNAVAILABLE({
+            message:
+              "Order placement lease store is unavailable: nothing was sent · retry",
+          });
+        }
+        if (!acquired)
+          throw failures.RATE_LIMITED({
+            message:
+              "Another order is being placed. Try again when it finishes.",
+          });
+        dbLeaseAcquired = true;
+      }
+      return await next();
+    } finally {
+      if (dbLeaseAcquired) {
+        await store
+          ?.releasePlacementLease?.({ leaseId, scope })
+          .catch(() => undefined);
+      }
+      // A late finish of an expired lease must not end a newer one.
+      if (placingUntil === lease) placingUntil = 0;
+    }
   }
-});
+);
 
 // Runs a gateway call and maps adapter failures to contract errors. On submit and cancel,
 // `onFailure` writes the audit record before the error leaves the handler.
@@ -519,19 +552,27 @@ const intentStoreOf = (
   return store;
 };
 
-// Writes the result row of a submit. A failed write never hides the gateway result.
+// Writes the result row of a submit. A failed write never hides the gateway result,
+// and returns false so callers do not clear local guards while the DB intent stays pending.
 const outcomeRecorder =
   (context: ApiContext, store: IntentStore | undefined, orderRef: string) =>
-  async (outcome: "placed" | "unknown" | "refused" | "not-taken") =>
-    await store
-      ?.recordOutcome({
+  async (
+    outcome: "placed" | "unknown" | "refused" | "not-taken"
+  ): Promise<boolean> => {
+    if (store === undefined) return true;
+    try {
+      await store.recordOutcome({
         action: "vertex.order.result",
         actorUserId: userOf(context),
         orderRef,
         outcome,
         requestId: context.requestId,
-      })
-      .catch(() => undefined);
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  };
 
 // The refusal when the intent row cannot be written before the gateway call: nothing was sent.
 const intentWriteFailed = (now: Date): string =>
@@ -1267,8 +1308,8 @@ const comboSubmit = api.vertexOrders.comboSubmit
       throw error;
     }
     const engineRefused = result.state === "engine_refused";
-    await outcomeOf(bridgeOutcome(result.state));
-    if (engineRefused) release();
+    const outcomeRecorded = await outcomeOf(bridgeOutcome(result.state));
+    if (engineRefused && outcomeRecorded) release();
     // Only "submitted" and "unconfirmed" reached IBKR. A bridge "unknown" may have reached it
     // (stored as an unknown outcome, reconciled and never resent); the audit outcome is binary,
     // so it is audited as a failure with result "unknown" in the details. Any other state (for
@@ -1375,14 +1416,12 @@ const cancelSubmit = api.vertexOrders.cancelSubmit
         result: outcome,
       });
     const account = await guarded(failures, gateway.account, auditFailure);
-    const order = account.openOrders.find(
-      (o) => o.permId === input.permId && o.secType === "OPT"
-    );
-    if (order === undefined) {
+    let order: GatewayOpenOrder;
+    try {
+      order = findOrder(failures, account, input.permId);
+    } catch (error) {
       await auditFailure("not found");
-      throw failures.NOT_FOUND({
-        message: "No open option order with this permId",
-      });
+      throw error;
     }
     await requireAudit(context, failures, "cancel", {
       contract: order.symbol,

@@ -2,7 +2,10 @@ import { readFileSync } from "node:fs";
 import { getTableConfig, PgDialect } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
 
-import { vertexOrderSendClaims } from "../schema/index.ts";
+import {
+  vertexOrderPlacementLeases,
+  vertexOrderSendClaims,
+} from "../schema/index.ts";
 
 const TAG = "0071_vertex_order_send_claims";
 
@@ -80,6 +83,51 @@ describe(`${TAG} migration`, () => {
     );
     expect(rollback).toContain(
       'DROP TABLE "public"."vertex_order_send_claims";'
+    );
+    expect(rollback.match(/^DROP /gmu)).toHaveLength(1);
+    expect(rollback).not.toMatch(/CASCADE|TRUNCATE|IF EXISTS "/u);
+    expect(rollback.trimEnd().endsWith("COMMIT;")).toBe(true);
+  });
+});
+
+describe("0118_vertex_order_placement_leases migration", () => {
+  const tag = "0118_vertex_order_placement_leases";
+  const migration = readFileSync(
+    new URL(`../../migrations/${tag}.sql`, import.meta.url),
+    "utf8"
+  );
+  const rollback = readFileSync(
+    new URL(`../../rollback/${tag}.down.sql`, import.meta.url),
+    "utf8"
+  );
+  const config = getTableConfig(vertexOrderPlacementLeases);
+  const dialect = new PgDialect();
+  const start = migration.indexOf(
+    'CREATE TABLE "vertex_order_placement_leases" ('
+  );
+  const body = migration.slice(start, migration.indexOf("\n);", start));
+
+  it("matches the drizzle columns, primary key, check, grant, and rollback", () => {
+    expect(start).toBeGreaterThanOrEqual(0);
+    const sqlColumns = [...body.matchAll(/^\s+"([a-z_0-9]+)" /gm)].map(
+      (match) => match[1]
+    );
+    expect([...sqlColumns].sort()).toEqual(
+      config.columns.map((column) => column.name).sort()
+    );
+    expect(body).toContain('"scope" text PRIMARY KEY NOT NULL');
+    expect(config.checks.map((check) => check.name)).toEqual([
+      "vertex_order_placement_leases_fields_check",
+    ]);
+    for (const check of config.checks)
+      expect(body).toContain(
+        `CONSTRAINT "${check.name}" CHECK (${dialect.sqlToQuery(check.value).sql})`
+      );
+    expect(migration).toContain(
+      'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "vertex_order_placement_leases" TO "vertex_research";'
+    );
+    expect(rollback).toContain(
+      'DROP TABLE "public"."vertex_order_placement_leases";'
     );
     expect(rollback.match(/^DROP /gmu)).toHaveLength(1);
     expect(rollback).not.toMatch(/CASCADE|TRUNCATE|IF EXISTS "/u);

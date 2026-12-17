@@ -3181,4 +3181,239 @@ describe("net drift + gamma final order gate on vertexOrders", () => {
     });
     setJevVerdictForTesting();
   });
+
+  it("cancels an open BAG combo order through cancelPreview and cancelSubmit (TLA+ BagCancelNeverFailsNotFound)", async () => {
+    const cancel = vi.fn(async () => ({
+      message: "Cancelled",
+      permId: 77,
+      state: "cancelled" as const,
+    }));
+    const bagOrder = {
+      expiry: null,
+      limitPrice: 2.5,
+      orderRef: "vertex-bag-77",
+      orderType: "LMT" as const,
+      permId: 77,
+      quantity: 1,
+      right: null,
+      secType: "BAG" as const,
+      side: "BUY" as const,
+      status: "Submitted",
+      strike: null,
+      symbol: "SPY",
+    };
+    const mock: OrderGatewayPort = {
+      ...createMockOrderGateway(() => at),
+      account: async () => ({
+        ...(await createMockOrderGateway(() => at).account()),
+        openOrders: [bagOrder],
+      }),
+      cancel,
+    };
+    setVertexOrdersDependenciesForTesting({ mock, now: () => at });
+    const client = clientFor();
+    const preview = await client.vertexOrders.cancelPreview({ permId: 77 });
+    expect(preview.order.cancellable).toBe(true);
+    const done = await client.vertexOrders.cancelSubmit({
+      confirm: true,
+      confirmToken: preview.confirmToken,
+      permId: 77,
+    });
+    expect(done).toMatchObject({
+      mode: "simulated",
+      orderRef: "vertex-bag-77",
+      permId: 77,
+      state: "cancelled",
+    });
+    expect(cancel).toHaveBeenCalledWith(77);
+  });
+
+  it("serializes concurrent submits across isolates with the DB placement lease (TLA+ RiskWithinCap)", async () => {
+    const hold = deferred();
+    const placed: string[] = [];
+    const mock: OrderGatewayPort = {
+      ...createMockOrderGateway(() => at),
+      place: async (_order, orderRef) => {
+        placed.push(orderRef);
+        await hold.promise;
+        return { message: "ok", permId: 11, state: "submitted" as const };
+      },
+    };
+    setVertexOrdersDependenciesForTesting({ mock, now: () => at });
+
+    // Shared cross-isolate lease store.
+    const activeLeases = new Map<string, string>();
+    let releaseShouldFail = false;
+    const sharedBase = intentStore().store;
+    const sharedStore: OrderIntentRepository = {
+      ...sharedBase,
+      acquirePlacementLease: async ({ leaseId, scope }) => {
+        if (activeLeases.has(scope)) return false;
+        activeLeases.set(scope, leaseId);
+        return true;
+      },
+      releasePlacementLease: async ({ leaseId, scope }) => {
+        if (releaseShouldFail) throw new Error("release transient error");
+        if (activeLeases.get(scope) === leaseId) activeLeases.delete(scope);
+      },
+    };
+    const client = clientFor({ intents: sharedStore });
+    const p1 = await client.vertexOrders.preview(order({ quantity: 1 }));
+    const p2 = await client.vertexOrders.preview(order({ quantity: 1 }));
+
+    const first = client.vertexOrders.submit({
+      confirm: true,
+      confirmToken: p1.confirmToken ?? "",
+      order: order({ quantity: 1 }),
+    });
+    // Wait until Isolate 1 is inside gateway.place.
+    await vi.waitFor(() => expect(placed).toHaveLength(1));
+
+    // Simulate a second isolate where process-local placingUntil is 0.
+    setVertexOrdersDependenciesForTesting({ mock, now: () => at });
+    await expectCode(
+      clientFor({ intents: sharedStore }).vertexOrders.submit({
+        confirm: true,
+        confirmToken: p2.confirmToken ?? "",
+        order: order({ quantity: 1 }),
+      }),
+      "RATE_LIMITED",
+      429
+    );
+    expect(placed).toHaveLength(1);
+
+    // Release failure in finally must not mask the placed result.
+    releaseShouldFail = true;
+    hold.resolve();
+    await expect(first).resolves.toMatchObject({ state: "submitted" });
+
+    // Lease store error fails closed with AUDIT_UNAVAILABLE.
+    const brokenStore: OrderIntentRepository = {
+      ...sharedBase,
+      acquirePlacementLease: async () => {
+        throw new Error("db unavailable");
+      },
+    };
+    const p3 = await clientFor({ intents: brokenStore }).vertexOrders.preview(
+      order({ quantity: 1 })
+    );
+    await expectCode(
+      clientFor({ intents: brokenStore }).vertexOrders.submit({
+        confirm: true,
+        confirmToken: p3.confirmToken ?? "",
+        order: order({ quantity: 1 }),
+      }),
+      "AUDIT_UNAVAILABLE",
+      503
+    );
+  });
+
+  it("keeps goLiveSentRefs reserved when engine_refused outcome DB write fails (TLA+ NoDivergentPendingAfterRelease)", async () => {
+    const draftId = "d-tla-1";
+    const verticalOrder: VertexComboInput = {
+      legs: [
+        { expiry: "20280121", ratio: 1, right: "C", side: "BUY", strike: 100 },
+        { expiry: "20280121", ratio: 1, right: "C", side: "SELL", strike: 105 },
+      ],
+      limitPrice: 1.25,
+      quantity: 1,
+      symbol: "MOCKS",
+    };
+    const baseMock = createMockOrderGateway(() => at);
+    const mock: OrderGatewayPort = {
+      ...baseMock,
+      account: async () => {
+        const account = await baseMock.account();
+        return {
+          ...account,
+          gates: {
+            ...account.gates,
+            orderPolicy: "options_only_defined_risk_v3",
+          },
+          openOrders: [],
+          positions: [],
+        };
+      },
+      placeCombo: async () => ({
+        message: "engine refused",
+        permId: null,
+        state: "engine_refused" as const,
+      }),
+    };
+    setVertexOrdersDependenciesForTesting({
+      goLiveNode: async () => ({
+        arm: null,
+        badge: "running-armed",
+        checkedAt: "T",
+      }),
+      mock,
+      now: () => at,
+    });
+    const base = intentStore();
+    let hideDbIntent = false;
+    const failingOutcomeStore: OrderIntentRepository = {
+      ...base.store,
+      hasIntent: async (orderRef) =>
+        hideDbIntent ? false : await base.store.hasIntent(orderRef),
+      recordOutcome: async () => {
+        throw new Error("db write failed");
+      },
+    };
+    const goLiveDrafts = {
+      listDrafts: async () => [
+        {
+          approvedOrder: verticalOrder,
+          expiry: "20280121",
+          id: draftId,
+          kind: "entry",
+          longStrike: 100,
+          planId: "pie",
+          shortStrike: 105,
+          state: "approved",
+          structure: "callDebitVertical",
+          symbol: "MOCKS",
+          tradingDay: "2026-10-22",
+        },
+      ],
+      planInForce: async () => ({
+        id: "pie",
+        limits: {
+          maxPositions: 4,
+          nameRiskCapPct: 2,
+          openRiskCapPct: 4,
+          positionRiskPct: 1,
+        },
+        sleeves: [{ symbols: ["MOCKS"] }],
+        status: "approved",
+      }),
+    };
+    const client = clientFor({
+      goLiveDrafts: goLiveDrafts as never,
+      intents: failingOutcomeStore,
+    });
+    const preview = await client.vertexOrders.comboPreview({
+      ...verticalOrder,
+      goLiveDraftId: draftId,
+    });
+    expect(preview.review.accepted).toBe(true);
+    const first = await client.vertexOrders.comboSubmit({
+      confirm: true,
+      confirmToken: preview.confirmToken ?? "",
+      goLiveDraftId: draftId,
+      order: verticalOrder,
+    });
+    expect(first.state).toBe("engine_refused");
+
+    // Even if DB visibility lags, goLiveSentRefs must stay reserved because
+    // recordOutcome("refused") failed and left the DB intent pending.
+    hideDbIntent = true;
+    const secondPreview = await client.vertexOrders.comboPreview({
+      ...verticalOrder,
+      goLiveDraftId: draftId,
+    });
+    expect(secondPreview.review.accepted).toBe(false);
+    expect(secondPreview.review.reasons.join(" ")).toContain(
+      `GO-LIVE DRAFT_ALREADY_SENT: a send of draft order ${await goLiveOrderRef(draftId)} started on this server`
+    );
+  });
 });
