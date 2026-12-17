@@ -119,6 +119,7 @@ export const withRequestScope = async (
       // Named in request-database.slot-reclaimed when this slot is reclaimed.
       route: requestRouteLabel(request.url),
       schedule: waitUntil,
+      signal: request.signal,
     });
   } catch (error) {
     if (error instanceof RequestDatabaseCapacityError) {
