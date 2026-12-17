@@ -1,8 +1,8 @@
 // Shared runtime helpers for the research-lens data jobs (rotation matrix, TRUE SLAP deep value).
-// The rig runs these jobs with Bun from a `git archive <ref> scripts/research-lenses` extract: no
-// node_modules and no workspace packages. Runtime files here import only node:* builtins and
-// sibling files. Every side effect (network, file system, clock, sleep, log) goes through LensIo so
-// tests can replace it.
+// The rig runs these jobs with Bun from a `git archive <ref> -- scripts/research-lenses
+// packages/shared/src/indicators` extract: no node_modules and no workspace packages. Runtime files
+// here import only node:* builtins, sibling files, and archived pure indicator modules. Every side
+// effect (network, file system, clock, sleep, log) goes through LensIo so tests can replace it.
 
 import { existsSync } from "node:fs";
 import {
