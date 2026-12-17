@@ -768,13 +768,15 @@ const clientFor = (
   requestSession: SafeAuthSession | null,
   researchLenses: DeployStatusConfig | null,
   marketHistory: DeployStatusConfig | null = null,
-  semanticEvents?: SemanticEventPort
+  semanticEvents?: SemanticEventPort,
+  marketBars?: Repositories["marketBars"]
 ) => {
   const repositories = {
     addresses: {},
     adminUsers: {},
     dashboard: {},
     featureItems: {},
+    ...(marketBars === undefined ? {} : { marketBars }),
     profiles: {},
     userPreferences: {},
   } as unknown as Repositories;
@@ -1190,5 +1192,90 @@ describe("deep value prices from IBKR history", () => {
       name: "Alpha Industries",
       price: 20.09,
     });
+  });
+});
+
+describe("researchLenses.week52Screen", () => {
+  it("returns NOT_CONFIGURED when marketBars repository is missing", async () => {
+    await expectCode(
+      clientFor(session("operator"), null).researchLenses.week52Screen({}),
+      "NOT_CONFIGURED",
+      503,
+      /Market bars repository not configured/u
+    );
+  });
+
+  it("screens stored 1d Postgres stats with filters, sorting, and error mapping", async () => {
+    const trailingWindowStats = vi.fn(async () => [
+      {
+        asOfT: Date.UTC(2026, 11, 10),
+        avgVolume20: 1_500_000,
+        barCount: 252,
+        close: 190,
+        high52: 200,
+        latestVolume: 2_000_000,
+        low52: 100,
+        symbol: "NVDA",
+      },
+      {
+        asOfT: Date.UTC(2026, 11, 9),
+        avgVolume20: 800_000,
+        barCount: 252,
+        close: 175,
+        high52: 200,
+        latestVolume: 900_000,
+        low52: 100,
+        symbol: "AMD",
+      },
+      {
+        asOfT: Date.UTC(2026, 11, 10),
+        avgVolume20: 100_000,
+        barCount: 10,
+        close: 190,
+        high52: 200,
+        latestVolume: 100_000,
+        low52: 100,
+        symbol: "SHORT",
+      },
+    ]);
+    const marketBars = {
+      trailingWindowStats,
+    } as unknown as Repositories["marketBars"];
+    const client = clientFor(
+      session("operator"),
+      null,
+      null,
+      undefined,
+      marketBars
+    );
+
+    const defaulted = await client.researchLenses.week52Screen({});
+    expect(trailingWindowStats).toHaveBeenCalledWith("1d", 252, 20);
+    expect(defaulted.universeSize).toBe(3);
+    expect(defaulted.skippedShortSeries).toBe(1);
+    expect(defaulted.matchedCount).toBe(2);
+    expect(defaulted.asOf).toBe("2026-12-10");
+    expect(defaulted.rows.map((row) => row.symbol)).toEqual(["NVDA", "AMD"]);
+
+    const filtered = await client.researchLenses.week52Screen({
+      limit: 10,
+      maxPctBelowHigh: 6,
+      minPctAboveLow: 80,
+      sortBy: "pctBelowHigh",
+    });
+    expect(filtered.maxPctBelowHigh).toBe(6);
+    expect(filtered.rows.map((row) => row.symbol)).toEqual(["NVDA"]);
+
+    const failing = clientFor(session("operator"), null, null, undefined, {
+      trailingWindowStats: async () => {
+        throw new Error("db down");
+      },
+    } as unknown as Repositories["marketBars"]);
+    await expectCode(
+      failing.researchLenses.week52Screen({}),
+      "UPSTREAM_ERROR",
+      502,
+      /52-week proximity screen failed/u
+    );
   });
 });

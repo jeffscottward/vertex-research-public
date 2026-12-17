@@ -2081,4 +2081,89 @@ describe("ChartsWorkspace loads that settle after the page is gone", () => {
     });
     expect(secondTab.getAttribute("aria-selected")).toBe("true");
   });
+
+  it("renders AnchoredVwapBar with FINRA short interest on STK (ready + error) and skips FINRA fetch on FUT", async () => {
+    const shortsOk = vi.fn(async () => ({
+      from: "2026-08-01",
+      ftd: [],
+      otcWeekly: [],
+      shortInterest: [
+        {
+          avgDailyVolume: 2_000_000,
+          daysToCover: 3.5,
+          previousShortInterest: 9_000_000,
+          settlementDate: "2026-10-15",
+          shortInterest: 10_000_000,
+          symbol: "SPY",
+        },
+      ],
+      shortVolume: [],
+      symbol: "SPY",
+    }));
+    const okContainer = await mount(
+      <ChartsWorkspace
+        backtests={backtestsGateway()}
+        flowEvents={pendingFlowEventsGateway()}
+        jevVerdict={jevGateway()}
+        marketData={marketGateway(async () => output())}
+        openbb={{
+          macro: vi.fn(async () => ({ asOf: null, from: "", series: [] })),
+          shorts: shortsOk,
+        }}
+        optionsAnalytics={optionsGateway()}
+      />
+    );
+    expect(shortsOk).toHaveBeenCalledWith("SPY", 120);
+    expect(
+      okContainer.querySelector("[data-avwap-finra]")?.textContent
+    ).toContain("10.00M shs (3.50d DTC)");
+
+    const shortsErr = vi.fn(async () => {
+      throw new Error("FINRA offline");
+    });
+    const errContainer = await mount(
+      <ChartsWorkspace
+        backtests={backtestsGateway()}
+        flowEvents={pendingFlowEventsGateway()}
+        jevVerdict={jevGateway()}
+        marketData={marketGateway(async () => output())}
+        openbb={{
+          macro: vi.fn(async () => ({ asOf: null, from: "", series: [] })),
+          shorts: shortsErr,
+        }}
+        optionsAnalytics={optionsGateway()}
+      />
+    );
+    expect(
+      errContainer.querySelector("[data-avwap-finra]")?.textContent
+    ).toContain("FINRA short interest failed to load");
+
+    const shortsFut = vi.fn();
+    const baseOut = output();
+    const futContainer = await mount(
+      <ChartsWorkspace
+        backtests={backtestsGateway()}
+        flowEvents={pendingFlowEventsGateway()}
+        jevVerdict={jevGateway()}
+        marketData={marketGateway(async () => ({
+          ...baseOut,
+          request: {
+            ...baseOut.request,
+            exchange: "CME",
+            secType: "FUT",
+            symbol: "ES",
+          },
+        }))}
+        openbb={{
+          macro: vi.fn(async () => ({ asOf: null, from: "", series: [] })),
+          shorts: shortsFut,
+        }}
+        optionsAnalytics={optionsGateway()}
+      />
+    );
+    expect(shortsFut).not.toHaveBeenCalled();
+    expect(
+      futContainer.querySelector("[data-avwap-finra]")?.textContent
+    ).toContain("not applicable (non-equity)");
+  });
 });

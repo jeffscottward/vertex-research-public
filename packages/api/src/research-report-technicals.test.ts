@@ -7,6 +7,7 @@ import {
   compareWithStored,
   completedBars,
   computeFullIndicators,
+  computeWeeklyStructure,
   type DossierBar,
   evaluateDossierFreshness,
   fibonacciLevels,
@@ -18,7 +19,10 @@ import {
   validRange,
   volumeProfile,
   type WeeklyClose,
+  type WeeklyOhlcBar,
   weeklyCloses,
+  weeklyOhlc,
+  weeklySwingPivots,
   weinsteinStage,
   wilderAtr,
   wilderRsi,
@@ -795,7 +799,7 @@ describe("buildResearchReportTechnicals", () => {
       "Weinstein stage needs 34 complete weeks; this revision has 3.",
       "Fibonacci levels need at least 20 bars with a price range.",
       "The volume profile needs 20 or more recent bars, each with a valid range and volume.",
-      "Continuous futures bars can contain roll gaps; a roll inside a window can distort pivots, Fibonacci levels and the volume profile.",
+      "Continuous futures bars can contain roll gaps; a roll inside a window can distort pivots, weekly structure, tight base ratios, Fibonacci levels and the volume profile.",
     ]);
   });
 
@@ -1032,5 +1036,137 @@ describe("buildResearchReportTechnicals freshness and liveBars", () => {
     });
     expect(result.bars?.source).toBe("revision");
     expect(result.bars?.count).toBe(260);
+  });
+});
+
+describe("weeklyOhlc, weeklySwingPivots, and computeWeeklyStructure (#28)", () => {
+  const makeWeeks = (
+    highs: readonly number[],
+    lows: readonly number[],
+    closes?: readonly number[]
+  ): WeeklyOhlcBar[] =>
+    highs.map((high, index) => ({
+      close: closes?.[index] ?? (high + (lows[index] as number)) / 2,
+      high,
+      low: lows[index] as number,
+      week: new Date(Date.UTC(2025, 0, 3 + index * 7))
+        .toISOString()
+        .slice(0, 10),
+    }));
+
+  it("aggregates complete weeks with high >= close >= low and projects weeklyCloses identically", () => {
+    const daily: DossierBar[] = [
+      { close: 100, date: "2026-01-05", high: 104, low: 98, volume: 100 },
+      {
+        close: 105,
+        date: "2026-01-06",
+        high: Number.NaN,
+        low: Number.NaN,
+        volume: 100,
+      },
+      { close: 102, date: "2026-01-09", high: 103, low: 97, volume: 100 },
+      { close: 106, date: "2026-01-12", high: 108, low: 101, volume: 100 },
+    ];
+    const ohlc = weeklyOhlc(daily, "2026-01-12T20:00:00Z");
+    expect(ohlc).toEqual([
+      { close: 102, high: 105, low: 97, week: "2026-01-09" },
+    ]);
+    expect(weeklyCloses(daily, "2026-01-12T20:00:00Z")).toEqual([
+      { close: 102, week: "2026-01-09" },
+    ]);
+  });
+
+  it("classifies HH/HL uptrend, LH/LL downtrend, mixed/equal pivots, and insufficient pivots", () => {
+    expect(computeWeeklyStructure([], null)).toBeNull();
+    const shortWeeks = makeWeeks([10, 11, 12], [9, 10, 11]);
+    const insufficient = computeWeeklyStructure(shortWeeks, null);
+    expect(insufficient?.structure).toBe("insufficient_pivots");
+    expect(insufficient?.bullishBias).toBeNull();
+
+    // Uptrend: swing highs at idx 2 (110) and idx 8 (125); swing lows at idx 5 (95) and idx 11 (105)
+    const upHighs = [
+      100, 104, 110, 105, 101, 100, 106, 115, 125, 118, 112, 110, 116, 122,
+    ];
+    const upLows = [
+      96, 98, 102, 99, 97, 95, 99, 106, 114, 110, 107, 105, 109, 115,
+    ];
+    const upWeeks = makeWeeks(upHighs, upLows);
+    const pivots = weeklySwingPivots(upWeeks);
+    expect(pivots.filter((p) => p.kind === "high").map((p) => p.price)).toEqual(
+      [110, 125]
+    );
+    expect(pivots.filter((p) => p.kind === "low").map((p) => p.price)).toEqual([
+      95, 105,
+    ]);
+
+    const fakeWeinstein = {
+      asOf: "2025-04-04",
+      completeWeeks: 40,
+      isStale: false,
+      label: "Stage 2: advancing",
+      sma30: 105,
+      sma30ChangePct: 2,
+      stage: 2 as const,
+      staleReason: null,
+      weekEnding: "2025-04-04",
+      weeklyClose: 118,
+    };
+    const up = computeWeeklyStructure(upWeeks, fakeWeinstein, false);
+    expect(up?.structure).toBe("uptrend");
+    expect(up?.higherHigh).toBe(true);
+    expect(up?.higherLow).toBe(true);
+    expect(up?.aboveSma30).toBe(true);
+    expect(up?.bullishBias).toBe(true);
+
+    // Below 30W SMA removes bullishBias
+    const upBelowSma = computeWeeklyStructure(
+      upWeeks,
+      { ...fakeWeinstein, sma30: 130 },
+      true
+    );
+    expect(upBelowSma?.bullishBias).toBe(false);
+    expect(upBelowSma?.isStale).toBe(true);
+
+    // Downtrend: LH (125 -> 110) and LL (105 -> 95)
+    const downWeeks = makeWeeks([...upHighs].reverse(), [...upLows].reverse());
+    const down = computeWeeklyStructure(downWeeks, null);
+    expect(down?.structure).toBe("downtrend");
+    expect(down?.lowerHigh).toBe(true);
+    expect(down?.lowerLow).toBe(true);
+    expect(down?.bullishBias).toBeNull();
+
+    // Mixed: equal swing highs (110 -> 110) and higher lows (95 -> 105)
+    const mixedHighs = [
+      100, 104, 110, 105, 101, 100, 106, 108, 110, 108, 106, 106, 107, 108,
+    ];
+    const mixed = computeWeeklyStructure(
+      makeWeeks(mixedHighs, upLows),
+      fakeWeinstein
+    );
+    expect(mixed?.structure).toBe("mixed");
+    expect(mixed?.higherHigh).toBe(false);
+    expect(mixed?.lowerHigh).toBe(false);
+    expect(mixed?.bullishBias).toBe(false);
+  });
+
+  it("wires weeklyStructure, tightBase, and method version 2 in buildResearchReportTechnicals", () => {
+    const empty = buildResearchReportTechnicals({
+      assetType: "etf",
+      market: { history: [] },
+      technicals: {},
+    });
+    expect(empty.weeklyStructure).toBeNull();
+    expect(empty.tightBase).toBeNull();
+    expect(empty.method.version).toBe(2);
+
+    const populated = buildResearchReportTechnicals({
+      assetType: "etf",
+      market: { collectedAt: "2026-01-02T21:30:00Z", history: HISTORY },
+      now: new Date("2026-01-03T15:00:00Z"),
+      technicals: STORED_BODY,
+    });
+    expect(populated.weeklyStructure).not.toBeNull();
+    expect(populated.tightBase).not.toBeNull();
+    expect(TECHNICALS_METHOD.version).toBe(2);
   });
 });

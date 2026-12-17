@@ -1,0 +1,708 @@
+<svg
+  aria-label="Before vs After: Five Vertex Setup Tools"
+  height="660"
+  role="img"
+  viewBox="0 0 1200 660"
+  width="1200"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <defs>
+    <linearGradient id="bg" x1="0" x2="1" y1="0" y2="1">
+      <stop offset="0%" stop-color="#0b1018" />
+      <stop offset="100%" stop-color="#131a26" />
+    </linearGradient>
+    <linearGradient id="gold" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0%" stop-color="#d4af37" />
+      <stop offset="100%" stop-color="#f5d76e" />
+    </linearGradient>
+    <marker
+      id="arrGold"
+      markerHeight="6"
+      markerWidth="6"
+      orient="auto"
+      refX="8"
+      refY="5"
+      viewBox="0 0 10 10"
+    >
+      <path d="M0 1 L10 5 L0 9 z" fill="#e5c158" />
+    </marker>
+    <marker
+      id="arrGreen"
+      markerHeight="6"
+      markerWidth="6"
+      orient="auto"
+      refX="8"
+      refY="5"
+      viewBox="0 0 10 10"
+    >
+      <path d="M0 1 L10 5 L0 9 z" fill="#34d399" />
+    </marker>
+  </defs>
+
+  <rect fill="url(#bg)" height="660" width="1200" />
+  <rect fill="url(#gold)" height="4" width="1200" x="0" y="0" />
+
+  <!-- Title -->
+  <text
+    fill="#f8fafc"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="24"
+    font-weight="700"
+    x="44"
+    y="48"
+  >
+    Vertex Setup Tools (#28, #31, #32, #33, #35) — Before vs After
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="13"
+    x="44"
+    y="72"
+  >
+    Research, screening, and charting only · No orders · No shares ever
+    (defined-risk options research only)
+  </text>
+
+  <!-- Column headers -->
+  <rect fill="#1e293b" height="32" rx="6" width="510" x="44" y="92" />
+  <text
+    fill="#f87171"
+    font-family="system-ui, sans-serif"
+    font-size="13"
+    font-weight="700"
+    x="64"
+    y="113"
+  >
+    BEFORE (Gaps in Vertex)
+  </text>
+
+  <rect fill="#112822" height="32" rx="6" width="510" x="646" y="92" />
+  <text
+    fill="#34d399"
+    font-family="system-ui, sans-serif"
+    font-size="13"
+    font-weight="700"
+    x="666"
+    y="113"
+  >
+    AFTER (Implemented Across API, Python &amp; Portal UI)
+  </text>
+
+  <!-- Row 1: #28 Weekly 30W MA + HH/HL -->
+  <g transform="translate(0, 140)">
+    <rect
+      fill="#151d2b"
+      height="86"
+      rx="10"
+      stroke="#263244"
+      width="510"
+      x="44"
+      y="0"
+    />
+    <!-- Before mini chart: flat SMA line without pivots -->
+    <g transform="translate(62, 16)">
+      <rect fill="#0d131d" height="54" rx="6" stroke="#1f2937" width="106" />
+      <path
+        d="M8 42 Q38 30 68 26 T98 20"
+        fill="none"
+        stroke="#64748b"
+        stroke-dasharray="4 3"
+        stroke-width="2"
+      />
+      <text fill="#94a3b8" font-family="monospace" font-size="10" x="10" y="16">
+        30W SMA only
+      </text>
+    </g>
+    <text
+      fill="#e2e8f0"
+      font-family="system-ui, sans-serif"
+      font-size="15"
+      font-weight="700"
+      x="184"
+      y="34"
+    >
+      #28 Weekly 30W MA + HH/HL
+    </text>
+    <text
+      fill="#94a3b8"
+      font-family="system-ui, sans-serif"
+      font-size="12"
+      x="184"
+      y="56"
+    >
+      Weinstein stage only; no weekly swing-pivot
+    </text>
+    <text
+      fill="#94a3b8"
+      font-family="system-ui, sans-serif"
+      font-size="12"
+      x="184"
+      y="72"
+    >
+      higher-high / higher-low structure detector.
+    </text>
+
+    <line
+      marker-end="url(#arrGold)"
+      stroke="#e5c158"
+      stroke-width="2.5"
+      x1="566"
+      x2="634"
+      y1="43"
+      y2="43"
+    />
+
+    <rect
+      fill="#122126"
+      height="86"
+      rx="10"
+      stroke="#1e4040"
+      width="510"
+      x="646"
+      y="0"
+    />
+    <!-- After mini chart: HH/HL staircase + 30W MA -->
+    <g transform="translate(664, 16)">
+      <rect fill="#0b1519" height="54" rx="6" stroke="#1e3a3a" width="106" />
+      <path
+        d="M8 46 Q45 36 98 24"
+        fill="none"
+        stroke="#d4af37"
+        stroke-width="1.8"
+      />
+      <polyline
+        fill="none"
+        points="12,42 28,28 42,36 62,18 76,26 96,10"
+        stroke="#34d399"
+        stroke-width="2"
+      />
+      <circle cx="28" cy="28" fill="#34d399" r="3" />
+      <circle cx="62" cy="18" fill="#34d399" r="3" />
+      <circle cx="42" cy="36" fill="#fbbf24" r="3" />
+      <circle cx="76" cy="26" fill="#fbbf24" r="3" />
+      <text fill="#34d399" font-family="monospace" font-size="9" x="54" y="13">
+        HH
+      </text>
+      <text fill="#fbbf24" font-family="monospace" font-size="9" x="72" y="39">
+        HL
+      </text>
+    </g>
+    <text
+      fill="#f8fafc"
+      font-family="system-ui, sans-serif"
+      font-size="15"
+      font-weight="700"
+      x="786"
+      y="34"
+    >
+      Weekly OHLC Pivots + Bias Badge
+    </text>
+    <text
+      fill="#cbd5e1"
+      font-family="system-ui, sans-serif"
+      font-size="12"
+      x="786"
+      y="56"
+    >
+      Confirmed 2-week swing HH/HL/LH/LL + 30W MA
+    </text>
+    <text fill="#34d399" font-family="monospace" font-size="11" x="786" y="72">
+      /research/reports/[id] · research-report-technicals.ts
+    </text>
+  </g>
+
+  <!-- Row 2: #31 Holy Grail Preset -->
+  <g transform="translate(0, 240)">
+    <rect
+      fill="#151d2b"
+      height="86"
+      rx="10"
+      stroke="#263244"
+      width="510"
+      x="44"
+      y="0"
+    />
+    <g transform="translate(62, 16)">
+      <rect fill="#0d131d" height="54" rx="6" stroke="#1f2937" width="106" />
+      <text fill="#94a3b8" font-family="monospace" font-size="10" x="12" y="25">
+        ADX? EMA?
+      </text>
+      <text fill="#f87171" font-family="monospace" font-size="10" x="12" y="42">
+        No preset
+      </text>
+    </g>
+    <text
+      fill="#e2e8f0"
+      font-family="system-ui, sans-serif"
+      font-size="15"
+      font-weight="700"
+      x="184"
+      y="34"
+    >
+      #31 Holy Grail Strategy Preset
+    </text>
+    <text
+      fill="#94a3b8"
+      font-family="system-ui, sans-serif"
+      font-size="12"
+      x="184"
+      y="56"
+    >
+      DSL has ADX &amp; EMA primitives, but no preset
+    </text>
+    <text
+      fill="#94a3b8"
+      font-family="system-ui, sans-serif"
+      font-size="12"
+      x="184"
+      y="72"
+    >
+      or pullback-and-reclaim trigger or KB caveat.
+    </text>
+
+    <line
+      marker-end="url(#arrGold)"
+      stroke="#e5c158"
+      stroke-width="2.5"
+      x1="566"
+      x2="634"
+      y1="43"
+      y2="43"
+    />
+
+    <rect
+      fill="#122126"
+      height="86"
+      rx="10"
+      stroke="#1e4040"
+      width="510"
+      x="646"
+      y="0"
+    />
+    <g transform="translate(664, 16)">
+      <rect fill="#0b1519" height="54" rx="6" stroke="#1e3a3a" width="106" />
+      <path
+        d="M8 38 Q48 30 98 20"
+        fill="none"
+        stroke="#60a5fa"
+        stroke-width="1.8"
+      />
+      <polyline
+        fill="none"
+        points="12,30 34,14 52,30 68,28 84,12"
+        stroke="#e2e8f0"
+        stroke-width="1.8"
+      />
+      <circle
+        cx="68"
+        cy="28"
+        fill="none"
+        r="4"
+        stroke="#34d399"
+        stroke-width="2"
+      />
+      <text fill="#fbbf24" font-family="monospace" font-size="9" x="10" y="50">
+        ADX&gt;30↑ · 20EMA
+      </text>
+    </g>
+    <text
+      fill="#f8fafc"
+      font-family="system-ui, sans-serif"
+      font-size="15"
+      font-weight="700"
+      x="786"
+      y="34"
+    >
+      Holy Grail DSL Template + Py Parity
+    </text>
+    <text
+      fill="#cbd5e1"
+      font-family="system-ui, sans-serif"
+      font-size="12"
+      x="786"
+      y="56"
+    >
+      ADX(14)&gt;30 rising + 20-EMA touch + reclaim; KB caveat
+    </text>
+    <text fill="#34d399" font-family="monospace" font-size="11" x="786" y="72">
+      strategy-dsl.ts · published_rules.py · /strategy-builder
+    </text>
+  </g>
+
+  <!-- Row 3: #32 Anchored VWAP -->
+  <g transform="translate(0, 340)">
+    <rect
+      fill="#151d2b"
+      height="86"
+      rx="10"
+      stroke="#263244"
+      width="510"
+      x="44"
+      y="0"
+    />
+    <g transform="translate(62, 16)">
+      <rect fill="#0d131d" height="54" rx="6" stroke="#1f2937" width="106" />
+      <line
+        stroke="#64748b"
+        stroke-dasharray="3 3"
+        stroke-width="1.5"
+        x1="12"
+        x2="94"
+        y1="36"
+        y2="36"
+      />
+      <text fill="#94a3b8" font-family="monospace" font-size="10" x="10" y="20">
+        Rolling VWAP
+      </text>
+      <text fill="#f87171" font-family="monospace" font-size="9" x="10" y="48">
+        No YTD/anchor
+      </text>
+    </g>
+    <text
+      fill="#e2e8f0"
+      font-family="system-ui, sans-serif"
+      font-size="15"
+      font-weight="700"
+      x="184"
+      y="34"
+    >
+      #32 Anchored VWAP + Short Context
+    </text>
+    <text
+      fill="#94a3b8"
+      font-family="system-ui, sans-serif"
+      font-size="12"
+      x="184"
+      y="56"
+    >
+      Session/rolling VWAP only; FINRA short interest
+    </text>
+    <text
+      fill="#94a3b8"
+      font-family="system-ui, sans-serif"
+      font-size="12"
+      x="184"
+      y="72"
+    >
+      isolated from anchored VWAP reclaim view.
+    </text>
+
+    <line
+      marker-end="url(#arrGold)"
+      stroke="#e5c158"
+      stroke-width="2.5"
+      x1="566"
+      x2="634"
+      y1="43"
+      y2="43"
+    />
+
+    <rect
+      fill="#122126"
+      height="86"
+      rx="10"
+      stroke="#1e4040"
+      width="510"
+      x="646"
+      y="0"
+    />
+    <g transform="translate(664, 16)">
+      <rect fill="#0b1519" height="54" rx="6" stroke="#1e3a3a" width="106" />
+      <line
+        stroke="#d4af37"
+        stroke-dasharray="2 2"
+        stroke-width="1.2"
+        x1="26"
+        x2="26"
+        y1="6"
+        y2="48"
+      />
+      <path
+        d="M26 38 Q56 32 96 24"
+        fill="none"
+        stroke="#d4af37"
+        stroke-width="2"
+      />
+      <polyline
+        fill="none"
+        points="26,38 44,44 62,36 78,22 96,14"
+        stroke="#34d399"
+        stroke-width="1.8"
+      />
+      <text fill="#d4af37" font-family="monospace" font-size="9" x="30" y="15">
+        AVWAP
+      </text>
+    </g>
+    <text
+      fill="#f8fafc"
+      font-family="system-ui, sans-serif"
+      font-size="15"
+      font-weight="700"
+      x="786"
+      y="34"
+    >
+      YTD / Swing / Custom AVWAP + FINRA
+    </text>
+    <text
+      fill="#cbd5e1"
+      font-family="system-ui, sans-serif"
+      font-size="12"
+      x="786"
+      y="56"
+    >
+      Chart overlay + AVWAP bar paired with FINRA SI/DTC
+    </text>
+    <text fill="#34d399" font-family="monospace" font-size="11" x="786" y="72">
+      anchored-vwap.ts · core.py · /charts overlay &amp; bar
+    </text>
+  </g>
+
+  <!-- Row 4: #33 Tight Base + Volume Dry-Up -->
+  <g transform="translate(0, 440)">
+    <rect
+      fill="#151d2b"
+      height="86"
+      rx="10"
+      stroke="#263244"
+      width="510"
+      x="44"
+      y="0"
+    />
+    <g transform="translate(62, 16)">
+      <rect fill="#0d131d" height="54" rx="6" stroke="#1f2937" width="106" />
+      <rect
+        fill="none"
+        height="16"
+        stroke="#94a3b8"
+        stroke-width="1.5"
+        width="12"
+        x="46"
+        y="20"
+      />
+      <text fill="#94a3b8" font-family="monospace" font-size="10" x="10" y="16">
+        NR7 (1 bar)
+      </text>
+      <text fill="#f87171" font-family="monospace" font-size="9" x="10" y="48">
+        No vol dry-up
+      </text>
+    </g>
+    <text
+      fill="#e2e8f0"
+      font-family="system-ui, sans-serif"
+      font-size="15"
+      font-weight="700"
+      x="184"
+      y="34"
+    >
+      #33 Tight Base + Volume Dry-Up
+    </text>
+    <text
+      fill="#94a3b8"
+      font-family="system-ui, sans-serif"
+      font-size="12"
+      x="184"
+      y="56"
+    >
+      Single-day NR7 only; no multi-bar base box or
+    </text>
+    <text
+      fill="#94a3b8"
+      font-family="system-ui, sans-serif"
+      font-size="12"
+      x="184"
+      y="72"
+    >
+      contracting-volume detector.
+    </text>
+
+    <line
+      marker-end="url(#arrGold)"
+      stroke="#e5c158"
+      stroke-width="2.5"
+      x1="566"
+      x2="634"
+      y1="43"
+      y2="43"
+    />
+
+    <rect
+      fill="#122126"
+      height="86"
+      rx="10"
+      stroke="#1e4040"
+      width="510"
+      x="646"
+      y="0"
+    />
+    <g transform="translate(664, 16)">
+      <rect fill="#0b1519" height="54" rx="6" stroke="#1e3a3a" width="106" />
+      <!-- Contraction box + shrinking volume bars -->
+      <rect
+        fill="#34d39922"
+        height="14"
+        rx="2"
+        stroke="#34d399"
+        stroke-width="1.4"
+        width="52"
+        x="42"
+        y="12"
+      />
+      <rect fill="#64748b" height="18" width="6" x="12" y="32" />
+      <rect fill="#64748b" height="16" width="6" x="22" y="34" />
+      <rect fill="#64748b" height="12" width="6" x="32" y="38" />
+      <rect fill="#34d399" height="8" width="6" x="46" y="42" />
+      <rect fill="#34d399" height="6" width="6" x="56" y="44" />
+      <rect fill="#34d399" height="5" width="6" x="66" y="45" />
+      <rect fill="#34d399" height="4" width="6" x="76" y="46" />
+    </g>
+    <text
+      fill="#f8fafc"
+      font-family="system-ui, sans-serif"
+      font-size="15"
+      font-weight="700"
+      x="786"
+      y="34"
+    >
+      Multi-Bar Base + Vol Contraction
+    </text>
+    <text
+      fill="#cbd5e1"
+      font-family="system-ui, sans-serif"
+      font-size="12"
+      x="786"
+      y="56"
+    >
+      Range ratio ≤0.65, width ≤8%, vol ratio ≤0.75 (Py + TS)
+    </text>
+    <text fill="#34d399" font-family="monospace" font-size="11" x="786" y="72">
+      published_rules.py · tight-base-scanner.ts · dossier UI
+    </text>
+  </g>
+
+  <!-- Row 5: #35 52-Week High/Low Screen -->
+  <g transform="translate(0, 540)">
+    <rect
+      fill="#151d2b"
+      height="86"
+      rx="10"
+      stroke="#263244"
+      width="510"
+      x="44"
+      y="0"
+    />
+    <g transform="translate(62, 16)">
+      <rect fill="#0d131d" height="54" rx="6" stroke="#1f2937" width="106" />
+      <rect fill="#16a34a44" height="14" width="24" x="10" y="10" />
+      <rect fill="#dc262644" height="14" width="24" x="38" y="10" />
+      <rect fill="#16a34a33" height="14" width="28" x="66" y="10" />
+      <text fill="#f87171" font-family="monospace" font-size="9" x="10" y="42">
+        No 52W screen
+      </text>
+    </g>
+    <text
+      fill="#e2e8f0"
+      font-family="system-ui, sans-serif"
+      font-size="15"
+      font-weight="700"
+      x="184"
+      y="34"
+    >
+      #35 52-Week Proximity Screen
+    </text>
+    <text
+      fill="#94a3b8"
+      font-family="system-ui, sans-serif"
+      font-size="12"
+      x="184"
+      y="56"
+    >
+      Sector/industry matrix only; no 52-week
+    </text>
+    <text
+      fill="#94a3b8"
+      font-family="system-ui, sans-serif"
+      font-size="12"
+      x="184"
+      y="72"
+    >
+      ≥70% above low / volume-sorted screener.
+    </text>
+
+    <line
+      marker-end="url(#arrGold)"
+      stroke="#e5c158"
+      stroke-width="2.5"
+      x1="566"
+      x2="634"
+      y1="43"
+      y2="43"
+    />
+
+    <rect
+      fill="#122126"
+      height="86"
+      rx="10"
+      stroke="#1e4040"
+      width="510"
+      x="646"
+      y="0"
+    />
+    <g transform="translate(664, 16)">
+      <rect fill="#0b1519" height="54" rx="6" stroke="#1e3a3a" width="106" />
+      <!-- Range bars showing proximity to 52W high -->
+      <line
+        stroke="#334155"
+        stroke-linecap="round"
+        stroke-width="4"
+        x1="12"
+        x2="94"
+        y1="16"
+        y2="16"
+      />
+      <circle cx="86" cy="16" fill="#34d399" r="4" />
+      <line
+        stroke="#334155"
+        stroke-linecap="round"
+        stroke-width="4"
+        x1="12"
+        x2="94"
+        y1="30"
+        y2="30"
+      />
+      <circle cx="76" cy="30" fill="#34d399" r="4" />
+      <line
+        stroke="#334155"
+        stroke-linecap="round"
+        stroke-width="4"
+        x1="12"
+        x2="94"
+        y1="44"
+        y2="44"
+      />
+      <circle cx="66" cy="44" fill="#fbbf24" r="4" />
+    </g>
+    <text
+      fill="#f8fafc"
+      font-family="system-ui, sans-serif"
+      font-size="15"
+      font-weight="700"
+      x="786"
+      y="34"
+    >
+      Postgres 52W Screen + Matrix Panel
+    </text>
+    <text
+      fill="#cbd5e1"
+      font-family="system-ui, sans-serif"
+      font-size="12"
+      x="786"
+      y="56"
+    >
+      oRPC over market_bar_series + /rotation-matrix table
+    </text>
+    <text fill="#34d399" font-family="monospace" font-size="11" x="786" y="72">
+      week52-screen.ts · researchLenses.week52Screen · UI
+    </text>
+  </g>
+</svg>

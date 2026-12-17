@@ -158,7 +158,7 @@ describe("parseStrategyDefinitionText", () => {
 });
 
 describe("STRATEGY_TEMPLATES", () => {
-  it("ships four templates that validate", () => {
+  it("ships five templates that validate", () => {
     const names = Object.values(STRATEGY_TEMPLATES).map((template) => {
       const result = validateStrategyDefinition(template);
       expect(result.ok).toBe(true);
@@ -167,9 +167,35 @@ describe("STRATEGY_TEMPLATES", () => {
     expect(names.sort()).toEqual([
       "ATR expansion",
       "Donchian breakout",
+      "Holy Grail (options)",
       "RSI reversion",
       "SMA cross",
     ]);
+  });
+
+  it("defines holyGrail as a defined-risk options study under the 2% max-loss cap with the KB caveat", () => {
+    const parsed = StrategyDefinitionSchema.parse(STRATEGY_TEMPLATES.holyGrail);
+    expect(parsed.options).toEqual({
+      dte: { min: 21, target: 45 },
+      exitDte: 5,
+      longDelta: 0.6,
+      maxLossPct: 2,
+      profitTakePct: 50,
+      structure: "callDebitVertical",
+      widthSigma: 0.75,
+    });
+    expect(parsed.sizing).toEqual({ mode: "allIn" });
+    expect(parsed.stopLoss).toEqual({ kind: "none" });
+    expect(parsed.takeProfit).toEqual({ kind: "none" });
+    expect(parsed.description).toContain("quantstackai:indicator:16");
+    expect(parsed.description).toContain("deltatrendtrading:regime:1");
+    expect(parsed.description).toContain("never shares");
+    expect(serverStrategyRefusal(parsed, "1d", { options: false })).toBe(
+      STRATEGY_OPTIONS_REFUSAL
+    );
+    expect(
+      serverStrategyRefusal(parsed, "1d", { options: true })
+    ).toBeUndefined();
   });
 });
 
@@ -253,7 +279,8 @@ describe("offset and new indicators", () => {
   });
 
   it("adds no offset key to existing templates, so revisions stay the same", () => {
-    for (const template of Object.values(STRATEGY_TEMPLATES)) {
+    for (const [id, template] of Object.entries(STRATEGY_TEMPLATES)) {
+      if (id === "holyGrail") continue;
       const parsed = StrategyDefinitionSchema.parse(template);
       expect(JSON.stringify(parsed)).not.toContain('"offset"');
       expect(StrategyDefinitionSchema.parse(parsed)).toEqual(parsed);
@@ -646,9 +673,12 @@ describe("canonical JSON of existing definitions", () => {
       )
     ) as { strategies: { id: string; dsl: unknown }[] };
     const definitions: [string, unknown][] = [
-      ...Object.entries(STRATEGY_TEMPLATES).map(
-        ([id, template]): [string, unknown] => [`template:${id}`, template]
-      ),
+      ...Object.entries(STRATEGY_TEMPLATES)
+        .filter(([, template]) => template.options === undefined)
+        .map(([id, template]): [string, unknown] => [
+          `template:${id}`,
+          template,
+        ]),
       [
         "sector",
         {
@@ -2863,10 +2893,12 @@ describe("intraday indicator timeframes and trend indicators (PR 2)", () => {
         "50d2f28d689f5429a1edac0631448a27c925bd39bfb9d9b5bb7b4e9dd1ac3619",
     };
     const hashes: Record<string, string> = {};
-    for (const [id, template] of Object.entries(STRATEGY_TEMPLATES))
+    for (const [id, template] of Object.entries(STRATEGY_TEMPLATES)) {
+      if (!(id in before)) continue;
       hashes[id] = await sha256Hex(
         canonicalJson(StrategyDefinitionSchema.parse(template))
       );
+    }
     expect(hashes).toEqual(before);
   });
 });

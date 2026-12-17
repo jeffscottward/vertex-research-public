@@ -936,6 +936,53 @@ const TechnicalsBody = ({ view }: { readonly view: TechnicalsView }) => (
         </>
       )}
     </Panel>
+    <Panel flush title="Weekly structure (30-week MA + HH/HL)">
+      {view.weeklyStructure === null ? (
+        <p className="px-4 py-3 text-muted-foreground">
+          Not computed for this revision; no complete weekly bars are stored.
+        </p>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-2 px-4 py-3">
+            <StatusBadge
+              data-technicals-weekly-structure=""
+              status={view.weeklyStructure.tone}
+            >
+              {view.weeklyStructure.badge}
+            </StatusBadge>
+            {view.weeklyStructure.isStale ? (
+              <StatusBadge status="warning">Stale</StatusBadge>
+            ) : null}
+          </div>
+          <RowsTable
+            label="Weekly HH/HL structure inputs"
+            rows={view.weeklyStructure.rows}
+          />
+        </>
+      )}
+    </Panel>
+    <Panel flush title="Tight base and volume dry-up">
+      {view.tightBase === null ? (
+        <p className="px-4 py-3 text-muted-foreground">
+          Not computed for this revision; no daily bars are stored.
+        </p>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-2 px-4 py-3">
+            <StatusBadge
+              data-technicals-tight-base=""
+              status={view.tightBase.tone}
+            >
+              {view.tightBase.badge}
+            </StatusBadge>
+          </div>
+          <RowsTable
+            label="Tight base contraction metrics"
+            rows={view.tightBase.rows}
+          />
+        </>
+      )}
+    </Panel>
     <Panel flush title="Swing pivots">
       {view.pivots === null ? (
         <p className="px-4 py-3 text-muted-foreground">

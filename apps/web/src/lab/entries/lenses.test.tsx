@@ -10,6 +10,7 @@ import {
   SmartMoneyRankingOutputSchema,
   SmartMoneyUnusualActivityOutputSchema,
   ValuationScreenRowSchema,
+  Week52ScreenOutputSchema,
 } from "@darkfactory/api";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -97,6 +98,22 @@ describe("lenses lab entries", () => {
       await labResearchLensesGateway.score("NVDA")
     );
     expect(score.symbol).toBe("NVDA");
+    const defaultWeek52 = Week52ScreenOutputSchema.parse(
+      await labResearchLensesGateway.week52Screen?.()
+    );
+    expect(defaultWeek52.rows).toHaveLength(3);
+    const filteredWeek52 = Week52ScreenOutputSchema.parse(
+      await labResearchLensesGateway.week52Screen?.({
+        limit: 10,
+        maxPctBelowHigh: 3,
+        minPctAboveLow: 75,
+        sortBy: "pctBelowHigh",
+      })
+    );
+    expect(filteredWeek52.rows.map((row) => row.symbol)).toEqual([
+      "NVDA",
+      "META",
+    ]);
     MarketVolatilityOutputSchema.parse(LAB_MARKET_VOLATILITY);
     MarketContextOutputSchema.parse(LAB_MARKET_CONTEXT);
     for (const symbol of ["MNST", "VSXY", "CAKE", "KO", "PEP", "DECK"])

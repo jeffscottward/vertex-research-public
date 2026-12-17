@@ -52,6 +52,17 @@ export type TechnicalsView = Readonly<{
     staleReason: string | null;
     rows: readonly TechnicalsRow[];
   }> | null;
+  weeklyStructure: Readonly<{
+    badge: string;
+    isStale: boolean;
+    rows: readonly TechnicalsRow[];
+    tone: TechnicalsTone;
+  }> | null;
+  tightBase: Readonly<{
+    badge: string;
+    rows: readonly TechnicalsRow[];
+    tone: TechnicalsTone;
+  }> | null;
   pivots: Readonly<{
     rows: readonly TechnicalsRow[];
     items: readonly PivotRowView[];
@@ -361,6 +372,135 @@ const volumeProfileView = (
   };
 };
 
+const WEEKLY_STRUCTURE_LABELS: Readonly<
+  Record<
+    NonNullable<ResearchReportTechnicals["weeklyStructure"]>["structure"],
+    Readonly<{ label: string; tone: TechnicalsTone }>
+  >
+> = {
+  downtrend: { label: "Downtrend (LH / LL)", tone: "warning" },
+  insufficient_pivots: { label: "Insufficient weekly pivots", tone: "neutral" },
+  mixed: { label: "Mixed weekly pivots", tone: "neutral" },
+  uptrend: { label: "Uptrend (HH / HL)", tone: "success" },
+};
+
+const TIGHT_BASE_REASON_LABELS: Readonly<
+  Record<NonNullable<ResearchReportTechnicals["tightBase"]>["reason"], string>
+> = {
+  detected: "Tight base + volume dry-up detected",
+  flat_range: "Baseline price range is flat",
+  insufficient_bars: "Not enough daily bars for lookback window",
+  invalid_ohlc: "Invalid OHLC values in lookback window",
+  missing_volume: "Volume missing or zero in lookback window",
+  thresholds_not_met: "No tight base contraction on latest bar",
+};
+
+const weeklyStructureView = (
+  structure: NonNullable<ResearchReportTechnicals["weeklyStructure"]>,
+  prices: Intl.NumberFormat
+): NonNullable<TechnicalsView["weeklyStructure"]> => {
+  const meta = WEEKLY_STRUCTURE_LABELS[structure.structure];
+  const formatPivot = (
+    pivot: NonNullable<
+      ResearchReportTechnicals["weeklyStructure"]
+    >["latestHigh"]
+  ): string =>
+    pivot === null
+      ? "Not confirmed"
+      : `${prices.format(pivot.price)} (${pivot.week})`;
+  return {
+    badge:
+      structure.bullishBias === true
+        ? `${meta.label} · Above 30W SMA`
+        : meta.label,
+    isStale: structure.isStale,
+    rows: [
+      {
+        detail: `Week ending ${structure.weekEnding} (${grouped.format(structure.completeWeeks)} weeks)`,
+        label: "30-week SMA check",
+        value:
+          structure.aboveSma30 === null
+            ? "Not computed"
+            : structure.aboveSma30
+              ? "Above 30-week SMA"
+              : "At or below 30-week SMA",
+      },
+      {
+        detail:
+          structure.previousHigh === null
+            ? null
+            : `Prior: ${formatPivot(structure.previousHigh)}`,
+        label: "Latest weekly swing high",
+        value: formatPivot(structure.latestHigh),
+      },
+      {
+        detail:
+          structure.previousLow === null
+            ? null
+            : `Prior: ${formatPivot(structure.previousLow)}`,
+        label: "Latest weekly swing low",
+        value: formatPivot(structure.latestLow),
+      },
+    ],
+    tone: structure.isStale ? "warning" : meta.tone,
+  };
+};
+
+const tightBaseView = (
+  tightBase: NonNullable<ResearchReportTechnicals["tightBase"]>,
+  prices: Intl.NumberFormat
+): NonNullable<TechnicalsView["tightBase"]> => ({
+  badge: TIGHT_BASE_REASON_LABELS[tightBase.reason],
+  rows: [
+    {
+      detail:
+        tightBase.startDate !== null && tightBase.endDate !== null
+          ? `${tightBase.startDate} to ${tightBase.endDate} (${tightBase.baseBars} bars vs ${tightBase.lookback}-bar baseline)`
+          : `${tightBase.baseBars}-bar base vs ${tightBase.lookback}-bar baseline`,
+      label: "Base price box",
+      value:
+        tightBase.baseLow !== null && tightBase.baseHigh !== null
+          ? `${prices.format(tightBase.baseLow)} to ${prices.format(tightBase.baseHigh)}`
+          : "Not computed",
+    },
+    {
+      detail:
+        tightBase.baseWidthPct === null
+          ? null
+          : `Box width ${percent.format(tightBase.baseWidthPct * 100)}% of close`,
+      label: "Range ratio",
+      value:
+        tightBase.rangeRatio === null
+          ? "Not computed"
+          : `${oneDecimal.format(tightBase.rangeRatio * 100)}% of baseline`,
+    },
+    {
+      detail:
+        tightBase.aboveTrendMa === null
+          ? null
+          : tightBase.aboveTrendMa
+            ? "Close above 50-bar SMA"
+            : "Close at or below 50-bar SMA",
+      label: "Volume ratio",
+      value:
+        tightBase.volumeRatio === null
+          ? "Not computed"
+          : `${oneDecimal.format(tightBase.volumeRatio * 100)}% of baseline`,
+    },
+  ],
+  tone: tightBase.detected ? "success" : "neutral",
+});
+
+const formatBarsLine = (
+  bars: ResearchReportTechnicals["bars"],
+  fromMarketBars: boolean
+): string => {
+  if (bars === null) return "No stored daily bars in this revision.";
+  const range = `${grouped.format(bars.count)} stored daily bars${fromMarketBars ? " (market_bars)" : ""}, ${bars.firstDate} to ${bars.lastDate}`;
+  if (bars.collectedAt === null) return `${range}.`;
+  return `${range}; ${fromMarketBars ? "updated" : "collected"} ${bars.collectedAt}.`;
+};
+
 /** Formats one researchReports.technicals response for the Technicals tab. */
 export const toTechnicalsViewModel = (
   data: ResearchReportTechnicals
@@ -373,12 +513,7 @@ export const toTechnicalsViewModel = (
     active.latestClose ?? data.recomputed?.latestClose ?? null,
     data.volumeProfile?.binWidth ?? null
   );
-  const barsLine =
-    bars === null
-      ? "No stored daily bars in this revision."
-      : fromMarketBars
-        ? `${grouped.format(bars.count)} stored daily bars (market_bars), ${bars.firstDate} to ${bars.lastDate}${bars.collectedAt === null ? "" : `; updated ${bars.collectedAt}`}.`
-        : `${grouped.format(bars.count)} stored daily bars, ${bars.firstDate} to ${bars.lastDate}${bars.collectedAt === null ? "" : `; collected ${bars.collectedAt}`}.`;
+  const barsLine = formatBarsLine(bars, fromMarketBars);
   return {
     barsLine,
     check: checkView(data),
@@ -390,9 +525,11 @@ export const toTechnicalsViewModel = (
       ? "Current indicators"
       : "Stored indicators",
     isStale: data.freshness.isStale,
-    methodNote: `Method version ${method.version}. Freshness limit: ${method.freshnessMaxSessionsBehind} NYSE sessions. Pivots: 2 bars on each side, last ${method.pivotLookbackSessions} sessions. Fibonacci: high and low of the last ${method.fibonacciWindowSessions} sessions. Weinstein stage: ${method.weinstein.smaWeeks}-week SMA, ${method.weinstein.slopeWeeks}-week slope, flat within ${method.weinstein.flatBandPct}%, last ${method.weinstein.historyWeeks} complete weeks. Volume profile: ${method.volumeProfile.sessions} sessions, ${method.volumeProfile.bins} bins, ${method.volumeProfile.valueAreaPct}% value area, daily-bar approximation. The Weinstein and volume-profile rules are model-reasoned defaults without an archive source. Context only, not signals.`,
+    methodNote: `Method version ${method.version}. Freshness limit: ${method.freshnessMaxSessionsBehind} NYSE sessions. Pivots: 2 bars on each side, last ${method.pivotLookbackSessions} sessions. Fibonacci: high and low of the last ${method.fibonacciWindowSessions} sessions. Weinstein stage: ${method.weinstein.smaWeeks}-week SMA, ${method.weinstein.slopeWeeks}-week slope, flat within ${method.weinstein.flatBandPct}%, last ${method.weinstein.historyWeeks} complete weeks. Weekly HH/HL structure: ${method.weeklyStructure.pivotSideWeeks}-week confirmed pivots over the last ${method.weeklyStructure.historyWeeks} complete weeks. Tight base: ${method.tightBase.baseBars}-bar range <= ${Math.round(method.tightBase.maxRangeRatio * 100)}% and volume <= ${Math.round(method.tightBase.maxVolumeRatio * 100)}% of ${method.tightBase.lookback}-bar baseline, width <= ${Math.round(method.tightBase.maxBaseWidthPct * 100)}%. Volume profile: ${method.volumeProfile.sessions} sessions, ${method.volumeProfile.bins} bins, ${method.volumeProfile.valueAreaPct}% value area, daily-bar approximation. Context only, not signals.`,
     pivots: data.pivots === null ? null : pivotsView(data.pivots, prices),
     revision: data.dataRevision.slice(0, 12),
+    tightBase:
+      data.tightBase === null ? null : tightBaseView(data.tightBase, prices),
     trendChecks: active.trendChecks.map((check) => ({
       label: TREND_CHECK_LABELS[check.key],
       status:
@@ -403,6 +540,10 @@ export const toTechnicalsViewModel = (
         ? null
         : volumeProfileView(data.volumeProfile, prices),
     warnings: data.warnings,
+    weeklyStructure:
+      data.weeklyStructure === null
+        ? null
+        : weeklyStructureView(data.weeklyStructure, prices),
     weinstein:
       weinstein === null
         ? null

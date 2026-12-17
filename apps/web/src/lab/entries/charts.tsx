@@ -97,9 +97,27 @@ const labChartsBacktests: BacktestsGateway = {
   list: () => Promise.resolve([]),
 };
 
-/** Made-up open-interest figures: the "OI change" pane shows when ES or NQ is opened as a future. */
-const labChartsOpenbb: Pick<OpenbbGateway, "macro"> = {
+/** Made-up open-interest & FINRA short-interest figures for /lab/charts. */
+const labChartsOpenbb: Pick<OpenbbGateway, "macro" | "shorts"> = {
   macro: (from, ids) => Promise.resolve(labMacroOutput(from, ids)),
+  shorts: (symbol) =>
+    Promise.resolve({
+      from: "2026-08-01",
+      ftd: [],
+      otcWeekly: [],
+      shortInterest: [
+        {
+          avgDailyVolume: 48_200_000,
+          daysToCover: 2.34,
+          previousShortInterest: 109_500_000,
+          settlementDate: "2026-10-15",
+          shortInterest: 112_800_000,
+          symbol,
+        },
+      ],
+      shortVolume: [],
+      symbol,
+    }),
 };
 
 // The stock page's own dummy gateways (deterministic bars and a Black-Scholes chain).

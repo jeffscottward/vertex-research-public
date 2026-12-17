@@ -290,6 +290,63 @@ export type ResearchReportWeinstein = z.infer<
   typeof ResearchReportWeinsteinSchema
 >;
 
+export const ResearchReportWeeklyPivotSchema = z.object({
+  confirmedWeek: DateText,
+  kind: z.enum(["high", "low"]),
+  price: Price,
+  week: DateText,
+});
+export type ResearchReportWeeklyPivot = z.infer<
+  typeof ResearchReportWeeklyPivotSchema
+>;
+
+export const ResearchReportWeeklyStructureSchema = z.object({
+  /** Weekly close strictly above 30-week SMA (null when Weinstein 30-week SMA is unavailable). */
+  aboveSma30: z.boolean().nullable(),
+  /** True when structure is uptrend (HH/HL) and weekly close is above 30-week SMA. */
+  bullishBias: z.boolean().nullable(),
+  completeWeeks: z.number().int().positive(),
+  higherHigh: z.boolean().nullable(),
+  higherLow: z.boolean().nullable(),
+  isStale: z.boolean(),
+  latestHigh: ResearchReportWeeklyPivotSchema.nullable(),
+  latestLow: ResearchReportWeeklyPivotSchema.nullable(),
+  lowerHigh: z.boolean().nullable(),
+  lowerLow: z.boolean().nullable(),
+  previousHigh: ResearchReportWeeklyPivotSchema.nullable(),
+  previousLow: ResearchReportWeeklyPivotSchema.nullable(),
+  structure: z.enum(["uptrend", "downtrend", "mixed", "insufficient_pivots"]),
+  weekEnding: DateText,
+});
+export type ResearchReportWeeklyStructure = z.infer<
+  typeof ResearchReportWeeklyStructureSchema
+>;
+
+export const ResearchReportTightBaseSchema = z.object({
+  aboveTrendMa: z.boolean().nullable(),
+  baseBars: z.number().int().positive(),
+  baseHigh: Price.nullable(),
+  baseLow: Price.nullable(),
+  baseWidthPct: Price.nullable(),
+  detected: z.boolean(),
+  endDate: DateText.nullable(),
+  lookback: z.number().int().positive(),
+  rangeRatio: Price.nullable(),
+  reason: z.enum([
+    "detected",
+    "insufficient_bars",
+    "invalid_ohlc",
+    "missing_volume",
+    "flat_range",
+    "thresholds_not_met",
+  ]),
+  startDate: DateText.nullable(),
+  volumeRatio: Price.nullable(),
+});
+export type ResearchReportTightBase = z.infer<
+  typeof ResearchReportTightBaseSchema
+>;
+
 const VolumeBin = z.object({
   high: Price,
   low: Price,
@@ -333,17 +390,29 @@ export const ResearchReportTechnicalsOutputSchema = z.object({
   dataRevision: RevisionSchema,
   fibonacci: ResearchReportFibonacciSchema.nullable(),
   freshness: ResearchReportFreshnessSchema,
-  /** Rules and windows of the computed markers (method version 1, 2026-11-16). */
+  /** Rules and windows of the computed markers (method version 2, 2026-12-15). */
   method: z.object({
     fibonacciWindowSessions: z.number().int().positive(),
     freshnessMaxSessionsBehind: z.number().int().nonnegative(),
     pivotLookbackSessions: z.number().int().positive(),
+    tightBase: z.object({
+      baseBars: z.number().int().positive(),
+      lookback: z.number().int().positive(),
+      maxBaseWidthPct: Price,
+      maxRangeRatio: Price,
+      maxVolumeRatio: Price,
+      trendPeriod: z.number().int().positive(),
+    }),
     version: z.number().int().positive(),
     volumeProfile: z.object({
       bins: z.number().int().positive(),
       minimumSessions: z.number().int().positive(),
       sessions: z.number().int().positive(),
       valueAreaPct: Price,
+    }),
+    weeklyStructure: z.object({
+      historyWeeks: z.number().int().positive(),
+      pivotSideWeeks: z.number().int().positive(),
     }),
     weinstein: z.object({
       flatBandPct: Price,
@@ -364,8 +433,10 @@ export const ResearchReportTechnicalsOutputSchema = z.object({
   recomputed: ResearchReportTechnicalsRecomputedSchema.nullable(),
   reportId: ReportIdSchema,
   stored: ResearchReportStoredTechnicalsSchema,
+  tightBase: ResearchReportTightBaseSchema.nullable(),
   volumeProfile: ResearchReportVolumeProfileSchema.nullable(),
   warnings: z.array(z.string()).max(12),
+  weeklyStructure: ResearchReportWeeklyStructureSchema.nullable(),
   weinstein: ResearchReportWeinsteinSchema.nullable(),
 });
 export type ResearchReportTechnicals = z.infer<

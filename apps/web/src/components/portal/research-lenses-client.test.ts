@@ -40,17 +40,31 @@ const fakeClient = () => {
   const rotationMatrix = vi.fn(async () => rotationFixture("3M"));
   const deepValue = vi.fn(async () => deepValueFixture());
   const deepValueScore$ = vi.fn(async () => deepValueScore());
+  const week52Screen = vi.fn(async () => ({
+    asOf: "2026-12-10",
+    generatedAt: "2026-12-10T21:00:00Z",
+    limit: 50,
+    matchedCount: 0,
+    maxPctBelowHigh: null,
+    minPctAboveLow: 70,
+    rows: [],
+    skippedShortSeries: 0,
+    sortBy: "volume" as const,
+    universeSize: 0,
+  }));
   return {
-    rotationMatrix,
-    deepValue,
-    deepValueScore: deepValueScore$,
     client: {
       researchLenses: {
-        rotationMatrix,
         deepValue,
         deepValueScore: deepValueScore$,
+        rotationMatrix,
+        week52Screen,
       },
     } as unknown as ApiClient,
+    deepValue,
+    deepValueScore: deepValueScore$,
+    rotationMatrix,
+    week52Screen,
   };
 };
 
@@ -63,7 +77,14 @@ describe("research lenses gateway", () => {
     await gateway.deepValue();
     expect(fake.deepValue).toHaveBeenCalledWith({});
     await gateway.score("SIRI");
-    return expect(fake.deepValueScore).toHaveBeenCalledWith({ symbol: "SIRI" });
+    expect(fake.deepValueScore).toHaveBeenCalledWith({ symbol: "SIRI" });
+    await gateway.week52Screen?.();
+    expect(fake.week52Screen).toHaveBeenCalledWith({});
+    await gateway.week52Screen?.({ minPctAboveLow: 80, sortBy: "pctAboveLow" });
+    return expect(fake.week52Screen).toHaveBeenLastCalledWith({
+      minPctAboveLow: 80,
+      sortBy: "pctAboveLow",
+    });
   });
 
   return it("creates the browser client lazily, once, on the page origin", async () => {
@@ -74,6 +95,8 @@ describe("research lenses gateway", () => {
     await gateway.rotationMatrix("1M");
     await gateway.deepValue();
     await gateway.score("AAA");
+    await gateway.week52Screen?.({ limit: 25 });
+    expect(fake.week52Screen).toHaveBeenCalledWith({ limit: 25 });
     expect(runtime.origins).toEqual([window.location.origin]);
     return expect(Object.isFrozen(gateway)).toBe(true);
   });
@@ -84,8 +107,8 @@ describe("research lens failure text", () => {
     expect(
       describeResearchLensFailure({
         code: "FORBIDDEN",
-        status: 403,
         message: "Operator access required",
+        status: 403,
       })
     ).toBe("Operator access required.");
     expect(

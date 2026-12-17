@@ -643,3 +643,44 @@ def realized_volatility(values: Sequence[float], period: int = 20, periods_per_y
         if moments is not None:
             out[index] = scale * moments[1]
     return out
+
+
+def anchored_vwap(
+    high: Sequence[float],
+    low: Sequence[float],
+    close: Sequence[float],
+    volume: Sequence[float],
+    anchor_index: int,
+) -> Series:
+    """Cumulative volume-weighted average typical price starting at ``anchor_index``.
+
+    Typical price is ``(high + low + close) / 3``. Bars strictly before
+    ``anchor_index`` return ``None``. From ``anchor_index`` onward, bars return
+    ``sum(tp * volume) / sum(volume)`` when cumulative volume is positive, or
+    ``None`` when cumulative volume is zero. Empty inputs return ``[]``.
+    """
+    highs, lows, closes = _bars(high, low, close)
+    volumes = _values("volume", volume)
+    if len(volumes) != len(closes):
+        raise ValueError("high, low, close and volume must have the same length")
+    if any(value < 0 for value in volumes):
+        raise ValueError("volume must not be negative")
+    if isinstance(anchor_index, bool) or not isinstance(anchor_index, int):
+        raise TypeError("anchor_index must be an integer")
+    if len(closes) == 0:
+        if anchor_index != 0:
+            raise ValueError("anchor_index must be 0 for empty input")
+        return []
+    if not 0 <= anchor_index < len(closes):
+        raise ValueError(f"anchor_index must be 0..{len(closes) - 1}")
+    out = _empty(len(closes))
+    cum_pv = 0.0
+    cum_v = 0.0
+    for index in range(anchor_index, len(closes)):
+        vol = volumes[index]
+        tp = (highs[index] + lows[index] + closes[index]) / 3.0
+        cum_pv += tp * vol
+        cum_v += vol
+        if cum_v > 0:
+            out[index] = cum_pv / cum_v
+    return out
