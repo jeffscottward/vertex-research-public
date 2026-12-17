@@ -251,7 +251,7 @@ const seriesToWindowInput = (
   let low52 = Number.POSITIVE_INFINITY;
   let lastClose = Number.NaN;
   let latestVolume: number | null = null;
-  const recentVolumes: number[] = [];
+  const recentVolumes: (number | null)[] = [];
 
   for (let i = start; i < total; i += 1) {
     const close = security.closes[i];
@@ -266,10 +266,12 @@ const seriesToWindowInput = (
     lastClose = close;
     const vol = security.volumes?.[i];
     latestVolume = isNonNegativeFinite(vol) ? vol : null;
-    if (latestVolume !== null) recentVolumes.push(latestVolume);
+    recentVolumes.push(latestVolume);
   }
 
-  const volSlice = recentVolumes.slice(-volumeWindow);
+  const volSlice = recentVolumes
+    .slice(-volumeWindow)
+    .filter((val): val is number => val !== null);
   const avgVolume20 =
     volSlice.length > 0
       ? volSlice.reduce((sum, val) => sum + val, 0) / volSlice.length

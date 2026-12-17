@@ -116,16 +116,22 @@ describe("Week52ScreenPanel", () => {
       "[data-week52-min-above-low]"
     )!;
     await setInputValue(minInput, "85");
-    expect(week52Screen).toHaveBeenLastCalledWith({
-      limit: 50,
-      minPctAboveLow: 85,
-      sortBy: "volume",
-    });
+    // Typing must not fire queries until Apply is submitted
+    expect(week52Screen).toHaveBeenCalledTimes(1);
 
     const maxInput = container.querySelector<HTMLInputElement>(
       "[data-week52-max-below-high]"
     )!;
     await setInputValue(maxInput, "10");
+    expect(week52Screen).toHaveBeenCalledTimes(1);
+
+    const applyBtn = container.querySelector<HTMLButtonElement>(
+      "[data-week52-apply]"
+    )!;
+    await act(async () => {
+      applyBtn.click();
+    });
+    expect(week52Screen).toHaveBeenCalledTimes(2);
     expect(week52Screen).toHaveBeenLastCalledWith({
       limit: 50,
       maxPctBelowHigh: 10,
@@ -210,15 +216,45 @@ describe("Week52ScreenPanel", () => {
     const raced = await mount(
       <Week52ScreenPanel gateway={baseGateway(raceFn)} />
     );
-    const racedMin = raced.querySelector<HTMLInputElement>(
-      "[data-week52-min-above-low]"
+    // Switch sort immediately to supersede the pending first request
+    const sortTrigger = raced.querySelector<HTMLButtonElement>(
+      'button[aria-label="Sort 52-week screen"]'
     )!;
-    await setInputValue(racedMin, "80");
+    await act(async () => {
+      sortTrigger.click();
+    });
+    const sortOpt = raced.querySelector<HTMLElement>(
+      '[data-option-value="pctAboveLow"]'
+    )!;
+    await act(async () => {
+      sortOpt.click();
+    });
     expect(raced.querySelector("[data-week52-row='NEWER']")).not.toBeNull();
     await act(async () => {
       resolveFirst?.(readyOutput);
     });
     expect(raced.querySelector("[data-week52-row='NEWER']")).not.toBeNull();
     expect(raced.querySelector("[data-week52-row='NVDA']")).toBeNull();
+
+    // Keep previously loaded rows mounted with "Updating" badge during reload
+    let resolveReload: ((value: Week52ScreenOutput) => void) | undefined;
+    raceFn.mockImplementationOnce(
+      () =>
+        new Promise<Week52ScreenOutput>((resolve) => {
+          resolveReload = resolve;
+        })
+    );
+    const racedRefresh = Array.from(raced.querySelectorAll("button")).find(
+      (btn) => btn.textContent?.includes("Refresh")
+    )!;
+    await act(async () => {
+      racedRefresh.click();
+    });
+    expect(raced.querySelector("[data-week52-row='NEWER']")).not.toBeNull();
+    expect(raced.textContent).toContain("Updating");
+    await act(async () => {
+      resolveReload?.(readyOutput);
+    });
+    expect(raced.querySelector("[data-week52-row='NVDA']")).not.toBeNull();
   });
 });

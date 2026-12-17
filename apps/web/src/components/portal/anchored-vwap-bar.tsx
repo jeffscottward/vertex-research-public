@@ -8,6 +8,7 @@ import { useId, useMemo } from "react";
 
 import {
   type AnchoredVwapAnchor,
+  type AnchoredVwapTimeZone,
   type AnchoredVwapBar as AvwapBar,
   summarizeAnchoredVwap,
 } from "../../features/charts/anchored-vwap.ts";
@@ -28,6 +29,7 @@ export interface AnchoredVwapBarProps {
   readonly priceDigits: number;
   readonly shortsState: FinraShortsLoadState;
   readonly symbol: string;
+  readonly timeZone?: AnchoredVwapTimeZone;
 }
 
 export const AnchoredVwapBar = ({
@@ -39,6 +41,7 @@ export const AnchoredVwapBar = ({
   priceDigits,
   shortsState,
   symbol,
+  timeZone,
 }: AnchoredVwapBarProps) => {
   const modeId = useId();
   const dateId = useId();
@@ -48,8 +51,8 @@ export const AnchoredVwapBar = ({
     [customDate, mode]
   );
   const summary = useMemo(
-    () => summarizeAnchoredVwap(bars, anchor),
-    [bars, anchor]
+    () => summarizeAnchoredVwap(bars, anchor, timeZone),
+    [bars, anchor, timeZone]
   );
   const view = useMemo(
     () =>
@@ -124,7 +127,10 @@ export const AnchoredVwapBar = ({
           <span data-avwap-partial-year="">{view.partialYearNote}</span>
         )}
         {view.finraDisclosure === null ? null : (
-          <span className="sr-only" data-avwap-finra-disclosure="">
+          <span
+            className="text-muted-foreground"
+            data-avwap-finra-disclosure=""
+          >
             {view.finraDisclosure}
           </span>
         )}

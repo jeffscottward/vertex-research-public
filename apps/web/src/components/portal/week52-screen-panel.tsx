@@ -35,10 +35,11 @@ import {
   week52SummaryLine,
 } from "./week52-screen-view-model.ts";
 
-type ScreenLoadState =
-  | Readonly<{ type: "loading" }>
-  | Readonly<{ message: string; retryable: boolean; type: "error" }>
-  | Readonly<{ data: Week52ScreenOutput; type: "ready" }>;
+type ScreenLoadState = Readonly<{
+  data: Week52ScreenOutput | null;
+  error: Readonly<{ message: string; retryable: boolean }> | null;
+  loading: boolean;
+}>;
 
 export interface Week52ScreenPanelProps {
   readonly gateway: ResearchLensesGateway;
@@ -50,8 +51,15 @@ export const Week52ScreenPanel = ({ gateway }: Week52ScreenPanelProps) => {
   const sortId = useId();
   const [minAboveLowText, setMinAboveLowText] = useState("70");
   const [maxBelowHighText, setMaxBelowHighText] = useState("");
+  const [appliedFilters, setAppliedFilters] = useState<
+    Readonly<{ maxRaw: string; minRaw: string }>
+  >({ maxRaw: "", minRaw: "70" });
   const [sortBy, setSortBy] = useState<Week52SortBy>("volume");
-  const [state, setState] = useState<ScreenLoadState>({ type: "loading" });
+  const [state, setState] = useState<ScreenLoadState>({
+    data: null,
+    error: null,
+    loading: true,
+  });
   const latest = useRef(0);
 
   const load = useCallback(
@@ -59,42 +67,65 @@ export const Week52ScreenPanel = ({ gateway }: Week52ScreenPanelProps) => {
       const fetchScreen = gateway.week52Screen;
       if (fetchScreen === undefined) {
         setState({
-          message: "52-week proximity screen endpoint is not configured.",
-          retryable: false,
-          type: "error",
+          data: null,
+          error: {
+            message: "52-week proximity screen endpoint is not configured.",
+            retryable: false,
+          },
+          loading: false,
         });
         return;
       }
       latest.current += 1;
       const mine = latest.current;
-      setState({ type: "loading" });
+      // Keep previously loaded rows mounted during refresh to prevent vertical layout collapse.
+      setState((prev) => ({ ...prev, error: null, loading: true }));
       const minPctAboveLow = parseMinAboveLow(minRaw, 70);
       const maxPctBelowHigh = parseOptionalPct(maxRaw);
-      const next: ScreenLoadState = await fetchScreen({
+      const outcome = await fetchScreen({
         limit: 50,
         ...(maxPctBelowHigh === undefined ? {} : { maxPctBelowHigh }),
         minPctAboveLow,
         sortBy: nextSort,
       }).then(
-        (data) => ({ data, type: "ready" }),
+        (data) => ({ data, error: null }),
         (error: unknown) => ({
-          message: describeResearchLensFailure(error),
-          retryable: isRetryableResearchLensFailure(error),
-          type: "error",
+          data: null,
+          error: {
+            message: describeResearchLensFailure(error),
+            retryable: isRetryableResearchLensFailure(error),
+          },
         })
       );
-      if (mine === latest.current) setState(next);
+      if (mine === latest.current) {
+        setState((prev) => ({
+          data: outcome.data ?? prev.data,
+          error: outcome.error,
+          loading: false,
+        }));
+      }
     },
     [gateway]
   );
 
   useEffect(() => {
-    void load(minAboveLowText, maxBelowHighText, sortBy);
-    return;
-  }, [load, minAboveLowText, maxBelowHighText, sortBy]);
+    void load(appliedFilters.minRaw, appliedFilters.maxRaw, sortBy);
+    return () => {
+      latest.current += 1;
+    };
+  }, [load, appliedFilters, sortBy]);
 
   const actions = (
-    <div className="flex flex-wrap items-center gap-2 text-xs">
+    <form
+      className="flex flex-wrap items-center gap-2 text-xs"
+      onSubmit={(event) => {
+        event.preventDefault();
+        setAppliedFilters({
+          maxRaw: maxBelowHighText,
+          minRaw: minAboveLowText,
+        });
+      }}
+    >
       <label className="flex items-center gap-1.5" htmlFor={minId}>
         <span className="whitespace-nowrap text-muted-foreground">
           Min % above low
@@ -124,6 +155,15 @@ export const Week52ScreenPanel = ({ gateway }: Week52ScreenPanelProps) => {
           value={maxBelowHighText}
         />
       </label>
+      <Button
+        data-week52-apply=""
+        disabled={state.loading}
+        size="sm"
+        type="submit"
+        variant="secondary"
+      >
+        Apply
+      </Button>
       <div className="flex items-center gap-1.5">
         <label
           className="whitespace-nowrap text-muted-foreground"
@@ -141,8 +181,10 @@ export const Week52ScreenPanel = ({ gateway }: Week52ScreenPanelProps) => {
         />
       </div>
       <Button
-        disabled={state.type === "loading"}
-        onClick={() => void load(minAboveLowText, maxBelowHighText, sortBy)}
+        disabled={state.loading}
+        onClick={() =>
+          void load(appliedFilters.minRaw, appliedFilters.maxRaw, sortBy)
+        }
         size="sm"
         type="button"
         variant="outline"
@@ -150,7 +192,7 @@ export const Week52ScreenPanel = ({ gateway }: Week52ScreenPanelProps) => {
         <RefreshCw aria-hidden="true" className="size-3.5" />
         Refresh
       </Button>
-    </div>
+    </form>
   );
 
   return (
@@ -162,7 +204,7 @@ export const Week52ScreenPanel = ({ gateway }: Week52ScreenPanelProps) => {
       headingId="week52-screen-heading"
       title="52-week proximity screen (stored Postgres 1d universe)"
     >
-      {state.type === "loading" ? (
+      {state.loading && state.data === null ? (
         <p
           aria-busy="true"
           className="p-4 text-muted-foreground text-sm"
@@ -170,16 +212,17 @@ export const Week52ScreenPanel = ({ gateway }: Week52ScreenPanelProps) => {
         >
           Loading 52-week proximity screen…
         </p>
-      ) : state.type === "error" ? (
+      ) : null}
+      {state.error === null ? null : (
         <div
-          className="space-y-2 p-4"
-          role={state.retryable ? "alert" : "status"}
+          className="space-y-2 border-border border-b p-4"
+          role={state.error.retryable ? "alert" : "status"}
         >
-          <p className="text-sm">{state.message}</p>
-          {state.retryable ? (
+          <p className="text-sm">{state.error.message}</p>
+          {state.error.retryable ? (
             <Button
               onClick={() =>
-                void load(minAboveLowText, maxBelowHighText, sortBy)
+                void load(appliedFilters.minRaw, appliedFilters.maxRaw, sortBy)
               }
               size="sm"
               type="button"
@@ -190,13 +233,19 @@ export const Week52ScreenPanel = ({ gateway }: Week52ScreenPanelProps) => {
             </Button>
           ) : null}
         </div>
-      ) : (
+      )}
+      {state.data === null ? null : (
         <>
           <div className="flex flex-wrap items-center justify-between gap-2 border-border border-b px-4 py-2 text-xs">
             <span className="text-muted-foreground" data-week52-summary="">
               {week52SummaryLine(state.data)}
             </span>
-            <StatusBadge status="neutral">Research only</StatusBadge>
+            <div className="flex items-center gap-2">
+              {state.loading ? (
+                <StatusBadge status="info">Updating</StatusBadge>
+              ) : null}
+              <StatusBadge status="neutral">Research only</StatusBadge>
+            </div>
           </div>
           {state.data.rows.length === 0 ? (
             <p

@@ -25,6 +25,7 @@ export type AnchoredVwapStatus =
   | "anchor_not_in_range";
 
 export type AnchoredVwapPosition = "above" | "below" | "at";
+export type AnchoredVwapTimeZone = "UTC" | "America/New_York";
 
 export type AnchorResolution =
   | Readonly<{
@@ -55,19 +56,53 @@ export type AnchoredVwapSummary = Readonly<{
 
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/u;
 
-const NY_DATE_FORMAT = new Intl.DateTimeFormat("en-CA", {
-  day: "2-digit",
-  month: "2-digit",
-  timeZone: "America/New_York",
-  year: "numeric",
-});
+const DAY_MS = 86_400_000;
 
-/** Formats an epoch-ms timestamp as a New York calendar date (YYYY-MM-DD), or null if invalid. */
+const DATE_FORMATS: Readonly<
+  Record<AnchoredVwapTimeZone, Intl.DateTimeFormat>
+> = {
+  "America/New_York": new Intl.DateTimeFormat("en-CA", {
+    day: "2-digit",
+    month: "2-digit",
+    timeZone: "America/New_York",
+    year: "numeric",
+  }),
+  UTC: new Intl.DateTimeFormat("en-CA", {
+    day: "2-digit",
+    month: "2-digit",
+    timeZone: "UTC",
+    year: "numeric",
+  }),
+};
+
+/**
+ * Formats an epoch-ms timestamp as a YYYY-MM-DD calendar date in `timeZone` (default
+ * `America/New_York`), or null when the timestamp is missing or non-finite.
+ */
 export const nyCalendarDate = (
-  timestamp: number | undefined
+  timestamp: number | undefined,
+  timeZone: AnchoredVwapTimeZone = "America/New_York"
 ): string | null => {
   if (typeof timestamp !== "number" || !Number.isFinite(timestamp)) return null;
-  return NY_DATE_FORMAT.format(new Date(timestamp));
+  return DATE_FORMATS[timeZone].format(new Date(timestamp));
+};
+
+/**
+ * Infers UTC for daily/weekly/monthly candles stamped at UTC midnight (`ts % 86_400_000 === 0`)
+ * so date boundaries never shift 1 day early in America/New_York; intraday bars use America/New_York.
+ */
+export const inferAnchoredVwapTimeZone = (
+  bars: readonly AnchoredVwapBar[]
+): AnchoredVwapTimeZone => {
+  let sawFinite = false;
+  for (const bar of bars) {
+    if (typeof bar.timestamp !== "number" || !Number.isFinite(bar.timestamp)) {
+      continue;
+    }
+    sawFinite = true;
+    if (bar.timestamp % DAY_MS !== 0) return "America/New_York";
+  }
+  return sawFinite ? "UTC" : "America/New_York";
 };
 
 /**
@@ -116,9 +151,10 @@ export const anchoredVwap = (
 };
 
 const resolveYtdAnchor = (
-  bars: readonly AnchoredVwapBar[]
+  bars: readonly AnchoredVwapBar[],
+  timeZone: AnchoredVwapTimeZone
 ): AnchorResolution => {
-  const latestDate = nyCalendarDate(bars.at(-1)?.timestamp);
+  const latestDate = nyCalendarDate(bars.at(-1)?.timestamp, timeZone);
   if (latestDate === null) {
     return {
       anchorDate: null,
@@ -133,7 +169,7 @@ const resolveYtdAnchor = (
   let anchorIndex = bars.length - 1;
   let anchorDate = latestDate;
   for (let i = 0; i < bars.length; i += 1) {
-    const date = nyCalendarDate(bars[i]?.timestamp);
+    const date = nyCalendarDate(bars[i]?.timestamp, timeZone);
     if (date !== null && date >= yearStart) {
       anchorIndex = i;
       anchorDate = date;
@@ -150,7 +186,8 @@ const resolveYtdAnchor = (
 
 const resolveSwingAnchor = (
   bars: readonly AnchoredVwapBar[],
-  kind: "swingLow" | "swingHigh"
+  kind: "swingLow" | "swingHigh",
+  timeZone: AnchoredVwapTimeZone
 ): AnchorResolution => {
   let bestIndex = 0;
   let bestVal =
@@ -168,7 +205,7 @@ const resolveSwingAnchor = (
     }
   }
   return {
-    anchorDate: nyCalendarDate(bars[bestIndex]?.timestamp),
+    anchorDate: nyCalendarDate(bars[bestIndex]?.timestamp, timeZone),
     anchorIndex: bestIndex,
     partialYear: false,
     status: "ok",
@@ -177,12 +214,13 @@ const resolveSwingAnchor = (
 
 const resolveCustomAnchor = (
   bars: readonly AnchoredVwapBar[],
-  rawDate: string
+  rawDate: string,
+  timeZone: AnchoredVwapTimeZone
 ): AnchorResolution => {
   const target = rawDate.trim();
   if (ISO_DATE_PATTERN.test(target)) {
     for (let i = 0; i < bars.length; i += 1) {
-      const date = nyCalendarDate(bars[i]?.timestamp);
+      const date = nyCalendarDate(bars[i]?.timestamp, timeZone);
       if (date !== null && date >= target) {
         return {
           anchorDate: date,
@@ -204,7 +242,8 @@ const resolveCustomAnchor = (
 /** Resolves an anchor rule (`ytd`, `swingLow`, `swingHigh`, `custom`) into a bar index. */
 export const resolveAnchorIndex = (
   bars: readonly AnchoredVwapBar[],
-  anchor: AnchoredVwapAnchor
+  anchor: AnchoredVwapAnchor,
+  timeZone?: AnchoredVwapTimeZone
 ): AnchorResolution => {
   if (bars.length === 0) {
     return {
@@ -214,19 +253,21 @@ export const resolveAnchorIndex = (
       status: "no_bars",
     };
   }
-  if (anchor.kind === "ytd") return resolveYtdAnchor(bars);
+  const zone = timeZone ?? inferAnchoredVwapTimeZone(bars);
+  if (anchor.kind === "ytd") return resolveYtdAnchor(bars, zone);
   if (anchor.kind === "swingLow" || anchor.kind === "swingHigh") {
-    return resolveSwingAnchor(bars, anchor.kind);
+    return resolveSwingAnchor(bars, anchor.kind, zone);
   }
-  return resolveCustomAnchor(bars, anchor.date);
+  return resolveCustomAnchor(bars, anchor.date, zone);
 };
 
 /** Computes the Anchored VWAP line and latest-bar reclaim summary safely for UI display. */
 export const summarizeAnchoredVwap = (
   bars: readonly AnchoredVwapBar[],
-  anchor: AnchoredVwapAnchor
+  anchor: AnchoredVwapAnchor,
+  timeZone?: AnchoredVwapTimeZone
 ): AnchoredVwapSummary => {
-  const resolution = resolveAnchorIndex(bars, anchor);
+  const resolution = resolveAnchorIndex(bars, anchor, timeZone);
   if (resolution.status !== "ok") {
     return {
       anchorDate: null,

@@ -118,9 +118,9 @@ describe("AnchoredVwapBar", () => {
     expect(
       container.querySelector("[data-avwap-partial-year]")?.textContent
     ).toContain("partial YTD");
-    expect(
-      container.querySelector("[data-avwap-finra-disclosure]")?.textContent
-    ).toContain("bi-monthly");
+    const disclosure = container.querySelector("[data-avwap-finra-disclosure]");
+    expect(disclosure?.textContent).toContain("bi-monthly");
+    expect(disclosure?.className).not.toContain("sr-only");
     expect(container.querySelector("[data-avwap-overlay-note]")).toBeNull();
     expect(container.querySelector("[data-avwap-custom-date]")).toBeNull();
 

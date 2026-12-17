@@ -239,5 +239,24 @@ describe("screen52WeekSeries", () => {
       { asOf: "2026-12-10", closes, highs, lows, symbol: "LEAD", volumes },
     ]);
     expect(defaults.rows[0]?.symbol).toBe("LEAD");
+
+    // Trailing-window parity with Postgres `avg(v) filter (where rn <= 20)`:
+    // volumes present only before the trailing 20 sessions must not leak into avgVolume20.
+    const trailingNullVols = closes.map((_, i) => (i < 10 ? 500_000 : null));
+    const trailingNull = screen52WeekSeries(
+      [
+        {
+          asOf: "2026-12-10",
+          closes,
+          highs,
+          lows,
+          symbol: "STALEVOL",
+          volumes: trailingNullVols,
+        },
+      ],
+      { minBars: 20, minPctAboveLow: 70, volumeWindow: 20 }
+    );
+    expect(trailingNull.rows[0]?.latestVolume).toBeNull();
+    expect(trailingNull.rows[0]?.avgVolume20).toBeNull();
   });
 });

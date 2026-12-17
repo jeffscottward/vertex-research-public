@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   type AnchoredVwapBar,
   anchoredVwap,
+  inferAnchoredVwapTimeZone,
   nyCalendarDate,
   resolveAnchorIndex,
   summarizeAnchoredVwap,
@@ -142,6 +143,40 @@ describe("nyCalendarDate and resolveAnchorIndex", () => {
     expect(
       resolveAnchorIndex(bars, { date: "not-a-date", kind: "custom" }).status
     ).toBe("anchor_not_in_range");
+  });
+
+  it("uses UTC for UTC-midnight daily/weekly/monthly bars so dates never shift 1 day early", () => {
+    const dailyUtcBars = [
+      makeBar("2025-12-31T00:00:00Z", 100, 98, 99, 100),
+      makeBar("2026-01-01T00:00:00Z", 102, 99, 101, 100),
+      makeBar("2026-01-06T00:00:00Z", 106, 100, 105, 100),
+    ];
+    expect(inferAnchoredVwapTimeZone(dailyUtcBars)).toBe("UTC");
+    expect(
+      inferAnchoredVwapTimeZone([
+        { close: 100, high: 101, low: 99, volume: 10 },
+      ])
+    ).toBe("America/New_York");
+    expect(resolveAnchorIndex(dailyUtcBars, { kind: "ytd" })).toEqual({
+      anchorDate: "2026-01-01",
+      anchorIndex: 1,
+      partialYear: false,
+      status: "ok",
+    });
+    // Selecting the exact latest daily bar date must anchor on that bar, not anchor_not_in_range
+    expect(
+      resolveAnchorIndex(dailyUtcBars, { date: "2026-01-06", kind: "custom" })
+    ).toEqual({
+      anchorDate: "2026-01-06",
+      anchorIndex: 2,
+      partialYear: false,
+      status: "ok",
+    });
+    // Explicit override to America/New_York works when requested
+    expect(
+      resolveAnchorIndex(dailyUtcBars, { kind: "ytd" }, "America/New_York")
+        .anchorDate
+    ).toBe("2026-01-05");
   });
 });
 

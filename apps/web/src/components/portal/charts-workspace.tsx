@@ -1533,6 +1533,11 @@ export const ChartsWorkspace = ({
                   priceDigits={pricePrecisionFor(data)}
                   shortsState={finraShorts}
                   symbol={data.request.symbol}
+                  timeZone={
+                    isIntradayBarSize(data.request.barSize)
+                      ? "America/New_York"
+                      : "UTC"
+                  }
                 />
               )}
               {data !== null && display !== null ? (
