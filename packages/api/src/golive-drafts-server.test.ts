@@ -151,12 +151,12 @@ const liveQuote = (
 });
 
 const THESIS = {
+  ideaDriver:
+    "Trend signal + vol gate; live JEV and net drift checked in preCheck.",
   macroTopDown:
     "Macro/vol backdrop: VIX 19.5 contango, 3M rate 4.10%, broad equity tailwind.",
   portfolioVolatilityTarget:
     "2% NLV position risk budget within standing 2% max-loss and per-name caps.",
-  ideaDriver:
-    "Trend signal + vol gate; live JEV and net drift checked in preCheck.",
   systematicProcess:
     "Vertex allocation plan pie v1 sleeve trend (repeatable backtest, anti-tip).",
 } as const;
@@ -174,6 +174,7 @@ const record = (
   exitReason: null,
   exitRule: "owner_standing_rule_v1",
   expiry: EXPIRY,
+  farExpiry: null,
   id,
   kind: "entry",
   longStrike: 100,
@@ -260,6 +261,7 @@ const createMemoryRepository = (seed: Seed = {}) => {
               record(id, {
                 ...candidate,
                 ...content,
+                farExpiry: candidate.farExpiry ?? null,
                 tradingDay: run.tradingDay,
               })
             );

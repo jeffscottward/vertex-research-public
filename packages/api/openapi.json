@@ -153613,6 +153613,16 @@
                     "expiry": {
                       "type": "string"
                     },
+                    "farExpiry": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "id": {
                       "minLength": 1,
                       "type": "string"
@@ -153911,6 +153921,7 @@
                                     "long-option",
                                     "debit-vertical",
                                     "credit-vertical",
+                                    "debit-calendar",
                                     "risk-reducing",
                                     "rejected"
                                   ],
@@ -154193,7 +154204,9 @@
                         "putCreditVertical",
                         "callCreditVertical",
                         "longCall",
-                        "longPut"
+                        "longPut",
+                        "callCalendar",
+                        "putCalendar"
                       ],
                       "type": "string"
                     },
@@ -154261,6 +154274,7 @@
                     "exitRule",
                     "exitSchedule",
                     "expiry",
+                    "farExpiry",
                     "id",
                     "kind",
                     "longStrike",
@@ -155148,6 +155162,16 @@
                     "expiry": {
                       "type": "string"
                     },
+                    "farExpiry": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "id": {
                       "minLength": 1,
                       "type": "string"
@@ -155446,6 +155470,7 @@
                                     "long-option",
                                     "debit-vertical",
                                     "credit-vertical",
+                                    "debit-calendar",
                                     "risk-reducing",
                                     "rejected"
                                   ],
@@ -155728,7 +155753,9 @@
                         "putCreditVertical",
                         "callCreditVertical",
                         "longCall",
-                        "longPut"
+                        "longPut",
+                        "callCalendar",
+                        "putCalendar"
                       ],
                       "type": "string"
                     },
@@ -155796,6 +155823,7 @@
                     "exitRule",
                     "exitSchedule",
                     "expiry",
+                    "farExpiry",
                     "id",
                     "kind",
                     "longStrike",
@@ -156363,6 +156391,17 @@
                           "pattern": "^\\d{8}$",
                           "type": "string"
                         },
+                        "farExpiry": {
+                          "anyOf": [
+                            {
+                              "pattern": "^\\d{8}$",
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "longStrike": {
                           "exclusiveMinimum": 0,
                           "maximum": 100000,
@@ -156449,7 +156488,9 @@
                             "putCreditVertical",
                             "callCreditVertical",
                             "longCall",
-                            "longPut"
+                            "longPut",
+                            "callCalendar",
+                            "putCalendar"
                           ],
                           "type": "string"
                         },
@@ -157467,6 +157508,16 @@
                           "expiry": {
                             "type": "string"
                           },
+                          "farExpiry": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "id": {
                             "minLength": 1,
                             "type": "string"
@@ -157765,6 +157816,7 @@
                                           "long-option",
                                           "debit-vertical",
                                           "credit-vertical",
+                                          "debit-calendar",
                                           "risk-reducing",
                                           "rejected"
                                         ],
@@ -158047,7 +158099,9 @@
                               "putCreditVertical",
                               "callCreditVertical",
                               "longCall",
-                              "longPut"
+                              "longPut",
+                              "callCalendar",
+                              "putCalendar"
                             ],
                             "type": "string"
                           },
@@ -158115,6 +158169,7 @@
                           "exitRule",
                           "exitSchedule",
                           "expiry",
+                          "farExpiry",
                           "id",
                           "kind",
                           "longStrike",
@@ -158468,9 +158523,25 @@
                                     "minimum": -9007199254740991,
                                     "type": "integer"
                                   },
+                                  "farDteMin": {
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 400,
+                                    "minimum": -9007199254740991,
+                                    "type": "integer"
+                                  },
+                                  "farDteTarget": {
+                                    "maximum": 400,
+                                    "minimum": 7,
+                                    "type": "integer"
+                                  },
                                   "key": {
                                     "pattern": "^[a-z][a-z0-9-]{0,39}$",
                                     "type": "string"
+                                  },
+                                  "maxTermRatio": {
+                                    "maximum": 3,
+                                    "minimum": 0.5,
+                                    "type": "number"
                                   },
                                   "name": {
                                     "maxLength": 80,
@@ -158489,7 +158560,9 @@
                                       "putCreditVertical",
                                       "callCreditVertical",
                                       "longCall",
-                                      "longPut"
+                                      "longPut",
+                                      "callCalendar",
+                                      "putCalendar"
                                     ],
                                     "type": "string"
                                   },
@@ -158503,8 +158576,8 @@
                                     "type": "array"
                                   },
                                   "widthSigma": {
-                                    "exclusiveMinimum": 0,
                                     "maximum": 10,
+                                    "minimum": 0,
                                     "type": "number"
                                   }
                                 },
@@ -220658,14 +220731,14 @@
                     {
                       "properties": {
                         "code": {
-                          "const": "CONFLICT"
+                          "const": "CONFIRM_INVALID"
                         },
                         "data": {},
                         "defined": {
                           "const": true
                         },
                         "message": {
-                          "default": "Paper order state conflict or duplicate reference",
+                          "default": "Confirmation is missing, expired or does not match the order",
                           "type": "string"
                         },
                         "status": {
@@ -220683,14 +220756,14 @@
                     {
                       "properties": {
                         "code": {
-                          "const": "CONFIRM_INVALID"
+                          "const": "CONFLICT"
                         },
                         "data": {},
                         "defined": {
                           "const": true
                         },
                         "message": {
-                          "default": "Confirmation is missing, expired or does not match the order",
+                          "default": "Paper order state conflict or duplicate reference",
                           "type": "string"
                         },
                         "status": {
@@ -221234,6 +221307,7 @@
                                     "long-option",
                                     "debit-vertical",
                                     "credit-vertical",
+                                    "debit-calendar",
                                     "risk-reducing",
                                     "rejected"
                                   ],
@@ -221382,6 +221456,7 @@
                         "long-option",
                         "debit-vertical",
                         "credit-vertical",
+                        "debit-calendar",
                         "risk-reducing",
                         "rejected"
                       ],
@@ -221592,14 +221667,14 @@
                     {
                       "properties": {
                         "code": {
-                          "const": "CONFLICT"
+                          "const": "CONFIRM_INVALID"
                         },
                         "data": {},
                         "defined": {
                           "const": true
                         },
                         "message": {
-                          "default": "Paper order state conflict or duplicate reference",
+                          "default": "Confirmation is missing, expired or does not match the order",
                           "type": "string"
                         },
                         "status": {
@@ -221617,14 +221692,14 @@
                     {
                       "properties": {
                         "code": {
-                          "const": "CONFIRM_INVALID"
+                          "const": "CONFLICT"
                         },
                         "data": {},
                         "defined": {
                           "const": true
                         },
                         "message": {
-                          "default": "Confirmation is missing, expired or does not match the order",
+                          "default": "Paper order state conflict or duplicate reference",
                           "type": "string"
                         },
                         "status": {
@@ -222072,8 +222147,8 @@
                             }
                           },
                           "required": [
-                            "fillPrice",
                             "filledAt",
+                            "fillPrice",
                             "id",
                             "identity",
                             "kind",
@@ -222441,14 +222516,14 @@
                     {
                       "properties": {
                         "code": {
-                          "const": "CONFLICT"
+                          "const": "CONFIRM_INVALID"
                         },
                         "data": {},
                         "defined": {
                           "const": true
                         },
                         "message": {
-                          "default": "Paper order state conflict or duplicate reference",
+                          "default": "Confirmation is missing, expired or does not match the order",
                           "type": "string"
                         },
                         "status": {
@@ -222466,14 +222541,14 @@
                     {
                       "properties": {
                         "code": {
-                          "const": "CONFIRM_INVALID"
+                          "const": "CONFLICT"
                         },
                         "data": {},
                         "defined": {
                           "const": true
                         },
                         "message": {
-                          "default": "Confirmation is missing, expired or does not match the order",
+                          "default": "Paper order state conflict or duplicate reference",
                           "type": "string"
                         },
                         "status": {
@@ -222818,8 +222893,8 @@
                             }
                           },
                           "required": [
-                            "fillPrice",
                             "filledAt",
+                            "fillPrice",
                             "id",
                             "identity",
                             "kind",
@@ -223187,14 +223262,14 @@
                     {
                       "properties": {
                         "code": {
-                          "const": "CONFLICT"
+                          "const": "CONFIRM_INVALID"
                         },
                         "data": {},
                         "defined": {
                           "const": true
                         },
                         "message": {
-                          "default": "Paper order state conflict or duplicate reference",
+                          "default": "Confirmation is missing, expired or does not match the order",
                           "type": "string"
                         },
                         "status": {
@@ -223212,14 +223287,14 @@
                     {
                       "properties": {
                         "code": {
-                          "const": "CONFIRM_INVALID"
+                          "const": "CONFLICT"
                         },
                         "data": {},
                         "defined": {
                           "const": true
                         },
                         "message": {
-                          "default": "Confirmation is missing, expired or does not match the order",
+                          "default": "Paper order state conflict or duplicate reference",
                           "type": "string"
                         },
                         "status": {
@@ -223802,6 +223877,7 @@
                                     "long-option",
                                     "debit-vertical",
                                     "credit-vertical",
+                                    "debit-calendar",
                                     "risk-reducing",
                                     "rejected"
                                   ],
@@ -223966,6 +224042,7 @@
                         "long-option",
                         "debit-vertical",
                         "credit-vertical",
+                        "debit-calendar",
                         "risk-reducing",
                         "rejected"
                       ],
@@ -224176,14 +224253,14 @@
                     {
                       "properties": {
                         "code": {
-                          "const": "CONFLICT"
+                          "const": "CONFIRM_INVALID"
                         },
                         "data": {},
                         "defined": {
                           "const": true
                         },
                         "message": {
-                          "default": "Paper order state conflict or duplicate reference",
+                          "default": "Confirmation is missing, expired or does not match the order",
                           "type": "string"
                         },
                         "status": {
@@ -224201,14 +224278,14 @@
                     {
                       "properties": {
                         "code": {
-                          "const": "CONFIRM_INVALID"
+                          "const": "CONFLICT"
                         },
                         "data": {},
                         "defined": {
                           "const": true
                         },
                         "message": {
-                          "default": "Confirmation is missing, expired or does not match the order",
+                          "default": "Paper order state conflict or duplicate reference",
                           "type": "string"
                         },
                         "status": {
@@ -224754,14 +224831,14 @@
                     {
                       "properties": {
                         "code": {
-                          "const": "CONFLICT"
+                          "const": "CONFIRM_INVALID"
                         },
                         "data": {},
                         "defined": {
                           "const": true
                         },
                         "message": {
-                          "default": "Paper order state conflict or duplicate reference",
+                          "default": "Confirmation is missing, expired or does not match the order",
                           "type": "string"
                         },
                         "status": {
@@ -224779,14 +224856,14 @@
                     {
                       "properties": {
                         "code": {
-                          "const": "CONFIRM_INVALID"
+                          "const": "CONFLICT"
                         },
                         "data": {},
                         "defined": {
                           "const": true
                         },
                         "message": {
-                          "default": "Confirmation is missing, expired or does not match the order",
+                          "default": "Paper order state conflict or duplicate reference",
                           "type": "string"
                         },
                         "status": {
@@ -225154,8 +225231,8 @@
                           }
                         },
                         "required": [
-                          "fillPrice",
                           "filledAt",
+                          "fillPrice",
                           "id",
                           "identity",
                           "kind",
@@ -225579,14 +225656,14 @@
                     {
                       "properties": {
                         "code": {
-                          "const": "CONFLICT"
+                          "const": "CONFIRM_INVALID"
                         },
                         "data": {},
                         "defined": {
                           "const": true
                         },
                         "message": {
-                          "default": "Paper order state conflict or duplicate reference",
+                          "default": "Confirmation is missing, expired or does not match the order",
                           "type": "string"
                         },
                         "status": {
@@ -225604,14 +225681,14 @@
                     {
                       "properties": {
                         "code": {
-                          "const": "CONFIRM_INVALID"
+                          "const": "CONFLICT"
                         },
                         "data": {},
                         "defined": {
                           "const": true
                         },
                         "message": {
-                          "default": "Confirmation is missing, expired or does not match the order",
+                          "default": "Paper order state conflict or duplicate reference",
                           "type": "string"
                         },
                         "status": {
@@ -226050,8 +226127,8 @@
                             }
                           },
                           "required": [
-                            "fillPrice",
                             "filledAt",
+                            "fillPrice",
                             "id",
                             "identity",
                             "kind",
@@ -226419,14 +226496,14 @@
                     {
                       "properties": {
                         "code": {
-                          "const": "CONFLICT"
+                          "const": "CONFIRM_INVALID"
                         },
                         "data": {},
                         "defined": {
                           "const": true
                         },
                         "message": {
-                          "default": "Paper order state conflict or duplicate reference",
+                          "default": "Confirmation is missing, expired or does not match the order",
                           "type": "string"
                         },
                         "status": {
@@ -226444,14 +226521,14 @@
                     {
                       "properties": {
                         "code": {
-                          "const": "CONFIRM_INVALID"
+                          "const": "CONFLICT"
                         },
                         "data": {},
                         "defined": {
                           "const": true
                         },
                         "message": {
-                          "default": "Confirmation is missing, expired or does not match the order",
+                          "default": "Paper order state conflict or duplicate reference",
                           "type": "string"
                         },
                         "status": {
@@ -295197,6 +295274,7 @@
                                     "long-option",
                                     "debit-vertical",
                                     "credit-vertical",
+                                    "debit-calendar",
                                     "risk-reducing",
                                     "rejected"
                                   ],
@@ -296956,6 +297034,7 @@
                                     "long-option",
                                     "debit-vertical",
                                     "credit-vertical",
+                                    "debit-calendar",
                                     "risk-reducing",
                                     "rejected"
                                   ],

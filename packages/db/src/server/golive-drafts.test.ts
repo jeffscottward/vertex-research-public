@@ -174,12 +174,12 @@ const planRow = (overrides: Record<string, unknown> = {}) => ({
 });
 
 const THESIS = {
+  ideaDriver:
+    "Systematic entry signal + vol gate; live JEV and net drift checked in preCheck.",
   macroTopDown:
     "VIX 19.5 contango, 3M rate 4.1%, constructive broad equity backdrop.",
   portfolioVolatilityTarget:
     "1% NLV position risk budget within standing 2% max-loss and name caps.",
-  ideaDriver:
-    "Systematic entry signal + vol gate; live JEV and net drift checked in preCheck.",
   systematicProcess:
     "Vertex allocation plan test-plan v3 sleeve long-index (repeatable backtest).",
 } as const;
@@ -212,7 +212,6 @@ const ORDER = {
 } as const satisfies GoLiveApprovedOrderInput;
 
 const draftRow = (overrides: Record<string, unknown> = {}) => ({
-  revision: 1,
   approvedOrder: null,
   createdAt: NOW,
   decidedAt: null,
@@ -222,6 +221,7 @@ const draftRow = (overrides: Record<string, unknown> = {}) => ({
   exitReason: null,
   exitRule: "owner_standing_rule_v1",
   expiry: "20270115",
+  farExpiry: null,
   id: "draft-1",
   kind: "entry",
   longStrike: 600,
@@ -230,6 +230,7 @@ const draftRow = (overrides: Record<string, unknown> = {}) => ({
   planId: SEED.id,
   planVersion: 3,
   quote: null,
+  revision: 1,
   shortStrike: 620.5,
   signalFacts: ["VIX 19.5 on 2026-11-11"],
   sleeveKey: "long-index",
@@ -588,6 +589,7 @@ describe("createGoLiveDraftsRepository", () => {
         entryBasis: "signal_today",
         exitRule: "owner_standing_rule_v1",
         expiry: "20270115",
+        farExpiry: null,
         id: spyId,
         kind: "entry",
         longStrike: 600,
@@ -1212,8 +1214,8 @@ describe("createGoLiveDraftsRepository", () => {
     const reorderedStored = {
       ideaDriver: THESIS.ideaDriver,
       macroTopDown: THESIS.macroTopDown,
-      systematicProcess: THESIS.systematicProcess,
       portfolioVolatilityTarget: THESIS.portfolioVolatilityTarget,
+      systematicProcess: THESIS.systematicProcess,
     };
     const sameRun = createDouble([
       [planRow()],
@@ -1286,5 +1288,58 @@ describe("createGoLiveDraftsRepository", () => {
       ((double.operations[0] as Operation).set as { decidedAt: unknown })
         .decidedAt
     ).toBeInstanceOf(Date);
+  });
+
+  it("includes farExpiry in calendar draft ids and persists farExpiry without changing vertical ids", async () => {
+    const vertical = candidate();
+    const verticalNoField = await goLiveEntryDraftId(RUN, vertical);
+    const verticalNull = await goLiveEntryDraftId(RUN, {
+      ...vertical,
+      farExpiry: null,
+    });
+    expect(verticalNoField).toBe(verticalNull);
+    expect(verticalNoField).toBe(
+      sha(
+        `${RUN.planId}|${RUN.planVersion}|${RUN.tradingDay}|entry|${vertical.sleeveKey}|${vertical.symbol}|${vertical.structure}|${vertical.expiry}|${vertical.longStrike}|${vertical.shortStrike}`
+      )
+    );
+
+    const cal1 = candidate({
+      expiry: "20270319",
+      farExpiry: "20270618",
+      longStrike: 620,
+      shortStrike: 620,
+      sleeveKey: "calendar-spread-c",
+      structure: "callCalendar",
+    });
+    const cal2 = { ...cal1, farExpiry: "20270716" };
+    const id1 = await goLiveEntryDraftId(RUN, cal1);
+    const id2 = await goLiveEntryDraftId(RUN, cal2);
+    expect(id1).not.toBe(id2);
+    expect(id1).toBe(
+      sha(
+        `${RUN.planId}|${RUN.planVersion}|${RUN.tradingDay}|entry|calendar-spread-c|SPY|callCalendar|20270319|620|620|20270618`
+      )
+    );
+
+    const double = createDouble([[planRow()], [], [{ id: id1 }], [], []]);
+    const res = await repositoryFor(double.database).collect({
+      ...RUN,
+      candidates: [cal1],
+    });
+    expect(res).toEqual({ created: 1, expired: 0, unchanged: 0, updated: 0 });
+    const insert = double.operations.find(
+      (op) => op.kind === "insert" && op.table === goLiveDrafts
+    );
+    expect(insert?.values).toEqual([
+      expect.objectContaining({
+        expiry: "20270319",
+        farExpiry: "20270618",
+        id: id1,
+        longStrike: 620,
+        shortStrike: 620,
+        structure: "callCalendar",
+      }),
+    ]);
   });
 });

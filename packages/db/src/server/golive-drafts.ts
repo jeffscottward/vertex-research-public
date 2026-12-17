@@ -99,8 +99,10 @@ export type GoLiveDraftRecord = Readonly<{
   sleeveKey: string;
   symbol: string;
   structure: GoLiveStructureValue;
-  /** YYYYMMDD. */
+  /** YYYYMMDD (near expiry for calendar spreads). */
   expiry: string;
+  /** YYYYMMDD far expiry for calendar spreads; null for verticals and single long options. */
+  farExpiry: string | null;
   longStrike: number;
   /** null for a single long option (longCall, longPut). */
   shortStrike: number | null;
@@ -145,6 +147,7 @@ export type GoLivePlanSeedInput = Readonly<{
 export type GoLiveDraftCandidateInput = Readonly<{
   entryBasis: GoLiveEntryBasisValue;
   expiry: string;
+  farExpiry?: string | null | undefined;
   longStrike: number;
   quote: Readonly<{
     asOf: Date;
@@ -362,6 +365,7 @@ const draftOf = (row: GoLiveDraftRow): GoLiveDraftRecord => ({
   exitReason: row.exitReason,
   exitRule: row.exitRule,
   expiry: row.expiry,
+  farExpiry: row.farExpiry,
   id: row.id,
   kind: row.kind,
   longStrike: row.longStrike,
@@ -397,11 +401,12 @@ export const goLiveEntryDraftId = async (
     | "symbol"
     | "structure"
     | "expiry"
+    | "farExpiry"
     | "longStrike"
     | "shortStrike"
   >
 ): Promise<string> => {
-  const text = [
+  const parts = [
     run.planId,
     run.planVersion,
     run.tradingDay,
@@ -412,7 +417,9 @@ export const goLiveEntryDraftId = async (
     candidate.expiry,
     candidate.longStrike,
     candidate.shortStrike,
-  ].join("|");
+  ];
+  if (typeof candidate.farExpiry === "string") parts.push(candidate.farExpiry);
+  const text = parts.join("|");
   const digest = await crypto.subtle.digest(
     "SHA-256",
     new TextEncoder().encode(text)
@@ -442,9 +449,9 @@ const storedQuote = (
 const storedTopDownThesis = (
   thesis: Readonly<GoLiveTopDownThesisValue>
 ): GoLiveTopDownThesisValue => ({
+  ideaDriver: thesis.ideaDriver,
   macroTopDown: thesis.macroTopDown,
   portfolioVolatilityTarget: thesis.portfolioVolatilityTarget,
-  ideaDriver: thesis.ideaDriver,
   systematicProcess: thesis.systematicProcess,
 });
 
@@ -475,6 +482,7 @@ const draftValues = (
   entryBasis: candidate.entryBasis,
   exitRule: GOLIVE_EXIT_RULE_VALUE,
   expiry: candidate.expiry,
+  farExpiry: candidate.farExpiry ?? null,
   id,
   kind: "entry" as const,
   longStrike: candidate.longStrike,

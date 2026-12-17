@@ -49,15 +49,16 @@ import {
   exitRuleText,
   exitScheduleText,
   expiryDate,
+  expiryText,
   type GoLiveDraftContext,
   generatorText,
   groupDrafts,
   JEV_STANCE_WORDS,
   JEV_STATE_WORDS,
   keyedLines,
-  lateEntryOnlyBlocker,
   LIVE_QUOTE_MAX_AGE_SECONDS,
   LOAD_ERROR_WORDS,
+  lateEntryOnlyBlocker,
   limitText,
   loadErrorText,
   loadedText,
@@ -158,6 +159,7 @@ const draft = (
   exitRule: "owner_standing_rule_v1",
   exitSchedule: null,
   expiry: "20261218",
+  farExpiry: null,
   id: "draft-1",
   kind: "entry",
   longStrike: 450,
@@ -191,12 +193,12 @@ const draft = (
   structure: "callDebitVertical",
   symbol: "SPY",
   topDownThesis: {
+    ideaDriver:
+      "Systematic entry + vol gate; live JEV and net drift checked in preCheck.",
     macroTopDown:
       "VIX 19.5 contango, 3M rate 4.10%, constructive equity macro backdrop.",
     portfolioVolatilityTarget:
       "1.25% position budget inside 2% standing max-loss and per-name caps.",
-    ideaDriver:
-      "Systematic entry + vol gate; live JEV and net drift checked in preCheck.",
     systematicProcess:
       "Vertex allocation plan plan-1 v3 sleeve trend (repeatable backtest).",
   },
@@ -319,10 +321,14 @@ describe("wording maps", () => {
 
   it("uses the agreed words", () => {
     expect(STRUCTURE_WORDS).toEqual({
+      callCalendar:
+        "Long call calendar spread (near short / far long, max loss = debit)",
       callCreditVertical: "Call credit vertical (bear call spread)",
       callDebitVertical: "Call debit vertical (bull call spread)",
       longCall: "Long call (single option, max loss = premium)",
       longPut: "Long put (single option, max loss = premium)",
+      putCalendar:
+        "Long put calendar spread (near short / far long, max loss = debit)",
       putCreditVertical: "Put credit vertical (bull put spread)",
       putDebitVertical: "Put debit vertical (bear put spread)",
     });
@@ -2112,6 +2118,15 @@ describe("send of an approved entry", () => {
         send: "not_sent",
       })
     ).toBe(false);
+    // Calendar spreads are approved and recorded for paper/forward tracking, never sent through live combo sends.
+    for (const structure of ["callCalendar", "putCalendar"] as const)
+      expect(
+        canSendApproved({
+          ...approved,
+          send: "not_sent",
+          structure,
+        })
+      ).toBe(false);
     expect(
       canSendApproved({ ...approved, kind: "exit", send: "not_sent" })
     ).toBe(false);
@@ -2352,6 +2367,40 @@ describe("exitScheduleText", () => {
     });
     expect(text).toContain("Loser closes 2026-12-15");
     expect(text).toContain("3x SPY SELL 600C / BUY 610C");
+
+    const calendarText = exitScheduleText({
+      closeOrder: {
+        legs: [
+          {
+            expiry: "20270521",
+            ratio: 1,
+            right: "C",
+            side: "SELL",
+            strike: 620,
+          },
+          {
+            expiry: "20270219",
+            ratio: 1,
+            right: "C",
+            side: "BUY",
+            strike: 620,
+          },
+        ],
+        quantity: 1,
+        symbol: "SPY",
+      },
+      loserCloseDay: "2027-02-16",
+      winnerCloseAt: new Date("2027-02-19T20:45:00.000Z"),
+    });
+    expect(calendarText).toContain(
+      "1x SPY SELL 2027-05-21 620C / BUY 2027-02-19 620C"
+    );
+    expect(expiryText({ expiry: "20261218", farExpiry: null })).toBe(
+      "2026-12-18"
+    );
+    expect(expiryText({ expiry: "20270219", farExpiry: "20270521" })).toBe(
+      "near 2027-02-19 / far 2027-05-21"
+    );
   });
 });
 

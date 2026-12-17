@@ -747,10 +747,22 @@ const reviewCombo = async (
 ) => {
   const gateOrder = comboGateOrder(order);
   const opening = !isRiskReducing(gateOrder, account.positions);
-  return withFinalGate(
+  const gate = await finalGateFor(context, account, gateOrder, now);
+  const review = withFinalGate(
     (opening ? evaluateOpeningCombo : evaluateCombo)(order, account, now),
-    await finalGateFor(context, account, gateOrder, now)
+    gate
   );
+  if (opening && gate.structure === "debit-calendar") {
+    return {
+      ...review,
+      accepted: false,
+      reasons: [
+        ...review.reasons,
+        "Opening calendar spreads are not enabled on the live order path yet (paper/forward promotion only).",
+      ],
+    };
+  }
+  return review;
 };
 
 // Single-flight coalescing for concurrent live vertexOrders.status polls against the same bridge URL.

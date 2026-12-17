@@ -3,6 +3,7 @@ import type {
   GoLivePlanRecord,
 } from "@darkfactory/db/server";
 
+import { GOLIVE_CALENDAR_STRUCTURES } from "../contracts/golive-drafts.ts";
 import type { NautilusArmStatusOutput } from "../contracts/nautilus-arm.ts";
 import type { VertexComboInput } from "../contracts/vertex-orders.ts";
 import {
@@ -178,6 +179,13 @@ export const goLiveSendRefusals = (input: GoLiveSendInputs): string[] => {
       line(
         "SINGLE_LEG_NOT_ON_SEND_PATH",
         "a single long option draft is not sent through the combo path yet; the approval is recorded"
+      )
+    );
+  if (GOLIVE_CALENDAR_STRUCTURES.has(draft.structure))
+    refusals.push(
+      line(
+        "CALENDAR_NOT_ON_SEND_PATH",
+        "a calendar spread draft is not sent through the live combo path yet (paper/forward promotion only); the approval is recorded"
       )
     );
   if (

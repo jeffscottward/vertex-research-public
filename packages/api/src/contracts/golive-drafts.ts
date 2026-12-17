@@ -44,11 +44,18 @@ export const GOLIVE_STRUCTURE_VALUES = [
   // Single long options (owner 2026-11-20): one bought leg, no short strike; max loss = premium.
   "longCall",
   "longPut",
+  // Two-expiry long calendar spreads: short near expiry, long far expiry at the same strike; max loss = debit.
+  "callCalendar",
+  "putCalendar",
 ] as const;
 /** Structures with one bought leg and no short strike. */
 export const GOLIVE_SINGLE_LEG_STRUCTURES: ReadonlySet<
   (typeof GOLIVE_STRUCTURE_VALUES)[number]
 > = new Set(["longCall", "longPut"]);
+/** Two-expiry long calendar spread structures: same strike, far expiry strictly after near expiry. */
+export const GOLIVE_CALENDAR_STRUCTURES: ReadonlySet<
+  (typeof GOLIVE_STRUCTURE_VALUES)[number]
+> = new Set(["callCalendar", "putCalendar"]);
 // How a sleeve changes its study definition. The generator has one builder per value and refuses
 // a value it does not know: as_studied (unchanged), always_on_entry (entry rule always true),
 // top_1 (rotation holds the single best name).
@@ -224,17 +231,57 @@ export const GoLivePlanSleeveSchema = z
     definitionVariant: z.enum(GOLIVE_DEFINITION_VARIANT_VALUES),
     dteMin: z.number().int().positive().max(1000),
     dteTarget: z.number().int().positive().max(1000),
+    farDteMin: z.number().int().positive().max(400).optional(),
+    farDteTarget: z.number().int().min(7).max(400).optional(),
     key: z
       .string()
       .regex(/^[a-z][a-z0-9-]{0,39}$/u, "Sleeve key must be kebab-case"),
+    maxTermRatio: z.number().finite().min(0.5).max(3).optional(),
     name: z.string().min(1).max(80),
-    // Run key of the study definition (services/research/strategies/qc_ports/ideas.py family).
+    // Run key of the study definition (services/research/strategies/qc_ports/ideas.py family or calendar form).
     runKey: z.string().min(1).max(80),
     structure: GoLiveStructureSchema,
     symbols: z.array(SymbolSchema).min(1).max(20),
-    widthSigma: z.number().finite().positive().max(10),
+    widthSigma: z.number().finite().min(0).max(10),
   })
-  .strict();
+  .strict()
+  .superRefine((sleeve, context) => {
+    const issue = (message: string, path?: string[]): void => {
+      context.addIssue({ code: "custom", message, ...(path ? { path } : {}) });
+    };
+    const isCalendar = GOLIVE_CALENDAR_STRUCTURES.has(sleeve.structure);
+    if (isCalendar) {
+      if (sleeve.widthSigma !== 0)
+        issue("A calendar spread sleeve has widthSigma 0 (same strike)", [
+          "widthSigma",
+        ]);
+      if (sleeve.dteMin > 400)
+        issue("Calendar dteMin must be at most 400", ["dteMin"]);
+      if (sleeve.dteTarget < 7 || sleeve.dteTarget > 400)
+        issue("Calendar dteTarget must be between 7 and 400", ["dteTarget"]);
+      if (sleeve.farDteMin === undefined || sleeve.farDteTarget === undefined) {
+        issue("A calendar spread sleeve requires farDteMin and farDteTarget");
+        return;
+      }
+      if (sleeve.farDteMin > sleeve.farDteTarget)
+        issue("farDteMin must not be above farDteTarget", ["farDteMin"]);
+      if (sleeve.farDteMin <= sleeve.dteMin)
+        issue("farDteMin must be above dteMin", ["farDteMin"]);
+      if (sleeve.farDteTarget <= sleeve.dteTarget)
+        issue("farDteTarget must be above dteTarget", ["farDteTarget"]);
+      return;
+    }
+    if (sleeve.widthSigma <= 0)
+      issue("Non-calendar sleeves need a positive widthSigma", ["widthSigma"]);
+    if (
+      sleeve.farDteMin !== undefined ||
+      sleeve.farDteTarget !== undefined ||
+      sleeve.maxTermRatio !== undefined
+    )
+      issue(
+        "Only calendar spread sleeves may set farDteMin, farDteTarget or maxTermRatio"
+      );
+  });
 
 export const GoLivePlanSchema = z
   .object({
@@ -315,7 +362,10 @@ export const GoLivePlanSeedSchema = z
 // vertical with the strikes swapped is a call credit vertical with another max loss.
 const LONG_STRIKE_IS_LOWER: Readonly<
   Record<
-    Exclude<(typeof GOLIVE_STRUCTURE_VALUES)[number], "longCall" | "longPut">,
+    Exclude<
+      (typeof GOLIVE_STRUCTURE_VALUES)[number],
+      "longCall" | "longPut" | "callCalendar" | "putCalendar"
+    >,
     boolean
   >
 > = {
@@ -326,7 +376,8 @@ const LONG_STRIKE_IS_LOWER: Readonly<
 };
 /**
  * True when the strikes fit the structure: a single long option has no short strike (null); a
- * vertical has two different strikes the right way round.
+ * calendar spread has both legs on the same strike; a vertical has two different strikes the right
+ * way round.
  */
 export const goLiveStrikesFitStructure = (
   structure: (typeof GOLIVE_STRUCTURE_VALUES)[number],
@@ -336,6 +387,8 @@ export const goLiveStrikesFitStructure = (
   if (structure === "longCall" || structure === "longPut")
     return shortStrike === null;
   if (shortStrike === null) return false;
+  if (structure === "callCalendar" || structure === "putCalendar")
+    return longStrike === shortStrike;
   return LONG_STRIKE_IS_LOWER[structure]
     ? longStrike < shortStrike
     : longStrike > shortStrike;
@@ -385,6 +438,8 @@ export const GoLiveDraftCandidateSchema = z
   .object({
     entryBasis: z.enum(GOLIVE_ENTRY_BASIS_VALUES),
     expiry: ExpirySchema,
+    // Required for calendar spreads (strictly after near expiry); omitted or null for verticals and single legs.
+    farExpiry: ExpirySchema.nullable().optional(),
     longStrike: StrikeSchema,
     quote: GoLiveQuoteSchema.extend({ asOf: InstantTextSchema }).nullable(),
     // null for a single long option (longCall, longPut).
@@ -398,15 +453,30 @@ export const GoLiveDraftCandidateSchema = z
     topDownThesis: TopDownThesisSchema,
   })
   .strict()
-  .refine((draft) => draft.longStrike !== draft.shortStrike, {
-    message: "A vertical needs two different strikes",
-  })
+  .refine(
+    (draft) =>
+      GOLIVE_CALENDAR_STRUCTURES.has(draft.structure) ||
+      draft.longStrike !== draft.shortStrike,
+    {
+      message: "A vertical needs two different strikes",
+    }
+  )
   .refine(
     (draft) =>
       GOLIVE_SINGLE_LEG_STRUCTURES.has(draft.structure) ===
       (draft.shortStrike === null),
     {
       message: "A single long option has no short strike; a vertical needs one",
+    }
+  )
+  .refine(
+    (draft) =>
+      GOLIVE_CALENDAR_STRUCTURES.has(draft.structure)
+        ? typeof draft.farExpiry === "string" && draft.farExpiry > draft.expiry
+        : draft.farExpiry === null || draft.farExpiry === undefined,
+    {
+      message:
+        "A calendar spread needs a farExpiry after its near expiry; other structures must not carry one",
     }
   )
   .refine(
@@ -500,6 +570,7 @@ export const GoLiveDraftSchema = z
       .strict()
       .nullable(),
     expiry: z.string(),
+    farExpiry: z.string().nullable(),
     id: z.string().min(1),
     kind: z.enum(GOLIVE_DRAFT_KIND_VALUES),
     longStrike: z.number(),

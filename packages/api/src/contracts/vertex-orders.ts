@@ -99,6 +99,7 @@ export const VertexFinalGateSchema = z.object({
     "long-option",
     "debit-vertical",
     "credit-vertical",
+    "debit-calendar",
     "risk-reducing",
     "rejected",
   ]),

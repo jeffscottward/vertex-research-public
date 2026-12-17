@@ -8,6 +8,7 @@ import { netDriftReadText } from "./final-gate-model.ts";
 
 const STRUCTURE: Readonly<Record<VertexFinalGate["structure"], string>> = {
   "credit-vertical": "Credit vertical (defined width)",
+  "debit-calendar": "Long calendar spread (defined debit)",
   "debit-vertical": "Debit vertical",
   "long-option": "Long option",
   rejected: "Not a defined-risk structure",
@@ -20,6 +21,7 @@ const NO_MAX_LOSS_CAUSE: Readonly<
   Record<VertexFinalGate["structure"], string>
 > = {
   "credit-vertical": "the gate sent no amount for this structure",
+  "debit-calendar": "the gate sent no amount for this structure",
   "debit-vertical": "the gate sent no amount for this structure",
   "long-option": "the gate sent no amount for this structure",
   rejected: "the order is not a defined-risk structure",

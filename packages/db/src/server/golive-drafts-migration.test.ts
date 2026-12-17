@@ -31,12 +31,20 @@ describe(`${TAG} migration`, () => {
   );
   // 0090 lets golive_drafts hold single long options: it replaces the fields check and adds the
   // short strike check. 0113 adds the nullable top_down_thesis jsonb column and its check.
+  // 0117 adds nullable far_expiry and calendar spread structures (callCalendar, putCalendar).
   const singleLeg = readFileSync(
     new URL("../../migrations/0090_golive_single_leg.sql", import.meta.url),
     "utf8"
   );
   const topDownThesis = readFileSync(
     new URL("../../migrations/0113_golive_topdown_thesis.sql", import.meta.url),
+    "utf8"
+  );
+  const calendarSpread = readFileSync(
+    new URL(
+      "../../migrations/0117_golive_calendar_spread.sql",
+      import.meta.url
+    ),
     "utf8"
   );
   const journal = JSON.parse(
@@ -75,7 +83,7 @@ describe(`${TAG} migration`, () => {
       const addedColumns =
         config.name === "golive_drafts"
           ? [
-              ...topDownThesis.matchAll(
+              ...`${topDownThesis}\n${calendarSpread}`.matchAll(
                 /ALTER TABLE "golive_drafts" ADD COLUMN "([a-z_0-9]+)"/g
               ),
             ].map((match) => match[1])
@@ -88,9 +96,9 @@ describe(`${TAG} migration`, () => {
         config.columns.map((column) => column.name).sort()
       );
       for (const check of config.checks)
-        expect(`${body}\n${singleLeg}\n${topDownThesis}`).toContain(
-          `CONSTRAINT "${check.name}" CHECK`
-        );
+        expect(
+          `${body}\n${singleLeg}\n${topDownThesis}\n${calendarSpread}`
+        ).toContain(`CONSTRAINT "${check.name}" CHECK`);
       for (const index of config.indexes)
         expect(migration).toContain(
           `INDEX "${index.config.name}" ON "${config.name}"`
@@ -125,7 +133,7 @@ describe(`${TAG} migration`, () => {
     expect(plans).toContain(`"exit_rule" = '${GOLIVE_EXIT_RULE_VALUE}'`);
     const drafts = tableBody("golive_drafts");
     expect(drafts).toContain(`"kind" ${list(GOLIVE_DRAFT_KINDS)}`);
-    expect(singleLeg).toContain(`"structure" ${list(GOLIVE_STRUCTURES)}`);
+    expect(calendarSpread).toContain(`"structure" ${list(GOLIVE_STRUCTURES)}`);
     expect(drafts).toContain(`"state" ${list(GOLIVE_DRAFT_STATES)}`);
     expect(drafts).toContain(`"entry_basis" ${list(GOLIVE_ENTRY_BASES)}`);
     expect(drafts).toContain(`"exit_reason" ${list(GOLIVE_EXIT_REASONS)}`);
@@ -326,5 +334,75 @@ describe("0113_golive_topdown_thesis migration", () => {
       'DROP CONSTRAINT "golive_drafts_top_down_thesis_check";'
     );
     expect(rollback).toContain('DROP COLUMN "top_down_thesis";');
+  });
+});
+
+describe("0117_golive_calendar_spread migration", () => {
+  const migration = readFileSync(
+    new URL(
+      "../../migrations/0117_golive_calendar_spread.sql",
+      import.meta.url
+    ),
+    "utf8"
+  );
+  const rollback = readFileSync(
+    new URL(
+      "../../rollback/0117_golive_calendar_spread.down.sql",
+      import.meta.url
+    ),
+    "utf8"
+  );
+  const journal = JSON.parse(
+    readFileSync(
+      new URL("../../migrations/meta/_journal.json", import.meta.url),
+      "utf8"
+    )
+  ) as { entries: { idx: number; tag: string; when: number }[] };
+
+  it("adds nullable far_expiry and calendar structure/strike checks", () => {
+    expect(migration).not.toMatch(/^\s*(TRUNCATE|UPDATE|DELETE|INSERT)\s/im);
+    expect(migration).toContain(
+      'ALTER TABLE "golive_drafts" ADD COLUMN "far_expiry" text'
+    );
+    expect(migration).toContain(
+      'CONSTRAINT "golive_drafts_far_expiry_check" CHECK'
+    );
+    expect(migration).toContain(
+      `("golive_drafts"."structure" in ('callCalendar', 'putCalendar')) = ("golive_drafts"."far_expiry" is not null)`
+    );
+    expect(migration).toContain(
+      `"golive_drafts"."far_expiry" > "golive_drafts"."expiry"`
+    );
+    expect(migration).toContain(
+      `("golive_drafts"."structure" in ('callCalendar', 'putCalendar') and "golive_drafts"."long_strike" = "golive_drafts"."short_strike")`
+    );
+    const column = getTableConfig(goLiveDrafts).columns.find(
+      (entry) => entry.name === "far_expiry"
+    );
+    expect(column?.getSQLType()).toBe("text");
+    expect(column?.notNull).toBe(false);
+    expect(
+      journal.entries.filter(
+        (entry) => entry.tag === "0117_golive_calendar_spread"
+      )
+    ).toHaveLength(1);
+  });
+
+  it("rolls back only when no calendar drafts or plan sleeves exist and never cascades", () => {
+    expect(rollback).toContain(
+      'LOCK TABLE "public"."golive_drafts", "public"."golive_plans" IN ACCESS EXCLUSIVE MODE;'
+    );
+    expect(rollback).toContain(
+      `WHERE "structure" IN ('callCalendar', 'putCalendar') OR "far_expiry" IS NOT NULL`
+    );
+    expect(rollback).toContain(
+      `WHERE s->>'structure' IN ('callCalendar', 'putCalendar')`
+    );
+    expect(rollback).toContain("RAISE EXCEPTION");
+    expect(rollback).not.toMatch(/CASCADE|TRUNCATE|IF EXISTS "/u);
+    expect(rollback).toContain(
+      'DROP CONSTRAINT "golive_drafts_far_expiry_check";'
+    );
+    expect(rollback).toContain('DROP COLUMN "far_expiry";');
   });
 });

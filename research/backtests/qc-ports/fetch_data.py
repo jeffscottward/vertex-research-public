@@ -43,6 +43,10 @@ ETFS = ("SPY", "QQQ", "DIA", "IWM", "GLD", "SLV", "USO")
 FUTURES = ("ES=F", "NQ=F", "YM=F", "RTY=F", "GC=F", "SI=F", "CL=F")
 YAHOO_INDICES = {"VIX": "^VIX", "VIX3M": "^VIX3M", "VXN": "^VXN", "VXD": "^VXD", "GVZ": "^GVZ",
                  "OVX": "^OVX", "IRX": "^IRX", "TNX": "^TNX"}
+# Optional IV term indices (Yahoo-only fallback). Fetched non-fatally after core indices so a
+# Yahoo outage never aborts the core qc-ports / funded-lower-bar-pie refresh; calendar sleeves
+# fail closed in golive/generator.py when missing or stale.
+OPTIONAL_TERM_INDICES = {"VIX6M": "^VIX6M"}
 CBOE_INDICES = ("RVX", "VXSLV")
 CBOE_URL = ih.CBOE_URL  # read by ih.cboe_daily
 SHILLER_PAGE = shiller.PAGE_URL
@@ -78,11 +82,13 @@ def _bars(yf, symbol: str, end: str | None) -> tuple[list[str], dict]:
 
 
 def _index(yf, name: str, end: str | None) -> tuple[list[str], dict]:
+    yahoo_symbol = YAHOO_INDICES.get(name) or OPTIONAL_TERM_INDICES.get(name)
+
     def yahoo() -> list[dict]:
-        frame = yf.Ticker(YAHOO_INDICES[name]).history(start=START, end=end, interval="1d", auto_adjust=False)
+        frame = yf.Ticker(yahoo_symbol).history(start=START, end=end, interval="1d", auto_adjust=False)
         return [{"date": stamp.strftime("%Y-%m-%d"), "close": float(close)} for stamp, close in frame["Close"].items()]
 
-    merged = ih.index_daily(f"^{name}", yahoo if name in YAHOO_INDICES else None, start=START, end=end, fetch=_get)
+    merged = ih.index_daily(f"^{name}", yahoo if yahoo_symbol is not None else None, start=START, end=end, fetch=_get)
     if not merged.rows:
         raise SystemExit(f"no data for {name}")
     rows = ["date,close"]
@@ -116,6 +122,11 @@ def main() -> None:
         files[symbol], sources[f"{symbol}.csv"] = _bars(yf, symbol, args.end)
     for name in (*YAHOO_INDICES, *CBOE_INDICES):
         files[name], sources[f"{name}.csv"] = _index(yf, name, args.end)
+    for name in OPTIONAL_TERM_INDICES:
+        try:
+            files[name], sources[f"{name}.csv"] = _index(yf, name, args.end)
+        except (Exception, SystemExit) as error:  # noqa: BLE001 - optional term index must not abort core refresh
+            print(f"{name}: optional term fetch skipped ({error})", file=sys.stderr)
     files["SHILLER"] = _shiller()
     sums: list[str] = []
     for name, rows in files.items():

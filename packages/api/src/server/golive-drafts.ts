@@ -9,6 +9,7 @@ import { implement } from "@orpc/server";
 
 import { appContract } from "../contract.ts";
 import {
+  GOLIVE_CALENDAR_STRUCTURES,
   GOLIVE_DRAFT_LIST_MAX,
   type GoLiveDraftOutput,
   GoLiveDraftSchema,
@@ -16,7 +17,6 @@ import {
   type GoLiveQueueOutput,
   type GoLiveQuote,
   type GoLiveSendState,
-  goLiveStrikesFitStructure,
 } from "../contracts/golive-drafts.ts";
 import type { JevVerdictOutput } from "../contracts/jev-verdict.ts";
 import { TopDownThesisSchema } from "../contracts/top-down-thesis.ts";
@@ -31,6 +31,7 @@ import {
   approvedRoomOf,
   exitScheduleOf,
   GOLIVE_QUOTE_MAX_FUTURE_SKEW_MS,
+  goLiveDraftShapeFitsStructure,
   notApprovableReasons,
   orderFor,
   orderSessionDay,
@@ -308,25 +309,35 @@ const withLiveQuotes = async (
 ): Promise<readonly GoLiveDraftRecord[]> => {
   const reader = dependencies.liveQuotes ?? context.goLiveQuotes;
   if (reader === undefined) return records;
-  const proposed = records.filter((record) => record.state === "proposed");
+  const proposed = records.filter(
+    (record) =>
+      record.state === "proposed" &&
+      (!GOLIVE_CALENDAR_STRUCTURES.has(record.structure) ||
+        (record.farExpiry !== null && record.farExpiry > record.expiry))
+  );
   if (proposed.length === 0) return records;
   const spreads = proposed.map((record) => {
     const right =
       record.structure.startsWith("call") || record.structure === "longCall"
         ? "C"
         : "P";
-    const leg = (strike: number) =>
+    const leg = (expiry: string, strike: number) =>
       ({
-        expiry: record.expiry,
+        expiry,
         right,
         strike,
         symbol: record.symbol,
       }) as const;
-    // A single long option has no short leg: the bridge reads the long leg twice, and sizing
-    // reads only the long side of its quote.
+    // A calendar spread buys farExpiry and sells near expiry. A single long option has no short
+    // leg: the bridge reads the long leg twice, and sizing reads only the long side of its quote.
+    const longExpiry =
+      GOLIVE_CALENDAR_STRUCTURES.has(record.structure) &&
+      record.farExpiry !== null
+        ? record.farExpiry
+        : record.expiry;
     return {
-      long: leg(record.longStrike),
-      short: leg(record.shortStrike ?? record.longStrike),
+      long: leg(longExpiry, record.longStrike),
+      short: leg(record.expiry, record.shortStrike ?? record.longStrike),
     };
   });
   const quotes = await reader(spreads).catch(() => spreads.map(() => null));
@@ -560,12 +571,7 @@ const strikesProblem = (
   records: readonly GoLiveDraftRecord[]
 ): string | null => {
   const broken = records.find(
-    (record) =>
-      !goLiveStrikesFitStructure(
-        record.structure,
-        record.longStrike,
-        record.shortStrike
-      )
+    (record) => !goLiveDraftShapeFitsStructure(record)
   );
   return broken === undefined
     ? null

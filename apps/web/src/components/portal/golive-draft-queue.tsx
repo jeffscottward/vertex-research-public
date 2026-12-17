@@ -51,6 +51,7 @@ import {
   exitRuleText,
   exitScheduleText,
   expiryDate,
+  expiryText,
   type GoLiveDecisionFailure,
   type GoLiveDraftContext,
   type GoLiveSendResult,
@@ -623,7 +624,7 @@ const DraftRow = ({
         </h4>
         <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <Field label="State">{draftStateText(draft.state)}</Field>
-          <Field label="Expiry">{expiryDate(draft.expiry)}</Field>
+          <Field label="Expiry">{expiryText(draft)}</Field>
           <Field label="Strikes">{strikesText(draft)}</Field>
           {draft.exitSchedule === null ? null : (
             <Field label="Exit (standing rule)">
