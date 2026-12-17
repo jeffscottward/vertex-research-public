@@ -465,11 +465,6 @@ def measure(call_rows, put_rows, spot: float, expiry: str, today: date) -> dict 
     }
 
 
-def _shifted(rows, shift: float) -> list:
-    """Rows with the stale-last smear removed from the mid: bid and ask move down by `shift`, never below zero."""
-    return [SimpleNamespace(strike=row.strike, bid=max(row.bid - shift, 0.0), ask=max(row.ask - shift, 0.0)) for row in rows]
-
-
 def _parity_error(calls, puts, forward: float | None, discount: float) -> float:
     """Median per-strike mismatch |C - P - (F - K) / DF| / F over the quoted pairs: inf without a forward."""
     if forward is None:
