@@ -1,6 +1,6 @@
-# Pick-list manual import
+# Pick-list import
 
-The owner copies a stock-pick list by hand and imports it on `/pick-lists`. Vertex never contacts the source sites. There is no scraper, no private API client, no browser automation and no schedule for these sources (owner decision, 2026-11-05).
+Vertex imports stock-pick lists in two ways: manual copy-paste on `/pick-lists`, or the generic CLI importer (`bun run vertex:pick-lists`) used by manual files or a private personal-subscription host adapter (Moby integration approved 2026-12-17, owner Discord message (private); see [Moby stock picks](vertex-rebuild/data-sources/moby.md)). Core Vertex servers never scrape external sites. Research only: no list, bucket, or proposal places an order or authorizes a trade.
 
 ## Supported input
 
@@ -37,4 +37,23 @@ A line that starts with `#` and has no comma, tab or semicolon is a comment. A l
 3. Select the holdings table (symbol and weight columns) and copy it. Paste it into a spreadsheet first if the copy loses the column breaks, then copy the spreadsheet cells (they paste as a tab table).
 4. Paste the text into **Import list**. Select source **ProPicks**. Use the strategy name as the list name.
 
-Repeat the steps for each strategy. Research only: a pick, a gate or a bucket never authorizes a trade.
+Repeat the steps for each strategy.
+
+## CLI import and bucket refresh
+
+Operators and private host adapters can import validated JSON or wish-list files and optionally refresh owned buckets through the generic CLI:
+
+```sh
+VERTEX_ORIGIN=https://vertex.example VERTEX_AGENT_API_KEY=... \
+  bun run vertex:pick-lists -- import \
+    --adapter json \
+    --file picks.json \
+    --method adapter \
+    --sync-bucket value-picks=TMOBY
+```
+
+- `--method manual|adapter` records the snapshot provenance (default `manual`; `--adapter wishlist` supports `manual` only).
+- `--sync-bucket <slug>=<SYMBOL>` (repeatable) calls `pickLists.syncBucket` after every snapshot in the file imports cleanly. If the owned bucket's name and equal-weight members did not change, `syncBucket` is a no-op and preserves the basket's `baseDate`.
+- `--dry-run` validates snapshots and `--sync-bucket` mappings, prints the JSON payload, and sends zero HTTP requests.
+
+Research only: a pick, a gate or a bucket never authorizes a trade.

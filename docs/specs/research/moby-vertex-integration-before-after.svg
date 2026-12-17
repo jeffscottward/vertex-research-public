@@ -1,0 +1,669 @@
+<svg
+  font-family="ui-sans-serif, system-ui, -apple-system, sans-serif"
+  height="540"
+  viewBox="0 0 1200 540"
+  width="1200"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <title>Before vs After: Moby Research Integration into Vertex</title>
+  <defs>
+    <linearGradient id="bg" x1="0" x2="1" y1="0" y2="1">
+      <stop offset="0%" stop-color="#0b0f17" />
+      <stop offset="100%" stop-color="#111827" />
+    </linearGradient>
+    <linearGradient id="gold" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0%" stop-color="#d4a74a" />
+      <stop offset="100%" stop-color="#f0c869" />
+    </linearGradient>
+    <linearGradient id="greenGrad" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0%" stop-color="#10b981" />
+      <stop offset="100%" stop-color="#34d399" />
+    </linearGradient>
+    <marker
+      id="arrowGray"
+      markerHeight="7"
+      markerWidth="7"
+      orient="auto"
+      refX="8"
+      refY="5"
+      viewBox="0 0 10 10"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
+    </marker>
+    <marker
+      id="arrowGold"
+      markerHeight="7"
+      markerWidth="7"
+      orient="auto"
+      refX="8"
+      refY="5"
+      viewBox="0 0 10 10"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#e5b856" />
+    </marker>
+    <marker
+      id="arrowGreen"
+      markerHeight="7"
+      markerWidth="7"
+      orient="auto"
+      refX="8"
+      refY="5"
+      viewBox="0 0 10 10"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+    </marker>
+    <marker
+      id="arrowRed"
+      markerHeight="7"
+      markerWidth="7"
+      orient="auto"
+      refX="8"
+      refY="5"
+      viewBox="0 0 10 10"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#f87171" />
+    </marker>
+  </defs>
+
+  <!-- Canvas -->
+  <rect fill="url(#bg)" height="540" rx="16" width="1200" />
+
+  <!-- Header -->
+  <rect fill="#0f172a" height="68" rx="16" width="1200" x="0" y="0" />
+  <rect fill="#0f172a" height="16" width="1200" x="0" y="52" />
+  <line stroke="#1e293b" stroke-width="1.5" x1="0" x2="1200" y1="68" y2="68" />
+  <circle
+    cx="38"
+    cy="34"
+    fill="#d4a74a"
+    fill-opacity="0.18"
+    r="14"
+    stroke="#d4a74a"
+    stroke-width="2"
+  />
+  <path d="M32 38 L38 26 L44 38 Z" fill="#e5b856" />
+  <text fill="#f8fafc" font-size="20" font-weight="700" x="64" y="31">
+    Moby → Vertex Research Integration
+  </text>
+  <text fill="#94a3b8" font-size="12" x="64" y="51">
+    Before vs. After · Research &amp; Defined-Risk Option Proposals Only · No
+    Orders · No Shares
+  </text>
+
+  <!-- Right badge -->
+  <rect
+    fill="#1e293b"
+    height="30"
+    rx="15"
+    stroke="#334155"
+    width="195"
+    x="975"
+    y="19"
+  />
+  <circle cx="994" cy="34" fill="#34d399" r="5" />
+  <text fill="#cbd5e1" font-size="12" font-weight="600" x="1007" y="38">
+    2% Max-Loss Gate Only
+  </text>
+
+  <!-- BEFORE Panel (Left) -->
+  <rect
+    fill="#111827"
+    height="426"
+    rx="14"
+    stroke="#334155"
+    stroke-width="1.5"
+    width="554"
+    x="28"
+    y="88"
+  />
+  <rect fill="#1e293b" height="42" rx="14" width="554" x="28" y="88" />
+  <rect fill="#1e293b" height="14" width="554" x="28" y="116" />
+  <circle cx="52" cy="109" fill="#f87171" r="7" />
+  <text fill="#fca5a5" font-size="15" font-weight="700" x="68" y="114">
+    BEFORE — Manual &amp; Disconnected
+  </text>
+
+  <!-- Before Flow Visual -->
+  <!-- Node 1: Moby CLI isolated -->
+  <g transform="translate(56, 152)">
+    <rect
+      fill="#1e293b"
+      height="86"
+      rx="10"
+      stroke="#475569"
+      stroke-width="1.5"
+      width="142"
+    />
+    <!-- Terminal icon -->
+    <rect
+      fill="none"
+      height="26"
+      rx="4"
+      stroke="#94a3b8"
+      stroke-width="2"
+      width="38"
+      x="52"
+      y="14"
+    />
+    <path
+      d="M60 23 L66 27 L60 31 M70 31 L79 31"
+      fill="none"
+      stroke="#94a3b8"
+      stroke-linecap="round"
+      stroke-width="2"
+    />
+    <text
+      fill="#e2e8f0"
+      font-size="13"
+      font-weight="600"
+      text-anchor="middle"
+      x="71"
+      y="58"
+    >
+      moby-cli
+    </text>
+    <text fill="#64748b" font-size="11" text-anchor="middle" x="71" y="74">
+      Ad-hoc CLI only
+    </text>
+  </g>
+
+  <!-- Broken Arrow 1 -->
+  <line
+    marker-end="url(#arrowRed)"
+    stroke="#f87171"
+    stroke-dasharray="6,5"
+    stroke-width="2"
+    x1="198"
+    x2="258"
+    y1="195"
+    y2="195"
+  />
+  <circle
+    cx="228"
+    cy="195"
+    fill="#450a0a"
+    r="11"
+    stroke="#f87171"
+    stroke-width="1.5"
+  />
+  <path
+    d="M224 191 L232 199 M232 191 L224 199"
+    stroke="#f87171"
+    stroke-linecap="round"
+    stroke-width="2"
+  />
+
+  <!-- Node 2: Copy/Paste -->
+  <g transform="translate(264, 152)">
+    <rect
+      fill="#1e293b"
+      height="86"
+      rx="10"
+      stroke="#475569"
+      stroke-width="1.5"
+      width="136"
+    />
+    <!-- Clipboard icon -->
+    <rect
+      fill="none"
+      height="30"
+      rx="4"
+      stroke="#94a3b8"
+      stroke-width="2"
+      width="28"
+      x="54"
+      y="14"
+    />
+    <rect
+      fill="#1e293b"
+      height="7"
+      rx="2"
+      stroke="#94a3b8"
+      stroke-width="2"
+      width="14"
+      x="61"
+      y="10"
+    />
+    <line stroke="#64748b" stroke-width="2" x1="60" x2="76" y1="26" y2="26" />
+    <line stroke="#64748b" stroke-width="2" x1="60" x2="72" y1="33" y2="33" />
+    <text
+      fill="#e2e8f0"
+      font-size="13"
+      font-weight="600"
+      text-anchor="middle"
+      x="68"
+      y="60"
+    >
+      Manual Paste
+    </text>
+    <text fill="#64748b" font-size="11" text-anchor="middle" x="68" y="75">
+      method: manual only
+    </text>
+  </g>
+
+  <!-- Broken Arrow 2 -->
+  <line
+    marker-end="url(#arrowGray)"
+    stroke="#64748b"
+    stroke-dasharray="4,4"
+    stroke-width="2"
+    x1="400"
+    x2="438"
+    y1="195"
+    y2="195"
+  />
+
+  <!-- Node 3: Empty /pick-lists -->
+  <g transform="translate(442, 152)">
+    <rect
+      fill="#1e293b"
+      height="86"
+      rx="10"
+      stroke="#475569"
+      stroke-width="1.5"
+      width="118"
+    />
+    <!-- Empty table icon -->
+    <rect
+      fill="none"
+      height="26"
+      rx="3"
+      stroke="#64748b"
+      stroke-width="2"
+      width="34"
+      x="42"
+      y="14"
+    />
+    <line stroke="#64748b" stroke-width="1.5" x1="42" x2="76" y1="22" y2="22" />
+    <line stroke="#64748b" stroke-width="1.5" x1="59" x2="59" y1="22" y2="40" />
+    <text
+      fill="#94a3b8"
+      font-size="13"
+      font-weight="600"
+      text-anchor="middle"
+      x="59"
+      y="58"
+    >
+      /pick-lists
+    </text>
+    <text fill="#f87171" font-size="11" text-anchor="middle" x="59" y="74">
+      0 Moby lists
+    </text>
+  </g>
+
+  <!-- Before gap metrics (visual bars, minimal text) -->
+  <g transform="translate(56, 272)">
+    <text
+      fill="#94a3b8"
+      font-size="12"
+      font-weight="700"
+      letter-spacing="0.6"
+      x="0"
+      y="0"
+    >
+      BLOCKERS
+    </text>
+    <!-- Bar 1 -->
+    <rect
+      fill="#1f161b"
+      height="44"
+      rx="8"
+      stroke="#7f1d1d"
+      stroke-width="1"
+      width="498"
+      x="0"
+      y="16"
+    />
+    <circle cx="22" cy="38" fill="#7f1d1d" r="9" />
+    <text
+      fill="#fca5a5"
+      font-size="11"
+      font-weight="700"
+      text-anchor="middle"
+      x="22"
+      y="42"
+    >
+      1
+    </text>
+    <text fill="#fecaca" font-size="13" font-weight="600" x="42" y="34">
+      No Automated Sync or Cohort Filter
+    </text>
+    <text fill="#94a3b8" font-size="11" x="42" y="50">
+      All picks mixed (Value +1.64% alpha vs Growth -24.6% DD)
+    </text>
+
+    <!-- Bar 2 -->
+    <rect
+      fill="#1f161b"
+      height="44"
+      rx="8"
+      stroke="#7f1d1d"
+      stroke-width="1"
+      width="498"
+      x="0"
+      y="72"
+    />
+    <circle cx="22" cy="94" fill="#7f1d1d" r="9" />
+    <text
+      fill="#fca5a5"
+      font-size="11"
+      font-weight="700"
+      text-anchor="middle"
+      x="22"
+      y="98"
+    >
+      2
+    </text>
+    <text fill="#fecaca" font-size="13" font-weight="600" x="42" y="90">
+      CLI Hardcoded to manual &amp; No Bucket Sync
+    </text>
+    <text fill="#94a3b8" font-size="11" x="42" y="106">
+      pickLists.syncBucket session-only; TMOBY never auto-refreshed
+    </text>
+
+    <!-- Bar 3 -->
+    <rect
+      fill="#1f161b"
+      height="44"
+      rx="8"
+      stroke="#7f1d1d"
+      stroke-width="1"
+      width="498"
+      x="0"
+      y="128"
+    />
+    <circle cx="22" cy="150" fill="#7f1d1d" r="9" />
+    <text
+      fill="#fca5a5"
+      font-size="11"
+      font-weight="700"
+      text-anchor="middle"
+      x="22"
+      y="154"
+    >
+      3
+    </text>
+    <text fill="#fecaca" font-size="13" font-weight="600" x="42" y="146">
+      Macro Reports Unlinked from Market Notes
+    </text>
+    <text fill="#94a3b8" font-size="11" x="42" y="162">
+      Daily digest &amp; macro callouts missed by Vertex regime review
+    </text>
+  </g>
+
+  <!-- Center Transition Arrow -->
+  <circle
+    cx="600"
+    cy="301"
+    fill="#1e293b"
+    r="20"
+    stroke="#d4a74a"
+    stroke-width="2"
+  />
+  <path
+    d="M592 301 L606 301 M601 295 L607 301 L601 307"
+    fill="none"
+    stroke="#f0c869"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    stroke-width="2.5"
+  />
+
+  <!-- AFTER Panel (Right) -->
+  <rect
+    fill="#0f1923"
+    height="426"
+    rx="14"
+    stroke="#d4a74a"
+    stroke-opacity="0.55"
+    stroke-width="1.5"
+    width="554"
+    x="618"
+    y="88"
+  />
+  <rect fill="#172536" height="42" rx="14" width="554" x="618" y="88" />
+  <rect fill="#172536" height="14" width="554" x="618" y="116" />
+  <circle cx="642" cy="109" fill="#34d399" r="7" />
+  <text fill="#a7f3d0" font-size="15" font-weight="700" x="658" y="114">
+    AFTER — Daily Automated Research Pipeline
+  </text>
+
+  <!-- After Flow Visual -->
+  <!-- Timer + Runner -->
+  <g transform="translate(642, 152)">
+    <rect
+      fill="#162231"
+      height="114"
+      rx="10"
+      stroke="#d4a74a"
+      stroke-width="1.5"
+      width="138"
+    />
+    <!-- Clock icon -->
+    <circle
+      cx="69"
+      cy="30"
+      fill="none"
+      r="14"
+      stroke="#f0c869"
+      stroke-width="2"
+    />
+    <path
+      d="M69 22 L69 30 L75 34"
+      fill="none"
+      stroke="#f0c869"
+      stroke-linecap="round"
+      stroke-width="2"
+    />
+    <text
+      fill="#f8fafc"
+      font-size="13"
+      font-weight="700"
+      text-anchor="middle"
+      x="69"
+      y="62"
+    >
+      vertex-moby-sync
+    </text>
+    <text fill="#e5b856" font-size="11" text-anchor="middle" x="69" y="79">
+      Mon–Fri 16:45 ET
+    </text>
+    <text fill="#94a3b8" font-size="10" text-anchor="middle" x="69" y="96">
+      Cached · Idempotent
+    </text>
+  </g>
+
+  <!-- Split Arrows -->
+  <path
+    d="M780 186 C806 186, 806 176, 830 176"
+    fill="none"
+    marker-end="url(#arrowGold)"
+    stroke="#e5b856"
+    stroke-width="2"
+  />
+  <path
+    d="M780 232 C806 232, 806 254, 830 254"
+    fill="none"
+    marker-end="url(#arrowGreen)"
+    stroke="#34d399"
+    stroke-width="2"
+  />
+
+  <!-- Path A: 3 Lists + TMOBY -->
+  <g transform="translate(836, 142)">
+    <rect
+      fill="#162231"
+      height="86"
+      rx="10"
+      stroke="#e5b856"
+      stroke-opacity="0.7"
+      stroke-width="1.5"
+      width="314"
+    />
+    <text fill="#f0c869" font-size="12" font-weight="700" x="14" y="22">
+      PICK LISTS (method: adapter)
+    </text>
+    <!-- 3 mini pills -->
+    <rect
+      fill="#273549"
+      height="22"
+      rx="6"
+      stroke="#475569"
+      width="90"
+      x="14"
+      y="32"
+    />
+    <text
+      fill="#e2e8f0"
+      font-size="10"
+      font-weight="600"
+      text-anchor="middle"
+      x="59"
+      y="47"
+    >
+      stock-picks
+    </text>
+    <rect
+      fill="#1d3b2f"
+      height="22"
+      rx="6"
+      stroke="#34d399"
+      width="92"
+      x="110"
+      y="32"
+    />
+    <text
+      fill="#a7f3d0"
+      font-size="10"
+      font-weight="700"
+      text-anchor="middle"
+      x="156"
+      y="47"
+    >
+      value-picks★
+    </text>
+    <rect
+      fill="#273549"
+      height="22"
+      rx="6"
+      stroke="#475569"
+      width="94"
+      x="208"
+      y="32"
+    />
+    <text
+      fill="#e2e8f0"
+      font-size="10"
+      font-weight="600"
+      text-anchor="middle"
+      x="255"
+      y="47"
+    >
+      flagship
+    </text>
+    <text fill="#cbd5e1" font-size="11" x="14" y="73">
+      → Auto-syncs TMOBY bucket + Buy Proposal spreads
+    </text>
+  </g>
+
+  <!-- Path B: Market Notes -->
+  <g transform="translate(836, 238)">
+    <rect
+      fill="#132924"
+      height="62"
+      rx="10"
+      stroke="#34d399"
+      stroke-opacity="0.7"
+      stroke-width="1.5"
+      width="314"
+    />
+    <text fill="#6ee7b7" font-size="12" font-weight="700" x="14" y="23">
+      MARKET NOTES (research context)
+    </text>
+    <text fill="#cbd5e1" font-size="11" x="14" y="44">
+      Paraphrased macro reports &amp; digest · Slug dedup
+    </text>
+  </g>
+
+  <!-- Audit Alpha Mini Chart (visual proof of why value-picks drives TMOBY) -->
+  <g transform="translate(642, 320)">
+    <rect
+      fill="#111a26"
+      height="174"
+      rx="10"
+      stroke="#1e293b"
+      stroke-width="1.5"
+      width="508"
+    />
+    <text
+      fill="#94a3b8"
+      font-size="11"
+      font-weight="700"
+      letter-spacing="0.5"
+      x="16"
+      y="24"
+    >
+      2026-12-17 AUDIT DRIVER · WHY value-picks → TMOBY
+    </text>
+
+    <!-- Left Mini Bar Chart: Alpha vs SPY (Sep-Dec) -->
+    <text fill="#cbd5e1" font-size="11" font-weight="600" x="16" y="48">
+      Alpha vs SPY (Sep–Dec)
+    </text>
+    <!-- Zero line -->
+    <line
+      stroke="#475569"
+      stroke-width="1.5"
+      x1="150"
+      x2="150"
+      y1="56"
+      y2="112"
+    />
+    <!-- Value bar (+1.64%) -->
+    <text fill="#a7f3d0" font-size="11" x="16" y="75">Value cohort</text>
+    <rect fill="url(#greenGrad)" height="18" rx="3" width="76" x="150" y="62" />
+    <text fill="#6ee7b7" font-size="11" font-weight="700" x="232" y="75">
+      +1.64%
+    </text>
+    <!-- All picks bar (-0.51%) -->
+    <text fill="#94a3b8" font-size="11" x="16" y="102">All picks</text>
+    <rect fill="#f87171" height="18" rx="3" width="24" x="126" y="89" />
+    <text fill="#fca5a5" font-size="11" font-weight="600" x="86" y="102">
+      -0.51%
+    </text>
+
+    <!-- Right Mini Bar Chart: Avg Max Drawdown -->
+    <text fill="#cbd5e1" font-size="11" font-weight="600" x="292" y="48">
+      Avg Max Drawdown
+    </text>
+    <text fill="#a7f3d0" font-size="11" x="292" y="75">Value</text>
+    <rect fill="#10b981" height="18" rx="3" width="44" x="346" y="62" />
+    <text fill="#6ee7b7" font-size="11" font-weight="700" x="396" y="75">
+      -9.8%
+    </text>
+    <text fill="#fca5a5" font-size="11" x="292" y="102">Growth</text>
+    <rect fill="#ef4444" height="18" rx="3" width="110" x="346" y="89" />
+    <text fill="#fca5a5" font-size="11" font-weight="700" x="462" y="102">
+      -24.6%
+    </text>
+
+    <!-- Safety Guardrails Footer Bar -->
+    <line stroke="#1e293b" x1="16" x2="492" y1="126" y2="126" />
+    <circle cx="28" cy="148" fill="#34d399" r="5" />
+    <text fill="#e2e8f0" font-size="11" font-weight="600" x="40" y="152">
+      No Orders
+    </text>
+    <circle cx="130" cy="148" fill="#34d399" r="5" />
+    <text fill="#e2e8f0" font-size="11" font-weight="600" x="142" y="152">
+      No Shares
+    </text>
+    <circle cx="230" cy="148" fill="#e5b856" r="5" />
+    <text fill="#e2e8f0" font-size="11" font-weight="600" x="242" y="152">
+      Private Content Off Repo
+    </text>
+    <circle cx="406" cy="148" fill="#38bdf8" r="5" />
+    <text fill="#e2e8f0" font-size="11" font-weight="600" x="418" y="152">
+      Fail-Closed
+    </text>
+  </g>
+</svg>
