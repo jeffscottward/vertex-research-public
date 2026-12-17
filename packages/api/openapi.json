@@ -175414,6 +175414,1215 @@
         ]
       }
     },
+    "/macro-sentiment": {
+      "get": {
+        "operationId": "macroSentiment.get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "asOf": {
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                      "type": "string"
+                    },
+                    "buffett": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "alignedQuarters": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "band": {
+                          "anyOf": [
+                            {
+                              "enum": [
+                                "below_80",
+                                "fair_80_120",
+                                "overvalued_120_200",
+                                "extreme_above_200"
+                              ],
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "equitiesUsdTrillions": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "gdpUsdTrillions": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "ingestUpdatedAt": {
+                          "anyOf": [
+                            {
+                              "format": "date-time",
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "latestDate": {
+                          "anyOf": [
+                            {
+                              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "percentile": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "proxyNote": {
+                          "const": "Fed Z.1 nonfinancial corporate equities / nominal GDP (excludes financials, includes closely-held equity; typically 30-50 pp above Wilshire 5000 / GDP)."
+                        },
+                        "ratioPct": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "reason": {
+                          "anyOf": [
+                            {
+                              "maxLength": 300,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "stale": {
+                          "type": "boolean"
+                        },
+                        "status": {
+                          "enum": [
+                            "ok",
+                            "insufficient_data"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "alignedQuarters",
+                        "band",
+                        "equitiesUsdTrillions",
+                        "gdpUsdTrillions",
+                        "ingestUpdatedAt",
+                        "latestDate",
+                        "percentile",
+                        "proxyNote",
+                        "ratioPct",
+                        "reason",
+                        "stale",
+                        "status"
+                      ],
+                      "type": "object"
+                    },
+                    "consumerStress": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "bankDeposits": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "decliningYoy": {
+                              "anyOf": [
+                                {
+                                  "type": "boolean"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "ingestUpdatedAt": {
+                              "anyOf": [
+                                {
+                                  "format": "date-time",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "latestDate": {
+                              "anyOf": [
+                                {
+                                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "reason": {
+                              "anyOf": [
+                                {
+                                  "maxLength": 300,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "stale": {
+                              "type": "boolean"
+                            },
+                            "status": {
+                              "enum": [
+                                "ok",
+                                "insufficient_data"
+                              ],
+                              "type": "string"
+                            },
+                            "value": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "yoyChangePct": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "ingestUpdatedAt",
+                            "latestDate",
+                            "reason",
+                            "stale",
+                            "status",
+                            "value",
+                            "decliningYoy",
+                            "yoyChangePct"
+                          ],
+                          "type": "object"
+                        },
+                        "creditCardDelinquency": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "ingestUpdatedAt": {
+                              "anyOf": [
+                                {
+                                  "format": "date-time",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "latestDate": {
+                              "anyOf": [
+                                {
+                                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "reason": {
+                              "anyOf": [
+                                {
+                                  "maxLength": 300,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "stale": {
+                              "type": "boolean"
+                            },
+                            "status": {
+                              "enum": [
+                                "ok",
+                                "insufficient_data"
+                              ],
+                              "type": "string"
+                            },
+                            "value": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "yoyChange": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "ingestUpdatedAt",
+                            "latestDate",
+                            "reason",
+                            "stale",
+                            "status",
+                            "value",
+                            "yoyChange"
+                          ],
+                          "type": "object"
+                        },
+                        "reason": {
+                          "anyOf": [
+                            {
+                              "maxLength": 300,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "revolvingCredit": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "ingestUpdatedAt": {
+                              "anyOf": [
+                                {
+                                  "format": "date-time",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "latestDate": {
+                              "anyOf": [
+                                {
+                                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "reason": {
+                              "anyOf": [
+                                {
+                                  "maxLength": 300,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "stale": {
+                              "type": "boolean"
+                            },
+                            "status": {
+                              "enum": [
+                                "ok",
+                                "insufficient_data"
+                              ],
+                              "type": "string"
+                            },
+                            "value": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "yoyChangePct": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "ingestUpdatedAt",
+                            "latestDate",
+                            "reason",
+                            "stale",
+                            "status",
+                            "value",
+                            "yoyChangePct"
+                          ],
+                          "type": "object"
+                        },
+                        "status": {
+                          "enum": [
+                            "ok",
+                            "insufficient_data"
+                          ],
+                          "type": "string"
+                        },
+                        "umichSentiment": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "depressed": {
+                              "anyOf": [
+                                {
+                                  "type": "boolean"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "ingestUpdatedAt": {
+                              "anyOf": [
+                                {
+                                  "format": "date-time",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "latestDate": {
+                              "anyOf": [
+                                {
+                                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "reason": {
+                              "anyOf": [
+                                {
+                                  "maxLength": 300,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "stale": {
+                              "type": "boolean"
+                            },
+                            "status": {
+                              "enum": [
+                                "ok",
+                                "insufficient_data"
+                              ],
+                              "type": "string"
+                            },
+                            "value": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "yoyChange": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "ingestUpdatedAt",
+                            "latestDate",
+                            "reason",
+                            "stale",
+                            "status",
+                            "value",
+                            "depressed",
+                            "yoyChange"
+                          ],
+                          "type": "object"
+                        },
+                        "unemployment": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "ingestUpdatedAt": {
+                              "anyOf": [
+                                {
+                                  "format": "date-time",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "latestDate": {
+                              "anyOf": [
+                                {
+                                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "min12m": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "reason": {
+                              "anyOf": [
+                                {
+                                  "maxLength": 300,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "riseFrom12mLow": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "stale": {
+                              "type": "boolean"
+                            },
+                            "status": {
+                              "enum": [
+                                "ok",
+                                "insufficient_data"
+                              ],
+                              "type": "string"
+                            },
+                            "turningUp": {
+                              "anyOf": [
+                                {
+                                  "type": "boolean"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "value": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "ingestUpdatedAt",
+                            "latestDate",
+                            "reason",
+                            "stale",
+                            "status",
+                            "value",
+                            "min12m",
+                            "riseFrom12mLow",
+                            "turningUp"
+                          ],
+                          "type": "object"
+                        },
+                        "yieldCurve": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "contextNote": {
+                              "const": "Un-inversion timing context: historically, recessions follow curve un-inversion more closely than initial inversion. Research context only."
+                            },
+                            "spread2s10s": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "daysInState": {
+                                  "anyOf": [
+                                    {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "daysSinceUninversion": {
+                                  "anyOf": [
+                                    {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "ingestUpdatedAt": {
+                                  "anyOf": [
+                                    {
+                                      "format": "date-time",
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "invertedSince": {
+                                  "anyOf": [
+                                    {
+                                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "latestDate": {
+                                  "anyOf": [
+                                    {
+                                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "latestSpread": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "stale": {
+                                  "type": "boolean"
+                                },
+                                "state": {
+                                  "enum": [
+                                    "inverted",
+                                    "uninverted_recently",
+                                    "normal",
+                                    "no_reading"
+                                  ],
+                                  "type": "string"
+                                },
+                                "uninvertedOn": {
+                                  "anyOf": [
+                                    {
+                                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "windowTruncated": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "daysInState",
+                                "daysSinceUninversion",
+                                "ingestUpdatedAt",
+                                "invertedSince",
+                                "latestDate",
+                                "latestSpread",
+                                "stale",
+                                "state",
+                                "uninvertedOn",
+                                "windowTruncated"
+                              ],
+                              "type": "object"
+                            },
+                            "spread3m10y": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "daysInState": {
+                                  "anyOf": [
+                                    {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "daysSinceUninversion": {
+                                  "anyOf": [
+                                    {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "ingestUpdatedAt": {
+                                  "anyOf": [
+                                    {
+                                      "format": "date-time",
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "invertedSince": {
+                                  "anyOf": [
+                                    {
+                                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "latestDate": {
+                                  "anyOf": [
+                                    {
+                                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "latestSpread": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "stale": {
+                                  "type": "boolean"
+                                },
+                                "state": {
+                                  "enum": [
+                                    "inverted",
+                                    "uninverted_recently",
+                                    "normal",
+                                    "no_reading"
+                                  ],
+                                  "type": "string"
+                                },
+                                "uninvertedOn": {
+                                  "anyOf": [
+                                    {
+                                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "windowTruncated": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "daysInState",
+                                "daysSinceUninversion",
+                                "ingestUpdatedAt",
+                                "invertedSince",
+                                "latestDate",
+                                "latestSpread",
+                                "stale",
+                                "state",
+                                "uninvertedOn",
+                                "windowTruncated"
+                              ],
+                              "type": "object"
+                            }
+                          },
+                          "required": [
+                            "contextNote",
+                            "spread2s10s",
+                            "spread3m10y"
+                          ],
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "bankDeposits",
+                        "creditCardDelinquency",
+                        "reason",
+                        "revolvingCredit",
+                        "status",
+                        "umichSentiment",
+                        "unemployment",
+                        "yieldCurve"
+                      ],
+                      "type": "object"
+                    },
+                    "naaim": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "band": {
+                          "anyOf": [
+                            {
+                              "enum": [
+                                "extreme_bullish",
+                                "neutral",
+                                "extreme_bearish"
+                              ],
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "bearish": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "bullish": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "change4w": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "delayNote": {
+                          "const": "Public naaim.org data carries a 3-month publication delay."
+                        },
+                        "ingestUpdatedAt": {
+                          "anyOf": [
+                            {
+                              "format": "date-time",
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "latestDate": {
+                          "anyOf": [
+                            {
+                              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "priorDate4w": {
+                          "anyOf": [
+                            {
+                              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "publicDelayDays": {
+                          "const": 90
+                        },
+                        "reason": {
+                          "anyOf": [
+                            {
+                              "maxLength": 300,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "stale": {
+                          "type": "boolean"
+                        },
+                        "status": {
+                          "enum": [
+                            "ok",
+                            "insufficient_data"
+                          ],
+                          "type": "string"
+                        },
+                        "stdDev": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "value": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "band",
+                        "bearish",
+                        "bullish",
+                        "change4w",
+                        "delayNote",
+                        "ingestUpdatedAt",
+                        "latestDate",
+                        "priorDate4w",
+                        "publicDelayDays",
+                        "reason",
+                        "stale",
+                        "status",
+                        "stdDev",
+                        "value"
+                      ],
+                      "type": "object"
+                    },
+                    "researchGrade": {
+                      "const": "not graded"
+                    },
+                    "researchOnlyNote": {
+                      "const": "Research context only. Not a trade signal."
+                    }
+                  },
+                  "required": [
+                    "asOf",
+                    "buffett",
+                    "consumerStress",
+                    "naaim",
+                    "researchGrade",
+                    "researchOnlyNote"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "BAD_REQUEST"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Invalid request",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 400
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "400"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "UNAUTHORIZED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Authentication required",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 401
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "401"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "FORBIDDEN"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Forbidden",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "403"
+          }
+        },
+        "summary": "Read-only macro valuation, consumer stress, yield-curve timing, and NAAIM exposure readouts",
+        "tags": [
+          "Market context"
+        ]
+      }
+    },
     "/market-context": {
       "get": {
         "operationId": "marketContext.get",
@@ -205046,7 +206255,9 @@
                       "sec-fundamentals",
                       "yahoo-dividends",
                       "ais-vessels",
-                      "cross-asset-prices"
+                      "cross-asset-prices",
+                      "macro-sentiment",
+                      "naaim-exposure"
                     ],
                     "type": "string"
                   }
@@ -208255,7 +209466,9 @@
                       "sec-fundamentals",
                       "yahoo-dividends",
                       "ais-vessels",
-                      "cross-asset-prices"
+                      "cross-asset-prices",
+                      "macro-sentiment",
+                      "naaim-exposure"
                     ],
                     "type": "string"
                   },

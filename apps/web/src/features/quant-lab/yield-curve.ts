@@ -1,7 +1,11 @@
 // What: US Treasury yield-curve rows for the Quant lab from the stored OpenBB fed-rates series (latest point, the point about a year earlier, the change), plus the 2s10s and 3m10y spreads.
 // Used by: apps/web/src/components/portal/quant-lab-yield-curve.tsx.
 // See: docs/vertex-rebuild/openbb.md (fed-rates job, macro_points UST*); docs/vertex-rebuild/londonstrategicedge-tools.md (LSE tool "Government Yields").
-import type { OpenbbMacroOutput } from "@darkfactory/api";
+import {
+  computeYieldCurveTiming,
+  type OpenbbMacroOutput,
+  type YieldCurveTiming,
+} from "@darkfactory/api";
 
 /** Tenors in curve order with the macro_points series id of each. */
 const TREASURY_TENORS = Object.freeze([
@@ -39,6 +43,9 @@ export type YieldCurveView = Readonly<{
   spread3m10y: number | null;
   /** True when either spread is below 0. */
   inverted: boolean;
+  /** Inversion and un-inversion timing computed over aligned tenor dates in the loaded window. */
+  timing2s10s: YieldCurveTiming;
+  timing3m10y: YieldCurveTiming;
 }>;
 
 const yearBefore = (date: string): string => {
@@ -47,8 +54,24 @@ const yearBefore = (date: string): string => {
   return at.toISOString().slice(0, 10);
 };
 
+const alignedSpreadPoints = (
+  longPoints: readonly Readonly<{ date: string; value: number }>[],
+  shortPoints: readonly Readonly<{ date: string; value: number }>[]
+): Readonly<{ date: string; value: number }>[] => {
+  const shortByDate = new Map(shortPoints.map((p) => [p.date, p.value]));
+  const out: { date: string; value: number }[] = [];
+  for (const point of longPoints) {
+    const near = shortByDate.get(point.date);
+    if (near !== undefined) {
+      out.push({ date: point.date, value: point.value - near });
+    }
+  }
+  return out;
+};
+
 export const yieldCurveView = (
-  series: OpenbbMacroOutput["series"]
+  series: OpenbbMacroOutput["series"],
+  asOf?: string
 ): YieldCurveView => {
   const byId = new Map(series.map((s) => [s.id, s.points]));
   const rows = TREASURY_TENORS.flatMap(([tenor, id]): YieldCurveRow[] => {
@@ -75,10 +98,23 @@ export const yieldCurveView = (
   };
   const spread2s10s = spread("2Y");
   const spread3m10y = spread("3M");
+  const effectiveAsOf =
+    asOf ?? [...rows.map((r) => r.latestDate)].sort().at(-1) ?? "9999-12-31";
+  const ust10y = byId.get("UST10Y") ?? [];
+  const timing2s10s = computeYieldCurveTiming(
+    alignedSpreadPoints(ust10y, byId.get("UST2Y") ?? []),
+    effectiveAsOf
+  );
+  const timing3m10y = computeYieldCurveTiming(
+    alignedSpreadPoints(ust10y, byId.get("UST3M") ?? []),
+    effectiveAsOf
+  );
   return {
     inverted: [spread2s10s, spread3m10y].some((s) => s !== null && s < 0),
     rows,
     spread2s10s,
     spread3m10y,
+    timing2s10s,
+    timing3m10y,
   };
 };

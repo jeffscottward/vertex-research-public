@@ -317,6 +317,7 @@ const REVIEWED_READS: readonly string[] = [
   "lseData.reference",
   "lseData.status",
   "macroReentry.get",
+  "macroSentiment.get",
   "marketContext.get",
   "marketData.bars",
   "marketData.depth",

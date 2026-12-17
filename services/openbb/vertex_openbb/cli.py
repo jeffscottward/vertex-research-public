@@ -38,6 +38,7 @@ from .jobs import (
     finra,
     form4,
     fundamentals,
+    macro_sentiment,
     sec,
     series,
     sovereign,
@@ -81,6 +82,8 @@ JOBS: dict[str, Job] = {
     "yahoo-dividends": dividends.yahoo_dividends,
     "ais-vessels": ais.ais_vessels,
     "cross-asset-prices": cross_asset.cross_asset_prices,
+    "macro-sentiment": macro_sentiment.macro_sentiment,
+    "naaim-exposure": macro_sentiment.naaim_exposure,
 }
 # Tables each job prints (always present, possibly empty).
 JOB_TABLES: dict[str, tuple[str, ...]] = {
@@ -114,6 +117,8 @@ JOB_TABLES: dict[str, tuple[str, ...]] = {
     "yahoo-dividends": ("corporate_actions",),
     "cross-asset-prices": ("daily_series",),
     "ais-vessels": ("ais_vessels",),
+    "macro-sentiment": ("macro_points",),
+    "naaim-exposure": ("macro_points",),
 }
 # Every OpenBB provider fetcher a job calls (checked by --warm).
 FETCHERS_USED = (

@@ -1,0 +1,37 @@
+{
+  "job": "macro-sentiment",
+  "today": "2026-12-17",
+  "argv": ["macro-sentiment", "--since", "2024-01-01"],
+  "env": {},
+  "exitCode": 0,
+  "calls": [
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=NCBEILQ027S&cosd=2024-01-01",
+      "result": "observation_date,NCBEILQ027S\n2025-10-01,78420000\n2026-01-01,80150000\n2026-04-01,82310000\n2026-07-01,84181482\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=GDP&cosd=2024-01-01",
+      "result": "observation_date,GDP\n2025-10-01,31820.500\n2026-01-01,32240.100\n2026-04-01,32650.400\n2026-07-01,33056.203\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=UMCSENT&cosd=2024-01-01",
+      "result": "observation_date,UMCSENT\n2025-10-01,55.2\n2026-08-01,50.1\n2026-09-01,49.4\n2026-10-01,48.0\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=UNRATE&cosd=2024-01-01",
+      "result": "observation_date,UNRATE\n2026-08-01,3.9\n2026-09-01,4.0\n2026-10-01,4.1\n2026-11-01,4.0\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=DRCCLACBS&cosd=2024-01-01",
+      "result": "observation_date,DRCCLACBS\n2025-07-01,3.10\n2026-04-01,2.91\n2026-07-01,2.83\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=REVOLSL&cosd=2024-01-01",
+      "result": "observation_date,REVOLSL\n2025-10-01,1325000.0\n2026-09-01,1354200.5\n2026-10-01,1361299.66\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=DPSACBW027SBOG&cosd=2024-01-01",
+      "result": "observation_date,DPSACBW027SBOG\n2025-12-03,19450.25\n2026-11-25,19885.10\n2026-12-02,19929.192\n"
+    }
+  ]
+}
