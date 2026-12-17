@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -247,5 +249,22 @@ describe("wishlistTomlSource", () => {
         read: async () => ({ symbol: [{ symbol: "META" }] }),
       }).load()
     ).rejects.toThrow(/^The wish list is not a valid pick list: asOf: /u);
+  });
+});
+
+describe("vendor-free core pick-list modules", () => {
+  it("contains no vendor names in core pick-list contracts, sources, server, repository, or importer", () => {
+    const repoRoot = resolve(import.meta.dirname, "../../../..");
+    const coreFiles = [
+      "packages/api/src/contracts/pick-lists.ts",
+      "packages/api/src/pick-lists/pick-list-sources.ts",
+      "packages/api/src/server/pick-lists.ts",
+      "packages/db/src/server/pick-list-repository.ts",
+      "scripts/pick-lists/import.ts",
+    ];
+    for (const rel of coreFiles) {
+      const content = readFileSync(resolve(repoRoot, rel), "utf8");
+      expect(content, rel).not.toMatch(/\b(moby|propicks)\b/iu);
+    }
   });
 });
