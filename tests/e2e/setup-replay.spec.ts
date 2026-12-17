@@ -64,9 +64,8 @@ test("opens with a replay of the default series and setup, no clicks", async ({
   await expect(page.locator('[data-stat="Occurrences"] dd')).toBeVisible();
   expect(new URL(page.url()).search).toBe("");
 
-  await page
-    .getByLabel("Target", { exact: true })
-    .selectOption({ label: "3R" });
+  await page.getByLabel("Target", { exact: true }).click();
+  await page.getByRole("option", { exact: true, name: "3R" }).click();
   await expect(page).toHaveURL(/[?&]target=3(?:&|$)/u);
   await expect(results).toContainText("target 3R");
 });
@@ -77,10 +76,11 @@ test("a ?symbol=&setup= link opens that replay", async ({ page }) => {
   await expect(page.locator('[data-setup-replay="results"]')).toBeVisible();
   const setup = page.getByLabel("Setup", { exact: true });
   // The first setup is the default and stays out of the URL, so pick the second one.
-  await expect(setup.locator("option")).not.toHaveCount(1);
-  const chosenLabel =
-    (await setup.locator("option").nth(1).textContent()) ?? "";
-  await setup.selectOption({ index: 1 });
+  await setup.click();
+  const setupOptions = page.getByRole("option");
+  await expect(setupOptions).not.toHaveCount(1);
+  const chosenLabel = (await setupOptions.nth(1).textContent()) ?? "";
+  await setupOptions.nth(1).click();
   await expect(page).toHaveURL(/[?&]setup=[^&]+/u);
   const setupId = new URL(page.url()).searchParams.get("setup") ?? "";
   expect(setupId).not.toBe("");
@@ -88,7 +88,7 @@ test("a ?symbol=&setup= link opens that replay", async ({ page }) => {
   await page.goto(`/setup-replay?symbol=NQ%3DF&setup=${setupId}`);
   const results = page.locator('[data-setup-replay="results"]');
   await expect(results).toContainText(`${chosenLabel} on NQ=F daily`);
-  await expect(page.getByLabel("Daily series", { exact: true })).toHaveValue(
-    "1"
-  );
+  await expect(
+    page.getByLabel("Daily series", { exact: true })
+  ).toHaveAttribute("data-value", "1");
 });

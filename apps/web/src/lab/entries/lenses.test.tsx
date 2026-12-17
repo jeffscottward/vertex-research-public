@@ -11,6 +11,7 @@ import {
   SmartMoneyUnusualActivityOutputSchema,
   ValuationScreenRowSchema,
 } from "@darkfactory/api";
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -73,6 +74,17 @@ describe("lenses lab entries", () => {
     expect(host.querySelector("h1")?.textContent).toBe(title);
     expect(entry.title).toBe(title);
     expect(host.textContent).toContain(fake);
+    if (entry.id === "quant-lab") {
+      const yieldNav = host.querySelector<HTMLButtonElement>(
+        '[data-calculator-nav="yield-curve"]'
+      );
+      expect(yieldNav).not.toBeNull();
+      await act(async () => {
+        yieldNav?.click();
+        await Promise.resolve();
+      });
+      expect(host.textContent).toContain("US Treasury yield curve");
+    }
   });
 
   it("serves contract-valid research lens fixtures", async () => {
