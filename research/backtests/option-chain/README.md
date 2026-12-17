@@ -55,8 +55,10 @@ Failures exit 1, so the systemd unit shows them:
   `forms-etfs`): thin-quote expiries (including one-sided Yahoo chains with contracts on only calls
   or only puts, while keeping two-sided empty chains and the SPY probe strict) stay in `errors` with
   `"complete": false`, still store CSVs and Postgres quotes for all captured expiries, and exit 0
-  only when zero hard errors occurred (no fetch, spot, empty-chain, expiry, or Postgres ingest
-  errors) and at least `<ratio>` of target symbols measured at least one calibration expiry
+  only when zero hard errors occurred (no fetch, spot, empty-chain, or Postgres ingest errors;
+  a chain that stores no `DTE_RANGE` monthly stays a soft `no DTE-range monthly chain stored` error,
+  so it lowers the measured ratio instead of failing the run) and at least `<ratio>` of target
+  symbols measured at least one calibration expiry
   (`DTE_RANGE`, 21–29 DTE OpEx-gap fallback, or stored `NEAR_DTE_RANGE` 21–150 DTE quote fallback).
 
 ## Store (Postgres + local CSV mirror)
