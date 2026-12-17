@@ -1355,6 +1355,9 @@ def test_collect_one_sided_thin_chain_in_extended_mode_vs_strict_and_probe(tmp_p
     assert s1["spots"]["FXB"] == SPOT and s1["spots"]["THINP"] == SPOT
     assert s1["storedExpiries"]["FXB"] == [EXPIRY, far_expiry]
     assert s1["storedExpiries"]["THINP"] == [EXPIRY, far_expiry]
+    # Because far_expiry (127 DTE) is a stored NEAR_DTE_RANGE monthly, fallback measures it while keeping the soft error.
+    assert [item["expiry"] for item in s1["symbols"]["FXB"]] == [far_expiry]
+    assert [item["expiry"] for item in s1["symbols"]["THINP"]] == [far_expiry]
     run_dir = d1 / "2026-11-12" / "203000Z"
     assert (run_dir / f"FXB-{EXPIRY}-calls.csv").is_file()
     assert (run_dir / f"FXB-{EXPIRY}-puts.csv").is_file()
@@ -1645,3 +1648,187 @@ def test_quote_smear_skips_a_row_without_a_mid() -> None:
         SimpleNamespace(strike=115.0, bid=float("nan"), ask=float("nan"), lastPrice=1.9),
     ]
     assert snapshot.quote_smear(rows_with_gap) == pytest.approx(0.1)
+
+
+def test_fallback_calibration_expiries_orders_near_dte_range_by_distance() -> None:
+    """Fallback calibration expiries stay strictly within standard monthlies in NEAR_DTE_RANGE (21-150 DTE),
+    exclude already-tried primary expiries, and sort closest to DTE_RANGE (30-75 DTE) first."""
+    today = date(2026, 12, 17)
+    listed = (
+        "2026-12-18",  # 1 DTE (< NEAR_DTE_RANGE[0]) -> excluded
+        "2027-01-08",  # 22 DTE weekly (not standard monthly) -> excluded
+        "2027-01-15",  # 29 DTE (distance 1 below DTE_RANGE) -> 1st
+        "2027-02-19",  # 64 DTE (in exclude) -> excluded
+        "2027-03-19",  # 92 DTE (distance 17 above DTE_RANGE) -> 2nd
+        "2027-04-16",  # 120 DTE (distance 45 above DTE_RANGE) -> 3rd
+        "2027-06-17",  # 182 DTE (> NEAR_DTE_RANGE[1]) -> excluded
+        "2028-01-21",  # 400 DTE LEAPS -> excluded
+    )
+    assert snapshot.fallback_calibration_expiries(listed, today, exclude=("2027-02-19",)) == [
+        "2027-01-15",
+        "2027-03-19",
+        "2027-04-16",
+    ]
+    # Equidistant below vs above DTE_RANGE breaks ties toward the nearer expiry.
+    # On 2026-11-23: 2026-12-18 is 25 DTE (5 below 30), 2027-02-19 is 88 DTE (13 above 75);
+    # On 2026-11-27: 2026-12-18 is 21 DTE (9 below 30), 2027-02-19 is 84 DTE (9 above 75).
+    assert snapshot.fallback_calibration_expiries(
+        ("2026-12-18", "2027-01-15", "2027-02-19"),
+        date(2026, 11, 27),
+        exclude=("2027-01-15",),
+    ) == ["2026-12-18", "2027-02-19"]
+
+
+def test_collect_and_remeasure_fall_back_to_stored_near_monthly_when_primary_unusable(tmp_path: Path) -> None:
+    """When every primary calibration expiry has unusable quotes, collect() and remeasure() fall back to the
+    closest measurable stored NEAR_DTE_RANGE (21-150 DTE) monthly without touching LEAPS, while preserving the
+    soft error (so strict mode still exits 1) and never running fallback if a primary expiry already measured."""
+    gap_now = datetime(2026, 12, 17, 19, 20, tzinfo=UTC)  # Thu 14:20 EST
+    gap_fresh = gap_now - timedelta(minutes=5)
+    today = date(2026, 12, 17)
+
+    def make_rows(call: bool, expiry: str, *, live: bool) -> list:
+        dte = (date.fromisoformat(expiry) - today).days
+        t = dte / 365
+        df = math.exp(-snapshot.RATE * t)
+        return [
+            SimpleNamespace(
+                strike=float(strike),
+                bid=df * snapshot.black(FORWARD, float(strike), t, ATM_IV, call) * 0.99 if live else 0.0,
+                ask=df * snapshot.black(FORWARD, float(strike), t, ATM_IV, call) * 1.01,
+                lastTradeDate=gap_fresh,
+            )
+            for strike in range(80, 121)
+        ]
+
+    class SelectiveTicker(Ticker):
+        def __init__(self, symbol: str, listed: tuple[str, ...], *, live_expiries: set[str]) -> None:
+            super().__init__(symbol, stamp=gap_fresh, live=True, listed=listed, spot=SPOT)
+            self._live_expiries = live_expiries
+
+        def option_chain(self, expiry: str):
+            is_live = expiry in self._live_expiries
+            return SimpleNamespace(
+                calls=Frame(make_rows(True, expiry, live=is_live)),
+                puts=Frame(make_rows(False, expiry, live=is_live)),
+            )
+
+    consecutive = ("2026-12-18", "2027-01-15", "2027-02-19", "2028-01-21")
+    cycle3 = ("2026-12-18", "2027-01-15", "2027-03-19", "2027-06-17")
+    leaps_sibling = ("2026-12-18", "2027-01-15", "2028-01-21")
+
+    # 1. Extended mode: XLP recovers 29 DTE (2027-01-15) when 64 DTE (2027-02-19) is thin;
+    #    EWC recovers 92 DTE (2027-03-19) when 29 DTE (2027-01-15) is thin;
+    #    EWA (only LEAPS 2028-01-21 is live) stays unmeasured -> exact 3/4 (75.0%) floor passes.
+    d1 = tmp_path / "fallback-extended"
+    tickers = {
+        "SPY": SelectiveTicker("SPY", consecutive, live_expiries={"2027-02-19", "2027-01-15"}),
+        "XLK": SelectiveTicker("XLK", consecutive, live_expiries={"2027-02-19", "2027-01-15"}),
+        "XLP": SelectiveTicker("XLP", consecutive, live_expiries={"2027-01-15", "2028-01-21"}),
+        "EWC": SelectiveTicker("EWC", cycle3, live_expiries={"2027-03-19", "2027-06-17"}),
+        "EWA": SelectiveTicker("EWA", leaps_sibling, live_expiries={"2028-01-21"}),
+    }
+    rc = snapshot.collect(
+        tickers.__getitem__,
+        gap_now,
+        d1,
+        "fake",
+        log=lambda *_: None,
+        symbols=("XLK", "XLP", "EWC", "EWA"),
+        min_measured_ratio=0.75,
+    )
+    assert rc == 0
+    run_dir = d1 / "2026-12-17" / "192000Z"
+    s1 = json.loads((run_dir / "summary.json").read_text())
+    assert s1["complete"] is False
+    assert [(i["expiry"], i["dte"]) for i in s1["symbols"]["XLK"]] == [("2027-02-19", 64)]
+    assert [(i["expiry"], i["dte"]) for i in s1["symbols"]["XLP"]] == [("2027-01-15", 29)]
+    assert [(i["expiry"], i["dte"]) for i in s1["symbols"]["EWC"]] == [("2027-03-19", 92)]
+    assert s1["symbols"]["EWA"] == []  # never falls back to LEAPS (> 150 DTE)
+    assert s1["errors"] == {
+        "XLP": "1 of 1 expiries without usable quotes",
+        "EWC": "1 of 1 expiries without usable quotes",
+        "EWA": "1 of 1 expiries without usable quotes",
+    }
+
+    # Remeasure matches collect() identically.
+    assert snapshot.remeasure(run_dir, log=lambda *_: None) == 1
+    s1_re = json.loads((run_dir / "summary.json").read_text())
+    assert s1_re["symbols"] == s1["symbols"]
+    assert s1_re["errors"] == s1["errors"]
+
+    # 2. Strict mode (min_measured_ratio=1.0) still exits 1 even when fallback rescues XLP.
+    d2 = tmp_path / "fallback-strict"
+    rc_strict = snapshot.collect(
+        tickers.__getitem__,
+        gap_now,
+        d2,
+        "fake",
+        log=lambda *_: None,
+        symbols=("XLK", "XLP"),
+        min_measured_ratio=1.0,
+    )
+    assert rc_strict == 1
+    s2 = json.loads((d2 / "2026-12-17" / "192000Z" / "summary.json").read_text())
+    assert s2["complete"] is False
+    assert s2["errors"] == {"XLP": "1 of 1 expiries without usable quotes"}
+
+    # 3. Coverage floor still fails when too many symbols lack measurable NEAR_DTE_RANGE chains.
+    d3 = tmp_path / "fallback-below-floor"
+    rc_low = snapshot.collect(
+        tickers.__getitem__,
+        gap_now,
+        d3,
+        "fake",
+        log=lambda *_: None,
+        symbols=("XLK", "EWA"),
+        min_measured_ratio=0.75,
+    )
+    assert rc_low == 1
+
+    # 4. Partial primary pass (1 of 2 DTE_RANGE expiries succeeds) never invokes fallback.
+    two_primary_now = datetime(2026, 12, 16, 19, 20, tzinfo=UTC)  # 2027-01-15=30d, 2027-02-19=65d, 2027-03-19=93d
+    two_primary_fresh = two_primary_now - timedelta(minutes=5)
+    two_primary_today = date(2026, 12, 16)
+
+    class PartialPrimaryTicker(Ticker):
+        def __init__(self, symbol: str) -> None:
+            super().__init__(
+                symbol,
+                stamp=two_primary_fresh,
+                live=True,
+                listed=("2027-01-15", "2027-02-19", "2027-03-19"),
+                spot=SPOT,
+            )
+
+        def option_chain(self, expiry: str):
+            is_live = expiry != "2027-02-19"
+            dte = (date.fromisoformat(expiry) - two_primary_today).days
+            t = dte / 365
+            df = math.exp(-snapshot.RATE * t)
+            def _mk(call: bool) -> list:
+                return [
+                    SimpleNamespace(
+                        strike=float(strike),
+                        bid=df * snapshot.black(FORWARD, float(strike), t, ATM_IV, call) * 0.99 if is_live else 0.0,
+                        ask=df * snapshot.black(FORWARD, float(strike), t, ATM_IV, call) * 1.01,
+                        lastTradeDate=two_primary_fresh,
+                    )
+                    for strike in range(80, 121)
+                ]
+            return SimpleNamespace(calls=Frame(_mk(True)), puts=Frame(_mk(False)))
+
+    d4 = tmp_path / "partial-primary-no-fallback"
+    rc_partial = snapshot.collect(
+        lambda s: PartialPrimaryTicker(s),
+        two_primary_now,
+        d4,
+        "fake",
+        log=lambda *_: None,
+        symbols=("XLP",),
+        min_measured_ratio=0.75,
+    )
+    assert rc_partial == 0
+    s4 = json.loads((d4 / "2026-12-16" / "192000Z" / "summary.json").read_text())
+    assert [(i["expiry"], i["dte"]) for i in s4["symbols"]["XLP"]] == [("2027-01-15", 30)]
+    assert s4["errors"] == {"XLP": "1 of 2 expiries without usable quotes"}
