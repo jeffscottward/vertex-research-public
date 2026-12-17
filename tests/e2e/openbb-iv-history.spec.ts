@@ -92,11 +92,14 @@ test("shows IV history provenance without viewport overflow", async ({
   await expect(
     page.getByRole("heading", { level: 1, name: "Market context" })
   ).toBeVisible();
-  await page
-    .locator(
-      '[aria-label="Market context sections"] button[data-value="macro"]'
-    )
-    .click();
+  // Retry the first click until React hydrates the SSR pill bar and marks Macro Curves active.
+  const macroTab = page.locator(
+    '[aria-label="Market context sections"] button[data-value="macro"]'
+  );
+  await expect(async () => {
+    await macroTab.click();
+    await expect(macroTab).toHaveAttribute("aria-pressed", "true");
+  }).toPass();
   await expect(
     table.getByRole("columnheader", { name: "IV history" })
   ).toBeVisible();

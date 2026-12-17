@@ -406,11 +406,13 @@ test("live screenshots of the four day-trader pages", async ({
     await shoot("setup-replay", viewport.width);
 
     await openPage(page, "/price-alerts", "Price alerts");
-    await page
-      .locator(
-        '[aria-label="Price alert views"] button[data-value="triggered"]'
-      )
-      .click();
+    const triggeredTab = page.locator(
+      '[aria-label="Price alert views"] button[data-value="triggered"]'
+    );
+    await expect(async () => {
+      await triggeredTab.click();
+      await expect(triggeredTab).toHaveAttribute("aria-pressed", "true");
+    }).toPass();
     await expect(
       page.getByRole("heading", { level: 2, name: /^Triggered \(/u })
     ).toBeVisible();
