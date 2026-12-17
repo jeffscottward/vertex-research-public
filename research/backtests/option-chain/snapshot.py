@@ -965,8 +965,14 @@ def collect(
             items = [item for item in measured if item is not None]
             symbol_errors: list[str] = []
             if not cal_chains:
-                symbol_errors.append("no DTE-range monthly chain stored")
-                hard_errors.add(symbol)
+                # A monthly inside the 30-75 DTE window can be absent from the listed near monthlies
+                # (for example 2027-01-15 at 29 DTE: 2027-03-19 is 92 DTE and 2028-01-21 is 400 DTE),
+                # while the chain itself is healthy. Extended mode must then report a soft gap, not a
+                # hard error: every symbol would otherwise fail on such days. Strict mode stays closed.
+                message = "no DTE-range monthly chain stored"
+                symbol_errors.append(message)
+                if min_measured_ratio >= 1.0:
+                    hard_errors.add(symbol)
             elif len(items) < len(cal_chains):
                 symbol_errors.append(
                     f"{len(cal_chains) - len(items)} of {len(cal_chains)} expiries without usable quotes"

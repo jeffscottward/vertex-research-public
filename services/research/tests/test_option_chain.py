@@ -1573,7 +1573,26 @@ def test_collect_and_remeasure_handle_cboe_cycle_gap_and_keep_fetch_errors_stric
     s2 = json.loads((d2 / "2026-12-17" / "161500Z" / "summary.json").read_text())
     assert "empty chain for 2027-02-19" in s2["errors"]["BROKEN"]
 
-    # 3. Ticker with only far expiries (92 DTE + LEAPS, no 21-75 DTE monthly) still triggers hard error.
+    # 2b. Extended mode, same far-only chain: the missing 30-75 DTE monthly is a soft gap (0 hard
+    # errors) and the run exits 0; the summary keeps the far-only message.
+    d2b = tmp_path / "far-only-extended"
+    logs_far: list[str] = []
+    rc_far_ext = snapshot.collect(
+        lambda symbol: GapTicker(symbol, ("2027-03-19", "2028-01-21") if symbol == "FARONLY" else consecutive),
+        gap_now,
+        d2b,
+        "fake",
+        log=lambda *parts: logs_far.append(" ".join(map(str, parts))),
+        symbols=("AAPL", "FARONLY"),
+        min_measured_ratio=0.50,
+    )
+    assert rc_far_ext == 0
+    s2b = json.loads((d2b / "2026-12-17" / "161500Z" / "summary.json").read_text())
+    assert s2b["errors"]["FARONLY"] == "no DTE-range monthly chain stored"
+    assert any("coverage: 1/2 symbols measured (50.0%, floor 50.0%), 0 hard errors" in line for line in logs_far)
+
+    # 3. Strict mode keeps a ticker with only far expiries (92 DTE + LEAPS, no 21-75 DTE monthly) a
+    # hard error; extended mode (2b) reports the same chain as a soft gap.
     d3 = tmp_path / "far-only"
     far_tickers = {
         "SPY": GapTicker("SPY", consecutive),
@@ -1587,7 +1606,7 @@ def test_collect_and_remeasure_handle_cboe_cycle_gap_and_keep_fetch_errors_stric
         "fake",
         log=lambda *_: None,
         symbols=("AAPL", "FARONLY"),
-        min_measured_ratio=0.50,
+        min_measured_ratio=1.0,
     )
     assert rc_far == 1
     s3 = json.loads((d3 / "2026-12-17" / "161500Z" / "summary.json").read_text())
