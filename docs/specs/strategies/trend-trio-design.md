@@ -135,6 +135,8 @@ All five are re-implemented from these formulas; no Pine source is copied. `NOTI
 
 Each engine must match the table within an absolute 1e-9. The two DSL engines additionally match each other exactly (the existing golden-file rule of `services/research/tests/test_nautilus_backtest_signals.py`).
 
+The TypeScript building blocks and SuperTrend are also checked against TA-Lib (`packages/shared/src/indicators/trend.talib.test.ts`, `ta-lib` devDependency).
+
 ### Completed-bar rule (study and DSL)
 
 - A session is one New York date. Buckets start at the session open (09:30 New York) and are `period` minutes long (5 or 15). A 1-minute bar belongs to the bucket that contains its open time. Bucket j of a session covers [09:30 + j x period, 09:30 + (j + 1) x period).

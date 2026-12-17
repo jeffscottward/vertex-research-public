@@ -77,8 +77,8 @@ Over the 22 funds, the ordinary weekly 2026-12-04 is a median 1.18 times as wide
 
 ## Open Questions
 
-- **Does a holiday week need its own type?** The check above says the type matters more. The agent decides again when ordinary weekly sessions are judged. The first sessions that trade an ordinary weekly with no holiday in their span are 2026-11-27, 2026-11-30 and 2026-12-01 (expiry 2026-12-04).
-- **Does the session rule change?** The session-rule review after 10 sessions (first possible on 2026-12-01) uses `worstReadPct` and `readRangePct`.
+- **Does a holiday week need its own type?** Decided in the 10-session rule review ([leveraged-etf-option-gate-v2-session-review.md](leveraged-etf-option-gate-v2-session-review.md), 2026-12-17; 8/8 trading KBs): keep two expiry types (`monthly`, `weekly`), record the caveat that the 4 weekly sessions collected through 2026-12-17 were holiday weeks, and leave holiday status derivable from stored `(day, expiry)`.
+- **Does the session rule change?** Decided in the 10-session rule review ([leveraged-etf-option-gate-v2-session-review.md](leveraged-etf-option-gate-v2-session-review.md), 2026-12-17; 8/8 trading KBs): keep median of `>= 2` counted reads `<= 4.0%`, keep `worstReadPct`, `readRangePct`, and `medianWidthUsd` diagnostics, and keep the cheap-band flag.
 
 ## Critical User Journeys (CUJs)
 
@@ -186,7 +186,7 @@ No rule reads them. The session result, the 4% limit and the cheap band rule are
 
 ### Entry criteria of stage 3
 
-Stage 3 (the result in Postgres) starts when both hold: a reader of the type labels exists (the study charging the measured spread, or a page), and the session-rule review is done.
+Stage 3 (the result in Postgres) starts when both hold: a reader of the type labels exists (the study charging the measured spread, or a page), and the session-rule review is done. As of 2026-12-17, the session-rule review is done ([leveraged-etf-option-gate-v2-session-review.md](leveraged-etf-option-gate-v2-session-review.md)), while no code reader of `typeLabels` exists yet, so Stage 3 remains parked.
 
 ## Risks & Mitigations
 
