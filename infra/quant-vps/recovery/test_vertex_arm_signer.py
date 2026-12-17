@@ -486,13 +486,77 @@ class ArmTest(SignerCase):
             self.assert_error(self.arm(), 3, "write_failed")
         self.assertEqual(self.paths.record.read_bytes(), before)
 
-    def test_mark_failure_after_write(self) -> None:
+    def test_mark_failure_leaves_disarmed(self) -> None:
         with mock.patch.object(common, "raise_void_mark", side_effect=OSError("void mark lock busy")):
             result = self.arm()
         self.assert_error(result, 3, "write_failed")
         self.assertEqual(result[1]["detail"], "host void mark")
-        self.assertTrue(self.paths.record.exists())
+        # TLA+ ArmFailureLeavesDisarmed: ARMED must never be written on host_void failure.
+        self.assertFalse(self.paths.record.exists())
         self.assertEqual(self.audit_events()[-1]["event"], "arm_failed")
+
+    def test_kill_switch_created_during_signing_window_refuses_arm(self) -> None:
+        # TLA+ KillSwitchNeverRearms: if Watchdog creates KILL_SWITCH + watchdog_void
+        # after the initial check while cmd_arm waits/signs, ARMED must not be written.
+        real_sign = signer.sign
+
+        def sign_while_kill_switch_fires(*args, **kwargs):
+            now = int(self.clock())
+            self.paths.kill_switch.write_text("watchdog\n")
+            common.raise_void_mark(self.paths.watchdog_void, now)
+            self.clock.offset += 1.0
+            return real_sign(*args, **kwargs)
+
+        with mock.patch.object(signer, "sign", side_effect=sign_while_kill_switch_fires):
+            self.assert_error(self.arm(), 2, "kill_switch_active")
+        self.assertFalse(self.paths.record.exists())
+
+    def test_kill_switch_created_during_write_atomic_revokes_arm_and_raises_void(self) -> None:
+        # TLA+ KillSwitchNeverRearms (post-write race): even if KILL_SWITCH appears
+        # concurrently with write_atomic(ARMED), cmd_arm unlinks ARMED and advances
+        # host_void >= issued_at so removing KILL_SWITCH can never re-arm the node.
+        real_write = signer.write_atomic
+
+        def write_then_kill_switch(path, data, mode):
+            real_write(path, data, mode)
+            if path == self.paths.record:
+                self.paths.kill_switch.write_text("watchdog\n")
+
+        with mock.patch.object(signer, "write_atomic", side_effect=write_then_kill_switch):
+            self.assert_error(self.arm(), 2, "kill_switch_active")
+        self.assertFalse(self.paths.record.exists())
+        self.assertIsNotNone(self.mark(self.paths.host_void))
+
+    def test_kill_switch_created_after_host_void_before_record_write_refuses_arm(self) -> None:
+        real_raise = common.raise_void_mark
+
+        def raise_then_kill_switch(path, *args, **kwargs):
+            result = real_raise(path, *args, **kwargs)
+            if path == self.paths.host_void:
+                self.paths.kill_switch.write_text("watchdog\n")
+            return result
+
+        with mock.patch.object(common, "raise_void_mark", side_effect=raise_then_kill_switch):
+            self.assert_error(self.arm(), 2, "kill_switch_active")
+        self.assertFalse(self.paths.record.exists())
+
+    def test_kill_switch_aba_created_and_removed_during_signing_refuses_arm(self) -> None:
+        # TLA+ KillSwitchNeverRearms (ABA race): Watchdog creates KILL_SWITCH and
+        # advances watchdog_void during signing, then operator removes KILL_SWITCH
+        # before write_atomic. cmd_arm detects the watchdog_void advance and refuses.
+        real_sign = signer.sign
+
+        def sign_during_aba_kill_switch(*args, **kwargs):
+            now = int(self.clock())
+            self.paths.kill_switch.write_text("watchdog\n")
+            common.raise_void_mark(self.paths.watchdog_void, now)
+            self.clock.offset += 1.0
+            self.paths.kill_switch.unlink()
+            return real_sign(*args, **kwargs)
+
+        with mock.patch.object(signer, "sign", side_effect=sign_during_aba_kill_switch):
+            self.assert_error(self.arm(), 2, "kill_switch_active")
+        self.assertFalse(self.paths.record.exists())
 
     def test_readback_failure_after_write(self) -> None:
         self.docker.fail_exec_after = 1

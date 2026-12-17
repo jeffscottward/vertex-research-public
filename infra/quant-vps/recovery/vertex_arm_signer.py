@@ -614,7 +614,10 @@ def _arm(args: argparse.Namespace, ctx: Context) -> tuple[int, dict]:
         status = node_status(ctx.docker, cid, ctx.left(ARM_DEADLINE_SECONDS))
         if status["image_version"] != args.confirm_image_version:
             raise SignerError("version_mismatch", "confirmed image version does not match the running node")
-        floor_values = _read_marks(paths, _now(ctx))
+        initial_marks_now = _now(ctx)
+        floor_values = _read_marks(paths, initial_marks_now)
+        initial_watchdog_void, _ = common.read_void_mark(paths.watchdog_void, initial_marks_now)
+        initial_node_void, _ = common.read_void_mark(paths.node_void, initial_marks_now)
         current = record_issued_at(paths.record)
         if current is not None:
             floor_values.append(current)
@@ -622,6 +625,8 @@ def _arm(args: argparse.Namespace, ctx: Context) -> tuple[int, dict]:
         issued_at = _now(ctx)
         waits = 0
         while floor is not None and issued_at <= floor:
+            if common.kill_switch_present(paths.kill_switch):
+                raise SignerError("kill_switch_active", "remove the kill switch first")
             if waits * MARK_POLL_SECONDS >= ARM_MARK_WAIT_SECONDS:
                 raise SignerError("void_mark_ahead", "a void mark or the current record is ahead of the clock")
             time.sleep(MARK_POLL_SECONDS)
@@ -642,19 +647,54 @@ def _arm(args: argparse.Namespace, ctx: Context) -> tuple[int, dict]:
                          max(0.1, min(OPENSSL_TIMEOUT, ctx.left(ARM_DEADLINE_SECONDS))))
         if checked is not True:
             raise SignerError("key_mismatch", "the public key does not verify the new signature", 3)
+        def _kill_switch_or_void_changed() -> bool:
+            if common.kill_switch_present(paths.kill_switch):
+                return True
+            check_now = _now(ctx)
+            cur_wd, wd_ok = common.read_void_mark(paths.watchdog_void, check_now)
+            cur_nd, nd_ok = common.read_void_mark(paths.node_void, check_now)
+            return (
+                not wd_ok or not nd_ok
+                or cur_wd != initial_watchdog_void
+                or cur_nd != initial_node_void
+            )
+
+        # Re-check kill switch and watchdog/node void marks right before mutating disk
+        # state: even an ABA kill-switch create+remove during the wait/sign window
+        # advances watchdog_void/node_void and must abort this arm (TLA+ KillSwitchNeverRearms).
+        if _kill_switch_or_void_changed():
+            raise SignerError("kill_switch_active", "remove the kill switch first")
         if ctx.left(ARM_DEADLINE_SECONDS) <= 0:
             raise SignerError("deadline", "arm deadline passed before the write; nothing written", 3)
-        try:
-            write_atomic(paths.record, build_record(key_id, payload, signature), 0o644)
-        except OSError as exc:
-            raise SignerError("write_failed", f"arm record ({type(exc).__name__})", 3) from exc
         fields = json.loads(payload)
+        # Raise host_void BEFORE writing ARMED so an OSError on the void mark
+        # never returns write_failed while leaving a live ARMED record on disk
+        # (TLA+ ArmFailureLeavesDisarmed).
         try:
             _raise_mark(paths.host_void, issued_at - 1)
         except OSError as exc:
             _audit(ctx, {"event": "arm_failed", "actor": args.by, "error": "write_failed",
                          "record_id": record_id, "key_id": key_id})
             raise SignerError("write_failed", "host void mark", 3) from exc
+        if _kill_switch_or_void_changed():
+            raise SignerError("kill_switch_active", "remove the kill switch first")
+        try:
+            write_atomic(paths.record, build_record(key_id, payload, signature), 0o644)
+        except OSError as exc:
+            raise SignerError("write_failed", f"arm record ({type(exc).__name__})", 3) from exc
+        # Post-write race guard: if KILL_SWITCH or watchdog/node void mark fired
+        # concurrently during write_atomic, immediately void (>= issued_at) and
+        # unlink ARMED so removing KILL_SWITCH can never re-arm this record.
+        if _kill_switch_or_void_changed():
+            try:
+                _raise_mark(paths.host_void, max(_now(ctx), issued_at))
+            except OSError:
+                pass
+            try:
+                paths.record.unlink(missing_ok=True)
+            except OSError:
+                pass
+            raise SignerError("kill_switch_active", "kill switch appeared during arm write; record revoked")
         append_event = {"event": "armed", "actor": args.by, "key_id": key_id,
                         **{k: v for k, v in fields.items() if k != "armed_by"}}
         try:
