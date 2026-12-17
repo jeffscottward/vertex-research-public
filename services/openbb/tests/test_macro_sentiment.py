@@ -123,3 +123,31 @@ def test_macro_sentiment_and_naaim_reject_symbols_and_until() -> None:
     for job in ("macro-sentiment", "naaim-exposure"):
         assert run([job, "--symbols", "SPY"], [], today=date(2026, 12, 17)).code == cli.EXIT_ARGS
         assert run([job, "--until", "2026-12-10"], [], today=date(2026, 12, 17)).code == cli.EXIT_ARGS
+
+
+def test_http_text_streaming_enforces_max_bytes(monkeypatch: pytest.MonkeyPatch) -> None:
+    import requests
+    from vertex_openbb.upstream import UpstreamError, _get_text
+
+    closed = {"called": False}
+
+    class FakeResponse:
+        status_code = 200
+
+        def iter_content(self, chunk_size: int = 65_536):
+            yield b"a" * 60
+            yield b"b" * 60
+
+        def close(self) -> None:
+            closed["called"] = True
+
+    monkeypatch.setattr(requests, "get", lambda *a, **kw: FakeResponse())
+    with pytest.raises(UpstreamError, match="exceeded 100 bytes"):
+        _get_text("https://index.naaim.org/embeddable/table", {}, max_bytes=100)
+    assert closed["called"] is True
+
+    # Under limit succeeds and closes stream.
+    closed["called"] = False
+    text = _get_text("https://index.naaim.org/embeddable/table", {}, max_bytes=200)
+    assert text == ("a" * 60) + ("b" * 60)
+    assert closed["called"] is True

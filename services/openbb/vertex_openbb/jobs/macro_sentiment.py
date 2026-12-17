@@ -199,7 +199,7 @@ async def naaim_exposure(ctx: Context) -> dict[str, list[dict[str, Any]]]:
     rows = ctx.table("macro_points")
     first = ctx.since.isoformat() if ctx.since is not None else None
     try:
-        html = await ctx.up.http_text(NAAIM_TABLE_URL)
+        html = await ctx.up.http_text(NAAIM_TABLE_URL, max_bytes=MAX_NAAIM_HTML_BYTES)
     except UpstreamError as exc:
         ctx.failed("naaim table", exc)
         return {"macro_points": rows}

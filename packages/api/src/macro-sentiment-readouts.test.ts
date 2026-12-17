@@ -315,6 +315,11 @@ describe("computeMacroSentimentReadouts", () => {
     });
     expect(checkBand(10_000_000, 10_000).band).toBe("fair_80_120");
     expect(checkBand(15_000_000, 10_000).band).toBe("overvalued_120_200");
+    // Boundary rounding consistency: 199.996 rounds to 200 -> classified as extreme_above_200.
+    expect(checkBand(19_999_600, 10_000)).toMatchObject({
+      band: "extreme_above_200",
+      ratioPct: 200,
+    });
 
     const bullishNaaim = computeMacroSentimentReadouts(
       [

@@ -285,16 +285,17 @@ const computeBuffett = (
         )
       : null;
 
+  const ratioPct = round2(latest.ratioPct);
   return {
     alignedQuarters: aligned.length,
-    band: buffettBand(latest.ratioPct),
+    band: buffettBand(ratioPct),
     equitiesUsdTrillions: round2(latest.equitiesMillions / 1_000_000),
     gdpUsdTrillions: round2(latest.gdpBillions / 1000),
     ingestUpdatedAt,
     latestDate: latest.date,
     percentile,
     proxyNote: BUFFETT_PROXY_NOTE,
-    ratioPct: round2(latest.ratioPct),
+    ratioPct,
     reason: null,
     stale: daysBetween(latest.date, asOf) > BUFFETT_STALE_DAYS,
     status: "ok",
@@ -321,14 +322,15 @@ const computeUmich = (
     };
   }
   const prior = priorYearPoint(points, latest.date, MONTHLY_YOY_LAG_DAYS);
+  const value = round2(latest.value);
   return {
-    depressed: latest.value < UMCSENT_DEPRESSED_LEVEL,
+    depressed: value < UMCSENT_DEPRESSED_LEVEL,
     ingestUpdatedAt,
     latestDate: latest.date,
     reason: null,
     stale: daysBetween(latest.date, asOf) > UMCSENT_STALE_DAYS,
     status: "ok",
-    value: round2(latest.value),
+    value,
     yoyChange: prior === null ? null : round2(latest.value - prior.value),
   };
 };
@@ -561,8 +563,9 @@ const computeNaaim = (
     return match === undefined ? null : round2(match.value);
   };
 
+  const value = round2(latest.value);
   return {
-    band: naaimBand(latest.value),
+    band: naaimBand(value),
     bearish: sameDateValue("NAAIM_BEARISH"),
     bullish: sameDateValue("NAAIM_BULLISH"),
     change4w: prior4w === null ? null : round2(latest.value - prior4w.value),
@@ -575,7 +578,7 @@ const computeNaaim = (
     stale: daysBetween(latest.date, asOf) > NAAIM_STALE_DAYS,
     status: "ok",
     stdDev: sameDateValue("NAAIM_STDDEV"),
-    value: round2(latest.value),
+    value,
   };
 };
 

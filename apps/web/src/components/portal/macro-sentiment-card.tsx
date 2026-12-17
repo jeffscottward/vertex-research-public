@@ -232,7 +232,7 @@ const YieldTimingRow = ({
   );
 };
 
-const ConsumerStressSection = ({
+const ConsumerIndicatorsGrid = ({
   consumerStress,
 }: Readonly<{ consumerStress: ConsumerStressReadout }>) => {
   const {
@@ -241,8 +241,100 @@ const ConsumerStressSection = ({
     revolvingCredit,
     umichSentiment,
     unemployment,
-    yieldCurve,
   } = consumerStress;
+  return (
+    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+      <IndicatorTile
+        badge={
+          umichSentiment.depressed === true
+            ? { label: "Depressed (<65)", tone: "warning" }
+            : null
+        }
+        detail={
+          umichSentiment.status === "ok"
+            ? `YoY ${signed(umichSentiment.yoyChange, 2, " pts")} · ${umichSentiment.latestDate}`
+            : (umichSentiment.reason ?? NOT_COMPUTED)
+        }
+        id="umich"
+        stale={umichSentiment.stale}
+        status={umichSentiment.status}
+        title="UMich Sentiment"
+        value={fixed(umichSentiment.value, 1)}
+      />
+      <IndicatorTile
+        badge={
+          unemployment.turningUp === true
+            ? { label: "+0.5 pp off 12m low", tone: "warning" }
+            : null
+        }
+        detail={
+          unemployment.status === "ok"
+            ? `12m low ${fixed(unemployment.min12m, 1, "%")} (${signed(unemployment.riseFrom12mLow, 2, " pp")}) · ${unemployment.latestDate}`
+            : (unemployment.reason ?? NOT_COMPUTED)
+        }
+        id="unrate"
+        stale={unemployment.stale}
+        status={unemployment.status}
+        title="Unemployment (UNRATE)"
+        value={fixed(unemployment.value, 1, "%")}
+      />
+      <IndicatorTile
+        detail={
+          creditCardDelinquency.status === "ok"
+            ? `YoY ${signed(creditCardDelinquency.yoyChange, 2, " pp")} · ${creditCardDelinquency.latestDate}`
+            : (creditCardDelinquency.reason ?? NOT_COMPUTED)
+        }
+        id="drcclacbs"
+        stale={creditCardDelinquency.stale}
+        status={creditCardDelinquency.status}
+        title="Card Delinquency"
+        value={fixed(creditCardDelinquency.value, 2, "%")}
+      />
+      <IndicatorTile
+        detail={
+          revolvingCredit.status === "ok"
+            ? `YoY ${signed(revolvingCredit.yoyChangePct, 2, "%")} · ${revolvingCredit.latestDate}`
+            : (revolvingCredit.reason ?? NOT_COMPUTED)
+        }
+        id="revolsl"
+        stale={revolvingCredit.stale}
+        status={revolvingCredit.status}
+        title="Revolving Credit"
+        value={
+          revolvingCredit.value === null
+            ? NOT_COMPUTED
+            : `$${fixed(revolvingCredit.value, 1, "B")}`
+        }
+      />
+      <IndicatorTile
+        badge={
+          bankDeposits.decliningYoy === true
+            ? { label: "YoY contracting", tone: "warning" }
+            : null
+        }
+        detail={
+          bankDeposits.status === "ok"
+            ? `YoY ${signed(bankDeposits.yoyChangePct, 2, "%")} · ${bankDeposits.latestDate}`
+            : (bankDeposits.reason ?? NOT_COMPUTED)
+        }
+        id="deposits"
+        stale={bankDeposits.stale}
+        status={bankDeposits.status}
+        title="Bank Deposits"
+        value={
+          bankDeposits.value === null
+            ? NOT_COMPUTED
+            : `$${fixed(bankDeposits.value, 1, "B")}`
+        }
+      />
+    </div>
+  );
+};
+
+const ConsumerStressSection = ({
+  consumerStress,
+}: Readonly<{ consumerStress: ConsumerStressReadout }>) => {
+  const { yieldCurve } = consumerStress;
   return (
     <article
       className="min-w-0 space-y-3 rounded-md border border-border bg-muted/30 p-3"
@@ -260,104 +352,27 @@ const ConsumerStressSection = ({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        <IndicatorTile
-          badge={
-            umichSentiment.depressed === true
-              ? { label: "Depressed (<65)", tone: "warning" }
-              : null
-          }
-          detail={
-            umichSentiment.status === "ok"
-              ? `YoY ${signed(umichSentiment.yoyChange)} pts · ${umichSentiment.latestDate}`
-              : (umichSentiment.reason ?? NOT_COMPUTED)
-          }
-          id="umich"
-          stale={umichSentiment.stale}
-          status={umichSentiment.status}
-          title="UMich Sentiment"
-          value={fixed(umichSentiment.value, 1)}
-        />
-        <IndicatorTile
-          badge={
-            unemployment.turningUp === true
-              ? { label: "+0.5 pp off 12m low", tone: "warning" }
-              : null
-          }
-          detail={
-            unemployment.status === "ok"
-              ? `12m low ${fixed(unemployment.min12m, 1, "%")} (${signed(unemployment.riseFrom12mLow, 2, " pp")}) · ${unemployment.latestDate}`
-              : (unemployment.reason ?? NOT_COMPUTED)
-          }
-          id="unrate"
-          stale={unemployment.stale}
-          status={unemployment.status}
-          title="Unemployment (UNRATE)"
-          value={fixed(unemployment.value, 1, "%")}
-        />
-        <IndicatorTile
-          detail={
-            creditCardDelinquency.status === "ok"
-              ? `YoY ${signed(creditCardDelinquency.yoyChange, 2, " pp")} · ${creditCardDelinquency.latestDate}`
-              : (creditCardDelinquency.reason ?? NOT_COMPUTED)
-          }
-          id="drcclacbs"
-          stale={creditCardDelinquency.stale}
-          status={creditCardDelinquency.status}
-          title="Card Delinquency"
-          value={fixed(creditCardDelinquency.value, 2, "%")}
-        />
-        <IndicatorTile
-          detail={
-            revolvingCredit.status === "ok"
-              ? `YoY ${signed(revolvingCredit.yoyChangePct, 2, "%")} · ${revolvingCredit.latestDate}`
-              : (revolvingCredit.reason ?? NOT_COMPUTED)
-          }
-          id="revolsl"
-          stale={revolvingCredit.stale}
-          status={revolvingCredit.status}
-          title="Revolving Credit"
-          value={
-            revolvingCredit.value === null
-              ? NOT_COMPUTED
-              : `$${fixed(revolvingCredit.value, 1, "B")}`
-          }
-        />
-        <IndicatorTile
-          badge={
-            bankDeposits.decliningYoy === true
-              ? { label: "YoY contracting", tone: "warning" }
-              : null
-          }
-          detail={
-            bankDeposits.status === "ok"
-              ? `YoY ${signed(bankDeposits.yoyChangePct, 2, "%")} · ${bankDeposits.latestDate}`
-              : (bankDeposits.reason ?? NOT_COMPUTED)
-          }
-          id="deposits"
-          stale={bankDeposits.stale}
-          status={bankDeposits.status}
-          title="Bank Deposits"
-          value={
-            bankDeposits.value === null
-              ? NOT_COMPUTED
-              : `$${fixed(bankDeposits.value, 1, "B")}`
-          }
-        />
-      </div>
-
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <YieldTimingRow
-          id="t10y2y"
-          label="10Y − 2Y Spread (T10Y2Y)"
-          timing={yieldCurve.spread2s10s}
-        />
-        <YieldTimingRow
-          id="t10y3m"
-          label="10Y − 3M Spread (T10Y3M)"
-          timing={yieldCurve.spread3m10y}
-        />
-      </div>
+      {consumerStress.status === "ok" ? (
+        <>
+          <ConsumerIndicatorsGrid consumerStress={consumerStress} />
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <YieldTimingRow
+              id="t10y2y"
+              label="10Y − 2Y Spread (T10Y2Y)"
+              timing={yieldCurve.spread2s10s}
+            />
+            <YieldTimingRow
+              id="t10y3m"
+              label="10Y − 3M Spread (T10Y3M)"
+              timing={yieldCurve.spread3m10y}
+            />
+          </div>
+        </>
+      ) : (
+        <p className="wrap-anywhere text-muted-foreground text-sm">
+          {consumerStress.reason}
+        </p>
+      )}
     </article>
   );
 };
@@ -452,20 +467,27 @@ export const MacroSentimentCard = ({
   gateway?: MacroSentimentGateway;
   refreshMs?: number;
 }>) => {
-  const gatewayRef = useRef<MacroSentimentGateway | null>(gateway ?? null);
-  if (gateway !== undefined) gatewayRef.current = gateway;
+  const gatewayRef = useRef<MacroSentimentGateway>(
+    gateway ?? createBrowserMacroSentimentGateway()
+  );
+  const requestIdRef = useRef(0);
   const [state, setState] = useState<State>({ type: "loading" });
   const [refreshing, setRefreshing] = useState(false);
 
+  useEffect(() => {
+    if (gateway !== undefined) gatewayRef.current = gateway;
+  }, [gateway]);
+
   const load = useCallback(async (isManual: boolean) => {
-    const activeGateway =
-      gatewayRef.current ?? createBrowserMacroSentimentGateway();
-    gatewayRef.current = activeGateway;
+    requestIdRef.current += 1;
+    const requestId = requestIdRef.current;
     if (isManual) setRefreshing(true);
     try {
-      const data = await activeGateway.get();
+      const data = await gatewayRef.current.get();
+      if (requestId !== requestIdRef.current) return;
       setState({ data, type: "ready" });
     } catch (error) {
+      if (requestId !== requestIdRef.current) return;
       const failure = describeApiFailure(error);
       if (failure.kind === "forbidden") {
         setState({ type: "forbidden" });
@@ -477,7 +499,7 @@ export const MacroSentimentCard = ({
         );
       }
     } finally {
-      if (isManual) setRefreshing(false);
+      if (isManual && requestId === requestIdRef.current) setRefreshing(false);
     }
   }, []);
 
@@ -486,7 +508,10 @@ export const MacroSentimentCard = ({
     const id = window.setInterval(() => {
       void load(false);
     }, refreshMs);
-    return () => window.clearInterval(id);
+    return () => {
+      requestIdRef.current += 1;
+      window.clearInterval(id);
+    };
   }, [load, refreshMs]);
 
   const refreshButton = (
@@ -499,14 +524,18 @@ export const MacroSentimentCard = ({
       type="button"
       variant="outline"
     >
-      <RotateCcw className="h-4 w-4" />
+      <RotateCcw aria-hidden="true" className="h-4 w-4" />
     </Button>
   );
 
   if (state.type === "loading") {
     return (
       <Shell>
-        <p className="text-muted-foreground text-sm" role="status">
+        <p
+          aria-busy="true"
+          className="text-muted-foreground text-sm"
+          role="status"
+        >
           Loading macro and sentiment readouts…
         </p>
       </Shell>

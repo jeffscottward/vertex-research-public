@@ -326,6 +326,67 @@ describe("MacroSentimentCard", () => {
     expect(c2.textContent).toContain("Missing: no aligned quarters.");
     expect(c2.textContent).toContain("inverted since 2026-12-13 (3d)");
     expect(c2.textContent).toContain("no observation date");
+
+    // Consumer stress whole-section unavailable renders its reason instead of yield-curve empty text.
+    const consumerUnavailable = readyOutput({
+      consumerStress: {
+        ...base.consumerStress,
+        reason: "Missing: OpenBB macro series read failed.",
+        status: "insufficient_data",
+      },
+    });
+    const c3 = await renderCard({
+      get: vi.fn().mockResolvedValue(consumerUnavailable),
+    });
+    expect(c3.textContent).toContain(
+      "Missing: OpenBB macro series read failed."
+    );
+    expect(c3.textContent).not.toContain("No spread series stored yet.");
+  });
+
+  it("ignores stale out-of-order responses and post-unmount resolutions/rejections", async () => {
+    let resolveSlow: (value: MacroSentimentOutput) => void = () => undefined;
+    let rejectStale: (reason: Error) => void = () => undefined;
+    const slowPromise = new Promise<MacroSentimentOutput>((resolve) => {
+      resolveSlow = resolve;
+    });
+    const staleReject = new Promise<MacroSentimentOutput>((_, reject) => {
+      rejectStale = reject;
+    });
+    const freshData = readyOutput({
+      buffett: { ...readyOutput().buffett, ratioPct: 190.5 },
+    });
+    const get = vi
+      .fn<MacroSentimentGateway["get"]>()
+      .mockImplementationOnce(() => slowPromise)
+      .mockResolvedValueOnce(freshData)
+      .mockImplementationOnce(() => staleReject);
+
+    vi.useFakeTimers();
+    const container = await renderCard({ get }, 5000);
+    // Advance interval while first request is still pending -> second request resolves with freshData.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(container.textContent).toContain("190.50%");
+
+    // Now the older slow request resolves -> must be ignored (does not overwrite 190.50% with 254.66%).
+    await act(async () => {
+      resolveSlow(readyOutput());
+    });
+    expect(container.textContent).toContain("190.50%");
+
+    // Trigger manual refresh that stays pending, then unmount before rejection settles.
+    const btn = container.querySelector<HTMLButtonElement>("button");
+    await act(async () => {
+      btn?.click();
+    });
+    for (const root of roots.splice(0)) await act(async () => root.unmount());
+    await act(async () => {
+      rejectStale(new Error("late failure"));
+    });
+    expect(document.body.textContent).toBe("");
+    vi.useRealTimers();
   });
 
   it("handles loading, forbidden, error, manual refresh error, and interval polling", async () => {
