@@ -262,5 +262,166 @@ describe("autopilot gate", () => {
     expect(neighbourCheck(1, []).passed).toBe(false);
     expect(neighbourCheck(null, [1, 2]).value).toBe(0);
     expect(neighbourCheck(-1, [-0.4]).passed).toBe(false);
+    // Trend-following marks parameter neighbourhood diagnostic (not required)
+    const trendNeighbour = neighbourCheck(1, [], "trend-following");
+    expect(trendNeighbour.passed).toBe(true);
+    expect(trendNeighbour.threshold).toBe(
+      "not required for this strategy family"
+    );
+    // Macro-regime keeps >= 75% neighbourhood requirement
+    expect(neighbourCheck(1, [0.9, 0.8, 0.6, 0.2], "macro-regime").passed).toBe(
+      true
+    );
+  });
+
+  it("applies Layer 2 bar-based profiles and refuses option families in equity-bps evaluateGate", () => {
+    const inSample = evaluateInSample(bars, momentum, 2);
+    for (const optionFamily of [
+      "swing-options",
+      "daily-0dte-options",
+      "rare-event-options",
+    ] as const) {
+      expect(() =>
+        evaluateGate({
+          bars,
+          costBps: 2,
+          definition: momentum,
+          inSample,
+          ledger: ledger(1),
+          seed: "opt-refuse",
+          strategyFamily: optionFamily,
+        })
+      ).toThrow(InstantBacktestInputError);
+    }
+
+    const macro = evaluateGate({
+      bars,
+      costBps: 2,
+      definition: momentum,
+      inSample,
+      ledger: ledger(1),
+      seed: "macro-ap",
+      strategyFamily: "macro-regime",
+    });
+    expect(macro.strategyFamily).toBe("macro-regime");
+    expect(macro.passed).toBe(true);
+    expect(macro.checks.find((c) => c.id === "forwardFolds")?.threshold).toBe(
+      ">= 2 of 3"
+    );
+    expect(macro.checks.find((c) => c.id === "deflatedSharpe")?.threshold).toBe(
+      ">= 0.9"
+    );
+
+    const trend = evaluateGate({
+      bars,
+      costBps: 2,
+      definition: momentum,
+      inSample,
+      ledger: ledger(1),
+      seed: "trend-ap",
+      strategyFamily: "trend-following",
+    });
+    expect(trend.strategyFamily).toBe("trend-following");
+    expect(trend.checks.find((c) => c.id === "oosSharpe")?.threshold).toContain(
+      "PF >= 1.25"
+    );
+
+    const intraday = evaluateGate({
+      bars,
+      costBps: 2,
+      definition: momentum,
+      inSample,
+      ledger: ledger(1),
+      seed: "intraday-ap",
+      strategyFamily: "intraday-momentum",
+    });
+    expect(intraday.strategyFamily).toBe("intraday-momentum");
+    expect(intraday.checks.find((c) => c.id === "oosSharpe")?.threshold).toBe(
+      ">= 0.75 (DD >= -15%, PF >= 1.2)"
+    );
+    // finalP5/finalP50 are signed net returns (equity - 1), not equity multipliers (+1.0 offset)
+    expect(macro.monteCarlo?.finalP50).toBeLessThan(1);
+    expect(macro.monteCarlo?.finalP5).toBeLessThan(
+      macro.monteCarlo?.finalP50 ?? 0
+    );
+
+    // Zero OOS trades under a bar-based family yields null block-bootstrap summary and fails closed
+    const idleTrend = evaluateGate({
+      bars,
+      costBps: 2,
+      definition: never,
+      inSample: evaluateInSample(bars, never, 2),
+      ledger: ledger(1),
+      seed: "idle-trend",
+      strategyFamily: "trend-following",
+    });
+    expect(idleTrend.monteCarlo).toBeNull();
+    expect(idleTrend.passed).toBe(false);
+
+    // Strictly monotonic rising bars: 0 drawdown + positive CAGR + 1-2 OOS winning trades (0 loss -> PF = Infinity, block bootstrap <3 -> null)
+    const smoothCloses = Float64Array.from(
+      { length: 1000 },
+      (_, index) => 100 * Math.exp(0.001 * index)
+    );
+    const smoothOpens = Float64Array.from(smoothCloses, (close, index) =>
+      index === 0 ? close : (smoothCloses[index - 1] as number)
+    );
+    const smoothBars: BarColumns = {
+      c: smoothCloses,
+      h: Float64Array.from(smoothCloses, (close) => close + 0.1),
+      l: Float64Array.from(smoothOpens, (open) => open - 0.1),
+      o: smoothOpens,
+      t: bars.t,
+    };
+    const buyHold: StrategyDefinition = genomeDefinition(
+      {
+        entry: [{ block: "trendEma", params: [20] }],
+        exit: [{ block: "exitBelowSma", params: [200] }],
+        stop: null,
+        target: null,
+      },
+      "AP smooth"
+    );
+    const smoothReport = evaluateGate({
+      bars: smoothBars,
+      costBps: 2,
+      definition: buyHold,
+      inSample: evaluateInSample(smoothBars, buyHold, 2),
+      ledger: ledger(1),
+      seed: "smooth-zero-dd",
+      strategyFamily: "trend-following",
+    });
+    expect(
+      smoothReport.checks.find((c) => c.id === "oosSharpe")?.detail
+    ).toContain("zero-DD positive CAGR");
+
+    // 1-2 OOS winning trades with zero losing trades hits tradeProfitFactor grossLoss===0 && grossProfit>0 and block===null
+    const rareBars = trending(1000);
+    // Construct a gentle rising series with exactly 2 OOS dips so rareWinner makes 1-2 OOS trades
+    const twoDipCloses = Float64Array.from({ length: 1000 }, (_, i) => {
+      const base = 100 * Math.exp(0.0012 * i);
+      if (i >= 700 && i <= 708) return base * 0.94;
+      return base;
+    });
+    const twoDipBars: BarColumns = {
+      ...rareBars,
+      c: twoDipCloses,
+      h: Float64Array.from(twoDipCloses, (v) => v + 0.2),
+      l: Float64Array.from(twoDipCloses, (v) => v - 0.2),
+      o: Float64Array.from(twoDipCloses, (v, i) =>
+        i === 0 ? v : (twoDipCloses[i - 1] as number)
+      ),
+    };
+    const fewOos = evaluateGate({
+      bars: twoDipBars,
+      costBps: 2,
+      definition: momentum,
+      inSample: evaluateInSample(twoDipBars, momentum, 2),
+      ledger: ledger(1),
+      seed: "few-oos",
+      strategyFamily: "trend-following",
+    });
+    expect(fewOos.monteCarlo).toBeNull();
+    expect(fewOos.oos.trades).toBeLessThan(3);
   });
 });

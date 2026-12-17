@@ -1,0 +1,833 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1120 620"
+  width="1120"
+  height="620"
+  role="img"
+  aria-label="Before vs After: Universal Autopilot Gate vs Two-Layer Strategy-Family Gate Framework"
+>
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1019" />
+      <stop offset="100%" stop-color="#111827" />
+    </linearGradient>
+    <linearGradient id="redBar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#dc2626" />
+      <stop offset="100%" stop-color="#f87171" />
+    </linearGradient>
+    <linearGradient id="goldBar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#d97706" />
+      <stop offset="100%" stop-color="#fbbf24" />
+    </linearGradient>
+    <linearGradient id="greenBar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#059669" />
+      <stop offset="100%" stop-color="#34d399" />
+    </linearGradient>
+    <marker
+      id="arrowRed"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#f87171" />
+    </marker>
+    <marker
+      id="arrowGreen"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+    </marker>
+    <marker
+      id="arrowGold"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24" />
+    </marker>
+  </defs>
+
+  <rect width="1120" height="620" rx="16" fill="url(#bgGrad)" />
+
+  <!-- Header -->
+  <text
+    x="40"
+    y="46"
+    fill="#f9fafb"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="22"
+    font-weight="700"
+  >
+    Vertex Gate Fitness Upgrade: One-Size Gate → Two-Layer Strategy-Family
+    Profiles
+  </text>
+  <text
+    x="40"
+    y="70"
+    fill="#9ca3af"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="13"
+  >
+    Research &amp; backtest validation only · Layer 1 hard safety rules &amp;
+    live final-order-gate.ts untouched
+  </text>
+
+  <!-- LEFT PANEL: BEFORE -->
+  <rect
+    x="32"
+    y="92"
+    width="468"
+    height="496"
+    rx="14"
+    fill="#161b26"
+    stroke="#7f1d1d"
+    stroke-width="1.5"
+  />
+  <rect x="48" y="108" width="96" height="26" rx="13" fill="#7f1d1d" />
+  <text
+    x="96"
+    y="125"
+    text-anchor="middle"
+    fill="#fecaca"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    BEFORE
+  </text>
+  <text
+    x="158"
+    y="126"
+    fill="#f87171"
+    font-family="system-ui, sans-serif"
+    font-size="15"
+    font-weight="600"
+  >
+    Single Universal Daily-Bar Gate
+  </text>
+
+  <!-- Funnel input icons on left -->
+  <g transform="translate(54, 158)">
+    <rect width="110" height="32" rx="6" fill="#1f2937" stroke="#374151" />
+    <text
+      x="55"
+      y="21"
+      text-anchor="middle"
+      fill="#d1d5db"
+      font-family="system-ui, sans-serif"
+      font-size="11"
+    >
+      Macro / Trend
+    </text>
+    <rect
+      y="44"
+      width="110"
+      height="32"
+      rx="6"
+      fill="#1f2937"
+      stroke="#374151"
+    />
+    <text
+      x="55"
+      y="65"
+      text-anchor="middle"
+      fill="#d1d5db"
+      font-family="system-ui, sans-serif"
+      font-size="11"
+    >
+      21-75 DTE Opt
+    </text>
+    <rect
+      y="88"
+      width="110"
+      height="32"
+      rx="6"
+      fill="#1f2937"
+      stroke="#f59e0b"
+    />
+    <text
+      x="55"
+      y="109"
+      text-anchor="middle"
+      fill="#fde68a"
+      font-family="system-ui, sans-serif"
+      font-size="11"
+    >
+      Daily 0DTE
+    </text>
+    <rect
+      y="132"
+      width="110"
+      height="32"
+      rx="6"
+      fill="#1f2937"
+      stroke="#ef4444"
+    />
+    <text
+      x="55"
+      y="153"
+      text-anchor="middle"
+      fill="#fecaca"
+      font-family="system-ui, sans-serif"
+      font-size="11"
+    >
+      4x/yr Rare Event
+    </text>
+  </g>
+
+  <!-- Arrows into single gate -->
+  <path
+    d="M 168 174 C 195 174, 198 228, 224 228"
+    fill="none"
+    stroke="#f87171"
+    stroke-width="1.8"
+    marker-end="url(#arrowRed)"
+  />
+  <path
+    d="M 168 218 C 195 218, 198 236, 224 236"
+    fill="none"
+    stroke="#f87171"
+    stroke-width="1.8"
+    marker-end="url(#arrowRed)"
+  />
+  <path
+    d="M 168 262 C 195 262, 198 244, 224 244"
+    fill="none"
+    stroke="#f87171"
+    stroke-width="1.8"
+    marker-end="url(#arrowRed)"
+  />
+  <path
+    d="M 168 306 C 195 306, 198 252, 224 252"
+    fill="none"
+    stroke="#f87171"
+    stroke-width="1.8"
+    marker-end="url(#arrowRed)"
+  />
+
+  <!-- Single bottleneck box -->
+  <rect
+    x="232"
+    y="182"
+    width="244"
+    height="128"
+    rx="10"
+    fill="#231419"
+    stroke="#ef4444"
+    stroke-width="1.5"
+  />
+  <text
+    x="354"
+    y="206"
+    text-anchor="middle"
+    fill="#fca5a5"
+    font-family="system-ui, sans-serif"
+    font-size="13"
+    font-weight="700"
+  >
+    AUTOPILOT_GATE (Fixed)
+  </text>
+  <text x="248" y="230" fill="#e5e7eb" font-family="monospace" font-size="11">
+    minBars: 500 · trades &gt;= 30
+  </text>
+  <text x="248" y="250" fill="#e5e7eb" font-family="monospace" font-size="11">
+    Sharpe &gt;= 0.5 · 3/3 folds
+  </text>
+  <text x="248" y="270" fill="#f87171" font-family="monospace" font-size="11">
+    DSR &gt;= 0.95 (M=70 → SR&gt;3.01!)
+  </text>
+  <text x="248" y="290" fill="#f87171" font-family="monospace" font-size="11">
+    equity bps (1-2 bps ≠ combo)
+  </text>
+
+  <!-- Failure mode mini-chart -->
+  <text
+    x="54"
+    y="366"
+    fill="#d1d5db"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    font-weight="600"
+  >
+    Two-Way Failure Modes
+  </text>
+  <!-- Bar 1: Rare-event DSR lock-out -->
+  <text
+    x="54"
+    y="394"
+    fill="#9ca3af"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+  >
+    Rare-event DSR hurdle (n=27, M=70)
+  </text>
+  <rect x="54" y="402" width="420" height="16" rx="4" fill="#1f2937" />
+  <rect x="54" y="402" width="380" height="16" rx="4" fill="url(#redBar)" />
+  <text
+    x="442"
+    y="414"
+    fill="#fecaca"
+    font-family="monospace"
+    font-size="11"
+    font-weight="700"
+  >
+    SR 3.01
+  </text>
+
+  <!-- Bar 2: Daily 0DTE equity bps undercount -->
+  <text
+    x="54"
+    y="444"
+    fill="#9ca3af"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+  >
+    Equity bps vs real 4-leg NBBO combo cost
+  </text>
+  <rect x="54" y="452" width="420" height="16" rx="4" fill="#1f2937" />
+  <rect x="54" y="452" width="22" height="16" rx="4" fill="#6b7280" />
+  <text x="84" y="464" fill="#9ca3af" font-family="monospace" font-size="11">
+    2 bps equity (blind)
+  </text>
+  <rect x="54" y="474" width="330" height="16" rx="4" fill="url(#goldBar)" />
+  <text x="392" y="486" fill="#fde68a" font-family="monospace" font-size="11">
+    15-40% credit
+  </text>
+
+  <!-- Bar 3: IID vs Block DD -->
+  <text
+    x="54"
+    y="518"
+    fill="#9ca3af"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+  >
+    IID bootstrap hides vol-cluster DD
+  </text>
+  <rect x="54" y="526" width="170" height="14" rx="4" fill="#4b5563" />
+  <text x="232" y="537" fill="#9ca3af" font-family="monospace" font-size="11">
+    -15% IID (misses tail)
+  </text>
+  <rect x="54" y="546" width="250" height="14" rx="4" fill="url(#redBar)" />
+  <text x="312" y="557" fill="#fecaca" font-family="monospace" font-size="11">
+    -22% weekly block
+  </text>
+
+  <!-- RIGHT PANEL: AFTER -->
+  <rect
+    x="520"
+    y="92"
+    width="568"
+    height="496"
+    rx="14"
+    fill="#111a22"
+    stroke="#065f46"
+    stroke-width="1.5"
+  />
+  <rect x="536" y="108" width="96" height="26" rx="13" fill="#065f46" />
+  <text
+    x="584"
+    y="125"
+    text-anchor="middle"
+    fill="#a7f3d0"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    AFTER
+  </text>
+  <text
+    x="646"
+    y="126"
+    fill="#34d399"
+    font-family="system-ui, sans-serif"
+    font-size="15"
+    font-weight="600"
+  >
+    Two-Layer Gate Framework (TS + Python Parity)
+  </text>
+
+  <!-- Layer 1 Shield Banner -->
+  <rect
+    x="540"
+    y="148"
+    width="528"
+    height="72"
+    rx="10"
+    fill="#1c1917"
+    stroke="#f59e0b"
+    stroke-width="1.8"
+  />
+  <!-- Shield Icon -->
+  <path
+    d="M 566 164 L 580 170 L 580 184 C 580 194, 573 201, 566 205 C 559 201, 552 194, 552 184 L 552 170 Z"
+    fill="none"
+    stroke="#fbbf24"
+    stroke-width="2"
+  />
+  <path
+    d="M 561 184 L 565 188 L 572 179"
+    fill="none"
+    stroke="#fbbf24"
+    stroke-width="2"
+  />
+  <text
+    x="596"
+    y="172"
+    fill="#fbbf24"
+    font-family="system-ui, sans-serif"
+    font-size="13"
+    font-weight="700"
+  >
+    LAYER 1 · IMMUTABLE OWNER SAFETY FLOOR (NEVER RELAXED)
+  </text>
+  <text x="596" y="192" fill="#e5e7eb" font-family="monospace" font-size="11">
+    Options-only · Defined-risk · &lt;=2% NLV · 3d/15:45 ET exit · Z01-Z08
+  </text>
+  <text
+    x="596"
+    y="209"
+    fill="#9ca3af"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+  >
+    executionAuthority: "none" · final-order-gate.ts untouched
+  </text>
+
+  <!-- Down arrows from Layer 1 to Layer 2 -->
+  <line
+    x1="804"
+    y1="220"
+    x2="804"
+    y2="244"
+    stroke="#fbbf24"
+    stroke-width="2"
+    marker-end="url(#arrowGold)"
+  />
+
+  <!-- Layer 2: 6 Strategy-Family Profiles Grid -->
+  <text
+    x="540"
+    y="262"
+    fill="#a7f3d0"
+    font-family="system-ui, sans-serif"
+    font-size="13"
+    font-weight="700"
+  >
+    LAYER 2 · SIX STRATEGY-FAMILY VALIDATION PROFILES
+  </text>
+
+  <!-- Row 1: 3 bar/swing profiles -->
+  <g transform="translate(540, 274)">
+    <rect
+      width="168"
+      height="76"
+      rx="8"
+      fill="#172330"
+      stroke="#38bdf8"
+      stroke-width="1.2"
+    />
+    <text
+      x="10"
+      y="20"
+      fill="#7dd3fc"
+      font-family="system-ui, sans-serif"
+      font-size="11"
+      font-weight="700"
+    >
+      1. macro-regime
+    </text>
+    <text x="10" y="38" fill="#d1d5db" font-family="monospace" font-size="10">
+      Calmar&gt;=0.5 · DD&lt;=20%
+    </text>
+    <text x="10" y="53" fill="#d1d5db" font-family="monospace" font-size="10">
+      DSR&gt;=0.90 · 2/3 folds
+    </text>
+    <text x="10" y="68" fill="#9ca3af" font-family="monospace" font-size="10">
+      equity-bps 2x
+    </text>
+
+    <rect
+      x="180"
+      width="168"
+      height="76"
+      rx="8"
+      fill="#172330"
+      stroke="#38bdf8"
+      stroke-width="1.2"
+    />
+    <text
+      x="190"
+      y="20"
+      fill="#7dd3fc"
+      font-family="system-ui, sans-serif"
+      font-size="11"
+      font-weight="700"
+    >
+      2. trend-following
+    </text>
+    <text x="190" y="38" fill="#d1d5db" font-family="monospace" font-size="10">
+      PF&gt;=1.25 · PBO&lt;0.25
+    </text>
+    <text x="190" y="53" fill="#d1d5db" font-family="monospace" font-size="10">
+      DSR&gt;=0.95 · block boot
+    </text>
+    <text x="190" y="68" fill="#9ca3af" font-family="monospace" font-size="10">
+      equity-bps 2x
+    </text>
+
+    <rect
+      x="360"
+      width="168"
+      height="76"
+      rx="8"
+      fill="#172826"
+      stroke="#34d399"
+      stroke-width="1.2"
+    />
+    <text
+      x="370"
+      y="20"
+      fill="#6ee7b7"
+      font-family="system-ui, sans-serif"
+      font-size="11"
+      font-weight="700"
+    >
+      3. swing-options
+    </text>
+    <text x="370" y="38" fill="#d1d5db" font-family="monospace" font-size="10">
+      21-75 DTE · SR&gt;=0.5
+    </text>
+    <text x="370" y="53" fill="#d1d5db" font-family="monospace" font-size="10">
+      DSR&gt;=0.95 · block boot
+    </text>
+    <text x="370" y="68" fill="#34d399" font-family="monospace" font-size="10">
+      NBBO c/leg 1.5x/2x
+    </text>
+  </g>
+
+  <!-- Row 2: intraday + 0DTE + rare event -->
+  <g transform="translate(540, 362)">
+    <rect
+      width="168"
+      height="84"
+      rx="8"
+      fill="#172330"
+      stroke="#38bdf8"
+      stroke-width="1.2"
+    />
+    <text
+      x="10"
+      y="20"
+      fill="#7dd3fc"
+      font-family="system-ui, sans-serif"
+      font-size="11"
+      font-weight="700"
+    >
+      4. intraday-momentum
+    </text>
+    <text x="10" y="38" fill="#d1d5db" font-family="monospace" font-size="10">
+      N&gt;=200 · SR&gt;=0.75
+    </text>
+    <text x="10" y="53" fill="#d1d5db" font-family="monospace" font-size="10">
+      PF&gt;=1.2 · PBO&lt;0.20
+    </text>
+    <text x="10" y="68" fill="#9ca3af" font-family="monospace" font-size="10">
+      equity-bps 2x
+    </text>
+
+    <rect
+      x="180"
+      width="168"
+      height="84"
+      rx="8"
+      fill="#142921"
+      stroke="#10b981"
+      stroke-width="1.8"
+    />
+    <text
+      x="190"
+      y="20"
+      fill="#34d399"
+      font-family="system-ui, sans-serif"
+      font-size="11"
+      font-weight="700"
+    >
+      5. daily-0dte-options
+    </text>
+    <text x="190" y="38" fill="#d1d5db" font-family="monospace" font-size="10">
+      ROMR CI&gt;0 · CVaR95
+    </text>
+    <text x="190" y="53" fill="#fde68a" font-family="monospace" font-size="10">
+      M&lt;=5 · DSR diag&lt;-1.5
+    </text>
+    <text x="190" y="68" fill="#34d399" font-family="monospace" font-size="10">
+      NBBO c/leg 1.5x pass
+    </text>
+    <text x="190" y="80" fill="#9ca3af" font-family="monospace" font-size="9">
+      2x diag · DD&lt;=10%
+    </text>
+
+    <rect
+      x="360"
+      width="168"
+      height="84"
+      rx="8"
+      fill="#142921"
+      stroke="#10b981"
+      stroke-width="1.8"
+    />
+    <text
+      x="370"
+      y="20"
+      fill="#34d399"
+      font-family="system-ui, sans-serif"
+      font-size="11"
+      font-weight="700"
+    >
+      6. rare-event-options
+    </text>
+    <text x="370" y="38" fill="#d1d5db" font-family="monospace" font-size="10">
+      n&gt;=20 · pilot&lt;40
+    </text>
+    <text x="370" y="53" fill="#34d399" font-family="monospace" font-size="10">
+      DSR EXEMPT · M&lt;=3
+    </text>
+    <text x="370" y="68" fill="#34d399" font-family="monospace" font-size="10">
+      NBBO c/leg 1.5x pass
+    </text>
+    <text x="370" y="80" fill="#9ca3af" font-family="monospace" font-size="9">
+      2x diag · 2-shock LOO
+    </text>
+  </g>
+
+  <!-- Combo Spread Stress Ladder Visual -->
+  <rect
+    x="540"
+    y="462"
+    width="528"
+    height="110"
+    rx="10"
+    fill="#0f172a"
+    stroke="#1e3a5f"
+    stroke-width="1.2"
+  />
+  <text
+    x="556"
+    y="484"
+    fill="#93c5fd"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    Cents/Leg NBBO Combo Spread Stress Ladder (Options Families)
+  </text>
+
+  <!-- 4 ladder pills with arrows -->
+  <rect
+    x="556"
+    y="498"
+    width="108"
+    height="58"
+    rx="7"
+    fill="#1e293b"
+    stroke="#475569"
+  />
+  <text
+    x="610"
+    y="518"
+    text-anchor="middle"
+    fill="#cbd5e1"
+    font-family="monospace"
+    font-size="12"
+    font-weight="700"
+  >
+    0x Gross
+  </text>
+  <text
+    x="610"
+    y="535"
+    text-anchor="middle"
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="10"
+  >
+    Mid baseline
+  </text>
+  <text
+    x="610"
+    y="549"
+    text-anchor="middle"
+    fill="#64748b"
+    font-family="monospace"
+    font-size="9"
+  >
+    0 spread, 0 fee
+  </text>
+
+  <line
+    x1="664"
+    y1="527"
+    x2="684"
+    y2="527"
+    stroke="#34d399"
+    stroke-width="1.8"
+    marker-end="url(#arrowGreen)"
+  />
+
+  <rect
+    x="688"
+    y="498"
+    width="108"
+    height="58"
+    rx="7"
+    fill="#1e293b"
+    stroke="#38bdf8"
+  />
+  <text
+    x="742"
+    y="518"
+    text-anchor="middle"
+    fill="#7dd3fc"
+    font-family="monospace"
+    font-size="12"
+    font-weight="700"
+  >
+    1x NBBO
+  </text>
+  <text
+    x="742"
+    y="535"
+    text-anchor="middle"
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="10"
+  >
+    Base c/leg
+  </text>
+  <text
+    x="742"
+    y="549"
+    text-anchor="middle"
+    fill="#64748b"
+    font-family="monospace"
+    font-size="9"
+  >
+    + OCC/exch fee
+  </text>
+
+  <line
+    x1="796"
+    y1="527"
+    x2="816"
+    y2="527"
+    stroke="#34d399"
+    stroke-width="1.8"
+    marker-end="url(#arrowGreen)"
+  />
+
+  <rect
+    x="820"
+    y="498"
+    width="114"
+    height="58"
+    rx="7"
+    fill="#064e3b"
+    stroke="#34d399"
+    stroke-width="1.8"
+  />
+  <text
+    x="877"
+    y="518"
+    text-anchor="middle"
+    fill="#a7f3d0"
+    font-family="monospace"
+    font-size="12"
+    font-weight="700"
+  >
+    1.5x PASS
+  </text>
+  <text
+    x="877"
+    y="535"
+    text-anchor="middle"
+    fill="#d1fae5"
+    font-family="system-ui, sans-serif"
+    font-size="10"
+  >
+    Required +EV
+  </text>
+  <text
+    x="877"
+    y="549"
+    text-anchor="middle"
+    fill="#6ee7b7"
+    font-family="monospace"
+    font-size="9"
+  >
+    Binary gate
+  </text>
+
+  <line
+    x1="934"
+    y1="527"
+    x2="954"
+    y2="527"
+    stroke="#fbbf24"
+    stroke-width="1.8"
+    marker-end="url(#arrowGold)"
+  />
+
+  <rect
+    x="958"
+    y="498"
+    width="96"
+    height="58"
+    rx="7"
+    fill="#451a03"
+    stroke="#f59e0b"
+    stroke-width="1.4"
+  />
+  <text
+    x="1006"
+    y="518"
+    text-anchor="middle"
+    fill="#fde68a"
+    font-family="monospace"
+    font-size="12"
+    font-weight="700"
+  >
+    2x DIAG
+  </text>
+  <text
+    x="1006"
+    y="535"
+    text-anchor="middle"
+    fill="#fef3c7"
+    font-family="system-ui, sans-serif"
+    font-size="10"
+  >
+    Warning only
+  </text>
+  <text
+    x="1006"
+    y="549"
+    text-anchor="middle"
+    fill="#fbbf24"
+    font-family="monospace"
+    font-size="9"
+  >
+    Non-blocking
+  </text>
+</svg>

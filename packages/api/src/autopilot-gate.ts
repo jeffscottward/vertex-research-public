@@ -10,9 +10,12 @@ import {
   type AnalyticsEquityPoint,
   createRandom,
   monteCarlo,
+  type ReturnStats,
   returnStats,
   seedFrom,
 } from "./backtest-analytics.ts";
+import type { GateProfile, StrategyFamily } from "./contracts/gate-profiles.ts";
+import { blockBootstrapDrawdown, getGateProfile } from "./gate-profiles.ts";
 import {
   type BarColumns,
   downsampleIndexes,
@@ -100,6 +103,7 @@ export type AutopilotLedger = Readonly<{
 export type GateReport = Readonly<{
   version: string;
   passed: boolean;
+  strategyFamily?: StrategyFamily;
   checks: readonly AutopilotGateCheck[];
   splitT: string;
   oos: Readonly<{
@@ -347,6 +351,105 @@ const dsrCheckDetail = (
   return `In-sample Sharpe deflated for ${total} trials on this series (expected maximum ${format(dsr.expectedMaxSharpe, 4)} per bar).`;
 };
 
+type GateMonteSummary = NonNullable<GateReport["monteCarlo"]>;
+
+const resolveMonteSummary = (
+  oosTradeReturns: readonly number[],
+  profile: GateProfile | null,
+  seed: string
+): GateMonteSummary | null => {
+  if (oosTradeReturns.length === 0) return null;
+  if (profile === null) {
+    const monte = monteCarlo(
+      oosTradeReturns,
+      1,
+      "bootstrap",
+      createRandom(seedFrom(seed))
+    );
+    return {
+      drawdownP5: monte.maxDrawdown.p5,
+      finalP5: monte.finalPnl.p5,
+      finalP50: monte.finalPnl.p50,
+      probabilityOfProfit: monte.probabilityOfProfit,
+    };
+  }
+  const block = blockBootstrapDrawdown(
+    oosTradeReturns,
+    profile.bootstrapAndStress.defaultBlockLength,
+    1000,
+    seed
+  );
+  if (block === null) return null;
+  return {
+    drawdownP5: block.drawdownP5,
+    finalP5: block.finalP5 - 1,
+    finalP50: block.finalP50 - 1,
+    probabilityOfProfit: block.probabilityOfProfit,
+  };
+};
+
+const tradeProfitFactor = (returns: readonly number[]): number | null => {
+  let grossProfit = 0;
+  let grossLoss = 0;
+  for (const r of returns) {
+    if (r > 0) grossProfit += r;
+    else grossLoss += Math.abs(r);
+  }
+  if (grossLoss === 0) return grossProfit > 0 ? Number.POSITIVE_INFINITY : null;
+  return grossProfit / grossLoss;
+};
+
+const primaryMetricCheck = (
+  oos: ReturnStats,
+  oosTradeReturns: readonly number[],
+  profile: GateProfile | null
+): AutopilotGateCheck => {
+  const gate = AUTOPILOT_GATE;
+  if (profile === null) {
+    return check(
+      "oosSharpe",
+      "Out-of-sample Sharpe",
+      oos.sharpe !== null && oos.sharpe >= gate.oosSharpeMin,
+      oos.sharpe,
+      `>= ${gate.oosSharpeMin}`,
+      `Annualized Sharpe ratio on the last ${Math.round((1 - gate.inSampleFraction) * 100)}% of the bars: ${format(oos.sharpe)}.`
+    );
+  }
+  if (profile.metrics.oosSharpeMin !== null) {
+    const pf = tradeProfitFactor(oosTradeReturns);
+    const pfMin = profile.metrics.profitFactorMin as number;
+    return check(
+      "oosSharpe",
+      "Out-of-sample Sharpe",
+      oos.sharpe !== null &&
+        oos.sharpe >= profile.metrics.oosSharpeMin &&
+        oos.maxDrawdown >= profile.metrics.maxOosDrawdownMin &&
+        pf !== null &&
+        pf >= pfMin,
+      oos.sharpe,
+      `>= ${profile.metrics.oosSharpeMin} (DD >= ${profile.metrics.maxOosDrawdownMin * 100}%, PF >= ${pfMin})`,
+      `Annualized Sharpe ratio on the last ${Math.round((1 - gate.inSampleFraction) * 100)}% of the bars: ${format(oos.sharpe)}.`
+    );
+  }
+  const calmarMin = profile.metrics.calmarMin as number;
+  const zeroDdWinner = oos.maxDrawdown === 0 && oos.cagr > 0;
+  const calmarOk =
+    zeroDdWinner || (oos.calmar !== null && oos.calmar >= calmarMin);
+  const pf = tradeProfitFactor(oosTradeReturns);
+  const pfOk =
+    profile.metrics.profitFactorMin === null ||
+    (pf !== null && pf >= profile.metrics.profitFactorMin);
+  const ddOk = oos.maxDrawdown >= profile.metrics.maxOosDrawdownMin;
+  return check(
+    "oosSharpe",
+    `Primary OOS metric (${profile.family})`,
+    calmarOk && pfOk && ddOk,
+    oos.calmar,
+    `Calmar >= ${calmarMin}${profile.metrics.profitFactorMin === null ? "" : `, PF >= ${profile.metrics.profitFactorMin}`}, DD >= ${profile.metrics.maxOosDrawdownMin * 100}%`,
+    `Calmar ${zeroDdWinner ? "zero-DD positive CAGR" : format(oos.calmar)}, DD ${(oos.maxDrawdown * 100).toFixed(1)}%.`
+  );
+};
+
 /**
  * Runs the fixed gate (all checks except the neighbour check, which the refine step adds). The
  * ledger total must count every trial on the series: every bred, random and neighbour candidate.
@@ -363,6 +466,8 @@ export const evaluateGate = (
     sectorQuadrants?: SectorQuadrantSeries | undefined;
     /** Daily series of the definition's series filters, when it has any. */
     series?: StrategySeriesInput | undefined;
+    /** Optional Layer 2 strategy family (bar-based families only; options families must use combo spread stress). */
+    strategyFamily?: StrategyFamily | undefined;
   }>
 ): GateReport => {
   const {
@@ -373,7 +478,15 @@ export const evaluateGate = (
     ledger,
     sectorQuadrants,
     series,
+    strategyFamily,
   } = input;
+  const profile =
+    strategyFamily === undefined ? null : getGateProfile(strategyFamily);
+  if (profile !== null && profile.costModel.kind !== "equity-bps") {
+    throw new InstantBacktestInputError(
+      `Strategy family "${profile.family}" uses cents/leg NBBO combo spread stress and cannot be validated with equity costBps in evaluateGate; use evaluateStrategyFamilyGate instead.`
+    );
+  }
   const gate = AUTOPILOT_GATE;
   requireBars(bars);
   const end = splitIndex(bars.c.length);
@@ -381,15 +494,12 @@ export const evaluateGate = (
   const oos = outOfSample(bars, run, end);
   const oosTrades = run.trades.filter((trade) => trade.entryIndex >= end);
   const folds = foldsOf(bars, run.equity, end);
-  const monte =
-    oosTrades.length === 0
-      ? null
-      : monteCarlo(
-          oosTrades.map((trade) => trade.netReturn),
-          1,
-          "bootstrap",
-          createRandom(seedFrom(input.seed))
-        );
+  const oosTradeReturns = oosTrades.map((trade) => trade.netReturn);
+  const monteSummary = resolveMonteSummary(
+    oosTradeReturns,
+    profile,
+    input.seed
+  );
   const stressBps =
     Math.max(costBps, gate.minCostBps) * gate.costStressMultiple;
   const stressed = outOfSample(
@@ -418,60 +528,71 @@ export const evaluateGate = (
   const fdr = testing.benjaminiHochberg;
   const oosSharpe = oos.sharpe;
   const profitableFolds = folds.filter((fold) => fold.totalReturn > 0).length;
+  const minFolds =
+    profile === null
+      ? gate.forwardFolds
+      : profile.oosAndWalkForward.minProfitableFolds;
+  const minTradesTotal = profile?.sample.minTradesTotal ?? gate.minTradesTotal;
+  const minTradesOos = profile?.sample.minTradesOos ?? gate.minTradesOos;
+  const dsrMin =
+    profile?.multipleTesting.deflatedSharpeMin ?? gate.deflatedSharpeMin;
+  const fdrAlpha = profile?.multipleTesting.fdrAlpha ?? gate.fdrAlpha;
+  const ddP5Min =
+    profile?.bootstrapAndStress.drawdownP5Min ?? gate.monteCarloDrawdownP5Min;
+  const profitMin =
+    profile?.bootstrapAndStress.probabilityOfProfitMin ??
+    gate.monteCarloProfitMin;
+
   const checks: AutopilotGateCheck[] = [
-    check(
-      "oosSharpe",
-      "Out-of-sample Sharpe",
-      oosSharpe !== null && oosSharpe >= gate.oosSharpeMin,
-      oosSharpe,
-      `>= ${gate.oosSharpeMin}`,
-      `Annualized Sharpe ratio on the last ${Math.round((1 - gate.inSampleFraction) * 100)}% of the bars: ${format(oosSharpe)}.`
-    ),
+    primaryMetricCheck(oos, oosTradeReturns, profile),
     check(
       "forwardFolds",
       "Forward folds profitable",
-      profitableFolds === gate.forwardFolds,
+      profitableFolds >= minFolds,
       profitableFolds,
-      `${gate.forwardFolds} of ${gate.forwardFolds}`,
+      profile === null
+        ? `${gate.forwardFolds} of ${gate.forwardFolds}`
+        : `>= ${minFolds} of ${gate.forwardFolds}`,
       `Fold returns: ${folds.map((fold) => `${(fold.totalReturn * 100).toFixed(1)}%`).join(", ")}.`
     ),
     check(
       "monteCarlo",
-      "Monte Carlo trade bootstrap",
-      monte !== null &&
-        monte.probabilityOfProfit >= gate.monteCarloProfitMin &&
-        monte.maxDrawdown.p5 >= gate.monteCarloDrawdownP5Min,
-      monte?.probabilityOfProfit ?? null,
-      `P(profit) >= ${gate.monteCarloProfitMin}, 5th percentile drawdown >= ${gate.monteCarloDrawdownP5Min * 100}%`,
-      monte === null
+      profile === null
+        ? "Monte Carlo trade bootstrap"
+        : "Block-bootstrap trade Monte Carlo",
+      monteSummary !== null &&
+        monteSummary.probabilityOfProfit >= profitMin &&
+        monteSummary.drawdownP5 >= ddP5Min,
+      monteSummary?.probabilityOfProfit ?? null,
+      `P(profit) >= ${profitMin}, 5th percentile drawdown >= ${ddP5Min * 100}%`,
+      monteSummary === null
         ? "No out-of-sample trades to resample."
-        : `P(profit) ${format(monte.probabilityOfProfit)}, 5th percentile drawdown ${(monte.maxDrawdown.p5 * 100).toFixed(1)}% over 1000 bootstrap paths of ${oosTrades.length} trades.`
+        : `P(profit) ${format(monteSummary.probabilityOfProfit)}, 5th percentile drawdown ${(monteSummary.drawdownP5 * 100).toFixed(1)}% over 1000 bootstrap paths of ${oosTrades.length} trades.`
     ),
     check(
       "deflatedSharpe",
       "Deflated Sharpe ratio",
-      dsr !== null && dsr.probability >= gate.deflatedSharpeMin,
+      dsr !== null && dsr.probability >= dsrMin,
       dsr?.probability ?? null,
-      `>= ${gate.deflatedSharpeMin}`,
+      `>= ${dsrMin}`,
       dsrCheckDetail(dsr, testing.deflatedSharpeReason, ledger.total)
     ),
     check(
       "fdr",
       "Benjamini-Hochberg q-value",
-      fdr !== null && fdr.qValue <= gate.fdrAlpha,
+      fdr !== null && fdr.qValue <= fdrAlpha,
       fdr?.qValue ?? null,
-      `<= ${gate.fdrAlpha}`,
+      `<= ${fdrAlpha}`,
       fdr === null
         ? String(testing.benjaminiHochbergReason)
-        : `${fdr.tested} tests, ${fdr.discoveries} discoveries at ${gate.fdrAlpha}.`
+        : `${fdr.tested} tests, ${fdr.discoveries} discoveries at ${fdrAlpha}.`
     ),
     check(
       "minTrades",
       "Minimum trades",
-      run.trades.length >= gate.minTradesTotal &&
-        oosTrades.length >= gate.minTradesOos,
+      run.trades.length >= minTradesTotal && oosTrades.length >= minTradesOos,
       run.trades.length,
-      `>= ${gate.minTradesTotal} in total, >= ${gate.minTradesOos} out of sample`,
+      `>= ${minTradesTotal} in total, >= ${minTradesOos} out of sample`,
       `${run.trades.length} trades in total, ${oosTrades.length} out of sample.`
     ),
     check(
@@ -510,15 +631,7 @@ export const evaluateGate = (
             tested: fdr.tested,
           },
     folds,
-    monteCarlo:
-      monte === null
-        ? null
-        : {
-            drawdownP5: monte.maxDrawdown.p5,
-            finalP5: monte.finalPnl.p5,
-            finalP50: monte.finalPnl.p50,
-            probabilityOfProfit: monte.probabilityOfProfit,
-          },
+    monteCarlo: monteSummary,
     oos: {
       cagr: oos.cagr,
       maxDrawdown: oos.maxDrawdown,
@@ -528,6 +641,7 @@ export const evaluateGate = (
     },
     passed: checks.every((item) => item.passed),
     splitT: iso(bars, end),
+    ...(strategyFamily === undefined ? {} : { strategyFamily }),
     tradesTotal: run.trades.length,
     version: gate.version,
   };
@@ -540,9 +654,16 @@ export const evaluateGate = (
  */
 export const neighbourCheck = (
   candidateSharpe: number | null,
-  neighbours: readonly (number | null)[]
+  neighbours: readonly (number | null)[],
+  strategyFamily?: StrategyFamily
 ): AutopilotGateCheck => {
   const gate = AUTOPILOT_GATE;
+  const profile =
+    strategyFamily === undefined ? null : getGateProfile(strategyFamily);
+  const shareMin =
+    profile === null
+      ? gate.neighbourShareMin
+      : profile.multipleTesting.neighbourShareMin;
   const floor =
     candidateSharpe === null
       ? null
@@ -552,12 +673,22 @@ export const neighbourCheck = (
       floor !== null && sharpe !== null && sharpe > 0 && sharpe >= floor
   ).length;
   const share = neighbours.length === 0 ? 0 : held / neighbours.length;
+  if (shareMin === null) {
+    return check(
+      "neighbours",
+      "Parameter neighbourhood (diagnostic)",
+      true,
+      share,
+      "not required for this strategy family",
+      `${held} of ${neighbours.length} neighbours hold up (diagnostic only for ${profile?.family}).`
+    );
+  }
   return check(
     "neighbours",
     "Parameter neighbourhood",
-    neighbours.length > 0 && share >= gate.neighbourShareMin,
+    neighbours.length > 0 && share >= shareMin,
     share,
-    `>= ${gate.neighbourShareMin * 100}% of neighbours keep >= ${gate.neighbourSharpeRatio * 100}% of the out-of-sample Sharpe`,
+    `>= ${shareMin * 100}% of neighbours keep >= ${gate.neighbourSharpeRatio * 100}% of the out-of-sample Sharpe`,
     `${held} of ${neighbours.length} neighbours hold up.`
   );
 };

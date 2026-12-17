@@ -21,6 +21,8 @@ export {
   sweepParamApplies,
 } from "./backtest-sweep-grid.ts";
 export { redactClickRoute, redactClickText } from "./click-log-redaction.ts";
+export * from "./gate-profiles.ts";
+export * from "./option-combo-stress.ts";
 export type { ApiClient, ApiClientOptions } from "./client.ts";
 export { createApiClient } from "./client.ts";
 export {
@@ -159,6 +161,7 @@ export * from "./contracts/engine-comparison.ts";
 export * from "./contracts/engines.ts";
 export * from "./contracts/flow.ts";
 export * from "./contracts/forward-drift.ts";
+export * from "./contracts/gate-profiles.ts";
 export * from "./contracts/golive-drafts.ts";
 export * from "./contracts/ibkr-monitor.ts";
 export * from "./contracts/ibkr-recovery.ts";
