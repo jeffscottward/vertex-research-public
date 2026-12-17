@@ -1,0 +1,148 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" width="1200" height="720" role="img" aria-label="Before and after wiring lib/long-calendar-spread-c into paper Go-Live draft pipeline, plus qj/W07 evaluation">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b0f17"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+    <marker id="arrowGold" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b"/>
+    </marker>
+    <marker id="arrowGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#22c55e"/>
+    </marker>
+    <marker id="arrowRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#ef4444"/>
+    </marker>
+    <marker id="arrowMuted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/>
+    </marker>
+  </defs>
+
+  <rect width="1200" height="720" fill="url(#bg)"/>
+
+  <!-- Header -->
+  <text x="44" y="48" fill="#f8fafc" font-family="Manrope, system-ui, sans-serif" font-size="24" font-weight="700">Long Calendar Spread C: Paper/Forward Go-Live Wiring</text>
+  <text x="44" y="74" fill="#94a3b8" font-family="Public Sans, system-ui, sans-serif" font-size="14">Options only · Defined risk (max loss = debit &lt;= 2% NLV) · No shares · Live combo send blocked (paper promotion only)</text>
+  <rect x="960" y="28" width="196" height="32" rx="16" fill="#1e293b" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="1058" y="49" text-anchor="middle" fill="#fbbf24" font-family="Public Sans, system-ui, sans-serif" font-size="13" font-weight="600">PAPER / FORWARD ONLY</text>
+
+  <!-- BEFORE FLOW -->
+  <rect x="44" y="102" width="1112" height="172" rx="12" fill="#131a26" stroke="#334155" stroke-width="1.2"/>
+  <rect x="64" y="118" width="84" height="24" rx="12" fill="#3f1d24" stroke="#ef4444" stroke-width="1"/>
+  <text x="106" y="134" text-anchor="middle" fill="#fca5a5" font-family="Public Sans, system-ui, sans-serif" font-size="12" font-weight="700">BEFORE</text>
+  <text x="164" y="135" fill="#cbd5e1" font-family="Public Sans, system-ui, sans-serif" font-size="14" font-weight="600">Two-expiry calendar spreads rejected at every Go-Live stage</text>
+
+  <!-- Before nodes -->
+  <rect x="68" y="164" width="188" height="84" rx="10" fill="#1e293b" stroke="#475569"/>
+  <text x="162" y="192" text-anchor="middle" fill="#e2e8f0" font-family="Public Sans, system-ui, sans-serif" font-size="13" font-weight="600">lib/long-calendar-spread-c</text>
+  <text x="162" y="212" text-anchor="middle" fill="#94a3b8" font-family="Public Sans, system-ui, sans-serif" font-size="12">SPY 100/200d 0.30d call</text>
+  <text x="162" y="232" text-anchor="middle" fill="#fbbf24" font-family="Public Sans, system-ui, sans-serif" font-size="11">Sharpe +0.55 · OOS +1.23</text>
+
+  <line x1="256" y1="206" x2="312" y2="206" stroke="#ef4444" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#arrowRed)"/>
+  <circle cx="284" cy="206" r="10" fill="#7f1d1d" stroke="#ef4444"/>
+  <text x="284" y="210" text-anchor="middle" fill="#fecaca" font-family="Public Sans, system-ui, sans-serif" font-size="12" font-weight="700">×</text>
+
+  <rect x="316" y="164" width="212" height="84" rx="10" fill="#1f1720" stroke="#7f1d1d"/>
+  <text x="422" y="190" text-anchor="middle" fill="#fca5a5" font-family="Public Sans, system-ui, sans-serif" font-size="13" font-weight="600">generator.py</text>
+  <text x="422" y="210" text-anchor="middle" fill="#94a3b8" font-family="Public Sans, system-ui, sans-serif" font-size="11">Only ideas.family verticals</text>
+  <text x="422" y="228" text-anchor="middle" fill="#f87171" font-family="Public Sans, system-ui, sans-serif" font-size="11">No VIX6M · No farExpiry</text>
+
+  <line x1="528" y1="206" x2="584" y2="206" stroke="#ef4444" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#arrowRed)"/>
+
+  <rect x="588" y="164" width="236" height="84" rx="10" fill="#1f1720" stroke="#7f1d1d"/>
+  <text x="706" y="190" text-anchor="middle" fill="#fca5a5" font-family="Public Sans, system-ui, sans-serif" font-size="13" font-weight="600">DB + oRPC + Sizing</text>
+  <text x="706" y="210" text-anchor="middle" fill="#94a3b8" font-family="Public Sans, system-ui, sans-serif" font-size="11">No callCalendar enum</text>
+  <text x="706" y="228" text-anchor="middle" fill="#f87171" font-family="Public Sans, system-ui, sans-serif" font-size="11">longStrike != shortStrike</text>
+
+  <line x1="824" y1="206" x2="880" y2="206" stroke="#ef4444" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#arrowRed)"/>
+
+  <rect x="884" y="164" width="248" height="84" rx="10" fill="#1f1720" stroke="#7f1d1d"/>
+  <text x="1008" y="190" text-anchor="middle" fill="#fca5a5" font-family="Public Sans, system-ui, sans-serif" font-size="13" font-weight="600">final-order-gate.ts</text>
+  <text x="1008" y="210" text-anchor="middle" fill="#94a3b8" font-family="Public Sans, system-ui, sans-serif" font-size="11">Rejects 2-expiry combos</text>
+  <text x="1008" y="228" text-anchor="middle" fill="#f87171" font-family="Public Sans, system-ui, sans-serif" font-size="11">0 calendar drafts possible</text>
+
+  <!-- AFTER FLOW -->
+  <rect x="44" y="294" width="1112" height="196" rx="12" fill="#0f1d1a" stroke="#166534" stroke-width="1.4"/>
+  <rect x="64" y="310" width="84" height="24" rx="12" fill="#14532d" stroke="#22c55e" stroke-width="1"/>
+  <text x="106" y="326" text-anchor="middle" fill="#86efac" font-family="Public Sans, system-ui, sans-serif" font-size="12" font-weight="700">AFTER</text>
+  <text x="164" y="327" fill="#dcfce7" font-family="Public Sans, system-ui, sans-serif" font-size="14" font-weight="600">End-to-end paper draft generation + dry preCheck pass; live send stays fail-closed</text>
+
+  <!-- After nodes -->
+  <rect x="68" y="354" width="176" height="114" rx="10" fill="#132a23" stroke="#22c55e"/>
+  <text x="156" y="380" text-anchor="middle" fill="#86efac" font-family="Public Sans, system-ui, sans-serif" font-size="13" font-weight="700">1. Plan + Data</text>
+  <text x="156" y="400" text-anchor="middle" fill="#e2e8f0" font-family="Public Sans, system-ui, sans-serif" font-size="11">calendar-spread-c-paper</text>
+  <text x="156" y="418" text-anchor="middle" fill="#94a3b8" font-family="Public Sans, system-ui, sans-serif" font-size="11">SPY · VIX/VIX3M/VIX6M</text>
+  <text x="156" y="436" text-anchor="middle" fill="#94a3b8" font-family="Public Sans, system-ui, sans-serif" font-size="11">100/200d · 0.30d call</text>
+  <text x="156" y="454" text-anchor="middle" fill="#fbbf24" font-family="Public Sans, system-ui, sans-serif" font-size="11">Rule 4: farIV &lt;= 1.1x near</text>
+
+  <line x1="244" y1="411" x2="278" y2="411" stroke="#22c55e" stroke-width="2" marker-end="url(#arrowGreen)"/>
+
+  <rect x="282" y="354" width="196" height="114" rx="10" fill="#132a23" stroke="#22c55e"/>
+  <text x="380" y="380" text-anchor="middle" fill="#86efac" font-family="Public Sans, system-ui, sans-serif" font-size="13" font-weight="700">2. Generator</text>
+  <text x="380" y="400" text-anchor="middle" fill="#e2e8f0" font-family="Public Sans, system-ui, sans-serif" font-size="11">form_trades + combine</text>
+  <text x="380" y="418" text-anchor="middle" fill="#94a3b8" font-family="Public Sans, system-ui, sans-serif" font-size="11">expiry (near) &lt; farExpiry</text>
+  <text x="380" y="436" text-anchor="middle" fill="#94a3b8" font-family="Public Sans, system-ui, sans-serif" font-size="11">longStrike == shortStrike</text>
+  <text x="380" y="454" text-anchor="middle" fill="#86efac" font-family="Public Sans, system-ui, sans-serif" font-size="11">Entry-window refresh</text>
+
+  <line x1="478" y1="411" x2="512" y2="411" stroke="#22c55e" stroke-width="2" marker-end="url(#arrowGreen)"/>
+
+  <rect x="516" y="354" width="196" height="114" rx="10" fill="#132a23" stroke="#22c55e"/>
+  <text x="614" y="380" text-anchor="middle" fill="#86efac" font-family="Public Sans, system-ui, sans-serif" font-size="13" font-weight="700">3. DB + Sizing</text>
+  <text x="614" y="400" text-anchor="middle" fill="#e2e8f0" font-family="Public Sans, system-ui, sans-serif" font-size="11">Mig 0117: far_expiry</text>
+  <text x="614" y="418" text-anchor="middle" fill="#94a3b8" font-family="Public Sans, system-ui, sans-serif" font-size="11">BUY far / SELL near</text>
+  <text x="614" y="436" text-anchor="middle" fill="#94a3b8" font-family="Public Sans, system-ui, sans-serif" font-size="11">maxLoss = debit × 100</text>
+  <text x="614" y="454" text-anchor="middle" fill="#86efac" font-family="Public Sans, system-ui, sans-serif" font-size="11">Exit: 3d before near</text>
+
+  <line x1="712" y1="411" x2="746" y2="411" stroke="#22c55e" stroke-width="2" marker-end="url(#arrowGreen)"/>
+
+  <rect x="750" y="354" width="184" height="114" rx="10" fill="#132a23" stroke="#22c55e"/>
+  <text x="842" y="380" text-anchor="middle" fill="#86efac" font-family="Public Sans, system-ui, sans-serif" font-size="13" font-weight="700">4. Final Gate</text>
+  <text x="842" y="400" text-anchor="middle" fill="#e2e8f0" font-family="Public Sans, system-ui, sans-serif" font-size="11">kind: debit-calendar</text>
+  <text x="842" y="418" text-anchor="middle" fill="#94a3b8" font-family="Public Sans, system-ui, sans-serif" font-size="11">2% NLV cap enforced</text>
+  <text x="842" y="436" text-anchor="middle" fill="#94a3b8" font-family="Public Sans, system-ui, sans-serif" font-size="11">Fresh JEV + GEX wall</text>
+  <text x="842" y="454" text-anchor="middle" fill="#86efac" font-family="Public Sans, system-ui, sans-serif" font-size="11">Short calendar denied</text>
+
+  <line x1="934" y1="411" x2="968" y2="411" stroke="#f59e0b" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#arrowGold)"/>
+
+  <rect x="972" y="354" width="164" height="114" rx="10" fill="#271c0c" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="1054" y="380" text-anchor="middle" fill="#fbbf24" font-family="Public Sans, system-ui, sans-serif" font-size="13" font-weight="700">5. Live Guard</text>
+  <text x="1054" y="402" text-anchor="middle" fill="#fde68a" font-family="Public Sans, system-ui, sans-serif" font-size="11">golive-send-gate.ts</text>
+  <text x="1054" y="422" text-anchor="middle" fill="#f87171" font-family="Public Sans, system-ui, sans-serif" font-size="11" font-weight="700">CALENDAR_NOT_ON</text>
+  <text x="1054" y="438" text-anchor="middle" fill="#f87171" font-family="Public Sans, system-ui, sans-serif" font-size="11" font-weight="700">_SEND_PATH</text>
+  <text x="1054" y="456" text-anchor="middle" fill="#cbd5e1" font-family="Public Sans, system-ui, sans-serif" font-size="10">0 live orders · disarmed</text>
+
+  <!-- BOTTOM: CANDIDATE EVALUATION CHART (long-calendar-spread-c vs qj/W07) -->
+  <rect x="44" y="510" width="1112" height="184" rx="12" fill="#131a26" stroke="#334155" stroke-width="1.2"/>
+  <text x="68" y="538" fill="#f8fafc" font-family="Manrope, system-ui, sans-serif" font-size="16" font-weight="700">Candidate Triage: Why lib/long-calendar-spread-c Is Wired and qj/W07 Is Excluded</text>
+
+  <!-- Left card: long-calendar-spread-c -->
+  <rect x="68" y="554" width="516" height="122" rx="10" fill="#10211c" stroke="#22c55e"/>
+  <text x="86" y="578" fill="#86efac" font-family="Public Sans, system-ui, sans-serif" font-size="14" font-weight="700">lib/long-calendar-spread-c — WIRED (Paper/Forward)</text>
+  <text x="86" y="600" fill="#cbd5e1" font-family="Public Sans, system-ui, sans-serif" font-size="12">SPY 100/200d call calendar · 71 trades · MaxDD -7.3% · MC 99%</text>
+  <!-- Bar: OOS Sharpe -->
+  <text x="86" y="626" fill="#94a3b8" font-family="Public Sans, system-ui, sans-serif" font-size="11">OOS Sharpe +1.23</text>
+  <rect x="206" y="616" width="240" height="12" rx="6" fill="#1e293b"/>
+  <rect x="206" y="616" width="196" height="12" rx="6" fill="#22c55e"/>
+  <text x="456" y="626" fill="#86efac" font-family="Public Sans, system-ui, sans-serif" font-size="11" font-weight="600">PASS</text>
+  <!-- Bar: Cost Drag -->
+  <text x="86" y="654" fill="#94a3b8" font-family="Public Sans, system-ui, sans-serif" font-size="11">Lower Bar &amp; Costs</text>
+  <rect x="206" y="644" width="240" height="12" rx="6" fill="#1e293b"/>
+  <rect x="206" y="644" width="220" height="12" rx="6" fill="#22c55e"/>
+  <text x="456" y="654" fill="#86efac" font-family="Public Sans, system-ui, sans-serif" font-size="11" font-weight="600">PASS (3/3 models)</text>
+
+  <!-- Right card: qj/W07 -->
+  <rect x="616" y="554" width="516" height="122" rx="10" fill="#22151a" stroke="#ef4444"/>
+  <text x="634" y="578" fill="#fca5a5" font-family="Public Sans, system-ui, sans-serif" font-size="14" font-weight="700">qj/W07 (15m Intraday) — EXCLUDED (Fails Both Gates)</text>
+  <text x="634" y="600" fill="#cbd5e1" font-family="Public Sans, system-ui, sans-serif" font-size="12">3,737 trades · Gross +384% · Costs +257% (67% edge eaten)</text>
+  <!-- Bar: N_eff DSR -->
+  <text x="634" y="626" fill="#94a3b8" font-family="Public Sans, system-ui, sans-serif" font-size="11">N_eff DSR (joint 44.2)</text>
+  <rect x="768" y="616" width="240" height="12" rx="6" fill="#1e293b"/>
+  <rect x="768" y="616" width="82" height="12" rx="6" fill="#ef4444"/>
+  <line x1="996" y1="612" x2="996" y2="632" stroke="#fbbf24" stroke-width="2"/>
+  <text x="1016" y="626" fill="#fca5a5" font-family="Public Sans, system-ui, sans-serif" font-size="11" font-weight="600">0.34 &lt; 0.95</text>
+  <!-- Bar: Cost Drag -->
+  <text x="634" y="654" fill="#94a3b8" font-family="Public Sans, system-ui, sans-serif" font-size="11">Cost / Gross Ratio</text>
+  <rect x="768" y="644" width="240" height="12" rx="6" fill="#1e293b"/>
+  <rect x="768" y="644" width="161" height="12" rx="6" fill="#ef4444"/>
+  <text x="1016" y="654" fill="#fca5a5" font-family="Public Sans, system-ui, sans-serif" font-size="11" font-weight="600">67% FAIL</text>
+</svg>
