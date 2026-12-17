@@ -25,14 +25,23 @@ export const REQUEST_DATABASE_SLOT_MAX_AGE_MILLISECONDS = 420_000;
 export const REQUEST_DATABASE_SLOT_RECLAIM_AFTER_MILLISECONDS =
   REQUEST_DATABASE_SLOT_MAX_AGE_MILLISECONDS + 10_000;
 
+/**
+ * Maximum time a queued hand-off lease may sit unadopted before another request reclaims it.
+ * If workerd drops a cancelled waiter's request context before handOff() runs without firing
+ * AbortSignal, its continuation never calls adoptRequestSlot(); reclaiming unadopted leases
+ * after 1 s prevents 430 s slot leaks (TLA+ RequestSlotPool).
+ */
+export const REQUEST_DATABASE_SLOT_ADOPTION_MILLISECONDS = 1000;
+
 // A waiter whose own wait timer is this late has a request context that ended: skip it.
 const STALE_WAITER_MARGIN_MILLISECONDS = 1000;
 
 /** One taken slot. */
 export interface RequestSlotLease {
-  readonly route: string;
   readonly acquiredAt: number;
+  adopted: boolean;
   released: boolean;
+  readonly route: string;
 }
 
 /** What a reclaim reports: the route of the lease and how old it was. */
@@ -46,44 +55,74 @@ export type AcquireRequestSlotOptions = Readonly<{
   route: string;
   /** Receives each reclaim this acquisition makes; runs in the acquiring request. Must not throw. */
   onReclaim: (reclaim: RequestSlotReclaim) => void;
+  /** Optional request abort signal: aborted waiters leave the queue immediately and never receive a slot. */
+  signal?: AbortSignal | undefined;
 }>;
 
 interface Waiter {
-  readonly route: string;
-  readonly since: number;
-  settled: boolean;
-  readonly grant: (lease: RequestSlotLease) => void;
   /** Ends the wait without a slot (the request then answers DATABASE_CAPACITY). */
   readonly expire: () => void;
+  readonly grant: (lease: RequestSlotLease) => void;
+  readonly route: string;
+  settled: boolean;
+  readonly signal: AbortSignal | undefined;
+  readonly since: number;
 }
 
 const leases = new Set<RequestSlotLease>();
 const waiters: Waiter[] = [];
 
-const takeSlot = (route: string, now: number): RequestSlotLease => {
-  const lease: RequestSlotLease = { acquiredAt: now, released: false, route };
+const takeSlot = (
+  route: string,
+  now: number,
+  adopted: boolean
+): RequestSlotLease => {
+  const lease: RequestSlotLease = {
+    acquiredAt: now,
+    adopted,
+    released: false,
+    route,
+  };
   leases.add(lease);
   return lease;
 };
 
-// A freed slot goes to the first waiter whose request still runs; with none, it stays free.
+/**
+ * Confirms that the waking request context is alive and taking ownership of a handed-off lease.
+ * Returns false (releasing the lease if still active) if it was already reclaimed or aborted.
+ */
+export const adoptRequestSlot = (
+  lease: RequestSlotLease,
+  signal?: AbortSignal
+): boolean => {
+  if (lease.released) return false;
+  if (signal?.aborted === true) {
+    releaseRequestSlot(lease);
+    return false;
+  }
+  lease.adopted = true;
+  return true;
+};
+
+// A freed slot goes to the first live waiter whose request still runs; with none, it stays free.
 const handOff = (now: number): void => {
   for (;;) {
     const next = waiters.shift();
     if (next === undefined) return;
     next.settled = true;
+    const aborted = next.signal?.aborted === true;
     const late =
       now - next.since >
       REQUEST_DATABASE_CAPACITY_WAIT_MILLISECONDS +
         STALE_WAITER_MARGIN_MILLISECONDS;
-    // Its own timer did not run: in workerd its request context ended and could never use the
-    // slot. A live request whose timer only ran late gets null (DATABASE_CAPACITY) instead of
-    // waiting for good; for an ended context the resolution is dropped.
-    if (late) {
+    // Its signal aborted or its own timer did not run: in workerd its request context ended and
+    // could never use the slot. Skip it instead of leaking a 430 s lease.
+    if (aborted || late) {
       next.expire();
       continue;
     }
-    next.grant(takeSlot(next.route, now));
+    // Handed-off leases start unadopted until the waking request confirms liveness via adoptRequestSlot.
+    next.grant(takeSlot(next.route, now, false));
     return;
   }
 };
@@ -96,15 +135,18 @@ export const releaseRequestSlot = (lease: RequestSlotLease): void => {
   handOff(Date.now());
 };
 
-// Takes back every lease that its owner did not end in time (see
-// REQUEST_DATABASE_SLOT_RECLAIM_AFTER_MILLISECONDS).
+// Takes back every lease whose owner did not adopt it within REQUEST_DATABASE_SLOT_ADOPTION_MILLISECONDS
+// or did not end an adopted lease within REQUEST_DATABASE_SLOT_RECLAIM_AFTER_MILLISECONDS.
 const reclaimStale = (
   now: number,
   onReclaim: AcquireRequestSlotOptions["onReclaim"]
 ): void => {
   for (const lease of leases) {
     const age = now - lease.acquiredAt;
-    if (age < REQUEST_DATABASE_SLOT_RECLAIM_AFTER_MILLISECONDS) continue;
+    const limit = lease.adopted
+      ? REQUEST_DATABASE_SLOT_RECLAIM_AFTER_MILLISECONDS
+      : REQUEST_DATABASE_SLOT_ADOPTION_MILLISECONDS;
+    if (age < limit) continue;
     // `onReclaim` must not throw (client.ts reports through a guarded diagnostic sink).
     onReclaim({ ageSeconds: Math.floor(age / 1000), route: lease.route });
     releaseRequestSlot(lease);
@@ -113,44 +155,59 @@ const reclaimStale = (
 
 /**
  * Takes a slot, or waits FIFO for one up to REQUEST_DATABASE_CAPACITY_WAIT_MILLISECONDS.
- * Resolves the lease, or null when the wait ended without a slot. Stale leases are reclaimed
- * first, and again when the wait ends.
+ * Resolves the lease, or null when the wait ended without a slot (or the AbortSignal aborted).
+ * Stale and unadopted leases are reclaimed first, and again when the wait ends.
  */
 export const acquireRequestSlot = (
   options: AcquireRequestSlotOptions
 ): Promise<RequestSlotLease | null> => {
   const now = Date.now();
   reclaimStale(now, options.onReclaim);
+  if (options.signal?.aborted === true) {
+    return Promise.resolve(null);
+  }
   // A free slot means no waiter: a release hands its slot straight to the first one.
   if (leases.size < REQUEST_DATABASE_POOL_MAX_CONNECTIONS) {
-    return Promise.resolve(takeSlot(options.route, now));
+    return Promise.resolve(takeSlot(options.route, now, true));
   }
   // Executor form: the ES2023 lib has no Promise.withResolvers.
   return new Promise((resolve) => {
+    const cleanup = () => {
+      clearTimeout(timer);
+      options.signal?.removeEventListener("abort", settleWithoutSlot);
+    };
     const waiter: Waiter = {
       expire: () => {
-        clearTimeout(timer);
+        cleanup();
         resolve(null);
       },
       grant: (lease) => {
         // From another request this clearTimeout does nothing in workerd; `settled` covers it.
-        clearTimeout(timer);
+        cleanup();
         resolve(lease);
       },
       route: options.route,
       settled: false,
+      signal: options.signal,
       since: now,
     };
-    const timer = setTimeout(() => {
-      if (waiter.settled) return;
-      // A lease may have passed the maximum age while this request waited.
-      reclaimStale(Date.now(), options.onReclaim);
-      if (waiter.settled) return;
+    const settleWithoutSlot = () => {
       waiter.settled = true;
+      cleanup();
       const index = waiters.indexOf(waiter);
       if (index !== -1) waiters.splice(index, 1);
       resolve(null);
+    };
+    const timer = setTimeout(() => {
+      if (waiter.settled) return;
+      // A lease may have passed the maximum or adoption age while this request waited.
+      reclaimStale(Date.now(), options.onReclaim);
+      if (waiter.settled) return;
+      settleWithoutSlot();
     }, REQUEST_DATABASE_CAPACITY_WAIT_MILLISECONDS);
+    options.signal?.addEventListener("abort", settleWithoutSlot, {
+      once: true,
+    });
     waiters.push(waiter);
   });
 };

@@ -121,6 +121,7 @@ describe("withRequestScope composition", () => {
       // The URL path only: it names the request if its slot is ever reclaimed.
       route: "/api/auth/get-session",
       schedule: waitUntil,
+      signal: source.signal,
       diagnosticSink: expect.any(Function),
     });
     expect(mocks.createEvlogSink).toHaveBeenCalledWith({

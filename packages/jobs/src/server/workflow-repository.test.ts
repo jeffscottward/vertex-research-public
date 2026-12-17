@@ -2105,6 +2105,67 @@ describe("workflow evidence and messages", () => {
       return expect(rejected.fake.lifecycle.rollbacks).toBe(1);
     });
 
+    it("re-binds the pending workflow approval head on OPERATOR_MESSAGE_ADDED during awaitingApproval (TLA+ ApprovalBindingValid)", async () => {
+      const awaitingBefore = projectionFixture([EVENT], {
+        run: { state: "awaitingApproval" },
+        snapshot: {
+          state: "awaitingApproval",
+          context: {
+            ...before.snapshot.context,
+            messageCount: 0,
+          },
+        },
+      });
+      const awaitingAfter = projectionFixture([EVENT, SECOND_EVENT], {
+        run: { state: "awaitingApproval" },
+        snapshot: {
+          state: "awaitingApproval",
+          context: {
+            ...before.snapshot.context,
+            messageCount: 1,
+          },
+        },
+      });
+      const { fake, repository } = repositoryFor(
+        {
+          executes: [[]],
+          selects: [
+            [awaitingBefore.run],
+            [],
+            [awaitingBefore.snapshot],
+            [],
+            ...projectionSelects(awaitingAfter),
+            ...projectionSelects(awaitingAfter),
+          ],
+          inserts: [[], [saved]],
+          updates: [[awaitingAfter.snapshot], [awaitingAfter.run], []],
+        },
+        {
+          now: () => saved.createdAt,
+        }
+      );
+
+      await expect(
+        repository.addMessageAndAppend(messageAppendInput(awaitingBefore))
+      ).resolves.toEqual({
+        duplicate: false,
+        message: saved,
+        projection: awaitingAfter,
+      });
+      const updateSets = fake.queries
+        .filter((record) => record.kind === "update")
+        .flatMap((record) =>
+          record.methods
+            .filter(({ name }) => name === "set")
+            .map(({ arguments: [values] }) => values)
+        );
+      expect(updateSets).toContainEqual({
+        journalHeadHash: awaitingAfter.run.headHash,
+        snapshotSequence: awaitingAfter.run.headSequence,
+      });
+      return expect(fake.lifecycle.commits).toBe(1);
+    });
+
     it("still returns an exact replay at the message cap", async () => {
       const atCap = projectionFixture([EVENT, SECOND_EVENT], {
         snapshot: {

@@ -249,6 +249,7 @@ const VERTEX_PRIMARY_KEYS: Readonly<Record<string, string>> = {
   vertex_native_settlements: "account_alias,environment,projection_id",
   vertex_object_metadata: "account_alias,environment,collection_key,object_key",
   vertex_order_confirm_nonces: "nonce",
+  vertex_order_placement_leases: "scope",
   vertex_order_send_claims: "order_ref,attempt",
   vertex_outbox: "account_alias,environment,event_id",
   vertex_paper_accounts: "user_id",
