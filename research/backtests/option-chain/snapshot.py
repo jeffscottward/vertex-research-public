@@ -80,6 +80,8 @@ MAX_PARITY_WINDOW = 0.12  # cap for coarse equity strike grids ($1 at $12, $5 at
 RATE = 0.04  # for the discount factor only: one point of rate moves a 75-day price by 0.2%
 ATM_TOLERANCE = 0.02  # floor: 2% of spot for dense ETF grids
 MAX_ATM_TOLERANCE = 0.05  # cap for coarse equity strike grids (half of a $10 step at $205 is 2.4%)
+ATM_IV_PROXY = 0.30  # a neutral annual IV for the square-root variance fit, for quotes the solver cannot price
+MAX_FIT_MONEYNESS = 1.0  # log-moneyness proxy of a quote with no solvable price (about one sigma at the proxy)
 VOL_BOUNDS = (0.005, 5.0)
 MIN_PROVIDER_IV = 0.001
 MAX_IV = 100.0
@@ -361,6 +363,17 @@ def parity_forward(calls, puts, spot: float, discount: float, *, window: float |
     return statistics.median(forwards) if len(forwards) >= 3 else None
 
 
+def quote_smear(rows) -> float:
+    """Median of mid price minus last trade for one side: stale last prints bias the mid by about this much.
+    Rows without a last trade (no column in some feeds) carry no smear signal."""
+    diffs = sorted(
+        mid_of(row) - row.lastPrice
+        for row in rows
+        if getattr(row, "lastPrice", None) and row.lastPrice > 0
+    )
+    return statistics.median(diffs) if len(diffs) >= 3 else 0.0
+
+
 def slope(vols: dict[float, float], spot: float, atm_iv: float, t: float, low: float, high: float) -> float | None:
     """Least-squares slope through (0, 1) of IV / ATM IV against x = ln(K/S) / (ATM IV * sqrt(t)), for the
     strikes with low <= x <= high. `vols` is strike -> IV."""
@@ -414,13 +427,26 @@ def measure(call_rows, put_rows, spot: float, expiry: str, today: date) -> dict 
     atm_limit = atm_tolerance_for(raw_calls, raw_puts, spot)
     t = days / 365
     discount = math.exp(-RATE * t)
-    forward = parity_forward(calls, puts, spot, discount, window=window)
+    # Thin far LEAPS chains print stale mids that break put-call parity by more than the bid-ask and keep the
+    # IVs unsolvable. Compare a clean fit with the raw mids first: median per-strike parity forward error.
+    # The clean fit removes the stale-last smear (quote_smear) and fits one square-root variance curve per side,
+    # which keeps the index level and calibrates the path where mids are unusable.
+    fit_calls = _shifted(calls, quote_smear(calls))
+    fit_puts = _shifted(puts, quote_smear(puts))
+    raw_forward = parity_forward(calls, puts, spot, discount, window=window)
+    fit_forward = parity_forward(fit_calls, fit_puts, spot, discount, window=window)
+    raw_call_iv = {row.strike: implied_vol(mid_of(row) / discount, raw_forward, row.strike, t, call=True) for row in calls} if raw_forward else {}
+    raw_put_iv = {row.strike: implied_vol(mid_of(row) / discount, raw_forward, row.strike, t, call=False) for row in puts} if raw_forward else {}
+    fit_call_iv = _fit_smiled_ivs(fit_calls, fit_forward, t, discount, call=True) if fit_forward else {}
+    fit_put_iv = _fit_smiled_ivs(fit_puts, fit_forward, t, discount, call=False) if fit_forward else {}
+    if _parity_error(fit_calls, fit_puts, fit_forward, discount) < _parity_error(calls, puts, raw_forward, discount):
+        forward, call_iv, put_iv = fit_forward, fit_call_iv, fit_put_iv
+    else:
+        forward, call_iv, put_iv = raw_forward, raw_call_iv, raw_put_iv
     if forward is None:
         return None
-    call_iv = {row.strike: implied_vol(mid_of(row) / discount, forward, row.strike, t, call=True) for row in calls}
-    put_iv = {row.strike: implied_vol(mid_of(row) / discount, forward, row.strike, t, call=False) for row in puts}
-    calls = [row for row in calls if call_iv[row.strike] is not None]
-    puts = [row for row in puts if put_iv[row.strike] is not None]
+    calls = [row for row in calls if call_iv.get(row.strike) is not None]
+    puts = [row for row in puts if put_iv.get(row.strike) is not None]
     atm_call, atm_put = nearest(calls, spot), nearest(puts, spot)
     if atm_call is None or atm_put is None or max(abs(row.strike / spot - 1) for row in (atm_call, atm_put)) > atm_limit:
         return None
@@ -442,6 +468,60 @@ def measure(call_rows, put_rows, spot: float, expiry: str, today: date) -> dict 
         "putSlope": slope({row.strike: put_iv[row.strike] for row in puts}, spot, atm_iv, t, -1.5, 0.0),
         "usableQuotes": {"calls": len(calls), "puts": len(puts)},
     }
+
+
+def _shifted(rows, shift: float) -> list:
+    """Rows with the stale-last smear removed from the mid: bid and ask move down by `shift`, never below zero."""
+    return [SimpleNamespace(strike=row.strike, bid=max(row.bid - shift, 0.0), ask=max(row.ask - shift, 0.0)) for row in rows]
+
+
+def _parity_error(calls, puts, forward: float | None, discount: float) -> float:
+    """Median per-strike mismatch |C - P - (F - K) / DF| / F over the quoted pairs: inf without a forward."""
+    if forward is None:
+        return float("inf")
+    put_mid = {row.strike: mid_of(row) for row in puts}
+    errors = [
+        abs(mid_of(row) - put_mid[row.strike] - (forward - row.strike) * discount) / forward
+        for row in calls
+        if row.strike in put_mid
+    ]
+    return statistics.median(errors) if errors else float("inf")
+
+
+def _regression(xs, ys) -> tuple[float, float]:
+    """Least-squares line y = a + b x."""
+    n = len(xs)
+    mean_x = sum(xs) / n
+    mean_y = sum(ys) / n
+    sxx = sum((x - mean_x) ** 2 for x in xs)
+    b = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys)) / sxx if sxx > 0 else 0.0
+    return mean_y - b * mean_x, b
+
+
+def _fit_smiled_ivs(rows, forward: float, t: float, discount: float, *, call: bool) -> dict[float, float]:
+    """IV per strike from one regression of the total square-root variance against |log-moneyness|: the grid
+    weights the fit by strike density, and the flat intercept sets the level. Returns {} without a fit."""
+    warp = math.sqrt(t)
+    width = math.log(MAX_FIT_MONEYNESS) + 0.10  # proxy variance for a quote the solver cannot price
+    levels: dict[float, float | None] = {}
+    points = []
+    for row in rows:
+        iv = implied_vol(mid_of(row) / discount, forward, row.strike, t, call)
+        levels[row.strike] = iv
+        y = warp * iv if iv is not None else warp * ATM_IV_PROXY + width
+        points.append((abs(math.log(row.strike / forward)), y))
+    if len(points) < 4:
+        return {}
+    level, tail = _regression([x for x, _ in points], [y for _, y in points])
+    out = {}
+    for row in rows:
+        fitted = max(level + tail * abs(math.log(row.strike / forward)), 0.0) / warp
+        iv = levels[row.strike]
+        # A fitted IV that solved would equal the solve; the fit fills only the quotes that did not.
+        out[row.strike] = iv if iv is not None else (fitted if fitted > 0.0 else None)
+    if sum(1 for iv in out.values() if iv is not None) < 4:
+        return {}
+    return {strike: iv for strike, iv in out.items() if iv is not None}
 
 
 def _finite_nonneg(value: Any, *, max_val: float | None = None) -> float | None:
@@ -872,7 +952,7 @@ def collect(
     for index, symbol in enumerate(target_symbols):
         if index > 0 and symbol_delay_s > 0:
             sleep(symbol_delay_s)
-        items, chains = [], []
+        items, chains, listed = [], [], []
         try:
             ticker = probe if symbol == PROBE else ticker_for(symbol)
             chains, expiry_errors = (
@@ -887,7 +967,7 @@ def collect(
             spot = retry(lambda: float(ticker.fast_info["last_price"]))
             summary["spots"][symbol] = spot
             cal_expiries = set(calibration_expiries([expiry for expiry, _ in chains], today))
-            cal_chains = [(expiry, chain) for expiry, chain in chains if expiry in cal_expiries]
+            cal_chains = [(expiry, chain) for expiry, chain in chains if expiry in cal_expiries and chain is not None]
             measured = [
                 measure(chain.calls.itertuples(), chain.puts.itertuples(), spot, expiry, today)
                 for expiry, chain in cal_chains

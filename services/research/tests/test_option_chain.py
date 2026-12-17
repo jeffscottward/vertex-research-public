@@ -1591,3 +1591,23 @@ def test_collect_and_remeasure_handle_cboe_cycle_gap_and_keep_fetch_errors_stric
     assert rc_far == 1
     s3 = json.loads((d3 / "2026-12-17" / "161500Z" / "summary.json").read_text())
     assert s3["errors"]["FARONLY"] == "no DTE-range monthly chain stored"
+
+
+def test_measure_keeps_a_thin_chain_with_parity_noise() -> None:
+    """Thin far LEAPS chains (five strikes a side) print stale mids: calls about 10% low, puts about 10% high,
+    so put-call parity fails by far more than the bid-ask and no IV solves. The square-root variance fit sets
+    the index level without those mids, so the expiry still measures instead of returning None."""
+    def thin(call: bool) -> list:
+        out = []
+        for strike in (90.0, 95.0, 100.0, 105.0, 110.0):
+            price = DISCOUNT * snapshot.black(FORWARD, strike, T, ATM_IV, call)
+            skew = 0.90 if call else 1.10
+            out.append(SimpleNamespace(strike=strike, bid=0.98 * price * skew, ask=1.02 * price * skew,
+                                       lastPrice=price, lastTradeDate=FRESH))
+        return out
+
+    item = snapshot.measure(thin(True), thin(False), SPOT, EXPIRY, TODAY)
+    assert item is not None
+    assert item["atmIv"] == pytest.approx(ATM_IV, abs=0.10)
+    # Three quoted strikes a side have no clean fit; the raw mids cannot price, so the expiry returns None.
+    assert snapshot.measure(thin(True)[:3], thin(False)[:3], SPOT, EXPIRY, TODAY) is None
