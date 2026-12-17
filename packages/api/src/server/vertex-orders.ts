@@ -488,7 +488,7 @@ const onePlacementAtATime = api.middleware(
         } catch {
           throw failures.AUDIT_UNAVAILABLE({
             message:
-              "Order placement lease store is unavailable: nothing was sent · retry",
+              "Order placement lease could not be recorded (store write failed): nothing was sent · retry",
           });
         }
         if (!acquired)
