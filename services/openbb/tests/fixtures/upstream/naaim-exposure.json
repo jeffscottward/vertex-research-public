@@ -1,0 +1,13 @@
+{
+  "job": "naaim-exposure",
+  "today": "2026-12-17",
+  "argv": ["naaim-exposure", "--since", "2026-07-01"],
+  "env": {},
+  "exitCode": 0,
+  "calls": [
+    {
+      "key": "http:https://index.naaim.org/embeddable/table",
+      "result": "<html><body><table class=\"table table-bordered table-striped table-naaim\"><thead><tr><th>Date</th><th>NAAIM Number</th><th>Bearish</th><th>Quarter 1</th><th>Quarter 2</th><th>Quarter 3</th><th>Bullish</th><th>Deviation</th></tr></thead><tbody><tr><td>09/16/2026</td><td>71.92</td><td>-50</td><td>50.00</td><td>83.00</td><td>100.00</td><td>200</td><td>53.76</td></tr><tr><td>09/09/2026</td><td>82.15</td><td>0</td><td>60.00</td><td>85.00</td><td>100.00</td><td>200</td><td>44.10</td></tr><tr><td>08/19/2026</td><td>91.40</td><td>25</td><td>75.00</td><td>95.00</td><td>100.00</td><td>200</td><td>38.50</td></tr><tr><td>06/24/2026</td><td>104.25</td><td>25</td><td>85.00</td><td>100.00</td><td>120.00</td><td>200</td><td>41.20</td></tr></tbody></table></body></html>"
+    }
+  ]
+}

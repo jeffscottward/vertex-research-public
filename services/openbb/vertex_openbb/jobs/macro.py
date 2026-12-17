@@ -46,6 +46,59 @@ SERIES: dict[str, tuple[str, str, str, str]] = {
     "DTWEXBGS": ("fred", "Nominal broad U.S. dollar index (DTWEXBGS)", "index", "daily"),
     "ICSA": ("fred", "Initial jobless claims, seasonally adjusted (ICSA)", "number", "weekly"),
     "STLFSI4": ("fred", "St. Louis Fed Financial Stress Index (STLFSI4)", "index", "weekly"),
+    # macro-sentiment (FRED keyless CSV: Buffett Indicator Z.1 + GDP, consumer stress & unemployment)
+    "NCBEILQ027S": (
+        "fred",
+        "Nonfinancial corporate equities market value (FRED Z.1 NCBEILQ027S)",
+        "millions of usd",
+        "quarterly",
+    ),
+    "GDP": ("fred", "Gross domestic product, nominal (FRED GDP)", "billions of usd", "quarterly"),
+    "UMCSENT": ("fred", "University of Michigan Consumer Sentiment (FRED UMCSENT)", "index", "monthly"),
+    "UNRATE": ("fred", "US Unemployment Rate, seasonally adjusted (FRED UNRATE)", "percent", "monthly"),
+    "DRCCLACBS": (
+        "fred",
+        "Delinquency rate on credit card loans, commercial banks (FRED DRCCLACBS)",
+        "percent",
+        "quarterly",
+    ),
+    "REVOLSL": (
+        "fred",
+        "Revolving consumer credit owned and securitized (FRED REVOLSL)",
+        "millions of usd",
+        "monthly",
+    ),
+    "DPSACBW027SBOG": (
+        "fred",
+        "Deposits, all commercial banks (FRED DPSACBW027SBOG)",
+        "billions of usd",
+        "weekly",
+    ),
+    # naaim-exposure (index.naaim.org public embeddable table; 3-month public delay)
+    "NAAIM_EXPOSURE": (
+        "naaim",
+        "NAAIM Exposure Index mean equity exposure (3-month public delay)",
+        "percent",
+        "weekly",
+    ),
+    "NAAIM_BEARISH": (
+        "naaim",
+        "NAAIM Exposure Index most bearish response (3-month public delay)",
+        "percent",
+        "weekly",
+    ),
+    "NAAIM_BULLISH": (
+        "naaim",
+        "NAAIM Exposure Index most bullish response (3-month public delay)",
+        "percent",
+        "weekly",
+    ),
+    "NAAIM_STDDEV": (
+        "naaim",
+        "NAAIM Exposure Index response standard deviation (3-month public delay)",
+        "percent",
+        "weekly",
+    ),
     # cme-futures-oi (product total of the daily workbook; the final figure would get its own id)
     "CME_ES_OI": (
         "cme", "E-mini S&P 500 futures open interest, all contract months, preliminary (CME Daily Volume and Open Interest)",

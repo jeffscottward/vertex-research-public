@@ -1,0 +1,121 @@
+{
+  "schemaVersion": "openbb-batch.v1",
+  "job": "naaim-exposure",
+  "openbbVersion": "2.0.1",
+  "tables": [
+    {
+      "table": "macro_points",
+      "rows": [
+        {
+          "date": "2026-08-19",
+          "frequency": "weekly",
+          "name": "NAAIM Exposure Index most bearish response (3-month public delay)",
+          "seriesId": "NAAIM_BEARISH",
+          "source": "naaim",
+          "unit": "percent",
+          "value": 25.0
+        },
+        {
+          "date": "2026-09-09",
+          "frequency": "weekly",
+          "name": "NAAIM Exposure Index most bearish response (3-month public delay)",
+          "seriesId": "NAAIM_BEARISH",
+          "source": "naaim",
+          "unit": "percent",
+          "value": 0.0
+        },
+        {
+          "date": "2026-09-16",
+          "frequency": "weekly",
+          "name": "NAAIM Exposure Index most bearish response (3-month public delay)",
+          "seriesId": "NAAIM_BEARISH",
+          "source": "naaim",
+          "unit": "percent",
+          "value": -50.0
+        },
+        {
+          "date": "2026-08-19",
+          "frequency": "weekly",
+          "name": "NAAIM Exposure Index most bullish response (3-month public delay)",
+          "seriesId": "NAAIM_BULLISH",
+          "source": "naaim",
+          "unit": "percent",
+          "value": 200.0
+        },
+        {
+          "date": "2026-09-09",
+          "frequency": "weekly",
+          "name": "NAAIM Exposure Index most bullish response (3-month public delay)",
+          "seriesId": "NAAIM_BULLISH",
+          "source": "naaim",
+          "unit": "percent",
+          "value": 200.0
+        },
+        {
+          "date": "2026-09-16",
+          "frequency": "weekly",
+          "name": "NAAIM Exposure Index most bullish response (3-month public delay)",
+          "seriesId": "NAAIM_BULLISH",
+          "source": "naaim",
+          "unit": "percent",
+          "value": 200.0
+        },
+        {
+          "date": "2026-08-19",
+          "frequency": "weekly",
+          "name": "NAAIM Exposure Index mean equity exposure (3-month public delay)",
+          "seriesId": "NAAIM_EXPOSURE",
+          "source": "naaim",
+          "unit": "percent",
+          "value": 91.4
+        },
+        {
+          "date": "2026-09-09",
+          "frequency": "weekly",
+          "name": "NAAIM Exposure Index mean equity exposure (3-month public delay)",
+          "seriesId": "NAAIM_EXPOSURE",
+          "source": "naaim",
+          "unit": "percent",
+          "value": 82.15
+        },
+        {
+          "date": "2026-09-16",
+          "frequency": "weekly",
+          "name": "NAAIM Exposure Index mean equity exposure (3-month public delay)",
+          "seriesId": "NAAIM_EXPOSURE",
+          "source": "naaim",
+          "unit": "percent",
+          "value": 71.92
+        },
+        {
+          "date": "2026-08-19",
+          "frequency": "weekly",
+          "name": "NAAIM Exposure Index response standard deviation (3-month public delay)",
+          "seriesId": "NAAIM_STDDEV",
+          "source": "naaim",
+          "unit": "percent",
+          "value": 38.5
+        },
+        {
+          "date": "2026-09-09",
+          "frequency": "weekly",
+          "name": "NAAIM Exposure Index response standard deviation (3-month public delay)",
+          "seriesId": "NAAIM_STDDEV",
+          "source": "naaim",
+          "unit": "percent",
+          "value": 44.1
+        },
+        {
+          "date": "2026-09-16",
+          "frequency": "weekly",
+          "name": "NAAIM Exposure Index response standard deviation (3-month public delay)",
+          "seriesId": "NAAIM_STDDEV",
+          "source": "naaim",
+          "unit": "percent",
+          "value": 53.76
+        }
+      ]
+    }
+  ],
+  "warnings": []
+}

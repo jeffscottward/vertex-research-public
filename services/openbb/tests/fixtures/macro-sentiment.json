@@ -1,0 +1,238 @@
+{
+  "schemaVersion": "openbb-batch.v1",
+  "job": "macro-sentiment",
+  "openbbVersion": "2.0.1",
+  "tables": [
+    {
+      "table": "macro_points",
+      "rows": [
+        {
+          "date": "2025-12-03",
+          "frequency": "weekly",
+          "name": "Deposits, all commercial banks (FRED DPSACBW027SBOG)",
+          "seriesId": "DPSACBW027SBOG",
+          "source": "fred",
+          "unit": "billions of usd",
+          "value": 19450.25
+        },
+        {
+          "date": "2026-11-25",
+          "frequency": "weekly",
+          "name": "Deposits, all commercial banks (FRED DPSACBW027SBOG)",
+          "seriesId": "DPSACBW027SBOG",
+          "source": "fred",
+          "unit": "billions of usd",
+          "value": 19885.1
+        },
+        {
+          "date": "2026-12-02",
+          "frequency": "weekly",
+          "name": "Deposits, all commercial banks (FRED DPSACBW027SBOG)",
+          "seriesId": "DPSACBW027SBOG",
+          "source": "fred",
+          "unit": "billions of usd",
+          "value": 19929.192
+        },
+        {
+          "date": "2025-07-01",
+          "frequency": "quarterly",
+          "name": "Delinquency rate on credit card loans, commercial banks (FRED DRCCLACBS)",
+          "seriesId": "DRCCLACBS",
+          "source": "fred",
+          "unit": "percent",
+          "value": 3.1
+        },
+        {
+          "date": "2026-04-01",
+          "frequency": "quarterly",
+          "name": "Delinquency rate on credit card loans, commercial banks (FRED DRCCLACBS)",
+          "seriesId": "DRCCLACBS",
+          "source": "fred",
+          "unit": "percent",
+          "value": 2.91
+        },
+        {
+          "date": "2026-07-01",
+          "frequency": "quarterly",
+          "name": "Delinquency rate on credit card loans, commercial banks (FRED DRCCLACBS)",
+          "seriesId": "DRCCLACBS",
+          "source": "fred",
+          "unit": "percent",
+          "value": 2.83
+        },
+        {
+          "date": "2025-10-01",
+          "frequency": "quarterly",
+          "name": "Gross domestic product, nominal (FRED GDP)",
+          "seriesId": "GDP",
+          "source": "fred",
+          "unit": "billions of usd",
+          "value": 31820.5
+        },
+        {
+          "date": "2026-01-01",
+          "frequency": "quarterly",
+          "name": "Gross domestic product, nominal (FRED GDP)",
+          "seriesId": "GDP",
+          "source": "fred",
+          "unit": "billions of usd",
+          "value": 32240.1
+        },
+        {
+          "date": "2026-04-01",
+          "frequency": "quarterly",
+          "name": "Gross domestic product, nominal (FRED GDP)",
+          "seriesId": "GDP",
+          "source": "fred",
+          "unit": "billions of usd",
+          "value": 32650.4
+        },
+        {
+          "date": "2026-07-01",
+          "frequency": "quarterly",
+          "name": "Gross domestic product, nominal (FRED GDP)",
+          "seriesId": "GDP",
+          "source": "fred",
+          "unit": "billions of usd",
+          "value": 33056.203
+        },
+        {
+          "date": "2025-10-01",
+          "frequency": "quarterly",
+          "name": "Nonfinancial corporate equities market value (FRED Z.1 NCBEILQ027S)",
+          "seriesId": "NCBEILQ027S",
+          "source": "fred",
+          "unit": "millions of usd",
+          "value": 78420000.0
+        },
+        {
+          "date": "2026-01-01",
+          "frequency": "quarterly",
+          "name": "Nonfinancial corporate equities market value (FRED Z.1 NCBEILQ027S)",
+          "seriesId": "NCBEILQ027S",
+          "source": "fred",
+          "unit": "millions of usd",
+          "value": 80150000.0
+        },
+        {
+          "date": "2026-04-01",
+          "frequency": "quarterly",
+          "name": "Nonfinancial corporate equities market value (FRED Z.1 NCBEILQ027S)",
+          "seriesId": "NCBEILQ027S",
+          "source": "fred",
+          "unit": "millions of usd",
+          "value": 82310000.0
+        },
+        {
+          "date": "2026-07-01",
+          "frequency": "quarterly",
+          "name": "Nonfinancial corporate equities market value (FRED Z.1 NCBEILQ027S)",
+          "seriesId": "NCBEILQ027S",
+          "source": "fred",
+          "unit": "millions of usd",
+          "value": 84181482.0
+        },
+        {
+          "date": "2025-10-01",
+          "frequency": "monthly",
+          "name": "Revolving consumer credit owned and securitized (FRED REVOLSL)",
+          "seriesId": "REVOLSL",
+          "source": "fred",
+          "unit": "millions of usd",
+          "value": 1325000.0
+        },
+        {
+          "date": "2026-09-01",
+          "frequency": "monthly",
+          "name": "Revolving consumer credit owned and securitized (FRED REVOLSL)",
+          "seriesId": "REVOLSL",
+          "source": "fred",
+          "unit": "millions of usd",
+          "value": 1354200.5
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "Revolving consumer credit owned and securitized (FRED REVOLSL)",
+          "seriesId": "REVOLSL",
+          "source": "fred",
+          "unit": "millions of usd",
+          "value": 1361299.66
+        },
+        {
+          "date": "2025-10-01",
+          "frequency": "monthly",
+          "name": "University of Michigan Consumer Sentiment (FRED UMCSENT)",
+          "seriesId": "UMCSENT",
+          "source": "fred",
+          "unit": "index",
+          "value": 55.2
+        },
+        {
+          "date": "2026-08-01",
+          "frequency": "monthly",
+          "name": "University of Michigan Consumer Sentiment (FRED UMCSENT)",
+          "seriesId": "UMCSENT",
+          "source": "fred",
+          "unit": "index",
+          "value": 50.1
+        },
+        {
+          "date": "2026-09-01",
+          "frequency": "monthly",
+          "name": "University of Michigan Consumer Sentiment (FRED UMCSENT)",
+          "seriesId": "UMCSENT",
+          "source": "fred",
+          "unit": "index",
+          "value": 49.4
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "University of Michigan Consumer Sentiment (FRED UMCSENT)",
+          "seriesId": "UMCSENT",
+          "source": "fred",
+          "unit": "index",
+          "value": 48.0
+        },
+        {
+          "date": "2026-08-01",
+          "frequency": "monthly",
+          "name": "US Unemployment Rate, seasonally adjusted (FRED UNRATE)",
+          "seriesId": "UNRATE",
+          "source": "fred",
+          "unit": "percent",
+          "value": 3.9
+        },
+        {
+          "date": "2026-09-01",
+          "frequency": "monthly",
+          "name": "US Unemployment Rate, seasonally adjusted (FRED UNRATE)",
+          "seriesId": "UNRATE",
+          "source": "fred",
+          "unit": "percent",
+          "value": 4.0
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "US Unemployment Rate, seasonally adjusted (FRED UNRATE)",
+          "seriesId": "UNRATE",
+          "source": "fred",
+          "unit": "percent",
+          "value": 4.1
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "US Unemployment Rate, seasonally adjusted (FRED UNRATE)",
+          "seriesId": "UNRATE",
+          "source": "fred",
+          "unit": "percent",
+          "value": 4.0
+        }
+      ]
+    }
+  ],
+  "warnings": []
+}

@@ -3,6 +3,10 @@
 // Used by: apps/web/src/components/portal/quant-lab-workspace.tsx.
 // See: apps/web/src/features/quant-lab/yield-curve.ts; docs/vertex-rebuild/openbb.md (fed-rates).
 import {
+  YIELD_CURVE_TIMING_CONTEXT_NOTE,
+  type YieldCurveTiming,
+} from "@darkfactory/api";
+import {
   Panel,
   Table,
   TableBody,
@@ -33,6 +37,28 @@ const percent = (value: number) => `${value.toFixed(2)}%`;
 const points = (value: number | null, missing: string) =>
   value === null ? missing : `${value >= 0 ? "+" : ""}${value.toFixed(2)} pp`;
 
+const timingSummary = (
+  label: string,
+  timing: YieldCurveTiming
+): string | null => {
+  if (
+    timing.state === "inverted" &&
+    timing.invertedSince !== null &&
+    timing.daysInState !== null
+  ) {
+    const qualifier = timing.windowTruncated ? "at least " : "";
+    return `${label}: inverted since ${qualifier}${timing.invertedSince} (${timing.daysInState}d)`;
+  }
+  if (
+    timing.state === "uninverted_recently" &&
+    timing.uninvertedOn !== null &&
+    timing.daysSinceUninversion !== null
+  ) {
+    return `${label}: un-inverted on ${timing.uninvertedOn} (${timing.daysSinceUninversion}d ago)`;
+  }
+  return null;
+};
+
 export const QuantLabYieldCurve = ({
   gateway,
   now,
@@ -40,12 +66,16 @@ export const QuantLabYieldCurve = ({
   const [state, setState] = useState<State>({ kind: "loading" });
   useEffect(() => {
     let live = true;
+    const currentNow = now();
     gateway
-      .macro(nyDate(now(), -YIELD_CURVE_HISTORY_DAYS), TREASURY_SERIES_IDS)
+      .macro(nyDate(currentNow, -YIELD_CURVE_HISTORY_DAYS), TREASURY_SERIES_IDS)
       .then(
         (output) => {
           if (live)
-            setState({ kind: "ready", view: yieldCurveView(output.series) });
+            setState({
+              kind: "ready",
+              view: yieldCurveView(output.series, nyDate(currentNow)),
+            });
         },
         () => {
           if (live) setState({ kind: "error" });
@@ -90,6 +120,20 @@ export const QuantLabYieldCurve = ({
             {points(state.view.spread3m10y, "needs 3M and 10Y")}
             {state.view.inverted ? " · inverted" : ""}
           </p>
+          {(() => {
+            const notes = [
+              timingSummary("2s10s", state.view.timing2s10s),
+              timingSummary("3m10y", state.view.timing3m10y),
+            ].filter((item): item is string => item !== null);
+            return notes.length > 0 ? (
+              <p
+                className="text-muted-foreground text-xs"
+                data-slot="yield-curve-timing"
+              >
+                {notes.join(" · ")}. {YIELD_CURVE_TIMING_CONTEXT_NOTE}
+              </p>
+            ) : null;
+          })()}
           <Table>
             <TableHeader>
               <TableRow>

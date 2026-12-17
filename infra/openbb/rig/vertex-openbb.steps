@@ -44,5 +44,7 @@ sovereign-yields      330  21600  2  ~/.local/bin/vertex-openbb-run sovereign-yi
 global-macro          330  86400  2  ~/.local/bin/vertex-openbb-run global-macro
 yahoo-dividends       330  43200  2  ~/.local/bin/vertex-openbb-run yahoo-dividends
 cross-asset-prices    330  3600   2  ~/.local/bin/vertex-openbb-run cross-asset-prices --window daily@00:30-06:00
+macro-sentiment       330  86400  2  ~/.local/bin/vertex-openbb-run macro-sentiment
+naaim-exposure        330  86400  2  ~/.local/bin/vertex-openbb-run naaim-exposure
 ais-vessels           330  3600   2  ~/.local/bin/vertex-openbb-run ais-vessels
 sec-fundamentals      350  43200  7  ~/.local/bin/vertex-openbb-run sec-fundamentals

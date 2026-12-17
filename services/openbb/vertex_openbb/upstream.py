@@ -239,11 +239,17 @@ class Upstream:
 
         return await self._call(f"helper:{key}", run)
 
-    async def http_text(self, url: str, headers: dict[str, str] | None = None) -> str | None:
+    async def http_text(
+        self,
+        url: str,
+        headers: dict[str, str] | None = None,
+        *,
+        max_bytes: int | None = None,
+    ) -> str | None:
         """GET a text file; None when the upstream answers 404 (file not published). HTTP 403 raises."""
 
         async def run() -> Any:
-            return _get_text(url, headers or {})
+            return _get_text(url, headers or {}, max_bytes=max_bytes)
 
         return await self._call(f"http:{url}", run)
 
@@ -257,30 +263,46 @@ class Upstream:
             raise classify(exc, self.scrub) from exc
 
 
-def _get_text(url: str, headers: dict[str, str]) -> str | None:
+def _read_bounded_bytes(response: Any, url: str, max_bytes: int) -> bytes:
+    chunks = bytearray()
+    for chunk in response.iter_content(chunk_size=65_536):
+        if not chunk:
+            continue
+        chunks.extend(chunk)
+        if len(chunks) > max_bytes:
+            raise UpstreamError("error", f"response from {url.split('?')[0]} exceeded {max_bytes} bytes")
+    return bytes(chunks)
+
+
+def _get_text(url: str, headers: dict[str, str], *, max_bytes: int | None = None) -> str | None:
     import requests
 
     delay = 1.0
     for attempt in range(2):
         try:
-            response = requests.get(url, headers=headers or None, timeout=(10, 45))
+            response = requests.get(url, headers=headers or None, timeout=(10, 45), stream=max_bytes is not None)
         except requests.ConnectionError:
             if attempt == 1:
                 raise
             time.sleep(delay)
             continue
-        if response.status_code in _MISSING_STATUSES:
-            return None
-        if response.status_code == 403:  # refused: a failure, never "not published"
-            raise UpstreamError("forbidden", f"HTTP 403 from {url.split('?')[0]}")
-        if response.status_code in _RETRY_STATUSES and attempt == 0:
-            time.sleep(delay)
-            continue
-        if response.status_code >= MIN_ERROR_STATUS:
-            # A plain failure (kind `error`), also for a 429 that survived the retry: the rules for
-            # plain files stay as they were (403 `forbidden`, 404 "not published").
-            raise UpstreamError("error", f"HTTP {response.status_code} from {url.split('?')[0]}")
-        return response.content.decode("utf-8-sig", errors="replace")
+        try:
+            if response.status_code in _MISSING_STATUSES:
+                return None
+            if response.status_code == 403:  # refused: a failure, never "not published"
+                raise UpstreamError("forbidden", f"HTTP 403 from {url.split('?')[0]}")
+            if response.status_code in _RETRY_STATUSES and attempt == 0:
+                time.sleep(delay)
+                continue
+            if response.status_code >= MIN_ERROR_STATUS:
+                # A plain failure (kind `error`), also for a 429 that survived the retry: the rules for
+                # plain files stay as they were (403 `forbidden`, 404 "not published").
+                raise UpstreamError("error", f"HTTP {response.status_code} from {url.split('?')[0]}")
+            raw = _read_bounded_bytes(response, url, max_bytes) if max_bytes is not None else response.content
+            return raw.decode("utf-8-sig", errors="replace")
+        finally:
+            if max_bytes is not None:
+                response.close()
     return None
 
 

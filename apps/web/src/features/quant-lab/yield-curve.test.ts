@@ -45,6 +45,45 @@ describe("yield curve view", () => {
     expect(view.spread2s10s).toBeCloseTo(0.5, 9);
     expect(view.spread3m10y).toBeCloseTo(-0.2, 9);
     expect(view.inverted).toBe(true);
+    expect(view.timing2s10s.state).toBe("normal");
+    expect(view.timing3m10y).toMatchObject({
+      daysInState: 0,
+      invertedSince: "2026-11-27",
+      state: "inverted",
+      windowTruncated: true,
+    });
+  });
+
+  it("surfaces recent post-inversion un-inversion timing across aligned dates", () => {
+    const dates = [
+      "2026-09-01",
+      "2026-09-02",
+      "2026-09-03",
+      "2026-09-04",
+      "2026-09-05",
+      "2026-09-08",
+      "2026-11-27",
+    ];
+    const view = yieldCurveView(
+      [
+        series(
+          "UST10Y",
+          dates.map((d, i) => ({ date: d, value: i < 5 ? 3.8 : 4.2 }))
+        ),
+        series(
+          "UST2Y",
+          dates.map((d, i) => ({ date: d, value: i < 5 ? 4.2 : 3.9 }))
+        ),
+      ],
+      "2026-11-27"
+    );
+    expect(view.inverted).toBe(false);
+    expect(view.timing2s10s).toMatchObject({
+      daysSinceUninversion: 80,
+      state: "uninverted_recently",
+      uninvertedOn: "2026-09-08",
+    });
+    expect(view.timing3m10y.state).toBe("no_reading");
   });
 
   it("leaves spreads empty without the tenors and skips empty series", () => {
@@ -56,6 +95,8 @@ describe("yield curve view", () => {
     expect(view.spread2s10s).toBeNull();
     expect(view.spread3m10y).toBeNull();
     expect(view.inverted).toBe(false);
+    expect(view.timing2s10s.state).toBe("no_reading");
+    expect(yieldCurveView([]).timing2s10s.state).toBe("no_reading");
     expect(TREASURY_SERIES_IDS).toHaveLength(8);
   });
 });

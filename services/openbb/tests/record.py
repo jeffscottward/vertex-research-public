@@ -76,9 +76,20 @@ ARGV: dict[str, list[str]] = {
     "yahoo-dividends": ["yahoo-dividends", "--since", "2024-01-01", "--symbols", "AAPL,NVDA"],
     "cross-asset-prices": ["cross-asset-prices", "--since", "2026-11-02", "--symbols", "BTC-USD,HGX"],
     "ais-vessels": ["ais-vessels"],
+    "macro-sentiment": ["macro-sentiment", "--since", "2024-01-01"],
+    "naaim-exposure": ["naaim-exposure", "--since", "2026-07-01"],
 }
 # Jobs with made-up fixtures: no live recording.
-MADE_UP = ("congress-house", "congress-senate", "daily-prices", "cme-futures-oi", "yahoo-dividends", "cross-asset-prices")
+MADE_UP = (
+    "congress-house",
+    "congress-senate",
+    "daily-prices",
+    "cme-futures-oi",
+    "yahoo-dividends",
+    "cross-asset-prices",
+    "macro-sentiment",
+    "naaim-exposure",
+)
 DATE_KEYS = ("date", "week_start_date", "settlement_date", "filing_date", "auction_date", "period_ending", "month")
 MAX_LIST = 60
 UNIVERSE_CUSIPS = set(CUSIPS.values())
