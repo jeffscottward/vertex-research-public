@@ -362,7 +362,12 @@ uv run --no-project --python 3.12 --with-requirements requirements-linux-py312.l
 Store (local data, not committed): `~/.local/share/vertex/leveraged-etf-spreads/<New York day>/<HHMMSS>Z/` with
 `run.json` (the record of the run), `cboe/<SYMBOL>.json.gz` (the chain as Cboe sent it) and `yahoo/<SYMBOL>.json` (the
 rows of the Friday expiry), for the candidates only. A run folder is deleted after 45 days. The rig timer is in
-`infra/leveraged-etf-spreads/` (10:45, 12:45 and 14:45 New York on weekdays).
+`infra/leveraged-etf-spreads/` (10:45, 12:45 and 14:45 New York on weekdays) and supports an optional inclusive
+`LEVERAGED_ETF_SPREADS_STOP_AFTER` (`YYYY-MM-DD`, America/New_York) cutoff in `vertex-leveraged-etf-spreads-run`. The
+10-session rule review and 8-KB decision record are in
+[leveraged-etf-option-gate-v2-session-review.md](../../../docs/specs/research/leveraged-etf-option-gate-v2-session-review.md)
+(keeps the stage 2 rule and two expiry types, bounds the rig timer through `2027-01-05` to capture one ordinary weekly
+cycle, and keeps Stage 3 Postgres parked until a code reader exists).
 
 ## Share test: S1 on SOXX, TSLA and NVDA as shares
 

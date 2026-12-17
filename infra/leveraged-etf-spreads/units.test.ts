@@ -202,4 +202,62 @@ describe("vertex-leveraged-etf-spreads units", () => {
       `uv is not installed (${root}/.local/share/mise/shims/uv); run mise use -g uv`
     );
   });
+
+  it("the wrapper skips without calling uv when LEVERAGED_ETF_SPREADS_STOP_AFTER has passed", () => {
+    const root = mkdtempSync(join(tmpdir(), "leveraged-etf-spreads-units-"));
+    roots.push(root);
+    const shims = join(root, ".local/share/mise/shims");
+    mkdirSync(shims, { recursive: true });
+    mkdirSync(join(root, "runner"));
+    writeFileSync(join(shims, "uv"), FAKE_UV);
+    chmodSync(join(shims, "uv"), 0o755);
+    const result = spawnSync("bash", [WRAPPER], {
+      encoding: "utf8",
+      env: {
+        HOME: root,
+        LEVERAGED_ETF_SPREADS_RUNNER_DIR: join(root, "runner"),
+        LEVERAGED_ETF_SPREADS_STOP_AFTER: "2020-01-01",
+      },
+    });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("stop-after date 2020-01-01 passed");
+    expect(result.stdout).not.toContain("args:");
+  });
+
+  it("the wrapper runs when LEVERAGED_ETF_SPREADS_STOP_AFTER is today or in the future", () => {
+    const nyToday = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/New_York",
+    }).format(new Date());
+    expect(runWrapper({ LEVERAGED_ETF_SPREADS_STOP_AFTER: nyToday })).toBe(
+      output("runner")
+    );
+    expect(runWrapper({ LEVERAGED_ETF_SPREADS_STOP_AFTER: "2099-12-31" })).toBe(
+      output("runner")
+    );
+  });
+
+  it("the wrapper exits 2 without calling uv on an invalid LEVERAGED_ETF_SPREADS_STOP_AFTER", () => {
+    const root = mkdtempSync(join(tmpdir(), "leveraged-etf-spreads-units-"));
+    roots.push(root);
+    const shims = join(root, ".local/share/mise/shims");
+    mkdirSync(shims, { recursive: true });
+    mkdirSync(join(root, "runner"));
+    writeFileSync(join(shims, "uv"), FAKE_UV);
+    chmodSync(join(shims, "uv"), 0o755);
+    for (const bad of ["not-a-date", "2026-02-30"]) {
+      const result = spawnSync("bash", [WRAPPER], {
+        encoding: "utf8",
+        env: {
+          HOME: root,
+          LEVERAGED_ETF_SPREADS_RUNNER_DIR: join(root, "runner"),
+          LEVERAGED_ETF_SPREADS_STOP_AFTER: bad,
+        },
+      });
+      expect(result.status).toBe(2);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toContain(
+        `invalid LEVERAGED_ETF_SPREADS_STOP_AFTER (${bad})`
+      );
+    }
+  });
 });
