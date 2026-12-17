@@ -61,6 +61,7 @@ import { sectorRotationContract } from "./contracts/sector-rotation.ts";
 import { sectorBreadthContract } from "./contracts/sector-breadth.ts";
 import { breadth90Contract } from "./contracts/breadth-90.ts";
 import { macroReentryContract } from "./contracts/macro-reentry.ts";
+import { macroSentimentContract } from "./contracts/macro-sentiment.ts";
 import { marketReadoutsContract } from "./contracts/market-readouts.ts";
 import { goLiveDraftsContract } from "./contracts/golive-drafts.ts";
 import { congressTradesContract } from "./contracts/congress-trades.ts";
@@ -378,6 +379,7 @@ export const appContract = {
   sectorRotation: sectorRotationContract,
   breadth90: breadth90Contract,
   macroReentry: macroReentryContract,
+  macroSentiment: macroSentimentContract,
   marketReadouts: marketReadoutsContract,
   goLiveDrafts: goLiveDraftsContract,
   congressTrades: congressTradesContract,

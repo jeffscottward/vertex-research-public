@@ -78,7 +78,7 @@ describe("QuantLabYieldCurve", () => {
     expect(spreads).not.toContain("inverted");
   });
 
-  it("marks an inverted curve", async () => {
+  it("marks an inverted curve and displays timing context", async () => {
     const container = await render({
       macro: () =>
         Promise.resolve({
@@ -90,6 +90,50 @@ describe("QuantLabYieldCurve", () => {
         }),
     });
     expect(container.textContent).toContain("inverted");
+    const timing = container.querySelector(
+      '[data-slot="yield-curve-timing"]'
+    )?.textContent;
+    expect(timing).toContain("2s10s: inverted since at least 2026-11-27");
+    expect(timing).toContain("Un-inversion timing context");
+  });
+
+  it("displays recent un-inversion timing context", async () => {
+    const container = await render({
+      macro: () =>
+        Promise.resolve({
+          from: "2025-11-13",
+          series: [
+            point("UST2Y", [
+              ["2026-09-01", 4.2],
+              ["2026-09-02", 4.2],
+              ["2026-09-03", 4.2],
+              ["2026-09-04", 4.2],
+              ["2026-09-05", 4.2],
+              ["2026-09-08", 3.9],
+              ["2026-11-27", 3.9],
+            ]),
+            point("UST10Y", [
+              ["2026-09-01", 3.8],
+              ["2026-09-02", 3.8],
+              ["2026-09-03", 3.8],
+              ["2026-09-04", 3.8],
+              ["2026-09-05", 3.8],
+              ["2026-09-08", 4.2],
+              ["2026-11-20", 4.2],
+              ["2026-11-27", 4.2],
+            ]),
+            point("UST3M", [
+              ["2026-11-20", 3.8],
+              ["2026-11-27", 4.4],
+            ]),
+          ],
+        }),
+    });
+    const timing = container.querySelector(
+      '[data-slot="yield-curve-timing"]'
+    )?.textContent;
+    expect(timing).toContain("2s10s: un-inverted on 2026-09-08");
+    expect(timing).toContain("3m10y: inverted since 2026-11-27 (0d)");
   });
 
   it("says when nothing is stored yet", async () => {

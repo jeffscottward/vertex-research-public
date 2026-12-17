@@ -24,6 +24,10 @@ vi.mock("../../../components/portal/macro-reentry-card.tsx", () => ({
   MacroReentryCard: () => <div data-workspace="macro-reentry" />,
 }));
 
+vi.mock("../../../components/portal/macro-sentiment-card.tsx", () => ({
+  MacroSentimentCard: () => <div data-workspace="macro-sentiment" />,
+}));
+
 vi.mock("../../../components/portal/market-context-page.tsx", () => ({
   MarketContextPage: (props: {
     belowHeader?: ReactNode;
@@ -92,6 +96,7 @@ describe("market context route files", () => {
       "macro-reentry",
       "market-readouts",
       "cross-asset",
+      "macro-sentiment",
     ]);
     expect(container.querySelector('[data-openbb="markets"]')).not.toBeNull();
   });
