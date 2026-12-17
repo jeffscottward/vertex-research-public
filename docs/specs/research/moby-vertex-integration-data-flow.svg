@@ -213,7 +213,7 @@
 
     <circle cx="24" cy="48" fill="#e5b856" r="6" />
     <text fill="#cbd5e1" font-size="11" x="38" y="52">
-      Rate limit ≥ 3 s · 24 h cache · backoff
+      Rate limit ≥ 3 s · 25 h cache · backoff
     </text>
 
     <circle cx="24" cy="74" fill="#e5b856" r="6" />
