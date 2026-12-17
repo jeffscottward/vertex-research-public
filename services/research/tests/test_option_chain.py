@@ -1483,8 +1483,8 @@ def test_calibration_expiries_falls_back_to_near_monthly_only_on_cycle_gap() -> 
 
 def test_collect_and_remeasure_handle_cboe_cycle_gap_and_keep_fetch_errors_strict(tmp_path: Path) -> None:
     """On a quarterly-cycle OpEx-week gap day (2026-12-17), Cycle-3 stocks measure their stored 29-DTE
-    monthly instead of triggering hard errors, while missing-near/LEAPS-only tickers and failed DTE-range
-    fetches still fail closed."""
+    monthly instead of triggering hard errors. A far-only chain is a soft gap in extended mode (step 2b)
+    and a hard error in strict mode; a failed DTE-range fetch still fails closed in both."""
     gap_now = datetime(2026, 12, 17, 16, 15, tzinfo=UTC)  # Thu 11:15 EST
     gap_fresh = gap_now - timedelta(minutes=10)
     consecutive = ("2026-12-18", "2027-01-15", "2027-02-19", "2027-12-17")
@@ -1611,6 +1611,9 @@ def test_collect_and_remeasure_handle_cboe_cycle_gap_and_keep_fetch_errors_stric
     assert rc_far == 1
     s3 = json.loads((d3 / "2026-12-17" / "161500Z" / "summary.json").read_text())
     assert s3["errors"]["FARONLY"] == "no DTE-range monthly chain stored"
+    # AAPL measured its 29-DTE monthly in that same run, so the failure names only the far-only chain.
+    assert [item["expiry"] for item in s3["symbols"]["AAPL"]] == ["2027-02-19"]
+    assert s3["symbols"]["FARONLY"] == []
 
 
 def test_measure_records_the_parity_misfit_of_a_thin_chain() -> None:
