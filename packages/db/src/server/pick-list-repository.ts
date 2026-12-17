@@ -102,6 +102,14 @@ export type PickListRepository = Readonly<{
   listByUserEmails: (
     emails: readonly string[] | undefined
   ) => Promise<PickListWithLatest[]>;
+  /**
+   * One list owned by any active, email-verified user whose email (case-insensitive) is given.
+   * Read-only. Used for the agent viewer's read-only screen on operator pick lists.
+   */
+  getByUserEmails: (
+    id: string,
+    emails: readonly string[] | undefined
+  ) => Promise<PickListWithLatest | null>;
   get: (id: string, userId: string) => Promise<PickListWithLatest | null>;
   /** Sets bucket_symbol and bucket_basket_id; null when the list is missing for that user. */
   setBucket: (
@@ -202,15 +210,15 @@ const validateMember = (member: PickListMemberRow): PickListMemberRow => {
     );
   }
   return {
-    symbol,
-    rank: member.rank,
-    weight,
-    sector: optionalText(member.sector, SECTOR_MAX, "sector"),
-    rating: optionalText(member.rating, RATING_MAX, "rating"),
-    thesis: optionalText(member.thesis, THESIS_MAX, "thesis"),
-    targetPrice,
     addedOn:
       member.addedOn === null ? null : requireDate(member.addedOn, "addedOn"),
+    rank: member.rank,
+    rating: optionalText(member.rating, RATING_MAX, "rating"),
+    sector: optionalText(member.sector, SECTOR_MAX, "sector"),
+    symbol,
+    targetPrice,
+    thesis: optionalText(member.thesis, THESIS_MAX, "thesis"),
+    weight,
   };
 };
 
@@ -276,16 +284,16 @@ const mapPickListError = (error: unknown): never => {
 };
 
 const toRecord = (row: PickList): PickListRecord => ({
+  bucketBasketId: row.bucketBasketId,
+  bucketSymbol: row.bucketSymbol,
+  createdAt: row.createdAt,
   id: row.id,
-  userId: row.userId,
+  name: row.name,
+  slug: row.slug,
   source: row.source,
   sourceLabel: row.sourceLabel,
-  slug: row.slug,
-  name: row.name,
-  bucketSymbol: row.bucketSymbol,
-  bucketBasketId: row.bucketBasketId,
-  createdAt: row.createdAt,
   updatedAt: row.updatedAt,
+  userId: row.userId,
 });
 
 export const createPickListRepository = (
@@ -318,7 +326,7 @@ export const createPickListRepository = (
     for (const snapshot of snapshots) {
       const current = latestByList.get(snapshot.pickListId);
       if (current === undefined) {
-        latestByList.set(snapshot.pickListId, { snapshot, count: 1 });
+        latestByList.set(snapshot.pickListId, { count: 1, snapshot });
       } else {
         current.count += 1;
         if (snapshot.asOf > current.snapshot.asOf) current.snapshot = snapshot;
@@ -352,31 +360,57 @@ export const createPickListRepository = (
         .filter((member) => member.snapshotId === snapshot.id)
         .map(
           (member): PickListMemberRow => ({
-            symbol: member.symbol,
-            rank: member.rank,
-            weight: member.weight,
-            sector: member.sector,
-            rating: member.rating,
-            thesis: member.thesis,
-            targetPrice: member.targetPrice,
             addedOn: member.addedOn,
+            rank: member.rank,
+            rating: member.rating,
+            sector: member.sector,
+            symbol: member.symbol,
+            targetPrice: member.targetPrice,
+            thesis: member.thesis,
+            weight: member.weight,
           })
         )
         .sort(comparePickListMembers);
       result.push({
-        list: toRecord(row),
         latest: {
-          id: snapshot.id,
-          pickListId: snapshot.pickListId,
           asOf: snapshot.asOf,
-          method: snapshot.method,
+          id: snapshot.id,
           importedAt: snapshot.importedAt,
           members,
+          method: snapshot.method,
+          pickListId: snapshot.pickListId,
         },
+        list: toRecord(row),
         snapshotCount: entry.count,
       });
     }
     return result;
+  };
+
+  const findVerifiedOwnerIds = async (
+    executor: DatabaseExecutor,
+    emails: readonly string[] | undefined
+  ): Promise<string[]> => {
+    const normalized = [
+      ...new Set(
+        (emails ?? [])
+          .map((email) => email.trim().toLowerCase())
+          .filter((email) => email !== "")
+      ),
+    ];
+    if (normalized.length === 0) return [];
+    const owners = await executor
+      .select({ id: users.id })
+      .from(users)
+      .where(
+        // The same account checks as the operator gate: verified email, active status.
+        andWhere(
+          inArray(sql`lower(${users.email})`, normalized),
+          eq(users.emailVerified, true),
+          eq(users.status, "active")
+        )
+      );
+    return owners.map((owner) => owner.id);
   };
 
   const loadOne = async (
@@ -394,6 +428,34 @@ export const createPickListRepository = (
   };
 
   return {
+    get: async (id, userId) => {
+      requireNonBlank(id, "id");
+      requireNonBlank(userId, "userId");
+      try {
+        return await loadOne(database, id, userId);
+      } catch (error) {
+        return mapPickListError(error);
+      }
+    },
+
+    getByUserEmails: async (id, emails) => {
+      requireNonBlank(id, "id");
+      try {
+        const ownerIds = await findVerifiedOwnerIds(database, emails);
+        if (ownerIds.length === 0) return null;
+        const rows = await database
+          .select()
+          .from(pickLists)
+          .where(
+            andWhere(eq(pickLists.id, id), inArray(pickLists.userId, ownerIds))
+          )
+          .limit(1);
+        const [loaded] = await withLatest(database, rows);
+        return loaded ?? null;
+      } catch (error) {
+        return mapPickListError(error);
+      }
+    },
     importSnapshot: async (input) => {
       requireNonBlank(input.userId, "userId");
       const source = requireSlug(input.source, "source");
@@ -414,18 +476,18 @@ export const createPickListRepository = (
           const [list] = await transaction
             .insert(pickLists)
             .values({
+              createdAt: timestamp,
               id: generateId(),
-              userId: input.userId,
+              name,
+              slug,
               source,
               sourceLabel,
-              slug,
-              name,
-              createdAt: timestamp,
               updatedAt: timestamp,
+              userId: input.userId,
             })
             .onConflictDoUpdate({
+              set: { name, sourceLabel, updatedAt: timestamp },
               target: [pickLists.userId, pickLists.source, pickLists.slug],
-              set: { sourceLabel, name, updatedAt: timestamp },
             })
             .returning();
           if (list === undefined) {
@@ -441,11 +503,11 @@ export const createPickListRepository = (
             );
           const snapshotId = generateId();
           await transaction.insert(pickListSnapshots).values({
-            id: snapshotId,
-            pickListId: list.id,
             asOf,
-            method,
+            id: snapshotId,
             importedAt: timestamp,
+            method,
+            pickListId: list.id,
           });
           await transaction
             .insert(pickListMembers)
@@ -477,49 +539,16 @@ export const createPickListRepository = (
     },
 
     listByUserEmails: async (emails) => {
-      const normalized = [
-        ...new Set(
-          (emails ?? [])
-            .map((email) => email.trim().toLowerCase())
-            .filter((email) => email !== "")
-        ),
-      ];
-      if (normalized.length === 0) return [];
       try {
-        const owners = await database
-          .select({ id: users.id })
-          .from(users)
-          .where(
-            // The same account checks as the operator gate: verified email, active status.
-            andWhere(
-              inArray(sql`lower(${users.email})`, normalized),
-              eq(users.emailVerified, true),
-              eq(users.status, "active")
-            )
-          );
-        if (owners.length === 0) return [];
+        const ownerIds = await findVerifiedOwnerIds(database, emails);
+        if (ownerIds.length === 0) return [];
         const rows = await database
           .select()
           .from(pickLists)
-          .where(
-            inArray(
-              pickLists.userId,
-              owners.map((owner) => owner.id)
-            )
-          )
+          .where(inArray(pickLists.userId, ownerIds))
           .orderBy(asc(pickLists.source), asc(pickLists.slug))
           .limit(MAX_PICK_LISTS_LISTED);
         return await withLatest(database, rows);
-      } catch (error) {
-        return mapPickListError(error);
-      }
-    },
-
-    get: async (id, userId) => {
-      requireNonBlank(id, "id");
-      requireNonBlank(userId, "userId");
-      try {
-        return await loadOne(database, id, userId);
       } catch (error) {
         return mapPickListError(error);
       }
@@ -540,8 +569,8 @@ export const createPickListRepository = (
           const updated = await transaction
             .update(pickLists)
             .set({
-              bucketSymbol: symbol,
               bucketBasketId: basketId,
+              bucketSymbol: symbol,
               updatedAt: now(),
             })
             .where(andWhere(eq(pickLists.id, id), eq(pickLists.userId, userId)))

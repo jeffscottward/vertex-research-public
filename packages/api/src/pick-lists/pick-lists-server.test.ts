@@ -96,6 +96,14 @@ const pickListRepository = (seed: PickListWithLatest[] = []) => {
           (entry) => entry.list.id === id && entry.list.userId === userId
         ) ?? null
     ),
+    getByUserEmails: vi.fn(
+      async (id: string, emails: readonly string[] | undefined) =>
+        rows.find(
+          (entry) =>
+            entry.list.id === id &&
+            (emails ?? []).includes(`${entry.list.userId}@domain.test`)
+        ) ?? null
+    ),
     importSnapshot: vi.fn(async (input: ImportPickListSnapshotInput) => {
       if (input.slug === "down") throw new DatabasePersistenceError("import");
       if (input.slug === "bad") throw new InvalidRepositoryInputError("bad");
@@ -234,6 +242,7 @@ const clientFor = (
   baskets?: BasketRepository,
   options: Readonly<{
     apiKey?: boolean;
+    apiKeyAccess?: "read" | "write";
     marketHistory?: DeployStatusConfig;
   }> = {}
 ) => {
@@ -250,11 +259,10 @@ const clientFor = (
   const fetch = async (request: Request): Promise<Response> => {
     const denied = () =>
       new AuthAuthorizationError(AUTHORIZATION_ERROR_CODES.AUTH_REQUIRED, 401);
-    if (options.apiKey === true) request.headers.set("x-api-key", "read-key");
-    // A read key owned by the operator.
+    if (options.apiKey === true) request.headers.set("x-api-key", "api-key");
     const agentApiKeys = {
       authenticate: async () => ({
-        access: "read" as const,
+        access: options.apiKeyAccess ?? ("read" as const),
         apiKeyId: "key-1",
         email: "operator@domain.test",
         emailVerified: true,
@@ -669,6 +677,79 @@ describe("pickLists.syncBucket", () => {
     });
     expect(baskets.create).not.toHaveBeenCalled();
     expect(result).toMatchObject({ basketId: "basket-CORE", memberCount: 2 });
+  });
+
+  it("skips updating the basket when name and equal-weight members are unchanged", async () => {
+    const lists = pickListRepository([
+      pickList("core", [row("BBB"), row("AAA")], "CORE"),
+    ]);
+    const unchanged = basket("CORE", [
+      { symbol: "AAA", weight: "0.5" },
+      { symbol: "BBB", weight: "0.50000000" },
+    ]);
+    unchanged.basket.name = "core picks";
+    const baskets = basketRepository([unchanged]);
+    const result = await operator(lists, baskets).syncBucket({
+      bucketSymbol: "CORE",
+      id: "core",
+    });
+    expect(baskets.update).not.toHaveBeenCalled();
+    expect(baskets.create).not.toHaveBeenCalled();
+    expect(lists.setBucket).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      basketId: "basket-CORE",
+      list: { bucketSymbol: "CORE" },
+      memberCount: 2,
+      omitted: [],
+    });
+
+    // Different name still triggers an update even when members match.
+    const renamed = basketRepository([
+      {
+        ...unchanged,
+        basket: { ...unchanged.basket, name: "old name" },
+      },
+    ]);
+    await operator(lists, renamed).syncBucket({
+      bucketSymbol: "CORE",
+      id: "core",
+    });
+    expect(renamed.update).toHaveBeenCalledTimes(1);
+
+    // Different member symbol with the same length triggers an update.
+    const different = basket("CORE", [
+      { symbol: "AAA", weight: "0.50000000" },
+      { symbol: "CCC", weight: "0.50000000" },
+    ]);
+    different.basket.name = "core picks";
+    const changedMembers = basketRepository([different]);
+    await operator(lists, changedMembers).syncBucket({
+      bucketSymbol: "CORE",
+      id: "core",
+    });
+    expect(changedMembers.update).toHaveBeenCalledTimes(1);
+  });
+
+  it("allows an operator write API key to sync a bucket and refuses read-only keys", async () => {
+    const lists = pickListRepository([pickList("core", [row("AAA")])]);
+    const baskets = basketRepository();
+    const result = await clientFor(null, lists, baskets, {
+      apiKey: true,
+      apiKeyAccess: "write",
+    }).pickLists.syncBucket({ bucketSymbol: "CORE", id: "core" });
+    expect(result).toMatchObject({
+      basketId: "basket-new-1",
+      list: { bucketSymbol: "CORE" },
+      memberCount: 1,
+    });
+    await expectCode(
+      clientFor(null, lists, baskets, {
+        apiKey: true,
+        apiKeyAccess: "read",
+      }).pickLists.syncBucket({ bucketSymbol: "CORE", id: "core" }),
+      "FORBIDDEN",
+      403
+    );
   });
 
   it("creates the bucket again when it was removed", async () => {
@@ -1254,6 +1335,30 @@ describe("pickLists.proposal", () => {
     );
   });
 
+  it("lets the read-only agent viewer list operator pick lists with thesis redacted and run read-only screen", async () => {
+    useYahoo({ AAA: { closes: rising(80) }, SPY: { closes: rising(80, 400) } });
+    const repository = pickListRepository([
+      pickList("moby", [row("AAA", { thesis: "Private note" })], "TMOBY"),
+      pickList("other", [row("OOO", { thesis: "Other user" })], null, "other"),
+    ]);
+    const viewer = clientFor(session("viewer"), repository).pickLists;
+    const listed = await viewer.list({});
+    expect(repository.listByUserEmails).toHaveBeenCalledWith([
+      "operator@domain.test",
+    ]);
+    expect(listed.items).toHaveLength(1);
+    expect(listed.items[0]?.latest.members[0]?.thesis).toBeNull();
+
+    const screened = await viewer.screen({ id: "moby" });
+    expect(repository.getByUserEmails).toHaveBeenCalledWith("moby", [
+      "operator@domain.test",
+    ]);
+    expect(screened.listId).toBe("moby");
+    expect(screened.members[0]?.symbol).toBe("AAA");
+
+    await expectCode(viewer.screen({ id: "other" }), "NOT_FOUND", 404);
+  });
+
   it("reads the key owner's own buckets with an API key", async () => {
     useYahoo({});
     const repository = pickListRepository([
@@ -1404,8 +1509,8 @@ describe("pickLists.screen with IBKR history", () => {
 
   it("keeps a missing IBKR or Yahoo volume null: no VWAP instead of a 0-share bar", async () => {
     const yahoo = yahooWith({
-      SPY: { closes: rising(120, 400, 1) },
       AAA: { closes: rising(120), noVolumeAt: [115] },
+      SPY: { closes: rising(120, 400, 1) },
     });
     const down = withHistory(
       () => Response.json({ error: "down" }, { status: 503 }),
@@ -1416,8 +1521,8 @@ describe("pickLists.screen with IBKR history", () => {
       id: "core",
     });
     expect(fromYahoo.members[0]?.gates.aboveVwap20).toEqual({
-      ok: null,
       detail: "Volume missing or 0 in the last 20 bars",
+      ok: null,
     });
     resetIbkrPacing();
     const history = withHistory((url) => {
@@ -1431,8 +1536,8 @@ describe("pickLists.screen with IBKR history", () => {
       id: "core",
     });
     expect(fromIbkr.members[0]?.gates.aboveVwap20).toEqual({
-      ok: null,
       detail: "Volume missing or 0 in the last 20 bars",
+      ok: null,
     });
   });
 });

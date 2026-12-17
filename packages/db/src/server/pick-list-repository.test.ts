@@ -24,8 +24,8 @@ const NOW = new Date("2026-11-05T12:00:00.000Z");
 const dialect = new PgDialect();
 
 interface Operation {
-  kind: "select" | "insert" | "update" | "delete";
   conflict?: unknown;
+  kind: "select" | "insert" | "update" | "delete";
   set?: Record<string, unknown>;
   table?: unknown;
   values?: unknown;
@@ -441,6 +441,57 @@ describe("pick list repository", () => {
     ).rejects.toBeInstanceOf(DatabasePersistenceError);
     await expect(
       repositoryFor(createDouble([pgError("57P01")])).get("list-1", "user-a")
+    ).rejects.toBeInstanceOf(DatabasePersistenceError);
+  });
+
+  it("gets one list owned by a user found by email, or null", async () => {
+    const double = createDouble([
+      [{ id: "user-a" }],
+      [listRow()],
+      [snapshotRow()],
+      [memberRow("A")],
+    ]);
+    const found = await repositoryFor(double).getByUserEmails("list-1", [
+      " Owner@Domain.TEST ",
+    ]);
+    expect(found?.latest.members).toEqual([member("A")]);
+    expect(sqlOf(double.operations[1]?.where)).toContain('"id" = $1');
+    expect(sqlOf(double.operations[1]?.where)).toContain('"user_id" in ($2)');
+
+    const empty = createDouble([]);
+    expect(
+      await repositoryFor(empty).getByUserEmails("list-1", [" "])
+    ).toBeNull();
+    expect(
+      await repositoryFor(empty).getByUserEmails("list-1", undefined)
+    ).toBeNull();
+    expect(empty.operations).toHaveLength(0);
+
+    const unknown = createDouble([[]]);
+    expect(
+      await repositoryFor(unknown).getByUserEmails("list-1", [
+        "nobody@domain.test",
+      ])
+    ).toBeNull();
+    expect(unknown.operations).toHaveLength(1);
+
+    const missing = createDouble([[{ id: "user-a" }], []]);
+    expect(
+      await repositoryFor(missing).getByUserEmails("list-9", [
+        "owner@domain.test",
+      ])
+    ).toBeNull();
+
+    await expect(
+      repositoryFor(createDouble([])).getByUserEmails(" ", [
+        "owner@domain.test",
+      ])
+    ).rejects.toThrow("id");
+    await expect(
+      repositoryFor(createDouble([pgError("57P01")])).getByUserEmails(
+        "list-1",
+        ["owner@domain.test"]
+      )
     ).rejects.toBeInstanceOf(DatabasePersistenceError);
   });
 

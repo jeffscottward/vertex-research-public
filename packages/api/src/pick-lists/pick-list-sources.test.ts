@@ -48,22 +48,22 @@ describe("jsonFileSource", () => {
   it("reads a lists document as manual snapshots", async () => {
     const source = jsonSource(
       JSON.stringify({
-        source: "newsletter",
-        sourceLabel: "Monthly newsletter",
         lists: [
           {
-            slug: "core",
-            name: "Core picks",
             asOf: "2026-11-01",
+            members: [{ rank: 1, symbol: "aapl", targetPrice: 250 }],
             method: "adapter",
-            members: [{ symbol: "aapl", rank: 1, targetPrice: 250 }],
+            name: "Core picks",
+            slug: "core",
           },
           {
-            slug: "growth",
-            name: "Growth",
             members: [{ symbol: "MSFT" }],
+            name: "Growth",
+            slug: "growth",
           },
         ],
+        source: "newsletter",
+        sourceLabel: "Monthly newsletter",
       }),
       "2026-11-04"
     );
@@ -71,35 +71,92 @@ describe("jsonFileSource", () => {
     expect(source.label).toBe("JSON file");
     await expect(source.load()).resolves.toEqual([
       {
+        asOf: "2026-11-01",
+        list: { name: "Core picks", slug: "core" },
+        members: [{ rank: 1, symbol: "AAPL", targetPrice: 250 }],
+        method: "manual",
         source: "newsletter",
         sourceLabel: "Monthly newsletter",
-        list: { slug: "core", name: "Core picks" },
-        asOf: "2026-11-01",
-        method: "manual",
-        members: [{ symbol: "AAPL", rank: 1, targetPrice: 250 }],
       },
       {
+        asOf: "2026-11-04",
+        list: { name: "Growth", slug: "growth" },
+        members: [{ symbol: "MSFT" }],
+        method: "manual",
         source: "newsletter",
         sourceLabel: "Monthly newsletter",
-        list: { slug: "growth", name: "Growth" },
-        asOf: "2026-11-04",
-        method: "manual",
-        members: [{ symbol: "MSFT" }],
       },
     ]);
   });
 
   it("reads one snapshot in the import shape", async () => {
     const snapshot = {
+      asOf: "2026-10-31",
+      list: { name: "Value", slug: "value" },
+      members: [{ sector: "Energy", symbol: "XOM" }],
+      method: "adapter",
       source: "strategy",
       sourceLabel: "Strategy holdings",
-      list: { slug: "value", name: "Value" },
-      asOf: "2026-10-31",
-      method: "adapter",
-      members: [{ symbol: "XOM", sector: "Energy" }],
     };
     await expect(jsonSource(JSON.stringify(snapshot)).load()).resolves.toEqual([
       { ...snapshot, method: "manual" },
+    ]);
+  });
+
+  it("applies an explicit adapter method to multi-list and single-snapshot documents", async () => {
+    const multi = jsonFileSource({
+      asOf: "2026-12-17",
+      id: "json",
+      label: "JSON file",
+      method: "adapter",
+      read: async () =>
+        JSON.stringify({
+          lists: [
+            {
+              members: [{ rank: 1, symbol: "IBM" }],
+              method: "manual",
+              name: "Value picks",
+              slug: "value",
+            },
+          ],
+          source: "feed",
+          sourceLabel: "Research feed",
+        }),
+    });
+    await expect(multi.load()).resolves.toEqual([
+      {
+        asOf: "2026-12-17",
+        list: { name: "Value picks", slug: "value" },
+        members: [{ rank: 1, symbol: "IBM" }],
+        method: "adapter",
+        source: "feed",
+        sourceLabel: "Research feed",
+      },
+    ]);
+
+    const single = jsonFileSource({
+      id: "json",
+      label: "JSON file",
+      method: "adapter",
+      read: async () =>
+        JSON.stringify({
+          asOf: "2026-12-17",
+          list: { name: "Core picks", slug: "core" },
+          members: [{ symbol: "RJF" }],
+          method: "manual",
+          source: "feed",
+          sourceLabel: "Research feed",
+        }),
+    });
+    await expect(single.load()).resolves.toEqual([
+      {
+        asOf: "2026-12-17",
+        list: { name: "Core picks", slug: "core" },
+        members: [{ symbol: "RJF" }],
+        method: "adapter",
+        source: "feed",
+        sourceLabel: "Research feed",
+      },
     ]);
   });
 
@@ -107,9 +164,9 @@ describe("jsonFileSource", () => {
     await expect(
       jsonSource(
         JSON.stringify({
+          lists: [{ members: [], name: "Core", slug: "core" }],
           source: "newsletter",
           sourceLabel: "Monthly newsletter",
-          lists: [{ slug: "core", name: "Core", members: [] }],
         })
       ).load()
     ).rejects.toThrow(
@@ -143,31 +200,31 @@ describe("jsonFileSource", () => {
 
 describe("wishlistTomlSource", () => {
   const load = (document: unknown) =>
-    wishlistTomlSource({ read: async () => document, asOf: "2026-11-05" });
+    wishlistTomlSource({ asOf: "2026-11-05", read: async () => document });
 
   it("imports enabled symbols with notes as the thesis", async () => {
     const source = load({
       symbol: [
-        { symbol: "META", enabled: true, budget_usd: 5000, note: " dip " },
-        { symbol: "tsla", note: "" },
-        { symbol: "LRCX", enabled: false, note: "paused" },
-        { symbol: "QQQ", enabled: true, note: "x".repeat(2100) },
+        { budget_usd: 5000, enabled: true, note: " dip ", symbol: "META" },
+        { note: "", symbol: "tsla" },
+        { enabled: false, note: "paused", symbol: "LRCX" },
+        { enabled: true, note: "x".repeat(2100), symbol: "QQQ" },
       ],
     });
     expect(source.id).toBe(WISHLIST_SOURCE.source);
     expect(source.label).toBe("Owner wish list");
     const [snapshot] = await source.load();
     expect(snapshot).toEqual({
-      source: "wishlist",
-      sourceLabel: "Owner wish list",
-      list: { slug: "wishlist", name: "Wish list" },
       asOf: "2026-11-05",
-      method: "manual",
+      list: { name: "Wish list", slug: "wishlist" },
       members: [
         { symbol: "META", thesis: "dip" },
         { symbol: "TSLA" },
         { symbol: "QQQ", thesis: "x".repeat(2000) },
       ],
+      method: "manual",
+      source: "wishlist",
+      sourceLabel: "Owner wish list",
     });
   });
 
@@ -186,8 +243,8 @@ describe("wishlistTomlSource", () => {
   it("validates the snapshot", async () => {
     await expect(
       wishlistTomlSource({
-        read: async () => ({ symbol: [{ symbol: "META" }] }),
         asOf: "yesterday",
+        read: async () => ({ symbol: [{ symbol: "META" }] }),
       }).load()
     ).rejects.toThrow(/^The wish list is not a valid pick list: asOf: /u);
   });
