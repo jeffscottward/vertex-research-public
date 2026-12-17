@@ -407,7 +407,7 @@ export const MissionControl = ({
                 const count = summary.paperStageCounts[stage] ?? 0;
                 return (
                   <div
-                    className="min-w-0 rounded-lg border border-border bg-background/50 px-3 py-2"
+                    className="min-w-0 rounded-lg border border-border bg-background px-3 py-2"
                     key={stage}
                   >
                     <dt className="truncate text-muted-foreground text-xs">

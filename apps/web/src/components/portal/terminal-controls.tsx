@@ -35,7 +35,7 @@ export const SegmentedPills = <T extends string>({
   <div
     aria-label={ariaLabel}
     className={cn(
-      "inline-flex flex-wrap items-center gap-1 rounded-lg border border-border bg-muted/40 p-1",
+      "inline-flex flex-wrap items-center gap-1 rounded-lg border border-border bg-card p-1",
       className
     )}
     data-slot="segmented-pills"
@@ -49,8 +49,8 @@ export const SegmentedPills = <T extends string>({
           className={cn(
             "inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-md border px-3 py-1.5 font-medium text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
             active
-              ? "border-[var(--vx-viz-gold-accent)] bg-[var(--vx-viz-gold-accent)]/15 text-[var(--vx-viz-gold)]"
-              : "border-transparent text-muted-foreground hover:bg-card/80 hover:text-foreground"
+              ? "border-primary bg-primary text-primary-foreground shadow-xs"
+              : "border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground"
           )}
           data-value={option.value}
           key={option.value}
@@ -59,7 +59,7 @@ export const SegmentedPills = <T extends string>({
         >
           <span>{option.label}</span>
           {option.count === undefined ? null : (
-            <span className="font-mono text-[11px] tabular-nums opacity-80">
+            <span className="font-mono text-[11px] tabular-nums">
               ({option.count})
             </span>
           )}

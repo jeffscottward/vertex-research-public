@@ -50,6 +50,9 @@ for (const viewport of [
       name: "Orders · options only",
     });
     await expect(heading).toBeVisible();
+    // Wait for the initial IBKR snapshot check to settle so the 12-card mobile loading skeleton
+    // does not collapse mid-scroll while measuring heading placement below the stuck tab bar.
+    await expect(page.locator('[data-monitor-state="loading"]')).toHaveCount(0);
 
     // Desktop: the sidebar nav starts at the top of the screen.
     const brand = page
