@@ -60,6 +60,7 @@ test("an operator combines two backtest runs on one deposit", async ({
     .getByText(/TEST 1d .* succeeded/u);
   for (const fast of ["10", "5"]) {
     const before = await succeeded.count();
+    await page.getByRole("button", { name: "Run New Backtest" }).click();
     await page.getByLabel("Fast average (bars)", { exact: true }).fill(fast);
     await page.getByLabel("Slow average (bars)", { exact: true }).fill("40");
     await page.getByLabel("From", { exact: true }).fill("1970-06-01");
@@ -70,6 +71,7 @@ test("an operator combines two backtest runs on one deposit", async ({
     );
     await page.getByRole("button", { name: "Run backtest" }).click();
     expect((await submitted).ok()).toBe(true);
+    await page.getByRole("button", { name: "Close drawer" }).click();
     await expect(succeeded).toHaveCount(before + 1, { timeout: 30_000 });
   }
 
@@ -83,7 +85,7 @@ test("an operator combines two backtest runs on one deposit", async ({
   await expect(
     page.getByRole("heading", { level: 1, name: "Portfolio combos" })
   ).toBeVisible();
-  const boxes = page.getByRole("checkbox");
+  const boxes = page.getByRole("switch");
   // Newest first: the two runs made above are the first two rows, both picked by default
   // with an equal share each, and combined without pressing a button.
   await expect(boxes.nth(1)).toBeVisible({ timeout: 30_000 });
@@ -112,15 +114,15 @@ test("an operator combines two backtest runs on one deposit", async ({
   expect(submits).toEqual([]);
 
   // Dropping a run writes the choice to the URL; the link restores it.
-  await boxes.nth(1).uncheck();
+  await boxes.nth(1).click();
   await expect(page).toHaveURL(/[?&]runs=[^&]+/u);
   const link = page.url();
   await page.goto(link);
-  await expect(page.getByRole("checkbox").nth(1)).toBeVisible({
+  await expect(page.getByRole("switch").nth(1)).toBeVisible({
     timeout: 30_000,
   });
-  await expect(page.getByRole("checkbox").nth(0)).toBeChecked();
-  await expect(page.getByRole("checkbox").nth(1)).not.toBeChecked();
+  await expect(page.getByRole("switch").nth(0)).toBeChecked();
+  await expect(page.getByRole("switch").nth(1)).not.toBeChecked();
   await expect(page.getByLabel(/^Weight for /u)).toHaveValue("1");
   await expect(
     page

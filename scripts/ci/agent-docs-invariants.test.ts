@@ -7,6 +7,7 @@ const root = new URL("../../", import.meta.url);
 const at = (path: string): URL => new URL(path, root);
 
 const SKILL_ROLES = [
+  "agent-assurances",
   "architect",
   "backend",
   "frontend",

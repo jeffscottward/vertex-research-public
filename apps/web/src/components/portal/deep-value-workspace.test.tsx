@@ -235,7 +235,14 @@ describe("DeepValueWorkspace", () => {
     expect(status(container)).toBe("Scored 2026-10-21");
     expect(gateway.score).not.toHaveBeenCalled();
     expect(scoreBody(container)?.className).toContain("hidden");
-    expect(container.querySelector('[aria-label$=" scorecard"]')).toBeNull();
+    expect(
+      scoreBody(container)?.querySelector('[aria-label$=" scorecard"]')
+    ).toBeNull();
+    expect(
+      container.querySelector(
+        '[data-slot="deep-value-drawer"] [aria-label="TG scorecard"]'
+      )
+    ).not.toBeNull();
     expect(window.location.search).toBe("");
     const text = container.textContent;
     expect(text).toContain(
@@ -257,19 +264,17 @@ describe("DeepValueWorkspace", () => {
         .querySelector(`${RANKING} [data-slot="table-scroll"]`)
         ?.getAttribute("aria-label")
     ).toBe("TRUE SLAP ranking");
-    // The screen controls sit in the ranking panel header.
+    // The screen controls sit in the ranking panel header with zero raw <select> or checkboxes.
     const header = container.querySelector(
       `${RANKING} [data-slot="panel-header"]`
     );
-    const show = header?.querySelector("select");
-    expect(show).not.toBeNull();
-    // The label holds only "Show": a wrapping label would also hold every option's
-    // text, and label lookups (Playwright getByLabel) would not match "Show".
-    expect([...(show?.labels ?? [])].map((label) => label.textContent)).toEqual(
-      ["Show"]
-    );
+    expect(header?.querySelector("select")).toBeNull();
+    expect(header?.querySelector('input[type="checkbox"]')).toBeNull();
+    expect(
+      header?.querySelector('[aria-label="Show universe"]')
+    ).not.toBeNull();
     expect(header?.querySelector('input[type="number"]')).not.toBeNull();
-    expect(header?.querySelector('input[type="checkbox"]')).not.toBeNull();
+    expect(header?.querySelector('button[role="switch"]')).not.toBeNull();
     expect(header?.querySelector('input[type="search"]')).not.toBeNull();
     expect(
       container.querySelector(
@@ -277,7 +282,7 @@ describe("DeepValueWorkspace", () => {
       )
     ).not.toBeNull();
     expect(container.querySelector('[role="status"]')?.textContent).toBe(
-      "3 shown"
+      "3 shown · Page 1 of 1 (25 / page)"
     );
     const headers = [...container.querySelectorAll("thead th")].map(
       (cell) => cell.textContent
@@ -289,58 +294,55 @@ describe("DeepValueWorkspace", () => {
     );
   });
 
-  it("opens and closes a scorecard row", async () => {
+  it("inspects a scorecard row in the docked right drawer", async () => {
     const container = await render(gatewayWith());
     const siri = expander(container, "SIRI");
     await act$(() => siri.click());
+    const drawer = container.querySelector('[data-slot="deep-value-drawer"]');
     const card = container.querySelector('[aria-label="SIRI scorecard"]');
-    expect(siri.getAttribute("aria-expanded")).toBe("true");
+    expect(siri.getAttribute("aria-pressed")).toBe("true");
+    expect(drawer?.textContent).toContain("Scorecard Drawer · SIRI");
+    expect(drawer?.textContent).toContain("No criterion scored 2.");
     expect(card?.textContent).toContain("#2 SIRI");
     expect(card?.textContent).toContain(
       "no price · cap $12.50B · industry not reported by the data source · wish list, low-price universe · prices as of 2026-10-21"
     );
-    // The ranking table names the missing price and that no criterion scored 2.
     const cells = [
       ...(siri.closest("tr")?.querySelectorAll("td") ?? []),
     ] as HTMLElement[];
     const noPrice = cells.find((cell) => cell.textContent === "no price");
     expect(noPrice?.title).toBe("No price in the data dated 2026-10-21.");
-    expect(cells.at(-1)?.textContent).toBe("no criterion scored 2");
     expect(card?.textContent).toContain("⚠️ Penny stock (price < $1)");
     expect(card?.textContent).toContain(
       "Source gaps: sec: SEC companyfacts returned HTTP 500"
     );
-    // The ticker link plus the SEC and Finviz links.
     expect(card?.querySelectorAll("a")).toHaveLength(3);
     expect(
       card?.querySelector('[data-slot="ticker-link"]')?.getAttribute("href")
     ).toBe("/stock/SIRI");
-    await act$(() => siri.click());
-    expect(siri.getAttribute("aria-expanded")).toBe("false");
-    return expect(
-      container.querySelector('[aria-label="SIRI scorecard"]')
-    ).toBeNull();
   });
 
   it("applies the filter controls and writes them to the URL", async () => {
     const container = await render(gatewayWith());
-    await setInput(
-      container.querySelector("select") as HTMLSelectElement,
-      "re-entry"
-    );
+    const showGroup = container.querySelector(
+      '[aria-label="Show universe"]'
+    ) as HTMLElement;
+    await act$(() => buttonNamed(showGroup, "re-entry").click());
     expect(symbols(container)).toEqual(["REN"]);
     expect(window.location.search).toBe("?show=re-entry");
-    await setInput(
-      container.querySelector("select") as HTMLSelectElement,
-      "all"
-    );
-    const checkbox = container.querySelector(
-      'input[type="checkbox"]'
-    ) as HTMLInputElement;
-    await act$(() => checkbox.click());
+    await act$(() => buttonNamed(showGroup, "all").click());
+    const toggle = container.querySelector(
+      'button[role="switch"]'
+    ) as HTMLButtonElement;
+    await act$(() => toggle.click());
     expect(symbols(container)).toEqual(["TG", "REN"]);
     expect(window.location.search).toBe("?hide=1");
-    await act$(() => checkbox.click());
+    await act$(() => toggle.click());
+    const presetGroup = container.querySelector(
+      '[aria-label="Score threshold presets"]'
+    ) as HTMLElement;
+    await act$(() => buttonNamed(presetGroup, "Score ≥ 12").click());
+    expect(window.location.search).toBe("?min=12");
     const number = container.querySelector(
       'input[type="number"]'
     ) as HTMLInputElement;
@@ -401,7 +403,7 @@ describe("DeepValueWorkspace", () => {
     return expect(buttonNamed(container, "Clear")).toBeUndefined();
   });
 
-  it("lists at most 300 rows and uses the fallback criteria when none are stored", async () => {
+  it("paginates 25 rows per page and uses the fallback criteria when none are stored", async () => {
     const rows = Array.from({ length: 301 }, (_, index) =>
       deepValueRow(`S${index}`, { rank: index + 1 })
     );
@@ -411,16 +413,19 @@ describe("DeepValueWorkspace", () => {
       })
     );
     expect(container.querySelector('[role="status"]')?.textContent).toBe(
-      "301 shown (first 300 listed)"
+      "301 shown · Page 1 of 13 (25 / page)"
     );
-    expect(symbols(container)).toHaveLength(300);
+    expect(symbols(container)).toHaveLength(25);
+    await act$(() => buttonNamed(container, "Next").click());
+    expect(symbols(container)[0]).toBe("S25");
+    await act$(() => buttonNamed(container, "Prev").click());
+    expect(symbols(container)[0]).toBe("S0");
     const headers = [...container.querySelectorAll("thead th")].map(
       (cell) => cell.textContent
     );
     expect(headers).toContain("Longevity");
     await act$(() => expander(container, "S0").click());
     const card = container.querySelector('[aria-label="S0 scorecard"]');
-    // Criteria without a stored result say so in the card and in the ranking table.
     expect(card?.textContent).toContain(
       "Longevityno dataNo data for this criterion."
     );

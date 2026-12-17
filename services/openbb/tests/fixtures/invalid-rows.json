@@ -8,9 +8,9 @@
       "high": null,
       "low": null,
       "open": null,
-      "seriesId": "SPX"
+      "seriesId": "NDX"
     },
-    "why": "seriesId not a Cboe vol index id or a daily-prices id"
+    "why": "seriesId not a Cboe vol index, daily-prices or cross-asset-prices id"
   },
   {
     "table": "daily_series",

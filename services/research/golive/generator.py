@@ -81,23 +81,36 @@ from zoneinfo import ZoneInfo
 
 from nautilus_backtest import signals as sig
 from strategies.qc_ports import allocation as al
+from strategies.qc_ports import forms as fm
+from strategies.qc_ports import forms_other as fo
 from strategies.qc_ports import ideas as qi
+from strategies.qc_ports import options as om
 from strategies.qc_ports import portfolio as pf
-from strategies.qc_ports.book import STRUCTURES, PricedTrade, parse_options
+from strategies.qc_ports.book import (
+    CALENDARS,
+    STRUCTURES,
+    PricedTrade,
+    SignalEvent,
+    build_book,
+    parse_calendar,
+    parse_options,
+)
 from strategies.qc_ports.calendar import TradingCalendar
-from strategies.qc_ports.data import IV_INDEX, Bars
+from strategies.qc_ports.data import INDEX_TENOR_DAYS, IV_INDEX, IV_TERM, Bars
 
 from .tested_gaps import TESTED_GAPS
 
 __all__ = [
-    "BUILDERS", "FACT_MAX_CHARS", "FACTS_MAX", "HOLES_SHOWN", "LONG_STRIKE_IS_LOWER", "MAX_AGE_TRADING_DAYS",
-    "MODEL_HOLDS", "PIE_SCRIPT", "QUOTE_SOURCE", "RATE_SERIES", "SIGNAL_TODAY", "SNAPSHOT_SCRIPT", "TESTED_GAPS",
+    "BUILDERS", "CALENDAR_FORM_RUNS", "FACT_MAX_CHARS", "FACTS_MAX", "HOLES_SHOWN", "LONG_STRIKE_IS_LOWER",
+    "MAX_AGE_TRADING_DAYS", "MODEL_HOLDS", "PIE_SCRIPT", "QUOTE_SOURCE", "RATE_SERIES", "SIGNAL_TODAY",
+    "SNAPSHOT_SCRIPT", "TESTED_GAPS", "TOP_DOWN_THESIS_KEYS", "TOP_DOWN_THESIS_MAX_CHARS",
     "ChainStoreError", "Gaps", "GoLiveError", "NoChainError", "NotTradingDayError", "Snapshot", "StaleDataError",
     "UnsafeOutputError",
     "bars_name", "build_definition", "chain_quotes", "check_candidate", "check_document", "check_history",
     "check_series", "check_sleeve", "checked_plan", "data_gaps", "filter_facts", "funded_pie", "generate",
     "has_chains", "history_readers", "last_data_day", "model_trades", "pending_days", "price_candidate",
-    "required_series", "signal_facts", "snapshots", "stored_dte_range", "strike_input_facts", "with_pending_days",
+    "required_series", "signal_facts", "snapshots", "stored_dte_range", "strike_input_facts", "top_down_thesis",
+    "with_pending_days",
 ]
 
 SIGNAL_TODAY = "signal_today"
@@ -121,6 +134,14 @@ LONG_STRIKE_IS_LOWER: Mapping[str, bool] = {"callDebitVertical": True, "putCredi
 # Limits of GoLiveDraftCandidateSchema.signalFacts.
 FACTS_MAX = 20
 FACT_MAX_CHARS = 200
+# Limits and macro-first key order of GoLiveDraftCandidateSchema.topDownThesis (TopDownThesisSchema).
+TOP_DOWN_THESIS_KEYS = (
+    "macroTopDown",
+    "portfolioVolatilityTarget",
+    "ideaDriver",
+    "systematicProcess",
+)
+TOP_DOWN_THESIS_MAX_CHARS = 1000
 PIE_SCRIPT = Path(__file__).resolve().parents[3] / "research" / "backtests" / "allocation" / "funded_pie.py"
 # The option-chain snapshot script: its DTE_RANGE says which expiries the chain store keeps (stored_dte_range).
 SNAPSHOT_SCRIPT = PIE_SCRIPT.parents[1] / "option-chain" / "snapshot.py"
@@ -130,6 +151,11 @@ SLEEVE_FIELDS = ("key", "runKey", "definitionVariant", "budgetPct", "structure",
 TIMING_FACT = "Timing: a signal at one close is traded at the close of the next trading day (the tested entry time)."
 # Expressions with a name of their own in the facts.
 EXPRESSION_LABELS = ((qi.MOMENTUM, "12-1 momentum"),)
+# Calendar-spread library forms wired for paper/forward Go-Live promotion:
+# run key -> (forms_other.CALENDAR_CONFIGS config letter, first VIX6M study start date).
+CALENDAR_FORM_RUNS: Mapping[str, tuple[str, str]] = {
+    "lib/long-calendar-spread-c": ("C", "2008-01-02"),
+}
 
 
 class GoLiveError(Exception):
@@ -259,6 +285,22 @@ def build_definition(sleeve: Mapping, runs: Mapping[str, qi.RunSpec], facts: qi.
     builder = BUILDERS.get(variant) if isinstance(variant, str) else None
     if builder is None:
         raise GoLiveError(f"Sleeve {key}: unknown definitionVariant {variant!r} (known: {', '.join(BUILDERS)})")
+    if run_key in CALENDAR_FORM_RUNS:
+        if variant != "as_studied":
+            raise GoLiveError(
+                f"Sleeve {key}: calendar form {run_key!r} supports definitionVariant 'as_studied' only, not {variant!r}"
+            )
+        config, start = CALENDAR_FORM_RUNS[run_key]
+        form = fo.calendar_form(config)
+        return (
+            {
+                "name": form.name,
+                "options": copy.deepcopy(fo.CALENDAR_CONFIGS[config]),
+                "portfolio": {"symbols": list(form.symbols), "policy": "flat", "cadence": "daily"},
+                "calendarFormKey": run_key,
+            },
+            start,
+        )
     if run_key not in runs:
         raise GoLiveError(f"Sleeve {key}: run key {run_key!r} is not a run of ideas.family")
     try:
@@ -276,11 +318,27 @@ def check_sleeve(sleeve: Mapping, definition: Mapping) -> None:
     block = definition.get("portfolio") or {}
     if block.get("legs"):
         raise GoLiveError(f"Sleeve {sleeve['key']}: the definition has more than one leg; a sleeve states one structure")
-    spec = parse_options(definition["options"])
-    tested = {"structure": spec.structure, "symbols": sorted(block.get("symbols", ())), "dteTarget": spec.dte_target,
-              "dteMin": spec.dte_min, "anchorDelta": spec.long_delta if spec.kind == "debit" else spec.short_delta,
-              "widthSigma": spec.width_sigma}
-    stated = {**{field: sleeve[field] for field in tested}, "symbols": sorted(sleeve["symbols"])}
+    options = definition["options"]
+    if options.get("structure") in CALENDARS:
+        spec = parse_calendar(options)
+        tested = {
+            "structure": spec.structure,
+            "symbols": sorted(block.get("symbols", ())),
+            "dteTarget": spec.dte_target,
+            "dteMin": spec.dte_min,
+            "farDteTarget": spec.far_target,
+            "farDteMin": spec.far_min,
+            "anchorDelta": spec.strike_delta,
+            "widthSigma": 0,
+            "maxTermRatio": spec.max_term_ratio,
+        }
+        stated = {**{field: sleeve.get(field) for field in tested}, "symbols": sorted(sleeve["symbols"])}
+    else:
+        spec = parse_options(options)
+        tested = {"structure": spec.structure, "symbols": sorted(block.get("symbols", ())), "dteTarget": spec.dte_target,
+                  "dteMin": spec.dte_min, "anchorDelta": spec.long_delta if spec.kind == "debit" else spec.short_delta,
+                  "widthSigma": spec.width_sigma}
+        stated = {**{field: sleeve[field] for field in tested}, "symbols": sorted(sleeve["symbols"])}
     differing = [f"{field} {stated[field]!r} (tested: {tested[field]!r})" for field in tested
                  if stated[field] != tested[field]]
     if differing:
@@ -321,11 +379,10 @@ def required_series(definition: Mapping) -> dict[str, list[str]]:
     Gates and signal inputs: signals.strategy_series_refs, the list the signal code itself gives of
     the series a definition reads (filters, entry and exit conditions, selection score), resolved for
     each symbol of the sleeve. Strike width and rate: portfolio.market_of gives the options book the
-    implied-volatility index of the symbol and the rate. An ETF close read as a series (SPY of the
-    volatility-regime gate, `<ETF>:TR`) is in the list like any other series.
+    implied-volatility index of the symbol and the rate (and every IV_TERM index for calendar
+    structures). An ETF close read as a series (SPY of the volatility-regime gate, `<ETF>:TR`) is in
+    the list like any other series.
     """
-    refs = sig.strategy_series_refs(definition)
-    gates = set(sig.strategy_series_refs({"filters": definition.get("filters") or []}))
     out: dict[str, list[str]] = {}
 
     def need(series_id: str, use: str) -> None:
@@ -333,6 +390,16 @@ def required_series(definition: Mapping) -> dict[str, list[str]]:
         if use not in uses:
             uses.append(use)
 
+    if definition.get("options", {}).get("structure") in CALENDARS:
+        for symbol in dict.fromkeys(definition["portfolio"]["symbols"]):
+            need(IV_INDEX[symbol], f"implied volatility of {symbol}")
+            for term_id in IV_TERM.get(symbol, {}):
+                need(term_id, f"IV term structure of {symbol}")
+            need(RATE_SERIES, "rate")
+        return out
+
+    refs = sig.strategy_series_refs(definition)
+    gates = set(sig.strategy_series_refs({"filters": definition.get("filters") or []}))
     for symbol in dict.fromkeys(leg.symbol for leg in pf.run_legs(definition)):
         for ref in refs:
             series_id = sig.resolve_series(ref, symbol)
@@ -536,7 +603,20 @@ def model_trades(made: Mapping[str, tuple[Mapping, str]], data: pf.Dataset, plan
     every sleeve can run; a position risks positionRiskPct and the caps are the plan limits and the
     sleeve budgets.
     """
-    priced = {key: al.owner_rule_trades(definition, data, start=start) for key, (definition, start) in made.items()}
+    priced: dict[str, tuple[PricedTrade, ...]] = {}
+    for key, (definition, start) in made.items():
+        calendar_key = definition.get("calendarFormKey")
+        if calendar_key is not None:
+            config, _default_start = CALENDAR_FORM_RUNS[calendar_key]
+            form = fo.calendar_form(config)
+            markets = {symbol: pf.market_of(data, symbol) for symbol in form.symbols}
+            inputs = fm.Inputs(
+                bars={symbol: data.bars[symbol] for symbol in form.symbols},
+                iv_index={symbol: markets[symbol].iv_index for symbol in form.symbols},
+            )
+            priced[key] = fm.form_trades(form, inputs, markets, start=start)
+        else:
+            priced[key] = al.owner_rule_trades(definition, data, start=start)
     start = max(start for _definition, start in made.values())
     books = {key: [trade for trade in trades if trade.entry_date >= start] for key, trades in priced.items()}
     limits = plan["limits"]
@@ -641,11 +721,47 @@ def _selection_fact(definition: Mapping, data: pf.Dataset, symbol: str, day: str
             f"({_fmt(scores[symbol])}) in {day[:7]}; the sleeve holds the top {select['top']}."]
 
 
+def _calendar_term_ratio(trade: PricedTrade, data: pf.Dataset) -> float:
+    """Interpolated far-leg / near-leg ATM IV ratio used by book._price_calendar on `trade.entry_date`."""
+    market = pf.market_of(data, trade.symbol)
+    level = market.iv_index[trade.entry_index]
+    terms = tuple(levels[trade.entry_index] for _, levels in market.iv_term)
+    if level is None or None in terms or trade.far_expiry is None:
+        return math.nan
+    tenors = IV_TERM[trade.symbol]
+    points = [
+        (INDEX_TENOR_DAYS, om.atm_iv(IV_INDEX[trade.symbol], level)),
+        *((tenors[index_id], om.atm_iv(index_id, value)) for (index_id, _), value in zip(market.iv_term, terms)),
+    ]
+    entry_day = date.fromisoformat(trade.entry_date)
+    near_iv = om.term_atm_iv(points, (date.fromisoformat(trade.expiry) - entry_day).days)
+    far_iv = om.term_atm_iv(points, (date.fromisoformat(trade.far_expiry) - entry_day).days)
+    return far_iv / near_iv if near_iv > 0 else math.nan
+
+
 def signal_facts(trade: PricedTrade, definition: Mapping, data: pf.Dataset) -> list[str]:
     """The entry date, the timing rule and every value the entry of `trade` was decided on, with dates."""
-    leg = next(leg for leg in pf.run_legs(definition) if leg.symbol == trade.symbol)
     index = trade.entry_index - 1
     day = data.bars[trade.symbol].dates[index]
+    if trade.structure in CALENDARS:
+        spec = parse_calendar(definition["options"])
+        near_dte = (date.fromisoformat(trade.expiry) - date.fromisoformat(trade.entry_date)).days
+        far_dte = (date.fromisoformat(trade.far_expiry) - date.fromisoformat(trade.entry_date)).days
+        ratio = _calendar_term_ratio(trade, data)
+        out = [
+            f"Model entry date {trade.entry_date}; its signal is the close of {day}.",
+            TIMING_FACT,
+            "Entry rule: always on when flat, gated by IV term structure (Rule 4).",
+            f"Near expiry {trade.expiry}: {near_dte}d (target {spec.dte_target}, min {spec.dte_min}); "
+            f"far expiry {trade.far_expiry}: {far_dte}d (target {spec.far_target}, min {spec.far_min}).",
+        ]
+        if spec.max_term_ratio is not None:
+            out.append(
+                f"Term ratio (far/near ATM IV): {_fmt(ratio, '.3f')} on {trade.entry_date} "
+                f"(gate: at most {spec.max_term_ratio:g})."
+            )
+        return out
+    leg = next(leg for leg in pf.run_legs(definition) if leg.symbol == trade.symbol)
     spec = parse_options(definition["options"])
     dte = (date.fromisoformat(trade.expiry) - date.fromisoformat(trade.entry_date)).days
     out = [f"Model entry date {trade.entry_date}; its signal is the close of {day}.", TIMING_FACT,
@@ -676,8 +792,24 @@ def strike_input_facts(trade: PricedTrade, data: pf.Dataset) -> list[str]:
             or market.rate[trade.entry_index] != rate / 100):
         raise GoLiveError(f"{trade.symbol} entry {trade.entry_date}: the {index_id} and {RATE_SERIES} values dated "
                           f"{level_day} and {rate_day} are not the ones the options book reads on that bar; no document")
-    return [f"Strike inputs: {index_id} {level:.2f} of {level_day} (implied volatility), {RATE_SERIES} {rate:.2f} of "
-            f"{rate_day} (rate)."]
+    facts = [f"Strike inputs: {index_id} {level:.2f} of {level_day} (implied volatility), {RATE_SERIES} {rate:.2f} of "
+             f"{rate_day} (rate)."]
+    if trade.far_expiry is not None:
+        expected_terms = IV_TERM.get(trade.symbol, {})
+        actual_terms = dict(market.iv_term)
+        if set(actual_terms) != set(expected_terms):
+            raise GoLiveError(f"{trade.symbol} entry {trade.entry_date}: missing IV term series for calendar spread; no document")
+        parts: list[str] = []
+        for term_id in expected_terms:
+            t_day, t_level = _latest(data.series, term_id, trade.entry_date)
+            if actual_terms[term_id][trade.entry_index] != t_level:
+                raise GoLiveError(
+                    f"{trade.symbol} entry {trade.entry_date}: the {term_id} value dated {t_day} "
+                    "is not the one the options book reads on that bar; no document"
+                )
+            parts.append(f"{term_id} {t_level:.2f} of {t_day}")
+        facts.append(f"IV term inputs: {', '.join(parts)}.")
+    return facts
 
 
 # --------------------------------------------------------------------------- chain snapshots
@@ -822,9 +954,20 @@ def price_candidate(trade: PricedTrade, runs: Sequence[Snapshot], oldest_day: st
     after `trading_day`, but more after `oldest_day`) is refused until such a snapshot is stored.
     """
     model = (trade.long_strike, trade.short_strike)
-    symbol, expiry, right = trade.symbol, trade.expiry, STRUCTURES[trade.structure][0]
+    right = CALENDARS[trade.structure] if trade.structure in CALENDARS else STRUCTURES[trade.structure][0]
+    symbol, expiry = trade.symbol, trade.expiry
     low, high = stored_dte_range()
     days_out = (date.fromisoformat(expiry) - date.fromisoformat(trading_day)).days
+    if trade.far_expiry is not None:
+        far_days_out = (date.fromisoformat(trade.far_expiry) - date.fromisoformat(trading_day)).days
+        if ((date.fromisoformat(expiry) - date.fromisoformat(oldest_day)).days < low or days_out > high
+                or (date.fromisoformat(trade.far_expiry) - date.fromisoformat(oldest_day)).days < low
+                or far_days_out > high):
+            return (*model, None, [
+                f"Listed strikes not checked: chain store keeps {low}-{high}d expiries; "
+                f"{expiry}/{trade.far_expiry} are {days_out}/{far_days_out}d out. Model strike kept.",
+                "No quote: the chain is not stored."])
+        return _price_in_range_calendar(trade, right, runs, oldest_day)
     if (date.fromisoformat(expiry) - date.fromisoformat(oldest_day)).days < low or days_out > high:
         return (*model, None, [
             f"Listed strikes not checked: the chain store keeps expiries {low} to {high} days out, and {expiry} is "
@@ -872,6 +1015,57 @@ def price_candidate(trade: PricedTrade, runs: Sequence[Snapshot], oldest_day: st
     return (*listed, quote, [*facts, f"Quote: Yahoo chain snapshot of {newest.stamp}, delayed, not a live quote."])
 
 
+def _price_in_range_calendar(trade: PricedTrade, right: str, runs: Sequence[Snapshot],
+                             oldest_day: str) -> tuple[float, float, dict | None, list[str]]:
+    """Snap a calendar spread whose near and far expiries both lie inside stored_dte_range()."""
+    assert trade.far_expiry is not None
+    symbol, near_exp, far_exp = trade.symbol, trade.expiry, trade.far_expiry
+    side = "calls" if right == "call" else "puts"
+
+    def refuse(why: str) -> NoChainError:
+        return NoChainError(
+            f"No listed strikes for the {near_exp}/{far_exp} {side} calendar of {symbol} "
+            f"(model strike {trade.long_strike:g}): {why}. A draft names listed strikes only; no document."
+        )
+
+    done = [run for run in runs if symbol in run.symbols]
+    if not done:
+        raise refuse(f"the chain store has no snapshot of {symbol}")
+    fresh = [run for run in done if run.day >= oldest_day]
+    if not fresh:
+        raise refuse(f"the newest chain snapshot of {symbol} is of {done[0].day} ({done[0].stamp}), older than "
+                     f"{oldest_day}, the oldest day strikes may come from")
+    near_chains = [(run, chain) for run in fresh if (chain := chain_quotes(run, symbol, near_exp, right))]
+    far_chains = [(run, chain) for run in fresh if (chain := chain_quotes(run, symbol, far_exp, right))]
+    if not near_chains or not far_chains:
+        raise refuse("missing fresh near or far expiry chain snapshot")
+    first_near, near_listing = near_chains[-1]
+    first_far, far_listing = far_chains[-1]
+    common = sorted(set(near_listing) & set(far_listing))
+    if not common:
+        raise refuse(f"no common listed strike between {near_exp} ({first_near.stamp}) and {far_exp} ({first_far.stamp})")
+    if not common[0] <= trade.long_strike <= common[-1]:
+        raise refuse(f"model strike {trade.long_strike:g} is outside common listed strikes {common[0]:g} to {common[-1]:g}")
+    nearest = min(common, key=lambda item: (abs(item - trade.long_strike), item))
+    facts = [f"Calendar strike: model {trade.long_strike:g} -> common listed {nearest:g}."]
+    near_by_run = {run.path: chain for run, chain in near_chains}
+    both_newest = next(
+        ((run, far_chain, near_by_run[run.path]) for run, far_chain in far_chains if run.path in near_by_run), None
+    )
+    if both_newest is None:
+        return (nearest, nearest, None, [*facts, "No quote: no single fresh snapshot holds both near and far chains."])
+    newest, far_quoted, near_quoted = both_newest
+    if nearest not in far_quoted or nearest not in near_quoted:
+        return (nearest, nearest, None, [*facts, f"No quote: snapshot {newest.stamp} does not list strike {nearest:g} on both expiries."])
+    long_bid, long_ask = far_quoted[nearest]
+    short_bid, short_ask = near_quoted[nearest]
+    if not (_usable(long_bid, long_ask) and _usable(short_bid, short_ask)):
+        return (nearest, nearest, None, [*facts, f"No usable bid and ask for both legs in snapshot {newest.stamp}: no quote."])
+    quote = {"asOf": newest.stamp, "longAsk": long_ask, "longBid": long_bid, "shortAsk": short_ask,
+             "shortBid": short_bid, "source": QUOTE_SOURCE}
+    return (nearest, nearest, quote, [*facts, f"Quote: Yahoo chain snapshot of {newest.stamp}, delayed, not a live quote."])
+
+
 # --------------------------------------------------------------------------- the document
 
 def _numbers(value: object, path: str):
@@ -902,16 +1096,21 @@ def check_candidate(candidate: Mapping, trading_day: str) -> None:
         if not math.isfinite(number):
             raise refuse(f"{path} is {number}, not a finite number")
     structure, long_strike, short_strike = candidate["structure"], candidate["longStrike"], candidate["shortStrike"]
-    if structure not in LONG_STRIKE_IS_LOWER:
+    is_calendar = structure in CALENDARS
+    if not is_calendar and structure not in LONG_STRIKE_IS_LOWER:
         raise refuse(f"unknown structure {structure!r}")
     if not (_is_number(long_strike) and _is_number(short_strike) and long_strike > 0 and short_strike > 0):
         raise refuse(f"the strikes {long_strike!r}/{short_strike!r} must be numbers above 0")
-    if long_strike == short_strike:
-        raise refuse(f"both legs are on the strike {long_strike:g}")
-    if (long_strike < short_strike) != LONG_STRIKE_IS_LOWER[structure]:
-        side = "below" if LONG_STRIKE_IS_LOWER[structure] else "above"
-        raise refuse(f"a {structure} has its long strike {side} its short strike, not long {long_strike:g} and "
-                     f"short {short_strike:g}")
+    if is_calendar:
+        if long_strike != short_strike:
+            raise refuse(f"a {structure} must have equal strikes, not long {long_strike:g} and short {short_strike:g}")
+    else:
+        if long_strike == short_strike:
+            raise refuse(f"both legs are on the strike {long_strike:g}")
+        if (long_strike < short_strike) != LONG_STRIKE_IS_LOWER[structure]:
+            side = "below" if LONG_STRIKE_IS_LOWER[structure] else "above"
+            raise refuse(f"a {structure} has its long strike {side} its short strike, not long {long_strike:g} and "
+                         f"short {short_strike:g}")
     expiry = candidate["expiry"]
     try:
         expires = datetime.strptime(expiry, "%Y%m%d").date() if isinstance(expiry, str) and len(expiry) == 8 else None
@@ -919,10 +1118,131 @@ def check_candidate(candidate: Mapping, trading_day: str) -> None:
         expires = None
     if expires is None or expires <= date.fromisoformat(trading_day):
         raise refuse(f"the expiry {expiry!r} must be a day (YYYYMMDD) after the trading day {trading_day}")
+    far_expiry = candidate.get("farExpiry")
+    if is_calendar:
+        try:
+            far_expires = (datetime.strptime(far_expiry, "%Y%m%d").date()
+                           if isinstance(far_expiry, str) and len(far_expiry) == 8 else None)
+        except ValueError:
+            far_expires = None
+        if far_expires is None or far_expires <= expires:
+            raise refuse(f"a {structure} needs farExpiry (YYYYMMDD) after near expiry {expiry!r}, not {far_expiry!r}")
+    elif far_expiry is not None:
+        raise refuse(f"non-calendar structure {structure!r} must not carry farExpiry {far_expiry!r}")
     quote = candidate["quote"]
     if quote is not None and quote.get("source") != QUOTE_SOURCE:
         raise refuse(f"the quote source is {quote.get('source')!r}; this generator reads delayed snapshots only "
                      f"({QUOTE_SOURCE})")
+    thesis = candidate.get("topDownThesis")
+    if not isinstance(thesis, Mapping):
+        raise refuse("topDownThesis must be a mapping with all four macro-first fields")
+    if set(thesis.keys()) != set(TOP_DOWN_THESIS_KEYS):
+        raise refuse(f"topDownThesis keys must be exactly {', '.join(TOP_DOWN_THESIS_KEYS)}")
+    for key in TOP_DOWN_THESIS_KEYS:
+        value = thesis[key]
+        if not isinstance(value, str) or not value.strip():
+            raise refuse(f"topDownThesis.{key} must be a non-empty string")
+        utf16_len = len(value.strip().encode("utf-16-le")) // 2
+        if utf16_len > TOP_DOWN_THESIS_MAX_CHARS:
+            raise refuse(f"topDownThesis.{key} exceeds {TOP_DOWN_THESIS_MAX_CHARS} UTF-16 code units ({utf16_len})")
+
+
+def _clamp_utf16(text: str, max_units: int = TOP_DOWN_THESIS_MAX_CHARS) -> str:
+    """Trim and bound text to at most `max_units` UTF-16 code units (matching JS/Zod .max())."""
+    cleaned = " ".join(text.split())
+    if len(cleaned.encode("utf-16-le")) // 2 <= max_units:
+        return cleaned
+    ellipsis = "..."
+    budget = max_units - len(ellipsis)
+    out: list[str] = []
+    used = 0
+    for ch in cleaned:
+        units = len(ch.encode("utf-16-le")) // 2
+        if used + units > budget:
+            break
+        out.append(ch)
+        used += units
+    return "".join(out).rstrip() + ellipsis
+
+
+def top_down_thesis(plan: Mapping, sleeve: Mapping, trade: PricedTrade, definition: Mapping,
+                    data: pf.Dataset, last_day: str, facts: Sequence[str]) -> dict[str, str]:
+    """Build truthful offline 4-part top-down pre-trade thesis (macro first) for an opening candidate.
+
+    Reads only data already validated in `plan`, `sleeve`, `trade`, `definition`, `data`, and `facts`.
+    Does not fabricate live JEV sentiment or gamma/net-drift flow: notes those run server-side in preCheck.
+    """
+    symbol = trade.symbol
+    index_id = IV_INDEX[symbol]
+    iv_day, iv_level = _latest(data.series, index_id, last_day)
+    rate_day, rate_level = _latest(data.series, RATE_SERIES, last_day)
+    is_calendar = trade.structure in CALENDARS
+    limits = plan["limits"]
+    if is_calendar:
+        term_parts = [
+            f"{tid} {_fmt(_latest(data.series, tid, last_day)[1])} ({_latest(data.series, tid, last_day)[0]})"
+            for tid in IV_TERM.get(symbol, {})
+        ]
+        term_text = f", {', '.join(term_parts)}" if term_parts else ""
+        macro_parts = [
+            f"Macro/vol backdrop on {last_day}: {index_id} {_fmt(iv_level)} ({iv_day}){term_text}, "
+            f"{RATE_SERIES} {_fmt(rate_level)}% ({rate_day}).",
+            f"Term-structure gated calendar sleeve '{sleeve['key']}' ({', '.join(sleeve['symbols'])}) "
+            f"requires far ATM IV <= {sleeve.get('maxTermRatio', 1.1):g}x near ATM IV.",
+        ]
+        vol_target = (
+            f"Defined-risk {trade.structure} on {symbol} (near DTE target {sleeve['dteTarget']}/min {sleeve['dteMin']}, "
+            f"far DTE target {sleeve['farDteTarget']}/min {sleeve['farDteMin']}, "
+            f"strike delta {_fmt(float(sleeve['anchorDelta']))}, max loss = debit). "
+            f"Sleeve budget {_fmt(float(sleeve['budgetPct']))}% NLV inside plan caps: "
+            f"{_fmt(float(limits['positionRiskPct']))}% per position (<= 2% standing max-loss gate), "
+            f"{_fmt(float(limits['nameRiskCapPct']))}% per name, {_fmt(float(limits['openRiskCapPct']))}% total open risk "
+            f"across max {limits['maxPositions']} positions."
+        )
+    else:
+        leg = next(item for item in pf.run_legs(definition) if item.symbol == symbol)
+        filter_lines = [line for f in (leg.definition.get("filters") or ())
+                        for line in filter_facts(f, symbol, last_day, data.series)]
+        macro_parts = [
+            f"Macro/vol backdrop on {last_day}: {index_id} {_fmt(iv_level)} ({iv_day}), {RATE_SERIES} {_fmt(rate_level)}% ({rate_day}).",
+        ]
+        if filter_lines:
+            macro_parts.append("Regime filters: " + " ".join(filter_lines))
+        else:
+            macro_parts.append(f"Asset-class sleeve '{sleeve['key']}' ({', '.join(sleeve['symbols'])}) active without extra macro filter.")
+        vol_target = (
+            f"Defined-risk {trade.structure} on {symbol} (DTE target {sleeve['dteTarget']}, min {sleeve['dteMin']}, "
+            f"anchor delta {_fmt(float(sleeve['anchorDelta']))}, width {_fmt(float(sleeve['widthSigma']))} sigma). "
+            f"Sleeve budget {_fmt(float(sleeve['budgetPct']))}% NLV inside plan caps: "
+            f"{_fmt(float(limits['positionRiskPct']))}% per position (<= 2% standing max-loss gate), "
+            f"{_fmt(float(limits['nameRiskCapPct']))}% per name, {_fmt(float(limits['openRiskCapPct']))}% total open risk "
+            f"across max {limits['maxPositions']} positions."
+        )
+
+    driver_facts = [line for line in facts if not line.startswith("Data last day ") and not line.startswith("Timing:")]
+    precheck_disclosure = (
+        "Offline generator supplies price/vol/macro inputs only; live JEV sentiment and options flow "
+        "(gamma + net drift) are evaluated server-side in Vertex preCheck before owner approval."
+    )
+    facts_budget = TOP_DOWN_THESIS_MAX_CHARS - (len(precheck_disclosure.encode("utf-16-le")) // 2) - 1
+    clamped_facts = _clamp_utf16("Signal & strike inputs: " + " ".join(driver_facts), max_units=facts_budget)
+    idea_driver = f"{clamped_facts} {precheck_disclosure}"
+
+    sleeve_name = sleeve.get("name") or sleeve["key"]
+    plan_name = plan.get("name") or plan["id"]
+    systematic_process = (
+        f"Systematic Vertex allocation plan '{plan['id']}' v{plan['version']} ({plan_name}), "
+        f"sleeve '{sleeve['key']}' ({sleeve_name}), study run '{sleeve['runKey']}' "
+        f"(variant: {sleeve['definitionVariant']}); model entry {trade.entry_date} from {last_day} close data. "
+        "Repeatable backtest-derived process, not an ad-hoc tip."
+    )
+
+    return {
+        "macroTopDown": _clamp_utf16(" ".join(macro_parts)),
+        "portfolioVolatilityTarget": _clamp_utf16(vol_target),
+        "ideaDriver": _clamp_utf16(idea_driver),
+        "systematicProcess": _clamp_utf16(systematic_process),
+    }
 
 
 def check_document(document: dict) -> dict:
@@ -932,8 +1252,172 @@ def check_document(document: dict) -> dict:
     return document
 
 
-def _candidate(basis: str, sleeve_key: str, trade: PricedTrade, definition: Mapping, data: pf.Dataset, last_day: str,
-               trading_day: str, runs: Sequence[Snapshot]) -> dict:
+def _is_monthly_sleeve(definition: Mapping) -> bool:
+    """True when the sleeve enters on a monthly roll or month-end cadence."""
+    block = definition.get("portfolio") or {}
+    return block.get("policy") == "roll" or block.get("cadence") == "monthEnd"
+
+
+def _is_calendar_sleeve(definition: Mapping) -> bool:
+    """True when the sleeve is a wired calendar-spread library form."""
+    return definition.get("calendarFormKey") is not None
+
+
+def _price_refreshed_calendar(trade: PricedTrade, definition: Mapping, data: pf.Dataset,
+                              pending: pf.Dataset) -> tuple[PricedTrade | None, str | None]:
+    """Prices one refreshed calendar entry on `last_day` (entry bar `trading_day`) with Rule 4 and degeneracy checks."""
+    signal_index = len(data.bars[trade.symbol].dates) - 1
+    market = pf.market_of(pending, trade.symbol)
+    book = build_book([SignalEvent(trade.symbol, signal_index, None)], al.hold_options(definition["options"]),
+                      {trade.symbol: market})
+    if not book.trades:
+        return None, (book.skipped[0].reason if book.skipped else "no trade")
+    refreshed = book.trades[0]
+    if fm.degenerate(refreshed, pending.bars[trade.symbol].close[refreshed.entry_index]):
+        return None, "degenerate"
+    return refreshed, None
+
+
+def _refreshed_calendar_facts(refreshed: PricedTrade, original: PricedTrade, definition: Mapping, data: pf.Dataset,
+                              last_day: str, trading_day: str) -> list[str]:
+    """Fact lines for a calendar trade refreshed into the current entry window."""
+    spec = parse_calendar(definition["options"])
+    near_dte = (date.fromisoformat(refreshed.expiry) - date.fromisoformat(refreshed.entry_date)).days
+    far_dte = (date.fromisoformat(refreshed.far_expiry) - date.fromisoformat(refreshed.entry_date)).days
+    ratio = _calendar_term_ratio(refreshed, data)
+    close = data.bars[refreshed.symbol].close[refreshed.entry_index - 1]
+    out = [
+        f"Data last day {last_day}.",
+        f"Calendar entry window refreshed on {trading_day} (model entered {original.entry_date}, "
+        f"original near/far {original.expiry}/{original.far_expiry}).",
+        TIMING_FACT,
+        f"Near expiry {refreshed.expiry}: {near_dte}d (target {spec.dte_target}, min {spec.dte_min}); "
+        f"far expiry {refreshed.far_expiry}: {far_dte}d (target {spec.far_target}, min {spec.far_min}).",
+    ]
+    if spec.max_term_ratio is not None:
+        out.append(
+            f"Term ratio (far/near ATM IV): {_fmt(ratio, '.3f')} on {refreshed.entry_date} "
+            f"(gate: at most {spec.max_term_ratio:g})."
+        )
+    out.extend(strike_input_facts(refreshed, data))
+    out.append(f"Model calendar strike {refreshed.long_strike:g} uses the {last_day} close "
+               f"({refreshed.symbol} {close:.2f}); refreshed into current window.")
+    return out
+
+
+def _loser_close_day(expiry: str, calendar: TradingCalendar) -> str:
+    """3 NYSE trading days before `expiry` (matches OWNER_LOSER_EXIT_DTE and exitScheduleOf)."""
+    day = date.fromisoformat(expiry)
+    for _step in range(al.OWNER_LOSER_EXIT_DTE):
+        day = calendar.previous_trading_day(day)
+    return day.isoformat()
+
+
+def _next_month_first(day_iso: str) -> str:
+    """First calendar day of the month after `day_iso`, used to evaluate `last_day` as a month-end."""
+    day = date.fromisoformat(day_iso)
+    year = day.year + (1 if day.month == 12 else 0)
+    month = 1 if day.month == 12 else day.month + 1
+    return date(year, month, 1).isoformat()
+
+
+def _monthly_eligible_on_last_day(definition: Mapping, data: pf.Dataset, last_day: str, symbol: str) -> bool:
+    """True when the sleeve's entry conditions, filters and selection rank hold for `symbol` on `last_day`.
+
+    For `frame="monthly"` sleeves, appends one synthetic bar on the first day of the next month so
+    `month_end_indices` evaluates `last_day` through the real DSL compiler and `_selection`.
+    """
+    legs = pf.run_legs(definition)
+    target = next(leg for leg in legs if leg.symbol == symbol)
+    eval_data = with_pending_days(data, (_next_month_first(last_day),)) if target.frame == "monthly" else data
+    entries_by_order = {leg.order: pf.leg_signals(leg, eval_data)[0] for leg in legs}
+    bar_index = len(data.bars[symbol].dates) - 1
+    if not entries_by_order[target.order][bar_index]:
+        return False
+    select = (definition.get("portfolio") or {}).get("select")
+    if select is not None:
+        selected = pf._selection(legs, eval_data, select, entries_by_order)
+        if last_day not in selected[target.order]:
+            return False
+    return True
+
+
+def _price_refreshed_monthly(trade: PricedTrade, definition: Mapping, data: pf.Dataset,
+                             pending: pf.Dataset) -> PricedTrade | None:
+    """Prices one refreshed entry on `last_day` (entry bar `trading_day`) via `al.hold_options`."""
+    leg = next(item for item in pf.run_legs(definition) if item.symbol == trade.symbol)
+    signal_index = len(data.bars[trade.symbol].dates) - 1
+    market = pf.market_of(pending, trade.symbol)
+    book = build_book([SignalEvent(trade.symbol, signal_index, None)], al.hold_options(leg.definition["options"]),
+                      {trade.symbol: market})
+    return book.trades[0] if book.trades else None
+
+
+def _refreshed_signal_facts(refreshed: PricedTrade, original: PricedTrade, definition: Mapping, data: pf.Dataset,
+                            last_day: str, trading_day: str) -> list[str]:
+    """Fact lines for a monthly trade refreshed into the current entry window (no monthly-frame NaNs)."""
+    leg = next(item for item in pf.run_legs(definition) if item.symbol == refreshed.symbol)
+    spec = parse_options(definition["options"])
+    dte = (date.fromisoformat(refreshed.expiry) - date.fromisoformat(refreshed.entry_date)).days
+    close = data.bars[refreshed.symbol].close[refreshed.entry_index - 1]
+    out = [
+        f"Data last day {last_day}.",
+        f"Monthly entry window refreshed on {trading_day} (model entered {original.entry_date}, "
+        f"original expiry {original.expiry}).",
+        TIMING_FACT,
+    ]
+    for filter_ in leg.definition.get("filters") or ():
+        out.extend(filter_facts(filter_, refreshed.symbol, last_day, data.series))
+    out.append(f"Model expiry {refreshed.expiry}: {dte} days after the entry date (target {spec.dte_target}, "
+               f"minimum {spec.dte_min}).")
+    out.extend(strike_input_facts(refreshed, data))
+    out.append(f"Model strikes {refreshed.long_strike:g}/{refreshed.short_strike:g} use the {last_day} close "
+               f"({refreshed.symbol} {close:.2f}); refreshed into current monthly window.")
+    return out
+
+
+def _is_today_only_dte_boundary(expiry: str, last_day: str, trading_day: str,
+                                far_expiry: str | None = None) -> bool:
+    """True when `expiry` (or `far_expiry`) is inside DTE_RANGE after `trading_day` but past `high` after `last_day`."""
+    _low, high = stored_dte_range()
+    expiries = (expiry, far_expiry) if far_expiry is not None else (expiry,)
+    return any(
+        (date.fromisoformat(exp) - date.fromisoformat(trading_day)).days <= high
+        and (date.fromisoformat(exp) - date.fromisoformat(last_day)).days > high
+        for exp in expiries
+    )
+
+
+def _build_candidate(basis: str, plan: Mapping, sleeve: Mapping, trade: PricedTrade, definition: Mapping,
+                     data: pf.Dataset, facts: list[str], last_day: str, trading_day: str,
+                     runs: Sequence[Snapshot]) -> dict:
+    sleeve_key = sleeve["key"]
+    # The freshness rule: the last data day is the oldest day anything may be of.
+    long_strike, short_strike, quote, priced = price_candidate(trade, runs, last_day, trading_day)
+    all_facts = [*facts, *priced]
+    if len(all_facts) > FACTS_MAX or any(len(fact) > FACT_MAX_CHARS for fact in all_facts):
+        raise GoLiveError(f"Sleeve {sleeve_key} {trade.symbol}: the facts pass the limit of {FACTS_MAX} lines of "
+                          f"{FACT_MAX_CHARS} characters")
+    thesis = top_down_thesis(plan, sleeve, trade, definition, data, last_day, all_facts)
+    candidate = {
+        "entryBasis": basis,
+        "expiry": trade.expiry.replace("-", ""),
+        "longStrike": long_strike,
+        "quote": quote,
+        "shortStrike": short_strike,
+        "signalFacts": all_facts,
+        "sleeveKey": sleeve_key,
+        "structure": trade.structure,
+        "symbol": trade.symbol,
+        "topDownThesis": thesis,
+    }
+    if trade.far_expiry is not None:
+        candidate["farExpiry"] = trade.far_expiry.replace("-", "")
+    return candidate
+
+
+def _candidate(basis: str, plan: Mapping, sleeve: Mapping, trade: PricedTrade, definition: Mapping, data: pf.Dataset,
+               last_day: str, trading_day: str, runs: Sequence[Snapshot], extra_facts: Sequence[str] = ()) -> dict:
     facts = [f"Data last day {last_day}.", *signal_facts(trade, definition, data), *strike_input_facts(trade, data)]
     if basis == SIGNAL_TODAY:
         close = data.bars[trade.symbol].close[trade.entry_index - 1]
@@ -943,15 +1427,8 @@ def _candidate(basis: str, sleeve_key: str, trade: PricedTrade, definition: Mapp
         # A position that expires on the trading day is no candidate (generate), so only a signal closes one here.
         facts.append(f"The model closes this position at the close of {trading_day} (exit signal at the {last_day} "
                      "close).")
-    # The freshness rule: the last data day is the oldest day anything may be of.
-    long_strike, short_strike, quote, priced = price_candidate(trade, runs, last_day, trading_day)
-    facts.extend(priced)
-    if len(facts) > FACTS_MAX or any(len(fact) > FACT_MAX_CHARS for fact in facts):
-        raise GoLiveError(f"Sleeve {sleeve_key} {trade.symbol}: the facts pass the limit of {FACTS_MAX} lines of "
-                          f"{FACT_MAX_CHARS} characters")
-    return {"entryBasis": basis, "expiry": trade.expiry.replace("-", ""), "longStrike": long_strike, "quote": quote,
-            "shortStrike": short_strike, "signalFacts": facts, "sleeveKey": sleeve_key, "structure": trade.structure,
-            "symbol": trade.symbol}
+    facts.extend(extra_facts)
+    return _build_candidate(basis, plan, sleeve, trade, definition, data, facts, last_day, trading_day, runs)
 
 
 def generate(plan: object, data: pf.Dataset, facts: qi.Facts, chain_store: Path, trading_day: str,
@@ -983,20 +1460,88 @@ def generate(plan: object, data: pf.Dataset, facts: qi.Facts, chain_store: Path,
     stored = snapshots(Path(chain_store), now)
     pending = with_pending_days(data, pending_days(data.calendar, trading_day))
     combined = model_trades(made, pending, plan)
+    calendar = TradingCalendar(data.calendar)
     order = {sleeve["key"]: position for position, sleeve in enumerate(plan["sleeves"])}
-    chosen = []
+    native_signal_keys = {
+        (combined.owner[trade.trade_id], trade.symbol)
+        for trade in combined.trades
+        if trade.expiry > trading_day and trade.entry_date == trading_day
+    }
+    # Plan each candidate first, sort deterministically by (group, sleeve order, symbol), then price chains.
+    planned: list[tuple[int, int, str, str, str, PricedTrade, PricedTrade | None, tuple[str, ...], str | None]] = []
     for trade in combined.trades:
         key = combined.owner[trade.trade_id]
+        definition = made[key][0]
         if trade.expiry <= trading_day:
             continue  # not an entry anyone can take; the contract refuses the whole batch for one such expiry
         if trade.entry_date == trading_day:
-            chosen.append((0, order[key], trade.symbol, SIGNAL_TODAY, key, trade))
-        elif trade.entry_date <= last_day < trade.exit_date:
-            chosen.append((1, order[key], trade.symbol, MODEL_HOLDS, key, trade))
-    chosen.sort(key=lambda item: item[:3])
+            planned.append((0, order[key], trade.symbol, SIGNAL_TODAY, key, trade, None, (), None))
+            continue
+        if not (trade.entry_date <= last_day < trade.exit_date):
+            continue
+        if _is_calendar_sleeve(definition):
+            if trade.exit_date == trading_day or (key, trade.symbol) in native_signal_keys:
+                planned.append((1, order[key], trade.symbol, MODEL_HOLDS, key, trade, None, (), None))
+                continue
+            loser_close = _loser_close_day(trade.expiry, calendar)
+            refreshed, skip_reason = _price_refreshed_calendar(trade, definition, data, pending)
+            if refreshed is not None and refreshed.expiry > trading_day:
+                planned.append((0, order[key], trade.symbol, SIGNAL_TODAY, key, refreshed, trade, (), loser_close))
+                continue
+            if trading_day >= loser_close:
+                continue
+            skip_fact = (f"Calendar entry window refresh skipped on {trading_day}: "
+                         f"{skip_reason or 'entry rule'} on {last_day}.")
+            planned.append((1, order[key], trade.symbol, MODEL_HOLDS, key, trade, None, (skip_fact,), None))
+            continue
+        if (not _is_monthly_sleeve(definition)
+                or trade.exit_date == trading_day
+                or (key, trade.symbol) in native_signal_keys):
+            planned.append((1, order[key], trade.symbol, MODEL_HOLDS, key, trade, None, (), None))
+            continue
+        loser_close = _loser_close_day(trade.expiry, calendar)
+        if _monthly_eligible_on_last_day(definition, data, last_day, trade.symbol):
+            refreshed = _price_refreshed_monthly(trade, definition, data, pending)
+            if refreshed is not None and refreshed.expiry > trading_day:
+                planned.append((0, order[key], trade.symbol, SIGNAL_TODAY, key, refreshed, trade, (), loser_close))
+                continue
+            if trading_day >= loser_close:
+                continue
+            planned.append((1, order[key], trade.symbol, MODEL_HOLDS, key, trade, None, (), None))
+            continue
+        if trading_day >= loser_close:
+            continue  # past the 3-trading-day loser-close cutoff while entry rules fail
+        skip_fact = (f"Monthly entry window refresh skipped on {trading_day}: "
+                     f"entry rules or filters failed on {last_day}.")
+        planned.append((1, order[key], trade.symbol, MODEL_HOLDS, key, trade, None, (skip_fact,), None))
+    planned.sort(key=lambda item: item[:3])
+    sleeves_by_key = {sleeve["key"]: sleeve for sleeve in plan["sleeves"]}
+    candidates_with_sort: list[tuple[int, int, str, dict]] = []
+    for group, sleeve_ord, symbol, basis, key, trade, original, extra_facts, loser_close in planned:
+        definition = made[key][0]
+        sleeve = sleeves_by_key[key]
+        if original is None:
+            built = _candidate(basis, plan, sleeve, trade, definition, pending, last_day, trading_day, stored, extra_facts)
+            candidates_with_sort.append((group, sleeve_ord, symbol, built))
+            continue
+        refreshed_facts = (
+            _refreshed_calendar_facts(trade, original, definition, pending, last_day, trading_day)
+            if _is_calendar_sleeve(definition)
+            else _refreshed_signal_facts(trade, original, definition, pending, last_day, trading_day)
+        )
+        try:
+            built = _build_candidate(SIGNAL_TODAY, plan, sleeve, trade, definition, pending, refreshed_facts, last_day, trading_day, stored)
+            candidates_with_sort.append((0, sleeve_ord, symbol, built))
+        except NoChainError:
+            if not _is_today_only_dte_boundary(trade.expiry, last_day, trading_day, trade.far_expiry):
+                raise
+            if loser_close is not None and trading_day >= loser_close:
+                continue
+            built = _candidate(MODEL_HOLDS, plan, sleeve, original, definition, pending, last_day, trading_day, stored)
+            candidates_with_sort.append((1, sleeve_ord, symbol, built))
+    candidates_with_sort.sort(key=lambda item: item[:3])
     return check_document({
         "planId": plan["id"], "planVersion": plan["version"], "tradingDay": trading_day,
         "generatedAt": now.astimezone(UTC).isoformat(timespec="seconds").replace("+00:00", "Z"),
-        "candidates": [_candidate(basis, key, trade, made[key][0], pending, last_day, trading_day, stored)
-                       for _group, _order, _symbol, basis, key, trade in chosen],
+        "candidates": [built for _group, _order, _symbol, built in candidates_with_sort],
     })

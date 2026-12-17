@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Runs one scheduled JEV verdict refresh for active Go-Live draft symbols from the runner checkout.
+# Sends only public daily price features through jevVerdict.refresh; never places orders and never
+# reads account values, positions or NLV. The operator write key is read from its mode 0600 file
+# and is never printed.
+set -euo pipefail
+cd "${GOLIVE_RUNNER_DIR:-$HOME/Github/trading/vertex-research-public-ticks-runner}"
+BUN="$HOME/.local/share/mise/installs/bun/$(tr -d '[:space:]' < .bun-version)/bin"
+if [[ ! -x "$BUN/bun" ]]; then
+  echo "vertex-jev-refresh-run: the pinned bun is not installed ($BUN/bun); run mise install in $PWD" >&2
+  exit 127
+fi
+export PATH="$BUN:/usr/local/bin:/usr/bin:/bin"
+KEYF="${GOLIVE_KEY_FILE:-$HOME/.config/vertex/sector-rotation-key}"
+if [[ -z "${VERTEX_ORIGIN:-}" || ! -r "$KEYF" ]]; then
+  echo "vertex-jev-refresh-run: VERTEX_ORIGIN or the key file ($KEYF) is missing; nothing was run" >&2
+  exit 64
+fi
+if [[ "$(stat -c %a "$KEYF")" != "600" ]]; then
+  echo "vertex-jev-refresh-run: $KEYF must have mode 0600; nothing was run" >&2
+  exit 64
+fi
+VERTEX_AGENT_API_KEY="$(tr -d '\r\n' < "$KEYF")"
+export VERTEX_AGENT_API_KEY
+exec bun run vertex:jev:tick "$@"

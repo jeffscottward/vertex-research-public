@@ -148,6 +148,8 @@ describe("openbb view model", () => {
     expect(nyDate(new Date("2026-11-07T03:00:00Z"), 14)).toBe("2026-11-20");
     expect(formatMacroValue(null, "usd")).toBe(MISSING);
     expect(formatMacroValue(812_000_000_000, "usd")).toBe("$812B");
+    expect(formatMacroValue(84_181_482, "millions of usd")).toBe("$84.2T");
+    expect(formatMacroValue(33_056.203, "billions of usd")).toBe("$33.1T");
     expect(formatMacroValue(3.874, "percent")).toBe("3.87 percent");
     expect(formatMacroValue(2_127_055, "contracts")).toBe(
       "2,127,055 contracts"

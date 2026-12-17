@@ -4,6 +4,7 @@ import {
   type AutopilotLedger,
   evaluateGate,
   evaluateInSample,
+  inSampleReturns,
   neighbourCheck,
   outOfSampleSharpe,
   splitIndex,
@@ -161,6 +162,54 @@ describe("autopilot gate", () => {
     expect(report.passed).toBe(false);
     expect(report.deflatedSharpe?.trials).toBe(1_000_000);
     expect(report.fdr?.tested).toBe(1_000_000);
+  });
+
+  it("calibrates DSR using effectiveTrials without changing raw trial count", () => {
+    const inSample = evaluateInSample(bars, momentum, 2);
+    const returns = inSampleReturns(bars, momentum, 2);
+    expect(returns).toHaveLength(splitIndex(bars.c.length) - 1);
+    const rawReport = evaluateGate({
+      bars,
+      costBps: 2,
+      definition: momentum,
+      inSample,
+      ledger: ledger(1_000_000, 0.004),
+      seed: "a",
+    });
+    const calibratedReport = evaluateGate({
+      bars,
+      costBps: 2,
+      definition: momentum,
+      inSample,
+      ledger: { ...ledger(1_000_000, 0.004), effectiveTrials: 1.5 },
+      seed: "a",
+    });
+    const dsrCheck = calibratedReport.checks.find(
+      (item) => item.id === "deflatedSharpe"
+    );
+    expect(rawReport.deflatedSharpe?.probability).toBeLessThan(
+      AUTOPILOT_GATE.deflatedSharpeMin
+    );
+    expect(calibratedReport.deflatedSharpe?.trials).toBe(1_000_000);
+    expect(calibratedReport.deflatedSharpe?.effectiveTrials).toBe(1.5);
+    expect(calibratedReport.deflatedSharpe?.probability).toBeGreaterThan(
+      rawReport.deflatedSharpe?.probability ?? 0
+    );
+    expect(dsrCheck?.detail).toContain(
+      "1.5 effective independent trials (from 1000000 raw trials)"
+    );
+    // When effectiveTrials matches raw total (within 0.05), keep concise raw-trial wording.
+    const equalReport = evaluateGate({
+      bars,
+      costBps: 2,
+      definition: momentum,
+      inSample,
+      ledger: { ...ledger(10, 0.004), effectiveTrials: 10 },
+      seed: "a",
+    });
+    expect(
+      equalReport.checks.find((item) => item.id === "deflatedSharpe")?.detail
+    ).toContain("deflated for 10 trials on this series");
   });
 
   it("rejects a candidate without trades and explains every check", () => {

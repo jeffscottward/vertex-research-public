@@ -109,6 +109,7 @@ const run = (overrides: Partial<AgentModelRun> = {}): AgentModelRun => ({
   flags: [],
   framework: "tradingagents",
   frameworkVersion: null,
+  heartbeatAt: null,
   horizon: null,
   id: "run-1",
   inputTokens: 0,
@@ -121,6 +122,7 @@ const run = (overrides: Partial<AgentModelRun> = {}): AgentModelRun => ({
   purpose: "live",
   rating: null,
   ratingSource: "missing",
+  reapedAt: null,
   runKey: "key-1",
   startedAt: null,
   status: "queued",
@@ -157,6 +159,7 @@ describe("agent_model_runs schema and migration", () => {
       "agent_model_runs_flags_idx"
     );
     expect(config.checks.map((check) => check.name)).toEqual([
+      "agent_model_runs_reaped_check",
       "agent_model_runs_enum_check",
       "agent_model_runs_text_check",
       "agent_model_runs_numbers_check",
@@ -586,7 +589,10 @@ describe("createAgentModelRunsRepository", () => {
         toolCalls: 1,
       })
     ).resolves.toEqual(updated);
-    expect(argOf(operations[0], "set")).toEqual({
+    const setPayload = argOf(operations[0], "set") as Record<string, unknown>;
+    expect(text(setPayload["heartbeatAt"] as SQL)).toContain("case when");
+    const { heartbeatAt: _hb, ...scalarSet } = setPayload;
+    expect(scalarSet).toEqual({
       costUsd: 1,
       durationMs: 5,
       entryPrice: 10,
@@ -635,7 +641,13 @@ describe("createAgentModelRunsRepository", () => {
       ratingSource: "mapped",
       status: "queued",
     });
-    expect(argOf(queued.operations[0], "set")).toEqual({
+    const queuedSet = argOf(queued.operations[0], "set") as Record<
+      string,
+      unknown
+    >;
+    expect(text(queuedSet["heartbeatAt"] as SQL)).toContain("case when");
+    const { heartbeatAt: _qhb, ...queuedScalars } = queuedSet;
+    expect(queuedScalars).toEqual({
       ratingSource: "mapped",
       status: "queued",
       updatedAt: NOW,
@@ -773,6 +785,7 @@ describe("model run events", () => {
       ],
       [],
       [],
+      [],
     ]);
     const at = new Date("2026-10-01T11:00:00.000Z");
     await expect(
@@ -817,8 +830,15 @@ describe("model run events", () => {
     const updates = operations.filter(
       (operation) => operation.kind === "update"
     );
+    expect(updates).toHaveLength(3);
+    expect(argOf(updates[0], "set")).toEqual({
+      heartbeatAt: NOW,
+      updatedAt: NOW,
+    });
     expect(
-      updates.map((operation) => params(argOf(operation, "where") as SQL)[1])
+      updates
+        .slice(1)
+        .map((operation) => params(argOf(operation, "where") as SQL)[1])
     ).toEqual(['["rerun"]', '["redacted"]']);
   });
 
@@ -828,6 +848,7 @@ describe("model run events", () => {
       [{ events: 3, lastSeq: 2 }],
       [{ seq: 1 }],
       [{ kind: "reasoning", seq: 3, title: "x" }],
+      [],
     ]);
     await expect(
       retry.repository.appendEvents("run-1", [
@@ -846,7 +867,7 @@ describe("model run events", () => {
       ]).repository.appendEvents("run-1", [{ ...event, seq: 5 }])
     ).rejects.toThrow("seq must increase: the run's highest seq is 7");
     await expect(
-      repositoryFor([running, [], []]).repository.appendEvents("run-1", [
+      repositoryFor([running, [], [], []]).repository.appendEvents("run-1", [
         { ...event, seq: 0 },
       ])
     ).resolves.toEqual({ appended: 0, lastSeq: null });
@@ -955,6 +976,87 @@ describe("model run events", () => {
     const bug = new TypeError("bug");
     await expect(repositoryFor([bug]).repository.search("x", {})).rejects.toBe(
       bug
+    );
+  });
+});
+
+describe("model run heartbeat and stale-run reaper", () => {
+  it("heartbeat updates heartbeatAt for active runs, returns null for missing, and rejects terminal runs", async () => {
+    const alive = run({ heartbeatAt: NOW, status: "running" });
+    const ok = repositoryFor([[alive]]);
+    await expect(ok.repository.heartbeat("run-1")).resolves.toEqual(alive);
+    expect(argOf(ok.operations[0], "set")).toEqual({
+      heartbeatAt: NOW,
+      updatedAt: NOW,
+    });
+    expect(text(argOf(ok.operations[0], "where") as SQL)).toContain(
+      '"agent_model_runs"."status" in'
+    );
+
+    await expect(
+      repositoryFor([[], []]).repository.heartbeat("missing")
+    ).resolves.toBeNull();
+
+    await expect(
+      repositoryFor([[], [run({ status: "succeeded" })]]).repository.heartbeat(
+        "run-1"
+      )
+    ).rejects.toThrow("heartbeat is only valid for active runs");
+  });
+
+  it("reapStale locks stale active runs with SKIP LOCKED, marks them failed, and validates staleAfterMs", async () => {
+    const reapedRow = run({
+      error: "Run timed out without heartbeat",
+      finishedAt: NOW,
+      flags: ["stale_reaped"],
+      reapedAt: NOW,
+      status: "failed",
+    });
+    const stale = repositoryFor([[{ id: "run-1" }], [reapedRow]]);
+    const result = await stale.repository.reapStale({
+      limit: 25,
+      reason: "  ",
+      staleAfterMs: 120_000,
+    });
+    expect(result).toEqual({
+      cutoff: new Date(NOW.getTime() - 120_000),
+      reaped: [reapedRow],
+    });
+    expect(argOf(stale.operations[0], "limit")).toBe(25);
+    expect(argOf(stale.operations[0], "for")).toBe("update");
+    expect(text(argOf(stale.operations[0], "where") as SQL)).toContain(
+      "coalesce"
+    );
+    const updateSet = argOf(stale.operations[1], "set") as Record<
+      string,
+      unknown
+    >;
+    expect(updateSet["status"]).toBe("failed");
+    expect(updateSet["reapedAt"]).toBe(NOW);
+    expect(text(updateSet["flags"] as SQL)).toContain("octet_length");
+
+    // No stale candidates returns empty without issuing UPDATE.
+    const empty = repositoryFor([[]]);
+    const emptyResult = await empty.repository.reapStale();
+    expect(emptyResult.reaped).toEqual([]);
+    expect(empty.operations).toHaveLength(1);
+
+    // Invalid staleAfterMs fails validation.
+    await expect(
+      repositoryFor([]).repository.reapStale({ staleAfterMs: 1000 })
+    ).rejects.toThrow("staleAfterMs must be an integer");
+
+    // Postgres driver failures in heartbeat and reapStale map to DatabasePersistenceError.
+    const pgBoom = Object.assign(new Error("connection dropped"), {
+      code: "08006",
+    });
+    const failingHeartbeat = repositoryFor([pgBoom]);
+    await expect(
+      failingHeartbeat.repository.heartbeat("run-1")
+    ).rejects.toThrow("model run storage failed: heartbeat");
+    const failingReap = repositoryFor([pgBoom]);
+    await expect(failingReap.repository.reapStale()).rejects.toThrow(
+      "model run storage failed: reap stale runs"
     );
   });
 });

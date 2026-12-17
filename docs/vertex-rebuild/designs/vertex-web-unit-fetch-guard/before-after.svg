@@ -1,0 +1,336 @@
+<svg
+  aria-label="Before and after: unstubbed jsdom fetch calls hit localhost and settled after teardown while PaperOrders and SignalAlertsSection called setState after unmount; after the fix, the Vitest jsdom setup blocks unstubbed fetch immediately and both components drop or abort late completions"
+  font-family="DejaVu Sans, sans-serif"
+  height="680"
+  role="img"
+  viewBox="0 0 1200 680"
+  width="1200"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <defs>
+    <marker
+      id="ar"
+      markerHeight="10"
+      markerWidth="10"
+      orient="auto"
+      refX="8"
+      refY="5"
+    >
+      <path d="M0,1 L9,5 L0,9 z" fill="#ff7b7b" />
+    </marker>
+    <marker
+      id="ay"
+      markerHeight="10"
+      markerWidth="10"
+      orient="auto"
+      refX="8"
+      refY="5"
+    >
+      <path d="M0,1 L9,5 L0,9 z" fill="#d4af37" />
+    </marker>
+    <marker
+      id="ag"
+      markerHeight="10"
+      markerWidth="10"
+      orient="auto"
+      refX="8"
+      refY="5"
+    >
+      <path d="M0,1 L9,5 L0,9 z" fill="#5fd38d" />
+    </marker>
+  </defs>
+
+  <rect fill="#0f1115" height="680" width="1200" />
+  <text
+    fill="#eceae4"
+    font-size="25"
+    font-weight="bold"
+    text-anchor="middle"
+    x="600"
+    y="42"
+  >
+    Web unit lane: jsdom fetch guard + PaperOrders &amp; SignalAlerts unmount
+    safety
+  </text>
+
+  <!-- BEFORE -->
+  <rect
+    fill="#1a1315"
+    height="278"
+    rx="14"
+    stroke="#b33a3a"
+    stroke-width="2"
+    width="1140"
+    x="30"
+    y="66"
+  />
+  <text fill="#ff7b7b" font-size="21" font-weight="bold" x="54" y="98">
+    BEFORE
+  </text>
+  <text fill="#b79a9a" font-size="15" x="165" y="98">
+    real socket + unguarded late setState
+  </text>
+
+  <line stroke="#4f4f58" stroke-width="3" x1="70" x2="1130" y1="226" y2="226" />
+
+  <!-- Mount -->
+  <rect
+    fill="#252e3d"
+    height="60"
+    rx="8"
+    stroke="#536580"
+    stroke-width="1.5"
+    width="230"
+    x="76"
+    y="196"
+  />
+  <text
+    fill="#dce4ef"
+    font-size="16"
+    font-weight="bold"
+    text-anchor="middle"
+    x="191"
+    y="222"
+  >
+    jsdom test mounts
+  </text>
+  <text fill="#9fb0c7" font-size="14" text-anchor="middle" x="191" y="244">
+    PaperOrders / SignalAlerts
+  </text>
+
+  <!-- Unstubbed fetch leaves to localhost -->
+  <path
+    d="M240 196 C 295 138, 365 138, 416 154"
+    fill="none"
+    marker-end="url(#ay)"
+    stroke="#d4af37"
+    stroke-width="3"
+  />
+  <circle
+    cx="446"
+    cy="162"
+    fill="#2a2417"
+    r="28"
+    stroke="#d4af37"
+    stroke-width="2"
+  />
+  <path
+    d="M432 162 H460 M446 148 V176 M436 152 Q446 162 436 172 M456 152 Q446 162 456 172"
+    fill="none"
+    stroke="#d4af37"
+    stroke-width="2"
+  />
+  <text fill="#e5c76b" font-size="15" text-anchor="middle" x="446" y="122">
+    real fetch localhost:3000
+  </text>
+
+  <!-- Unmount + teardown wall -->
+  <line
+    stroke="#999"
+    stroke-dasharray="8 6"
+    stroke-width="4"
+    x1="620"
+    x2="620"
+    y1="158"
+    y2="286"
+  />
+  <text fill="#b8b8c2" font-size="15" text-anchor="middle" x="620" y="310">
+    unmount + jsdom teardown (window deleted)
+  </text>
+
+  <!-- Late reply arrives after teardown -->
+  <path
+    d="M474 162 C 660 124, 770 144, 838 198"
+    fill="none"
+    marker-end="url(#ar)"
+    stroke="#ff7b7b"
+    stroke-width="3"
+  />
+  <text fill="#ff9494" font-size="15" text-anchor="middle" x="715" y="130">
+    ECONNREFUSED / async resolves late
+  </text>
+
+  <rect
+    fill="#3a1c21"
+    height="54"
+    rx="8"
+    stroke="#c94b4b"
+    stroke-width="1.5"
+    width="184"
+    x="826"
+    y="198"
+  />
+  <text
+    fill="#ffd4d4"
+    font-size="16"
+    font-weight="bold"
+    text-anchor="middle"
+    x="918"
+    y="222"
+  >
+    late setState()
+  </text>
+  <text fill="#ff9d9d" font-size="13" text-anchor="middle" x="918" y="242">
+    reads window.event
+  </text>
+
+  <circle
+    cx="1068"
+    cy="225"
+    fill="#3a1c21"
+    r="26"
+    stroke="#ff5c5c"
+    stroke-width="2.5"
+  />
+  <path
+    d="M1056 213 L1080 237 M1080 213 L1056 237"
+    stroke="#ff5c5c"
+    stroke-linecap="round"
+    stroke-width="4"
+  />
+  <text fill="#ff7b7b" font-size="15" text-anchor="middle" x="955" y="286">
+    ReferenceError: unhandled rejection fails push
+  </text>
+
+  <!-- AFTER -->
+  <rect
+    fill="#111a14"
+    height="284"
+    rx="14"
+    stroke="#3a9a5a"
+    stroke-width="2"
+    width="1140"
+    x="30"
+    y="366"
+  />
+  <text fill="#7bdc9b" font-size="21" font-weight="bold" x="54" y="398">
+    AFTER
+  </text>
+  <text fill="#92b99e" font-size="15" x="150" y="398">
+    instant jsdom fetch guard + AbortController / mounted ref
+  </text>
+
+  <line stroke="#4f5852" stroke-width="3" x1="70" x2="1130" y1="532" y2="532" />
+
+  <!-- Mount -->
+  <rect
+    fill="#252e3d"
+    height="60"
+    rx="8"
+    stroke="#536580"
+    stroke-width="1.5"
+    width="230"
+    x="76"
+    y="502"
+  />
+  <text
+    fill="#dce4ef"
+    font-size="16"
+    font-weight="bold"
+    text-anchor="middle"
+    x="191"
+    y="528"
+  >
+    jsdom test mounts
+  </text>
+  <text fill="#9fb0c7" font-size="14" text-anchor="middle" x="191" y="550">
+    8 leaked tests fixed
+  </text>
+
+  <!-- Shield stops unstubbed fetch -->
+  <path
+    d="M240 502 C 295 450, 355 446, 408 458"
+    fill="none"
+    marker-end="url(#ag)"
+    stroke="#5fd38d"
+    stroke-width="3"
+  />
+  <path
+    d="M446 434 L474 446 V466 C474 482 462 492 446 498 C430 492 418 482 418 466 V446 Z"
+    fill="#1b3524"
+    stroke="#5fd38d"
+    stroke-width="2.5"
+  />
+  <path
+    d="M435 455 L457 477 M457 455 L435 477"
+    stroke="#5fd38d"
+    stroke-linecap="round"
+    stroke-width="3"
+  />
+  <text fill="#8ce8ad" font-size="15" text-anchor="middle" x="446" y="422">
+    setup guard blocks fetch
+  </text>
+  <text fill="#93c4a4" font-size="13" text-anchor="middle" x="446" y="518">
+    0 real sockets · clear Error
+  </text>
+
+  <!-- Unmount + AbortController -->
+  <line
+    stroke="#6aa87f"
+    stroke-dasharray="8 6"
+    stroke-width="4"
+    x1="620"
+    x2="620"
+    y1="458"
+    y2="594"
+  />
+  <text fill="#a5cfb3" font-size="15" text-anchor="middle" x="620" y="618">
+    unmount: abort() + mounted = false
+  </text>
+
+  <!-- Late promise dropped cleanly -->
+  <path
+    d="M620 492 C 700 462, 765 474, 822 504"
+    fill="none"
+    marker-end="url(#ag)"
+    stroke="#5fd38d"
+    stroke-width="3"
+  />
+  <text fill="#8ce8ad" font-size="15" text-anchor="middle" x="725" y="458">
+    late gateway settles
+  </text>
+
+  <rect
+    fill="#183322"
+    height="58"
+    rx="8"
+    stroke="#47a86b"
+    stroke-width="1.5"
+    width="184"
+    x="826"
+    y="502"
+  />
+  <text
+    fill="#c7f5d7"
+    font-size="16"
+    font-weight="bold"
+    text-anchor="middle"
+    x="918"
+    y="528"
+  >
+    dropped cleanly
+  </text>
+  <text fill="#8ad4a5" font-size="13" text-anchor="middle" x="918" y="548">
+    no setState after unmount
+  </text>
+
+  <circle
+    cx="1068"
+    cy="531"
+    fill="#183322"
+    r="26"
+    stroke="#5fd38d"
+    stroke-width="2.5"
+  />
+  <path
+    d="M1055 531 L1064 541 L1082 521"
+    fill="none"
+    stroke="#5fd38d"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    stroke-width="4"
+  />
+  <text fill="#7bdc9b" font-size="15" text-anchor="middle" x="955" y="592">
+    0 unhandled rejections · 3x runs green
+  </text>
+</svg>

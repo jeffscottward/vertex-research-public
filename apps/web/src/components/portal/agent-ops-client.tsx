@@ -370,6 +370,8 @@ export const OPERATOR_FEATURE_COPY = Object.freeze({
   assistant: "The research assistant is limited to operators.",
   autopilot: "Autopilot campaigns are limited to operators.",
   backtests: "Backtest runs are limited to operators.",
+  "day-trading":
+    "Intraday drivers (icebergs, 0DTE gamma, tape speed and breadth) on the Day trading page are limited to operators.",
   "deployment-requests": "Paper deployment requests are limited to operators.",
   deployments: "Deployment status is limited to operators.",
   drafts:
@@ -510,7 +512,12 @@ export const formatDuration = (
   );
   if (seconds < 60) return `${seconds}s`;
   if (seconds < 3600) return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
-  return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`;
+  if (seconds < 86_400) {
+    return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`;
+  }
+  const days = Math.floor(seconds / 86_400);
+  const hours = Math.floor((seconds % 86_400) / 3600);
+  return `${days}d ${hours}h`;
 };
 
 // The words of 6 metric keys of the quant lab study: wf is the walk-forward run and bh is buy and

@@ -55,8 +55,11 @@ Failures exit 1, so the systemd unit shows them:
   `forms-etfs`): thin-quote expiries (including one-sided Yahoo chains with contracts on only calls
   or only puts, while keeping two-sided empty chains and the SPY probe strict) stay in `errors` with
   `"complete": false`, still store CSVs and Postgres quotes for all captured expiries, and exit 0
-  only when zero hard errors occurred (no fetch, spot, empty-chain, expiry, or Postgres ingest
-  errors) and at least `<ratio>` of target symbols measured at least one DTE-range expiry.
+  only when zero hard errors occurred (no fetch, spot, empty-chain, or Postgres ingest errors;
+  a chain that stores no `DTE_RANGE` monthly stays a soft `no DTE-range monthly chain stored` error,
+  so it lowers the measured ratio instead of failing the run) and at least `<ratio>` of target
+  symbols measured at least one calibration expiry
+  (`DTE_RANGE`, 21–29 DTE OpEx-gap fallback, or stored `NEAR_DTE_RANGE` 21–150 DTE quote fallback).
 
 ## Store (Postgres + local CSV mirror)
 
@@ -67,9 +70,13 @@ Failures exit 1, so the systemd unit shows them:
   Research agents read stored snapshots through `optionsChain.snapshot` (agent read key).
 - **Local CSV mirror (`~/.local/share/vertex/option-chain/<New York day>/<HHMMSS>Z/`):** kept
   through phase-2 calibration (`calibrate.py`) and go-live candidate generation. `summary.json`
-  measures only `DTE_RANGE` (30–75 DTE) monthlies in `symbols` (while listing all captured expiries
-  in `storedExpiries`), so `calibrate.py` and `--remeasure` report the exact same day count and
-  calibration constants.
+  measures `DTE_RANGE` (30–75 DTE) monthlies in `symbols`—falling back to the single nearest
+  21–29 DTE monthly when a quarterly-cycle symbol lists no `DTE_RANGE` monthly during OpEx week,
+  and to the closest measurable stored `NEAR_DTE_RANGE` (21–150 DTE) monthly when every primary
+  calibration expiry lacks usable quotes (recording the primary quote gap in `errors` and never
+  falling back to LEAPS `> 150` DTE, while listing all captured expiries in `storedExpiries`)—so
+  `calibrate.py` receives fallback days for thin-expiry symbols and `--remeasure` matches
+  `collect()` identically.
 
 `summary.json` keeps the keys that `research/backtests/allocation/sensitivity.py --chain` reads (`fetchedAt`,
 `source` and, per expiry, `halfSpreadPct`, `callSlope` and `putSlope`).

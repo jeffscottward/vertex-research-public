@@ -29,9 +29,12 @@ export interface StructuredEventSink {
   emit: (event: SemanticEvent) => void | Promise<void>;
 }
 
+export type MetricKind = "counter" | "histogram";
+
 export type MetricObservation = Readonly<{
   name: string;
   value: number;
+  kind?: MetricKind;
   attributes?: Readonly<Record<string, string | number | boolean>>;
 }>;
 
@@ -53,6 +56,7 @@ export interface TelemetryPort {
     input: SpanInput,
     run: (span: SpanHandle) => T | Promise<T>
   ) => Promise<T>;
+  recordMetric?: (metric: MetricObservation) => void;
 }
 
 export type TelemetryRuntimeState =

@@ -59,6 +59,17 @@ const seed = () => ({
   status: "approved",
 });
 
+const THESIS = {
+  ideaDriver:
+    "Systematic trend entry + vol gate; live JEV and net drift checked in preCheck.",
+  macroTopDown:
+    "VIX 19.5 contango, 3M rate 4.1%, constructive broad equity backdrop.",
+  portfolioVolatilityTarget:
+    "2% NLV position risk budget within standing 2% max-loss and name caps.",
+  systematicProcess:
+    "Vertex allocation plan pie v1 sleeve trend (repeatable backtest, anti-tip).",
+};
+
 // The body the rig generator pushes: times as ISO text.
 const candidate = () => ({
   entryBasis: "signal_today",
@@ -77,6 +88,7 @@ const candidate = () => ({
   sleeveKey: "trend",
   structure: "callDebitVertical",
   symbol: "SPY",
+  topDownThesis: { ...THESIS },
 });
 
 const batch = () => ({
@@ -110,6 +122,7 @@ const draft = () => ({
   exitRule: "owner_standing_rule_v1",
   exitSchedule: null,
   expiry: "20261218",
+  farExpiry: null,
   id: "d-spy",
   kind: "entry",
   longStrike: 100,
@@ -142,6 +155,7 @@ const draft = () => ({
   state: "proposed",
   structure: "callDebitVertical",
   symbol: "SPY",
+  topDownThesis: { ...THESIS },
   tradingDay: "2026-11-16",
   updatedAt: NOW,
 });

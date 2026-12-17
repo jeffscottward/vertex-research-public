@@ -8,6 +8,7 @@ import * as schema from "../schema/index.ts";
 import { normalizePlanetScaleSystemRoot } from "./connection-string.ts";
 import {
   acquireRequestSlot,
+  adoptRequestSlot,
   REQUEST_DATABASE_SLOT_MAX_AGE_MILLISECONDS,
   type RequestSlotLease,
   releaseRequestSlot,
@@ -32,6 +33,8 @@ export type RequestDatabaseOptions = Pick<
     diagnosticSink?: RequestDatabaseDiagnosticSink;
     /** URL path of the request (no query string); named when its slot is reclaimed. */
     route?: string;
+    /** Optional request abort signal forwarded to request-slot admission. */
+    signal?: AbortSignal | undefined;
   }>;
 
 export type DatabaseResource = Readonly<{
@@ -303,8 +306,9 @@ export const createRequestDatabase = async (
         route,
       }),
     route: options.route ?? ROUTE_NOT_GIVEN,
+    signal: options.signal,
   });
-  if (lease === null) {
+  if (lease === null || !adoptRequestSlot(lease, options.signal)) {
     throw new RequestDatabaseCapacityError();
   }
   const connectionTimeoutMillis =

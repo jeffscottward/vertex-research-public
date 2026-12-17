@@ -29,6 +29,7 @@ export type PasskeyFactorStatusResult =
       ok: false;
       code: string;
       message: string;
+      forbidden?: boolean;
       unauthorized?: boolean;
     }>;
 
@@ -90,6 +91,19 @@ export const getPasskeyFactorStatus = async (
       message: readErrorField(body, "message", "Sign in to continue."),
       ok: false,
       unauthorized: true,
+    };
+  }
+
+  if (response.status === 403) {
+    return {
+      code: readErrorField(body, "code", "FORBIDDEN"),
+      forbidden: true,
+      message: readErrorField(
+        body,
+        "message",
+        "Passkey management is restricted for read-only viewer sessions."
+      ),
+      ok: false,
     };
   }
 

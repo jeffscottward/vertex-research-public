@@ -72,18 +72,34 @@ export const VertexOrderCapSchema = z.object({
   openPremium: z.number(),
 });
 
-// Final JEV order gate (merge plan P6). Runs on every order review, simulated and live.
+// Final JEV + net drift / gamma order gate (merge plan P6 + owner net-drift gate 2026-12-13).
+// Runs on every order review, simulated and live.
 export const VertexFinalGateSchema = z.object({
   decision: z.enum(["allow", "deny"]),
   jevStance: z.enum(["BULLISH", "NEUTRAL", "BEARISH"]).nullable(),
   jevState: z.enum(["fresh", "stale", "none", "unreachable"]),
   maxLoss: z.number().nullable(),
   maxLossPct: z.number().nullable(),
+  netDriftDirection: z
+    .enum(["bullish", "bearish", "neutral"])
+    .nullable()
+    .optional(),
+  netDriftRead: z
+    .enum([
+      "hold-A",
+      "break-risk",
+      "no-read",
+      "no-data",
+      "not-applicable",
+      "skipped",
+    ])
+    .optional(),
   reasons: z.array(z.string()),
   structure: z.enum([
     "long-option",
     "debit-vertical",
     "credit-vertical",
+    "debit-calendar",
     "risk-reducing",
     "rejected",
   ]),

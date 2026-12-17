@@ -38,6 +38,7 @@ import {
   ResearchLensError,
   type ResearchLensOptions,
   scoreDeepValueSymbol,
+  screenValuationSymbol,
   setResearchLensOptionsForTesting,
 } from "./server/research-lenses.ts";
 
@@ -650,6 +651,95 @@ describe("on-demand TRUE SLAP score", () => {
   });
 });
 
+describe("valuation screen", () => {
+  it("screens one ticker from the same price and SEC fetch", async () => {
+    const { fetch } = router(marketRoutes());
+    const row = await screenValuationSymbol("AAA", options(fetch));
+    expect(row).toMatchObject({
+      balanceDate: "2025-12-31",
+      equity: 100e6,
+      errors: [],
+      // No net income in the fixture: net margin unknown, so the list is unknown.
+      list: "undecided",
+      longTermDebt: 10e6,
+      longTermDebtReported: true,
+      marketCap: 80e6,
+      name: "Alpha Industries",
+      netIncomeTtm: null,
+      nonUsdFiler: false,
+      price: 8,
+      priceAsOf: "2025-12-07",
+      revenueTtm: 200e6,
+      symbol: "AAA",
+      ttmThrough: "2025-12-31",
+      underFiveBillion: true,
+    });
+    return expect(row.rules.map((rule) => rule.status)).toEqual([
+      "pass",
+      "pass",
+      "noData",
+      "pass",
+    ]);
+  });
+
+  it("drops the fundamentals of a filer that reports in another currency", async () => {
+    const { fetch } = router({
+      ...marketRoutes(),
+      "https://data.sec.gov/api/xbrl/companyfacts/": () =>
+        jsonResponse({
+          facts: {
+            "us-gaap": {
+              Revenues: {
+                units: { EUR: [fy("2025-12-31", 1), fy("2024-12-31", 1)] },
+              },
+              StockholdersEquity: {
+                units: { USD: [{ end: "2025-12-31", val: 100e6 }] },
+              },
+            },
+          },
+        }),
+    });
+    const row = await screenValuationSymbol("AAA", options(fetch));
+    expect(row).toMatchObject({
+      equity: null,
+      list: "undecided",
+      nonUsdFiler: true,
+      revenueTtm: null,
+    });
+    return expect(row.rules.every((rule) => rule.status === "noData")).toBe(
+      true
+    );
+  });
+
+  it("returns an all-unknown row when prices fail and SEC does not list the ticker", async () => {
+    const { fetch } = router({
+      "https://www.sec.gov/files/company_tickers.json": () =>
+        jsonResponse({ "0": { cik_str: 1, ticker: "OTHER", title: "Other" } }),
+    });
+    const row = await screenValuationSymbol("ZZZ", options(fetch));
+    expect(row.errors).toHaveLength(1);
+    return expect(row).toMatchObject({
+      list: "undecided",
+      marketCap: null,
+      name: null,
+      price: null,
+      priceAsOf: null,
+      return1y: null,
+    });
+  });
+
+  return it("fails with NOT_FOUND when neither source answers", async () => {
+    const fetch = vi.fn(async () => new Response("", { status: 404 }));
+    const failure = await screenValuationSymbol("ZZZZ", options(fetch)).catch(
+      (error: unknown) => error
+    );
+    return expect(failure).toMatchObject({
+      code: "NOT_FOUND",
+      message: expect.stringContaining("No price or SEC data for ZZZZ"),
+    });
+  });
+});
+
 const session = (userId: string): SafeAuthSession => ({
   principal: { role: "member", status: "active", userId },
   session: {
@@ -678,13 +768,15 @@ const clientFor = (
   requestSession: SafeAuthSession | null,
   researchLenses: DeployStatusConfig | null,
   marketHistory: DeployStatusConfig | null = null,
-  semanticEvents?: SemanticEventPort
+  semanticEvents?: SemanticEventPort,
+  marketBars?: Repositories["marketBars"]
 ) => {
   const repositories = {
     addresses: {},
     adminUsers: {},
     dashboard: {},
     featureItems: {},
+    ...(marketBars === undefined ? {} : { marketBars }),
     profiles: {},
     userPreferences: {},
   } as unknown as Repositories;
@@ -756,6 +848,13 @@ describe("researchLenses procedures", () => {
       "FORBIDDEN",
       403
     );
+    await expectCode(
+      clientFor(session("outsider"), config).researchLenses.valuationScreen({
+        symbol: "AAA",
+      }),
+      "FORBIDDEN",
+      403
+    );
     return expect(doFetch).not.toHaveBeenCalled();
   });
 
@@ -770,7 +869,14 @@ describe("researchLenses procedures", () => {
     const score = await client.researchLenses.deepValueScore({
       symbol: " aaa ",
     });
-    return expect(score.symbol).toBe("AAA");
+    expect(score.symbol).toBe("AAA");
+    const valuation = await client.researchLenses.valuationScreen({
+      symbol: "aaa",
+    });
+    return expect(valuation).toMatchObject({
+      list: "undecided",
+      symbol: "AAA",
+    });
   });
 
   it("map typed and unexpected failures", async () => {
@@ -798,6 +904,11 @@ describe("researchLenses procedures", () => {
       client.researchLenses.deepValueScore({ symbol: "not a ticker" }),
       "BAD_REQUEST",
       400
+    );
+    await expectCode(
+      client.researchLenses.valuationScreen({ symbol: "ZZZZ" }),
+      "NOT_FOUND",
+      404
     );
     setResearchLensOptionsForTesting({
       fetch: async () => new Response("", { status: 404 }),
@@ -1081,5 +1192,90 @@ describe("deep value prices from IBKR history", () => {
       name: "Alpha Industries",
       price: 20.09,
     });
+  });
+});
+
+describe("researchLenses.week52Screen", () => {
+  it("returns NOT_CONFIGURED when marketBars repository is missing", async () => {
+    await expectCode(
+      clientFor(session("operator"), null).researchLenses.week52Screen({}),
+      "NOT_CONFIGURED",
+      503,
+      /Market bars repository not configured/u
+    );
+  });
+
+  it("screens stored 1d Postgres stats with filters, sorting, and error mapping", async () => {
+    const trailingWindowStats = vi.fn(async () => [
+      {
+        asOfT: Date.UTC(2026, 11, 10),
+        avgVolume20: 1_500_000,
+        barCount: 252,
+        close: 190,
+        high52: 200,
+        latestVolume: 2_000_000,
+        low52: 100,
+        symbol: "NVDA",
+      },
+      {
+        asOfT: Date.UTC(2026, 11, 9),
+        avgVolume20: 800_000,
+        barCount: 252,
+        close: 175,
+        high52: 200,
+        latestVolume: 900_000,
+        low52: 100,
+        symbol: "AMD",
+      },
+      {
+        asOfT: Date.UTC(2026, 11, 10),
+        avgVolume20: 100_000,
+        barCount: 10,
+        close: 190,
+        high52: 200,
+        latestVolume: 100_000,
+        low52: 100,
+        symbol: "SHORT",
+      },
+    ]);
+    const marketBars = {
+      trailingWindowStats,
+    } as unknown as Repositories["marketBars"];
+    const client = clientFor(
+      session("operator"),
+      null,
+      null,
+      undefined,
+      marketBars
+    );
+
+    const defaulted = await client.researchLenses.week52Screen({});
+    expect(trailingWindowStats).toHaveBeenCalledWith("1d", 252, 20);
+    expect(defaulted.universeSize).toBe(3);
+    expect(defaulted.skippedShortSeries).toBe(1);
+    expect(defaulted.matchedCount).toBe(2);
+    expect(defaulted.asOf).toBe("2026-12-10");
+    expect(defaulted.rows.map((row) => row.symbol)).toEqual(["NVDA", "AMD"]);
+
+    const filtered = await client.researchLenses.week52Screen({
+      limit: 10,
+      maxPctBelowHigh: 6,
+      minPctAboveLow: 80,
+      sortBy: "pctBelowHigh",
+    });
+    expect(filtered.maxPctBelowHigh).toBe(6);
+    expect(filtered.rows.map((row) => row.symbol)).toEqual(["NVDA"]);
+
+    const failing = clientFor(session("operator"), null, null, undefined, {
+      trailingWindowStats: async () => {
+        throw new Error("db down");
+      },
+    } as unknown as Repositories["marketBars"]);
+    await expectCode(
+      failing.researchLenses.week52Screen({}),
+      "UPSTREAM_ERROR",
+      502,
+      /52-week proximity screen failed/u
+    );
   });
 });

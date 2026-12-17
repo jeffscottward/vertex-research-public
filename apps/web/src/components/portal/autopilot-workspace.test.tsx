@@ -85,18 +85,22 @@ const mount = async (element: ReactElement) => {
   return container;
 };
 const setNative = async (
-  element: HTMLInputElement | HTMLSelectElement,
+  element: HTMLInputElement | HTMLButtonElement,
   value: string
 ) => {
-  const prototype =
-    element instanceof HTMLSelectElement
-      ? HTMLSelectElement.prototype
-      : HTMLInputElement.prototype;
-  await settle(() => {
-    Object.getOwnPropertyDescriptor(prototype, "value")?.set?.call(
-      element,
-      value
+  if (element.getAttribute("role") === "combobox") {
+    await settle(() => element.click());
+    const opt = document.querySelector<HTMLButtonElement>(
+      `[role="option"][data-option-value="${value}"]`
     );
+    await settle(() => opt?.click());
+    return;
+  }
+  await settle(() => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value"
+    )?.set?.call(element, value);
     element.dispatchEvent(new Event("input", { bubbles: true }));
     element.dispatchEvent(new Event("change", { bubbles: true }));
   });
@@ -107,13 +111,23 @@ const field = (label: string) => {
   );
   return document.getElementById(
     target?.getAttribute("for") ?? ""
-  ) as HTMLInputElement & HTMLSelectElement;
+  ) as HTMLInputElement & HTMLButtonElement;
 };
 const button = (label: string) =>
   [...document.querySelectorAll("button")].find(
     (node) => node.textContent === label
   ) as HTMLButtonElement;
 const click = (target: HTMLElement) => settle(() => target.click());
+const openNewCampaign = () => click(button("New Campaign"));
+const comboOptions = async (label: string) => {
+  const trigger = field(label);
+  await settle(() => trigger.click());
+  const vals = [
+    ...document.querySelectorAll<HTMLButtonElement>('[role="option"]'),
+  ].map((node) => node.dataset["optionValue"]);
+  await settle(() => trigger.click());
+  return vals;
+};
 const text = () => document.body.textContent ?? "";
 
 const at = new Date("2026-10-30T12:00:00.000Z");
@@ -632,7 +646,12 @@ describe("autopilot gateway", () => {
 describe("AutopilotWorkspace", () => {
   it("shows campaigns, the live leaderboard and the gated candidates", async () => {
     const gateway = gatewayOf();
-    await mount(<AutopilotWorkspace gateway={gateway} />);
+    await mount(
+      <AutopilotWorkspace
+        comparisonGateway={comparisonsOf([])}
+        gateway={gateway}
+      />
+    );
     expect(gateway.get).toHaveBeenCalledWith("c1");
     expect(text()).toContain("Leaderboard (best in-sample fitness)");
     expect(text()).toContain("Trials on the series (all campaigns)300");
@@ -656,7 +675,12 @@ describe("AutopilotWorkspace", () => {
       get,
       list: vi.fn(async () => [campaign(), done]),
     });
-    await mount(<AutopilotWorkspace gateway={gateway} />);
+    await mount(
+      <AutopilotWorkspace
+        comparisonGateway={comparisonsOf([])}
+        gateway={gateway}
+      />
+    );
     expect(get).toHaveBeenCalledTimes(1);
     expect(get).toHaveBeenCalledWith("c2");
     const detail = document.querySelector("section[aria-label='Campaign']");
@@ -676,7 +700,12 @@ describe("AutopilotWorkspace", () => {
   it("opens the campaign in the URL and writes selection changes", async () => {
     window.history.replaceState(null, "", "/autopilot?campaign=c2&keep=1");
     const gateway = gatewayOf();
-    await mount(<AutopilotWorkspace gateway={gateway} />);
+    await mount(
+      <AutopilotWorkspace
+        comparisonGateway={comparisonsOf([])}
+        gateway={gateway}
+      />
+    );
     expect(gateway.get).toHaveBeenCalledTimes(1);
     expect(gateway.get).toHaveBeenCalledWith("c2");
     expect(window.location.search).toBe("?campaign=c2&keep=1");
@@ -692,7 +721,12 @@ describe("AutopilotWorkspace", () => {
   it("falls back to the default campaign for an unknown id in the URL", async () => {
     window.history.replaceState(null, "", "/autopilot?campaign=gone");
     const gateway = gatewayOf();
-    await mount(<AutopilotWorkspace gateway={gateway} />);
+    await mount(
+      <AutopilotWorkspace
+        comparisonGateway={comparisonsOf([])}
+        gateway={gateway}
+      />
+    );
     expect(gateway.get).toHaveBeenCalledTimes(1);
     expect(gateway.get).toHaveBeenCalledWith("c1");
     expect(window.location.search).toBe("");
@@ -706,7 +740,14 @@ describe("AutopilotWorkspace", () => {
         Object.assign(new Error("Too few bars"), { code: "VALIDATION_ERROR" })
       );
     const gateway = gatewayOf({ create });
-    await mount(<AutopilotWorkspace gateway={gateway} />);
+    await mount(
+      <AutopilotWorkspace
+        comparisonGateway={comparisonsOf([])}
+        gateway={gateway}
+      />
+    );
+    expect(document.querySelector("select")).toBeNull();
+    await openNewCampaign();
     await setNative(field("Name"), "Mine");
     await setNative(field("Bar series"), "SPY:1d");
     await setNative(field("Population per generation"), "20");
@@ -740,15 +781,16 @@ describe("AutopilotWorkspace", () => {
     expect(text()).toContain("The seed must be a whole number.");
 
     await setNative(field("Seed (optional)"), "");
-    expect(document.querySelectorAll("input[type='checkbox']")).toHaveLength(0);
+    expect(document.querySelectorAll('[role="switch"]')).toHaveLength(0);
     // Sector filter: choose a sector, then change the checked quadrants.
     await setNative(field("Sector"), "XLE");
+    expect(document.querySelector('input[type="checkbox"]')).toBeNull();
     const box = (label: string) =>
-      [...document.querySelectorAll("label")]
-        .find((node) => node.textContent === label)
-        ?.querySelector("input") as HTMLInputElement;
-    expect(box("Leading").checked).toBe(true);
-    expect(box("Lagging").checked).toBe(false);
+      document.querySelector<HTMLButtonElement>(
+        `[role="switch"][aria-label="${label}"]`
+      ) as HTMLButtonElement;
+    expect(box("Leading").getAttribute("aria-checked")).toBe("true");
+    expect(box("Lagging").getAttribute("aria-checked")).toBe("false");
     await click(box("Leading"));
     await click(box("Improving"));
     await click(button("Start campaign"));
@@ -781,44 +823,44 @@ describe("AutopilotWorkspace", () => {
     ];
     await mount(
       <AutopilotWorkspace
+        comparisonGateway={comparisonsOf([])}
         gateway={gatewayOf({ create, series: vi.fn(async () => series) })}
       />
     );
-    const options = () =>
-      [...field("Bar series").options].map((option) => option.value);
+    await openNewCampaign();
     expect(field("Universe").value).toBe("core7-futures");
     expect(field("Bar series").value).toBe("ES=F:1d");
-    expect(options()).toEqual(["ES=F:1d"]);
+    expect(await comboOptions("Bar series")).toEqual(["ES=F:1d"]);
     await click(button("Start campaign"));
     expect(create).toHaveBeenLastCalledWith(
       expect.objectContaining({ name: "ES=F 1d campaign", symbol: "ES=F" })
     );
     await setNative(field("Universe"), "core7-etf-twins");
-    expect(options()).toEqual(["SPY:1d"]);
+    expect(await comboOptions("Bar series")).toEqual(["SPY:1d"]);
     expect(field("Bar series").value).toBe("SPY:1d");
     await setNative(field("Universe"), "all");
-    expect(options()).toHaveLength(4);
+    expect(await comboOptions("Bar series")).toHaveLength(4);
     expect(field("Bar series").value).toBe("BTCUSDT:1d");
   });
 
   it("shows every stored series when no Core 7 future is stored", async () => {
     await mount(
       <AutopilotWorkspace
+        comparisonGateway={comparisonsOf([])}
         gateway={gatewayOf({
           series: vi.fn(async () => [SPY, { ...SPY, symbol: "TEST" }]),
         })}
       />
     );
+    await openNewCampaign();
     expect(field("Universe").value).toBe("core7-futures");
     expect(field("Bar series").value).toBe("SPY:1d");
-    expect(field("Bar series").options).toHaveLength(2);
+    expect(await comboOptions("Bar series")).toHaveLength(2);
     expect(text()).toContain(
       "No stored bars for Core 7 futures yet. Showing all stored series."
     );
     await setNative(field("Universe"), "core7-etf-twins");
-    expect(
-      [...field("Bar series").options].map((option) => option.value)
-    ).toEqual(["SPY:1d"]);
+    expect(await comboOptions("Bar series")).toEqual(["SPY:1d"]);
   });
 
   it("stops, ticks and restarts a campaign", async () => {
@@ -839,7 +881,12 @@ describe("AutopilotWorkspace", () => {
         })
       );
     const gateway = gatewayOf({ get, setStatus });
-    await mount(<AutopilotWorkspace gateway={gateway} />);
+    await mount(
+      <AutopilotWorkspace
+        comparisonGateway={comparisonsOf([])}
+        gateway={gateway}
+      />
+    );
     await click(button("Run one tick now"));
     expect(gateway.tick).toHaveBeenCalledWith("c1");
     await click(button("Stop campaign"));
@@ -865,7 +912,12 @@ describe("AutopilotWorkspace", () => {
       .mockRejectedValueOnce(new Error("Library unavailable"))
       .mockResolvedValueOnce({ id: "request-1", status: "requested" });
     const gateway = gatewayOf({ sendToPaper, submitBacktest });
-    await mount(<AutopilotWorkspace gateway={gateway} />);
+    await mount(
+      <AutopilotWorkspace
+        comparisonGateway={comparisonsOf([])}
+        gateway={gateway}
+      />
+    );
     await click(button("Verified one"));
     expect(text()).toContain("Gate checklist");
     expect(text()).toContain("Deflated Sharpe ratio: fail");
@@ -924,7 +976,12 @@ describe("AutopilotWorkspace", () => {
             curve: verifiedDetail.curve,
           }
     );
-    await mount(<AutopilotWorkspace gateway={gatewayOf({ candidate })} />);
+    await mount(
+      <AutopilotWorkspace
+        comparisonGateway={comparisonsOf([])}
+        gateway={gatewayOf({ candidate })}
+      />
+    );
     await click(button("Verified one"));
     expect(document.querySelector("a[href='/deployments']")?.textContent).toBe(
       "request-7"
@@ -940,12 +997,20 @@ describe("AutopilotWorkspace", () => {
   it("reports candidate and detail failures", async () => {
     const get = vi.fn().mockRejectedValue(new Error("Detail down"));
     const candidate = vi.fn().mockRejectedValue(new Error("Candidate down"));
-    await mount(<AutopilotWorkspace gateway={gatewayOf({ candidate, get })} />);
+    await mount(
+      <AutopilotWorkspace
+        comparisonGateway={comparisonsOf([])}
+        gateway={gatewayOf({ candidate, get })}
+      />
+    );
     expect(text()).toContain("Detail down");
     const loaded = vi.fn().mockResolvedValue(detailOf());
     document.body.replaceChildren();
     await mount(
-      <AutopilotWorkspace gateway={gatewayOf({ candidate, get: loaded })} />
+      <AutopilotWorkspace
+        comparisonGateway={comparisonsOf([])}
+        gateway={gatewayOf({ candidate, get: loaded })}
+      />
     );
     await click(button("Verified one"));
     expect(text()).toContain("Candidate down");
@@ -954,7 +1019,12 @@ describe("AutopilotWorkspace", () => {
   it("refreshes a running campaign every few seconds", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     const gateway = gatewayOf();
-    await mount(<AutopilotWorkspace gateway={gateway} />);
+    await mount(
+      <AutopilotWorkspace
+        comparisonGateway={comparisonsOf([])}
+        gateway={gateway}
+      />
+    );
     const calls = vi.mocked(gateway.get).mock.calls.length;
     await act(async () => {
       vi.advanceTimersByTime(5000);
@@ -966,6 +1036,7 @@ describe("AutopilotWorkspace", () => {
   it("shows empty, forbidden and error states", async () => {
     await mount(
       <AutopilotWorkspace
+        comparisonGateway={comparisonsOf([])}
         gateway={gatewayOf({
           list: vi.fn(async () => []),
           series: vi.fn(async () => []),
@@ -973,11 +1044,14 @@ describe("AutopilotWorkspace", () => {
       />
     );
     expect(text()).toContain("No campaigns yet.");
+    await openNewCampaign();
     await click(button("Start campaign"));
     expect(text()).toContain("Choose a stored bar series.");
+    for (const root of roots.splice(0)) await act(async () => root.unmount());
     document.body.replaceChildren();
     await mount(
       <AutopilotWorkspace
+        comparisonGateway={comparisonsOf([])}
         gateway={gatewayOf({
           list: vi
             .fn()
@@ -993,6 +1067,7 @@ describe("AutopilotWorkspace", () => {
     document.body.replaceChildren();
     await mount(
       <AutopilotWorkspace
+        comparisonGateway={comparisonsOf([])}
         gateway={gatewayOf({
           series: vi.fn().mockRejectedValue(new Error("Down")),
         })}

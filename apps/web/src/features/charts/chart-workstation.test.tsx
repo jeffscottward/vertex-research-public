@@ -245,23 +245,21 @@ describe("chart workstation", () => {
     const fake = fakeRenderer();
     const storage = memoryStorage();
     const { host } = await mount(fake.renderer, storage);
-    const select = host.querySelector<HTMLSelectElement>("[data-chart-type]");
+    expect(host.querySelector("select")).toBeNull();
+    const select = host.querySelector<HTMLButtonElement>("[data-chart-type]");
+    await act(async () => select?.click());
+    const heikin = host.querySelector<HTMLElement>(
+      '[data-option-value="heikin-ashi"]'
+    );
     await act(async () => {
-      if (select === null) return;
-      select.value = "heikin-ashi";
-      select.dispatchEvent(new Event("change", { bubbles: true }));
+      heikin?.click();
     });
     expect(fake.renderer.setChartType).toHaveBeenLastCalledWith("heikin-ashi");
     expect(fake.renderer.replace).toHaveBeenLastCalledWith([
       expect.objectContaining({ close: 10.5, id: "a", open: 10.5 }),
       expect.objectContaining({ close: 11.5, id: "b", open: 10.5 }),
     ]);
-    await act(async () => {
-      if (select === null) return;
-      select.value = "renko";
-      select.dispatchEvent(new Event("change", { bubbles: true }));
-    });
-    expect(select?.value).toBe("heikin-ashi");
+    expect(select?.getAttribute("data-value")).toBe("heikin-ashi");
     await act(async () =>
       host
         .querySelector<HTMLButtonElement>("[data-drawing-tool='text']")

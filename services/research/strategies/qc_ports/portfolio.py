@@ -38,6 +38,7 @@ from .book import IV_LEVEL_MAX, PricedTrade, SignalEvent, build_book
 from .data import (
     ETF_SYMBOLS,
     IV_INDEX,
+    IV_TERM,
     MAX_FILL_DAYS,
     Bars,
     Market,
@@ -45,6 +46,7 @@ from .data import (
     data_root,
     load_bars,
     load_context,
+    load_series,
     term_columns,
 )
 from .ledger import DEFAULT_CAPITAL, LedgerResult, run_ledger
@@ -97,10 +99,15 @@ def _with_total_return(bars: Mapping[str, Bars], series: Mapping[str, Mapping[st
 
 
 def dataset_from_dir(root=None) -> Dataset:
-    """The qc-ports fetch files (data.py)."""
+    """The qc-ports fetch files (data.py), plus any optional IV_TERM index files present in `root`."""
     root = data_root(root)
     bars = {symbol: load_bars(symbol, root) for symbol in ETF_SYMBOLS}
-    return _with_total_return(bars, load_context(root=root))
+    series = load_context(root=root)
+    for term in IV_TERM.values():
+        for index_id in term:
+            if index_id not in series and (root / f"{index_id}.csv").is_file():
+                series[index_id] = load_series(index_id, root)
+    return _with_total_return(bars, series)
 
 
 def _finite(value) -> float | None:

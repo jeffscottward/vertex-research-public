@@ -1,11 +1,14 @@
 import type { VertexFinalGate } from "@darkfactory/api";
 import { StatusBadge } from "@darkfactory/ui";
 
-// Final JEV order gate verdict (merge plan P6), shown on every order review. The server decides;
-// this panel only shows the decision. null = live mode: nothing is shown and the existing gates apply.
+import { netDriftReadText } from "./final-gate-model.ts";
+
+// Final JEV + net drift / GEX order gate verdict (merge plan P6), shown on every order review.
+// The server decides; this panel only shows the decision.
 
 const STRUCTURE: Readonly<Record<VertexFinalGate["structure"], string>> = {
   "credit-vertical": "Credit vertical (defined width)",
+  "debit-calendar": "Long calendar spread (defined debit)",
   "debit-vertical": "Debit vertical",
   "long-option": "Long option",
   rejected: "Not a defined-risk structure",
@@ -18,6 +21,7 @@ const NO_MAX_LOSS_CAUSE: Readonly<
   Record<VertexFinalGate["structure"], string>
 > = {
   "credit-vertical": "the gate sent no amount for this structure",
+  "debit-calendar": "the gate sent no amount for this structure",
   "debit-vertical": "the gate sent no amount for this structure",
   "long-option": "the gate sent no amount for this structure",
   rejected: "the order is not a defined-risk structure",
@@ -55,6 +59,8 @@ export const FinalGatePanel = ({
         <dd>
           {gate.jevStance ?? "none"} · {gate.jevState}
         </dd>
+        <dt className="text-muted-foreground">Net drift + GEX</dt>
+        <dd>{netDriftReadText(gate.netDriftRead, gate.netDriftDirection)}</dd>
       </dl>
       {gate.reasons.length === 0 ? null : (
         <ul className="list-disc space-y-1 pl-5">

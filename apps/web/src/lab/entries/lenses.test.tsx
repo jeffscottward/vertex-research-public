@@ -9,13 +9,17 @@ import {
   SectorRotationMapOutputSchema,
   SmartMoneyRankingOutputSchema,
   SmartMoneyUnusualActivityOutputSchema,
+  ValuationScreenRowSchema,
+  Week52ScreenOutputSchema,
 } from "@darkfactory/api";
-import { afterEach, describe, expect, it } from "vitest";
+import { act } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   LAB_MARKET_CONTEXT,
   LAB_MARKET_VOLATILITY,
   labQuadrant,
+  labValuationScreenGateway,
 } from "../fixtures/lenses.ts";
 import { mountLab, unmountLab } from "../test-support.tsx";
 import {
@@ -28,8 +32,27 @@ import {
   labSmartMoneyGateway,
 } from "./lenses.tsx";
 
+beforeEach(() => {
+  const guard = globalThis.fetch;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      const url =
+        typeof input === "string"
+          ? input
+          : "url" in input
+            ? input.url
+            : input.href;
+      return url.includes("marketHealth/snapshot")
+        ? new Promise<never>(() => undefined)
+        : guard(input, init);
+    })
+  );
+});
+
 afterEach(async () => {
   await unmountLab();
+  vi.unstubAllGlobals();
 });
 
 const EXPECTED: Readonly<Record<string, readonly [string, string]>> = {
@@ -42,6 +65,7 @@ const EXPECTED: Readonly<Record<string, readonly [string, string]>> = {
   "rotation-matrix": ["Rotation matrix", "Demo Semiconductors"],
   "sector-rotation": ["Sector rotation", "Technology"],
   "smart-money": ["Smart money", "Demo large options trades (fake data)"],
+  "valuation-screen": ["Valuation screen", "MNST Demo Co (fake)"],
 };
 
 describe("lenses lab entries", () => {
@@ -51,6 +75,17 @@ describe("lenses lab entries", () => {
     expect(host.querySelector("h1")?.textContent).toBe(title);
     expect(entry.title).toBe(title);
     expect(host.textContent).toContain(fake);
+    if (entry.id === "quant-lab") {
+      const yieldNav = host.querySelector<HTMLButtonElement>(
+        '[data-calculator-nav="yield-curve"]'
+      );
+      expect(yieldNav).not.toBeNull();
+      await act(async () => {
+        yieldNav?.click();
+        await Promise.resolve();
+      });
+      expect(host.textContent).toContain("US Treasury yield curve");
+    }
   });
 
   it("serves contract-valid research lens fixtures", async () => {
@@ -63,8 +98,32 @@ describe("lenses lab entries", () => {
       await labResearchLensesGateway.score("NVDA")
     );
     expect(score.symbol).toBe("NVDA");
+    const defaultWeek52 = Week52ScreenOutputSchema.parse(
+      await labResearchLensesGateway.week52Screen?.()
+    );
+    expect(defaultWeek52.rows).toHaveLength(3);
+    const filteredWeek52 = Week52ScreenOutputSchema.parse(
+      await labResearchLensesGateway.week52Screen?.({
+        limit: 10,
+        maxPctBelowHigh: 3,
+        minPctAboveLow: 75,
+        sortBy: "pctBelowHigh",
+      })
+    );
+    expect(filteredWeek52.rows.map((row) => row.symbol)).toEqual([
+      "NVDA",
+      "META",
+    ]);
     MarketVolatilityOutputSchema.parse(LAB_MARKET_VOLATILITY);
     MarketContextOutputSchema.parse(LAB_MARKET_CONTEXT);
+    for (const symbol of ["MNST", "VSXY", "CAKE", "KO", "PEP", "DECK"])
+      ValuationScreenRowSchema.parse(
+        await labValuationScreenGateway.screen(symbol)
+      );
+    expect(await labValuationScreenGateway.favorites()).toBeNull();
+    await expect(
+      labValuationScreenGateway.saveFavorites(["MNST"], "2026-10-30")
+    ).resolves.toBeUndefined();
   });
 
   it("maps stored sectors and custom lists daily or weekly", async () => {

@@ -216,16 +216,18 @@ const slotOf = (runId: string, weight: number) => ({
 const DEFAULT_SLOTS = ["e", "n", "g", "y"].map((id) => slotOf(id, 0.25));
 
 const boxes = () => [
-  ...document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
+  ...document.querySelectorAll<HTMLButtonElement>('[role="switch"]'),
 ];
 const box = (label: string) =>
   boxes().find((node) =>
-    node.parentElement?.textContent?.includes(label)
-  ) as HTMLInputElement;
+    node.getAttribute("aria-label")?.includes(label)
+  ) as HTMLButtonElement;
+const isChecked = (node: HTMLButtonElement) =>
+  node.getAttribute("aria-checked") === "true";
 const checked = () =>
   boxes()
-    .filter((node) => node.checked)
-    .map((node) => node.parentElement?.textContent?.split(" ")[0]);
+    .filter(isChecked)
+    .map((node) => node.getAttribute("aria-label")?.split(" ")[0]);
 const weightInputs = () => [
   ...document.querySelectorAll<HTMLInputElement>('input[aria-label^="Weight"]'),
 ];
@@ -520,7 +522,7 @@ describe("PortfolioCombosWorkspace", () => {
     expect(gateway.combine).toHaveBeenCalledTimes(1);
     expect(document.body.textContent).not.toContain("Pick at most");
 
-    for (const node of boxes().filter((input) => !input.checked))
+    for (const node of boxes().filter((input) => !isChecked(input)))
       await click(node);
     for (const input of weightInputs()) await setNative(input, "0");
     expect(document.body.textContent).toContain("Pick at most 10 runs.");
@@ -609,6 +611,70 @@ describe("PortfolioCombosWorkspace", () => {
     await click(button());
     expect(document.querySelector('[role="alert"]')?.textContent).toBe("down");
     expect(report()).toBeNull();
+  });
+
+  it("supports Equal Weight, weight sliders, correlation tones, and 403 on combine", async () => {
+    const gateway = gatewayOf({
+      combine: vi.fn(async () =>
+        comboOf({
+          correlation: [
+            [1, 0.15, 0.45, 0.8],
+            [0.15, 1, null, 0.2],
+            [0.45, null, 1, 0.7],
+            [0.8, 0.2, 0.7, 1],
+          ],
+          correlationReasons: undefined,
+          drawdownOverlap: [
+            [0.5, 0.1, 0.2, 0.3],
+            [0.1, 0.4, 0.1, 0.2],
+            [0.2, 0.1, 0.3, 0.2],
+            [0.3, 0.2, 0.2, 0.5],
+          ],
+          points: [],
+          slots: ["a", "b", "c", "d"].map((runId) => ({
+            allocation: 25_000,
+            engineVersion: "instant-1",
+            full: stats,
+            label: `slot ${runId}`,
+            pnl: 2500,
+            recent: stats,
+            runId,
+            seriesSha256: "f".repeat(64),
+            strategyRevision: null,
+            verdict: "robust" as const,
+            verdictReason: "ok",
+            weight: 0.25,
+          })),
+        })
+      ),
+    });
+    await mount(<PortfolioCombosWorkspace gateway={gateway} />);
+    await wait();
+    expect(document.querySelector('input[type="checkbox"]')).toBeNull();
+    const firstSlider =
+      document.querySelector<HTMLDivElement>('[role="slider"]');
+    await settle(() =>
+      firstSlider?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })
+      )
+    );
+    expect(weightInputs()[0]?.value).toBe("0.3");
+    const eqBtn = [...document.querySelectorAll("button")].find(
+      (node) => node.textContent === "Equal Weight"
+    );
+    await click(eqBtn);
+    expect(weightInputs()[0]?.value).toBe("0.25");
+
+    document.body.replaceChildren();
+    await mount(
+      <PortfolioCombosWorkspace
+        gateway={gatewayOf({
+          combine: vi.fn(async () => Promise.reject({ code: "FORBIDDEN" })),
+        })}
+      />
+    );
+    await wait();
+    expect(document.querySelector("[data-operator-access]")).not.toBeNull();
   });
 
   it("shows progress and ignores a result for an older choice", async () => {

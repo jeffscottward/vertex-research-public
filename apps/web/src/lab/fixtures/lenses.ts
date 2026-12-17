@@ -1,5 +1,6 @@
 // What: UI lab fixtures for the research lens pages: rotation matrix, sector rotation, deep value,
-// congress trades, smart money, risk caps and market context (volatility, GEX, macro, news).
+// congress trades, smart money, risk caps, market context (volatility, GEX, macro, news) and the
+// valuation screen (fake values; real ticker symbols only as labels).
 // Every value is fictional and deterministic. Never put real account data or real people here.
 // Used by: apps/web/src/lab/entries/lenses.tsx.
 import {
@@ -34,11 +35,16 @@ import {
   type SmartMoneyRankingRow,
   type SmartMoneySort,
   type SmartMoneyUnusualActivityOutput,
+  VALUATION_LIMITS,
+  VALUATION_RULE_IDS,
+  type ValuationList,
+  type ValuationScreenRow,
   type VolatilitySeries,
 } from "@darkfactory/api";
 
 import type { SectorRotationUniversePreset } from "../../components/portal/sector-rotation/sector-rotation-client.ts";
 import type { SmartMoneySettings } from "../../components/portal/smart-money/smart-money-params.ts";
+import type { ValuationScreenGateway } from "../../components/portal/valuation-screen-client.ts";
 import {
   createSeededRandom,
   LAB_NOW,
@@ -1004,4 +1010,101 @@ export const labSectorBreadthCalendar = (): SectorBreadthCalendar => {
     sectors,
     sessions,
   };
+};
+
+// Valuation screen.
+type Shape = Readonly<{
+  list: ValuationList;
+  values: readonly [number | null, number | null, number | null, number | null];
+  marketCap: number | null;
+  return1y: number | null;
+}>;
+
+// P/S, LT debt/equity, net margin, P/B. Fake numbers chosen to show every list.
+const SHAPES: readonly Shape[] = [
+  {
+    list: "outside",
+    marketCap: 80e9,
+    return1y: 0.14,
+    values: [8.7, 0, 0.23, 8.5],
+  },
+  {
+    list: "wide",
+    marketCap: 6e9,
+    return1y: 0.45,
+    values: [0.9, 1.0, 0.06, 6.4],
+  },
+  {
+    list: "wide",
+    marketCap: 4.6e9,
+    return1y: 0.9,
+    values: [1.2, 0, 0.05, 8.3],
+  },
+  {
+    list: "full",
+    marketCap: 3.2e9,
+    return1y: 0.31,
+    values: [0.6, 0.05, 0.06, 1.8],
+  },
+  {
+    list: "full",
+    marketCap: 9.5e9,
+    return1y: -0.12,
+    values: [0.9, 0, 0.12, 2.0],
+  },
+  {
+    list: "undecided",
+    marketCap: null,
+    return1y: null,
+    values: [null, null, null, null],
+  },
+];
+
+const status = (
+  id: (typeof VALUATION_RULE_IDS)[number],
+  value: number | null
+) => {
+  if (value === null) return "noData" as const;
+  const pass =
+    id === "netMargin"
+      ? value > VALUATION_LIMITS[id]
+      : value < VALUATION_LIMITS[id];
+  return pass ? ("pass" as const) : ("fail" as const);
+};
+
+/** A deterministic fake row: the shape follows the symbol's character codes. */
+export const labValuationRow = (symbol: string): ValuationScreenRow => {
+  const code = [...symbol].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+  const shape = SHAPES[code % SHAPES.length] as Shape;
+  return {
+    balanceDate: shape.list === "undecided" ? null : "2026-09-30",
+    equity: shape.list === "undecided" ? null : 1e9,
+    errors: [],
+    list: shape.list,
+    longTermDebt: shape.values[1] === null ? null : shape.values[1] * 1e9,
+    longTermDebtReported: shape.list === "undecided" ? null : true,
+    marketCap: shape.marketCap,
+    name: `${symbol} Demo Co (fake)`,
+    netIncomeTtm: null,
+    nonUsdFiler: false,
+    price: shape.list === "undecided" ? null : 42,
+    priceAsOf: "2026-12-14",
+    return1y: shape.return1y,
+    revenueTtm: null,
+    rules: VALUATION_RULE_IDS.map((id, index) => ({
+      id,
+      limit: VALUATION_LIMITS[id],
+      status: status(id, shape.values[index] ?? null),
+      value: shape.values[index] ?? null,
+    })),
+    symbol,
+    ttmThrough: shape.list === "undecided" ? null : "2026-09-30",
+    underFiveBillion: shape.marketCap === null ? null : shape.marketCap < 5e9,
+  };
+};
+
+export const labValuationScreenGateway: ValuationScreenGateway = {
+  favorites: () => Promise.resolve(null),
+  saveFavorites: () => Promise.resolve(),
+  screen: (symbol) => Promise.resolve(labValuationRow(symbol)),
 };

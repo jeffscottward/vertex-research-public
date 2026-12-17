@@ -415,60 +415,69 @@ const collect = api.sectorBreadth.collect
     };
   });
 
+/** Reads the sector breadth calendar directly from storage; returns null when uninitialized. */
+export const readSectorBreadthCalendar = async (
+  repository: Pick<SectorBreadthRepository, "countCells" | "getStatus">,
+  now: Date,
+  sessionCount: number = SECTOR_BREADTH_CALENDAR_SESSIONS
+): Promise<SectorBreadthCalendar | null> => {
+  const status = await repository.getStatus();
+  if (
+    status === null ||
+    status.launchSession === null ||
+    status.revisionId === null ||
+    status.acceptedAt === null
+  )
+    return null;
+  const target = targetSession(now);
+  const sessions = calendarSessions(target, sessionCount);
+  const counts = await repository.countCells({
+    launchSession: status.launchSession,
+    sessions,
+  });
+  const sectors = sectorCells(counts, sessions);
+  let asOf: string | null = null;
+  for (let index = sessions.length - 1; index >= 0 && asOf === null; index -= 1)
+    if (sectors.every((sector) => sector.cells[index]?.status === "ok"))
+      asOf = sessions[index] as string;
+  return {
+    asOf,
+    expectedSession: target,
+    freshness: freshnessOf(asOf, target, now),
+    lastRun:
+      status.lastCollectAt === null || status.lastCollectStatus === null
+        ? null
+        : {
+            at: status.lastCollectAt.toISOString(),
+            status: status.lastCollectStatus,
+            summary: status.lastCollectSummary ?? "",
+          },
+    launchSession: status.launchSession,
+    membership: {
+      acceptedAt: status.acceptedAt.toISOString(),
+      lastAttempt: {
+        at: (status.lastAttemptAt ?? status.acceptedAt).toISOString(),
+        reason: status.lastAttemptReason,
+        status: status.lastAttemptStatus ?? "accepted",
+      },
+      memberCount: status.memberCount ?? 0,
+      revisionId: status.revisionId,
+    },
+    sectors,
+    sessions,
+  };
+};
+
 const calendar = api.sectorBreadth.calendar
   .use(requireOperator)
   .handler(async ({ context, errors }): Promise<SectorBreadthCalendar> => {
     const failures = errors as unknown as Failures;
-    const status = await repositoryFor(context, failures).getStatus();
-    if (
-      status === null ||
-      status.launchSession === null ||
-      status.revisionId === null ||
-      status.acceptedAt === null
-    )
-      throw failures.NOT_FOUND();
-    const now = clock();
-    const target = targetSession(now);
-    const sessions = calendarSessions(target, SECTOR_BREADTH_CALENDAR_SESSIONS);
-    const counts = await repositoryFor(context, failures).countCells({
-      launchSession: status.launchSession,
-      sessions,
-    });
-    const sectors = sectorCells(counts, sessions);
-    let asOf: string | null = null;
-    for (
-      let index = sessions.length - 1;
-      index >= 0 && asOf === null;
-      index -= 1
-    )
-      if (sectors.every((sector) => sector.cells[index]?.status === "ok"))
-        asOf = sessions[index] as string;
-    return {
-      asOf,
-      expectedSession: target,
-      freshness: freshnessOf(asOf, target, now),
-      lastRun:
-        status.lastCollectAt === null || status.lastCollectStatus === null
-          ? null
-          : {
-              at: status.lastCollectAt.toISOString(),
-              status: status.lastCollectStatus,
-              summary: status.lastCollectSummary ?? "",
-            },
-      launchSession: status.launchSession,
-      membership: {
-        acceptedAt: status.acceptedAt.toISOString(),
-        lastAttempt: {
-          at: (status.lastAttemptAt ?? status.acceptedAt).toISOString(),
-          reason: status.lastAttemptReason,
-          status: status.lastAttemptStatus ?? "accepted",
-        },
-        memberCount: status.memberCount ?? 0,
-        revisionId: status.revisionId,
-      },
-      sectors,
-      sessions,
-    };
+    const result = await readSectorBreadthCalendar(
+      repositoryFor(context, failures),
+      clock()
+    );
+    if (result === null) throw failures.NOT_FOUND();
+    return result;
   });
 
 export const sectorBreadthRouter = { calendar, collect };

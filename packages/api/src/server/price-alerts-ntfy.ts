@@ -1,3 +1,4 @@
+import type { NotificationPurpose } from "@darkfactory/notifications";
 import {
   createNtfyNotificationAdapter,
   type NotificationFetch,
@@ -30,14 +31,27 @@ const sha256Hex = async (text: string): Promise<string> => {
  * One ntfy message through the notifications package, sent to the price alert ntfy destination.
  * The idempotency key is the SHA-256 of `idempotencySource`.
  */
+export type NtfyAlertDispatchOptions = Readonly<{
+  purpose?: NotificationPurpose;
+  recipientKey?: string;
+  recipientRef?: string;
+  configurationRef?: string;
+}>;
+
 export const sendPriceAlertsNtfy = async (
   config: PriceAlertsNtfyConfig | null,
   message: Readonly<{ title: string; body: string }>,
   idempotencySource: string,
   at: Date,
-  notify?: NotificationFetch
+  notify?: NotificationFetch,
+  options?: NtfyAlertDispatchOptions
 ): Promise<PriceAlertsNtfyDelivery> => {
   if (config === null) return "not-configured";
+  const recipientKey = options?.recipientKey ?? NOTIFICATION_RECIPIENT;
+  const recipientRef = options?.recipientRef ?? recipientKey;
+  const configurationRef =
+    options?.configurationRef ?? NOTIFICATION_CONFIGURATION;
+  const purpose = options?.purpose ?? "market-alert";
   const fetcher =
     notify ?? ((url: string, init: RequestInit) => globalThis.fetch(url, init));
   const adapter = createNtfyNotificationAdapter({
@@ -47,7 +61,7 @@ export const sendPriceAlertsNtfy = async (
       bearerToken: config.token,
       enabled: true,
       origin: config.origin,
-      recipientKey: NOTIFICATION_RECIPIENT,
+      recipientKey,
       tenantKey: NOTIFICATION_TENANT,
       topic: config.topic,
     }),
@@ -58,13 +72,13 @@ export const sendPriceAlertsNtfy = async (
     {
       authenticated: true,
       channel: "phone",
-      configurationRef: NOTIFICATION_CONFIGURATION,
+      configurationRef,
       cooldownMs: 1000,
       enabled: true,
       expiresAt: at.getTime() + 10 * 60_000,
-      purpose: "market-alert",
-      recipientKey: NOTIFICATION_RECIPIENT,
-      recipientRef: NOTIFICATION_RECIPIENT,
+      purpose,
+      recipientKey,
+      recipientRef,
       tenantKey: NOTIFICATION_TENANT,
     },
     signal

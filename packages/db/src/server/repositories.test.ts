@@ -1120,6 +1120,7 @@ describe("feature item mutation repository", () => {
       "orderIntents",
       "strategyDefinitions",
       "assistantActions",
+      "assistantCheckpoints",
       "autopilot",
       "priceAlerts",
       "signalAlerts",
@@ -1138,6 +1139,8 @@ describe("feature item mutation repository", () => {
       "viewerGrantAudit",
       "sealedHoldout",
       "orderConfirmNonces",
+      "agentProduction",
+      "agentDurableOutcomes",
     ]);
     return expect(repositories.generated).toEqual({});
   });

@@ -18,11 +18,11 @@ const syntheticBars = (size: number) =>
   Array.from({ length: size }, (_, index) => {
     const close = 100 + 10 * Math.sin(index / 6) + index * 0.1;
     return {
-      t: START_SECONDS + index * DAY_SECONDS,
-      o: close - 0.3,
+      c: close,
       h: close + 1.2,
       l: close - 1.4,
-      c: close,
+      o: close - 0.3,
+      t: START_SECONDS + index * DAY_SECONDS,
       v: 1000 + ((index * 37) % 400),
     };
   });
@@ -31,103 +31,103 @@ const barsResponse = () => {
   const bars = syntheticBars(160);
   const last = bars.at(-1);
   return {
-    source: "ibkr-gateway",
-    request: {
-      symbol: "SPY",
-      secType: "STK",
-      exchange: "SMART",
-      currency: "USD",
-      barSize: "1 day",
-      duration: "1 Y",
-      whatToShow: "TRADES",
-      useRTH: true,
-      contractMonth: null,
-    },
+    asOf: last === undefined ? null : new Date(last.t * 1000).toISOString(),
+    bars,
+    cache: { ageSeconds: 0, hit: false, stale: false, ttlSeconds: 60 },
     contract: {
       conId: 1,
-      secType: "STK",
-      localSymbol: "SPY",
-      exchange: "SMART",
       currency: "USD",
+      exchange: "SMART",
       lastTradeDateOrContractMonth: null,
-      multiplier: null,
+      localSymbol: "SPY",
       longName: "Synthetic E2E bars (fictional)",
-      timeZoneId: "UTC",
       matches: 1,
+      multiplier: null,
+      secType: "STK",
+      timeZoneId: "UTC",
     },
-    bars,
     count: bars.length,
     fetchedAt: "2024-06-09T00:00:00Z",
-    asOf: last === undefined ? null : new Date(last.t * 1000).toISOString(),
-    cache: { hit: false, ageSeconds: 0, ttlSeconds: 60, stale: false },
     receivedAt: "2024-06-09T00:00:01Z",
+    request: {
+      barSize: "1 day",
+      contractMonth: null,
+      currency: "USD",
+      duration: "1 Y",
+      exchange: "SMART",
+      secType: "STK",
+      symbol: "SPY",
+      useRTH: true,
+      whatToShow: "TRADES",
+    },
+    source: "ibkr-gateway",
   };
 };
 
 const fulfillBars = async (route: Route) =>
   await route.fulfill({
+    body: JSON.stringify({ json: barsResponse() }),
     contentType: "application/json",
     status: 200,
-    body: JSON.stringify({ json: barsResponse() }),
   });
 
 // The STK chart also mounts the QuantData options panel. CI has no QuantData
 // key, so its snapshot RPC gets a fictional, empty (but schema-valid) answer.
-const emptySection = { status: "empty", message: null } as const;
+const emptySection = { message: null, status: "empty" } as const;
 const fulfillOptionsSnapshot = async (route: Route) =>
   await route.fulfill({
-    contentType: "application/json",
-    status: 200,
     body: JSON.stringify({
       json: {
-        symbol: "SPY",
-        source: "quantdata",
-        receivedAt: "2024-06-09T00:00:01Z",
-        spot: null,
-        strikeProfiles: {
-          strikes: [],
-          flow: {
-            source: "quantdata_page",
-            trades: 0,
-            offLadderTrades: 0,
-            oldestTradeAt: null,
-            newestTradeAt: null,
-            complete: true,
-          },
-        },
-        rateLimited: false,
-        retryAfterSeconds: null,
-        notes: [],
-        volatility: {
-          ...emptySection,
-          termStructure: [],
-          skew: [],
-          surface: { moneyness: [], rows: [] },
-        },
         context: EMPTY_GEX_CONTEXT,
         exposure: {
           ...emptySection,
-          strikes: [],
-          maxPain: null,
-          totalGex: null,
           gexExpiry: null,
+          maxPain: null,
+          strikes: [],
+          totalGex: null,
         },
         flow: {
           ...emptySection,
-          hours: 24,
-          callPremium: 0,
-          putPremium: 0,
-          events: [],
           buckets: [],
+          callPremium: 0,
+          events: [],
+          hours: 24,
+          putPremium: 0,
+        },
+        notes: [],
+        rateLimited: false,
+        receivedAt: "2024-06-09T00:00:01Z",
+        retryAfterSeconds: null,
+        source: "quantdata",
+        spot: null,
+        strikeProfiles: {
+          flow: {
+            complete: true,
+            newestTradeAt: null,
+            offLadderTrades: 0,
+            oldestTradeAt: null,
+            source: "quantdata_page",
+            trades: 0,
+          },
+          strikes: [],
+        },
+        symbol: "SPY",
+        volatility: {
+          ...emptySection,
+          skew: [],
+          surface: { moneyness: [], rows: [] },
+          termStructure: [],
         },
       },
     }),
+    contentType: "application/json",
+    status: 200,
   });
 const fulfillGreekHeatmap = async (route: Route) =>
   await route.fulfill({
+    body: JSON.stringify({ json: EMPTY_GREEK_HEATMAP }),
     contentType: "application/json",
     status: 200,
-    body: JSON.stringify({ json: EMPTY_GREEK_HEATMAP }),
   });
 
 const chartCanvases = (page: Page) =>
@@ -140,7 +140,7 @@ test("Overlay and Study menus add and remove Vertex chart studies", async ({
 }, testInfo) => {
   await signInAs(page, E2E_IDENTITIES.alice);
   await page.emulateMedia({ colorScheme: "dark" });
-  await page.setViewportSize({ width: 1440, height: 1100 });
+  await page.setViewportSize({ height: 1100, width: 1440 });
   await page.route("**/api/orpc/marketData/bars", fulfillBars);
   await page.route(
     "**/api/orpc/optionsAnalytics/snapshot",
@@ -160,6 +160,7 @@ test("Overlay and Study menus add and remove Vertex chart studies", async ({
     return page.getByRole("group", { name: `${label} indicators` });
   };
   await expect(chartCanvases(page).first()).toBeVisible({ timeout: 20_000 });
+  await page.locator('[data-charts-dock-tab="options-analytics"]').click();
   const options = page.locator('[data-options-analytics="SPY"]');
   await expect(options).toBeVisible();
   // The mocked snapshot reached the panel: three empty sections, no error.
@@ -210,8 +211,8 @@ test("Overlay and Study menus add and remove Vertex chart studies", async ({
   const screenshot = testInfo.outputPath("charts-indicators-dark.png");
   await page.locator("main").screenshot({ path: screenshot });
   await testInfo.attach("charts-indicators-dark", {
-    path: screenshot,
     contentType: "image/png",
+    path: screenshot,
   });
 
   for (const label of [

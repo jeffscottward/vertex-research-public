@@ -40,11 +40,18 @@ export * from "./option-chain-snapshots.ts";
 export * from "./vertex-order-claims.ts";
 export * from "./paper-orders.ts";
 export * from "./sealed-holdout.ts";
+export * from "./agent-durable-outcomes.ts";
 import type {
   SealedHoldoutScope,
   SealedHoldoutStatus,
   SealedHoldoutVerdict,
 } from "./sealed-holdout.ts";
+export * from "./assistant-checkpoints.ts";
+import type {
+  AssistantCheckpointStopReason,
+  AssistantTurnCheckpointState,
+  AssistantTurnCheckpointStatus,
+} from "./assistant-checkpoints.ts";
 
 import type { DeploymentRequestOptions } from "../server/deployment-requests.ts";
 import { sql } from "drizzle-orm";
@@ -1427,6 +1434,8 @@ export const agentModelRuns = pgTable(
     dataSource: text("data_source"),
     startedAt: utcTimestamp("started_at"),
     finishedAt: utcTimestamp("finished_at"),
+    heartbeatAt: utcTimestamp("heartbeat_at"),
+    reapedAt: utcTimestamp("reaped_at"),
     createdAt: utcTimestamp("created_at").defaultNow().notNull(),
     updatedAt: utcTimestamp("updated_at").defaultNow().notNull(),
   },
@@ -1455,6 +1464,13 @@ export const agentModelRuns = pgTable(
     index("agent_model_runs_variant_idx").on(table.variant),
     index("agent_model_runs_task_idx").on(table.taskId),
     index("agent_model_runs_flags_idx").using("gin", table.flags),
+    index("agent_model_runs_active_heartbeat_idx")
+      .on(table.status, table.heartbeatAt, table.updatedAt)
+      .where(sql`${table.status} in ('queued', 'running')`),
+    check(
+      "agent_model_runs_reaped_check",
+      sql`${table.reapedAt} is null or (${table.status} = 'failed' and ${table.finishedAt} is not null)`
+    ),
     check(
       "agent_model_runs_enum_check",
       sql`${table.status} in ('queued', 'running', 'succeeded', 'failed', 'cancelled') and ${table.purpose} in ('live', 'backtest', 'benchmark', 'imported') and ((${table.rating} is null and ${table.ratingSource} = 'missing') or (${table.rating} in ('buy', 'overweight', 'hold', 'underweight', 'sell') and ${table.ratingSource} in ('stated', 'mapped')))`
@@ -2651,9 +2667,81 @@ export const assistantActions = pgTable(
   ]
 );
 
+export const assistantTurnCheckpoints = pgTable(
+  "assistant_turn_checkpoints",
+  {
+    id: text("id").primaryKey(),
+    threadId: text("thread_id")
+      .notNull()
+      .references(() => assistantThreads.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    userMessageId: text("user_message_id")
+      .notNull()
+      .references(() => assistantMessages.id, { onDelete: "cascade" }),
+    replyMessageId: text("reply_message_id").references(
+      () => assistantMessages.id,
+      { onDelete: "cascade" }
+    ),
+    idempotencyKey: text("idempotency_key"),
+    resumeToken: text("resume_token").notNull(),
+    mode: text("mode").$type<AssistantMode>().notNull(),
+    status: text("status")
+      .$type<AssistantTurnCheckpointStatus>()
+      .default("running")
+      .notNull(),
+    leaseEpoch: integer("lease_epoch").default(1).notNull(),
+    step: integer("step").default(0).notNull(),
+    modelCalls: integer("model_calls").default(0).notNull(),
+    inputTokens: integer("input_tokens").default(0).notNull(),
+    outputTokens: integer("output_tokens").default(0).notNull(),
+    stopReason: text("stop_reason").$type<AssistantCheckpointStopReason>(),
+    requestHash: text("request_hash").notNull(),
+    state: jsonb("state").$type<AssistantTurnCheckpointState>().notNull(),
+    heartbeatAt: utcTimestamp("heartbeat_at").defaultNow().notNull(),
+    createdAt: utcTimestamp("created_at").defaultNow().notNull(),
+    updatedAt: utcTimestamp("updated_at").defaultNow().notNull(),
+    finishedAt: utcTimestamp("finished_at"),
+  },
+  (table) => [
+    uniqueIndex("assistant_turn_checkpoints_resume_token_idx").on(
+      table.resumeToken
+    ),
+    uniqueIndex("assistant_turn_checkpoints_idempotency_idx")
+      .on(table.userId, table.threadId, table.idempotencyKey)
+      .where(sql`${table.idempotencyKey} is not null`),
+    index("assistant_turn_checkpoints_thread_idx").on(
+      table.threadId,
+      table.createdAt.desc()
+    ),
+    index("assistant_turn_checkpoints_active_idx")
+      .on(table.status, table.heartbeatAt)
+      .where(sql`${table.status} = 'running'`),
+    check(
+      "assistant_turn_checkpoints_status_check",
+      sql`${table.status} in ('running', 'completed', 'failed', 'stopped') and ${table.mode} in ('plan', 'act') and (${table.stopReason} is null or ${table.stopReason} in ('completed', 'step_limit', 'budget', 'stopped'))`
+    ),
+    check(
+      "assistant_turn_checkpoints_counts_check",
+      sql`${table.leaseEpoch} >= 1 and ${table.step} >= 0 and ${table.step} <= 64 and ${table.modelCalls} >= 0 and ${table.inputTokens} >= 0 and ${table.outputTokens} >= 0`
+    ),
+    check(
+      "assistant_turn_checkpoints_state_check",
+      sql`jsonb_typeof(${table.state}) = 'object' and octet_length(${table.state}::text) <= 524288`
+    ),
+    check(
+      "assistant_turn_checkpoints_finished_check",
+      sql`((${table.status} = 'running') = (${table.finishedAt} is null)) and (${table.status} <> 'running' or (${table.stopReason} is null and ${table.replyMessageId} is null)) and (${table.status} <> 'completed' or (${table.stopReason} is not null and ${table.replyMessageId} is not null)) and (${table.status} <> 'stopped' or (${table.stopReason} = 'stopped' and ${table.replyMessageId} is not null))`
+    ),
+  ]
+);
+
 export type StrategyDefinitionRevisionRow =
   typeof strategyDefinitionRevisions.$inferSelect;
 export type AssistantAction = typeof assistantActions.$inferSelect;
+export type AssistantTurnCheckpoint =
+  typeof assistantTurnCheckpoints.$inferSelect;
 
 // Private per-user to-do list for the owner (portal /todos and the agent API).
 // Plain notes only: no orders, intents or trading linkage.
@@ -3337,3 +3425,5 @@ export const sealedHoldoutLedger = pgTable(
 );
 
 export type SealedHoldoutRow = typeof sealedHoldoutLedger.$inferSelect;
+
+export * from "./agent-production.ts";

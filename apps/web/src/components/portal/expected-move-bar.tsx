@@ -16,10 +16,8 @@ import { Button } from "@darkfactory/ui";
 import { useId } from "react";
 
 import type { ExpectedMoveHorizonScale } from "../../features/charts/expected-move-overlay.ts";
-import {
-  VERTEX_VIZ_CANVAS_CLASS,
-  VERTEX_VIZ_SURFACE_CLASS,
-} from "../../features/viz/vertex-viz-tokens.ts";
+import { VERTEX_VIZ_CANVAS_CLASS } from "../../features/viz/vertex-viz-tokens.ts";
+import { TerminalSelect } from "./terminal-controls.tsx";
 export type ExpectedMoveLoadState =
   | Readonly<{ type: "idle" }>
   | Readonly<{ type: "loading" }>
@@ -377,21 +375,20 @@ export const ExpectedMoveBar = ({
             <label className="text-[var(--vx-viz-muted)]" htmlFor={selectId}>
               Expiry
             </label>
-            <select
-              aria-label="Expected move expiry"
-              className={`min-h-11 px-2.5 text-xs tabular-nums ${VERTEX_VIZ_SURFACE_CLASS}`}
-              data-expected-move-expiry=""
+            <TerminalSelect
+              ariaLabel="Expected move expiry"
+              className="min-w-40"
               disabled={state.type === "loading"}
               id={selectId}
-              onChange={(event) => onExpiry(event.target.value)}
+              onChange={onExpiry}
+              options={expiries.map((item) => ({
+                label: `${item.date} (${item.dte} DTE)`,
+                value: item.date,
+              }))}
+              size="compact"
+              triggerDataAttrs={{ "data-expected-move-expiry": "" }}
               value={activeExpiry}
-            >
-              {expiries.map((item) => (
-                <option key={item.date} value={item.date}>
-                  {item.date} ({item.dte} DTE)
-                </option>
-              ))}
-            </select>
+            />
           </div>
         ) : null}
 

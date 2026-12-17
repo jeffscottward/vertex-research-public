@@ -50,6 +50,7 @@ import {
 import { agentApiKeysRouter } from "./agent-api-keys.ts";
 import { agentModelRunsRouter } from "./agent-model-runs.ts";
 import { agentOpsRouter, papersRouter } from "./agent-ops.ts";
+import { agentProductionRouter } from "./agent-production.ts";
 import { assistantRouter } from "./assistant.ts";
 import { autopilotRouter } from "./autopilot.ts";
 import { backtestRunEngineRouter } from "./backtest-run-engine.ts";
@@ -65,6 +66,8 @@ import {
   createContactService,
 } from "./contact-service.ts";
 import type { ApiContext } from "./context.ts";
+import { crossAssetRouter } from "./cross-asset.ts";
+import { dayTradingRouter } from "./day-trading.ts";
 import {
   createDashboardService,
   DashboardServiceError,
@@ -80,16 +83,18 @@ import { ibkrMonitorRouter } from "./ibkr-monitor.ts";
 import { ibkrRecoveryRouter } from "./ibkr-recovery.ts";
 import { instantBacktestRouter } from "./instant-backtest.ts";
 import { jevVerdictRouter } from "./jev-verdict.ts";
+import { lseDataRouter } from "./lse-data.ts";
+import { macroReentryRouter } from "./macro-reentry.ts";
+import { macroSentimentRouter } from "./macro-sentiment.ts";
 import { marketContextRouter } from "./market-context.ts";
 import { marketDataRouter } from "./market-data.ts";
 import { marketHealthRouter } from "./market-health.ts";
 import { marketNewsRouter } from "./market-news.ts";
-import { lseDataRouter } from "./lse-data.ts";
 import { marketNotesRouter } from "./market-notes.ts";
+import { marketReadoutsRouter } from "./market-readouts.ts";
 import { marketRegimeRouter } from "./market-regime.ts";
 import { masterRulesRouter } from "./master-rules.ts";
 import { monkeyTestRouter } from "./monkey-test.ts";
-import { stressAuditRouter } from "./stress-audit.ts";
 import { nautilusArmRouter } from "./nautilus-arm.ts";
 import { observabilityRouter } from "./observability.ts";
 import { openbbRouter } from "./openbb.ts";
@@ -125,6 +130,7 @@ import { setupReplayRouter } from "./setup-replay.ts";
 import { smartMoneyRouter } from "./smart-money.ts";
 import { strategyDefinitionsRouter } from "./strategy-definitions.ts";
 import { strategyLibraryRouter } from "./strategy-library.ts";
+import { stressAuditRouter } from "./stress-audit.ts";
 import { systemStatusRouter } from "./system-status.ts";
 import { todosRouter } from "./todos.ts";
 import { createVertexChartReadService } from "./vertex-chart-service.ts";
@@ -1777,6 +1783,7 @@ export const appRouter = api.router({
     optimizations: optimizationsRouter,
     sealedHoldout: sealedHoldoutRouter,
   },
+  agentProduction: agentProductionRouter,
   assistant: assistantRouter,
   autopilot: autopilotRouter,
   backtestRuns: {
@@ -1792,6 +1799,8 @@ export const appRouter = api.router({
   congressTrades: congressTradesRouter,
   connectivity: connectivityRouter,
   contact: { submit: contactSubmit },
+  crossAsset: crossAssetRouter,
+  dayTrading: dayTradingRouter,
   dashboard: { summary: dashboardSummary },
   deploymentRequests: deploymentRequestsRouter,
   engines: enginesRouter,
@@ -1801,16 +1810,18 @@ export const appRouter = api.router({
   ibkrRecovery: ibkrRecoveryRouter,
   instantBacktest: instantBacktestRouter,
   jevVerdict: jevVerdictRouter,
+  lseData: lseDataRouter,
+  macroReentry: macroReentryRouter,
+  macroSentiment: macroSentimentRouter,
   marketContext: marketContextRouter,
   marketData: marketDataRouter,
   marketHealth: marketHealthRouter,
   marketNews: marketNewsRouter,
-  lseData: lseDataRouter,
   marketNotes: marketNotesRouter,
+  marketReadouts: marketReadoutsRouter,
   marketRegime: marketRegimeRouter,
   masterRules: masterRulesRouter,
   monkeyTest: monkeyTestRouter,
-  stressAudit: stressAuditRouter,
   nautilusArm: nautilusArmRouter,
   observability: observabilityRouter,
   openbb: {
@@ -1843,6 +1854,7 @@ export const appRouter = api.router({
   setupReplay: setupReplayRouter,
   smartMoney: smartMoneyRouter,
   strategyLibrary: strategyLibraryRouter,
+  stressAudit: stressAuditRouter,
   systemStatus: systemStatusRouter,
   todos: todosRouter,
   vertex: {

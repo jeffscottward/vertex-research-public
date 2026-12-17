@@ -113,17 +113,94 @@ const SAMPLE_SNAPSHOT: MarketHealthSnapshotOutput = {
       symbol: "TNX",
       unit: "yield_pct",
     },
+    {
+      asOf: "2026-12-02",
+      dayChange: 0.04,
+      dayChangePct: 0.96,
+      dayHigh: null,
+      dayLow: null,
+      group: "macro",
+      href: null,
+      lastPrice: 4.2,
+      name: "US 2Y Treasury Yield (FRED DGS2)",
+      note: "Stored daily (FRED DGS2)",
+      previousClose: 4.16,
+      rangePosition: null,
+      source: "stored_daily",
+      sparkline: [4.16, 4.2],
+      status: "stored_daily",
+      symbol: "US02Y",
+      unit: "yield_pct",
+    },
+    {
+      asOf: "2026-12-02",
+      dayChange: -3.5,
+      dayChangePct: null,
+      dayHigh: null,
+      dayLow: null,
+      group: "macro",
+      href: null,
+      lastPrice: -12.25,
+      name: "US 10Y minus 2Y yield spread (bp)",
+      note: "Stored daily closes: TNX minus US02Y (bp)",
+      previousClose: -8.75,
+      rangePosition: null,
+      source: "stored_daily",
+      sparkline: [-8.75, -12.25],
+      status: "stored_daily",
+      symbol: "10Y-2Y",
+      unit: "spread_bp",
+    },
+    {
+      asOf: null,
+      dayChange: null,
+      dayChangePct: null,
+      dayHigh: null,
+      dayLow: null,
+      group: "macro",
+      href: null,
+      lastPrice: 12,
+      name: "Spread without a previous close",
+      note: null,
+      previousClose: null,
+      rangePosition: null,
+      source: "yahoo",
+      sparkline: [],
+      status: "yahoo_delayed",
+      symbol: "SPRD",
+      unit: "spread_bp",
+    },
+    {
+      asOf: "2026-12-02",
+      dayChange: 2.25,
+      dayChangePct: null,
+      dayHigh: null,
+      dayLow: null,
+      group: "macro",
+      href: null,
+      lastPrice: 18,
+      name: "Positive spread change",
+      note: null,
+      previousClose: 15.75,
+      rangePosition: null,
+      source: "stored_daily",
+      sparkline: [15.75, 18],
+      status: "stored_daily",
+      symbol: "SPRDPOS",
+      unit: "spread_bp",
+    },
   ],
 };
 
 describe("MarketHealthBoard", () => {
   it("summarizes board status honestly without claiming Live over delayed quotes", () => {
-    const [es, spy, dxy, tnx] = SAMPLE_SNAPSHOT.tickers;
+    const [es, spy, dxy, tnx, us02y] = SAMPLE_SNAPSHOT.tickers;
     if (
       es === undefined ||
       spy === undefined ||
       dxy === undefined ||
-      tnx === undefined
+      tnx === undefined ||
+      us02y === undefined
     ) {
       throw new Error("missing sample tickers");
     }
@@ -131,6 +208,8 @@ describe("MarketHealthBoard", () => {
     expect(summarizeHealthBoardStatus([dxy])).toBe("error");
     expect(summarizeHealthBoardStatus(SAMPLE_SNAPSHOT.tickers)).toBe("partial");
     expect(summarizeHealthBoardStatus([es, spy])).toBe("stale");
+    expect(summarizeHealthBoardStatus([us02y])).toBe("stale");
+    expect(summarizeHealthBoardStatus([tnx, us02y])).toBe("stale");
     expect(summarizeHealthBoardStatus([tnx])).toBe("ready");
   });
 
@@ -156,10 +235,32 @@ describe("MarketHealthBoard", () => {
     expect(text).toContain("6,042.50");
     expect(text).toContain("$602.40");
     expect(text).toContain("4.22%");
+    expect(text).toContain("US02Y");
+    expect(text).toContain("4.20%");
+    expect(text).toContain("Stored daily (FRED DGS2)");
+    expect(text).toContain("10Y-2Y");
+    expect(text).toContain("-12.25 bp");
+    expect(text).toContain("-3.50 bp");
+    expect(text).toContain("12-03 15:55 UTC");
+    expect(text).toContain("2026-12-02 daily");
+    expect(text).toContain("Stored daily closes: TNX minus US02Y (bp)");
+    expect(text).toContain("No quote returned from IBKR or Yahoo");
+    expect(text).toContain("12.00 bp");
+    expect(text).toContain("+2.25 bp");
+    const sprd = Array.from(host.querySelectorAll("span")).find(
+      (span) => span.textContent === "SPRD"
+    );
+    const sprdCard = sprd?.closest(".flex-col");
+    expect(sprdCard?.textContent).toContain("No change");
+    expect(sprdCard?.textContent).not.toContain("bp)");
     expect(text).toContain("IBKR Delayed");
     expect(text).toContain("Yahoo Delayed");
+    expect(text).toContain("Stored Daily");
     expect(text).toContain("IBKR Live");
     expect(text).toContain("No quote");
+    expect(
+      host.querySelectorAll('[data-health-status="stored_daily"]').length
+    ).toBe(3);
 
     const links = Array.from(host.querySelectorAll("a"));
     expect(links.map((a) => a.getAttribute("href"))).toEqual([

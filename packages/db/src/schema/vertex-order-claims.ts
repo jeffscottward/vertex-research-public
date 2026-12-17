@@ -39,3 +39,31 @@ export const vertexOrderSendClaims = pgTable(
 );
 
 export type VertexOrderSendClaimRow = typeof vertexOrderSendClaims.$inferSelect;
+
+// Cross-isolate order placement lease (TLA+ LiveOrderLifecycle RiskWithinCap fix).
+// Serializes live option/combo placements across web isolates and processes so two concurrent
+// submits cannot evaluate the 2% per-name risk cap against the same stale account snapshot.
+export const vertexOrderPlacementLeases = pgTable(
+  "vertex_order_placement_leases",
+  {
+    acquiredAt: timestamp("acquired_at", {
+      mode: "date",
+      withTimezone: true,
+    }).notNull(),
+    expiresAt: timestamp("expires_at", {
+      mode: "date",
+      withTimezone: true,
+    }).notNull(),
+    leaseId: text("lease_id").notNull(),
+    scope: text("scope").primaryKey(),
+  },
+  (table) => [
+    check(
+      "vertex_order_placement_leases_fields_check",
+      sql`char_length(${table.scope}) between 1 and 64 and char_length(${table.leaseId}) between 1 and 128 and ${table.expiresAt} > ${table.acquiredAt}`
+    ),
+  ]
+);
+
+export type VertexOrderPlacementLeaseRow =
+  typeof vertexOrderPlacementLeases.$inferSelect;

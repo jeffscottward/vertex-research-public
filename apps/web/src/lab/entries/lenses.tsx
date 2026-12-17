@@ -9,15 +9,8 @@ import {
   RiskAllocatorInputSchema,
   suggestAllocation,
 } from "@darkfactory/api";
-
-import type { CongressTradesGateway } from "../../components/portal/smart-money/congress-trades-client.ts";
-import { parseCongressTradesParams } from "../../components/portal/smart-money/congress-trades-params.ts";
-import { CongressTradesWorkspace } from "../../components/portal/smart-money/congress-trades-workspace.tsx";
 import { parseDeepValueParams } from "../../components/portal/deep-value-params.ts";
 import { DeepValueWorkspace } from "../../components/portal/deep-value-workspace.tsx";
-import type { InsiderClustersGateway } from "../../components/portal/smart-money/insider-clusters-client.ts";
-import { parseInsiderClustersParams } from "../../components/portal/smart-money/insider-clusters-params.ts";
-import { InsiderClustersWorkspace } from "../../components/portal/smart-money/insider-clusters-workspace.tsx";
 import { MarketContextPage } from "../../components/portal/market-context-page.tsx";
 import type { MarketContextGateway } from "../../components/portal/market-context-workspace.tsx";
 import type { MarketFeedsGateway } from "../../components/portal/market-feeds-workspace.tsx";
@@ -37,9 +30,16 @@ import type { SectorBreadthGateway } from "../../components/portal/sector-rotati
 import type { SectorRotationGateway } from "../../components/portal/sector-rotation/sector-rotation-client.ts";
 import { parseSectorRotationParams } from "../../components/portal/sector-rotation/sector-rotation-params.ts";
 import { SectorRotationWorkspace } from "../../components/portal/sector-rotation/sector-rotation-workspace.tsx";
+import type { CongressTradesGateway } from "../../components/portal/smart-money/congress-trades-client.ts";
+import { parseCongressTradesParams } from "../../components/portal/smart-money/congress-trades-params.ts";
+import { CongressTradesWorkspace } from "../../components/portal/smart-money/congress-trades-workspace.tsx";
+import type { InsiderClustersGateway } from "../../components/portal/smart-money/insider-clusters-client.ts";
+import { parseInsiderClustersParams } from "../../components/portal/smart-money/insider-clusters-params.ts";
+import { InsiderClustersWorkspace } from "../../components/portal/smart-money/insider-clusters-workspace.tsx";
 import type { SmartMoneyGateway } from "../../components/portal/smart-money/smart-money-client.ts";
 import { parseSmartMoneyParams } from "../../components/portal/smart-money/smart-money-params.ts";
 import { SmartMoneyWorkspace } from "../../components/portal/smart-money/smart-money-workspace.tsx";
+import { ValuationScreenWorkspace } from "../../components/portal/valuation-screen-workspace.tsx";
 import { LAB_NOW, labDaysAgo } from "../fixtures/core.ts";
 import {
   LAB_MARKET_CONTEXT,
@@ -54,6 +54,7 @@ import {
   labSectorRotationMap,
   labSmartMoneyRanking,
   labSmartMoneyUnusualActivity,
+  labValuationScreenGateway,
 } from "../fixtures/lenses.ts";
 import { LAB_WATCHLIST } from "../fixtures/research.ts";
 import type { LabEntry } from "../registry.ts";
@@ -62,6 +63,68 @@ export const labResearchLensesGateway: ResearchLensesGateway = {
   deepValue: () => Promise.resolve(labDeepValue()),
   rotationMatrix: (period) => Promise.resolve(labRotationMatrix(period)),
   score: (symbol) => Promise.resolve(labDeepValueScore(symbol)),
+  week52Screen: (input) => {
+    const minAbove = input?.minPctAboveLow ?? 70;
+    const maxBelow = input?.maxPctBelowHigh ?? null;
+    const allRows = [
+      {
+        asOf: "2026-11-19",
+        avgVolume20: 54_200_000,
+        barCount: 252,
+        close: 148.6,
+        high52: 152.9,
+        latestVolume: 68_400_000,
+        low52: 75.6,
+        pctAboveLow: 96.56,
+        pctBelowHigh: 2.81,
+        rangePositionPct: 94.44,
+        symbol: "NVDA",
+      },
+      {
+        asOf: "2026-11-19",
+        avgVolume20: 18_400_000,
+        barCount: 252,
+        close: 604.2,
+        high52: 615.0,
+        latestVolume: 22_900_000,
+        low52: 340.5,
+        pctAboveLow: 77.44,
+        pctBelowHigh: 1.76,
+        rangePositionPct: 96.07,
+        symbol: "META",
+      },
+      {
+        asOf: "2026-11-19",
+        avgVolume20: 12_100_000,
+        barCount: 252,
+        close: 212.4,
+        high52: 229.8,
+        latestVolume: 15_300_000,
+        low52: 118.2,
+        pctAboveLow: 79.7,
+        pctBelowHigh: 7.57,
+        rangePositionPct: 84.41,
+        symbol: "AVGO",
+      },
+    ];
+    const rows = allRows.filter(
+      (row) =>
+        row.pctAboveLow >= minAbove &&
+        (maxBelow === null || row.pctBelowHigh <= maxBelow)
+    );
+    return Promise.resolve({
+      asOf: "2026-11-19",
+      generatedAt: "2026-11-19T21:30:00.000Z",
+      limit: input?.limit ?? 50,
+      matchedCount: rows.length,
+      maxPctBelowHigh: maxBelow,
+      minPctAboveLow: minAbove,
+      rows,
+      skippedShortSeries: 1,
+      sortBy: input?.sortBy ?? "volume",
+      universeSize: 18,
+    });
+  },
 };
 
 export const labSectorBreadthGateway: SectorBreadthGateway = {
@@ -251,6 +314,15 @@ export const LENSES_LAB_ENTRIES: readonly LabEntry[] = [
     ),
     route: "/deep-value",
     title: "Deep value screen",
+  },
+  {
+    group: GROUP,
+    id: "valuation-screen",
+    render: () => (
+      <ValuationScreenWorkspace gateway={labValuationScreenGateway} />
+    ),
+    route: "/valuation-screen",
+    title: "Valuation screen",
   },
   {
     group: GROUP,

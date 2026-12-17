@@ -328,6 +328,83 @@ describe("0025_market_bars migration", () => {
   });
 });
 
+describe("trailingWindowStats", () => {
+  it("runs a single bounded CTE query and converts returned rows", async () => {
+    const executed: SQL[] = [];
+    const database = {
+      execute: async (query: SQL) => {
+        executed.push(query);
+        return {
+          rows: [
+            {
+              as_of_t: String(Date.UTC(2026, 11, 10)),
+              avg_volume_20: "1250000.5",
+              bar_count: "252",
+              close: "180.5",
+              high52: "200.25",
+              latest_volume: "2100000",
+              low52: "100.0",
+              symbol: "AAA",
+            },
+            {
+              as_of_t: Date.UTC(2026, 11, 9),
+              avg_volume_20: null,
+              bar_count: 60,
+              close: 55,
+              high52: 60,
+              latest_volume: null,
+              low52: 30,
+              symbol: "BBB",
+            },
+          ],
+        };
+      },
+    } as unknown as Database;
+    const repo = createMarketBarsRepository(database, () => FIXED_NOW);
+    const stats = await repo.trailingWindowStats?.("1d");
+    expect(executed).toHaveLength(1);
+    const querySql = sqlText(executed[0]);
+    expect(querySql).toContain("row_number() over");
+    expect(querySql).toContain("where rn <=");
+    expect(stats).toEqual([
+      {
+        asOfT: Date.UTC(2026, 11, 10),
+        avgVolume20: 1_250_000.5,
+        barCount: 252,
+        close: 180.5,
+        high52: 200.25,
+        latestVolume: 2_100_000,
+        low52: 100,
+        symbol: "AAA",
+      },
+      {
+        asOfT: Date.UTC(2026, 11, 9),
+        avgVolume20: null,
+        barCount: 60,
+        close: 55,
+        high52: 60,
+        latestVolume: null,
+        low52: 30,
+        symbol: "BBB",
+      },
+    ]);
+  });
+
+  it("rejects invalid timeframe, window, or volumeWindow", async () => {
+    const { database } = createDouble([]);
+    const repo = createMarketBarsRepository(database, () => FIXED_NOW);
+    await expect(
+      repo.trailingWindowStats?.("5m" as "1d", 252, 20)
+    ).rejects.toThrow(MarketBarsInputError);
+    await expect(repo.trailingWindowStats?.("1d", 0, 20)).rejects.toThrow(
+      MarketBarsInputError
+    );
+    await expect(repo.trailingWindowStats?.("1d", 252, 0)).rejects.toThrow(
+      MarketBarsInputError
+    );
+  });
+});
+
 describe("0045_market_bar_futures_symbols migration", () => {
   const migration = readFileSync(
     new URL(

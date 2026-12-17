@@ -7,17 +7,16 @@ import {
   DEFAULT_COURSE_ID,
   type LessonSummary,
 } from "@darkfactory/academy";
-import { PageHeader, Panel, StatusBadge } from "@darkfactory/ui";
-import {
-  ChartArea,
-  ChevronLeft,
-  ChevronRight,
-  ExternalLink,
-  Search,
-} from "lucide-react";
+import { cn, PageHeader, Panel, StatusBadge } from "@darkfactory/ui";
+import { ChevronLeft, ChevronRight, ExternalLink, Search } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import {
+  SegmentedPills,
+  TerminalSelect,
+  type TerminalSelectOption,
+} from "../terminal-controls.tsx";
 import {
   type AcademyGalleryFilters,
   type AcademyGalleryQuery,
@@ -28,7 +27,8 @@ import {
   pageAcademyLessons,
   sanitizeAcademyGalleryQuery,
 } from "./academy-gallery-query.ts";
-import { AcademyThemeScope, AcademyThemeToggle } from "./academy-theme.tsx";
+import { AcademyThemeScope } from "./academy-theme.tsx";
+import { AcademyLessonThumbnail } from "./academy-thumbnail.tsx";
 import { labelOf } from "./labels.ts";
 
 export type AcademyMediaEntry = Readonly<{
@@ -50,44 +50,15 @@ export type AcademyGalleryProps = Readonly<{
   course?: CourseId;
 }>;
 
-const CONTROL =
-  "min-h-11 w-full rounded-md border border-border bg-background text-foreground text-sm";
 const BUTTON =
-  "inline-flex min-h-11 items-center justify-center gap-1 rounded-md border border-border px-3 text-sm hover:bg-muted disabled:pointer-events-none disabled:opacity-50";
+  "inline-flex min-h-11 items-center justify-center gap-1 rounded-md border border-border bg-card px-3 text-sm text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50";
 
-const Select = ({
-  id,
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  id: string;
-  label: string;
-  value: string;
-  options: readonly string[];
-  onChange: (value: string) => void;
-}) => (
-  <label
-    className="flex min-w-0 flex-col gap-1 text-muted-foreground text-xs"
-    htmlFor={id}
-  >
-    {label}
-    <select
-      className={`${CONTROL} px-2`}
-      id={id}
-      onChange={(event) => onChange(event.target.value)}
-      value={value}
-    >
-      <option value="">All</option>
-      {options.map((option) => (
-        <option key={option} value={option}>
-          {labelOf(option)}
-        </option>
-      ))}
-    </select>
-  </label>
-);
+const toSelectOptions = (
+  options: readonly string[]
+): readonly TerminalSelectOption[] => [
+  { label: "All", value: "" },
+  ...options.map((option) => ({ label: labelOf(option), value: option })),
+];
 
 /** Lesson and video counts of one course; all copy comes from the course registry. */
 const courseDescription = (
@@ -124,7 +95,7 @@ type CourseLessonsProps = Readonly<{
   syncUrl: boolean;
 }>;
 
-/** One course's lessons: filters, cards, pager and the course disclaimer. */
+/** One course's lessons: pill bar + styled combobox filters, 3-column vector cards, pager, disclaimer. */
 const CourseLessons = ({
   course,
   lessons,
@@ -134,7 +105,7 @@ const CourseLessons = ({
   title,
   syncUrl,
 }: CourseLessonsProps) => {
-  // Control ids stay unique when several courses share the /academy page.
+  // Control ids stay unique per course.
   const prefix =
     course.id === DEFAULT_COURSE_ID ? "academy" : `academy-${course.id}`;
   const options = useMemo(() => academyGalleryOptions(lessons), [lessons]);
@@ -162,9 +133,25 @@ const CourseLessons = ({
     [query, lessons]
   );
   const shown = pageAcademyLessons(matching, query.page);
+  const strategyCount = useMemo(
+    () => lessons.filter((lesson) => lesson.kind === "strategy").length,
+    [lessons]
+  );
+  const conceptCount = lessons.length - strategyCount;
+  const kindPills = useMemo(
+    () => [
+      { label: "All Types", value: "" },
+      ...options.kind.map((kind) => ({
+        count: kind === "strategy" ? strategyCount : conceptCount,
+        label: kind === "strategy" ? "Strategies" : "Concepts",
+        value: kind,
+      })),
+    ],
+    [options.kind, strategyCount, conceptCount]
+  );
+
   return (
     <>
-      {/* A heading with its lesson cards: the cards are the only bordered surface. */}
       <section
         aria-labelledby={`${prefix}-lessons-title`}
         className="min-w-0 scroll-mt-20 space-y-4"
@@ -185,71 +172,82 @@ const CourseLessons = ({
         </header>
         <div
           aria-label="Filter lessons"
-          className="grid grid-cols-2 items-end gap-3 border-border border-b pb-4 sm:grid-cols-3 lg:grid-cols-[minmax(13rem,2fr)_repeat(5,minmax(0,1fr))_auto]"
+          className="space-y-3 border-border border-b pb-4"
           role="search"
         >
-          <label
-            className="col-span-2 flex min-w-0 flex-col gap-1 text-muted-foreground text-xs sm:col-span-3 lg:col-span-1"
-            htmlFor={`${prefix}-search`}
-          >
-            Search
-            <span className="relative">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <SegmentedPills
+              ariaLabel="Lesson type"
+              groupDataAttrs={{ "data-academy-kind": query.kind }}
+              onChange={set("kind")}
+              options={kindPills}
+              size="default"
+              value={query.kind}
+            />
+            <label
+              className="relative min-w-52 flex-1 sm:max-w-xs"
+              htmlFor={`${prefix}-search`}
+            >
+              <span className="sr-only">Search lessons</span>
               <Search
-                aria-hidden
-                className="pointer-events-none absolute top-3.5 left-2 size-4"
+                aria-hidden="true"
+                className="pointer-events-none absolute top-3.5 left-2.5 size-4 text-muted-foreground"
               />
               <input
-                className={`${CONTROL} pr-2 pl-8`}
+                className="min-h-11 w-full rounded-md border border-border-strong bg-card pr-3 pl-9 text-foreground text-sm focus-visible:outline-2 focus-visible:outline-ring"
                 id={`${prefix}-search`}
                 onChange={(event) => set("search")(event.target.value)}
                 placeholder="Covered call, gamma, IV..."
                 type="search"
                 value={query.search}
               />
-            </span>
-          </label>
-          <Select
-            id={`${prefix}-kind`}
-            label="Lesson type"
-            onChange={set("kind")}
-            options={options.kind}
-            value={query.kind}
-          />
-          <Select
-            id={`${prefix}-regime`}
-            label="Market regime"
-            onChange={set("regime")}
-            options={options.regime}
-            value={query.regime}
-          />
-          <Select
-            id={`${prefix}-instrument`}
-            label="Instrument"
-            onChange={set("instrument")}
-            options={options.instrument}
-            value={query.instrument}
-          />
-          <Select
-            id={`${prefix}-timeframe`}
-            label="Timeframe"
-            onChange={set("timeframe")}
-            options={options.timeframe}
-            value={query.timeframe}
-          />
-          <Select
-            id={`${prefix}-scene`}
-            label="Chart"
-            onChange={set("scene")}
-            options={options.scene}
-            value={query.scene}
-          />
-          <button
-            className={BUTTON}
-            onClick={() => setQuery(DEFAULT_ACADEMY_QUERY)}
-            type="button"
-          >
-            Clear
-          </button>
+            </label>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <TerminalSelect
+              ariaLabel="Market regime"
+              className="min-w-40 flex-1 sm:flex-none"
+              id={`${prefix}-regime`}
+              onChange={set("regime")}
+              options={toSelectOptions(options.regime)}
+              prefix="Regime"
+              value={query.regime}
+            />
+            <TerminalSelect
+              ariaLabel="Instrument"
+              className="min-w-40 flex-1 sm:flex-none"
+              id={`${prefix}-instrument`}
+              onChange={set("instrument")}
+              options={toSelectOptions(options.instrument)}
+              prefix="Instrument"
+              value={query.instrument}
+            />
+            <TerminalSelect
+              ariaLabel="Timeframe"
+              className="min-w-36 flex-1 sm:flex-none"
+              id={`${prefix}-timeframe`}
+              onChange={set("timeframe")}
+              options={toSelectOptions(options.timeframe)}
+              prefix="Timeframe"
+              value={query.timeframe}
+            />
+            <TerminalSelect
+              ariaLabel="Chart"
+              className="min-w-36 flex-1 sm:flex-none"
+              id={`${prefix}-scene`}
+              onChange={set("scene")}
+              options={toSelectOptions(options.scene)}
+              prefix="Chart"
+              value={query.scene}
+            />
+            <button
+              className={BUTTON}
+              onClick={() => setQuery(DEFAULT_ACADEMY_QUERY)}
+              type="button"
+            >
+              Clear
+            </button>
+          </div>
         </div>
         <div className="flex flex-col gap-4">
           <p aria-live="polite" className="text-muted-foreground text-sm">
@@ -267,39 +265,34 @@ const CourseLessons = ({
               return (
                 <li key={lesson.slug}>
                   <Link
-                    className="group flex h-full flex-col overflow-hidden rounded-lg border border-border bg-card transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-ring"
+                    className="group flex h-full flex-col overflow-hidden rounded-lg border border-border bg-card transition-colors hover:border-[var(--vx-viz-gold-accent)]/70 focus-visible:outline-2 focus-visible:outline-ring"
                     data-lesson-card={lesson.slug}
                     href={`/academy/${lesson.slug}`}
                     prefetch={false}
                   >
-                    <span className="relative block aspect-video w-full bg-muted">
-                      {entry === undefined ? (
-                        <span className="flex h-full items-center justify-center gap-2 text-muted-foreground text-sm">
-                          <ChartArea aria-hidden className="size-5" />{" "}
-                          {labelOf(lesson.sceneType)} chart
-                        </span>
-                      ) : (
-                        <img
-                          alt=""
-                          className="h-full w-full object-cover"
-                          height={360}
-                          loading="lazy"
-                          src={entry.thumbnail}
-                          width={640}
-                        />
-                      )}
+                    <span className="relative block aspect-video w-full border-border border-b bg-[var(--vx-viz-canvas)]">
+                      <AcademyLessonThumbnail
+                        kind={lesson.kind}
+                        sceneType={lesson.sceneType}
+                        slug={lesson.slug}
+                      />
                       <span
-                        className={`absolute top-2 left-2 rounded px-2 py-0.5 font-medium text-xs ${lesson.kind === "strategy" ? "bg-primary text-primary-foreground" : "bg-secondary text-secondary-foreground"}`}
+                        className={cn(
+                          "absolute top-2.5 left-2.5 rounded-full border px-2.5 py-0.5 font-medium text-xs",
+                          lesson.kind === "strategy"
+                            ? "border-[var(--vx-viz-gold-accent)]/60 bg-[var(--vx-viz-gold-accent)]/15 text-[var(--vx-viz-gold)]"
+                            : "border-[var(--vx-viz-cyan)]/50 bg-[var(--vx-viz-cyan)]/15 text-[var(--vx-viz-cyan)]"
+                        )}
                       >
                         {lesson.kind === "strategy" ? "Strategy" : "Concept"}
                       </span>
                       {entry === undefined ? null : (
-                        <span className="absolute right-2 bottom-2 rounded bg-black/70 px-1.5 py-0.5 text-white text-xs">
-                          {Math.round(entry.durationSeconds)} s
+                        <span className="absolute top-2.5 right-2.5 rounded-full border border-border bg-card/85 px-2 py-0.5 font-mono text-foreground text-xs tabular-nums">
+                          {Math.round(entry.durationSeconds)}s
                         </span>
                       )}
                     </span>
-                    <span className="flex flex-1 flex-col gap-2 p-3">
+                    <span className="flex flex-1 flex-col gap-2 p-3.5">
                       <span className="font-heading font-semibold text-base leading-snug group-hover:underline">
                         {lesson.title}
                       </span>
@@ -404,12 +397,8 @@ export const AcademyGallery = ({
   const notice = emptyCourseNotice({ course: courseId, lessons, sourceCount });
   return (
     <AcademyThemeScope>
-      <div
-        className="mx-auto flex max-w-7xl flex-col gap-6"
-        data-academy-gallery={course.id}
-      >
+      <div className="flex flex-col gap-6" data-academy-gallery={course.id}>
         <PageHeader
-          actions={<AcademyThemeToggle />}
           description={course.tagline}
           status={
             <StatusBadge data-academy-count status="neutral">
@@ -448,136 +437,144 @@ export type AcademyCatalogProps = Readonly<{
   initialQuery?: AcademyGalleryQuery;
 }>;
 
-/** /academy: a course picker, then each course's lessons grouped under its own panel. */
+/** /academy: clean course switcher pill bar + active course gallery (0 stacked duplicate filters). */
 export const AcademyCatalog = ({
   courses,
   media,
   initialQuery = DEFAULT_ACADEMY_QUERY,
-}: AcademyCatalogProps) => (
-  <AcademyThemeScope>
-    <div
-      className="mx-auto flex max-w-7xl flex-col gap-6"
-      data-academy-catalog
-      data-academy-gallery
-    >
-      <PageHeader
-        actions={<AcademyThemeToggle />}
-        description={`Lessons from ${courses.length} creator courses: chart, interactive example, transcript`}
-        status={
-          <StatusBadge data-academy-count status="neutral">
-            {courses.reduce(
-              (total, listing) => total + listing.lessons.length,
-              0
-            )}{" "}
-            lessons
-          </StatusBadge>
-        }
-        title="Academy"
-      />
-      <section aria-labelledby="academy-courses-title" className="space-y-3">
-        <h2
-          className="font-semibold text-base leading-snug"
-          id="academy-courses-title"
+}: AcademyCatalogProps) => {
+  const firstCourseId = courses[0]?.course ?? DEFAULT_COURSE_ID;
+  const [activeCourseId, setActiveCourseId] = useState<CourseId>(firstCourseId);
+  const activeListing =
+    courses.find((listing) => listing.course === activeCourseId) ?? courses[0];
+  const activeCourse =
+    activeListing === undefined ? null : COURSES[activeListing.course];
+  const activeNotice =
+    activeListing === undefined ? null : emptyCourseNotice(activeListing);
+
+  const courseOptions = useMemo(
+    () =>
+      courses.map((listing) => ({
+        ...(listing.readFailed === undefined
+          ? { count: listing.lessons.length }
+          : { badge: "Read failed" }),
+        label: COURSES[listing.course].title,
+        value: listing.course,
+      })),
+    [courses]
+  );
+
+  return (
+    <AcademyThemeScope>
+      <div
+        className="flex flex-col gap-5"
+        data-academy-catalog
+        data-academy-gallery
+      >
+        <PageHeader
+          description={`Lessons from ${courses.length} creator courses: chart, interactive example, transcript`}
+          status={
+            <StatusBadge data-academy-count status="neutral">
+              {courses.reduce(
+                (total, listing) => total + listing.lessons.length,
+                0
+              )}{" "}
+              lessons
+            </StatusBadge>
+          }
+          title="Academy"
+        />
+        <section
+          aria-labelledby="academy-courses-title"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-3.5 py-2.5"
         >
-          Courses
-        </h2>
-        <ul
-          className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"
-          data-academy-courses
-        >
-          {courses.map((listing) => {
-            const course = COURSES[listing.course];
-            return (
-              <li
-                className="flex flex-col gap-2 rounded-lg border border-border bg-card p-3"
-                data-course-card={course.id}
-                key={course.id}
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="sr-only" id="academy-courses-title">
+              Courses
+            </h2>
+            <SegmentedPills
+              ariaLabel="Select course"
+              groupDataAttrs={{ "data-academy-courses": "" }}
+              onChange={setActiveCourseId}
+              options={courseOptions}
+              size="default"
+              value={activeCourseId}
+            />
+          </div>
+          {activeListing === undefined || activeCourse === null ? null : (
+            <div
+              className="flex flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground text-xs"
+              data-course-card={activeCourse.id}
+            >
+              <span>
+                {activeListing.readFailed === undefined
+                  ? `${activeListing.lessons.length} lessons · ${activeListing.sourceCount} ${activeCourse.creator} videos`
+                  : `Lessons failed to load at ${utcTime(activeListing.readFailed.at)} · reload to retry`}{" "}
+                ·{" "}
+                {activeCourse.narrated
+                  ? "narrated chart videos"
+                  : "live animations"}
+              </span>
+              <Link
+                className="inline-flex min-h-11 items-center font-medium text-foreground underline underline-offset-4"
+                href={`/academy/c/${activeCourse.id}`}
+                prefetch={false}
               >
-                <Link
-                  className="font-heading font-semibold text-lg underline-offset-4 hover:underline"
-                  href={`/academy/c/${course.id}`}
-                  prefetch={false}
-                >
-                  {course.title}
-                </Link>
-                <span className="text-muted-foreground text-sm">
-                  {course.tagline}
-                </span>
-                <span className="text-muted-foreground text-sm">
-                  {listing.readFailed === undefined
-                    ? `${listing.lessons.length} lessons · ${listing.sourceCount} ${course.creator} videos`
-                    : `Lessons failed to load at ${utcTime(listing.readFailed.at)} · reload to retry`}{" "}
-                  ·{" "}
-                  {course.narrated
-                    ? "narrated chart videos"
-                    : "live animations"}
-                </span>
-                <span className="flex flex-wrap gap-3 text-sm">
-                  <a
-                    className="inline-flex min-h-11 items-center underline"
-                    href={`#course-${course.id}`}
-                  >
-                    Lessons below
-                  </a>
-                  <a
-                    className="inline-flex min-h-11 items-center gap-1 underline"
-                    href={course.profileUrl}
-                    rel="noreferrer"
-                    target="_blank"
-                  >
-                    {course.creator} on Instagram{" "}
-                    <ExternalLink aria-hidden className="size-3" />
-                  </a>
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
-      {courses.map((listing) => {
-        const course = COURSES[listing.course];
-        const notice = emptyCourseNotice(listing);
-        return notice === null ? (
+                Course page
+              </Link>
+              <a
+                className="inline-flex min-h-11 items-center gap-1 font-medium text-foreground underline underline-offset-4"
+                href={activeCourse.profileUrl}
+                rel="noreferrer"
+                target="_blank"
+              >
+                {activeCourse.creator} on Instagram{" "}
+                <ExternalLink aria-hidden className="size-3" />
+              </a>
+            </div>
+          )}
+        </section>
+        {activeListing === undefined ||
+        activeCourse === null ? null : activeNotice === null ? (
           <CourseLessons
-            course={course}
+            course={activeCourse}
             initialQuery={
-              course.id === DEFAULT_COURSE_ID
+              activeCourse.id === DEFAULT_COURSE_ID
                 ? initialQuery
                 : DEFAULT_ACADEMY_QUERY
             }
-            key={course.id}
-            lessons={listing.lessons}
+            key={activeCourse.id}
+            lessons={activeListing.lessons}
             media={media}
-            sourceCount={listing.sourceCount}
-            syncUrl={course.id === DEFAULT_COURSE_ID}
-            title={course.title}
+            sourceCount={activeListing.sourceCount}
+            syncUrl={activeCourse.id === DEFAULT_COURSE_ID}
+            title={activeCourse.title}
           />
         ) : (
           <Panel
-            data-academy-course={course.id}
+            data-academy-course={activeCourse.id}
             description={
-              listing.readFailed === undefined
+              activeListing.readFailed === undefined
                 ? courseDescription(
-                    course,
-                    listing.lessons,
-                    listing.sourceCount
+                    activeCourse,
+                    activeListing.lessons,
+                    activeListing.sourceCount
                   )
-                : course.tagline
+                : activeCourse.tagline
             }
-            headingId={`academy-${course.id}-lessons-title`}
-            id={`course-${course.id}`}
-            key={course.id}
-            title={course.title}
+            headingId={`academy-${activeCourse.id}-lessons-title`}
+            id={`course-${activeCourse.id}`}
+            title={activeCourse.title}
           >
             <p
               className="text-muted-foreground text-sm"
-              data-course-empty={notice.state}
+              data-course-empty={activeNotice.state}
             >
-              {notice.text}
+              {activeNotice.text}
             </p>
           </Panel>
-        );
-      })}
-    </div>
-  </AcademyThemeScope>
-);
+        )}
+      </div>
+    </AcademyThemeScope>
+  );
+};

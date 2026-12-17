@@ -139,6 +139,8 @@ export const toAgentModelRunOutput = (
   dataSource: run.dataSource,
   startedAt: run.startedAt,
   finishedAt: run.finishedAt,
+  heartbeatAt: run.heartbeatAt,
+  reapedAt: run.reapedAt,
   createdAt: run.createdAt,
   updatedAt: run.updatedAt,
 });
@@ -547,6 +549,50 @@ const frameworks = api.agentModelRuns.frameworks
   .use(requireOperator)
   .handler(() => ({ frameworks: [...AGENT_FRAMEWORKS] }));
 
+const heartbeat = api.agentModelRuns.heartbeat
+  .use(requireOperator)
+  .handler(async ({ context, input, errors }) => {
+    const repository = repositoryFor(context, errors);
+    let run: AgentModelRun | null;
+    try {
+      run = await repository.heartbeat(input.id);
+    } catch (error) {
+      return mapError(error, errors);
+    }
+    if (run === null) throw factories(errors).NOT_FOUND();
+    return toAgentModelRunOutput(run);
+  });
+
+const reapStale = api.agentModelRuns.reapStale
+  .use(requireOperator)
+  .handler(async ({ context, input, errors }) => {
+    const repository = repositoryFor(context, errors);
+    if (input.reason !== undefined && containsCredential(input.reason))
+      throw factories(errors).VALIDATION_ERROR({
+        message: "reason contains a credential; remove it and send it again",
+      });
+    const scrubbedReason =
+      input.reason === undefined
+        ? undefined
+        : scrubSecretText(input.reason).slice(0, 240);
+    try {
+      const result = await repository.reapStale(
+        defined({
+          limit: input.limit,
+          reason: scrubbedReason,
+          staleAfterMs: input.staleAfterMs,
+        })
+      );
+      return {
+        cutoff: result.cutoff,
+        reaped: result.reaped.map(toAgentModelRunOutput),
+        reapedCount: result.reaped.length,
+      };
+    } catch (error) {
+      return mapError(error, errors);
+    }
+  });
+
 export const agentModelRunsRouter = {
   appendEvents,
   benchmark,
@@ -555,7 +601,9 @@ export const agentModelRunsRouter = {
   exportCsv,
   frameworks,
   get,
+  heartbeat,
   list,
+  reapStale,
   record,
   search,
   update,

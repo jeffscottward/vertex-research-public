@@ -20,6 +20,22 @@ import {
   OptionsSpreadInputSchema,
 } from "./options-chain.ts";
 
+// Higher-order Greeks are not under test here.
+const HIGHER_ORDER = {
+  charm: 0,
+  color: 0,
+  dualDelta: 0,
+  dualGamma: 0,
+  epsilon: 0,
+  speed: 0,
+  ultima: 0,
+  vanna: 0,
+  vera: 0,
+  veta: 0,
+  vomma: 0,
+  zomma: 0,
+} as const;
+
 const contract = {
   ask: 1.4,
   bid: 1.3,
@@ -27,6 +43,7 @@ const contract = {
   contractSymbol: "DEMO261106C00100000",
   flow: { premium: 125_000, trades: 3, volume: 410 },
   greeks: {
+    ...HIGHER_ORDER,
     delta: 0.52,
     gamma: 0.19,
     lambda: 38.52,

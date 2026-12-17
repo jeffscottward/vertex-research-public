@@ -603,10 +603,10 @@ test("an operator creates and removes a custom signal alert at 375 px", async ({
 
   // Defaults: a strategy preset (SMA cross) on SPY 15m, once per bar close.
   const symbol = section.getByLabel("Symbol", { exact: true });
-  const timeframe = section.getByLabel("Timeframe", { exact: true });
-  const alertOn = section.getByLabel("Alert on", { exact: true });
-  const condition = section.getByLabel("Condition", { exact: true });
-  const frequency = section.getByLabel("Frequency", { exact: true });
+  const timeframe = section.locator('[aria-label="Signal timeframe"]');
+  const alertOn = section.locator('[aria-label="Signal alert type"]');
+  const condition = section.locator('[aria-label="Signal condition"]');
+  const frequency = section.locator('[aria-label="Signal frequency"]');
   await expect(
     section.getByLabel("Ask Quant to watch", { exact: true })
   ).toBeEditable();
@@ -614,19 +614,30 @@ test("an operator creates and removes a custom signal alert at 375 px", async ({
     section.getByRole("button", { exact: true, name: "Suggest a watch" })
   ).toBeDisabled();
   await expect(symbol).toHaveValue("SPY");
-  await expect(timeframe).toHaveValue("15m");
-  await expect(alertOn).toHaveValue("sma-cross");
-  await expect(condition).toHaveValue("crosses-above");
+  await expect(
+    timeframe.locator('button[aria-pressed="true"]')
+  ).toHaveAttribute("data-value", "15m");
+  await expect(alertOn.locator('button[aria-pressed="true"]')).toHaveAttribute(
+    "data-value",
+    "sma-cross"
+  );
+  await expect(
+    condition.locator('button[aria-pressed="true"]')
+  ).toHaveAttribute("data-value", "crosses-above");
   await expect(section.getByLabel("Fast SMA", { exact: true })).toHaveValue(
     "20"
   );
   await expect(section.getByLabel("Slow SMA", { exact: true })).toHaveValue(
     "50"
   );
-  await expect(frequency).toHaveValue("per-bar-close");
+  await expect(
+    frequency.locator('button[aria-pressed="true"]')
+  ).toHaveAttribute("data-value", "per-bar-close");
 
   // A custom value line replaces the SMA fields and needs a value before it can be created.
-  await alertOn.selectOption({ label: "Custom: price crosses a value" });
+  await alertOn
+    .getByRole("button", { exact: true, name: "Custom: price crosses a value" })
+    .click();
   await expect(section.getByLabel("Fast SMA", { exact: true })).toHaveCount(0);
   await expect(section.getByLabel("Slow SMA", { exact: true })).toHaveCount(0);
   const create = section.getByRole("button", {
@@ -636,10 +647,14 @@ test("an operator creates and removes a custom signal alert at 375 px", async ({
   await expect(create).toBeDisabled();
 
   await symbol.fill("TEST");
-  await timeframe.selectOption("1d");
-  await condition.selectOption({ label: "Crossing up" });
+  await timeframe.locator('button[data-value="1d"]').click();
+  await condition
+    .getByRole("button", { exact: true, name: "Crossing up" })
+    .click();
   await section.getByLabel("Value", { exact: true }).fill("123.45");
-  await frequency.selectOption({ label: "Only once" });
+  await frequency
+    .getByRole("button", { exact: true, name: "Only once" })
+    .click();
   const created = page.waitForResponse(
     (response) =>
       new URL(response.url()).pathname ===

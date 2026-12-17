@@ -18,12 +18,12 @@ export const PAPER_ORDERS_ERRORS = {
     message: "Paper order audit record could not be written; nothing was saved",
     status: 503,
   },
-  CONFLICT: {
-    message: "Paper order state conflict or duplicate reference",
-    status: 409,
-  },
   CONFIRM_INVALID: {
     message: "Confirmation is missing, expired or does not match the order",
+    status: 409,
+  },
+  CONFLICT: {
+    message: "Paper order state conflict or duplicate reference",
     status: 409,
   },
   FORBIDDEN: { message: "Forbidden", status: 403 },
@@ -94,8 +94,8 @@ export type PaperPositionRecordOutput = z.infer<
 >;
 
 export const PaperFillRecordSchema = z.object({
-  fillPrice: z.number(),
   filledAt: z.string(),
+  fillPrice: z.number(),
   id: z.string(),
   identity: z.literal("paper"),
   kind: z.enum(["single", "combo"]),
@@ -131,6 +131,7 @@ export const PaperSinglePreviewOutputSchema = z.object({
     "long-option",
     "debit-vertical",
     "credit-vertical",
+    "debit-calendar",
     "risk-reducing",
     "rejected",
   ]),
@@ -163,6 +164,7 @@ export const PaperComboPreviewOutputSchema = z.object({
     "long-option",
     "debit-vertical",
     "credit-vertical",
+    "debit-calendar",
     "risk-reducing",
     "rejected",
   ]),

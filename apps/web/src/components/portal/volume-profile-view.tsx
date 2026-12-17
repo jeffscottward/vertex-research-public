@@ -5,7 +5,6 @@
 
 import type { MarketBarsOutput } from "@darkfactory/api";
 import { useId, useState } from "react";
-
 import { decimalsOf } from "../../features/order-flow/price-grid.ts";
 import type {
   VolumeProfile,
@@ -16,6 +15,7 @@ import {
   VIZ_SURFACE_CLASS,
   VIZ_VAR,
 } from "../../features/viz/chart-palette.ts";
+import { TerminalSelect } from "./terminal-controls.tsx";
 
 export interface VolumeProfileViewProps {
   readonly data: MarketBarsOutput;
@@ -187,19 +187,18 @@ export const VolumeProfileView = ({
             <label htmlFor={selectId} style={{ color: VIZ_VAR.muted }}>
               Session
             </label>
-            <select
-              className="min-h-11 rounded-md border border-[#d8dce2] bg-[#ffffff] px-2.5 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:border-[#2a2c31] dark:bg-[#1d1f23] dark:text-[#dbdee1]"
-              data-volume-profile-session=""
+            <TerminalSelect
+              ariaLabel="Session"
+              className="min-w-36"
               id={selectId}
-              onChange={(event) => setChosen(event.target.value)}
+              onChange={setChosen}
+              options={[...sessions].reverse().map((item) => ({
+                label: item.date,
+                value: item.date,
+              }))}
+              triggerDataAttrs={{ "data-volume-profile-session": "" }}
               value={session.date}
-            >
-              {[...sessions].reverse().map((item) => (
-                <option key={item.date} value={item.date}>
-                  {item.date}
-                </option>
-              ))}
-            </select>
+            />
           </div>
         ) : null}
       </div>

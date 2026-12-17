@@ -43,6 +43,9 @@ export const OPENBB_JOBS = [
   "sec-fundamentals",
   "yahoo-dividends",
   "ais-vessels",
+  "cross-asset-prices",
+  "macro-sentiment",
+  "naaim-exposure",
 ] as const;
 export const OPENBB_TABLES = [
   "daily_series",
@@ -217,6 +220,44 @@ export const OPENBB_DAILY_BAR_SYMBOLS = OPENBB_PRICE_SERIES_IDS.filter(
 /** `source` passed to `upsertPoints` for `daily-prices` (missing price series are refused; a stored series keeps its own). */
 export const OPENBB_DAILY_PRICES_SOURCE =
   "vertex-openbb daily-prices: IBKR first, Yahoo fills";
+/**
+ * Series of the job `cross-asset-prices` (id -> kind of the market daily series): Yahoo chart
+ * closes of BTC-USD, the S&P 500 index, the PHLX housing index, the US dollar index, DBC, KWEB and
+ * the sector ETFs of the USO scan (design docs/vertex-rebuild/designs/fom-cross-asset-series).
+ * Every row has a null adjusted close. A missing series is created on its first ingest.
+ */
+export const OPENBB_CROSS_ASSET_SERIES_KINDS = {
+  "BTC-USD": "index",
+  DBC: "etf",
+  DXY: "index",
+  HGX: "index",
+  JETS: "etf",
+  KRE: "etf",
+  KWEB: "etf",
+  MOVE: "index",
+  SOXX: "etf",
+  SPX: "index",
+  US02Y: "index",
+  XLB: "etf",
+  XLC: "etf",
+  XLE: "etf",
+  XLF: "etf",
+  XLI: "etf",
+  XLK: "etf",
+  XLP: "etf",
+  XLRE: "etf",
+  XLU: "etf",
+  XLV: "etf",
+  XLY: "etf",
+} as const;
+export type OpenbbCrossAssetSeriesId =
+  keyof typeof OPENBB_CROSS_ASSET_SERIES_KINDS;
+export const OPENBB_CROSS_ASSET_SERIES_IDS = keysOf(
+  OPENBB_CROSS_ASSET_SERIES_KINDS
+);
+/** `source` passed to `upsertPoints` for `cross-asset-prices`. */
+export const OPENBB_CROSS_ASSET_SOURCE =
+  "vertex-openbb cross-asset-prices: Yahoo chart";
 
 export type OpenbbJob = (typeof OPENBB_JOBS)[number];
 export type OpenbbTable = (typeof OPENBB_TABLES)[number];
@@ -279,6 +320,12 @@ export const OPENBB_JOB_METADATA = {
     schedule: "calendar",
     smartMoney: true,
   },
+  "cross-asset-prices": {
+    label: "Cross-asset prices (Yahoo, FRED)",
+    maxAgeHours: 30,
+    schedule: "calendar",
+    smartMoney: false,
+  },
   "daily-prices": {
     label: "Daily prices",
     maxAgeHours: 30,
@@ -336,6 +383,18 @@ export const OPENBB_JOB_METADATA = {
   "global-macro": {
     label: "Global macro heatmap",
     maxAgeHours: 72,
+    schedule: "calendar",
+    smartMoney: false,
+  },
+  "macro-sentiment": {
+    label: "Macro & sentiment (FRED)",
+    maxAgeHours: 48,
+    schedule: "calendar",
+    smartMoney: false,
+  },
+  "naaim-exposure": {
+    label: "NAAIM exposure index",
+    maxAgeHours: 48,
     schedule: "calendar",
     smartMoney: false,
   },
@@ -409,6 +468,7 @@ export const OPENBB_JOB_TABLES: Readonly<
   // (congress_filings.row_count) makes them visible.
   "congress-house": ["congress_trades", "congress_filings"],
   "congress-senate": ["congress_trades", "congress_filings"],
+  "cross-asset-prices": ["daily_series"],
   "daily-prices": ["daily_series", "daily_bars"],
   famafrench: ["factor_returns"],
   "fed-events": ["event_calendar"],
@@ -419,6 +479,8 @@ export const OPENBB_JOB_TABLES: Readonly<
   "finra-short-volume": ["short_volume_daily"],
   "fred-keyless": ["macro_points"],
   "global-macro": ["macro_points"],
+  "macro-sentiment": ["macro_points"],
+  "naaim-exposure": ["macro_points"],
   "oecd-cli": ["macro_points"],
   "sec-13f": ["sec_13f_holdings", "sec_13f_filings"],
   "sec-filings": ["sec_filings"],
@@ -448,9 +510,22 @@ export const OPENBB_TABLE_REQUIRES: Readonly<
   sec_form4_filings: ["sec_form4_transactions", "sec_form4_owners"],
   sec_form4_index_days: ["sec_form4_filings"],
 };
-/** True for a series of `daily-prices`, false for a Cboe vol index. */
+/** True for a series of `daily-prices`. */
 export const openbbIsPriceSeriesId = (id: string): id is OpenbbPriceSeriesId =>
   Object.hasOwn(OPENBB_PRICE_SERIES_KINDS, id);
+/** True for a series of `cross-asset-prices`. */
+export const openbbIsCrossAssetSeriesId = (
+  id: string
+): id is OpenbbCrossAssetSeriesId =>
+  Object.hasOwn(OPENBB_CROSS_ASSET_SERIES_KINDS, id);
+/** The only job that writes a daily_series id; null for an id no job writes. */
+export const openbbSeriesJob = (id: string): OpenbbJob | null => {
+  if (openbbIsPriceSeriesId(id)) return "daily-prices";
+  if (openbbIsCrossAssetSeriesId(id)) return "cross-asset-prices";
+  return (OPENBB_VOL_INDEX_IDS as readonly string[]).includes(id)
+    ? "cboe-vol-indices"
+    : null;
+};
 const jobWritesTable = (job: OpenbbJob, table: OpenbbTable): boolean =>
   OPENBB_JOB_TABLES[job].includes(table);
 
@@ -508,7 +583,11 @@ export const OpenbbDailySeriesRowSchema = z.strictObject({
   high: nullableFinite,
   low: nullableFinite,
   open: nullableFinite,
-  seriesId: z.enum([...OPENBB_VOL_INDEX_IDS, ...OPENBB_PRICE_SERIES_IDS]),
+  seriesId: z.enum([
+    ...OPENBB_VOL_INDEX_IDS,
+    ...OPENBB_PRICE_SERIES_IDS,
+    ...OPENBB_CROSS_ASSET_SERIES_IDS,
+  ]),
 });
 /** One `1d` bar; the rules of validateMarketBars (packages/db market-bars). */
 export const OpenbbDailyBarRowSchema = z
@@ -1139,15 +1218,16 @@ const tableRows = (max?: number) => {
 };
 
 export const OpenbbIngestBatchSchema = tableRows(OPENBB_MAX_INGEST_ROWS);
-/** daily_series rows belong to one job: price ids to `daily-prices`, vol index ids to Cboe. */
+/**
+ * daily_series rows belong to one job (openbbSeriesJob): price ids to `daily-prices`, cross-asset
+ * ids to `cross-asset-prices`, vol index ids to `cboe-vol-indices`.
+ */
 const jobWritesSeries = (
   job: OpenbbJob,
   batch: z.infer<ReturnType<typeof tableRows>>
 ): boolean =>
   batch.table !== "daily_series" ||
-  batch.rows.every(
-    (row) => openbbIsPriceSeriesId(row.seriesId) === (job === "daily-prices")
-  );
+  batch.rows.every((row) => openbbSeriesJob(row.seriesId) === job);
 /** The host that refused the job's requests, and its HTTP status. */
 export const OpenbbBlockedSourceSchema = z.strictObject({
   host: label(253),

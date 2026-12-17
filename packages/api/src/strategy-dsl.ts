@@ -164,7 +164,9 @@ const OffsetSchema = z
  * Daily series that filters and series expressions may read (Core 7 ETFs, their total-return
  * closes `<ETF>:TR`, futures, volatility and rate indices, EY_TNX_RATIO: Shiller earnings
  * yield lagged 6 months over the 10-year yield, and NYSE_UPVOL_PCT: NYSE up-volume as a percent of
- * up plus down volume from the final breadth-90 sessions, 20 or less on a heavy down-volume day).
+ * up plus down volume from the final breadth-90 sessions, 20 or less on a heavy down-volume day;
+ * DXY, MOVE and US02Y: the US dollar index, the ICE BofA MOVE bond volatility index and the
+ * 2-year Treasury yield of the job cross-asset-prices; the 10Y-2Y curve is `TNX - US02Y`).
  * Each series is one value per date (the close; for `<ETF>:TR` the adjusted close, dividends
  * included).
  */
@@ -202,6 +204,10 @@ export const STRATEGY_SERIES_IDS = [
   "TNX",
   "EY_TNX_RATIO",
   "NYSE_UPVOL_PCT",
+  "DXY",
+  "MOVE",
+  "US02Y",
+  "KRE",
 ] as const;
 export type StrategySeriesId = (typeof STRATEGY_SERIES_IDS)[number];
 
@@ -1890,12 +1896,21 @@ const sma = (length: number) => ({
   type: "indicator" as const,
 });
 
+const ema = (length: number, offset?: number) => ({
+  length,
+  name: "ema" as const,
+  ...(offset === undefined ? {} : { offset }),
+  source: "close" as const,
+  type: "indicator" as const,
+});
+
 /** Example templates written for Vertex. Each one validates against the schema. */
 export const STRATEGY_TEMPLATE_IDS = [
   "smaCross",
   "rsiReversion",
   "donchianBreakout",
   "atrExpansion",
+  "holyGrail",
 ] as const;
 export type StrategyTemplateId = (typeof STRATEGY_TEMPLATE_IDS)[number];
 
@@ -1958,6 +1973,74 @@ export const STRATEGY_TEMPLATES: Readonly<
       ],
     },
     name: "Donchian breakout",
+    version: 1,
+  },
+  holyGrail: {
+    description:
+      "Daily signal and defined-risk options research study (Raschke & Connors Holy Grail; call debit vertical capped at 2% max loss, never shares). Enters when ADX(14) > 30 and rising, EMA(20) is rising, the prior bar pulled back to touch EMA(20), and the current bar reclaims above the prior high and EMA(20). Exits below EMA(20) or above the prior 10-bar high. Research caveat (Vertex KB quantstackai:indicator:16, deltatrendtrading:regime:1; Vertex historical study 169 fills, mean -0.29%, 38.5% winners, p=0.945): fixed ADX thresholds did not beat random across tickers; validate the ADX threshold per ticker and strategy.",
+    entry: {
+      all: [
+        {
+          left: { length: 14, name: "adx", type: "indicator" },
+          op: ">",
+          right: { type: "const", value: 30 },
+        },
+        {
+          left: { length: 14, name: "adx", type: "indicator" },
+          op: ">",
+          right: { length: 14, name: "adx", offset: 1, type: "indicator" },
+        },
+        {
+          left: ema(20),
+          op: ">",
+          right: ema(20, 1),
+        },
+        {
+          left: { field: "low", offset: 1, type: "price" },
+          op: "<=",
+          right: ema(20, 1),
+        },
+        {
+          left: { field: "high", type: "price" },
+          op: ">",
+          right: { field: "high", offset: 1, type: "price" },
+        },
+        {
+          left: { field: "close", type: "price" },
+          op: ">",
+          right: ema(20),
+        },
+      ],
+    },
+    exit: {
+      any: [
+        {
+          left: { field: "close", type: "price" },
+          op: "<",
+          right: ema(20),
+        },
+        {
+          left: { field: "close", type: "price" },
+          op: ">",
+          right: {
+            length: 10,
+            name: "highest",
+            source: "high",
+            type: "indicator",
+          },
+        },
+      ],
+    },
+    name: "Holy Grail (options)",
+    options: {
+      dte: { min: 21, target: 45 },
+      exitDte: 5,
+      longDelta: 0.6,
+      maxLossPct: 2,
+      profitTakePct: 50,
+      structure: "callDebitVertical",
+      widthSigma: 0.75,
+    },
     version: 1,
   },
   rsiReversion: {

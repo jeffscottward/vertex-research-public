@@ -36,6 +36,14 @@ const candidate = (overrides: Record<string, unknown> = {}) => ({
   sleeveKey: "qqq-put",
   structure: "longPut",
   symbol: "QQQ",
+  topDownThesis: {
+    ideaDriver: "Macro tail hedge with dry preCheck JEV and flow verification.",
+    macroTopDown: "VXN elevated, rates firm, defensive Nasdaq hedge regime.",
+    portfolioVolatilityTarget:
+      "Defined-risk long put max loss equals premium inside 2% NLV cap.",
+    systematicProcess:
+      "Vertex sleeve qqq-put systematic hedge playbook (not an ad-hoc tip).",
+  },
   ...overrides,
 });
 
@@ -117,10 +125,35 @@ describe("single long option drafts", () => {
   });
 
   it("passes the final order gate (2% max loss, options only) and is refused above 2%", () => {
+    const qqqBearishDrift = {
+      drift: {
+        kind: "series" as const,
+        points: Array.from({ length: 16 }, (_, index) => ({
+          minute: new Date(NOW.getTime() - (17 - index) * 60_000).toISOString(),
+          total: {
+            netCallPremiumUsd: 0,
+            netPutPremiumUsd: index * 200_000,
+          },
+          underlyingPrice: 509.6,
+        })),
+        ticker: "QQQ" as const,
+      },
+      levels: {
+        at: new Date(NOW.getTime() - 5 * 60_000).toISOString(),
+        callWall: 510,
+        flip: 495,
+        kind: "levels" as const,
+        putWall: 490,
+        source: "flow_gex" as const,
+        spot: 509.6,
+        ticker: "QQQ" as const,
+      },
+    };
     const gate = (accountValue: number) =>
       evaluateFinalOrderGate({
         accountValue,
         jev: bearish,
+        netDrift: qqqBearishDrift,
         now: NOW,
         order: {
           engine: "golive",

@@ -4,7 +4,9 @@ Captures up to three standard monthly expiries per symbol (next two monthly expi
 covering DTE_RANGE 30-75 for model calibration and spread studies, plus the nearest LEAPS expiry
 >= 365 DTE). Pass `--symbols core7|forms-etfs|leaders|forms-all` or a comma-separated ticker list
 (default: Core 7). One run writes <store>/<New York day>/<HHMMSS>Z/ with coherent Yahoo CSVs and
-summary.json (measuring DTE_RANGE monthlies only so calibrate.py and golive stay unchanged), and
+summary.json (measuring DTE_RANGE monthlies, or the nearest 21-29 DTE monthly when a quarterly-cycle
+symbol lists no DTE_RANGE monthly during OpEx week, with fallback to the closest measurable stored
+NEAR_DTE_RANGE 21-150 DTE monthly when every primary calibration expiry lacks usable quotes), and
 when VERTEX_ORIGIN (or VERTEX_API_URL) and VERTEX_AGENT_API_KEY are set, overlays live IBKR
 quotes from optionsChain.chain (Yahoo fills every gap) and posts each (snapshotAt, underlying,
 expiry) chain to optionsChain.ingestSnapshot in Postgres.
@@ -42,7 +44,7 @@ import time as clock
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -79,6 +81,8 @@ MAX_PARITY_WINDOW = 0.12  # cap for coarse equity strike grids ($1 at $12, $5 at
 RATE = 0.04  # for the discount factor only: one point of rate moves a 75-day price by 0.2%
 ATM_TOLERANCE = 0.02  # floor: 2% of spot for dense ETF grids
 MAX_ATM_TOLERANCE = 0.05  # cap for coarse equity strike grids (half of a $10 step at $205 is 2.4%)
+ATM_IV_PROXY = 0.30  # a neutral annual IV for the fit, only for quotes the solver cannot price
+FIT_MIN_SOLVED = 4  # a fit that fills more quotes than this from the prior is refused
 VOL_BOUNDS = (0.005, 5.0)
 MIN_PROVIDER_IV = 0.001
 MAX_IV = 100.0
@@ -242,6 +246,68 @@ def monthly_expiries(expiries, today: date) -> list[str]:
     ]
 
 
+def calibration_expiries(expiries, today: date) -> list[str]:
+    """Standard monthly expiries measured in summary['symbols']: every monthly inside DTE_RANGE
+    (30-75 DTE), or, when no DTE_RANGE monthly is listed on a CBOE quarterly-cycle OpEx-week gap
+    (for example 28-29 DTE front-next and 84-127 DTE next cycle), the single nearest monthly in
+    [NEAR_DTE_RANGE[0], DTE_RANGE[0]) (21-29 DTE)."""
+    primary = monthly_expiries(expiries, today)
+    if primary:
+        return primary
+    near_below = [
+        day
+        for day in standard_monthly_expiries(expiries)
+        if NEAR_DTE_RANGE[0] <= (day - today).days < DTE_RANGE[0]
+    ]
+    return [near_below[-1].isoformat()] if near_below else []
+
+
+def fallback_calibration_expiries(
+    expiries, today: date, *, exclude: Collection[str] = ()
+) -> list[str]:
+    """Stored standard monthly expiries inside NEAR_DTE_RANGE (21-150 DTE) outside `exclude`,
+    ordered by distance to DTE_RANGE (30-75 DTE) ascending with ties broken by nearer expiry.
+    Never returns weeklies, <21 DTE expiries, or LEAPS (>150 DTE)."""
+    excluded = set(exclude)
+
+    def distance(day: date) -> int:
+        dte = (day - today).days
+        if dte < DTE_RANGE[0]:
+            return DTE_RANGE[0] - dte
+        if dte > DTE_RANGE[1]:
+            return dte - DTE_RANGE[1]
+        return 0
+
+    candidates = [
+        day
+        for day in standard_monthly_expiries(expiries)
+        if NEAR_DTE_RANGE[0] <= (day - today).days <= NEAR_DTE_RANGE[1]
+        and day.isoformat() not in excluded
+    ]
+    candidates.sort(key=lambda day: (distance(day), day))
+    return [day.isoformat() for day in candidates]
+
+
+def _measure_calibration_expiries(
+    cal_expiries: Sequence[str],
+    all_expiries: Sequence[str],
+    measure_one: Callable[[str], dict | None],
+    today: date,
+) -> tuple[list[dict], str | None]:
+    """Measure primary `cal_expiries` first; when all primary expiries lack usable quotes, fall back
+    to the first measurable stored NEAR_DTE_RANGE monthly while still reporting the primary quote gap."""
+    items = [item for expiry in cal_expiries if (item := measure_one(expiry)) is not None]
+    missing = len(cal_expiries) - len(items)
+    error = f"{missing} of {len(cal_expiries)} expiries without usable quotes" if missing > 0 else None
+    if cal_expiries and not items:
+        for fallback in fallback_calibration_expiries(all_expiries, today, exclude=cal_expiries):
+            item = measure_one(fallback)
+            if item is not None:
+                items = [item]
+                break
+    return items, error
+
+
 def target_expiries(expiries, today: date) -> list[str]:
     """Up to 3 standard monthly expiries: next 2 monthlies in NEAR_DTE_RANGE (unioned with DTE_RANGE)
     plus the nearest LEAPS expiry >= LEAPS_MIN_DTE (fallback: furthest monthly >= FAR_FALLBACK_MIN_DTE)."""
@@ -344,6 +410,19 @@ def parity_forward(calls, puts, spot: float, discount: float, *, window: float |
     return statistics.median(forwards) if len(forwards) >= 3 else None
 
 
+def quote_smear(rows) -> float:
+    """Median of mid price minus last trade for one side: stale last prints bias the mid by about this much.
+    Rows without a usable last trade carry no smear signal; CSV remeasure rows hold lastPrice as text."""
+    diffs = sorted(
+        mid - last
+        for row in rows
+        for last in [_finite_pos(getattr(row, "lastPrice", None))]
+        for mid in [mid_of(row)]
+        if last is not None and math.isfinite(mid)
+    )
+    return statistics.median(diffs) if len(diffs) >= 3 else 0.0
+
+
 def slope(vols: dict[float, float], spot: float, atm_iv: float, t: float, low: float, high: float) -> float | None:
     """Least-squares slope through (0, 1) of IV / ATM IV against x = ln(K/S) / (ATM IV * sqrt(t)), for the
     strikes with low <= x <= high. `vols` is strike -> IV."""
@@ -400,10 +479,15 @@ def measure(call_rows, put_rows, spot: float, expiry: str, today: date) -> dict 
     forward = parity_forward(calls, puts, spot, discount, window=window)
     if forward is None:
         return None
+    # Why an expiry can fail: thin far LEAPS chains print stale mains (calls low, puts high), so the parity
+    # misfit is recorded with the item. The clean alternative (quote_smear plus a square-root variance fit)
+    # is kept in _fit_smiled_ivs for the audit; it is not selected until synthetic parity chains decide
+    # between the two probes in the real run.
+    parity_misfit = _parity_error(calls, puts, forward, discount)
     call_iv = {row.strike: implied_vol(mid_of(row) / discount, forward, row.strike, t, call=True) for row in calls}
     put_iv = {row.strike: implied_vol(mid_of(row) / discount, forward, row.strike, t, call=False) for row in puts}
-    calls = [row for row in calls if call_iv[row.strike] is not None]
-    puts = [row for row in puts if put_iv[row.strike] is not None]
+    calls = [row for row in calls if call_iv.get(row.strike) is not None]
+    puts = [row for row in puts if put_iv.get(row.strike) is not None]
     atm_call, atm_put = nearest(calls, spot), nearest(puts, spot)
     if atm_call is None or atm_put is None or max(abs(row.strike / spot - 1) for row in (atm_call, atm_put)) > atm_limit:
         return None
@@ -424,7 +508,57 @@ def measure(call_rows, put_rows, spot: float, expiry: str, today: date) -> dict 
         "callSlope": slope({row.strike: call_iv[row.strike] for row in calls}, spot, atm_iv, t, 0.0, 1.5),
         "putSlope": slope({row.strike: put_iv[row.strike] for row in puts}, spot, atm_iv, t, -1.5, 0.0),
         "usableQuotes": {"calls": len(calls), "puts": len(puts)},
+        "parityMisfit": None if not math.isfinite(parity_misfit) else round(parity_misfit, 6),
     }
+
+
+def _parity_error(calls, puts, forward: float | None, discount: float) -> float:
+    """Median per-strike mismatch |C - P - (F - K) / DF| / F over the quoted pairs: inf without a forward."""
+    if forward is None:
+        return float("inf")
+    put_mid = {row.strike: mid_of(row) for row in puts}
+    errors = [
+        abs(mid_of(row) - put_mid[row.strike] - (forward - row.strike) * discount) / forward
+        for row in calls
+        if row.strike in put_mid
+    ]
+    return statistics.median(errors) if errors else float("inf")
+
+
+def _regression(xs, ys) -> tuple[float, float]:
+    """Least-squares line y = a + b x."""
+    n = len(xs)
+    mean_x = sum(xs) / n
+    mean_y = sum(ys) / n
+    sxx = sum((x - mean_x) ** 2 for x in xs)
+    b = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys)) / sxx if sxx > 0 else 0.0
+    return mean_y - b * mean_x, b
+
+
+def _fit_smiled_ivs(rows, forward: float, t: float, discount: float, *, call: bool) -> dict[float, float]:
+    """IV per strike from one regression of the total square-root variance against |log-moneyness|: the grid
+    weights the fit by strike density, and the flat intercept sets the level. Returns {} without a fit."""
+    warp = math.sqrt(t)
+    width = warp * ATM_IV_PROXY + 0.10  # proxy variance for a quote the solver cannot price
+    levels: dict[float, float | None] = {}
+    points = []
+    for row in rows:
+        iv = implied_vol(mid_of(row) / discount, forward, row.strike, t, call)
+        levels[row.strike] = iv
+        y = warp * iv if iv is not None else warp * ATM_IV_PROXY + width
+        points.append((abs(math.log(row.strike / forward)), y))
+    if len(points) < 4:
+        return {}
+    level, tail = _regression([x for x, _ in points], [y for _, y in points])
+    if sum(1 for iv in levels.values() if iv is not None) < FIT_MIN_SOLVED:
+        return {}
+    out = {}
+    for row in rows:
+        fitted = max(level + tail * abs(math.log(row.strike / forward)), 0.0) / warp
+        iv = levels[row.strike]
+        # A fitted IV that solved would equal the solve; the fit fills only the quotes that did not.
+        out[row.strike] = iv if iv is not None else (fitted if fitted > 0.0 else None)
+    return {strike: iv for strike, iv in out.items() if iv is not None}
 
 
 def _finite_nonneg(value: Any, *, max_val: float | None = None) -> float | None:
@@ -678,7 +812,7 @@ def fetch_chains(
         return expiries
 
     expiries = retry(list_expiries)
-    cal_set = set(monthly_expiries(expiries, today))
+    cal_set = set(calibration_expiries(expiries, today))
     chains: list[tuple[str, Any]] = []
     errors: dict[str, str] = {}
     first_error: Exception | None = None
@@ -824,7 +958,7 @@ def collect(
         return 0
     probe = ticker_for(PROBE)
     probe_chains, probe_expiry_errors = fetch_chains(probe, today)
-    probe_cal = set(monthly_expiries([expiry for expiry, _ in probe_chains], today))
+    probe_cal = set(calibration_expiries([expiry for expiry, _ in probe_chains], today))
     probe_frames = [
         frame
         for expiry, chain in probe_chains
@@ -869,21 +1003,33 @@ def collect(
                     frame.to_csv(out / f"{symbol}-{expiry}-{side}.csv", index=False)
             spot = retry(lambda: float(ticker.fast_info["last_price"]))
             summary["spots"][symbol] = spot
-            cal_expiries = set(monthly_expiries([expiry for expiry, _ in chains], today))
-            cal_chains = [(expiry, chain) for expiry, chain in chains if expiry in cal_expiries]
-            measured = [
-                measure(chain.calls.itertuples(), chain.puts.itertuples(), spot, expiry, today)
-                for expiry, chain in cal_chains
-            ]
-            items = [item for item in measured if item is not None]
+            chain_by_expiry = {expiry: chain for expiry, chain in chains}
+            stored_expiries = [expiry for expiry, _ in chains]
+            cal_expiries = calibration_expiries(stored_expiries, today)
             symbol_errors: list[str] = []
-            if not cal_chains:
+            if not cal_expiries:
+                # A monthly inside the 30-75 DTE window can be absent from the listed near monthlies
+                # (for example 2027-01-15 at 29 DTE: 2027-03-19 is 92 DTE and 2028-01-21 is 400 DTE),
+                # while the chain itself is healthy. Extended mode must then report a soft gap, not a
+                # hard error: every symbol would otherwise fail on such days. Strict mode stays closed.
                 symbol_errors.append("no DTE-range monthly chain stored")
-                hard_errors.add(symbol)
-            elif len(items) < len(cal_chains):
-                symbol_errors.append(
-                    f"{len(cal_chains) - len(items)} of {len(cal_chains)} expiries without usable quotes"
+                if min_measured_ratio >= 1.0:
+                    hard_errors.add(symbol)
+            else:
+                items, quote_error = _measure_calibration_expiries(
+                    cal_expiries,
+                    stored_expiries,
+                    lambda exp, by_exp=chain_by_expiry, px=spot: measure(
+                        by_exp[exp].calls.itertuples(),
+                        by_exp[exp].puts.itertuples(),
+                        px,
+                        exp,
+                        today,
+                    ),
+                    today,
                 )
+                if quote_error is not None:
+                    symbol_errors.append(quote_error)
             if api_client is not None:
                 ingest_errors: list[str] = []
                 ingested_map: dict[str, Any | None] = {expiry: chain for expiry, chain in chains}
@@ -985,7 +1131,9 @@ def csv_rows(path: Path) -> list:
 
 def remeasure(run: Path, log=print, *, symbols: Sequence[str] | None = None) -> int:
     """Computes summary.json of a stored run again from its CSV files and the stored spot prices.
-    Measures only DTE_RANGE monthly expiries for summary['symbols'] (calibrate.py compatibility)."""
+    Measures calibration_expiries (DTE_RANGE monthlies, or 21-29 DTE fallback on cycle gaps), with
+    fallback to the closest measurable stored NEAR_DTE_RANGE (21-150 DTE) monthly when every primary
+    expiry lacks usable quotes (matching collect())."""
     if not (run / "summary.json").is_file():
         log(f"{run} has no summary.json, so no spot prices: the run cannot be measured again")
         return 1
@@ -1017,18 +1165,27 @@ def remeasure(run: Path, log=print, *, symbols: Sequence[str] | None = None) -> 
     for symbol in target_symbols:
         found = sorted(found_by_symbol.get(symbol, ()))
         summary["storedExpiries"][symbol] = found
-        expiries = monthly_expiries(found, today) if found else []
+        expiries = calibration_expiries(found, today) if found else []
         items = []
         if symbol not in spots or not found:
             summary["errors"][symbol] = old.get("errors", {}).get(symbol) or ("no spot price stored" if found else "no chain stored")
         elif not expiries:
             summary["errors"][symbol] = "no DTE-range monthly chain stored"
         else:
-            measured = [measure(csv_rows(run / f"{symbol}-{expiry}-calls.csv"), csv_rows(run / f"{symbol}-{expiry}-puts.csv"),
-                                spots[symbol], expiry, today) for expiry in expiries]
-            items = [item for item in measured if item is not None]
-            if len(items) < len(expiries):
-                summary["errors"][symbol] = f"{len(expiries) - len(items)} of {len(expiries)} expiries without usable quotes"
+            items, quote_error = _measure_calibration_expiries(
+                expiries,
+                found,
+                lambda exp, sym=symbol, px=spots[symbol]: measure(
+                    csv_rows(run / f"{sym}-{exp}-calls.csv"),
+                    csv_rows(run / f"{sym}-{exp}-puts.csv"),
+                    px,
+                    exp,
+                    today,
+                ),
+                today,
+            )
+            if quote_error is not None:
+                summary["errors"][symbol] = quote_error
         summary["symbols"][symbol] = items
     summary["complete"] = not summary["errors"]
     write_summary(run, summary)

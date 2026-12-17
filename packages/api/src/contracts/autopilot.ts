@@ -137,6 +137,7 @@ export const AutopilotGateSchema = z.object({
   costStress: z.object({ costBps: z.number(), oosSharpe: nullableNumber }),
   deflatedSharpe: z
     .object({
+      effectiveTrials: z.number().optional(),
       expectedMaxSharpe: z.number(),
       probability: z.number(),
       sharpe: z.number(),

@@ -81,13 +81,16 @@ def parse_fred_csv(series_id: str, text: str, first: str) -> list[dict[str, Any]
     return rows
 
 
-async def fred_keyless(ctx: Context) -> dict[str, list[dict[str, Any]]]:
-    """Keyless FRED observations (fredgraph.csv; OpenBB's fred provider needs an API key)."""
-    _no_symbols(ctx)
-    start = ctx.start(400)
-    rows = ctx.table("macro_points")
-    for series_id, fred_id in FRED_SERIES:
-        url = FRED_CSV.format(fred_id=fred_id, start=start.isoformat())
+async def fetch_fred_series(
+    ctx: Context,
+    pairs: tuple[tuple[str, str], ...],
+    start: date,
+    rows: list[dict[str, Any]],
+) -> None:
+    """Fetch keyless FRED fredgraph.csv observations for each (series_id, fred_id) pair."""
+    first = start.isoformat()
+    for series_id, fred_id in pairs:
+        url = FRED_CSV.format(fred_id=fred_id, start=first)
         try:
             text = await ctx.up.http_text(url)
         except UpstreamError as exc:
@@ -96,7 +99,14 @@ async def fred_keyless(ctx: Context) -> dict[str, list[dict[str, Any]]]:
         if text is None:
             ctx.failed(f"fred {fred_id}", UpstreamError("not_found", "fredgraph.csv answered 404"))
             continue
-        ctx.take(f"fred {fred_id}", text.splitlines()[1:], lambda t=text, s=series_id: parse_fred_csv(s, t, start.isoformat()), rows)
+        ctx.take(f"fred {fred_id}", text.splitlines()[1:], lambda t=text, s=series_id, f=first: parse_fred_csv(s, t, f), rows)
+
+
+async def fred_keyless(ctx: Context) -> dict[str, list[dict[str, Any]]]:
+    """Keyless FRED observations (fredgraph.csv; OpenBB's fred provider needs an API key)."""
+    _no_symbols(ctx)
+    rows = ctx.table("macro_points")
+    await fetch_fred_series(ctx, FRED_SERIES, ctx.start(400), rows)
     return {"macro_points": rows}
 
 

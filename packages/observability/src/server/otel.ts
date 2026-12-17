@@ -4,6 +4,7 @@
 import {
   type Attributes,
   type Counter,
+  type Histogram,
   isValidSpanId,
   isValidTraceId,
   ROOT_CONTEXT,
@@ -38,15 +39,40 @@ import type {
   TelemetryRuntime,
   TelemetryRuntimeState,
 } from "../port.ts";
-import { redact, redactSemanticEvent } from "../redaction.ts";
+import { scrubLogText } from "../logger.ts";
+import { redact, redactSemanticEvent, scrubSecretText } from "../redaction.ts";
 
 const INSTRUMENTATION_NAME = "@darkfactory/observability";
-const ALLOWED_METRIC_NAMES = new Set(["darkfactory.semantic_event"]);
+const ALLOWED_COUNTER_METRIC_NAMES = new Set([
+  "darkfactory.semantic_event",
+  "agent.tokens",
+  "agent.tool_calls",
+  "agent.retries",
+]);
+const ALLOWED_HISTOGRAM_METRIC_NAMES = new Set([
+  "agent.turn_duration_ms",
+  "agent.step_count",
+  "agent.outcome_score",
+]);
 const ALLOWED_SEMANTIC_EVENT_NAMES = new Set([
   "feature-item.archived",
   "feature-item.created",
   "feature-item.updated",
 ]);
+const ALLOWED_AGENT_MODES = new Set(["plan", "act"]);
+const ALLOWED_AGENT_STOP_REASONS = new Set([
+  "completed",
+  "step_limit",
+  "budget",
+  "stopped",
+  "error",
+]);
+const ALLOWED_AGENT_OUTCOME_STATUSES = new Set([
+  "pending",
+  "scored",
+  "expired",
+]);
+const AGENT_ATTRIBUTE_MAX_LENGTH = 64;
 const ALLOWED_OTLP_HEADER_NAMES = new Set([
   "authorization",
   "x-api-key",
@@ -263,6 +289,7 @@ const createInactiveRuntime = (
   return Object.freeze({
     state: Object.freeze(state),
     withSpan,
+    recordMetric: (_metric: MetricObservation) => undefined,
     forceFlush: () => settled,
     dispose: () => settled,
   });
@@ -291,34 +318,89 @@ const toAttributes = (input: unknown): Attributes => {
   return attributes;
 };
 
+const readOwnString = (
+  input: Readonly<Record<string, string | number | boolean>>,
+  key: string
+): string | undefined => {
+  const descriptor = Object.getOwnPropertyDescriptor(input, key);
+  if (
+    descriptor === undefined ||
+    !("value" in descriptor) ||
+    typeof descriptor.value !== "string"
+  ) {
+    return undefined;
+  }
+  return descriptor.value;
+};
+
+const sanitizeAgentLabel = (value: string): string | undefined => {
+  const scrubbed = scrubLogText(scrubSecretText(value))
+    .replace(/[\r\n\t]+/gu, " ")
+    .trim()
+    .slice(0, AGENT_ATTRIBUTE_MAX_LENGTH);
+  return scrubbed.length > 0 ? scrubbed : undefined;
+};
+
 const semanticMetricAttributes = (
   input: MetricObservation["attributes"]
 ): Attributes => {
   if (input === undefined) return {};
   try {
-    const eventNameDescriptor = Object.getOwnPropertyDescriptor(
-      input,
-      "eventName"
-    );
-    const outcomeDescriptor = Object.getOwnPropertyDescriptor(input, "outcome");
+    const rawEventName = readOwnString(input, "eventName");
+    const rawOutcome = readOwnString(input, "outcome");
     const eventName =
-      eventNameDescriptor !== undefined &&
-      "value" in eventNameDescriptor &&
-      typeof eventNameDescriptor.value === "string" &&
-      ALLOWED_SEMANTIC_EVENT_NAMES.has(eventNameDescriptor.value)
-        ? eventNameDescriptor.value
+      rawEventName !== undefined &&
+      ALLOWED_SEMANTIC_EVENT_NAMES.has(rawEventName)
+        ? rawEventName
         : undefined;
     const outcome =
-      outcomeDescriptor !== undefined &&
-      "value" in outcomeDescriptor &&
-      (outcomeDescriptor.value === "success" ||
-        outcomeDescriptor.value === "failure")
-        ? outcomeDescriptor.value
+      rawOutcome === "success" || rawOutcome === "failure"
+        ? rawOutcome
         : undefined;
     return {
       ...(eventName === undefined ? {} : { eventName }),
       ...(outcome === undefined ? {} : { outcome }),
     };
+  } catch {
+    return {};
+  }
+};
+
+const agentMetricAttributes = (
+  input: MetricObservation["attributes"]
+): Attributes => {
+  if (input === undefined) return {};
+  try {
+    const attributes: Attributes = {};
+    const rawMode = readOwnString(input, "mode");
+    if (rawMode !== undefined && ALLOWED_AGENT_MODES.has(rawMode)) {
+      attributes["mode"] = rawMode;
+    }
+    const rawStopReason = readOwnString(input, "stopReason");
+    if (
+      rawStopReason !== undefined &&
+      ALLOWED_AGENT_STOP_REASONS.has(rawStopReason)
+    ) {
+      attributes["stopReason"] = rawStopReason;
+    }
+    const rawOutcomeStatus = readOwnString(input, "outcomeStatus");
+    if (
+      rawOutcomeStatus !== undefined &&
+      ALLOWED_AGENT_OUTCOME_STATUSES.has(rawOutcomeStatus)
+    ) {
+      attributes["outcomeStatus"] = rawOutcomeStatus;
+    }
+    const rawAgent = readOwnString(input, "agent");
+    if (rawAgent !== undefined) {
+      const sanitized = sanitizeAgentLabel(rawAgent);
+      if (sanitized !== undefined) attributes["agent"] = sanitized;
+    }
+    const rawVariant = readOwnString(input, "variant");
+    if (rawVariant !== undefined) {
+      const sanitized = sanitizeAgentLabel(rawVariant);
+      if (sanitized !== undefined) attributes["variant"] = sanitized;
+    }
+    return attributes;
   } catch {
     return {};
   }
@@ -430,7 +512,35 @@ export const initializeTelemetry = (
   const tracer = tracerProvider.getTracer(INSTRUMENTATION_NAME);
   const meter = meterProvider.getMeter(INSTRUMENTATION_NAME);
   const counters = new Map<string, Counter>();
+  const histograms = new Map<string, Histogram>();
   const now = options.now ?? Date.now;
+
+  const recordMetric = (metric: MetricObservation): void => {
+    if (!Number.isFinite(metric.value) || metric.value < 0) return;
+    const kind = metric.kind ?? "counter";
+    if (kind === "histogram") {
+      if (!ALLOWED_HISTOGRAM_METRIC_NAMES.has(metric.name)) return;
+      if (metric.name === "agent.outcome_score" && metric.value > 1) return;
+      let histogram = histograms.get(metric.name);
+      if (histogram === undefined) {
+        histogram = meter.createHistogram(metric.name);
+        histograms.set(metric.name, histogram);
+      }
+      histogram.record(metric.value, agentMetricAttributes(metric.attributes));
+      return;
+    }
+    if (!ALLOWED_COUNTER_METRIC_NAMES.has(metric.name)) return;
+    let counter = counters.get(metric.name);
+    if (counter === undefined) {
+      counter = meter.createCounter(metric.name);
+      counters.set(metric.name, counter);
+    }
+    const attrs =
+      metric.name === "darkfactory.semantic_event"
+        ? semanticMetricAttributes(metric.attributes)
+        : agentMetricAttributes(metric.attributes);
+    counter.add(metric.value, attrs);
+  };
 
   const withSpan = async <T>(
     input: SpanInput,
@@ -466,26 +576,7 @@ export const initializeTelemetry = (
         const sanitized = redactSemanticEvent(event);
         return otelSpan.addEvent(sanitized.name, eventAttributes(sanitized));
       },
-      recordMetric: (metric: MetricObservation) => {
-        if (
-          !(
-            ALLOWED_METRIC_NAMES.has(metric.name) &&
-            Number.isFinite(metric.value)
-          ) ||
-          metric.value < 0
-        ) {
-          return;
-        }
-        let counter = counters.get(metric.name);
-        if (counter === undefined) {
-          counter = meter.createCounter(metric.name);
-          counters.set(metric.name, counter);
-        }
-        return counter.add(
-          metric.value,
-          semanticMetricAttributes(metric.attributes)
-        );
-      },
+      recordMetric,
     });
 
     try {
@@ -543,6 +634,7 @@ export const initializeTelemetry = (
     }),
     ...(testExports === undefined ? {} : { testExports }),
     withSpan,
+    recordMetric,
     forceFlush,
     dispose,
   });

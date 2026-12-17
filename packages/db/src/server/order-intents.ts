@@ -1,6 +1,10 @@
-import { and, eq, gte, inArray } from "drizzle-orm";
+import { and, eq, gte, inArray, lte } from "drizzle-orm";
 
-import { auditRecords, vertexOrderSendClaims } from "../schema/index.ts";
+import {
+  auditRecords,
+  vertexOrderPlacementLeases,
+  vertexOrderSendClaims,
+} from "../schema/index.ts";
 import type { DatabaseExecutor } from "./client.ts";
 
 // Persisted owner option-order intents (state-machine audit 2026-11-03, card sma-vertex-order-unknown).
@@ -87,6 +91,24 @@ export type OrderIntentRepository = Readonly<{
   sendStates: (
     orderRefs: readonly string[]
   ) => Promise<ReadonlyMap<string, OrderSendStateAt>>;
+  /**
+   * Acquires a cross-isolate placement lease in Postgres for `scope`. Returns true when this
+   * caller owns the lease until `now + ttlMs`, or false while another active lease has not expired.
+   */
+  acquirePlacementLease?: (
+    input: Readonly<{
+      leaseId: string;
+      scope: string;
+      ttlMs: number;
+    }>
+  ) => Promise<boolean>;
+  /** Releases a previously acquired placement lease when `leaseId` still owns `scope`. */
+  releasePlacementLease?: (
+    input: Readonly<{
+      leaseId: string;
+      scope: string;
+    }>
+  ) => Promise<void>;
 }>;
 
 /**
@@ -109,18 +131,17 @@ type RefRow = Readonly<{
 const outcomeOf = (row: RefRow): unknown =>
   (row.metadata as Record<string, unknown> | null)?.["outcome"];
 
+// Shared row comparator: timestamp ascending, with an intent row sorting last on a timestamp tie
+// (a resend in flight is never read as refused or resolved by a same-millisecond earlier outcome).
+const compareRefRows = (a: RefRow, b: RefRow): number =>
+  a.createdAt.getTime() - b.createdAt.getTime() ||
+  (a.action === "vertex.order.intent" ? 1 : 0) -
+    (b.action === "vertex.order.intent" ? 1 : 0);
+
 // The very last row decides: a later intent row (a new send) is not refused. On a timestamp tie an
 // intent sorts last (a resend in flight is never read as refused).
 const stateOf = (rows: readonly RefRow[]): OrderSendState => {
-  const intentLast = (action: string) =>
-    action === "vertex.order.intent" ? 1 : 0;
-  const last = [...rows]
-    .sort(
-      (a, b) =>
-        a.createdAt.getTime() - b.createdAt.getTime() ||
-        intentLast(a.action) - intentLast(b.action)
-    )
-    .at(-1);
+  const last = [...rows].sort(compareRefRows).at(-1);
   if (last === undefined) return "none";
   if (last.action === "vertex.order.intent") return "pending";
   // An outcome this code does not know is read as unknown: the order may have reached IBKR.
@@ -194,6 +215,24 @@ export const createOrderIntentRepository = (
     symbol: intent.symbol,
   });
   return {
+    acquirePlacementLease: async ({ leaseId, scope, ttlMs }) => {
+      if (scope.trim() === "") throw new Error("scope is required");
+      if (leaseId.trim() === "") throw new Error("leaseId is required");
+      if (!Number.isFinite(ttlMs) || ttlMs <= 0)
+        throw new Error("ttlMs must be positive");
+      const acquiredAt = dependencies.now();
+      const expiresAt = new Date(acquiredAt.getTime() + ttlMs);
+      const claimed = await database
+        .insert(vertexOrderPlacementLeases)
+        .values({ acquiredAt, expiresAt, leaseId, scope })
+        .onConflictDoUpdate({
+          set: { acquiredAt, expiresAt, leaseId },
+          setWhere: lte(vertexOrderPlacementLeases.expiresAt, acquiredAt),
+          target: vertexOrderPlacementLeases.scope,
+        })
+        .returning({ leaseId: vertexOrderPlacementLeases.leaseId });
+      return claimed.length > 0;
+    },
     hasIntent: async (orderRef) => {
       const rows = await database
         .select({ id: auditRecords.id })
@@ -263,6 +302,18 @@ export const createOrderIntentRepository = (
       ),
     refused: async (orderRef) =>
       stateOf(await rowsOf(database, [orderRef])) === "refused",
+    releasePlacementLease: async ({ leaseId, scope }) => {
+      if (scope.trim() === "") throw new Error("scope is required");
+      if (leaseId.trim() === "") throw new Error("leaseId is required");
+      await database
+        .delete(vertexOrderPlacementLeases)
+        .where(
+          and(
+            eq(vertexOrderPlacementLeases.scope, scope),
+            eq(vertexOrderPlacementLeases.leaseId, leaseId)
+          )
+        );
+    },
     sendStates: async (orderRefs) => {
       const rows =
         orderRefs.length === 0 ? [] : await rowsOf(database, orderRefs);
@@ -289,9 +340,7 @@ export const createOrderIntentRepository = (
             gte(auditRecords.createdAt, since)
           )
         );
-      const sorted = [...rows].sort(
-        (a, b) => a.createdAt.getTime() - b.createdAt.getTime()
-      );
+      const sorted = [...rows].sort(compareRefRows);
       const intents = new Map<string, OrderIntent>();
       const last = new Map<string, string>();
       for (const row of sorted) {

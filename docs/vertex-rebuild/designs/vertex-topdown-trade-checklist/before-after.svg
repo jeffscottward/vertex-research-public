@@ -1,0 +1,884 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1200 620"
+  width="1200"
+  height="620"
+  role="img"
+  aria-labelledby="title desc"
+>
+  <title id="title">
+    Vertex Top-Down Macro-First Pre-Trade Thesis Checklist — Before vs After
+  </title>
+  <desc id="desc">
+    Dark visual comparison showing trade drafts before (signal facts without
+    structured top-down macro thesis) and after (4-step top-down macro-first
+    gate required on opening drafts, closing orders exempt, rendered alongside
+    entry and exit rules in the queue UI).
+  </desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b0f17" />
+      <stop offset="100%" stop-color="#111827" />
+    </linearGradient>
+    <linearGradient id="goldGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#d4af37" />
+      <stop offset="100%" stop-color="#f5d061" />
+    </linearGradient>
+    <linearGradient id="macroGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#1e3a5f" />
+      <stop offset="100%" stop-color="#172554" />
+    </linearGradient>
+    <marker
+      id="arrowGray"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
+    </marker>
+    <marker
+      id="arrowGold"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#d4af37" />
+    </marker>
+    <marker
+      id="arrowGreen"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+    </marker>
+    <marker
+      id="arrowRed"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#f87171" />
+    </marker>
+  </defs>
+
+  <rect width="1200" height="620" fill="url(#bg)" />
+
+  <!-- Header -->
+  <text
+    x="40"
+    y="48"
+    fill="#f8fafc"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="24"
+    font-weight="700"
+  >
+    Vertex Top-Down Pre-Trade Thesis Gate
+  </text>
+  <rect x="40" y="60" width="96" height="4" rx="2" fill="url(#goldGrad)" />
+  <text
+    x="148"
+    y="67"
+    fill="#94a3b8"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="13"
+  >
+    Macro-first 4-step checklist on opening drafts · closing orders exempt ·
+    existing risk caps intact
+  </text>
+  <rect
+    x="1084"
+    y="28"
+    width="76"
+    height="24"
+    rx="12"
+    fill="#1e293b"
+    stroke="#475569"
+  />
+  <text
+    x="1122"
+    y="44"
+    text-anchor="middle"
+    fill="#cbd5e1"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="11"
+    font-weight="700"
+  >
+    MOCK
+  </text>
+
+  <!-- LEFT PANEL: BEFORE -->
+  <rect
+    x="36"
+    y="96"
+    width="384"
+    height="492"
+    rx="14"
+    fill="#0f172a"
+    stroke="#334155"
+    stroke-width="1.5"
+  />
+  <rect
+    x="56"
+    y="114"
+    width="94"
+    height="26"
+    rx="13"
+    fill="#3f1d28"
+    stroke="#f87171"
+  />
+  <text
+    x="103"
+    y="131"
+    text-anchor="middle"
+    fill="#fca5a5"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    BEFORE
+  </text>
+  <text
+    x="164"
+    y="132"
+    fill="#e2e8f0"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="15"
+    font-weight="600"
+  >
+    Unstructured Draft Flow
+  </text>
+
+  <!-- Before flow diagram -->
+  <rect
+    x="76"
+    y="164"
+    width="304"
+    height="64"
+    rx="10"
+    fill="#1e293b"
+    stroke="#475569"
+  />
+  <circle cx="106" cy="196" r="14" fill="#334155" />
+  <path
+    d="M99 201 L104 195 L108 198 L114 190"
+    fill="none"
+    stroke="#94a3b8"
+    stroke-width="2"
+    stroke-linecap="round"
+  />
+  <text
+    x="132"
+    y="191"
+    fill="#e2e8f0"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="13"
+    font-weight="600"
+  >
+    Generator / Collect Candidate
+  </text>
+  <text
+    x="132"
+    y="210"
+    fill="#94a3b8"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="12"
+  >
+    strikes + quote + flat signalFacts[]
+  </text>
+
+  <line
+    x1="228"
+    y1="228"
+    x2="228"
+    y2="274"
+    stroke="#64748b"
+    stroke-width="2"
+    marker-end="url(#arrowGray)"
+  />
+
+  <!-- Missing macro warning -->
+  <rect
+    x="76"
+    y="278"
+    width="304"
+    height="106"
+    rx="10"
+    fill="#1f1722"
+    stroke="#f87171"
+    stroke-dasharray="6 4"
+  />
+  <circle cx="106" cy="314" r="14" fill="#451a23" />
+  <text
+    x="106"
+    y="319"
+    text-anchor="middle"
+    fill="#f87171"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="15"
+    font-weight="700"
+  >
+    ?
+  </text>
+  <text
+    x="132"
+    y="308"
+    fill="#fca5a5"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="13"
+    font-weight="700"
+  >
+    No Required Top-Down Thesis
+  </text>
+  <text
+    x="132"
+    y="328"
+    fill="#cbd5e1"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="12"
+  >
+    • Macro regime not enforced first
+  </text>
+  <text
+    x="132"
+    y="346"
+    fill="#cbd5e1"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="12"
+  >
+    • Volatility target implicit only
+  </text>
+  <text
+    x="132"
+    y="364"
+    fill="#cbd5e1"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="12"
+  >
+    • Anti-tip process check absent
+  </text>
+
+  <line
+    x1="228"
+    y1="384"
+    x2="228"
+    y2="430"
+    stroke="#64748b"
+    stroke-width="2"
+    marker-end="url(#arrowGray)"
+  />
+
+  <rect
+    x="76"
+    y="434"
+    width="304"
+    height="118"
+    rx="10"
+    fill="#1e293b"
+    stroke="#475569"
+  />
+  <text
+    x="96"
+    y="460"
+    fill="#e2e8f0"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="13"
+    font-weight="600"
+  >
+    /drafts Queue Card
+  </text>
+  <rect
+    x="96"
+    y="472"
+    width="124"
+    height="24"
+    rx="6"
+    fill="#0f172a"
+    stroke="#334155"
+  />
+  <text
+    x="158"
+    y="488"
+    text-anchor="middle"
+    fill="#94a3b8"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="11"
+  >
+    Entry / Exit Rule
+  </text>
+  <rect
+    x="230"
+    y="472"
+    width="130"
+    height="24"
+    rx="6"
+    fill="#0f172a"
+    stroke="#334155"
+  />
+  <text
+    x="295"
+    y="488"
+    text-anchor="middle"
+    fill="#94a3b8"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="11"
+  >
+    Signal Facts List
+  </text>
+  <rect
+    x="96"
+    y="508"
+    width="264"
+    height="26"
+    rx="6"
+    fill="#291b22"
+    stroke="#7f1d1d"
+  />
+  <text
+    x="228"
+    y="525"
+    text-anchor="middle"
+    fill="#fca5a5"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="11"
+  >
+    No 4-step macro-first checklist rendered
+  </text>
+
+  <!-- RIGHT PANEL: AFTER -->
+  <rect
+    x="444"
+    y="96"
+    width="720"
+    height="492"
+    rx="14"
+    fill="#0f172a"
+    stroke="#d4af37"
+    stroke-width="1.5"
+  />
+  <rect
+    x="464"
+    y="114"
+    width="84"
+    height="26"
+    rx="13"
+    fill="#132e24"
+    stroke="#34d399"
+  />
+  <text
+    x="506"
+    y="131"
+    text-anchor="middle"
+    fill="#6ee7b7"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    AFTER
+  </text>
+  <text
+    x="560"
+    y="132"
+    fill="#f8fafc"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="15"
+    font-weight="600"
+  >
+    Top-Down Funnel Gate + Dual-Path Validation + /drafts UI
+  </text>
+
+  <!-- Top-down funnel (4 ordered steps, widest at top = Macro First) -->
+  <!-- Step 1: Macro -->
+  <polygon
+    points="472,162 820,162 804,218 488,218"
+    fill="url(#macroGrad)"
+    stroke="#d4af37"
+    stroke-width="1.8"
+  />
+  <circle cx="512" cy="190" r="14" fill="#d4af37" />
+  <text
+    x="512"
+    y="195"
+    text-anchor="middle"
+    fill="#0b0f17"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="13"
+    font-weight="800"
+  >
+    1
+  </text>
+  <text
+    x="538"
+    y="185"
+    fill="#fef08a"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="13"
+    font-weight="700"
+  >
+    MACRO TOP-DOWN CONTEXT (FIRST)
+  </text>
+  <text
+    x="538"
+    y="204"
+    fill="#cbd5e1"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="11"
+  >
+    macroTopDown · regime, rates/liquidity, sector tailwind
+  </text>
+
+  <!-- Step 2: Volatility -->
+  <polygon
+    points="494,228 798,228 784,284 508,284"
+    fill="#17253a"
+    stroke="#60a5fa"
+    stroke-width="1.4"
+  />
+  <circle cx="530" cy="256" r="13" fill="#60a5fa" />
+  <text
+    x="530"
+    y="261"
+    text-anchor="middle"
+    fill="#0b0f17"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="12"
+    font-weight="800"
+  >
+    2
+  </text>
+  <text
+    x="554"
+    y="251"
+    fill="#e2e8f0"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="13"
+    font-weight="700"
+  >
+    PORTFOLIO VOLATILITY TARGET
+  </text>
+  <text
+    x="554"
+    y="270"
+    fill="#94a3b8"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="11"
+  >
+    portfolioVolatilityTarget · active vs passive (2% / 6% caps)
+  </text>
+
+  <!-- Step 3: Idea Driver -->
+  <polygon
+    points="514,294 778,294 764,350 528,350"
+    fill="#182738"
+    stroke="#38bdf8"
+    stroke-width="1.4"
+  />
+  <circle cx="548" cy="322" r="13" fill="#38bdf8" />
+  <text
+    x="548"
+    y="327"
+    text-anchor="middle"
+    fill="#0b0f17"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="12"
+    font-weight="800"
+  >
+    3
+  </text>
+  <text
+    x="572"
+    y="317"
+    fill="#e2e8f0"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="13"
+    font-weight="700"
+  >
+    IDEA DRIVER &amp; CONFLUENCE
+  </text>
+  <text
+    x="572"
+    y="336"
+    fill="#94a3b8"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="11"
+  >
+    ideaDriver · macro + micro + tech + flow (gamma/drift)
+  </text>
+
+  <!-- Step 4: Systematic Process -->
+  <polygon
+    points="534,360 758,360 744,416 548,416"
+    fill="#172e2c"
+    stroke="#34d399"
+    stroke-width="1.4"
+  />
+  <circle cx="566" cy="388" r="13" fill="#34d399" />
+  <text
+    x="566"
+    y="393"
+    text-anchor="middle"
+    fill="#0b0f17"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="12"
+    font-weight="800"
+  >
+    4
+  </text>
+  <text
+    x="590"
+    y="383"
+    fill="#d1fae5"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="13"
+    font-weight="700"
+  >
+    SYSTEMATIC PROCESS (ANTI-TIP)
+  </text>
+  <text
+    x="590"
+    y="402"
+    fill="#94a3b8"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="11"
+  >
+    systematicProcess · Vertex playbook / scanner origin
+  </text>
+
+  <!-- Arrow from funnel to Gate box -->
+  <line
+    x1="646"
+    y1="416"
+    x2="646"
+    y2="450"
+    stroke="#d4af37"
+    stroke-width="2"
+    marker-end="url(#arrowGold)"
+  />
+
+  <!-- Bottom Validation & Storage Bar -->
+  <rect
+    x="472"
+    y="454"
+    width="348"
+    height="110"
+    rx="10"
+    fill="#162032"
+    stroke="#475569"
+  />
+  <text
+    x="490"
+    y="478"
+    fill="#f8fafc"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="13"
+    font-weight="700"
+  >
+    Contract + Server + DB Enforcement
+  </text>
+  <rect
+    x="490"
+    y="490"
+    width="150"
+    height="28"
+    rx="6"
+    fill="#132e24"
+    stroke="#34d399"
+  />
+  <text
+    x="565"
+    y="508"
+    text-anchor="middle"
+    fill="#6ee7b7"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="11"
+    font-weight="600"
+  >
+    Opening: 4/4 Required
+  </text>
+  <rect
+    x="652"
+    y="490"
+    width="152"
+    height="28"
+    rx="6"
+    fill="#3b1d24"
+    stroke="#f87171"
+  />
+  <text
+    x="728"
+    y="508"
+    text-anchor="middle"
+    fill="#fca5a5"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="11"
+    font-weight="600"
+  >
+    Missing → Blocked
+  </text>
+  <rect
+    x="490"
+    y="526"
+    width="314"
+    height="26"
+    rx="6"
+    fill="#1e293b"
+    stroke="#60a5fa"
+  />
+  <text
+    x="647"
+    y="543"
+    text-anchor="middle"
+    fill="#bfdbfe"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="11"
+    font-weight="600"
+  >
+    Closing / Risk-Reducing (kind=exit): Exempt
+  </text>
+
+  <!-- Right Column inside AFTER: UI Card Preview + Risk Caps Intact -->
+  <line
+    x1="820"
+    y1="290"
+    x2="854"
+    y2="290"
+    stroke="#34d399"
+    stroke-width="2"
+    marker-end="url(#arrowGreen)"
+  />
+
+  <rect
+    x="858"
+    y="162"
+    width="286"
+    height="290"
+    rx="10"
+    fill="#111827"
+    stroke="#64748b"
+  />
+  <text
+    x="876"
+    y="188"
+    fill="#f8fafc"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="13"
+    font-weight="700"
+  >
+    /drafts Row + Approve Dialog
+  </text>
+  <text
+    x="876"
+    y="206"
+    fill="#94a3b8"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="11"
+  >
+    Displayed alongside Entry / Exit Rules
+  </text>
+
+  <!-- Mini numbered checklist preview -->
+  <rect
+    x="876"
+    y="220"
+    width="250"
+    height="36"
+    rx="6"
+    fill="#1e293b"
+    stroke="#d4af37"
+  />
+  <text
+    x="888"
+    y="236"
+    fill="#fef08a"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="11"
+    font-weight="700"
+  >
+    1. Macro Top-Down Context
+  </text>
+  <text
+    x="888"
+    y="250"
+    fill="#cbd5e1"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="10"
+  >
+    VIX 18.0 contango · rates steady · equity tailwind
+  </text>
+
+  <rect
+    x="876"
+    y="264"
+    width="250"
+    height="36"
+    rx="6"
+    fill="#1e293b"
+    stroke="#334155"
+  />
+  <text
+    x="888"
+    y="280"
+    fill="#93c5fd"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="11"
+    font-weight="700"
+  >
+    2. Portfolio Volatility Target
+  </text>
+  <text
+    x="888"
+    y="294"
+    fill="#cbd5e1"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="10"
+  >
+    1% position budget · defined max loss ≤ 2% NLV
+  </text>
+
+  <rect
+    x="876"
+    y="308"
+    width="250"
+    height="36"
+    rx="6"
+    fill="#1e293b"
+    stroke="#334155"
+  />
+  <text
+    x="888"
+    y="324"
+    fill="#7dd3fc"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="11"
+    font-weight="700"
+  >
+    3. Idea Driver &amp; Confluence
+  </text>
+  <text
+    x="888"
+    y="338"
+    fill="#cbd5e1"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="10"
+  >
+    Signal + macro gate + gamma/net-drift check
+  </text>
+
+  <rect
+    x="876"
+    y="352"
+    width="250"
+    height="36"
+    rx="6"
+    fill="#1e293b"
+    stroke="#334155"
+  />
+  <text
+    x="888"
+    y="368"
+    fill="#6ee7b7"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="11"
+    font-weight="700"
+  >
+    4. Systematic Process
+  </text>
+  <text
+    x="888"
+    y="382"
+    fill="#cbd5e1"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="10"
+  >
+    Plan sleeve playbook · zero ad-hoc tips
+  </text>
+
+  <rect
+    x="876"
+    y="400"
+    width="250"
+    height="36"
+    rx="6"
+    fill="#0f172a"
+    stroke="#475569"
+  />
+  <text
+    x="888"
+    y="416"
+    fill="#e2e8f0"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="11"
+    font-weight="600"
+  >
+    Entry / Exit Rules &amp; Pre-Check
+  </text>
+  <text
+    x="888"
+    y="430"
+    fill="#94a3b8"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="10"
+  >
+    Standing exit rule + 2% / 6% caps unchanged
+  </text>
+
+  <!-- Unchanged safety box -->
+  <rect
+    x="858"
+    y="468"
+    width="286"
+    height="96"
+    rx="10"
+    fill="#13221c"
+    stroke="#34d399"
+  />
+  <text
+    x="876"
+    y="492"
+    fill="#6ee7b7"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    SAFETY INVARIANTS UNCHANGED
+  </text>
+  <text
+    x="876"
+    y="512"
+    fill="#cbd5e1"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="11"
+  >
+    • Nautilus stays disarmed · no live orders
+  </text>
+  <text
+    x="876"
+    y="530"
+    fill="#cbd5e1"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="11"
+  >
+    • 2% max-loss &amp; 6%/2% premium caps intact
+  </text>
+  <text
+    x="876"
+    y="548"
+    fill="#cbd5e1"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="11"
+  >
+    • Net drift + gamma gate &amp; options-only intact
+  </text>
+</svg>

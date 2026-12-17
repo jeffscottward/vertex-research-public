@@ -227,6 +227,7 @@ test("an operator runs a campaign and sends a verified candidate to paper", asyn
   expect(new URL(page.url()).searchParams.has("campaign")).toBe(false);
 
   // Start a small campaign and run one tick from the page.
+  await page.getByRole("button", { name: "New Campaign" }).click();
   const form = page.getByRole("region", { name: "New campaign" });
   await form.getByLabel("Name", { exact: true }).fill("E2E campaign");
   await form.getByLabel("Population per generation").fill("8");
@@ -235,6 +236,7 @@ test("an operator runs a campaign and sends a verified candidate to paper", asyn
   await form.getByLabel("Gated per generation").fill("2");
   await form.getByRole("button", { name: "Start campaign" }).click();
   await expect(form.getByText("Campaign started.")).toBeVisible();
+  await page.getByRole("button", { name: "Close drawer" }).click();
   await expect(
     campaign.getByRole("heading", { name: "E2E campaign" })
   ).toBeVisible();

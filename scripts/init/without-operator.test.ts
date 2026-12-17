@@ -300,6 +300,99 @@ describe("withoutOperator", () => {
     );
   });
 
+  it("drops nested children of dropped list items and renumbers remaining ordered items", () => {
+    const markdown = [
+      "## Nested ordered and bullet lists",
+      "",
+      "1. Remove `apps/operator` item first:",
+      "   - nested bullet a",
+      "   - nested bullet b",
+      "2. Keep second item:",
+      "   1. Keep inner one.",
+      "   2. Drop `apps/operator` inner two.",
+      "      - deeply nested child",
+      "   3. Keep inner three.",
+      "3. Drop `apps/operator` middle outer item.",
+      "   - middle child",
+      "4. Keep final outer item.",
+      "",
+      "- Keep bullet one.",
+      "- Drop `apps/operator` bullet two:",
+      "  - bullet child",
+      "- Keep bullet three.",
+      "",
+      "## Untouched ordered list",
+      "",
+      "1. First untouched.",
+      "1. Second untouched.",
+      "",
+    ].join("\n");
+    const result = withoutOperator(
+      texts({ ...PLANE, "docs/nested.md": markdown })
+    );
+    expect(result.texts.get("docs/nested.md")).toBe(
+      [
+        "## Nested ordered and bullet lists",
+        "",
+        "1. Keep second item:",
+        "   1. Keep inner one.",
+        "   2. Keep inner three.",
+        "2. Keep final outer item.",
+        "",
+        "- Keep bullet one.",
+        "- Keep bullet three.",
+        "",
+        "## Untouched ordered list",
+        "",
+        "1. First untouched.",
+        "1. Second untouched.",
+        "",
+      ].join("\n")
+    );
+  });
+
+  it("preserves 1./1. ordered list style and drops whole fenced blocks inside dropped items", () => {
+    const markdown = [
+      "## One-style lists",
+      "",
+      "1. Drop `apps/operator` first.",
+      "1. Keep second.",
+      "1. Keep third.",
+      "",
+      "## Mid-drop one-style list",
+      "",
+      "1. Keep one.",
+      "1. Keep two.",
+      "1. Drop `apps/operator` three:",
+      "   ```sh",
+      "   cat <<EOF",
+      "",
+      "column-zero heredoc line",
+      "EOF",
+      "   ```",
+      "1. Keep four.",
+      "",
+    ].join("\n");
+    const result = withoutOperator(
+      texts({ ...PLANE, "docs/one-style.md": markdown })
+    );
+    expect(result.texts.get("docs/one-style.md")).toBe(
+      [
+        "## One-style lists",
+        "",
+        "1. Keep second.",
+        "1. Keep third.",
+        "",
+        "## Mid-drop one-style list",
+        "",
+        "1. Keep one.",
+        "1. Keep two.",
+        "1. Keep four.",
+        "",
+      ].join("\n")
+    );
+  });
+
   it("changes nothing but env keys when no package is an agent-sdlc brick", () => {
     const readme = "Run `bun run dev`. See [ops](ops.md).\n";
     const result = withoutOperator(

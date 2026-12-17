@@ -26,6 +26,7 @@ export type BlackScholesResult = Readonly<{
   theta: number;
   vega: number;
   rho: number;
+  higherOrder: HigherOrderGreeks;
 }>;
 
 const SQRT_2PI = Math.sqrt(2 * Math.PI);
@@ -100,6 +101,104 @@ export const optionLambda = (
   const value = (delta * spot) / optionPrice;
   return Number.isFinite(value) ? value : null;
 };
+// Higher-order and secondary Black-Scholes-Merton Greeks for European options with a
+// continuous dividend yield. Pure math, no I/O. Formulas: Haug, "The Complete Guide to
+// Option Pricing Formulas" (2nd ed., ch. 2.3) and https://en.wikipedia.org/wiki/Greeks_(finance).
+// Units (display scaling, the same style as blackScholes below):
+//   epsilon (psi)  price change per +1 dividend-yield point (0.01)
+//   vanna          delta change per +1 volatility point (0.01)
+//   charm          delta change per calendar day as time passes (365)
+//   vomma (volga)  vega change per +1 volatility point
+//   veta           vega change per calendar day as time passes
+//   vera           rho change per +1 volatility point
+//   speed          gamma change per $1 of the underlying
+//   zomma          gamma change per +1 volatility point
+//   color          gamma change per calendar day as time passes
+//   ultima         vomma change per +1 volatility point
+//   dualDelta      price change per $1 of strike
+//   dualGamma      dualDelta change per $1 of strike
+// Display values, not trading inputs.
+
+export type HigherOrderGreeks = Readonly<{
+  epsilon: number;
+  vanna: number;
+  charm: number;
+  vomma: number;
+  veta: number;
+  vera: number;
+  speed: number;
+  zomma: number;
+  color: number;
+  ultima: number;
+  dualDelta: number;
+  dualGamma: number;
+}>;
+
+const POINT = 0.01;
+
+/** Null when an input is outside the model's domain (non-positive or non-finite). */
+export const blackScholesHigherOrder = (
+  input: BlackScholesInput
+): HigherOrderGreeks | null => {
+  const { right, spot, strike, years, volatility, rate, dividendYield } = input;
+  if (
+    !(
+      [spot, strike, years, volatility].every(positive) &&
+      Number.isFinite(rate) &&
+      Number.isFinite(dividendYield) &&
+      dividendYield >= 0
+    )
+  )
+    return null;
+  const sqrtT = Math.sqrt(years);
+  const volT = volatility * sqrtT;
+  const carryRate = rate - dividendYield;
+  const d1 =
+    (Math.log(spot / strike) +
+      (carryRate + 0.5 * volatility * volatility) * years) /
+    volT;
+  const d2 = d1 - volT;
+  const carry = Math.exp(-dividendYield * years);
+  const discount = Math.exp(-rate * years);
+  const density = normalPdf(d1);
+  // d(d1)/d(years) at fixed spot, strike and volatility.
+  const d1PerYear = (2 * carryRate * years - d2 * volT) / (2 * years * volT);
+  const gamma = (carry * density) / (spot * volT);
+  const vega = spot * carry * density * sqrtT;
+  const vomma = (vega * d1 * d2) / volatility;
+  const call = right === "call";
+  const sign = call ? 1 : -1;
+  // N(d1) for a call, N(-d1) for a put; N(d2) / N(-d2) likewise.
+  const nd1 = normalCdf(sign * d1);
+  const nd2 = normalCdf(sign * d2);
+  const greeks: HigherOrderGreeks = {
+    charm:
+      (sign * dividendYield * carry * nd1 - carry * density * d1PerYear) /
+      DAYS_PER_YEAR,
+    color:
+      (gamma * (dividendYield + d1 * d1PerYear + 1 / (2 * years))) /
+      DAYS_PER_YEAR,
+    dualDelta: -sign * discount * nd2,
+    dualGamma: (discount * normalPdf(d2)) / (strike * volT),
+    epsilon: -sign * spot * years * carry * nd1 * POINT,
+    speed: (-gamma / spot) * (d1 / volT + 1),
+    ultima:
+      (-vega / (volatility * volatility)) *
+      (d1 * d2 * (1 - d1 * d2) + d1 * d1 + d2 * d2) *
+      POINT ** 3,
+    vanna: ((-carry * density * d2) / volatility) * POINT,
+    vera:
+      ((-strike * years * discount * normalPdf(d2) * d1) / volatility) *
+      POINT ** 2,
+    veta:
+      (vega * (dividendYield + d1 * d1PerYear - 1 / (2 * years)) * POINT) /
+      DAYS_PER_YEAR,
+    vomma: vomma * POINT ** 2,
+    zomma: ((gamma * (d1 * d2 - 1)) / volatility) * POINT,
+  };
+  return Object.values(greeks).every(Number.isFinite) ? greeks : null;
+};
+
 /** Null when an input is outside the model's domain (non-positive or non-finite). */
 export const blackScholes = (
   input: BlackScholesInput
@@ -114,6 +213,8 @@ export const blackScholes = (
     )
   )
     return null;
+  const higherOrder = blackScholesHigherOrder(input);
+  if (higherOrder === null) return null;
   const sqrtT = Math.sqrt(years);
   const volT = volatility * sqrtT;
   const d1 =
@@ -134,6 +235,7 @@ export const blackScholes = (
     const delta = carry * nd1;
     return {
       price,
+      higherOrder,
       delta,
       gamma,
       lambda: optionLambda(delta, spot, price),
@@ -152,6 +254,7 @@ export const blackScholes = (
   const delta = -carry * nNegD1;
   return {
     price,
+    higherOrder,
     delta,
     gamma,
     lambda: optionLambda(delta, spot, price),

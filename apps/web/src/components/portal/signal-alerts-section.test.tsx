@@ -4,7 +4,7 @@ import type {
   SignalAlertListOutput,
   SignalAlertRule,
 } from "@darkfactory/api";
-import { act } from "react";
+import { act, StrictMode } from "react";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -29,6 +29,7 @@ vi.mock("./signal-alerts-client.ts", async (importOriginal) => {
   };
 });
 
+import { settleAfterTeardown } from "../../test/settle-after-teardown.ts";
 import {
   createSignalAlertsGateway,
   describeBackfill,
@@ -186,10 +187,22 @@ const mount = async (
   return container;
 };
 
+const SIGNAL_PILL_ARIA: Record<string, string> = {
+  "Alert on": "Signal alert type",
+  Condition: "Signal condition",
+  Frequency: "Signal frequency",
+  Timeframe: "Signal timeframe",
+};
+
 const labelled = <T extends HTMLElement>(
   container: HTMLElement,
   text: string
 ) => {
+  const pillAria = SIGNAL_PILL_ARIA[text];
+  if (pillAria !== undefined) {
+    const group = container.querySelector<T>(`[aria-label="${pillAria}"]`);
+    if (group !== null) return group;
+  }
   const label = [...container.querySelectorAll("label")].find(
     (node) => node.textContent === text
   );
@@ -200,24 +213,24 @@ const labelled = <T extends HTMLElement>(
   return control;
 };
 
-const setValue = async (
-  element: HTMLInputElement | HTMLSelectElement,
-  value: string
-) => {
-  const prototype =
-    element instanceof HTMLSelectElement
-      ? HTMLSelectElement.prototype
-      : HTMLInputElement.prototype;
+const setValue = async (element: HTMLElement, value: string) => {
+  if (element.dataset["slot"] === "segmented-pills") {
+    const btn = element.querySelector<HTMLButtonElement>(
+      `button[data-value="${value}"]`
+    );
+    if (btn === null) throw new Error(`Missing pill ${value}`);
+    await act(async () => {
+      btn.click();
+      await flush();
+    });
+    return;
+  }
   await act(async () => {
-    Object.getOwnPropertyDescriptor(prototype, "value")?.set?.call(
-      element,
-      value
-    );
-    element.dispatchEvent(
-      new Event(element instanceof HTMLSelectElement ? "change" : "input", {
-        bubbles: true,
-      })
-    );
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value"
+    )?.set?.call(element, value);
+    element.dispatchEvent(new Event("input", { bubbles: true }));
     await flush();
   });
 };
@@ -782,5 +795,161 @@ describe("SignalAlertsSection", () => {
     expect(recoverable).not.toHaveBeenCalled();
     expect(container.textContent).toContain("Browser notifications: off.");
     expect(container.textContent).toContain("Enable browser notifications");
+  });
+
+  it("ignores initial load completions that resolve or reject after unmount", async () => {
+    let resolveLate: ((value: SignalAlertListOutput) => void) | undefined;
+    let rejectLate: ((reason: unknown) => void) | undefined;
+
+    await mount(
+      gatewayWith({
+        list: vi.fn(
+          () =>
+            new Promise<SignalAlertListOutput>((resolve) => {
+              resolveLate = resolve;
+            })
+        ),
+      }),
+      notifierWith("denied").notifier
+    );
+    await mount(
+      gatewayWith({
+        list: vi.fn(
+          () =>
+            new Promise<SignalAlertListOutput>((_resolve, reject) => {
+              rejectLate = reject;
+            })
+        ),
+      }),
+      notifierWith("denied").notifier
+    );
+
+    const unhandled = await settleAfterTeardown(async () => {
+      for (const root of roots.splice(0)) await act(async () => root.unmount());
+    }, [
+      () => resolveLate?.(listing([rule()])),
+      () => rejectLate?.(new Error("late load failure")),
+    ]);
+
+    expect(unhandled).toEqual([]);
+  });
+
+  it("ignores polling completions and skips browser notifications after unmount", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    let resolvePoll: ((value: SignalAlertEvent[]) => void) | undefined;
+    const events = vi
+      .fn<SignalAlertsGateway["events"]>()
+      .mockResolvedValueOnce([])
+      .mockImplementationOnce(
+        () =>
+          new Promise<SignalAlertEvent[]>((resolve) => {
+            resolvePoll = resolve;
+          })
+      );
+    const { notifier, shown } = notifierWith("granted");
+    await mount(gatewayWith({ events }), notifier, 1000);
+
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+      await flush();
+    });
+    expect(events).toHaveBeenCalledTimes(2);
+
+    // First unmount with window intact so a missing active guard would fire notifier.show.
+    for (const root of roots.splice(0)) await act(async () => root.unmount());
+    await act(async () => {
+      resolvePoll?.([event({ id: "late-poll-event" })]);
+      await flush();
+    });
+    expect(shown).toEqual([]);
+  });
+
+  it("ignores run action completions that resolve or reject after unmount", async () => {
+    let resolveCreate: ((value: SignalAlertRule) => void) | undefined;
+    let rejectCreate: ((reason: unknown) => void) | undefined;
+
+    const first = await mount(
+      gatewayWith({
+        create: vi.fn(
+          () =>
+            new Promise<SignalAlertRule>((resolve) => {
+              resolveCreate = resolve;
+            })
+        ),
+      }),
+      notifierWith("denied").notifier
+    );
+    const second = await mount(
+      gatewayWith({
+        create: vi.fn(
+          () =>
+            new Promise<SignalAlertRule>((_resolve, reject) => {
+              rejectCreate = reject;
+            })
+        ),
+      }),
+      notifierWith("denied").notifier
+    );
+
+    await click(first, "Create alert");
+    await click(second, "Create alert");
+
+    const unhandled = await settleAfterTeardown(async () => {
+      for (const root of roots.splice(0)) await act(async () => root.unmount());
+    }, [
+      () => resolveCreate?.(rule({ id: "rule-late" })),
+      () => rejectCreate?.(new Error("late create failure")),
+    ]);
+
+    expect(unhandled).toEqual([]);
+  });
+
+  it("ignores a stale first mount load under React StrictMode", async () => {
+    let resolveFirst: ((value: SignalAlertListOutput) => void) | undefined;
+    let resolveSecond: ((value: SignalAlertListOutput) => void) | undefined;
+    let calls = 0;
+    const gateway = gatewayWith({
+      list: vi.fn(() => {
+        calls += 1;
+        return new Promise<SignalAlertListOutput>((resolve) => {
+          if (calls === 1) resolveFirst = resolve;
+          else resolveSecond = resolve;
+        });
+      }),
+    });
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    roots.push(root);
+    await act(async () => {
+      root.render(
+        <StrictMode>
+          <SignalAlertsSection
+            gateway={gateway}
+            notifier={notifierWith("denied").notifier}
+            pollMs={0}
+          />
+        </StrictMode>
+      );
+      await flush();
+    });
+    expect(calls).toBe(2);
+
+    // Mount #2 resolves first with the fresh rule, then Mount #1 resolves late with stale data.
+    await act(async () => {
+      resolveSecond?.(
+        listing([rule({ description: "Fresh rule", id: "fresh" })])
+      );
+      await flush();
+    });
+    await act(async () => {
+      resolveFirst?.(
+        listing([rule({ description: "Stale rule", id: "stale" })])
+      );
+      await flush();
+    });
+
+    expect(container.textContent).toContain("Fresh rule");
+    expect(container.textContent).not.toContain("Stale rule");
   });
 });

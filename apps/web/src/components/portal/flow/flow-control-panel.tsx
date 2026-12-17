@@ -26,9 +26,9 @@ import {
   buildDeepTradesChart,
   buildNetDriftChart,
   CONTROL_STATE_LABELS,
+  type ControlLine,
   controlAgeNotice,
   controlFreshnessRows,
-  type ControlLine,
   controlLines,
   controlTitle,
   crossCheckLine,
@@ -52,10 +52,7 @@ import {
   formatMoney,
   formatNyTime,
 } from "../../../features/flow/format.ts";
-
-/** 44 px high native select (shared by the /flow selects). */
-export const FLOW_SELECT_CLASS =
-  "h-11 rounded-md border border-border bg-background px-2 text-sm";
+import { SegmentedPills } from "../terminal-controls.tsx";
 
 /** Line styles of the net drift chart; the dashes keep the lines apart without colour. */
 const LEGEND: readonly Readonly<{
@@ -63,12 +60,12 @@ const LEGEND: readonly Readonly<{
   stroke: string;
   dash: string | undefined;
 }>[] = [
-  { dash: undefined, label: "Call", stroke: "var(--color-success)" },
-  { dash: "6 3", label: "Put", stroke: "var(--color-destructive)" },
+  { dash: undefined, label: "Call", stroke: "var(--vx-viz-bull)" },
+  { dash: "6 3", label: "Put", stroke: "var(--vx-viz-bear)" },
   {
     dash: "2 2",
     label: "Call minus put",
-    stroke: "var(--color-foreground)",
+    stroke: "var(--vx-viz-ink)",
   },
 ];
 
@@ -96,41 +93,34 @@ const NetDriftBlock = ({ control }: Readonly<{ control: FlowControl }>) => {
   return (
     <div className="space-y-3" data-flow-net-drift={series.ticker}>
       <div className="flex flex-wrap items-end gap-3">
-        <label className="space-y-1">
+        <div className="space-y-1">
           <span className="block text-muted-foreground text-xs">Ticker</span>
-          <select
-            className={FLOW_SELECT_CLASS}
-            data-flow-net-drift-ticker=""
-            onChange={(event) => setTicker(event.target.value)}
+          <SegmentedPills
+            ariaLabel="Ticker"
+            groupDataAttrs={{ "data-flow-net-drift-ticker": series.ticker }}
+            onChange={setTicker}
+            options={control.netDrift.map((entry) => ({
+              label: entry.ticker,
+              value: entry.ticker,
+            }))}
+            size="compact"
             value={series.ticker}
-          >
-            {control.netDrift.map((entry) => (
-              <option key={entry.ticker} value={entry.ticker}>
-                {entry.ticker}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="space-y-1">
+          />
+        </div>
+        <div className="space-y-1">
           <span className="block text-muted-foreground text-xs">Expiries</span>
-          <select
-            className={FLOW_SELECT_CLASS}
-            data-flow-net-drift-view=""
-            onChange={(event) => {
-              const next = NET_DRIFT_VIEWS.find(
-                (entry) => entry.view === event.target.value
-              );
-              if (next !== undefined) setView(next.view);
-            }}
+          <SegmentedPills
+            ariaLabel="Expiries"
+            groupDataAttrs={{ "data-flow-net-drift-view": view }}
+            onChange={setView}
+            options={NET_DRIFT_VIEWS.map((entry) => ({
+              label: entry.label,
+              value: entry.view,
+            }))}
+            size="compact"
             value={view}
-          >
-            {NET_DRIFT_VIEWS.map((entry) => (
-              <option key={entry.view} value={entry.view}>
-                {entry.label}
-              </option>
-            ))}
-          </select>
-        </label>
+          />
+        </div>
       </div>
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
         {netDriftSummary(series, view).map((metric) => (
@@ -169,20 +159,20 @@ const NetDriftBlock = ({ control }: Readonly<{ control: FlowControl }>) => {
           data-flow-net-drift-line="call"
           fill="none"
           points={chart.call}
-          stroke="var(--color-success)"
+          stroke="var(--vx-viz-bull)"
         />
         <polyline
           data-flow-net-drift-line="put"
           fill="none"
           points={chart.put}
-          stroke="var(--color-destructive)"
+          stroke="var(--vx-viz-bear)"
           strokeDasharray="6 3"
         />
         <polyline
           data-flow-net-drift-line="difference"
           fill="none"
           points={chart.difference}
-          stroke="var(--color-foreground)"
+          stroke="var(--vx-viz-ink)"
           strokeDasharray="2 2"
         />
       </svg>
@@ -351,14 +341,14 @@ const ControlDocument = ({
   const levels = levelsLine(control);
   return (
     <div className="space-y-4">
-      <ul className="space-y-2">
+      <ul className="grid gap-2 sm:grid-cols-3">
         {controlLines(control, now, refreshMs).map((line) => (
           <li
-            className="flex flex-wrap items-baseline gap-2"
+            className="flex flex-col gap-1 rounded-md border border-border bg-muted/20 p-2.5"
             data-flow-control-side={line.key}
             key={line.key}
           >
-            <span className="w-20 font-medium text-sm">
+            <span className="font-medium text-muted-foreground text-xs">
               {LINE_TITLE[line.key]}
             </span>
             <StatusBadge
@@ -368,7 +358,7 @@ const ControlDocument = ({
             >
               {enumLabel(CONTROL_STATE_LABELS, line.state)}
             </StatusBadge>
-            <span className="text-sm">{line.text}</span>
+            <span className="text-xs leading-snug">{line.text}</span>
             {[line.since, line.ratio, line.asOf]
               .filter((part) => part !== null)
               .map((part) => (
@@ -394,28 +384,41 @@ const ControlDocument = ({
           {notice}
         </p>
       )}
-      <p className="text-sm" data-flow-control-study="">
-        {studyLine(control)}
-      </p>
-      <p className="text-muted-foreground text-sm" data-flow-control-cross="">
-        {crossCheckLine(control)}
-      </p>
       <NetDriftBlock control={control} />
       <DeepTradesBlock control={control} />
-      <ul className="space-y-1">
-        {controlFreshnessRows(control).map((row) => (
-          <li className="flex items-center gap-2" key={row.key}>
-            <StatusBadge plain status={row.tone}>
-              {row.text}
-            </StatusBadge>
-          </li>
-        ))}
-      </ul>
-      <ul className="list-disc space-y-1 pl-5 text-muted-foreground text-xs">
-        {control.notes.map((note) => (
-          <li key={note}>{note}</li>
-        ))}
-      </ul>
+      <details
+        className="rounded-md border border-border bg-muted/20 px-3 py-2"
+        data-flow-control-methodology=""
+      >
+        <summary className="cursor-pointer select-none font-medium text-foreground text-xs">
+          Methodology, freshness &amp; notes
+        </summary>
+        <div className="mt-2.5 space-y-2.5">
+          <p className="text-sm" data-flow-control-study="">
+            {studyLine(control)}
+          </p>
+          <p
+            className="text-muted-foreground text-sm"
+            data-flow-control-cross=""
+          >
+            {crossCheckLine(control)}
+          </p>
+          <ul className="space-y-1">
+            {controlFreshnessRows(control).map((row) => (
+              <li className="flex items-center gap-2" key={row.key}>
+                <StatusBadge plain status={row.tone}>
+                  {row.text}
+                </StatusBadge>
+              </li>
+            ))}
+          </ul>
+          <ul className="list-disc space-y-1 pl-5 text-muted-foreground text-xs">
+            {control.notes.map((note) => (
+              <li key={note}>{note}</li>
+            ))}
+          </ul>
+        </div>
+      </details>
     </div>
   );
 };

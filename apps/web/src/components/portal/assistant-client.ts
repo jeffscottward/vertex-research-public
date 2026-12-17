@@ -27,6 +27,10 @@ export type AssistantSendRequest = Readonly<{
   page?: AssistantPageContext;
   /** Teach mode: the server asks for step-by-step explanations (a walkthrough card). */
   teach?: boolean;
+  /** Client-supplied idempotency key so retries replay or resume without duplicating messages. */
+  idempotencyKey?: string;
+  /** Server-issued resume token to continue an interrupted or failed turn. */
+  resumeToken?: string;
 }>;
 
 export interface AssistantGateway {
@@ -77,6 +81,12 @@ const createAssistantGateway = (client: ApiClient): AssistantGateway => ({
           mode: input.mode,
           ...(input.page === undefined ? {} : { page: input.page }),
           ...(input.teach === true ? { teach: true } : {}),
+          ...(input.idempotencyKey === undefined
+            ? {}
+            : { idempotencyKey: input.idempotencyKey }),
+          ...(input.resumeToken === undefined
+            ? {}
+            : { resumeToken: input.resumeToken }),
         },
         signal === undefined ? {} : { signal }
       ),
@@ -163,6 +173,9 @@ export const describeAssistantFailure = (
     }
     case "BUDGET_EXCEEDED": {
       return message ?? "Daily assistant budget used up.";
+    }
+    case "RATE_LIMITED": {
+      return message ?? "Too many concurrent assistant turns.";
     }
     case "UPSTREAM_ERROR": {
       return message ?? "Model provider failed.";

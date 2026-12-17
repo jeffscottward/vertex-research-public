@@ -23,6 +23,10 @@ vi.mock("@darkfactory/auth/client", () => ({
   authClient: { useSession: { subscribe: session.subscribe } },
 }));
 
+vi.mock("../features/click-log/listener.tsx", () => ({
+  ClickLogListener: () => null,
+}));
+
 import { portalBreadcrumb, portalPageTitle } from "../lib/portal-page-title.ts";
 import { PORTAL_RESEARCH_NOTICE } from "../lib/research-notice.ts";
 import { DEFAULT_ANONYMOUS_THEME } from "../lib/theme.ts";
@@ -327,6 +331,34 @@ describe("PortalShell", () => {
       'nav[aria-label="Mobile portal navigation"] details[data-slot="backtest-lab"]'
     );
     expect(lab?.querySelector("summary")?.textContent).toBe("Backtest lab");
+  });
+
+  it("keeps the rotation pages under one disclosure that opens on one of them", () => {
+    const group = () =>
+      document.querySelector<HTMLDetailsElement>(
+        'nav[aria-label="Portal navigation"] details[data-slot="rotation"]'
+      );
+    renderShell();
+    expect(group()?.open).toBe(false);
+    expect(group()?.querySelector("summary")?.textContent).toBe("Rotation");
+    expect(
+      Array.from(group()?.querySelectorAll("a") ?? [], (link) =>
+        link.getAttribute("href")
+      )
+    ).toEqual(["/rotation-matrix", "/sector-rotation"]);
+    act(() => root?.unmount());
+    host?.remove();
+
+    const previous = navigation.pathname;
+    navigation.pathname = "/sector-rotation";
+    renderShell();
+    expect(group()?.open).toBe(true);
+    expect(
+      group()
+        ?.querySelector('a[href="/sector-rotation"]')
+        ?.getAttribute("aria-current")
+    ).toBe("page");
+    navigation.pathname = previous;
   });
 
   it("keeps the smart money pages under one disclosure that opens on one of them", () => {

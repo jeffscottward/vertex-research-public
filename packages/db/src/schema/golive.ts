@@ -40,6 +40,8 @@ export const GOLIVE_STRUCTURES = [
   "callCreditVertical",
   "longCall",
   "longPut",
+  "callCalendar",
+  "putCalendar",
 ] as const;
 export const GOLIVE_DEFINITION_VARIANTS = [
   "as_studied",
@@ -74,6 +76,13 @@ export const GOLIVE_QUOTE_SOURCES = [
   "yahoo_delayed_snapshot",
   "model",
 ] as const;
+// Mirrors TOP_DOWN_THESIS_KEYS in packages/api/src/contracts/top-down-thesis.ts (macro first).
+export const GOLIVE_TOP_DOWN_THESIS_KEYS = [
+  "macroTopDown",
+  "portfolioVolatilityTarget",
+  "ideaDriver",
+  "systematicProcess",
+] as const;
 
 export type GoLivePlanStatusValue = (typeof GOLIVE_PLAN_STATUSES)[number];
 export type GoLivePlanApprovalBasisValue =
@@ -105,7 +114,10 @@ export interface GoLivePlanSleeveValue {
   definitionVariant: GoLiveDefinitionVariantValue;
   dteMin: number;
   dteTarget: number;
+  farDteMin?: number | undefined;
+  farDteTarget?: number | undefined;
   key: string;
+  maxTermRatio?: number | undefined;
   name: string;
   runKey: string;
   structure: GoLiveStructureValue;
@@ -141,6 +153,14 @@ export interface GoLiveStoredQuoteValue {
   shortAsk: number;
   shortBid: number;
   source: GoLiveQuoteSourceValue;
+}
+
+/** golive_drafts.top_down_thesis: required 4-part macro-first thesis on opening drafts. */
+export interface GoLiveTopDownThesisValue {
+  ideaDriver: string;
+  macroTopDown: string;
+  portfolioVolatilityTarget: string;
+  systematicProcess: string;
 }
 
 const utcTimestamp = (name: string) =>
@@ -229,8 +249,10 @@ export const goLiveDrafts = pgTable(
     entryBasis: text("entry_basis").$type<GoLiveEntryBasisValue>(),
     exitReason: text("exit_reason").$type<GoLiveExitReasonValue>(),
     exitRule: text("exit_rule").$type<GoLiveExitRuleValue>().notNull(),
-    /** YYYYMMDD. */
+    /** YYYYMMDD (near expiry for calendar spreads). */
     expiry: text("expiry").notNull(),
+    /** YYYYMMDD far expiry for calendar spreads; null for verticals and single long options. */
+    farExpiry: text("far_expiry"),
     /** Deterministic: a hash of the plan version, the trading day and the structure. */
     id: text("id").primaryKey(),
     kind: text("kind").$type<GoLiveDraftKindValue>().notNull(),
@@ -254,6 +276,8 @@ export const goLiveDrafts = pgTable(
     state: text("state").$type<GoLiveDraftStateValue>().notNull(),
     structure: text("structure").$type<GoLiveStructureValue>().notNull(),
     symbol: text("symbol").notNull(),
+    /** 4-part macro-first thesis; null on closing (exit) drafts or legacy pre-migration rows. */
+    topDownThesis: jsonb("top_down_thesis").$type<GoLiveTopDownThesisValue>(),
     tradingDay: date("trading_day", { mode: "string" }).notNull(),
     updatedAt: utcTimestamp("updated_at").defaultNow().notNull(),
   },
@@ -266,7 +290,7 @@ export const goLiveDrafts = pgTable(
     index("golive_drafts_trading_day_idx").on(table.tradingDay),
     check(
       "golive_drafts_fields_check",
-      sql`${oneOf(table.kind, GOLIVE_DRAFT_KINDS)} and ${oneOf(table.structure, GOLIVE_STRUCTURES)} and ${oneOf(table.state, GOLIVE_DRAFT_STATES)} and (${table.entryBasis} is null or ${oneOf(table.entryBasis, GOLIVE_ENTRY_BASES)}) and (${table.exitReason} is null or ${oneOf(table.exitReason, GOLIVE_EXIT_REASONS)}) and (${table.nodeBadgeAtDecision} is null or ${oneOf(table.nodeBadgeAtDecision, GOLIVE_NODE_BADGES)}) and ${table.exitRule} = '${sql.raw(GOLIVE_EXIT_RULE_VALUE)}' and ${table.expiry} ~ '^[0-9]{8}$' and ${table.longStrike} > 0 and ${table.longStrike} < 'Infinity'::double precision and ${table.shortStrike} > 0 and ${table.shortStrike} < 'Infinity'::double precision and ${table.longStrike} <> ${table.shortStrike} and char_length(${table.sleeveKey}) between 1 and 40 and char_length(${table.symbol}) between 1 and 10 and jsonb_typeof(${table.signalFacts}) = 'array'`
+      sql`${oneOf(table.kind, GOLIVE_DRAFT_KINDS)} and ${oneOf(table.structure, GOLIVE_STRUCTURES)} and ${oneOf(table.state, GOLIVE_DRAFT_STATES)} and (${table.entryBasis} is null or ${oneOf(table.entryBasis, GOLIVE_ENTRY_BASES)}) and (${table.exitReason} is null or ${oneOf(table.exitReason, GOLIVE_EXIT_REASONS)}) and (${table.nodeBadgeAtDecision} is null or ${oneOf(table.nodeBadgeAtDecision, GOLIVE_NODE_BADGES)}) and ${table.exitRule} = '${sql.raw(GOLIVE_EXIT_RULE_VALUE)}' and ${table.expiry} ~ '^[0-9]{8}$' and ${table.longStrike} > 0 and ${table.longStrike} < 'Infinity'::double precision and (${table.shortStrike} is null or (${table.shortStrike} > 0 and ${table.shortStrike} < 'Infinity'::double precision and ((${table.structure} in ('callCalendar', 'putCalendar') and ${table.longStrike} = ${table.shortStrike}) or (${table.structure} not in ('callCalendar', 'putCalendar') and ${table.longStrike} <> ${table.shortStrike})))) and char_length(${table.sleeveKey}) between 1 and 40 and char_length(${table.symbol}) between 1 and 10 and jsonb_typeof(${table.signalFacts}) = 'array'`
     ),
     // An entry has its basis and no exit fields; an exit has its reason and the draft it closes.
     check(
@@ -279,15 +303,27 @@ export const goLiveDrafts = pgTable(
       sql`(${table.state} in ('approved', 'rejected')) = (${table.decidedBy} is not null) and (${table.state} in ('approved', 'rejected')) = (${table.decidedAt} is not null)`
     ),
     check("golive_drafts_revision_check", sql`${table.revision} > 0`),
-    // A single long option has no short strike; a vertical always has one.
+    // A single long option has no short strike; verticals and calendars always have one.
     check(
       "golive_drafts_short_strike_check",
       sql`(${table.structure} in ('longCall', 'longPut')) = (${table.shortStrike} is null)`
+    ),
+    // A calendar spread carries a far expiry strictly after its near expiry; all other structures carry null.
+    check(
+      "golive_drafts_far_expiry_check",
+      sql`(${table.structure} in ('callCalendar', 'putCalendar')) = (${table.farExpiry} is not null) and (${table.farExpiry} is null or (${table.farExpiry} ~ '^[0-9]{8}$' and ${table.farExpiry} > ${table.expiry}))`
     ),
     // An approval always stores the order that was approved; no other state carries one.
     check(
       "golive_drafts_approved_order_check",
       sql`(${table.state} = 'approved') = (${table.approvedOrder} is not null) and (${table.approvedOrder} is null or jsonb_typeof(${table.approvedOrder}) = 'object')`
+    ),
+    // Closing (exit) drafts carry no opening thesis; when present, top_down_thesis holds exactly
+    // the four trimmed non-empty strings (1..1000 chars) in macro-first contract shape. Explicit
+    // `-> key is not null` guards prevent Postgres 3-valued-logic NULL from passing partial objects.
+    check(
+      "golive_drafts_top_down_thesis_check",
+      sql`(${table.kind} <> 'exit' or ${table.topDownThesis} is null) and (${table.topDownThesis} is null or (jsonb_typeof(${table.topDownThesis}) = 'object' and (${table.topDownThesis} - 'macroTopDown' - 'portfolioVolatilityTarget' - 'ideaDriver' - 'systematicProcess') = '{}'::jsonb and (${table.topDownThesis}->'macroTopDown') is not null and jsonb_typeof(${table.topDownThesis}->'macroTopDown') = 'string' and char_length(btrim(${table.topDownThesis}->>'macroTopDown', E' \\t\\n\\r')) between 1 and 1000 and (${table.topDownThesis}->'portfolioVolatilityTarget') is not null and jsonb_typeof(${table.topDownThesis}->'portfolioVolatilityTarget') = 'string' and char_length(btrim(${table.topDownThesis}->>'portfolioVolatilityTarget', E' \\t\\n\\r')) between 1 and 1000 and (${table.topDownThesis}->'ideaDriver') is not null and jsonb_typeof(${table.topDownThesis}->'ideaDriver') = 'string' and char_length(btrim(${table.topDownThesis}->>'ideaDriver', E' \\t\\n\\r')) between 1 and 1000 and (${table.topDownThesis}->'systematicProcess') is not null and jsonb_typeof(${table.topDownThesis}->'systematicProcess') = 'string' and char_length(btrim(${table.topDownThesis}->>'systematicProcess', E' \\t\\n\\r')) between 1 and 1000))`
     ),
   ]
 );

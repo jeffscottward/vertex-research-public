@@ -19,6 +19,7 @@ import {
 
 import {
   type AgentOpsGateway,
+  formatDuration,
   formatMetrics,
   labelledMetrics,
   type PapersGateway,
@@ -162,9 +163,45 @@ const agentGateway = (
 });
 
 const setValue = async (
-  element: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement,
+  element:
+    | HTMLInputElement
+    | HTMLTextAreaElement
+    | HTMLButtonElement
+    | HTMLElement,
   value: string
 ) => {
+  if (element.dataset["slot"] === "segmented-pills") {
+    const btn = element.querySelector<HTMLButtonElement>(
+      `button[data-value="${value}"]`
+    );
+    if (btn === null) throw new Error(`Missing pill ${value}`);
+    return await act(async () => {
+      btn.click();
+      return await flush();
+    });
+  }
+  if (element.getAttribute("role") === "combobox") {
+    await act(async () => {
+      (element as HTMLButtonElement).click();
+      return await flush();
+    });
+    const option = document.querySelector<HTMLButtonElement>(
+      `[role="option"][data-option-value="${value}"]`
+    );
+    return await act(async () => {
+      option?.click();
+      return await flush();
+    });
+  }
+  if (element.getAttribute("role") === "radiogroup") {
+    const radio = element.querySelector<HTMLButtonElement>(
+      `[role="radio"][data-value="${value}"]`
+    );
+    return await act(async () => {
+      radio?.click();
+      return await flush();
+    });
+  }
   const prototype =
     element instanceof HTMLTextAreaElement
       ? HTMLTextAreaElement.prototype
@@ -217,15 +254,45 @@ const mount = async (element: ReactElement) => {
   return container;
 };
 
+const pendingSectorRotation = () => new Promise<never>(() => undefined);
+
 describe("mission control", () => {
   it("shows counters and splits tasks into needs-you, running and recent results", async () => {
-    const gateway = agentGateway([
-      task("a", { status: "needs_review" }),
-      task("b", { startedAt: at, status: "running" }),
-      task("c", { metrics: { sharpe: 0.7 }, status: "succeeded" }),
-      task("d", { status: "failed" }),
-    ]);
-    const container = await mount(<MissionControl gateway={gateway} />);
+    const gateway = agentGateway(
+      [
+        task("a", { status: "needs_review" }),
+        task("b", { startedAt: at, status: "running" }),
+        task("c", {
+          metrics: { sharpe: 0.7 },
+          status: "succeeded",
+          summary: "Walk-forward passed",
+        }),
+        task("d", { status: "failed" }),
+      ],
+      {
+        summary: vi.fn(async () =>
+          summary({
+            latestEvents: [
+              {
+                at: new Date("2026-10-23T12:00:00Z"),
+                id: "ev-1",
+                level: "info",
+                message: "Backtest completed",
+                taskId: "c",
+                taskKind: "backtest",
+                taskTitle: "Task c",
+              },
+            ],
+          })
+        ),
+      }
+    );
+    const container = await mount(
+      <MissionControl
+        gateway={gateway}
+        sectorRotation={pendingSectorRotation}
+      />
+    );
     expect(
       container.querySelector('[data-counter="Failed 24 h"]')?.textContent
     ).toBe("1");
@@ -237,7 +304,7 @@ describe("mission control", () => {
       container.querySelector('[data-stage="queued"]')?.closest("dl")
     ).not.toBeNull();
     const scrollers = [...container.querySelectorAll("[data-table-scroll]")];
-    expect(scrollers).toHaveLength(3);
+    expect(scrollers).toHaveLength(4);
     expect(
       scrollers.every((node) => node.getAttribute("tabindex") === "0")
     ).toBe(true);
@@ -259,12 +326,38 @@ describe("mission control", () => {
           ?.querySelectorAll("td") ?? []),
       ].map((cell) => cell.textContent)
     ).toContain("Backtest");
-    return expect(container.textContent).toContain("No events recorded.");
+    const tabButtons = [
+      ...container.querySelectorAll("[data-slot='segmented-pills'] button"),
+    ] as HTMLButtonElement[];
+    await act(async () => tabButtons[1]?.click());
+    expect(
+      (container.querySelector("[data-mc-tab='recent']") as HTMLElement).hidden
+    ).toBe(false);
+    await act(async () => tabButtons[2]?.click());
+    expect(
+      (container.querySelector("[data-mc-tab='events']") as HTMLElement).hidden
+    ).toBe(false);
+    await act(async () => tabButtons[0]?.click());
+    expect(
+      (container.querySelector("[data-mc-tab='running']") as HTMLElement).hidden
+    ).toBe(false);
+    await act(async () =>
+      (
+        container.querySelector(
+          'button[aria-label="Reload mission control"]'
+        ) as HTMLButtonElement
+      ).click()
+    );
+    expect(gateway.summary).toHaveBeenCalledTimes(2);
+    return expect(container.textContent).toContain("Backtest completed");
   });
 
   it("shows one-line empty states when there is no activity", async () => {
     const container = await mount(
-      <MissionControl gateway={agentGateway([])} />
+      <MissionControl
+        gateway={agentGateway([])}
+        sectorRotation={pendingSectorRotation}
+      />
     );
     expect(container.textContent).toContain("Nothing needs you.");
     expect(container.textContent).toContain("No task is running.");
@@ -275,6 +368,7 @@ describe("mission control", () => {
     const timedOut = await mount(
       <MissionControl
         gateway={agentGateway([])}
+        sectorRotation={pendingSectorRotation}
         summaryState={{
           failure: {
             at: "2026-10-09T14:05:00.000Z",
@@ -301,6 +395,7 @@ describe("mission control", () => {
     const deadline = await mount(
       <MissionControl
         gateway={agentGateway([])}
+        sectorRotation={pendingSectorRotation}
         summaryState={{
           failure: {
             at: "2026-10-09T14:05:00.000Z",
@@ -319,6 +414,7 @@ describe("mission control", () => {
     const failed = await mount(
       <MissionControl
         gateway={agentGateway([])}
+        sectorRotation={pendingSectorRotation}
         summaryState={{
           failure: {
             at: "2026-10-09T14:05:00.000Z",
@@ -339,6 +435,7 @@ describe("mission control", () => {
     const legacy = await mount(
       <MissionControl
         gateway={agentGateway([])}
+        sectorRotation={pendingSectorRotation}
         summaryState={{ type: "error" }}
       />
     );
@@ -348,9 +445,26 @@ describe("mission control", () => {
       "Workspace session summary not loaded: the request failed. Agent data below loads separately. Reload"
     );
 
+    const invalidTime = await mount(
+      <MissionControl
+        gateway={agentGateway([])}
+        sectorRotation={pendingSectorRotation}
+        summaryState={{
+          failure: {
+            at: "not-a-date",
+            code: null,
+            kind: "cancelled",
+          },
+          type: "error",
+        }}
+      />
+    );
+    expect(invalidTime.textContent).toContain("the request was cancelled.");
+
     const ready = await mount(
       <MissionControl
         gateway={agentGateway([])}
+        sectorRotation={pendingSectorRotation}
         summaryState={{ type: "ready" }}
       />
     );
@@ -389,10 +503,17 @@ describe("mission control", () => {
         });
       }),
     });
-    const container = await mount(<MissionControl gateway={gateway} />);
-    return expect(
-      container.querySelector('[role="alert"]')?.textContent
-    ).toContain(`Storage error (503): ${notConfigured}`);
+    const container = await mount(
+      <MissionControl
+        gateway={gateway}
+        sectorRotation={pendingSectorRotation}
+      />
+    );
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+      `Storage error (503): ${notConfigured}`
+    );
+    await clickButton("Retry");
+    return expect(gateway.summary).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -426,12 +547,27 @@ describe("agent runs workspace", () => {
       "Folds=5 · Mode=Research only · Period=2026-01-02 · Walk-forward CAGR=0.12"
     );
     expect(row?.textContent).not.toMatch(/[a-z]_[a-z]/);
-    for (const label of ["New task kind", "Filter by kind"])
-      expect(
-        [...byLabel<HTMLSelectElement>(label).options].map(
-          (option) => option.textContent
-        )
-      ).toContain("Forward test");
+    expect(container.querySelector("select")).toBeNull();
+    expect(
+      [...byLabel("Filter by kind").querySelectorAll('[role="radio"]')].map(
+        (option) => option.textContent
+      )
+    ).toContain("Forward test");
+
+    await clickButton("New task");
+    await act(async () => {
+      byLabel<HTMLButtonElement>("New task kind").click();
+      return await flush();
+    });
+    expect(
+      [...document.querySelectorAll('[role="option"]')].map(
+        (option) => option.textContent
+      )
+    ).toContain("Forward test");
+    await act(async () => {
+      byLabel<HTMLButtonElement>("New task kind").click();
+      return await flush();
+    });
 
     await setValue(
       byLabel<HTMLInputElement>("New task title"),
@@ -444,12 +580,29 @@ describe("agent runs workspace", () => {
       title: "Fit jump model",
     });
     expect(container.textContent).toContain("Created Fit jump model");
+    await clickButton("Close drawer");
 
-    await setValue(byLabel<HTMLSelectElement>("Filter by status"), "running");
+    await setValue(byLabel("Filter by status"), "running");
     expect(gateway.listTasks).toHaveBeenLastCalledWith({
       limit: 200,
       status: "running",
     });
+    await setValue(byLabel("Filter by kind"), "backtest");
+    expect(gateway.listTasks).toHaveBeenLastCalledWith({
+      kind: "backtest",
+      limit: 200,
+      status: "running",
+    });
+    await clickButton("Reload tasks");
+    await clickButton("New task");
+    await setValue(byLabel<HTMLButtonElement>("New task kind"), "ops");
+    await setValue(byLabel<HTMLInputElement>("New task agent"), "rig");
+    await setValue(byLabel<HTMLInputElement>("New task summary"), "Check");
+    await clickButton("Create task");
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
+      "Title and agent are required."
+    );
+    await clickButton("Close drawer");
 
     await clickButton("Expand Task a");
     expect(gateway.getTask).toHaveBeenCalledWith("a");
@@ -474,11 +627,55 @@ describe("agent runs workspace", () => {
       id: "a",
       status: "needs_review",
     });
-    return expect(gateway.appendEvent).toHaveBeenCalledWith({
+    expect(gateway.appendEvent).toHaveBeenCalledWith({
       level: "info",
       message: "Operator set status queued -> needs_review",
       taskId: "a",
     });
+    await setValue(byLabel<HTMLInputElement>("Event for Task a"), "Looks good");
+    await clickButton("Add event");
+    expect(gateway.appendEvent).toHaveBeenLastCalledWith({
+      level: "info",
+      message: "Looks good",
+      taskId: "a",
+    });
+  });
+
+  it("shows empty, forbidden and error states with retry", async () => {
+    const empty = await mount(
+      <AgentRunsWorkspace gateway={agentGateway([])} initialTaskId={null} />
+    );
+    expect(empty.textContent).toContain("No tasks match.");
+    for (const root of roots.splice(0)) await act(async () => root.unmount());
+    document.body.replaceChildren();
+
+    const forbidden = await mount(
+      <AgentRunsWorkspace
+        gateway={agentGateway([], {
+          listTasks: vi.fn(async () =>
+            Promise.reject({ code: "FORBIDDEN", message: "Operator only" })
+          ),
+        })}
+        initialTaskId={null}
+      />
+    );
+    expect(forbidden.querySelector("[data-operator-access]")).not.toBeNull();
+    for (const root of roots.splice(0)) await act(async () => root.unmount());
+    document.body.replaceChildren();
+
+    const listTasks = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("boom"))
+      .mockResolvedValueOnce([]);
+    const errored = await mount(
+      <AgentRunsWorkspace
+        gateway={agentGateway([], { listTasks })}
+        initialTaskId={null}
+      />
+    );
+    expect(errored.querySelector('[role="alert"]')).not.toBeNull();
+    await clickButton("Retry");
+    expect(listTasks).toHaveBeenCalledTimes(2);
   });
 
   it("labels metric keys, keeps names as stored and keeps two keys that share a label", async () => {
@@ -488,6 +685,24 @@ describe("agent runs workspace", () => {
       sharpe: 1,
       Sharpe: 2,
     };
+    expect(
+      formatDuration(
+        {
+          finishedAt: new Date(at.getTime() + (78 * 24 + 13) * 3_600_000),
+          startedAt: at,
+        },
+        at
+      )
+    ).toBe("78d 13h");
+    expect(
+      formatDuration(
+        {
+          finishedAt: new Date(at.getTime() + 5 * 3_600_000 + 18 * 60_000),
+          startedAt: at,
+        },
+        at
+      )
+    ).toBe("5h 18m");
     expect(labelledMetrics(metrics)).toEqual([
       ["Framework", "vibe_trading"],
       ["Mode", "Research only"],
@@ -570,6 +785,7 @@ describe("papers workspace", () => {
     expect(container.textContent).toContain("Article");
 
     await clickButton("Add paper");
+    await clickButton("Add paper manually");
     await setValue(byLabel<HTMLInputElement>("Paper title"), "SSRN paper");
     await setValue(
       [...document.querySelectorAll("label")]
@@ -618,6 +834,7 @@ describe("papers workspace", () => {
     };
     const container = await mount(<PapersWorkspace gateway={gateway} />);
     await clickButton("Add paper");
+    await clickButton("Add paper manually");
     await clickButton("Save paper");
     expect(gateway.add).not.toHaveBeenCalled();
     return expect(container.textContent).toContain("Title is required.");

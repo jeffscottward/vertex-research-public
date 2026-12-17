@@ -1,6 +1,7 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 import { HorizonAlignmentSummarySchema } from "./horizon-drivers.ts";
+import { ValuationScreenRowSchema } from "./valuation-screen.ts";
 
 // Read-only research lenses (ported from the vertex-research workspace views ?view=rotation and
 // ?view=deep-value). Source: JSON documents written by the rig data jobs and served on the QuantVPS
@@ -22,6 +23,12 @@ export const DEEP_VALUE_CRITERION_IDS = [
 ] as const;
 export const RESEARCH_LENS_MAX_ROWS = 5000;
 // One-letter class suffix allowed (BRK.B, BF-B), as in the vertex-research endpoint.
+export const WEEK52_SORT_BY = [
+  "volume",
+  "pctAboveLow",
+  "pctBelowHigh",
+] as const;
+
 export const DEEP_VALUE_TICKER_PATTERN = /^[A-Z]{1,5}(?:[.-][A-Z])?$/u;
 
 const num = z.number().nullable();
@@ -254,6 +261,42 @@ export const DeepValueScoreOutputSchema = DeepValueRowSchema.extend({
   peerMedian: DeepValuePeerMedianSchema.nullable(),
 });
 
+export const Week52ScreenInputSchema = z
+  .object({
+    limit: z.coerce.number().int().min(1).max(500).default(50),
+    maxPctBelowHigh: z.coerce.number().min(0).max(100).optional(),
+    minPctAboveLow: z.coerce.number().min(0).max(1000).default(70),
+    sortBy: z.enum(WEEK52_SORT_BY).default("volume"),
+  })
+  .strict();
+
+export const Week52ScreenRowSchema = z.object({
+  asOf: text(40),
+  avgVolume20: z.number().int().nonnegative().nullable(),
+  barCount: z.number().int().positive(),
+  close: z.number(),
+  high52: z.number(),
+  latestVolume: z.number().int().nonnegative().nullable(),
+  low52: z.number(),
+  pctAboveLow: z.number(),
+  pctBelowHigh: z.number(),
+  rangePositionPct: z.number().nullable(),
+  symbol: text(24),
+});
+
+export const Week52ScreenOutputSchema = z.object({
+  asOf: text(40).nullable(),
+  generatedAt: text(40),
+  limit: z.number().int().positive(),
+  matchedCount: z.number().int().nonnegative(),
+  maxPctBelowHigh: z.number().nullable(),
+  minPctAboveLow: z.number(),
+  rows: z.array(Week52ScreenRowSchema).max(500),
+  skippedShortSeries: z.number().int().nonnegative(),
+  sortBy: z.enum(WEEK52_SORT_BY),
+  universeSize: z.number().int().nonnegative(),
+});
+
 export const RESEARCH_LENS_ERRORS = {
   FORBIDDEN: { message: "Forbidden", status: 403 },
   NOT_CONFIGURED: {
@@ -308,10 +351,36 @@ const deepValueScore = researchLens
   .input(DeepValueScoreInputSchema)
   .output(DeepValueScoreOutputSchema);
 
+const valuationScreen = researchLens
+  .route({
+    method: "GET",
+    operationId: "researchLenses.valuationScreen",
+    path: "/research-lenses/valuation-screen",
+    summary:
+      "Screen one ticker on the four valuation rules (P/S, LT debt/equity, net margin, P/B) from SEC XBRL facts and daily bars",
+    tags: ["Research lenses"],
+  })
+  .input(DeepValueScoreInputSchema)
+  .output(ValuationScreenRowSchema);
+
+const week52Screen = researchLens
+  .route({
+    method: "GET",
+    operationId: "researchLenses.week52Screen",
+    path: "/research-lenses/week52-screen",
+    summary:
+      "52-week high/low proximity screen over stored Postgres 1d market-bar series (research only)",
+    tags: ["Research lenses"],
+  })
+  .input(Week52ScreenInputSchema)
+  .output(Week52ScreenOutputSchema);
+
 export const researchLensesContract = {
   deepValue,
   deepValueScore,
   rotationMatrix,
+  valuationScreen,
+  week52Screen,
 };
 
 export type RotationPeriod = (typeof ROTATION_PERIODS)[number];
@@ -334,6 +403,12 @@ export type DeepValueCriterionResult = z.infer<
 >;
 export type DeepValueFlag = z.infer<typeof DeepValueFlagSchema>;
 export type DeepValueRow = z.infer<typeof DeepValueRowSchema>;
+export type Week52SortBy = (typeof WEEK52_SORT_BY)[number];
+export type Week52ScreenInput = Partial<
+  z.output<typeof Week52ScreenInputSchema>
+>;
+export type Week52ScreenRow = z.infer<typeof Week52ScreenRowSchema>;
+export type Week52ScreenOutput = z.infer<typeof Week52ScreenOutputSchema>;
 export type DeepValuePeerMedian = z.infer<typeof DeepValuePeerMedianSchema>;
 export type DeepValueDocument = z.infer<typeof DeepValueDocumentSchema>;
 export type DeepValueOutput = z.infer<typeof DeepValueOutputSchema>;

@@ -6,6 +6,10 @@ import {
   type SafeAuthSession,
 } from "@darkfactory/auth/server";
 import {
+  type FlowGexRecord,
+  type FlowNetDriftRecord,
+  type FlowRepository,
+  type FlowWindowRows,
   GoLiveDraftChangedError,
   GoLiveDraftConflictError,
   GoLiveDraftLimitError,
@@ -23,12 +27,14 @@ import { call } from "@orpc/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "./client.ts";
+import { FLOW_FILTER_PROFILE } from "./contracts/flow.ts";
 import type {
   GoLiveCollectInput,
   GoLiveDraftApproveInput,
 } from "./contracts/golive-drafts.ts";
 import type { JevVerdictOutput } from "./contracts/jev-verdict.ts";
 import { createApiContext } from "./server/context.ts";
+import type { FinalGateNetDriftInput } from "./server/final-order-gate.ts";
 import {
   type GoLiveAccountReading,
   type GoLiveDraftsDependencies,
@@ -144,6 +150,17 @@ const liveQuote = (
   ...overrides,
 });
 
+const THESIS = {
+  ideaDriver:
+    "Trend signal + vol gate; live JEV and net drift checked in preCheck.",
+  macroTopDown:
+    "Macro/vol backdrop: VIX 19.5 contango, 3M rate 4.10%, broad equity tailwind.",
+  portfolioVolatilityTarget:
+    "2% NLV position risk budget within standing 2% max-loss and per-name caps.",
+  systematicProcess:
+    "Vertex allocation plan pie v1 sleeve trend (repeatable backtest, anti-tip).",
+} as const;
+
 const record = (
   id: string,
   overrides: Partial<GoLiveDraftRecord> = {}
@@ -157,6 +174,7 @@ const record = (
   exitReason: null,
   exitRule: "owner_standing_rule_v1",
   expiry: EXPIRY,
+  farExpiry: null,
   id,
   kind: "entry",
   longStrike: 100,
@@ -172,6 +190,7 @@ const record = (
   state: "proposed",
   structure: "callDebitVertical",
   symbol: "SPY",
+  topDownThesis: { ...THESIS },
   tradingDay: TODAY,
   updatedAt: NOW,
   ...overrides,
@@ -232,6 +251,7 @@ const createMemoryRepository = (seed: Seed = {}) => {
                     asOf: candidate.quote.asOf.toISOString(),
                   },
             signalFacts: [...candidate.signalFacts],
+            topDownThesis: { ...candidate.topDownThesis },
           };
           const stored = drafts.get(id);
           if (stored === undefined) {
@@ -241,6 +261,7 @@ const createMemoryRepository = (seed: Seed = {}) => {
               record(id, {
                 ...candidate,
                 ...content,
+                farExpiry: candidate.farExpiry ?? null,
                 tradingDay: run.tradingDay,
               })
             );
@@ -253,6 +274,7 @@ const createMemoryRepository = (seed: Seed = {}) => {
               entryBasis: stored.entryBasis,
               quote: stored.quote,
               signalFacts: stored.signalFacts,
+              topDownThesis: stored.topDownThesis,
             });
           if (
             !(stored.state === "expired" || stored.state === "proposed") ||
@@ -280,6 +302,36 @@ const createMemoryRepository = (seed: Seed = {}) => {
     ),
     decide: vi.fn(
       async (input: Parameters<GoLiveDraftsRepositoryPort["decide"]>[0]) => {
+        if (input.decision === "approved") {
+          if (
+            input.expectedPlan !== undefined &&
+            (inForce === null ||
+              inForce.status !== "approved" ||
+              inForce.id !== input.expectedPlan.id ||
+              inForce.version !== input.expectedPlan.version)
+          ) {
+            throw new GoLivePlanMismatchError(
+              {
+                planId: input.expectedPlan.id,
+                planVersion: input.expectedPlan.version,
+              },
+              inForce === null
+                ? null
+                : { planId: inForce.id, planVersion: inForce.version }
+            );
+          }
+          if (
+            input.validateInTransaction !== undefined &&
+            input.tradingDay !== undefined
+          ) {
+            input.validateInTransaction({
+              plan: inForce,
+              records: [...drafts.values()].filter(
+                (entry) => entry.tradingDay === input.tradingDay
+              ),
+            });
+          }
+        }
         const draft = drafts.get(input.id);
         if (draft === undefined) throw new GoLiveDraftNotFoundError(input.id);
         if (draft.state !== "proposed")
@@ -332,8 +384,15 @@ type ClientOptions = Readonly<{
   admin?: boolean;
   agentViewerEmails?: readonly string[];
   apiKey?: string;
+  flow?: FlowRepository;
   ibkrRecovery?: Readonly<{ token: string; url: string }>;
+  jev?: Readonly<{ apiKey: string; model: string }> | null;
+  jevVerdictLog?: Readonly<{
+    append: (entry: unknown) => Promise<Readonly<{ id: string }>>;
+    listForecasts: () => Promise<unknown[]>;
+  }>;
   keyAccess?: "read" | "write";
+  marketHistory?: Readonly<{ token: string; url: string }> | null;
   // The order intent store (only what the queue reads of it); absent: not configured.
   orderIntents?: Pick<OrderIntentRepository, "sendStates">;
   portfolioMonitor?: Readonly<{ token: string; url: string }>;
@@ -352,12 +411,16 @@ const contextFor = (request: Request, options: ClientOptions) => {
     featureItems: {},
     profiles: {},
     userPreferences: {},
+    ...(options.flow === undefined ? {} : { flow: options.flow }),
     ...(options.repository === undefined
       ? {}
       : { goLiveDrafts: options.repository }),
     ...(options.orderIntents === undefined
       ? {}
       : { orderIntents: options.orderIntents }),
+    ...(options.jevVerdictLog === undefined
+      ? {}
+      : { jevVerdictLog: options.jevVerdictLog }),
   } as Repositories;
   const requireSession = async () => {
     if (user === null) throw authError(401);
@@ -386,6 +449,8 @@ const contextFor = (request: Request, options: ClientOptions) => {
       telemetryExport: false,
     },
     ibkrRecovery: options.ibkrRecovery ?? null,
+    jev: options.jev ?? null,
+    marketHistory: options.marketHistory ?? null,
     operatorEmails: ["owner@domain.test", "operator@domain.test"],
     portfolioMonitor: options.portfolioMonitor ?? null,
     repositories,
@@ -457,10 +522,40 @@ const ACCOUNT: GoLiveAccountReading = {
   unavailableReason: null,
 };
 
+const alignedNetDrift = async (
+  _context: unknown,
+  _symbol: string,
+  now: Date
+): Promise<FinalGateNetDriftInput> => ({
+  drift: {
+    kind: "series",
+    points: Array.from({ length: 16 }, (_, index) => ({
+      minute: new Date(now.getTime() - (17 - index) * 60_000).toISOString(),
+      total: {
+        netCallPremiumUsd: index * 300_000,
+        netPutPremiumUsd: 0,
+      },
+      underlyingPrice: 600.4,
+    })),
+    ticker: "SPY",
+  },
+  levels: {
+    at: new Date(now.getTime() - 5 * 60_000).toISOString(),
+    callWall: 610,
+    flip: 590,
+    kind: "levels",
+    putWall: 600,
+    source: "flow_gex",
+    spot: 600.4,
+    ticker: "SPY",
+  },
+});
+
 const defaults = () =>
   ({
     account: async () => ACCOUNT,
     jevVerdict: () => verdict("BULLISH"),
+    netDrift: alignedNetDrift,
     node: async () => ({ armedAt: null, badge: "running-disarmed" }),
     now: () => NOW,
   }) satisfies GoLiveDraftsDependencies;
@@ -470,7 +565,7 @@ const inject = (overrides: GoLiveDraftsDependencies = {}): void =>
 
 /** The test dependencies without one of them, so the service uses its own reader. */
 const injectWithout = (
-  key: "account" | "jevVerdict" | "node",
+  key: "account" | "jevVerdict" | "netDrift" | "node",
   overrides: GoLiveDraftsDependencies = {}
 ): void => {
   const { [key]: _own, ...rest } = defaults();
@@ -566,6 +661,8 @@ describe("goLiveDrafts.queue", () => {
           jevState: "fresh",
           maxLoss: 2000,
           maxLossPct: 2,
+          netDriftDirection: "bullish",
+          netDriftRead: "hold-A",
           reasons: [],
           structure: "debit-vertical",
         },
@@ -673,6 +770,127 @@ describe("goLiveDrafts.queue", () => {
       notApprovable: ["PRECHECK_DENIED"],
       preCheck: { webFinalGate: { decision: "deny", jevState: "none" } },
     });
+  });
+
+  it("enforces live/stored net drift + gamma in the dry pre-check and fails closed off-hours or on break-risk", async () => {
+    // Friday 2026-11-13 16:30 ET (off-hours): real loader fails closed without hitting DB.
+    injectWithout("netDrift");
+    const memory = createMemoryRepository({ drafts: [record("d-spy")] });
+    const offHoursQueue = await clientFor({
+      repository: memory.repository,
+    }).goLiveDrafts.queue({});
+    expect(offHoursQueue.drafts[0]).toMatchObject({
+      notApprovable: ["PRECHECK_DENIED"],
+      preCheck: {
+        webFinalGate: {
+          decision: "deny",
+          netDriftDirection: null,
+          netDriftRead: "no-data",
+        },
+      },
+    });
+
+    // Regular session open: Friday 2026-11-13 10:30 ET (15:30 UTC).
+    const openNow = new Date("2026-11-13T15:30:00.000Z");
+    const openLiveAsOf = new Date(openNow.getTime() - 30_000).toISOString();
+    const openDay = "2026-11-13";
+    const openMemory = createMemoryRepository({
+      drafts: [
+        record("d-spy", {
+          quote: liveQuote({ asOf: openLiveAsOf }),
+          tradingDay: openDay,
+        }),
+      ],
+    });
+    const makeFlow = (
+      callPerMinute: number,
+      putPerMinute: number
+    ): FlowRepository => {
+      const gex: FlowGexRecord = {
+        at: new Date(openNow.getTime() - 5 * 60_000),
+        basis: null,
+        callWall: 610,
+        flip: 590,
+        ivRegime: "contango",
+        kingNode: 605,
+        maxPain: 605,
+        netDex: 0,
+        putWall: 600,
+        regime: "positive",
+        spot: 600.4,
+        symbol: "SPY",
+        ticker: "SPY",
+        totalGex: 1_000_000,
+        zeroDteShare: 0.4,
+      };
+      const rows: FlowNetDriftRecord[] = Array.from({ length: 17 }, (_, i) => ({
+        filterProfile: FLOW_FILTER_PROFILE,
+        minute: new Date(openNow.getTime() - (17 - i) * 60_000),
+        netCallPremium: callPerMinute,
+        netCallVolume: 50,
+        netPutPremium: putPerMinute,
+        netPutVolume: 10,
+        part: "total",
+        ticker: "SPY",
+        underlyingPrice: 600.4,
+      }));
+      const window: FlowWindowRows = {
+        books: [],
+        events: [],
+        gex,
+        minutes: [],
+        prints: [],
+      };
+      return {
+        readNetDrift: vi.fn(async () => rows),
+        readWindow: vi.fn(async () => window),
+      } as unknown as FlowRepository;
+    };
+
+    injectWithout("netDrift", { now: () => openNow });
+    const allowQueue = await clientFor({
+      flow: makeFlow(300_000, 0),
+      repository: openMemory.repository,
+    }).goLiveDrafts.queue({ tradingDay: openDay });
+    expect(allowQueue.drafts[0]).toMatchObject({
+      notApprovable: [],
+      preCheck: {
+        webFinalGate: {
+          decision: "allow",
+          netDriftDirection: "bullish",
+          netDriftRead: "hold-A",
+        },
+      },
+    });
+
+    const breakQueue = await clientFor({
+      flow: makeFlow(0, 300_000),
+      repository: openMemory.repository,
+    }).goLiveDrafts.queue({ tradingDay: openDay });
+    expect(breakQueue.drafts[0]).toMatchObject({
+      notApprovable: ["PRECHECK_DENIED"],
+      preCheck: {
+        webFinalGate: {
+          decision: "deny",
+          netDriftDirection: "bearish",
+          netDriftRead: "break-risk",
+        },
+      },
+    });
+    await expectCode(
+      clientFor({
+        flow: makeFlow(0, 300_000),
+        repository: openMemory.repository,
+      }).goLiveDrafts.approve({
+        confirm: true,
+        id: "d-spy",
+        order: ORDER,
+        revision: 1,
+      }),
+      "CONFLICT",
+      409,
+      "PRECHECK_DENIED"
+    );
   });
 
   it("attaches market notes only when a reader is wired", async () => {
@@ -1512,6 +1730,7 @@ const candidate = (
   sleeveKey: "trend",
   structure: "callDebitVertical",
   symbol: "SPY",
+  topDownThesis: { ...THESIS },
   ...overrides,
 });
 
@@ -1840,11 +2059,14 @@ describe("goLiveDrafts.approve", () => {
       approvedOrder: ORDER,
       decidedBy: "owner",
       decision: "approved",
+      expectedPlan: { id: "pie", version: 1 },
       // The revision the owner read, which is the revision of the draft this request read.
       expectedRevision: 1,
       id: "d-spy",
       nodeBadge: "running-disarmed",
       note: "As shown",
+      tradingDay: "2026-11-16",
+      validateInTransaction: expect.any(Function),
     });
     expect(memory.repository.collect).not.toHaveBeenCalled();
     expect(approved).toMatchObject({
@@ -1901,10 +2123,13 @@ describe("goLiveDrafts.approve", () => {
       approvedOrder: sized,
       decidedBy: "owner",
       decision: "approved",
+      expectedPlan: { id: "pie", version: 1 },
       expectedRevision: 1,
       id: "d-qqq",
       nodeBadge: "running-disarmed",
       note: null,
+      tradingDay: "2026-11-16",
+      validateInTransaction: expect.any(Function),
     });
     expect(memory.drafts.get("d-qqq")).toEqual({
       ...draft,
@@ -3276,6 +3501,256 @@ describe("go-live draft queue import boundary", () => {
   const onlyStatus = (source: string): boolean =>
     routerUses(source).every((use) => use === "nautilusArmRouter.status");
 
+  it("requires topDownThesis for opening drafts, blocks approval when missing, fails loud on corrupt stored thesis, and exempts exit drafts", async () => {
+    const legacyOpening = record("d-legacy", { topDownThesis: null });
+    const closingExit = record("d-exit", {
+      entryBasis: null,
+      exitReason: "loser_3_trading_days_before_expiry",
+      kind: "exit",
+      parentDraftId: "d-parent",
+      topDownThesis: null,
+    });
+    const memory = createMemoryRepository({
+      drafts: [legacyOpening, closingExit],
+    });
+    const ownerClient = clientFor({
+      repository: memory.repository,
+    });
+    const queue = await ownerClient.goLiveDrafts.queue({});
+    expect(
+      queue.drafts.find((d) => d.id === "d-legacy")?.notApprovable
+    ).toContain("MISSING_TOP_DOWN_THESIS");
+    expect(
+      queue.drafts.find((d) => d.id === "d-exit")?.notApprovable
+    ).not.toContain("MISSING_TOP_DOWN_THESIS");
+
+    await expect(
+      ownerClient.goLiveDrafts.approve({
+        confirm: true,
+        id: "d-legacy",
+        order: ORDER,
+        revision: 1,
+      })
+    ).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: expect.stringContaining("MISSING_TOP_DOWN_THESIS"),
+    });
+
+    // Late entry outsideTestedEntryRule cannot bypass a missing top-down thesis.
+    const lateMissing = record("d-late-missing", {
+      entryBasis: "model_holds_account_does_not",
+      topDownThesis: null,
+    });
+    const lateClient = clientFor({
+      repository: createMemoryRepository({ drafts: [lateMissing] }).repository,
+    });
+    await expect(
+      lateClient.goLiveDrafts.approve({
+        confirm: true,
+        id: "d-late-missing",
+        order: ORDER,
+        outsideTestedEntryRule: true,
+        revision: 1,
+      })
+    ).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: expect.stringContaining("MISSING_TOP_DOWN_THESIS"),
+    });
+
+    // Corrupt non-null stored thesis fails loud with STORAGE_ERROR naming the draft.
+    const corrupt = record("d-corrupt", {
+      topDownThesis: {
+        ideaDriver: "ok",
+        macroTopDown: "   ",
+        portfolioVolatilityTarget: "ok",
+        systematicProcess: "ok",
+      },
+    });
+    const corruptClient = clientFor({
+      repository: createMemoryRepository({ drafts: [corrupt] }).repository,
+    });
+    await expect(corruptClient.goLiveDrafts.queue({})).rejects.toMatchObject({
+      code: "STORAGE_ERROR",
+      message: "Draft d-corrupt has a stored top-down thesis that is not valid",
+    });
+  });
+
+  it("auto-refreshes missing JEV verdicts on operator queue and approve, never on viewer, API key or reject", async () => {
+    const barsFetch = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            as_of: "2026-11-12T00:00:00Z",
+            bars: [
+              { c: 75, h: 76, l: 74, o: 74.5, t: 1_762_905_600, v: 1000 },
+              { c: 76, h: 77, l: 75, o: 75.5, t: 1_762_992_000, v: 1200 },
+            ],
+            cache: {
+              age_seconds: 1,
+              hit: true,
+              stale: false,
+              ttl_seconds: 3600,
+            },
+            client_id: 77,
+            contract: {
+              conId: 1,
+              currency: "USD",
+              exchange: "SMART",
+              lastTradeDateOrContractMonth: null,
+              localSymbol: "USO",
+              longName: null,
+              matches: 1,
+              multiplier: null,
+              secType: "STK",
+              timeZoneId: "US/Eastern",
+            },
+            count: 2,
+            fetched_at: "2026-11-13T14:59:00Z",
+            request: {
+              barSize: "1 day",
+              contractMonth: null,
+              currency: "USD",
+              duration: "1 Y",
+              exchange: "SMART",
+              secType: "STK",
+              symbol: "USO",
+              useRTH: true,
+              whatToShow: "TRADES",
+            },
+            schema: "vertex-history-bars-v2",
+            source: "ibkr-gateway",
+            volume_unit: "shares",
+          }),
+          { headers: { "content-type": "application/json" }, status: 200 }
+        )
+    );
+    const jevFetch = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            answers: {
+              decision: {
+                choice: "BULLISH",
+                probabilities: { BEARISH: 0.1, BULLISH: 0.8, NEUTRAL: 0.1 },
+              },
+            },
+            model: "~typesafe/jev-latest",
+          }),
+          { headers: { "content-type": "application/json" }, status: 200 }
+        )
+    );
+    const append = vi.fn(async () => ({ id: "log-1" }));
+    const jevCfg = {
+      apiKey: `fictional-jev-${"k".repeat(20)}`,
+      model: "~typesafe/jev-latest",
+    };
+    const historyCfg = {
+      token: "h".repeat(43),
+      url: "https://history.example/bars",
+    };
+    setJevVerdictForTesting({
+      bars: { fetch: barsFetch },
+      jev: { fetch: jevFetch },
+      now: () => NOW,
+    });
+    // Remove test double jevVerdict so the real shared store + auto-refresh path runs.
+    injectWithout("jevVerdict", {
+      netDrift: async () => ({ kind: "not-applicable" }),
+    });
+    const memory = createMemoryRepository({
+      drafts: [
+        record("d-uso", { symbol: "USO" }),
+        record("d-gld", {
+          approvedOrder: { ...ORDER, symbol: "GLD" },
+          decidedAt: NOW,
+          decidedBy: "owner",
+          state: "approved",
+          symbol: "GLD",
+        }),
+        record("d-rej", {
+          decidedAt: NOW,
+          decidedBy: "owner",
+          decisionNote: "no",
+          state: "rejected",
+          symbol: "TLT",
+        }),
+      ],
+    });
+    const sharedOpts = {
+      jev: jevCfg,
+      jevVerdictLog: { append, listForecasts: vi.fn() },
+      marketHistory: historyCfg,
+      repository: memory.repository,
+    };
+
+    // Read-only Agent Viewer and API key never trigger external JEV refreshes.
+    await clientFor({
+      ...sharedOpts,
+      admin: false,
+      agentViewerEmails: ["viewer@domain.test"],
+      sessionUser: "viewer",
+    }).goLiveDrafts.queue({});
+    await clientFor({
+      ...sharedOpts,
+      apiKey: PLAINTEXT,
+      keyAccess: "read",
+    }).goLiveDrafts.queue({});
+    expect(jevFetch).not.toHaveBeenCalled();
+
+    // Operator queue auto-refreshes proposed (USO) and approved (GLD) drafts, skipping rejected (TLT),
+    // without logging on the released DB scope.
+    const queued = await clientFor(sharedOpts).goLiveDrafts.queue({});
+    expect(jevFetch).toHaveBeenCalledTimes(2);
+    expect(append).not.toHaveBeenCalled();
+    expect(queued.drafts[0]).toMatchObject({
+      notApprovable: [],
+      preCheck: {
+        webFinalGate: {
+          decision: "allow",
+          jevStance: "BULLISH",
+          jevState: "fresh",
+          netDriftRead: "not-applicable",
+        },
+      },
+    });
+
+    // Reject never refreshes JEV even after clearing the cache.
+    setJevVerdictForTesting({
+      bars: { fetch: barsFetch },
+      jev: { fetch: jevFetch },
+      now: () => NOW,
+    });
+    const rejectMem = createMemoryRepository({
+      drafts: [record("d-uso", { symbol: "USO" })],
+    });
+    await clientFor({
+      ...sharedOpts,
+      repository: rejectMem.repository,
+    }).goLiveDrafts.reject({
+      id: "d-uso",
+      note: "skip",
+    });
+    expect(jevFetch).toHaveBeenCalledTimes(2);
+
+    // Approve refreshes only the target draft's symbol when missing (with logVerdict enabled).
+    const approveMem = createMemoryRepository({
+      drafts: [record("d-uso", { symbol: "USO" })],
+    });
+    const approved = await clientFor({
+      ...sharedOpts,
+      repository: approveMem.repository,
+    }).goLiveDrafts.approve({
+      confirm: true,
+      id: "d-uso",
+      order: { ...ORDER, symbol: "USO" },
+      revision: 1,
+    });
+    expect(jevFetch).toHaveBeenCalledTimes(3);
+    expect(append).toHaveBeenCalledTimes(1);
+    expect(approved.state).toBe("approved");
+    setJevVerdictForTesting();
+  });
+
   it("uses only the status procedure of the Nautilus arm router", () => {
     const source = readFileSync(
       new URL("./server/golive-drafts.ts", import.meta.url),
@@ -3300,5 +3775,121 @@ describe("go-live draft queue import boundary", () => {
       'import { nautilusArmRouter as router } from "./nautilus-arm.ts";',
     ])
       expect(onlyStatus(bad)).toBe(false);
+  });
+
+  it("rejects approval in transaction when a concurrent approval fills the open-risk cap (TLA+ RiskCapRespected)", async () => {
+    // Cap openRiskCapPct = 2% ($2,000 on $100k NLV): each draft uses the full 2% cap.
+    const d1 = record("d-spy", { symbol: "SPY" });
+    const d2 = record("d-qqq", { symbol: "QQQ" });
+    const tightPlan = plan({
+      limits: {
+        maxPositions: 4,
+        nameRiskCapPct: 2,
+        openRiskCapPct: 2,
+        positionRiskPct: 2,
+      },
+    });
+    const memory = createMemoryRepository({
+      drafts: [d1, d2],
+      plan: tightPlan,
+    });
+    const originalDecide = memory.repository.decide;
+    // Simulate a concurrent approval of d1 committing right between load() and decide() for d2.
+    memory.repository.decide = vi.fn(async (input) => {
+      if (input.id === "d-qqq") {
+        memory.drafts.set("d-spy", {
+          ...d1,
+          approvedOrder: ORDER,
+          decidedAt: NOW,
+          decidedBy: "owner",
+          revision: 2,
+          state: "approved",
+        });
+      }
+      return await originalDecide(input);
+    });
+    const client = clientFor({ repository: memory.repository });
+    await expect(
+      client.goLiveDrafts.approve(
+        approval({
+          id: "d-qqq",
+          order: { ...ORDER, symbol: "QQQ" },
+        })
+      )
+    ).rejects.toMatchObject({
+      code: "CONFLICT",
+      status: 409,
+    });
+    expect(memory.drafts.get("d-qqq")?.state).toBe("proposed");
+  });
+
+  it("rejects approval in transaction when writePlan retires the plan between load() and decide() (TLA+ NoApprovalOnRetiredPlan)", async () => {
+    const d1 = record("d-spy", { symbol: "SPY" });
+    let activePlan: GoLivePlanRecord | null = plan();
+    const memory = createMemoryRepository({ drafts: [d1], plan: activePlan });
+    memory.repository.planInForce = vi.fn(async () => activePlan);
+    const originalDecide = memory.repository.decide;
+    memory.repository.decide = vi.fn(async (input) => {
+      // Simulate writePlan retiring the plan after load() completed.
+      activePlan = null;
+      if (input.decision === "approved" && input.expectedPlan !== undefined) {
+        throw new GoLivePlanMismatchError(
+          {
+            planId: input.expectedPlan.id,
+            planVersion: input.expectedPlan.version,
+          },
+          null
+        );
+      }
+      return await originalDecide(input);
+    });
+    const client = clientFor({ repository: memory.repository });
+    await expect(
+      client.goLiveDrafts.approve(approval({ id: "d-spy" }))
+    ).rejects.toMatchObject({
+      code: "CONFLICT",
+      status: 409,
+    });
+    expect(memory.drafts.get("d-spy")?.state).toBe("proposed");
+  });
+
+  it("rejects approval in transaction when the same draft was already decided concurrently", async () => {
+    const d1 = record("d-spy", { symbol: "SPY" });
+    const memory = createMemoryRepository({ drafts: [d1] });
+    const originalDecide = memory.repository.decide;
+    memory.repository.decide = vi.fn(async (input) => {
+      memory.drafts.set("d-spy", {
+        ...d1,
+        decidedAt: NOW,
+        decidedBy: "owner",
+        revision: 2,
+        state: "rejected",
+      });
+      return await originalDecide(input);
+    });
+    const client = clientFor({ repository: memory.repository });
+    await expect(
+      client.goLiveDrafts.approve(approval({ id: "d-spy" }))
+    ).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: "The draft is no longer proposed",
+      status: 409,
+    });
+
+    // If the draft disappears before the transaction reads it, NOT_FOUND is raised.
+    const gone = createMemoryRepository({ drafts: [d1] });
+    const origGoneDecide = gone.repository.decide;
+    gone.repository.decide = vi.fn(async (input) => {
+      gone.drafts.delete("d-spy");
+      return await origGoneDecide(input);
+    });
+    await expect(
+      clientFor({ repository: gone.repository }).goLiveDrafts.approve(
+        approval({ id: "d-spy" })
+      )
+    ).rejects.toMatchObject({
+      code: "NOT_FOUND",
+      status: 404,
+    });
   });
 });

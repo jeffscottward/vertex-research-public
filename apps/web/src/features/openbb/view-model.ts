@@ -127,15 +127,20 @@ export const formatCompact = (value: number | null): string =>
 export const formatSignedCompact = (value: number | null): string =>
   value === null ? MISSING : `${value > 0 ? "+" : ""}${COMPACT.format(value)}`;
 
-/** A macro value in its unit; dollar series (TGA, SOMA, WALCL) compact as $1.2T. */
-export const formatMacroValue = (value: number | null, unit: string): string =>
-  value === null
-    ? MISSING
-    : unit === "usd"
-      ? `$${COMPACT.format(value)}`
-      : unit === "contracts"
-        ? `${WHOLE.format(value)} contracts`
-        : `${value.toFixed(2)} ${unit}`;
+/** A macro value in its unit; dollar series (TGA, SOMA, WALCL, GDP, NCBEILQ027S) compact as $1.2T. */
+export const formatMacroValue = (
+  value: number | null,
+  unit: string
+): string => {
+  if (value === null) return MISSING;
+  if (unit === "usd") return `$${COMPACT.format(value)}`;
+  if (unit === "millions of usd")
+    return `$${COMPACT.format(value * 1_000_000)}`;
+  if (unit === "billions of usd")
+    return `$${COMPACT.format(value * 1_000_000_000)}`;
+  if (unit === "contracts") return `${WHOLE.format(value)} contracts`;
+  return `${value.toFixed(2)} ${unit}`;
+};
 
 /** Newest date of a list, or null when empty. */
 export const newestDate = (dates: readonly string[]): string | null =>

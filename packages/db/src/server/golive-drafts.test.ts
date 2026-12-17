@@ -95,8 +95,13 @@ const createDouble = (outcomes: Array<readonly Record<string, unknown>[]>) => {
     };
     return chain;
   };
+  const locks: SQL[] = [];
   const transactions: unknown[] = [];
   const database = {
+    execute: async (statement: SQL) => {
+      locks.push(statement);
+      return { rows: [] };
+    },
     insert: (table: unknown) => builder({ kind: "insert", table }),
     select: (fields?: unknown) => builder({ fields, kind: "select" }),
     transaction: async (operation: (transaction: unknown) => unknown) => {
@@ -105,7 +110,7 @@ const createDouble = (outcomes: Array<readonly Record<string, unknown>[]>) => {
     },
     update: (table: unknown) => builder({ kind: "update", table }),
   } as unknown as Database;
-  return { database, operations, transactions };
+  return { database, locks, operations, transactions };
 };
 
 // The values of set(): a SQL expression is shown as its text.
@@ -173,6 +178,17 @@ const planRow = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
+const THESIS = {
+  ideaDriver:
+    "Systematic entry signal + vol gate; live JEV and net drift checked in preCheck.",
+  macroTopDown:
+    "VIX 19.5 contango, 3M rate 4.1%, constructive broad equity backdrop.",
+  portfolioVolatilityTarget:
+    "1% NLV position risk budget within standing 2% max-loss and name caps.",
+  systematicProcess:
+    "Vertex allocation plan test-plan v3 sleeve long-index (repeatable backtest).",
+} as const;
+
 const candidate = (
   overrides: Partial<GoLiveDraftCandidateInput> = {}
 ): GoLiveDraftCandidateInput => ({
@@ -185,6 +201,7 @@ const candidate = (
   sleeveKey: "long-index",
   structure: "callDebitVertical",
   symbol: "SPY",
+  topDownThesis: { ...THESIS },
   ...overrides,
 });
 
@@ -200,7 +217,6 @@ const ORDER = {
 } as const satisfies GoLiveApprovedOrderInput;
 
 const draftRow = (overrides: Record<string, unknown> = {}) => ({
-  revision: 1,
   approvedOrder: null,
   createdAt: NOW,
   decidedAt: null,
@@ -210,6 +226,7 @@ const draftRow = (overrides: Record<string, unknown> = {}) => ({
   exitReason: null,
   exitRule: "owner_standing_rule_v1",
   expiry: "20270115",
+  farExpiry: null,
   id: "draft-1",
   kind: "entry",
   longStrike: 600,
@@ -218,12 +235,14 @@ const draftRow = (overrides: Record<string, unknown> = {}) => ({
   planId: SEED.id,
   planVersion: 3,
   quote: null,
+  revision: 1,
   shortStrike: 620.5,
   signalFacts: ["VIX 19.5 on 2026-11-11"],
   sleeveKey: "long-index",
   state: "proposed",
   structure: "callDebitVertical",
   symbol: "SPY",
+  topDownThesis: { ...THESIS },
   tradingDay: DAY,
   updatedAt: NOW,
   ...overrides,
@@ -507,6 +526,7 @@ describe("createGoLiveDraftsRepository", () => {
         : { ...wanted.quote, asOf: wanted.quote.asOf.toISOString() },
     signalFacts: [...wanted.signalFacts],
     state: "proposed",
+    topDownThesis: { ...wanted.topDownThesis },
     ...overrides,
   });
   const QUOTE = {
@@ -574,6 +594,7 @@ describe("createGoLiveDraftsRepository", () => {
         entryBasis: "signal_today",
         exitRule: "owner_standing_rule_v1",
         expiry: "20270115",
+        farExpiry: null,
         id: spyId,
         kind: "entry",
         longStrike: 600,
@@ -595,6 +616,7 @@ describe("createGoLiveDraftsRepository", () => {
         state: "proposed",
         structure: "callDebitVertical",
         symbol: "SPY",
+        topDownThesis: THESIS,
         tradingDay: DAY,
         updatedAt: NOW,
       },
@@ -648,6 +670,7 @@ describe("createGoLiveDraftsRepository", () => {
         revision: NEXT_REVISION,
         signalFacts: wanted.signalFacts,
         state: "proposed",
+        topDownThesis: wanted.topDownThesis,
         updatedAt: NOW,
       });
       // Only a draft without a decision: an approved or rejected draft is never matched.
@@ -960,9 +983,16 @@ describe("createGoLiveDraftsRepository", () => {
     });
     expect(approved).toEqual(decided);
     expect(approved.approvedOrder).toEqual(ORDER);
-    // One statement and no other: the order is never written apart from the state change.
+    // One write statement inside the locked approval transaction: the order is never written
+    // apart from the state change, and the plan advisory lock serializes approvals against writes.
     expect(double.operations).toHaveLength(1);
-    expect(double.transactions).toHaveLength(0);
+    expect(double.transactions).toHaveLength(1);
+    expect(double.locks.map((statement) => query(statement))).toEqual([
+      {
+        params: ["golive:plan"],
+        sql: "select pg_advisory_xact_lock(hashtextextended($1, 0))",
+      },
+    ]);
     const [update] = double.operations;
     expect(update?.kind).toBe("update");
     expect(update?.table).toBe(goLiveDrafts);
@@ -1189,6 +1219,74 @@ describe("createGoLiveDraftsRepository", () => {
     });
   });
 
+  it("treats reordered jsonb thesis keys as unchanged and refreshes on any field or legacy null diff", async () => {
+    const spy = candidate();
+    const spyId = await goLiveEntryDraftId(RUN, spy);
+    // Postgres jsonb reorders keys by length then lexicographically: must still count unchanged.
+    const reorderedStored = {
+      ideaDriver: THESIS.ideaDriver,
+      macroTopDown: THESIS.macroTopDown,
+      portfolioVolatilityTarget: THESIS.portfolioVolatilityTarget,
+      systematicProcess: THESIS.systematicProcess,
+    };
+    const sameRun = createDouble([
+      [planRow()],
+      [await storedOf(spy, { topDownThesis: reorderedStored })],
+      [],
+      [],
+    ]);
+    await expect(
+      repositoryFor(sameRun.database).collect({ ...RUN, candidates: [spy] })
+    ).resolves.toEqual({ created: 0, expired: 0, unchanged: 1, updated: 0 });
+
+    // Legacy null thesis or any changed thesis field refreshes and bumps revision.
+    for (const storedThesis of [
+      null,
+      { ...THESIS, macroTopDown: "Updated macro regime" },
+      { ...THESIS, portfolioVolatilityTarget: "Updated vol target" },
+      { ...THESIS, ideaDriver: "Updated idea driver" },
+      { ...THESIS, systematicProcess: "Updated systematic process" },
+      { ...THESIS, extraKey: "legacy extra" },
+    ]) {
+      const refreshRun = createDouble([
+        [planRow()],
+        [await storedOf(spy, { topDownThesis: storedThesis })],
+        [{ id: spyId }],
+        [],
+        [],
+      ]);
+      await expect(
+        repositoryFor(refreshRun.database).collect({
+          ...RUN,
+          candidates: [spy],
+        })
+      ).resolves.toEqual({ created: 0, expired: 0, unchanged: 0, updated: 1 });
+      const updateOp = refreshRun.operations.find(
+        (op) => op.kind === "update" && op.table === goLiveDrafts
+      );
+      expect(setOf(updateOp)).toMatchObject({
+        revision: NEXT_REVISION,
+        topDownThesis: THESIS,
+      });
+    }
+
+    // Approved/rejected drafts never mutate even when thesis differs.
+    for (const state of ["approved", "rejected"] as const) {
+      const decidedRun = createDouble([
+        [planRow()],
+        [await storedOf(spy, { state, topDownThesis: null })],
+        [],
+        [],
+      ]);
+      await expect(
+        repositoryFor(decidedRun.database).collect({
+          ...RUN,
+          candidates: [spy],
+        })
+      ).resolves.toEqual({ created: 0, expired: 0, unchanged: 1, updated: 0 });
+    }
+  });
+
   it("uses the current time by default", async () => {
     const double = createDouble([[draftRow({ state: "rejected" })]]);
     await createGoLiveDraftsRepository(double.database).decide({
@@ -1202,5 +1300,200 @@ describe("createGoLiveDraftsRepository", () => {
       ((double.operations[0] as Operation).set as { decidedAt: unknown })
         .decidedAt
     ).toBeInstanceOf(Date);
+  });
+
+  it("includes farExpiry in calendar draft ids and persists farExpiry without changing vertical ids", async () => {
+    const vertical = candidate();
+    const verticalNoField = await goLiveEntryDraftId(RUN, vertical);
+    const verticalNull = await goLiveEntryDraftId(RUN, {
+      ...vertical,
+      farExpiry: null,
+    });
+    expect(verticalNoField).toBe(verticalNull);
+    expect(verticalNoField).toBe(
+      sha(
+        `${RUN.planId}|${RUN.planVersion}|${RUN.tradingDay}|entry|${vertical.sleeveKey}|${vertical.symbol}|${vertical.structure}|${vertical.expiry}|${vertical.longStrike}|${vertical.shortStrike}`
+      )
+    );
+
+    const cal1 = candidate({
+      expiry: "20270319",
+      farExpiry: "20270618",
+      longStrike: 620,
+      shortStrike: 620,
+      sleeveKey: "calendar-spread-c",
+      structure: "callCalendar",
+    });
+    const cal2 = { ...cal1, farExpiry: "20270716" };
+    const id1 = await goLiveEntryDraftId(RUN, cal1);
+    const id2 = await goLiveEntryDraftId(RUN, cal2);
+    expect(id1).not.toBe(id2);
+    expect(id1).toBe(
+      sha(
+        `${RUN.planId}|${RUN.planVersion}|${RUN.tradingDay}|entry|calendar-spread-c|SPY|callCalendar|20270319|620|620|20270618`
+      )
+    );
+
+    const double = createDouble([[planRow()], [], [{ id: id1 }], [], []]);
+    const res = await repositoryFor(double.database).collect({
+      ...RUN,
+      candidates: [cal1],
+    });
+    expect(res).toEqual({ created: 1, expired: 0, unchanged: 0, updated: 0 });
+    const insert = double.operations.find(
+      (op) => op.kind === "insert" && op.table === goLiveDrafts
+    );
+    expect(insert?.values).toEqual([
+      expect.objectContaining({
+        expiry: "20270319",
+        farExpiry: "20270618",
+        id: id1,
+        longStrike: 620,
+        shortStrike: 620,
+        structure: "callCalendar",
+      }),
+    ]);
+  });
+
+  it("acquires plan and trading-day advisory locks in fixed order for writePlan, collect, and approve (TLA+ TradingDayNeverBricked / RiskCapRespected / NoApprovalOnRetiredPlan)", async () => {
+    // 1. writePlan locks golive:plan.
+    const writeDouble = createDouble([
+      [],
+      [{ version: 1 }],
+      [planRow({ version: 2 })],
+    ]);
+    await repositoryFor(writeDouble.database).writePlan(SEED, {
+      actor: "owner-1",
+    });
+    expect(writeDouble.locks.map((statement) => query(statement))).toEqual([
+      {
+        params: ["golive:plan"],
+        sql: "select pg_advisory_xact_lock(hashtextextended($1, 0))",
+      },
+    ]);
+
+    // 2. collect locks golive:plan then golive:day:<tradingDay> before reading stored drafts.
+    const collectDouble = createDouble([[planRow()], [], []]);
+    await repositoryFor(collectDouble.database).collect({
+      ...RUN,
+      candidates: [],
+    });
+    expect(collectDouble.locks.map((statement) => query(statement))).toEqual([
+      {
+        params: ["golive:plan"],
+        sql: "select pg_advisory_xact_lock(hashtextextended($1, 0))",
+      },
+      {
+        params: [`golive:day:${DAY}`],
+        sql: "select pg_advisory_xact_lock(hashtextextended($1, 0))",
+      },
+    ]);
+
+    // 3. approve with expectedPlan rejects when plan was retired (no plan in force) or version changed.
+    const retiredDouble = createDouble([[]]);
+    await expect(
+      repositoryFor(retiredDouble.database).decide({
+        approvedOrder: ORDER,
+        decidedBy: "owner-1",
+        decision: "approved",
+        expectedPlan: { id: "test-plan", version: 1 },
+        expectedRevision: READ_REVISION,
+        id: "draft-1",
+        nodeBadge: "running-disarmed",
+        note: null,
+        tradingDay: DAY,
+      })
+    ).rejects.toBeInstanceOf(GoLivePlanMismatchError);
+    expect(retiredDouble.locks.map((statement) => query(statement))).toEqual([
+      {
+        params: ["golive:plan"],
+        sql: "select pg_advisory_xact_lock(hashtextextended($1, 0))",
+      },
+      {
+        params: [`golive:day:${DAY}`],
+        sql: "select pg_advisory_xact_lock(hashtextextended($1, 0))",
+      },
+    ]);
+    // No UPDATE ran after plan mismatch.
+    expect(retiredDouble.operations.every((op) => op.kind === "select")).toBe(
+      true
+    );
+
+    // 4. approve with expectedPlan rejects when a proposed (unapproved) or newer plan replaced it.
+    const supersededDouble = createDouble([[planRow({ version: 2 })]]);
+    await expect(
+      repositoryFor(supersededDouble.database).decide({
+        approvedOrder: ORDER,
+        decidedBy: "owner-1",
+        decision: "approved",
+        expectedPlan: { id: "test-plan", version: 1 },
+        expectedRevision: READ_REVISION,
+        id: "draft-1",
+        nodeBadge: "running-disarmed",
+        note: null,
+        tradingDay: DAY,
+      })
+    ).rejects.toBeInstanceOf(GoLivePlanMismatchError);
+
+    // 5. approve runs validateInTransaction with locked plan + day drafts and aborts before UPDATE if it throws.
+    const siblingApproved = draftRow({
+      approvedOrder: ORDER,
+      id: "draft-0",
+      state: "approved",
+    });
+    const capBreachDouble = createDouble([
+      [planRow({ status: "approved" })],
+      [siblingApproved, draftRow({ id: "draft-1" })],
+    ]);
+    const seenInTx: string[] = [];
+    await expect(
+      repositoryFor(capBreachDouble.database).decide({
+        approvedOrder: ORDER,
+        decidedBy: "owner-1",
+        decision: "approved",
+        expectedPlan: { id: "test-plan", version: 3 },
+        expectedRevision: READ_REVISION,
+        id: "draft-1",
+        nodeBadge: "running-disarmed",
+        note: null,
+        tradingDay: DAY,
+        validateInTransaction: ({ plan, records }) => {
+          seenInTx.push(
+            `${plan?.id}:${records.map((r) => `${r.id}=${r.state}`).join(",")}`
+          );
+          throw new Error("CAP_EXCEEDED_IN_TX");
+        },
+      })
+    ).rejects.toThrow("CAP_EXCEEDED_IN_TX");
+    expect(seenInTx).toEqual(["test-plan:draft-0=approved,draft-1=proposed"]);
+    expect(capBreachDouble.operations.every((op) => op.kind === "select")).toBe(
+      true
+    );
+
+    // 6. approve with validateInTransaction succeeds when plan is null (if expectedPlan not set) and commits UPDATE.
+    const committed = draftRow({
+      approvedOrder: ORDER,
+      id: "draft-1",
+      state: "approved",
+    });
+    const okDouble = createDouble([
+      [],
+      [draftRow({ id: "draft-1" })],
+      [committed],
+    ]);
+    const result = await repositoryFor(okDouble.database).decide({
+      approvedOrder: ORDER,
+      decidedBy: "owner-1",
+      decision: "approved",
+      expectedRevision: READ_REVISION,
+      id: "draft-1",
+      nodeBadge: "running-disarmed",
+      note: null,
+      tradingDay: DAY,
+      validateInTransaction: ({ plan }) => {
+        expect(plan).toBeNull();
+      },
+    });
+    expect(result.state).toBe("approved");
   });
 });

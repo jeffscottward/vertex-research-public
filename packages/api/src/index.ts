@@ -1,3 +1,5 @@
+export * from "./agent-production-alerts.ts";
+export * from "./agent-rollouts.ts";
 export {
   COST_PROFILE_PRESET_IDS,
   COST_PROFILE_PRESETS,
@@ -117,6 +119,7 @@ export * from "./contracts/academy.ts";
 export * from "./contracts/agent-api-keys.ts";
 export * from "./contracts/agent-model-runs.ts";
 export * from "./contracts/agent-ops.ts";
+export * from "./contracts/agent-production.ts";
 export * from "./contracts/assistant.ts";
 export {
   type AttachedExitPlan,
@@ -149,6 +152,8 @@ export {
   type ConnectivityPlannedAlert,
   type ConnectivityProviderStatus,
 } from "./contracts/connectivity.ts";
+export * from "./contracts/cross-asset.ts";
+export * from "./contracts/day-trading.ts";
 export * from "./contracts/deployment-requests.ts";
 export * from "./contracts/engine-comparison.ts";
 export * from "./contracts/engines.ts";
@@ -159,15 +164,23 @@ export * from "./contracts/ibkr-monitor.ts";
 export * from "./contracts/ibkr-recovery.ts";
 export * from "./contracts/instant-backtest.ts";
 export * from "./contracts/jev-verdict.ts";
+export * from "./contracts/macro-reentry.ts";
+export * from "./contracts/macro-sentiment.ts";
+export {
+  computeYieldCurveTiming,
+  YIELD_CURVE_INVERSION_MIN_RUN,
+} from "./macro-sentiment-readouts.ts";
 export * from "./contracts/market-context.ts";
 export * from "./contracts/market-data.ts";
 export * from "./contracts/market-health.ts";
 export * from "./contracts/market-news.ts";
 export * from "./contracts/market-notes.ts";
+export * from "./contracts/market-readouts.ts";
 export * from "./contracts/market-regime.ts";
 export * from "./contracts/monkey-test.ts";
 export * from "./contracts/nautilus-arm.ts";
 export * from "./contracts/observability.ts";
+export * from "./contracts/observability-durable.ts";
 export * from "./contracts/openbb.ts";
 export * from "./contracts/openbb-overdue.ts";
 export * from "./contracts/optimizations.ts";
@@ -202,6 +215,8 @@ export {
   SystemStatusOverviewOutputSchema,
 } from "./contracts/system-status.ts";
 export * from "./contracts/todos.ts";
+export * from "./contracts/top-down-thesis.ts";
+export * from "./contracts/valuation-screen.ts";
 export * from "./contracts/vertex-chart-read.ts";
 export * from "./contracts/vertex-experience.ts";
 export * from "./contracts/vertex-notification-read.ts";
@@ -294,8 +309,10 @@ export {
   type BlackScholesInput,
   type BlackScholesResult,
   blackScholes,
+  blackScholesHigherOrder,
   daysToExpiry,
   expiryCloseMs,
+  type HigherOrderGreeks,
   type OptionRight,
   optionLambda,
   optionMarkPrice,
@@ -376,3 +393,4 @@ export * from "./signal-alerts.ts";
 export * from "./strategy-deployment-eligibility.ts";
 export * from "./strategy-dsl.ts";
 export * from "./strategy-study-tags.ts";
+export * from "./tight-base-scanner.ts";

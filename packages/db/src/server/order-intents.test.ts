@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { vertexOrderSendClaims } from "../schema/index.ts";
+import {
+  vertexOrderPlacementLeases,
+  vertexOrderSendClaims,
+} from "../schema/index.ts";
 import type { DatabaseExecutor } from "./client.ts";
 import { createOrderIntentRepository } from "./order-intents.ts";
 
@@ -479,5 +482,161 @@ describe("order intent repository", () => {
       })
     ).rejects.toThrow("orderRef is required");
     expect(fake.claims).toEqual([]);
+  });
+
+  it("keeps a same-millisecond resend intent unresolved even when DB returns intent before earlier refusal", async () => {
+    const tie = fakeDatabase([
+      {
+        action: "vertex.order.intent",
+        createdAt: at(1),
+        entityId: "vertex-tie",
+        metadata: {
+          contract: "SPY vertical",
+          expiry: "20261218",
+          heldBefore: 0,
+          right: "C",
+          strike: 500,
+          symbol: "SPY",
+        },
+      },
+      {
+        action: "vertex.order.result",
+        createdAt: at(1),
+        entityId: "vertex-tie",
+        metadata: { outcome: "refused" },
+      },
+    ]);
+    const repository = createOrderIntentRepository(tie.database, deps);
+    const unresolved = await repository.unresolved(at(0));
+    expect(unresolved.map((intent) => intent.orderRef)).toEqual(["vertex-tie"]);
+  });
+
+  it("serializes cross-isolate placement leases in Postgres and validates lease inputs", async () => {
+    let currentTime = now;
+    const leases = new Map<
+      string,
+      { acquiredAt: Date; expiresAt: Date; leaseId: string }
+    >();
+    const leaseDb = {
+      delete: (table: unknown) => {
+        expect(table).toBe(vertexOrderPlacementLeases);
+        return {
+          where: async () => {
+            // Tests below verify release by inspecting the recorded lease owner directly.
+            for (const [scope, entry] of leases) {
+              if (entry.leaseId === deletedLeaseId && scope === deletedScope) {
+                leases.delete(scope);
+              }
+            }
+          },
+        };
+      },
+      insert: (table: unknown) => {
+        expect(table).toBe(vertexOrderPlacementLeases);
+        return {
+          values: (row: {
+            acquiredAt: Date;
+            expiresAt: Date;
+            leaseId: string;
+            scope: string;
+          }) => ({
+            onConflictDoUpdate: (config: { setWhere?: unknown }) => {
+              expect(config.setWhere).toBeDefined();
+              return {
+                returning: async () => {
+                  const existing = leases.get(row.scope);
+                  if (
+                    existing !== undefined &&
+                    existing.expiresAt.getTime() > row.acquiredAt.getTime()
+                  ) {
+                    return [];
+                  }
+                  leases.set(row.scope, {
+                    acquiredAt: row.acquiredAt,
+                    expiresAt: row.expiresAt,
+                    leaseId: row.leaseId,
+                  });
+                  return [{ leaseId: row.leaseId }];
+                },
+              };
+            },
+          }),
+        };
+      },
+    } as unknown as DatabaseExecutor;
+
+    let deletedLeaseId = "";
+    let deletedScope = "";
+    const repository = createOrderIntentRepository(leaseDb, {
+      generateId: () => "id-1",
+      now: () => currentTime,
+    });
+
+    await expect(
+      repository.acquirePlacementLease?.({
+        leaseId: "lease-1",
+        scope: " ",
+        ttlMs: 1000,
+      })
+    ).rejects.toThrow("scope is required");
+    await expect(
+      repository.acquirePlacementLease?.({
+        leaseId: " ",
+        scope: "live",
+        ttlMs: 1000,
+      })
+    ).rejects.toThrow("leaseId is required");
+    await expect(
+      repository.acquirePlacementLease?.({
+        leaseId: "lease-1",
+        scope: "live",
+        ttlMs: 0,
+      })
+    ).rejects.toThrow("ttlMs must be positive");
+    await expect(
+      repository.releasePlacementLease?.({ leaseId: "lease-1", scope: " " })
+    ).rejects.toThrow("scope is required");
+    await expect(
+      repository.releasePlacementLease?.({ leaseId: " ", scope: "live" })
+    ).rejects.toThrow("leaseId is required");
+
+    expect(
+      await repository.acquirePlacementLease?.({
+        leaseId: "iso-1",
+        scope: "live",
+        ttlMs: 60_000,
+      })
+    ).toBe(true);
+    // Second isolate cannot take the lease while it is still active.
+    expect(
+      await repository.acquirePlacementLease?.({
+        leaseId: "iso-2",
+        scope: "live",
+        ttlMs: 60_000,
+      })
+    ).toBe(false);
+    // After expiry, a new isolate can take over the lease.
+    currentTime = at(2);
+    expect(
+      await repository.acquirePlacementLease?.({
+        leaseId: "iso-2",
+        scope: "live",
+        ttlMs: 60_000,
+      })
+    ).toBe(true);
+    // Releasing the active lease frees it for the next isolate.
+    deletedLeaseId = "iso-2";
+    deletedScope = "live";
+    await repository.releasePlacementLease?.({
+      leaseId: "iso-2",
+      scope: "live",
+    });
+    expect(
+      await repository.acquirePlacementLease?.({
+        leaseId: "iso-3",
+        scope: "live",
+        ttlMs: 60_000,
+      })
+    ).toBe(true);
   });
 });

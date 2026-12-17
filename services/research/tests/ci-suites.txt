@@ -42,6 +42,8 @@ tests/test_boundaries.py
 tests/test_value_area.py
 tests/test_bridgingcycles_short_strangle.py
 tests/test_feature_parity.py
+tests/test_fom_signals.py
+tests/test_fom_signals_batch2.py
 tests/test_golden_battery.py
 tests/test_golden_pandas_reference.py
 tests/test_historical_bar_interpretation.py
@@ -60,6 +62,7 @@ tests/test_quant_agents_environment.py
 tests/test_quant_agents_publication.py
 tests/test_quant_agents_safety.py
 tests/test_quant_agents_workflow.py
+tests/test_agent_steering_subagents_memory.py
 tests/test_quant_gamma_boundaries.py
 tests/test_quant_gamma_committee_source.py
 tests/test_quant_gamma_compute_limits.py
@@ -78,6 +81,7 @@ tests/test_regime_composite.py
 tests/test_regime_flags.py
 tests/test_rvol_at_time.py
 tests/test_rvol_intraday.py
+tests/test_santa_checklist.py
 tests/test_sector_rotation.py
 tests/test_setup_parity.py
 tests/test_shiller.py
@@ -180,6 +184,7 @@ tests/test_flow_control_download.py
 tests/test_flow_control_options.py
 tests/test_flow_control_study.py
 tests/test_flow_control_nautilus.py
+tests/test_fom_netflow_veto.py
 tests/test_order_flow_amt_rules.py
 tests/test_order_flow_amt_options.py
 tests/test_order_flow_amt_study.py
@@ -196,3 +201,8 @@ tests/test_options_forms_run.py
 tests/test_gann_bar_extremes.py
 ../execution/tests/test_forward_paper_runner.py
 tests/test_forward_paper_runner_nautilus.py
+tests/test_chex_0dte_backtest.py
+tests/test_residual_reversion.py
+tests/test_bearish_options_sleeve.py
+tests/test_bearish_options_sleeve_nautilus.py
+tests/test_step_checkpoints_reaper.py

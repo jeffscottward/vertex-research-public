@@ -25,7 +25,9 @@ import {
   resolveJevConfig,
 } from "./server/jev-client.ts";
 import {
+  ensureFreshJevVerdicts,
   JEV_VERDICT_LOG_SOURCE,
+  readCachedJevVerdict,
   refreshJevVerdict,
   setJevVerdictForTesting,
   verdictLogWriter,
@@ -943,5 +945,136 @@ describe("jevVerdict procedures", () => {
     expect(await api.jevVerdict.get({ symbol: "SPY" })).toMatchObject({
       state: "none",
     });
+  });
+
+  it("ensureFreshJevVerdicts coalesces concurrent refreshes, skips fresh/invalid symbols, and respects logVerdict flag", async () => {
+    // The project lib (below ES2024) has no Promise.withResolvers, so the executor form stays.
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const fetched = fetchers(async () => {
+      await gate;
+      return json(jevReply("BULLISH"));
+    });
+    const append = vi.fn(async () => ({ id: "row-1" }));
+    const now = NOW;
+    setJevVerdictForTesting({
+      bars: { fetch: fetched.bars },
+      jev: { fetch: fetched.jev },
+      now: () => now,
+    });
+    const ctx = {
+      jev: jevConfig,
+      marketHistory: history,
+      repositories: {
+        jevVerdictLog: { append, listForecasts: vi.fn() },
+      } as unknown as Repositories,
+    };
+
+    // Unconfigured context is a safe no-op.
+    await ensureFreshJevVerdicts(["SPY"], {
+      ...ctx,
+      jev: null,
+    });
+    await ensureFreshJevVerdicts(["SPY"], {
+      ...ctx,
+      marketHistory: null,
+    });
+    expect(fetched.jev).not.toHaveBeenCalled();
+
+    // Concurrent calls for the same symbol coalesce to one upstream JEV call; invalid symbols are ignored.
+    const first = ensureFreshJevVerdicts(["spy", "1X", "SPY"], ctx, {
+      logVerdict: false,
+    });
+    const second = ensureFreshJevVerdicts(["SPY"], ctx, { logVerdict: false });
+    release();
+    await Promise.all([first, second]);
+    expect(fetched.jev).toHaveBeenCalledTimes(1);
+    expect(readCachedJevVerdict("SPY")).toMatchObject({
+      state: "fresh",
+      verdict: { stance: "BULLISH" },
+    });
+    // Closed-DB callers passing logVerdict: false never touch jevVerdictLog.
+    expect(append).not.toHaveBeenCalled();
+
+    // Already-fresh symbols trigger zero extra JEV calls.
+    await ensureFreshJevVerdicts(["SPY"], ctx);
+    expect(fetched.jev).toHaveBeenCalledTimes(1);
+
+    // Default logVerdict (true) logs to jevVerdictLog for a newly refreshed symbol.
+    await ensureFreshJevVerdicts(["QQQ"], ctx);
+    expect(fetched.jev).toHaveBeenCalledTimes(2);
+    expect(append).toHaveBeenCalledTimes(1);
+    expect(append).toHaveBeenCalledWith(
+      expect.objectContaining({ symbol: "QQQ" })
+    );
+  });
+
+  it("allows operator write API keys on jevVerdict.refresh and refuses read-only keys and jevVerdict.get", async () => {
+    const fetched = fetchers(async () => json(jevReply("BULLISH")));
+    setJevVerdictForTesting({
+      bars: { fetch: fetched.bars },
+      jev: { fetch: fetched.jev },
+      now: () => NOW,
+    });
+    const keyClient = (access: "read" | "write") =>
+      createApiClient({
+        baseUrl: "https://darkfactory.localhost",
+        fetch: async (request) => {
+          request.headers.set("x-api-key", "vk_test_key");
+          return await handleApiRequest(
+            request,
+            createApiContext(request, {
+              agentApiKeys: {
+                authenticate: vi.fn(async () => ({
+                  access,
+                  apiKeyId: "key-1",
+                  email: "operator@domain.test",
+                  emailVerified: true,
+                  role: "admin" as const,
+                  status: "active" as const,
+                  userId: "user-operator",
+                })),
+              } as never,
+              capabilities: {
+                ai: false,
+                analytics: false,
+                emailDelivery: false,
+                telemetryExport: false,
+              },
+              jev: jevConfig,
+              marketHistory: history,
+              operatorEmails: ["operator@domain.test"],
+              repositories: {} as Repositories,
+              requestId: "request-1",
+              requireRole: async () => {
+                throw new AuthAuthorizationError(
+                  AUTHORIZATION_ERROR_CODES.AUTH_REQUIRED,
+                  401
+                );
+              },
+              requireSession: async () => {
+                throw new AuthAuthorizationError(
+                  AUTHORIZATION_ERROR_CODES.AUTH_REQUIRED,
+                  401
+                );
+              },
+            })
+          );
+        },
+      });
+
+    expect(
+      await keyClient("write").jevVerdict.refresh({ symbol: "SPY" })
+    ).toMatchObject({ refreshed: true, state: "fresh", symbol: "SPY" });
+    await expectCode(
+      keyClient("read").jevVerdict.refresh({ symbol: "QQQ" }),
+      "FORBIDDEN"
+    );
+    await expectCode(
+      keyClient("write").jevVerdict.get({ symbol: "SPY" }),
+      "FORBIDDEN"
+    );
   });
 });

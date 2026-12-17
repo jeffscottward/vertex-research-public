@@ -1,0 +1,336 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="1200"
+  height="580"
+  viewBox="0 0 1200 580"
+  font-family="Public Sans, Helvetica, sans-serif"
+>
+  <title>Macro and sentiment sources: before vs after</title>
+  <defs>
+    <marker
+      id="arrow"
+      viewBox="0 0 10 10"
+      refX="9"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#c9a85c" />
+    </marker>
+    <marker
+      id="arrow-muted"
+      viewBox="0 0 10 10"
+      refX="9"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#7a8291" />
+    </marker>
+  </defs>
+
+  <rect width="1200" height="580" fill="#0f1115" />
+  <text x="40" y="50" fill="#e8e6e1" font-size="26" font-weight="700">
+    Macro &amp; Sentiment Sources (#15, #16, #21): Before vs After
+  </text>
+  <text x="40" y="76" fill="#9aa0a6" font-size="14">
+    Buffett Indicator (FRED Z.1 + GDP) · Consumer Stress &amp; Yield-Curve
+    Un-inversion · NAAIM Exposure (3-mo public delay) · Research only
+  </text>
+
+  <!-- BEFORE -->
+  <rect
+    x="40"
+    y="100"
+    width="520"
+    height="445"
+    rx="14"
+    fill="#171a21"
+    stroke="#3a3f4b"
+  />
+  <text x="64" y="136" fill="#f28b82" font-size="19" font-weight="700">
+    BEFORE
+  </text>
+
+  <g transform="translate(64,160)">
+    <rect
+      width="210"
+      height="72"
+      rx="10"
+      fill="#231c20"
+      stroke="#7f3b3e"
+      stroke-dasharray="6 4"
+    />
+    <text
+      x="105"
+      y="30"
+      fill="#f28b82"
+      font-size="14"
+      font-weight="600"
+      text-anchor="middle"
+    >
+      FRED Equities &amp; Stress
+    </text>
+    <text x="105" y="52" fill="#9aa0a6" font-size="12" text-anchor="middle">
+      Not ingested (WILL5000 404)
+    </text>
+  </g>
+  <g transform="translate(64,248)">
+    <rect
+      width="210"
+      height="72"
+      rx="10"
+      fill="#231c20"
+      stroke="#7f3b3e"
+      stroke-dasharray="6 4"
+    />
+    <text
+      x="105"
+      y="30"
+      fill="#f28b82"
+      font-size="14"
+      font-weight="600"
+      text-anchor="middle"
+    >
+      NAAIM Exposure
+    </text>
+    <text x="105" y="52" fill="#9aa0a6" font-size="12" text-anchor="middle">
+      Not collected
+    </text>
+  </g>
+
+  <g transform="translate(64,356)">
+    <rect width="210" height="72" rx="10" fill="#222631" stroke="#5b6270" />
+    <text
+      x="105"
+      y="30"
+      fill="#e8e6e1"
+      font-size="14"
+      font-weight="600"
+      text-anchor="middle"
+    >
+      Fed / FRED Yields
+    </text>
+    <text x="105" y="52" fill="#9aa0a6" font-size="12" text-anchor="middle">
+      UST*, T10Y2Y, T10Y3M only
+    </text>
+  </g>
+  <path
+    d="M278 392 L338 392"
+    stroke="#7a8291"
+    stroke-width="2.5"
+    marker-end="url(#arrow-muted)"
+  />
+  <g transform="translate(344,356)">
+    <rect width="192" height="72" rx="10" fill="#222631" stroke="#5b6270" />
+    <text
+      x="96"
+      y="30"
+      fill="#e8e6e1"
+      font-size="14"
+      font-weight="600"
+      text-anchor="middle"
+    >
+      /quant-lab Curve
+    </text>
+    <text x="96" y="52" fill="#9aa0a6" font-size="12" text-anchor="middle">
+      Spread only (no un-inversion)
+    </text>
+  </g>
+
+  <g transform="translate(300,190)">
+    <rect width="236" height="104" rx="10" fill="#1c1f27" stroke="#454c5c" />
+    <text
+      x="118"
+      y="30"
+      fill="#e8e6e1"
+      font-size="14"
+      font-weight="600"
+      text-anchor="middle"
+    >
+      No Macro Sentiment Card
+    </text>
+    <text x="118" y="54" fill="#9aa0a6" font-size="12" text-anchor="middle">
+      No Buffett ratio or percentile
+    </text>
+    <text x="118" y="74" fill="#9aa0a6" font-size="12" text-anchor="middle">
+      No UMich / UNRATE / credit
+    </text>
+    <text x="118" y="94" fill="#9aa0a6" font-size="12" text-anchor="middle">
+      No NAAIM extreme bands
+    </text>
+  </g>
+  <text x="64" y="480" fill="#9aa0a6" font-size="13">
+    Result: #15 partial, #16 curve-only, #21 missing in Vertex.
+  </text>
+
+  <!-- AFTER -->
+  <rect
+    x="600"
+    y="100"
+    width="560"
+    height="445"
+    rx="14"
+    fill="#171a21"
+    stroke="#c9a85c"
+  />
+  <text x="624" y="136" fill="#c9a85c" font-size="19" font-weight="700">
+    AFTER
+  </text>
+
+  <g transform="translate(624,158)">
+    <rect width="166" height="80" rx="10" fill="#1e2430" stroke="#c9a85c" />
+    <text
+      x="83"
+      y="26"
+      fill="#e8e6e1"
+      font-size="13"
+      font-weight="600"
+      text-anchor="middle"
+    >
+      macro-sentiment
+    </text>
+    <text x="83" y="46" fill="#c9a85c" font-size="11" text-anchor="middle">
+      7 FRED CSV series
+    </text>
+    <text x="83" y="64" fill="#9aa0a6" font-size="11" text-anchor="middle">
+      Z.1/GDP + consumer stress
+    </text>
+  </g>
+  <g transform="translate(624,254)">
+    <rect width="166" height="72" rx="10" fill="#1e2430" stroke="#c9a85c" />
+    <text
+      x="83"
+      y="26"
+      fill="#e8e6e1"
+      font-size="13"
+      font-weight="600"
+      text-anchor="middle"
+    >
+      naaim-exposure
+    </text>
+    <text x="83" y="45" fill="#c9a85c" font-size="11" text-anchor="middle">
+      index.naaim.org table
+    </text>
+    <text x="83" y="62" fill="#9aa0a6" font-size="11" text-anchor="middle">
+      3-mo delay · 2 MB cap
+    </text>
+  </g>
+
+  <path
+    d="M792 198 L832 232"
+    stroke="#c9a85c"
+    stroke-width="2.5"
+    marker-end="url(#arrow)"
+  />
+  <path
+    d="M792 290 L832 260"
+    stroke="#c9a85c"
+    stroke-width="2.5"
+    marker-end="url(#arrow)"
+  />
+
+  <g transform="translate(836,204)">
+    <rect width="144" height="86" rx="10" fill="#222836" stroke="#c9a85c" />
+    <text
+      x="72"
+      y="26"
+      fill="#e8e6e1"
+      font-size="13"
+      font-weight="600"
+      text-anchor="middle"
+    >
+      openbb.ingest
+    </text>
+    <text x="72" y="45" fill="#9aa0a6" font-size="11" text-anchor="middle">
+      2 daily jobs (stage 2)
+    </text>
+    <text x="72" y="64" fill="#81c995" font-size="11" text-anchor="middle">
+      → openbb_macro_points
+    </text>
+  </g>
+
+  <path
+    d="M982 247 L1010 247"
+    stroke="#c9a85c"
+    stroke-width="2.5"
+    marker-end="url(#arrow)"
+  />
+  <g transform="translate(1014,204)">
+    <rect width="124" height="86" rx="10" fill="#222836" stroke="#81c995" />
+    <text
+      x="62"
+      y="28"
+      fill="#e8e6e1"
+      font-size="13"
+      font-weight="600"
+      text-anchor="middle"
+    >
+      macroSentiment
+    </text>
+    <text x="62" y="47" fill="#81c995" font-size="11" text-anchor="middle">
+      .get (oRPC)
+    </text>
+    <text x="62" y="66" fill="#9aa0a6" font-size="11" text-anchor="middle">
+      split-horizon read
+    </text>
+  </g>
+
+  <path
+    d="M1076 292 L1076 340 L895 340 L895 362"
+    stroke="#c9a85c"
+    stroke-width="2.5"
+    fill="none"
+    marker-end="url(#arrow)"
+  />
+  <path
+    d="M1076 340 L1076 362"
+    stroke="#c9a85c"
+    stroke-width="2.5"
+    fill="none"
+    marker-end="url(#arrow)"
+  />
+
+  <g transform="translate(624,366)">
+    <rect width="318" height="122" rx="10" fill="#1e2430" stroke="#81c995" />
+    <text x="16" y="26" fill="#81c995" font-size="14" font-weight="700">
+      /markets · Macro &amp; Sentiment Card
+    </text>
+    <text x="16" y="49" fill="#e8e6e1" font-size="12">
+      #15 Buffett Indicator: Z.1 ratio, band, percentile
+    </text>
+    <text x="16" y="70" fill="#e8e6e1" font-size="12">
+      #16 Consumer Stress: UMich, UNRATE, credit, deposits
+    </text>
+    <text x="16" y="91" fill="#e8e6e1" font-size="12">
+      #16 Curve Timing: 5y window, un-inversion days
+    </text>
+    <text x="16" y="112" fill="#e8e6e1" font-size="12">
+      #21 NAAIM: &gt;100 / &lt;50 band + 3-mo delay badge
+    </text>
+  </g>
+
+  <g transform="translate(956,366)">
+    <rect width="182" height="122" rx="10" fill="#1e2430" stroke="#81c995" />
+    <text x="14" y="26" fill="#81c995" font-size="14" font-weight="700">
+      /quant-lab Curve
+    </text>
+    <text x="14" y="50" fill="#e8e6e1" font-size="12">
+      Shared timing helper:
+    </text>
+    <text x="14" y="71" fill="#c9a85c" font-size="12">inverted vs</text>
+    <text x="14" y="90" fill="#c9a85c" font-size="12">
+      un-inverted recently
+    </text>
+    <text x="14" y="111" fill="#9aa0a6" font-size="11">
+      aligned UST spreads
+    </text>
+  </g>
+
+  <text x="624" y="520" fill="#81c995" font-size="13">
+    Zero new DB tables · Zero JSON data files · 100% TS coverage · Research
+    context only
+  </text>
+</svg>

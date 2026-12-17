@@ -18,9 +18,11 @@ import { type ApiContext, releaseRequestDatabase } from "./context.ts";
 import {
   evaluateFinalOrderGate,
   type FinalGateDecision,
+  type FinalGateNetDriftInput,
   type FinalGateOrder,
   isRiskReducing,
 } from "./final-order-gate.ts";
+import { readFinalGateNetDrift } from "./final-order-gate-drift.ts";
 import {
   maxLoss,
   orderSessionDay,
@@ -28,7 +30,7 @@ import {
 } from "./golive-drafts-sizing.ts";
 import { goLiveOrderRef } from "./golive-order-ref.ts";
 import { goLiveSendRefusals } from "./golive-send-gate.ts";
-import { readCachedJevVerdict } from "./jev-verdict.ts";
+import { ensureFreshJevVerdicts, readCachedJevVerdict } from "./jev-verdict.ts";
 import { nautilusArmRouter } from "./nautilus-arm.ts";
 import { requireOperator } from "./operator-access.ts";
 import type { VertexOrdersConfig } from "./service-config.ts";
@@ -76,6 +78,12 @@ interface Dependencies {
   // Cached P5 JEV verdict for the final gate; defaults to the shared verdict store.
   jevVerdict?: (symbol: string) => JevVerdictOutput | null;
   mock: OrderGatewayPort;
+  // Live/stored GEX wall x net drift input for the final gate; defaults to reading flow storage.
+  netDrift?: (
+    context: ApiContext,
+    symbol: string,
+    now: Date
+  ) => Promise<FinalGateNetDriftInput | null>;
   now: () => Date;
 }
 
@@ -453,21 +461,55 @@ const requireOwner = api.middleware(async ({ context, next, errors }) => {
 // before `place`) still refuses new orders while its outcome is unknown.
 const PLACEMENT_LEASE_MS = 2 * BRIDGE_TIMEOUT_MS + 30_000;
 let placingUntil = 0;
-const onePlacementAtATime = api.middleware(async ({ next, errors }) => {
-  const now = Date.now();
-  if (placingUntil > now)
-    throw (errors as unknown as Failures).RATE_LIMITED({
-      message: "Another order is being placed. Try again when it finishes.",
-    });
-  const lease = now + PLACEMENT_LEASE_MS;
-  placingUntil = lease;
-  try {
-    return await next();
-  } finally {
-    // A late finish of an expired lease must not end a newer one.
-    if (placingUntil === lease) placingUntil = 0;
+const onePlacementAtATime = api.middleware(
+  async ({ context, next, errors }) => {
+    const failures = errors as unknown as Failures;
+    const now = Date.now();
+    if (placingUntil > now)
+      throw failures.RATE_LIMITED({
+        message: "Another order is being placed. Try again when it finishes.",
+      });
+    const lease = now + PLACEMENT_LEASE_MS;
+    placingUntil = lease;
+    const store = context.repositories.orderIntents;
+    const scope = liveAllowed(configOf(context)) ? "live" : "mock";
+    // Bound to <= 128 chars (vertex_order_placement_leases_fields_check): 91 + 1 + 36 = 128.
+    const leaseId = `${context.requestId.slice(0, 91)}:${crypto.randomUUID()}`;
+    let dbLeaseAcquired = false;
+    try {
+      if (store?.acquirePlacementLease !== undefined) {
+        let acquired: boolean;
+        try {
+          acquired = await store.acquirePlacementLease({
+            leaseId,
+            scope,
+            ttlMs: PLACEMENT_LEASE_MS,
+          });
+        } catch {
+          throw failures.AUDIT_UNAVAILABLE({
+            message:
+              "Order placement lease could not be recorded (store write failed): nothing was sent · retry",
+          });
+        }
+        if (!acquired)
+          throw failures.RATE_LIMITED({
+            message:
+              "Another order is being placed. Try again when it finishes.",
+          });
+        dbLeaseAcquired = true;
+      }
+      return await next();
+    } finally {
+      if (dbLeaseAcquired) {
+        await store
+          ?.releasePlacementLease?.({ leaseId, scope })
+          .catch(() => undefined);
+      }
+      // A late finish of an expired lease must not end a newer one.
+      if (placingUntil === lease) placingUntil = 0;
+    }
   }
-});
+);
 
 // Runs a gateway call and maps adapter failures to contract errors. On submit and cancel,
 // `onFailure` writes the audit record before the error leaves the handler.
@@ -511,19 +553,27 @@ const intentStoreOf = (
   return store;
 };
 
-// Writes the result row of a submit. A failed write never hides the gateway result.
+// Writes the result row of a submit. A failed write never hides the gateway result,
+// and returns false so callers do not clear local guards while the DB intent stays pending.
 const outcomeRecorder =
   (context: ApiContext, store: IntentStore | undefined, orderRef: string) =>
-  async (outcome: "placed" | "unknown" | "refused" | "not-taken") =>
-    await store
-      ?.recordOutcome({
+  async (
+    outcome: "placed" | "unknown" | "refused" | "not-taken"
+  ): Promise<boolean> => {
+    if (store === undefined) return true;
+    try {
+      await store.recordOutcome({
         action: "vertex.order.result",
         actorUserId: userOf(context),
         orderRef,
         outcome,
         requestId: context.requestId,
-      })
-      .catch(() => undefined);
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  };
 
 // The refusal when the intent row cannot be written before the gateway call: nothing was sent.
 const intentWriteFailed = (now: Date): string =>
@@ -640,22 +690,45 @@ const blockedBy = <T extends { accepted: boolean; reasons: string[] }>(
     ? review
     : { ...review, accepted: false, reasons: [...review.reasons, ...reasons] };
 
-// Final JEV order gate (merge plan P6): runs on every order, simulated and live (owner approval
-// 2026-11-05). The account gates (kill switch, OPTIONS_ONLY) are inputs to the shared gate.
+// Final JEV + net drift / gamma order gate (merge plan P6 + owner decision 2026-12-13): runs on
+// every order, simulated and live. The account gates (kill switch, OPTIONS_ONLY) are inputs to the
+// shared gate. Risk-reducing orders skip flow storage reads so closes are never blocked by outages.
 // VERTEX_ORDERS_ENABLED and VERTEX_ORDER_SUBMISSION still choose the gateway (liveAllowed).
-const finalGateFor = (
+const finalGateFor = async (
+  context: ApiContext,
   account: OrderAccount,
   order: FinalGateOrder,
   now: Date
-): FinalGateDecision =>
-  evaluateFinalOrderGate({
+): Promise<FinalGateDecision> => {
+  const reducing = isRiskReducing(order, account.positions);
+  if (
+    !reducing &&
+    deps().jevVerdict === undefined &&
+    context.agentApiKeyPresented !== true &&
+    context.callerCanWrite === true
+  ) {
+    await ensureFreshJevVerdicts([order.symbol], context);
+  }
+  const reader = deps().netDrift;
+  const netDrift = reducing
+    ? null
+    : reader === undefined
+      ? await readFinalGateNetDrift(
+          context.repositories.flow,
+          order.symbol,
+          now
+        )
+      : await reader(context, order.symbol, now);
+  return evaluateFinalOrderGate({
     accountGates: account.gates,
     accountValue: account.netLiquidation,
     jev: (deps().jevVerdict ?? readCachedJevVerdict)(order.symbol),
+    netDrift,
     now,
     order,
     positions: account.positions,
   });
+};
 
 const withFinalGate = <T extends { accepted: boolean; reasons: string[] }>(
   review: T,
@@ -675,7 +748,7 @@ const withFinalGate = <T extends { accepted: boolean; reasons: string[] }>(
 const gateAudit = (
   gate: FinalGateDecision
 ): Readonly<Record<string, string>> => ({
-  finalGate: `${gate.decision} ${gate.structure} jev=${gate.jevState}`,
+  finalGate: `${gate.decision} ${gate.structure} jev=${gate.jevState} drift=${gate.netDriftRead}`,
 });
 
 const singleGateOrder = (order: VertexOrderInput): FinalGateOrder => ({
@@ -708,17 +781,30 @@ const comboGateOrder = (order: VertexComboInput): FinalGateOrder => ({
 // A combo that reverses held legs is a close (evaluateCombo). Any other combo opens a vertical
 // (evaluateOpeningCombo, final gate) on both gateways: the live order tail accepts defined-risk
 // opening verticals since card vertex-bridge-killswitch-closes (market-watch-bot PR #36).
-const reviewCombo = (
+const reviewCombo = async (
+  context: ApiContext,
   order: VertexComboInput,
   account: OrderAccount,
   now: Date
 ) => {
   const gateOrder = comboGateOrder(order);
   const opening = !isRiskReducing(gateOrder, account.positions);
-  return withFinalGate(
+  const gate = await finalGateFor(context, account, gateOrder, now);
+  const review = withFinalGate(
     (opening ? evaluateOpeningCombo : evaluateCombo)(order, account, now),
-    finalGateFor(account, gateOrder, now)
+    gate
   );
+  if (opening && gate.structure === "debit-calendar") {
+    return {
+      ...review,
+      accepted: false,
+      reasons: [
+        ...review.reasons,
+        "Opening calendar spreads are not enabled on the live order path yet (paper/forward promotion only).",
+      ],
+    };
+  }
+  return review;
 };
 
 // Single-flight coalescing for concurrent live vertexOrders.status polls against the same bridge URL.
@@ -840,7 +926,7 @@ const preview = api.vertexOrders.preview
     const review = blockedBy(
       withFinalGate(
         evaluateOrder(input, account, now),
-        finalGateFor(account, singleGateOrder(input), now)
+        await finalGateFor(context, account, singleGateOrder(input), now)
       ),
       await reconcileUnknown(
         context,
@@ -929,7 +1015,7 @@ const submit = api.vertexOrders.submit
     const review = blockedBy(
       withFinalGate(
         evaluateOrder(input.order, account, now),
-        finalGateFor(account, singleGateOrder(input.order), now)
+        await finalGateFor(context, account, singleGateOrder(input.order), now)
       ),
       await reconcileUnknown(context, store, account, now.getTime())
     );
@@ -1036,7 +1122,7 @@ const comboPreview = api.vertexOrders.comboPreview
             await goLiveOrderRef(goLiveDraftId),
             now
           );
-    const review = blockedBy(reviewCombo(order, account, now), [
+    const review = blockedBy(await reviewCombo(context, order, account, now), [
       ...reconciled,
       ...goLive,
       ...(alreadySent === null ? [] : [alreadySent]),
@@ -1144,7 +1230,7 @@ const comboSubmit = api.vertexOrders.comboSubmit
       goLiveRef === null
         ? null
         : await goLiveAlreadySent(store, goLiveRef, now);
-    const review = blockedBy(reviewCombo(order, account, now), [
+    const review = blockedBy(await reviewCombo(context, order, account, now), [
       ...reconciled,
       ...goLive,
       ...(alreadySent === null ? [] : [alreadySent]),
@@ -1223,8 +1309,8 @@ const comboSubmit = api.vertexOrders.comboSubmit
       throw error;
     }
     const engineRefused = result.state === "engine_refused";
-    await outcomeOf(bridgeOutcome(result.state));
-    if (engineRefused) release();
+    const outcomeRecorded = await outcomeOf(bridgeOutcome(result.state));
+    if (engineRefused && outcomeRecorded) release();
     // Only "submitted" and "unconfirmed" reached IBKR. A bridge "unknown" may have reached it
     // (stored as an unknown outcome, reconciled and never resent); the audit outcome is binary,
     // so it is audited as a failure with result "unknown" in the details. Any other state (for
@@ -1331,14 +1417,12 @@ const cancelSubmit = api.vertexOrders.cancelSubmit
         result: outcome,
       });
     const account = await guarded(failures, gateway.account, auditFailure);
-    const order = account.openOrders.find(
-      (o) => o.permId === input.permId && o.secType === "OPT"
-    );
-    if (order === undefined) {
+    let order: GatewayOpenOrder;
+    try {
+      order = findOrder(failures, account, input.permId);
+    } catch (error) {
       await auditFailure("not found");
-      throw failures.NOT_FOUND({
-        message: "No open option order with this permId",
-      });
+      throw error;
     }
     await requireAudit(context, failures, "cancel", {
       contract: order.symbol,

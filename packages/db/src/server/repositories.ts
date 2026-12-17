@@ -24,6 +24,14 @@ import {
   type OrderConfirmNonceRepository,
 } from "./order-confirm-nonces.ts";
 import {
+  type AgentProductionRepository,
+  createAgentProductionRepository,
+} from "./agent-production-repository.ts";
+import {
+  type AssistantCheckpointsRepository,
+  createAssistantCheckpointsRepository,
+} from "./assistant-checkpoints.ts";
+import {
   type Address,
   type AddressType,
   addresses,
@@ -150,6 +158,10 @@ import {
   createJevVerdictLogRepository,
   type JevVerdictLogRepository,
 } from "./jev-verdict-log.ts";
+import {
+  type AgentDurableOutcomesRepository,
+  createAgentDurableOutcomesRepository,
+} from "./agent-durable-outcomes.ts";
 import {
   createSealedHoldoutRepository,
   isSealedHoldoutRetestError,
@@ -4590,6 +4602,7 @@ export type Repositories = Readonly<{
   orderIntents?: OrderIntentRepository;
   strategyDefinitions?: StrategyDefinitionsRepository;
   assistantActions?: AssistantActionsRepository;
+  assistantCheckpoints?: AssistantCheckpointsRepository;
   autopilot?: AutopilotRepository;
   priceAlerts?: PriceAlertRepository;
   signalAlerts?: SignalAlertRepository;
@@ -4608,6 +4621,8 @@ export type Repositories = Readonly<{
   viewerGrantAudit?: ViewerGrantAuditRepository;
   sealedHoldout?: SealedHoldoutRepository;
   orderConfirmNonces?: OrderConfirmNonceRepository;
+  agentProduction?: AgentProductionRepository;
+  agentDurableOutcomes?: AgentDurableOutcomesRepository;
 }>;
 
 export const createRepositories = (
@@ -4683,6 +4698,10 @@ export const createRepositories = (
     database,
     resolveDependencies(dependencies)
   ),
+  assistantCheckpoints: createAssistantCheckpointsRepository(
+    database,
+    resolveDependencies(dependencies)
+  ),
   autopilot: createAutopilotRepository(
     database,
     resolveDependencies(dependencies)
@@ -4740,4 +4759,12 @@ export const createRepositories = (
     resolveDependencies(dependencies)
   ),
   orderConfirmNonces: createOrderConfirmNonceRepository(database),
+  agentProduction: createAgentProductionRepository(
+    database,
+    resolveDependencies(dependencies)
+  ),
+  agentDurableOutcomes: createAgentDurableOutcomesRepository(
+    database,
+    resolveDependencies(dependencies)
+  ),
 });

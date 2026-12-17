@@ -7,6 +7,7 @@ import {
   isRiskReducing,
   type FinalGateInput,
   type FinalGateLeg,
+  type FinalGateNetDriftInput,
   type FinalGateOrder,
 } from "./server/final-order-gate.ts";
 import type { OrderPosition } from "./server/vertex-orders-rules.ts";
@@ -83,12 +84,73 @@ const HELD_LEG: OrderPosition = {
   symbol: "MSFT",
 };
 const HELD: OrderPosition[] = [HELD_LEG];
+const ago = (minutes: number): string =>
+  new Date(NOW.getTime() - minutes * 60_000).toISOString();
+
+const makeNetDrift = (
+  options: Readonly<{
+    callStep?: number;
+    putStep?: number;
+    price?: number;
+    spot?: number;
+    callWall?: number;
+    putWall?: number;
+    flip?: number | null;
+    newestAgo?: number;
+    gexAgo?: number;
+    count?: number;
+    ticker?: "SPY" | "SPX" | "QQQ" | "NDX";
+  }> = {}
+): FinalGateNetDriftInput => {
+  const {
+    callStep = 100_000,
+    putStep = 100_000,
+    price = 605,
+    spot = 605,
+    callWall = 610,
+    putWall = 600,
+    flip = 590,
+    newestAgo = 2,
+    gexAgo = 5,
+    count = 16,
+    ticker = "SPY",
+  } = options;
+  return {
+    drift: {
+      kind: "series",
+      points: Array.from({ length: count }, (_, index) => ({
+        minute: ago(newestAgo + count - 1 - index),
+        total: {
+          netCallPremiumUsd: index * callStep,
+          netPutPremiumUsd: index * putStep,
+        },
+        underlyingPrice: price,
+      })),
+      ticker,
+    },
+    levels: {
+      at: ago(gexAgo),
+      callWall,
+      flip,
+      kind: "levels",
+      putWall,
+      source: "flow_gex",
+      spot,
+      ticker,
+    },
+  };
+};
+
+// Fresh neutral net drift (not at a wall, balanced call/put flow) for tests covering non-drift rules.
+const NEUTRAL_DRIFT = makeNetDrift();
+
 const gate = (
   input: Partial<Omit<FinalGateInput, "order">> & { order: FinalGateOrder }
 ) =>
   evaluateFinalOrderGate({
     accountValue: ACCOUNT,
     jev: null,
+    netDrift: NEUTRAL_DRIFT,
     now: NOW,
     positions: [],
     ...input,
@@ -435,4 +497,329 @@ it("applies the account gates to new positions but never to closes", () => {
     positions: HELD,
   });
   expect(close.decision).toBe("allow");
+});
+
+describe("evaluateFinalOrderGate net drift + gamma validation", () => {
+  const bullishOrder = order([leg("BUY", 600), leg("SELL", 610)], 4, 2);
+  const bearishOrder = order(
+    [leg("BUY", 610, "P"), leg("SELL", 600, "P")],
+    4,
+    2
+  );
+  const closeOrder = order([leg("SELL", 400)], 2, 1);
+
+  it("allows opening orders on hold-A aligned with trade direction (put wall bullish, call wall bearish)", () => {
+    const putHoldBullish = makeNetDrift({
+      callStep: 500_000,
+      price: 600.4,
+      putStep: 0,
+      spot: 600.4,
+    });
+    const bullish = gate({
+      jev: verdict("BULLISH"),
+      netDrift: putHoldBullish,
+      order: bullishOrder,
+    });
+    expect(bullish).toMatchObject({
+      decision: "allow",
+      netDriftDirection: "bullish",
+      netDriftRead: "hold-A",
+      reasons: [],
+    });
+
+    const callHoldBearish = makeNetDrift({
+      callStep: 0,
+      price: 609.6,
+      putStep: 500_000,
+      spot: 609.6,
+    });
+    const bearish = gate({
+      jev: verdict("BEARISH"),
+      netDrift: callHoldBearish,
+      order: bearishOrder,
+    });
+    expect(bearish).toMatchObject({
+      decision: "allow",
+      netDriftDirection: "bearish",
+      netDriftRead: "hold-A",
+      reasons: [],
+    });
+  });
+
+  it("denies opening orders when GEX wall x net drift reads break-risk at put wall or call wall", () => {
+    const putWallBreak = makeNetDrift({
+      callStep: 0,
+      price: 600.4,
+      putStep: 500_000,
+      spot: 600.4,
+    });
+    const bullishAtPutBreak = gate({
+      jev: verdict("BULLISH"),
+      netDrift: putWallBreak,
+      order: bullishOrder,
+    });
+    expect(bullishAtPutBreak).toMatchObject({
+      decision: "deny",
+      netDriftDirection: "bearish",
+      netDriftRead: "break-risk",
+    });
+    expect(bullishAtPutBreak.reasons.join(" ")).toMatch(/break-risk/);
+    expect(bullishAtPutBreak.reasons.join(" ")).toMatch(/opposes/);
+
+    const bearishAtPutBreak = gate({
+      jev: verdict("BEARISH"),
+      netDrift: putWallBreak,
+      order: bearishOrder,
+    });
+    expect(bearishAtPutBreak).toMatchObject({
+      decision: "deny",
+      netDriftDirection: "bearish",
+      netDriftRead: "break-risk",
+    });
+    expect(bearishAtPutBreak.reasons.join(" ")).toMatch(/break-risk/);
+
+    const callWallBreak = makeNetDrift({
+      callStep: 500_000,
+      price: 609.6,
+      putStep: 0,
+      spot: 609.6,
+    });
+    const bullishAtCallBreak = gate({
+      jev: verdict("BULLISH"),
+      netDrift: callWallBreak,
+      order: bullishOrder,
+    });
+    expect(bullishAtCallBreak).toMatchObject({
+      decision: "deny",
+      netDriftDirection: "bullish",
+      netDriftRead: "break-risk",
+    });
+    expect(bullishAtCallBreak.reasons.join(" ")).toMatch(/break-risk/);
+
+    const bearishAtCallBreak = gate({
+      jev: verdict("BEARISH"),
+      netDrift: callWallBreak,
+      order: bearishOrder,
+    });
+    expect(bearishAtCallBreak).toMatchObject({
+      decision: "deny",
+      netDriftDirection: "bullish",
+      netDriftRead: "break-risk",
+    });
+    expect(bearishAtCallBreak.reasons.join(" ")).toMatch(/break-risk/);
+    expect(bearishAtCallBreak.reasons.join(" ")).toMatch(/opposes/);
+  });
+
+  it("denies opening orders when net drift direction opposes the order direction even away from a wall", () => {
+    const bearishMidRange = makeNetDrift({
+      callStep: 0,
+      price: 605,
+      putStep: 500_000,
+      spot: 605,
+    });
+    const deniedBull = gate({
+      jev: verdict("BULLISH"),
+      netDrift: bearishMidRange,
+      order: bullishOrder,
+    });
+    expect(deniedBull).toMatchObject({
+      decision: "deny",
+      netDriftDirection: "bearish",
+      netDriftRead: "no-read",
+    });
+    expect(deniedBull.reasons.join(" ")).toMatch(
+      /Net drift direction bearish opposes this bullish structure/
+    );
+
+    const bullishMidRange = makeNetDrift({
+      callStep: 500_000,
+      price: 605,
+      putStep: 0,
+      spot: 605,
+    });
+    const deniedBear = gate({
+      jev: verdict("BEARISH"),
+      netDrift: bullishMidRange,
+      order: bearishOrder,
+    });
+    expect(deniedBear).toMatchObject({
+      decision: "deny",
+      netDriftDirection: "bullish",
+      netDriftRead: "no-read",
+    });
+    expect(deniedBear.reasons.join(" ")).toMatch(
+      /Net drift direction bullish opposes this bearish structure/
+    );
+  });
+
+  it("fails closed when net drift is missing, null, stale (>5 min), off-hours, or GEX is stale", () => {
+    const missingOmitted = evaluateFinalOrderGate({
+      accountValue: ACCOUNT,
+      jev: verdict("BULLISH"),
+      now: NOW,
+      order: bullishOrder,
+      positions: [],
+    });
+    expect(missingOmitted).toMatchObject({
+      decision: "deny",
+      netDriftDirection: null,
+      netDriftRead: "no-data",
+    });
+    expect(missingOmitted.reasons.join(" ")).toMatch(
+      /Net drift \+ gamma validation missing/
+    );
+
+    const missingNull = gate({
+      jev: verdict("BULLISH"),
+      netDrift: null,
+      order: bullishOrder,
+    });
+    expect(missingNull).toMatchObject({
+      decision: "deny",
+      netDriftDirection: null,
+      netDriftRead: "no-data",
+    });
+
+    // Settled at newestMinute + 1 min: newestAgo=7 => 6 min old (> 5 min limit).
+    const staleDrift = gate({
+      jev: verdict("BULLISH"),
+      netDrift: makeNetDrift({
+        callStep: 500_000,
+        newestAgo: 7,
+        price: 600.4,
+        putStep: 0,
+        spot: 600.4,
+      }),
+      order: bullishOrder,
+    });
+    expect(staleDrift).toMatchObject({
+      decision: "deny",
+      netDriftDirection: null,
+      netDriftRead: "no-data",
+    });
+    expect(staleDrift.reasons.join(" ")).toMatch(/drift_stale/);
+
+    const staleGex = gate({
+      jev: verdict("BULLISH"),
+      netDrift: makeNetDrift({
+        callStep: 500_000,
+        gexAgo: 31,
+        price: 600.4,
+        putStep: 0,
+        spot: 600.4,
+      }),
+      order: bullishOrder,
+    });
+    expect(staleGex).toMatchObject({
+      decision: "deny",
+      netDriftDirection: null,
+      netDriftRead: "no-data",
+    });
+    expect(staleGex.reasons.join(" ")).toMatch(/gex_stale/);
+
+    const offHours = gate({
+      jev: verdict("BULLISH"),
+      netDrift: {
+        drift: {
+          code: "drift_missing",
+          detail: "Net drift market session is closed for SPY (off-hours)",
+          kind: "missing",
+        },
+        levels: {
+          code: "gex_missing",
+          detail: "Net drift market session is closed for SPY (off-hours)",
+          kind: "missing",
+        },
+      },
+      order: bullishOrder,
+    });
+    expect(offHours).toMatchObject({
+      decision: "deny",
+      netDriftDirection: null,
+      netDriftRead: "no-data",
+    });
+    expect(offHours.reasons.join(" ")).toMatch(/off-hours/);
+  });
+
+  it("never blocks risk-reducing closes or protective stops regardless of net drift state or outage", () => {
+    const putWallBreak = makeNetDrift({
+      callStep: 0,
+      price: 600.4,
+      putStep: 500_000,
+      spot: 600.4,
+    });
+    for (const netDrift of [null, undefined, putWallBreak]) {
+      const result = evaluateFinalOrderGate({
+        accountValue: ACCOUNT,
+        jev: verdict("BULLISH"),
+        netDrift,
+        now: NOW,
+        order: closeOrder,
+        positions: HELD,
+      });
+      expect(result).toMatchObject({
+        decision: "allow",
+        netDriftDirection: null,
+        netDriftRead: "skipped",
+        reasons: [],
+        structure: "risk-reducing",
+      });
+    }
+  });
+
+  it("allows non-index symbols with explicit not-applicable while keeping 2% max-loss, no-shares, and JEV gates", () => {
+    const usoOrder = { ...bullishOrder, symbol: "USO" };
+    const allowed = gate({
+      jev: verdict("BULLISH"),
+      netDrift: { kind: "not-applicable" },
+      order: usoOrder,
+    });
+    expect(allowed).toMatchObject({
+      decision: "allow",
+      netDriftDirection: null,
+      netDriftRead: "not-applicable",
+      reasons: [],
+    });
+
+    const overMaxLoss = gate({
+      accountValue: 10_000,
+      jev: verdict("BULLISH"),
+      netDrift: { kind: "not-applicable" },
+      order: usoOrder,
+    });
+    expect(overMaxLoss).toMatchObject({
+      decision: "deny",
+      netDriftRead: "not-applicable",
+    });
+    expect(overMaxLoss.reasons.join(" ")).toMatch(/limit is 2%/);
+
+    const opposingJev = gate({
+      jev: verdict("BEARISH"),
+      netDrift: { kind: "not-applicable" },
+      order: usoOrder,
+    });
+    expect(opposingJev).toMatchObject({
+      decision: "deny",
+      netDriftRead: "not-applicable",
+    });
+    expect(opposingJev.reasons.join(" ")).toMatch(/JEV stance BEARISH opposes/);
+  });
+
+  it("fails closed if not-applicable is passed for any collected index ticker or empty symbol", () => {
+    for (const symbol of ["SPY", "spy ", "SPX", "QQQ", "NDX", "", "   "]) {
+      const denied = gate({
+        jev: verdict("BULLISH"),
+        netDrift: { kind: "not-applicable" },
+        order: { ...bullishOrder, symbol },
+      });
+      expect(denied).toMatchObject({
+        decision: "deny",
+        netDriftDirection: null,
+        netDriftRead: "no-data",
+      });
+      expect(denied.reasons.join(" ")).toMatch(
+        /cannot be marked not-applicable for collected index symbol/
+      );
+    }
+  });
 });

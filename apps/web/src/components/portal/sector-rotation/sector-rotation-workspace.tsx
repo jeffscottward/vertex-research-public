@@ -25,7 +25,7 @@ import {
   TableRow,
   TableScroll,
 } from "@darkfactory/ui";
-import { Pause, Play, RefreshCw, RotateCcw } from "lucide-react";
+import { Info, Pause, Play, RefreshCw, RotateCcw } from "lucide-react";
 import {
   type Dispatch,
   type SetStateAction,
@@ -37,8 +37,10 @@ import {
 } from "react";
 import { loadFailedLabel } from "../../status-time.ts";
 import { TickerLink } from "../../ticker-link.tsx";
+import { isOperatorAccessDenied } from "../agent-ops-client.tsx";
 import { writeQuery } from "../backtest-lab-query.ts";
 import { failureBody, failureNextStep } from "../load-failure-next-step.ts";
+import { DarkSelect, SegmentedPills } from "../wave4-controls.tsx";
 import { SectorBreadthCalendarCard } from "./sector-breadth-calendar.tsx";
 import type { SectorBreadthGateway } from "./sector-breadth-client.ts";
 import {
@@ -65,6 +67,7 @@ import {
   TAIL_LENGTHS,
   URL_DEFAULTS,
 } from "./sector-rotation-params.ts";
+import { StaplesRelativeCard } from "./staples-relative-card.tsx";
 
 // Sector rotation page: the map, a time scrubber and a table of the values at the chosen date.
 // Research only: a quadrant describes past prices and never authorizes a trade.
@@ -159,6 +162,7 @@ export const formatPeriods = (
 type LoadState =
   | Readonly<{ type: "idle" }>
   | Readonly<{ type: "loading" }>
+  | Readonly<{ type: "forbidden" }>
   | Readonly<{
       type: "error";
       message: string;
@@ -210,9 +214,6 @@ const selectionFromKey = (key: string): Selection => {
     pending: false,
   };
 };
-
-const selectClass =
-  "h-11 w-full rounded-md border border-border bg-background px-2 text-sm disabled:cursor-not-allowed disabled:opacity-60";
 
 const CustomListForm = ({
   onApply,
@@ -377,6 +378,8 @@ const RotationTable = ({
 const HeaderStatus = ({ state }: { readonly state: LoadState }) => {
   if (state.type === "loading")
     return <StatusBadge status="info">Loading</StatusBadge>;
+  if (state.type === "forbidden")
+    return <StatusBadge status="info">Read-only viewer</StatusBadge>;
   if (state.type === "error")
     return (
       <StatusBadge status="destructive">
@@ -407,65 +410,69 @@ const RotationControls = ({
   readonly tailLength: number;
   readonly timeframe: SectorRotationTimeframe;
   readonly universeId: string;
-}) => (
-  <div className="flex flex-wrap items-end gap-3">
-    <div className="space-y-1 text-sm">
-      <span className="block" id="sector-rotation-timeframe">
-        Timeframe
-      </span>
-      <div
-        aria-labelledby="sector-rotation-timeframe"
-        className="flex gap-1"
-        role="tablist"
-      >
-        {SECTOR_ROTATION_TIMEFRAMES.map((key) => (
-          <Button
-            aria-selected={key === timeframe}
-            key={key}
-            onClick={() => onTimeframe(key)}
-            role="tab"
-            size="sm"
-            variant={key === timeframe ? "primary" : "secondary"}
-          >
-            {TIMEFRAME_LABELS[key]}
-          </Button>
-        ))}
+}) => {
+  const universeOptions = [
+    ...(pending ? [{ label: "Loading lists…", value: universeId }] : []),
+    ...presets.map((preset) => ({ label: preset.label, value: preset.id })),
+    { label: "Custom list", value: CUSTOM_ID },
+  ];
+  return (
+    <div className="flex flex-wrap items-end gap-3">
+      <div className="space-y-1 text-sm">
+        <span
+          className="block text-muted-foreground text-xs"
+          id="sector-rotation-timeframe"
+        >
+          Timeframe
+        </span>
+        <SegmentedPills
+          ariaLabelledBy="sector-rotation-timeframe"
+          mode="tablist"
+          onChange={onTimeframe}
+          options={SECTOR_ROTATION_TIMEFRAMES.map((key) => ({
+            label: TIMEFRAME_LABELS[key],
+            value: key,
+          }))}
+          value={timeframe}
+        />
+      </div>
+      <div className="w-full space-y-1 text-sm sm:w-52">
+        <span
+          className="block text-muted-foreground text-xs"
+          id="sector-rotation-universe"
+        >
+          Universe
+        </span>
+        <DarkSelect
+          ariaBusy={pending}
+          ariaLabelledBy="sector-rotation-universe"
+          disabled={pending}
+          id="sector-rotation-universe-select"
+          onChange={onUniverse}
+          options={universeOptions}
+          value={universeId}
+        />
+      </div>
+      <div className="space-y-1 text-sm">
+        <span
+          className="block text-muted-foreground text-xs"
+          id="sector-rotation-tail"
+        >
+          Tail length
+        </span>
+        <SegmentedPills
+          ariaLabelledBy="sector-rotation-tail"
+          onChange={(next) => onTailLength(Number(next))}
+          options={TAIL_LENGTHS.map((length) => ({
+            label: `${length}P`,
+            value: String(length),
+          }))}
+          value={String(tailLength)}
+        />
       </div>
     </div>
-    <label className="w-full space-y-1 text-sm sm:w-48">
-      <span className="block">Universe</span>
-      <select
-        aria-busy={pending}
-        className={selectClass}
-        disabled={pending}
-        onChange={(event) => onUniverse(event.target.value)}
-        value={universeId}
-      >
-        {pending ? <option value={universeId}>Loading lists…</option> : null}
-        {presets.map((preset) => (
-          <option key={preset.id} value={preset.id}>
-            {preset.label}
-          </option>
-        ))}
-        <option value={CUSTOM_ID}>Custom list</option>
-      </select>
-    </label>
-    <label className="w-full space-y-1 text-sm sm:w-32">
-      <span className="block">Tail length</span>
-      <select
-        className={selectClass}
-        onChange={(event) => onTailLength(Number(event.target.value))}
-        value={tailLength}
-      >
-        {TAIL_LENGTHS.map((length) => (
-          <option key={length} value={length}>
-            {length} periods
-          </option>
-        ))}
-      </select>
-    </label>
-  </div>
-);
+  );
+};
 
 const LoadNotice = ({
   onRetry,
@@ -486,6 +493,28 @@ const LoadNotice = ({
           Loading sector rotation…
         </span>
         <Skeleton className="aspect-square w-full max-w-2xl" />
+      </div>
+    ) : null}
+    {state.type === "forbidden" ? (
+      <div
+        className="flex items-start gap-3 rounded-lg border border-info-border border-l-4 bg-info-subtle/60 p-4 text-sm"
+        data-viewer-restricted="sector-rotation"
+        role="status"
+      >
+        <Info
+          aria-hidden="true"
+          className="mt-0.5 size-4 shrink-0 text-info-foreground"
+        />
+        <div className="space-y-1">
+          <p className="font-medium text-foreground">
+            Read-only viewer snapshot
+          </p>
+          <p className="text-muted-foreground">
+            Operator access is required for interactive sector rotation maps.
+            The Sector Breadth Heat Calendar remains available alongside this
+            panel.
+          </p>
+        </div>
       </div>
     ) : null}
     {state.type === "error" ? (
@@ -563,9 +592,9 @@ const RotationTablePanel = ({
   );
 
 export interface SectorRotationWorkspaceProps {
-  readonly gateway?: SectorRotationGateway;
   /** Sector breadth heat calendar source; the browser API client when absent. */
   readonly breadthGateway?: SectorBreadthGateway | undefined;
+  readonly gateway?: SectorRotationGateway;
   /** Settings read from the URL by the page. */
   readonly initial?: SectorRotationSettings | undefined;
 }
@@ -666,15 +695,20 @@ export const SectorRotationWorkspace = ({
         if (id === request.current) setState({ map, type: "ready" });
         return;
       } catch (error) {
-        if (id === request.current)
-          setState({
-            failedAt: Date.now(),
-            message: describeSectorRotationFailure(error),
-            nextStep: failureNextStep(error, {
-              badRequest: "change the ticker list",
-            }),
-            type: "error",
-          });
+        if (id === request.current) {
+          if (isOperatorAccessDenied(error)) {
+            setState({ type: "forbidden" });
+          } else {
+            setState({
+              failedAt: Date.now(),
+              message: describeSectorRotationFailure(error),
+              nextStep: failureNextStep(error, {
+                badRequest: "change the ticker list",
+              }),
+              type: "error",
+            });
+          }
+        }
         return;
       }
     },
@@ -741,90 +775,94 @@ export const SectorRotationWorkspace = ({
         <QuadrantKpis date={date} rows={rows} />
       )}
 
-      <Panel
-        actions={
-          <RotationControls
-            onTailLength={setTailLength}
-            onTimeframe={setTimeframe}
-            onUniverse={setUniverseId}
-            pending={pending}
-            presets={presets}
-            tailLength={tailLength}
-            timeframe={timeframe}
-            universeId={universeId}
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] xl:items-start">
+        <Panel
+          actions={
+            <RotationControls
+              onTailLength={setTailLength}
+              onTimeframe={setTimeframe}
+              onUniverse={setUniverseId}
+              pending={pending}
+              presets={presets}
+              tailLength={tailLength}
+              timeframe={timeframe}
+              universeId={universeId}
+            />
+          }
+          contentClassName="space-y-4"
+          headingId="sector-rotation-map"
+          title="Rotation map"
+        >
+          {universeId === CUSTOM_ID ? (
+            <CustomListForm onApply={setCustomSymbols} />
+          ) : null}
+
+          <LoadNotice
+            onRetry={() => void load(timeframe, universe)}
+            state={state}
           />
-        }
-        contentClassName="space-y-4"
-        headingId="sector-rotation-map"
-        title="Rotation map"
-      >
-        {universeId === CUSTOM_ID ? (
-          <CustomListForm onApply={setCustomSymbols} />
-        ) : null}
-
-        <LoadNotice
-          onRetry={() => void load(timeframe, universe)}
-          state={state}
-        />
-        {map === null ? null : (
-          <>
-            <MapSummary map={map} />
-            {date === null ? (
-              <p className="text-muted-foreground text-sm">
-                No points to draw for this list yet.
-              </p>
-            ) : (
-              <>
-                <div className="flex flex-wrap items-end gap-3">
-                  <Button
-                    aria-label={playing ? "Pause" : "Play"}
-                    onClick={togglePlay}
-                    size="sm"
-                    variant="secondary"
-                  >
-                    {playing ? (
-                      <Pause aria-hidden="true" className="size-4" />
-                    ) : (
-                      <Play aria-hidden="true" className="size-4" />
-                    )}
-                    {playing ? "Pause" : "Play"}
-                  </Button>
-                  <label className="min-w-0 flex-1 basis-48 space-y-1 text-sm">
-                    <span className="block">
-                      Date <span className="font-mono">{date}</span>
-                    </span>
-                    <input
-                      aria-valuetext={date}
-                      className="min-h-11 w-full accent-primary"
-                      max={lastIndex}
-                      min={0}
-                      onChange={(event) => {
-                        setPlaying(false);
-                        setDateIndex(Number(event.target.value));
-                      }}
-                      type="range"
-                      value={position}
+          {map === null ? null : (
+            <>
+              <MapSummary map={map} />
+              {date === null ? (
+                <p className="text-muted-foreground text-sm">
+                  No points to draw for this list yet.
+                </p>
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-end gap-3">
+                    <Button
+                      aria-label={playing ? "Pause" : "Play"}
+                      onClick={togglePlay}
+                      size="sm"
+                      variant="secondary"
+                    >
+                      {playing ? (
+                        <Pause aria-hidden="true" className="size-4" />
+                      ) : (
+                        <Play aria-hidden="true" className="size-4" />
+                      )}
+                      {playing ? "Pause" : "Play"}
+                    </Button>
+                    <label className="min-w-0 flex-1 basis-48 space-y-1 text-sm">
+                      <span className="block">
+                        Date <span className="font-mono">{date}</span>
+                      </span>
+                      <input
+                        aria-valuetext={date}
+                        className="min-h-11 w-full accent-primary"
+                        max={lastIndex}
+                        min={0}
+                        onChange={(event) => {
+                          setPlaying(false);
+                          setDateIndex(Number(event.target.value));
+                        }}
+                        type="range"
+                        value={position}
+                      />
+                    </label>
+                  </div>
+                  <div className="mx-auto w-full min-w-0 max-w-2xl">
+                    <SectorRotationChart
+                      benchmark={map.benchmark}
+                      date={date}
+                      highlighted={hovered}
+                      onHighlight={setHovered}
+                      series={map.series}
+                      tailLength={tailLength}
+                      timeframe={map.timeframe}
                     />
-                  </label>
-                </div>
-                <div className="mx-auto w-full min-w-0 max-w-2xl">
-                  <SectorRotationChart
-                    benchmark={map.benchmark}
-                    date={date}
-                    highlighted={hovered}
-                    onHighlight={setHovered}
-                    series={map.series}
-                    tailLength={tailLength}
-                    timeframe={map.timeframe}
-                  />
-                </div>
-              </>
-            )}
-          </>
-        )}
-      </Panel>
+                  </div>
+                </>
+              )}
+            </>
+          )}
+        </Panel>
 
-      <SectorBreadthCalendarCard gateway={breadthGateway} />
+        <SectorBreadthCalendarCard gateway={breadthGateway} />
+      </div>
+
+      <StaplesRelativeCard map={map} />
 
       <RotationTablePanel
         date={date}

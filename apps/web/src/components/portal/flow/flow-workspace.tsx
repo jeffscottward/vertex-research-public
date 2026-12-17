@@ -128,7 +128,9 @@ import {
 import { loadFailedLabel } from "../../status-time.ts";
 import { OperatorAccessRequired } from "../agent-ops-client.tsx";
 import { describeApiFailure } from "../api-failure.ts";
-import { FLOW_SELECT_CLASS, FlowControlPanel } from "./flow-control-panel.tsx";
+import { SegmentedPills, tablistNextIndex } from "../terminal-controls.tsx";
+import { WallDriftBadge } from "../wall-drift-badge.tsx";
+import { FlowControlPanel } from "./flow-control-panel.tsx";
 import { FlowGammaLevelsChart } from "./flow-gamma-levels-chart.tsx";
 import {
   type FlowHedgingPressureFailure,
@@ -155,7 +157,6 @@ import {
   type FlowTradeBubblesFailure,
   FlowTradeBubblesPanel,
 } from "./flow-trade-bubbles-panel.tsx";
-import { WallDriftBadge } from "../wall-drift-badge.tsx";
 
 export interface FlowGateway {
   readonly control: (input: FlowControlInput) => Promise<FlowControl>;
@@ -221,6 +222,28 @@ export const createBrowserFlowGateway = (): FlowGateway => {
 
 const BUY_FILL = VERTEX_VIZ_VARS.bull;
 const SELL_FILL = VERTEX_VIZ_VARS.bear;
+
+const FLOW_WINDOW_PILL_LABELS: Readonly<Record<FlowWindowMinutes, string>> =
+  Object.freeze({
+    15: "15m",
+    30: "30m",
+    60: "1h",
+    120: "2h",
+    240: "4h",
+    390: "1D",
+  });
+
+type FlowDeskTab = "overview" | "depth" | "options" | "snapshot";
+
+const FLOW_DESK_TABS: readonly Readonly<{
+  id: FlowDeskTab;
+  label: string;
+}>[] = Object.freeze([
+  { id: "overview", label: "Overview" },
+  { id: "depth", label: "Depth & Tape" },
+  { id: "options", label: "Options & GEX" },
+  { id: "snapshot", label: "Snapshot Tables" },
+]);
 
 type Failure =
   | Readonly<{ kind: "forbidden" }>
@@ -739,6 +762,194 @@ const EventsPanel = ({ snapshot }: Readonly<{ snapshot: FlowSnapshot }>) => (
   </Panel>
 );
 
+const OverviewKpiRibbon = ({
+  snapshot,
+}: Readonly<{ snapshot: FlowSnapshot }>) => (
+  <dl
+    className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5"
+    data-flow-overview-kpis=""
+  >
+    <div className="rounded-md border border-border bg-card px-3 py-2">
+      <dt className="text-muted-foreground text-xs">Short-term factors</dt>
+      <dd className="mt-0.5">
+        <StatusBadge plain status={SUMMARY_TONE[snapshot.confluence.summary]}>
+          {shortTermBadge(snapshot.confluence)}
+        </StatusBadge>
+      </dd>
+    </div>
+    <div className="rounded-md border border-border bg-card px-3 py-2">
+      <dt className="text-muted-foreground text-xs">
+        Order flow delta ({snapshot.symbol})
+      </dt>
+      <dd className="mt-0.5 font-mono font-semibold text-sm tabular-nums">
+        {formatSigned(snapshot.orderFlow.delta)}
+      </dd>
+    </div>
+    <div className="rounded-md border border-border bg-card px-3 py-2">
+      <dt className="text-muted-foreground text-xs">
+        Option prints ({snapshot.optionsFlow.ticker})
+      </dt>
+      <dd className="mt-0.5 font-mono font-semibold text-sm tabular-nums">
+        {formatCount(snapshot.optionsFlow.trades)}
+      </dd>
+    </div>
+    <div className="rounded-md border border-border bg-card px-3 py-2">
+      <dt className="text-muted-foreground text-xs">GEX regime</dt>
+      <dd className="mt-0.5 truncate font-medium text-sm">
+        {snapshot.gex === null
+          ? "No GEX snapshot"
+          : gexMetrics(snapshot.gex)
+              .slice(0, 1)
+              .map((metric) => metric.value)}
+      </dd>
+    </div>
+    <div className="rounded-md border border-border bg-card px-3 py-2">
+      <dt className="text-muted-foreground text-xs">Snapshot as of</dt>
+      <dd className="mt-0.5 font-medium font-mono text-sm tabular-nums">
+        {formatNyTime(snapshot.windowEnd)}
+      </dd>
+    </div>
+  </dl>
+);
+
+const OverviewFlowTapeCard = ({
+  onOpenSnapshot,
+  snapshot,
+}: Readonly<{
+  onOpenSnapshot: () => void;
+  snapshot: FlowSnapshot;
+}>) => {
+  const prints =
+    snapshot.optionsFlow.trades === 0
+      ? []
+      : optionPrintRows(snapshot.optionsFlow.topPrints);
+  const events = eventRows(snapshot.events);
+  return (
+    <Panel
+      data-flow-overview-tape={snapshot.symbol}
+      description={
+        <span>
+          {snapshot.optionsFlow.ticker} flow tape · as of{" "}
+          <time dateTime={snapshot.windowEnd}>
+            {formatNyTime(snapshot.windowEnd)}
+          </time>
+        </span>
+      }
+      title="Flow tape & recent events"
+    >
+      <div className="space-y-4">
+        {snapshot.optionsFlow.trades > 0 ? (
+          <FlowSentimentGauge
+            bearishPremium={snapshot.optionsFlow.bearishPremium}
+            bullishPremium={snapshot.optionsFlow.bullishPremium}
+            subtitle={`${snapshot.optionsFlow.ticker} directional premium`}
+          />
+        ) : null}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-medium text-muted-foreground text-xs uppercase tracking-wide">
+              Top option prints
+            </h3>
+            <span className="font-mono text-muted-foreground text-xs tabular-nums">
+              {prints.length} shown
+            </span>
+          </div>
+          {prints.length === 0 ? (
+            <p
+              className="text-muted-foreground text-xs"
+              data-flow-overview-prints-empty=""
+            >
+              No option prints in this window.
+            </p>
+          ) : (
+            <ul className="divide-y divide-border rounded-md border border-border">
+              {prints.slice(0, 6).map((row) => (
+                <li
+                  className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-2 text-xs"
+                  data-flow-overview-print=""
+                  key={row.key}
+                >
+                  <div className="min-w-0">
+                    <span className="font-medium font-mono text-foreground">
+                      {row.expiry} {row.strike}
+                      {row.right}
+                    </span>
+                    <span className="ml-2 text-muted-foreground tabular-nums">
+                      {row.time} · {row.kind}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium font-mono tabular-nums">
+                      {row.premium}
+                    </span>
+                    <StatusBadge plain status={row.tone}>
+                      {row.sentiment}
+                    </StatusBadge>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-medium text-muted-foreground text-xs uppercase tracking-wide">
+              Recent events
+            </h3>
+            <span className="font-mono text-muted-foreground text-xs tabular-nums">
+              {events.length} in window
+            </span>
+          </div>
+          {events.length === 0 ? (
+            <p
+              className="text-muted-foreground text-xs"
+              data-flow-overview-events-empty=""
+            >
+              No events in this window.
+            </p>
+          ) : (
+            <ol className="divide-y divide-border rounded-md border border-border">
+              {events.slice(0, 6).map((row) => (
+                <li
+                  className="space-y-0.5 px-2.5 py-2 text-xs"
+                  data-flow-overview-event=""
+                  key={row.key}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-foreground">
+                      {row.kind}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-muted-foreground tabular-nums">
+                        {row.time}
+                      </span>
+                      <StatusBadge plain status={row.tone}>
+                        {row.direction}
+                      </StatusBadge>
+                    </div>
+                  </div>
+                  <p className="text-muted-foreground">{row.detail}</p>
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+        <div className="flex justify-end">
+          <Button
+            data-flow-open-snapshot=""
+            onClick={onOpenSnapshot}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            Open full snapshot tables
+          </Button>
+        </div>
+      </div>
+    </Panel>
+  );
+};
+
 const SnapshotView = ({ snapshot }: Readonly<{ snapshot: FlowSnapshot }>) => (
   <div className="space-y-6" data-flow-snapshot={snapshot.symbol}>
     <ConfluencePanel confluence={snapshot.confluence} />
@@ -755,6 +966,7 @@ export const FlowWorkspace = ({
   refreshMs = FLOW_REFRESH_MS,
 }: Readonly<{ gateway?: FlowGateway; refreshMs?: number }>) => {
   const [gateway] = useState(() => supplied ?? createBrowserFlowGateway());
+  const [activeTab, setActiveTab] = useState<FlowDeskTab>("overview");
   const [symbol, setSymbol] = useState<FlowSymbol>("SPY");
   const [minutes, setMinutes] =
     useState<FlowWindowMinutes>(FLOW_DEFAULT_WINDOW);
@@ -1232,93 +1444,116 @@ export const FlowWorkspace = ({
   const bubblesSymbol = optionBubblesSymbolOf(symbol);
   const offExchangeSymbol = offExchangeSymbolOf(symbol);
 
+  const handleSymbolChange = (option: FlowSymbol) => {
+    if (option === symbol) return;
+    setSnapshot(null);
+    // Hedging pressure, put/call ratio, and strike heatmap show the symbol itself.
+    setHedging(null);
+    setHedgingFailure(null);
+    setPutCallRatio(null);
+    setPutCallRatioFailure(null);
+    heatmapLatest.current += 1;
+    setStrikeHeatmap(null);
+    setStrikeHeatmapFailure(null);
+    bubblesLatest.current += 1;
+    setOptionBubbles(null);
+    setOptionBubblesFailure(null);
+    offExchangeLatest.current += 1;
+    setOffExchangeLevels(null);
+    setOffExchangeFailure(null);
+    // The control panel and the tape speed panel show the group's future.
+    if (groupOfSymbol(option) !== groupOfSymbol(symbol)) {
+      setControl(null);
+      setControlFailure(null);
+      setTapeSpeed(null);
+      setTapeSpeedFailure(null);
+      setLiquidityHeatmap(null);
+      setLiquidityHeatmapFailure(null);
+    }
+    setSymbol(option);
+  };
+
+  const handleWindowChange = (next: string) => {
+    setSnapshot(null);
+    setTapeSpeed(null);
+    setTapeSpeedFailure(null);
+    setLiquidityHeatmap(null);
+    setLiquidityHeatmapFailure(null);
+    setMinutes(Number(next) as FlowWindowMinutes);
+  };
+
   return (
-    <div className="space-y-6" data-flow-state={pending ? "loading" : "idle"}>
-      <div className="flex flex-wrap items-end gap-3" data-flow-controls="">
-        <fieldset className="space-y-1">
-          <legend className="text-muted-foreground text-xs">Symbol</legend>
-          <div className="inline-flex gap-1 rounded-md border border-border p-0.5">
-            {FLOW_VIEW_SYMBOLS.map((option) => (
-              <Button
-                aria-pressed={option === symbol}
-                key={option}
-                onClick={() => {
-                  if (option === symbol) return;
-                  setSnapshot(null);
-                  // Hedging pressure, put/call ratio, and strike heatmap show the symbol itself.
-                  setHedging(null);
-                  setHedgingFailure(null);
-                  setPutCallRatio(null);
-                  setPutCallRatioFailure(null);
-                  heatmapLatest.current += 1;
-                  setStrikeHeatmap(null);
-                  setStrikeHeatmapFailure(null);
-                  bubblesLatest.current += 1;
-                  setOptionBubbles(null);
-                  setOptionBubblesFailure(null);
-                  offExchangeLatest.current += 1;
-                  setOffExchangeLevels(null);
-                  setOffExchangeFailure(null);
-                  // The control panel and the tape speed panel show the group's future.
-                  if (groupOfSymbol(option) !== groupOfSymbol(symbol)) {
-                    setControl(null);
-                    setControlFailure(null);
-                    setTapeSpeed(null);
-                    setTapeSpeedFailure(null);
-                    setLiquidityHeatmap(null);
-                    setLiquidityHeatmapFailure(null);
-                  }
-                  setSymbol(option);
-                }}
-                size="sm"
-                variant={option === symbol ? "secondary" : "ghost"}
-              >
-                {option}
-              </Button>
-            ))}
+    <div className="space-y-4" data-flow-state={pending ? "loading" : "idle"}>
+      <div
+        className="flex flex-wrap items-end justify-between gap-3 rounded-lg border border-border bg-card px-3 py-2.5"
+        data-flow-controls=""
+      >
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="space-y-1">
+            <span className="block text-muted-foreground text-xs">Symbol</span>
+            <SegmentedPills
+              ariaLabel="Symbol"
+              groupDataAttrs={{ "data-flow-symbol": symbol }}
+              onChange={handleSymbolChange}
+              options={FLOW_VIEW_SYMBOLS.map((option) => ({
+                label: option,
+                value: option,
+              }))}
+              size="compact"
+              value={symbol}
+            />
           </div>
-        </fieldset>
-        <label className="space-y-1">
-          <span className="block text-muted-foreground text-xs">Window</span>
-          <select
-            className={FLOW_SELECT_CLASS}
-            data-flow-window=""
-            onChange={(event) => {
-              setSnapshot(null);
-              setTapeSpeed(null);
-              setTapeSpeedFailure(null);
-              setLiquidityHeatmap(null);
-              setLiquidityHeatmapFailure(null);
-              setMinutes(Number(event.target.value) as FlowWindowMinutes);
-            }}
-            value={minutes}
+          <div className="space-y-1">
+            <span className="block text-muted-foreground text-xs">Window</span>
+            <SegmentedPills
+              ariaLabel="Window"
+              groupDataAttrs={{ "data-flow-window": String(minutes) }}
+              onChange={handleWindowChange}
+              options={FLOW_WINDOW_MINUTES.map((option) => ({
+                label: FLOW_WINDOW_PILL_LABELS[option],
+                value: String(option),
+              }))}
+              size="compact"
+              value={String(minutes)}
+            />
+          </div>
+          <Button
+            data-flow-refresh=""
+            disabled={pending}
+            onClick={() => void load()}
+            size="sm"
+            variant="outline"
           >
-            {FLOW_WINDOW_MINUTES.map((option) => (
-              <option key={option} value={option}>
-                {windowLabel(option)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <Button
-          data-flow-refresh=""
-          disabled={pending}
-          onClick={() => void load()}
-          variant="outline"
+            <RotateCcw aria-hidden="true" className="size-4" />
+            Refresh
+          </Button>
+          <p
+            aria-live="polite"
+            className="min-h-8 content-center text-muted-foreground text-xs"
+            role="status"
+          >
+            {pending
+              ? "Loading flow…"
+              : `Auto-refreshes every ${Math.round(refreshMs / 1000)} s.`}
+          </p>
+        </div>
+        <details
+          className="w-full rounded-md border border-border bg-muted/20 px-3 py-1.5 text-muted-foreground text-xs"
+          data-flow-methodology=""
         >
-          <RotateCcw aria-hidden="true" className="size-4" />
-          Refresh
-        </Button>
-        <p
-          aria-live="polite"
-          className="min-h-11 content-center text-muted-foreground text-xs"
-          role="status"
-        >
-          {pending
-            ? "Loading flow…"
-            : `Auto-refreshes every ${Math.round(refreshMs / 1000)} s.`}
-        </p>
+          <summary className="cursor-pointer select-none font-medium text-foreground">
+            Methodology notes · {windowLabel(minutes)}
+          </summary>
+          <p className="mt-1.5 leading-relaxed">
+            Read-only research view. ES and NQ live DOM streams from active CME
+            L2 depth and tape (recorded fallback when offline), while historical
+            depth is recorded (5 s streamed, 1 min sampled fallback); SPY depth
+            and SPY ticks are sampled, so their totals cover only the seconds
+            shown above.
+          </p>
+        </details>
       </div>
+
       {failure === null ? null : (
         <p className="text-sm" data-flow-error="" role="alert">
           {snapshot === null
@@ -1326,121 +1561,227 @@ export const FlowWorkspace = ({
             : `${loadFailedLabel(failure.failedAt)} · Refresh failed: ${failure.message} · showing the snapshot as of ${formatNyDateTime(snapshot.windowEnd)} · retrying every ${Math.round(refreshMs / 1000)} s`}
         </p>
       )}
-      <WallDriftBadge
-        heading="h2"
-        view={flowWallDriftView(
-          snapshot,
-          failure?.kind === "error" ? failure.message : null,
-          control === null
-            ? controlFailure === null
-              ? { kind: "loading" }
-              : {
-                  kind: "failed",
-                  message: `${controlFailure.code}: ${controlFailure.message}`,
-                }
-            : { control, kind: "ready" },
-          loadedAt
-        )}
-      />
-      <FlowControlPanel
-        control={control}
-        failure={controlFailure}
-        now={loadedAt}
-        refreshMs={refreshMs}
-      />
       {notCollected === null ? null : (
         <p className="text-muted-foreground text-sm" data-flow-not-collected="">
           {notCollected}
         </p>
       )}
-      <FlowTapeSpeedPanel
-        document={tapeSpeed}
-        failure={tapeSpeedFailure}
-        refreshMs={refreshMs}
-        symbol={symbol}
-      />
-      <FlowLiveDomPanel gateway={gateway} symbol={symbol} />
-      <FlowTradeBubblesPanel
-        document={tradeBubbles}
-        failure={tradeBubblesFailure}
-        gex={snapshot?.symbol === symbol ? snapshot.gex : null}
-        refreshMs={refreshMs}
-        symbol={symbol}
-      />
-      <FlowLiquidityHeatmapPanel
-        document={liquidityHeatmap}
-        failure={liquidityHeatmapFailure}
-        refreshMs={refreshMs}
-        symbol={symbol}
-      />
-      {hedgingSymbol === null ? null : (
-        <FlowHedgingPressurePanel
-          document={hedging}
-          failure={hedgingFailure}
-          refreshMs={refreshMs}
-          symbol={hedgingSymbol}
-        />
-      )}
-      {putCallSymbol === null ? null : (
-        <FlowPutCallRatioPanel
-          document={putCallRatio}
-          failure={putCallRatioFailure}
-          refreshMs={refreshMs}
-          symbol={putCallSymbol}
-        />
-      )}
-      {bubblesSymbol === null ? null : (
-        <FlowOptionBubblesPanel
-          document={
-            optionBubbles?.symbol === bubblesSymbol ? optionBubbles : null
-          }
-          failure={optionBubblesFailure}
-          gex={snapshot?.symbol === symbol ? snapshot.gex : null}
-          minPremiumUsd={bubblesMinPremiumUsd}
-          onMinPremiumChange={handleBubblesMinPremiumChange}
-          onRetry={handleBubblesRetry}
-          pending={optionBubblesPending}
-          refreshMs={refreshMs}
-          symbol={bubblesSymbol}
-        />
-      )}
-      {heatmapSymbol === null ? null : (
-        <FlowStrikeHeatmapPanel
-          bucketMinutes={heatmapBucketMinutes}
-          document={
-            strikeHeatmap?.symbol === heatmapSymbol ? strikeHeatmap : null
-          }
-          failure={strikeHeatmapFailure}
-          onBucketMinutesChange={handleHeatmapBucketChange}
-          onRetry={handleHeatmapRetry}
-          pending={strikeHeatmapPending}
-          refreshMs={refreshMs}
-          symbol={heatmapSymbol}
-        />
-      )}
-      {offExchangeSymbol === null ? null : (
-        <FlowOffExchangeLevelsPanel
-          document={
-            offExchangeLevels?.symbol === offExchangeSymbol
-              ? offExchangeLevels
-              : null
-          }
-          failure={offExchangeFailure}
-          onRangeChange={handleOffExchangeRangeChange}
-          onRetry={handleOffExchangeRetry}
-          pending={offExchangePending}
-          range={offExchangeRange}
-          refreshMs={refreshMs}
-          symbol={offExchangeSymbol}
-        />
-      )}
-      {snapshot === null ? null : <SnapshotView snapshot={snapshot} />}
-      <p className="text-muted-foreground text-xs">
-        Read-only research view. ES and NQ live DOM streams from active CME L2
-        depth and tape (recorded fallback when offline), while historical depth
-        is recorded (5 s streamed, 1 min sampled fallback); SPY depth and SPY
-        ticks are sampled, so their totals cover only the seconds shown above.
-      </p>
+
+      <div
+        aria-label="Flow desk views"
+        className="flex flex-wrap items-center gap-1 border-border border-b pb-2"
+        data-flow-tabs=""
+        onKeyDown={(event) => {
+          const current = FLOW_DESK_TABS.findIndex(
+            (tab) => tab.id === activeTab
+          );
+          const next = tablistNextIndex(
+            current,
+            FLOW_DESK_TABS.length,
+            event.key
+          );
+          if (next === null) return;
+          const target = FLOW_DESK_TABS[
+            next
+          ] as (typeof FLOW_DESK_TABS)[number];
+          event.preventDefault();
+          setActiveTab(target.id);
+          document.getElementById(`flow-tab-${target.id}`)?.focus();
+        }}
+        role="tablist"
+      >
+        {FLOW_DESK_TABS.map((tab) => {
+          const selected = activeTab === tab.id;
+          return (
+            <button
+              aria-controls={selected ? `flow-panel-${tab.id}` : undefined}
+              aria-selected={selected}
+              className={
+                selected
+                  ? "inline-flex min-h-9 items-center rounded-md border border-[var(--vx-viz-gold-accent)]/60 bg-[var(--vx-viz-gold-accent)]/15 px-3 font-medium text-foreground text-sm transition-colors focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-1"
+                  : "inline-flex min-h-9 items-center rounded-md border border-transparent px-3 font-medium text-muted-foreground text-sm transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-1"
+              }
+              data-flow-tab={tab.id}
+              id={`flow-tab-${tab.id}`}
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              role="tab"
+              tabIndex={selected ? 0 : -1}
+              type="button"
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div
+        aria-labelledby={`flow-tab-${activeTab}`}
+        className="space-y-4"
+        data-flow-tabpanel={activeTab}
+        id={`flow-panel-${activeTab}`}
+        role="tabpanel"
+      >
+        {activeTab === "overview" ? (
+          <>
+            <WallDriftBadge
+              heading="h2"
+              view={flowWallDriftView(
+                snapshot,
+                failure?.kind === "error" ? failure.message : null,
+                control === null
+                  ? controlFailure === null
+                    ? { kind: "loading" }
+                    : {
+                        kind: "failed",
+                        message: `${controlFailure.code}: ${controlFailure.message}`,
+                      }
+                  : { control, kind: "ready" },
+                loadedAt
+              )}
+            />
+            {snapshot === null ? null : (
+              <OverviewKpiRibbon snapshot={snapshot} />
+            )}
+            <div className="grid gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(20rem,0.85fr)]">
+              <div className="min-w-0">
+                <FlowControlPanel
+                  control={control}
+                  failure={controlFailure}
+                  now={loadedAt}
+                  refreshMs={refreshMs}
+                />
+              </div>
+              {snapshot === null ? null : (
+                <div className="min-w-0">
+                  <OverviewFlowTapeCard
+                    onOpenSnapshot={() => setActiveTab("snapshot")}
+                    snapshot={snapshot}
+                  />
+                </div>
+              )}
+            </div>
+          </>
+        ) : null}
+
+        {activeTab === "depth" ? (
+          <>
+            <FlowTapeSpeedPanel
+              document={tapeSpeed}
+              failure={tapeSpeedFailure}
+              refreshMs={refreshMs}
+              symbol={symbol}
+            />
+            <FlowLiveDomPanel gateway={gateway} symbol={symbol} />
+            <FlowTradeBubblesPanel
+              document={tradeBubbles}
+              failure={tradeBubblesFailure}
+              gex={snapshot?.symbol === symbol ? snapshot.gex : null}
+              refreshMs={refreshMs}
+              symbol={symbol}
+            />
+            <FlowLiquidityHeatmapPanel
+              document={liquidityHeatmap}
+              failure={liquidityHeatmapFailure}
+              refreshMs={refreshMs}
+              symbol={symbol}
+            />
+          </>
+        ) : null}
+
+        {activeTab === "options" ? (
+          <>
+            {hedgingSymbol === null ? (
+              <Panel title={`Options & GEX (${symbol})`}>
+                <p
+                  className="text-muted-foreground text-sm"
+                  data-flow-options-empty=""
+                >
+                  Options &amp; GEX flow panels (hedging pressure, put/call
+                  ratio, option bubbles, strike heatmap, and off-exchange
+                  levels) are collected for SPY and ES.
+                </p>
+              </Panel>
+            ) : (
+              <FlowHedgingPressurePanel
+                document={hedging}
+                failure={hedgingFailure}
+                refreshMs={refreshMs}
+                symbol={hedgingSymbol}
+              />
+            )}
+            {putCallSymbol === null ? null : (
+              <FlowPutCallRatioPanel
+                document={putCallRatio}
+                failure={putCallRatioFailure}
+                refreshMs={refreshMs}
+                symbol={putCallSymbol}
+              />
+            )}
+            {bubblesSymbol === null ? null : (
+              <FlowOptionBubblesPanel
+                document={
+                  optionBubbles?.symbol === bubblesSymbol ? optionBubbles : null
+                }
+                failure={optionBubblesFailure}
+                gex={snapshot?.symbol === symbol ? snapshot.gex : null}
+                minPremiumUsd={bubblesMinPremiumUsd}
+                onMinPremiumChange={handleBubblesMinPremiumChange}
+                onRetry={handleBubblesRetry}
+                pending={optionBubblesPending}
+                refreshMs={refreshMs}
+                symbol={bubblesSymbol}
+              />
+            )}
+            {heatmapSymbol === null ? null : (
+              <FlowStrikeHeatmapPanel
+                bucketMinutes={heatmapBucketMinutes}
+                document={
+                  strikeHeatmap?.symbol === heatmapSymbol ? strikeHeatmap : null
+                }
+                failure={strikeHeatmapFailure}
+                onBucketMinutesChange={handleHeatmapBucketChange}
+                onRetry={handleHeatmapRetry}
+                pending={strikeHeatmapPending}
+                refreshMs={refreshMs}
+                symbol={heatmapSymbol}
+              />
+            )}
+            {offExchangeSymbol === null ? null : (
+              <FlowOffExchangeLevelsPanel
+                document={
+                  offExchangeLevels?.symbol === offExchangeSymbol
+                    ? offExchangeLevels
+                    : null
+                }
+                failure={offExchangeFailure}
+                onRangeChange={handleOffExchangeRangeChange}
+                onRetry={handleOffExchangeRetry}
+                pending={offExchangePending}
+                range={offExchangeRange}
+                refreshMs={refreshMs}
+                symbol={offExchangeSymbol}
+              />
+            )}
+          </>
+        ) : null}
+
+        {activeTab === "snapshot" ? (
+          snapshot === null ? (
+            <Panel title={`Snapshot tables (${symbol})`}>
+              <p
+                className="text-muted-foreground text-sm"
+                data-flow-snapshot-pending=""
+                role="status"
+              >
+                Loading snapshot tables…
+              </p>
+            </Panel>
+          ) : (
+            <SnapshotView snapshot={snapshot} />
+          )
+        ) : null}
+      </div>
     </div>
   );
 };

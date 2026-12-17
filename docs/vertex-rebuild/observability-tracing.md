@@ -34,24 +34,33 @@ Status: implemented (card vertex-gauntlet-observability-tracing, 2026-11-29). Cl
 ### 3. Agent chat tracing (`@darkfactory/observability/chat-trace`)
 
 - `createChatTracer()` keeps the 50 newest traces in memory, at most 200 spans each (extra spans count in `droppedSpans`).
-- `runAssistantTurn` takes an optional `tracer` and `requestId`. When present it records:
-  - the trace `assistant.turn` (model, mode, teach, request id, stop reason, steps, model calls, total tokens, status and error code; a budget refusal is `BUDGET_EXCEEDED`, and an unexpected failure such as a budget store error closes the trace as `INTERNAL`);
+- Each trace tracks session and parent lineage (`sessionId`, `parentTraceId`), configuration versions (`promptVersion`, `toolsetVersion`, `variant`), and a non-binary `outcome` (`status: "pending" | "scored" | "expired"`, `score` in `[0, 1]`, redacted `reason`, `updatedAt`). `setOutcome(traceId, input)` updates a trace's outcome and `listBySession(sessionId, limit?)` returns traces for one session newest first.
+- `runAssistantTurn` takes optional `tracer`, `requestId`, `sessionId`, `parentTraceId`, `variant`, and `recordMetric`. When present it records:
+  - the trace `assistant.turn` (session id, model, prompt/toolset versions, variant, mode, teach, request id, stop reason, steps, model calls, retries, total tokens, status and error code; a budget refusal is `BUDGET_EXCEEDED`, and an unexpected failure such as a budget store error closes the trace as `INTERNAL`);
   - `prompt.build` (message count, user message length);
-  - `model.call.<n>` (tool choice, input and output tokens, reply length, number of tool calls, latency, error code on failure);
-  - `step.<n>` (number of tool calls) with one child `tool.<name>` span per tool call (result length, `tool_error` on failure).
-- Attribute values are numbers, booleans or strings up to 120 characters, at most 16 keys, and pass the logger redaction. Nested values are dropped, not serialized, so no payload can ride along. Prompt text, history, tool arguments, tool results and reply text are never recorded; a test checks this with marker strings.
-- `assistant.send` passes the process tracer and the oRPC request id.
+  - `model.call.<n>` (tool choice, retries, input and output tokens, reply length, number of tool calls, latency, error code on failure);
+  - `step.<n>` (number of tool calls) with one child `tool.<name>` span per tool call (result length, `tool_error` on failure);
+  - domain-neutral OTel metrics (`agent.turn_duration_ms`, `agent.step_count` histograms; `agent.tokens`, `agent.tool_calls`, `agent.retries` counters).
+- Attribute values are numbers, booleans or strings up to 120 characters, at most 16 keys, and pass the logger redaction. Top-level lineage, version, and outcome strings pass `scrubLogText(scrubSecretText(...))`. Prompt text, history, tool arguments, tool results and reply text are never recorded; a test checks this with marker strings.
+- `assistant.send` passes the process tracer, the oRPC request id, `sessionId = thread.id`, and `context.span.recordMetric`.
 
-### 4. Inspection endpoint
+### 4. Inspection, durable persistence, and outcome endpoints
 
-- `observability.snapshot` (`GET /observability/snapshot`, input `traceLimit` 1-50, default 20) returns `generatedAt`, the procedure stats (slowest average first) and the newest chat traces.
-- Access: operators only. `requireOperator` runs first; the handler then refuses read-only agent viewers (`callerCanWrite` false), because chat traces describe the operator's own turns. API keys are refused by the key scope interceptor (the `observability` root is not on the key list).
+- `observability.snapshot` (`GET /observability/snapshot`, input `traceLimit` 1-50, default 20) returns `generatedAt`, the procedure stats (slowest average first), the newest in-process chat traces, and `trajectorySummary` counts (`golden`, `failure`, `middling`, `pending`, `total`).
+- `observability.recordOutcome` (`POST /observability/outcomes`) attaches a `pending`, `scored` (`[0, 1]`), or `expired` outcome (defaulting `expired` to score `0` when omitted) to a trace. When `repositories.agentDurableOutcomes` is configured, PostgreSQL is the primary store (settling any open watcher and outbox timeout row and syncing `agent_eval_dataset_entries`), then mirrors into `processChatTracer` and records the `agent.outcome_score` OTel histogram when a numeric score is present.
+- Durable PostgreSQL endpoints (card `vertex-agent-durable-outcomes-db`, [durable-agent-outcomes-design.md](durable-agent-outcomes-design.md)):
+  - `observability.traces.list` (`GET /observability/traces`) and `observability.traces.get` (`GET /observability/traces/{traceId}`): query redacted traces, ordered spans, trajectory bucket counts, and per-variant outcome summaries from `agent_chat_traces` and `agent_chat_spans`.
+  - `observability.watchers.register` (`POST /observability/watchers`), `observability.watchers.list` (`GET /observability/watchers`), `observability.watchers.receiveEvent` (`POST /observability/watchers/events`), and `observability.watchers.drainDue` (`POST /observability/watchers/drain`): manage outbox-backed deferred outcome watchers (`agent_outcome_watchers` + `outbox_events`) with exponential time decay, SHA-256 hashed match keys, and fenced `FOR UPDATE SKIP LOCKED` timeout sweeps.
+  - `observability.evalDataset.list` (`GET /observability/eval-dataset`) and `observability.evalDataset.annotate` (`POST /observability/eval-dataset/annotate`): inspect and annotate curated `golden` and `failure` trajectories in `agent_eval_dataset_entries` without duplicating trace/span blobs or writing JSON files.
+- Cross-isolate concurrency leases and write-through persistence in `assistant.send`: when `repositories.agentDurableOutcomes` is configured (and no test limiter override is injected), `assistant.send` acquires a PostgreSQL advisory-locked lease in `agent_concurrency_leases` (failing closed with `STORAGE_ERROR` on DB outage and returning `RATE_LIMITED` at the per-user cap), persists the finished redacted `ChatTrace` best-effort at turn completion (including failed turns), and releases the lease via hard delete in `finally`.
+- Scheduled maintenance CLI: `bun run vertex:agent-outcomes:tick` (`scripts/vertex-agent-outcomes-tick.ts`) drains due watcher timeout outbox rows and prunes expired leases, old settled watchers, and non-curated traces older than the retention window (default 90 days) while preserving curated eval traces.
+- Access: operators only. `requireOperator` runs first; every `observability.*` handler then refuses read-only agent viewers (`callerCanWrite` false), because chat traces describe the operator's own turns. API keys are refused by the key scope interceptor (the `observability` root is not on the key list).
 
 ## Limits and trade-offs
 
-- Per process: each Worker isolate and the QuantVPS Node process has its own recorder and tracer. A snapshot shows what the isolate that served it measured since it started. This is a diagnostic view, not an audit record; durable history stays with the OTel exporter when one is configured.
-- Not data: nothing is written to Postgres or to files (golden rules 6 and 13 are unaffected).
-- No new dependency, no new environment variable, no new infrastructure.
+- Procedure stats and `observability.snapshot` remain per-process diagnostic views; durable cross-isolate traces, outcomes, deferred watchers, concurrency leases, and golden/failure eval datasets live in PostgreSQL (`packages/db/src/schema/agent-durable-outcomes.ts`).
+- No JSON data files are written (golden rules 6 and 13 hold).
+- No new dependency, no new external queue service, and zero changes to trading execution, arming, or risk paths.
 
 ## Not in scope
 

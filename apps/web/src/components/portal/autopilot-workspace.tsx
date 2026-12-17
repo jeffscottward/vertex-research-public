@@ -17,6 +17,8 @@ import {
   SECTOR_ROTATION_SECTORS,
 } from "@darkfactory/api";
 import {
+  Button,
+  StatCard,
   StatusBadge,
   Table,
   TableBody,
@@ -26,7 +28,7 @@ import {
   TableHeader,
   TableRow,
 } from "@darkfactory/ui";
-import { CircleCheck, CircleX } from "lucide-react";
+import { CircleCheck, CircleX, Plus } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useId, useState } from "react";
 
@@ -78,6 +80,11 @@ import {
 } from "./engine-comparison.tsx";
 import { describeMarketDataFailure } from "./market-data-client.ts";
 import { NumberField } from "./number-field.tsx";
+import {
+  TerminalDrawer,
+  TerminalSelect,
+  TerminalSwitch,
+} from "./quant-controls.tsx";
 
 // Autopilot: start and stop breeding campaigns, follow the live leaderboard, read a candidate's
 // tearsheet, gate checklist and lineage, and hand a verified candidate to the existing PAPER
@@ -253,18 +260,15 @@ const CampaignForm = ({
           <label className="font-medium text-sm" htmlFor={seriesId}>
             Bar series
           </label>
-          <select
-            className="min-h-11 rounded-md border bg-background px-3 text-sm"
+          <TerminalSelect
             id={seriesId}
-            onChange={(event) => update({ seriesKey: event.target.value })}
+            onChange={(value) => update({ seriesKey: value })}
+            options={visible.series.map((item) => ({
+              label: seriesLabel(item),
+              value: seriesKeyOf(item),
+            }))}
             value={form.seriesKey}
-          >
-            {visible.series.map((item) => (
-              <option key={seriesKeyOf(item)} value={seriesKeyOf(item)}>
-                {seriesLabel(item)}
-              </option>
-            ))}
-          </select>
+          />
         </div>
         <NumberField
           label="Population per generation"
@@ -323,44 +327,42 @@ const CampaignForm = ({
             <label className="font-medium text-sm" htmlFor={sectorId}>
               Sector
             </label>
-            <select
-              className="min-h-11 rounded-md border bg-background px-3 text-sm"
+            <TerminalSelect
               id={sectorId}
-              onChange={(event) => update({ filterSector: event.target.value })}
+              onChange={(value) => update({ filterSector: value })}
+              options={[
+                { label: "None", value: "" },
+                ...SECTOR_ROTATION_SECTORS.map((sector) => ({
+                  label: `${sector.symbol} ${sector.name}`,
+                  value: sector.symbol,
+                })),
+              ]}
               value={form.filterSector}
-            >
-              <option value="">None</option>
-              {SECTOR_ROTATION_SECTORS.map((sector) => (
-                <option key={sector.symbol} value={sector.symbol}>
-                  {sector.symbol} {sector.name}
-                </option>
-              ))}
-            </select>
+            />
           </div>
           {form.filterSector === "" ? null : (
             <fieldset className="flex flex-wrap items-end gap-3">
               <legend className="sr-only">Quadrants</legend>
               {SECTOR_ROTATION_QUADRANTS.map((quadrant) => (
-                <label
+                <div
                   className="flex min-h-11 items-center gap-2 text-sm"
                   key={quadrant}
                 >
-                  <input
+                  <TerminalSwitch
+                    ariaLabel={QUADRANT_LABELS[quadrant]}
                     checked={form.filterQuadrants.includes(quadrant)}
-                    className="size-5"
-                    onChange={(event) =>
+                    onCheckedChange={(checked) =>
                       update({
-                        filterQuadrants: event.target.checked
+                        filterQuadrants: checked
                           ? [...form.filterQuadrants, quadrant]
                           : form.filterQuadrants.filter(
                               (value) => value !== quadrant
                             ),
                       })
                     }
-                    type="checkbox"
                   />
-                  {QUADRANT_LABELS[quadrant]}
-                </label>
+                  <span>{QUADRANT_LABELS[quadrant]}</span>
+                </div>
               ))}
             </fieldset>
           )}
@@ -394,15 +396,23 @@ const CampaignTable = ({
   selectedId: string | null;
   onSelect: (id: string) => void;
 }>) => (
-  <section aria-label="Campaigns" className="grid gap-2">
-    <h2 className="font-semibold text-lg">Campaigns</h2>
+  <section
+    aria-label="Campaigns"
+    className="grid gap-3 rounded-xl border border-border bg-card p-4"
+  >
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h2 className="font-semibold text-base">Campaigns</h2>
+      <span className="text-muted-foreground text-xs">
+        Never arms or requests live orders
+      </span>
+    </div>
     {campaigns.length === 0 ? (
       <p className="text-muted-foreground text-sm">No campaigns yet.</p>
     ) : (
       <div className="overflow-x-auto">
         <Table className="w-full text-sm" data-click-private="">
           <TableHeader>
-            <TableRow className="text-left text-muted-foreground">
+            <TableRow className="text-left text-muted-foreground text-xs">
               <TableHead className="py-2 pr-4 text-muted-foreground">
                 Campaign
               </TableHead>
@@ -412,13 +422,13 @@ const CampaignTable = ({
               <TableHead className="py-2 pr-4 text-muted-foreground">
                 Status
               </TableHead>
-              <TableHead className="py-2 pr-4 text-muted-foreground">
+              <TableHead className="py-2 pr-4 text-right text-muted-foreground">
                 Generation
               </TableHead>
-              <TableHead className="py-2 pr-4 text-muted-foreground">
+              <TableHead className="py-2 pr-4 text-right text-muted-foreground">
                 Candidates
               </TableHead>
-              <TableHead className="py-2 pr-4 text-muted-foreground">
+              <TableHead className="py-2 pr-4 text-right text-muted-foreground">
                 Verified
               </TableHead>
             </TableRow>
@@ -427,7 +437,9 @@ const CampaignTable = ({
             {campaigns.map((campaign) => (
               <TableRow
                 aria-selected={campaign.id === selectedId}
-                className="border-t"
+                className={`border-t ${
+                  campaign.id === selectedId ? "bg-primary-subtle/25" : ""
+                }`}
                 key={campaign.id}
               >
                 <TableCell className="whitespace-normal py-1 pr-4">
@@ -439,7 +451,7 @@ const CampaignTable = ({
                     {campaign.name}
                   </button>
                 </TableCell>
-                <TableCell className="whitespace-normal py-1 pr-4">
+                <TableCell className="whitespace-normal py-1 pr-4 font-mono text-xs">
                   {campaign.symbol} {campaign.timeframe}
                 </TableCell>
                 <TableCell className="whitespace-normal py-1 pr-4">
@@ -447,13 +459,13 @@ const CampaignTable = ({
                     {CAMPAIGN_STATUS_LABELS[campaign.status]}
                   </StatusBadge>
                 </TableCell>
-                <TableCell className="whitespace-normal py-1 pr-4 tabular-nums">
+                <TableCell className="whitespace-normal py-1 pr-4 text-right font-mono tabular-nums">
                   {campaign.generation}
                 </TableCell>
-                <TableCell className="whitespace-normal py-1 pr-4 tabular-nums">
+                <TableCell className="whitespace-normal py-1 pr-4 text-right font-mono tabular-nums">
                   {campaign.candidateCount}
                 </TableCell>
-                <TableCell className="whitespace-normal py-1 pr-4 tabular-nums">
+                <TableCell className="whitespace-normal py-1 pr-4 text-right font-mono tabular-nums">
                   {campaign.verifiedCount}
                 </TableCell>
               </TableRow>
@@ -1126,6 +1138,7 @@ export const AutopilotWorkspace = ({
   const [candidate, setCandidate] =
     useState<AutopilotCandidateDetailOutput | null>(null);
   const [candidateError, setCandidateError] = useState<string | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   // `search` is read once on open; later reloads keep the current selection.
   const reload = useCallback(
@@ -1198,23 +1211,63 @@ export const AutopilotWorkspace = ({
         {load.message}
       </p>
     );
+  const activeCount = load.campaigns.filter(
+    (c) => c.status === "running"
+  ).length;
+  const totalCandidates = load.campaigns.reduce(
+    (sum, c) => sum + c.candidateCount,
+    0
+  );
+  const totalVerified = load.campaigns.reduce(
+    (sum, c) => sum + c.verifiedCount,
+    0
+  );
+  const completedCount = load.campaigns.filter(
+    (c) => c.status === "completed"
+  ).length;
   return (
-    <div className="grid gap-8">
-      <p className="max-w-3xl text-muted-foreground text-sm">
-        Research only. Every candidate counts as a trial for the deflated Sharpe
-        ratio. Autopilot never arms or requests live trading.{" "}
-        <Link className="underline" href="/optimizations" prefetch={false}>
-          Optimizations
-        </Link>
-      </p>
-      <CampaignForm
-        onCreate={async (input) => {
-          const created = await api.create(input);
-          setSelected(created.id);
-          await reload();
-        }}
-        series={load.series}
-      />
+    <div className="grid gap-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3">
+        <p className="max-w-3xl text-muted-foreground text-sm">
+          Research only. Every candidate counts as a trial for the deflated
+          Sharpe ratio. Autopilot never arms or requests live trading.{" "}
+          <Link className="underline" href="/optimizations" prefetch={false}>
+            Optimizations
+          </Link>
+        </p>
+        <Button onClick={() => setDrawerOpen(true)} type="button">
+          <Plus aria-hidden="true" className="size-4" />
+          New Campaign
+        </Button>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatCard
+          className="rounded-xl border border-border bg-card px-4 py-4"
+          description={`${completedCount} completed · research only`}
+          label="Active Campaigns"
+          value={String(activeCount)}
+        />
+        <StatCard
+          className="rounded-xl border border-border bg-card px-4 py-4"
+          description="All counted in DSR penalty"
+          label="Candidates Evaluated"
+          value={totalCandidates.toLocaleString("en-US")}
+        />
+        <StatCard
+          className="rounded-xl border border-border bg-card px-4 py-4"
+          description="Gate-verified research winners"
+          label="Verified Passing"
+          value={totalVerified.toLocaleString("en-US")}
+        />
+        <StatCard
+          className="rounded-xl border border-border bg-card px-4 py-4"
+          description="Total campaigns tracked"
+          label="Campaigns"
+          value={String(load.campaigns.length)}
+        />
+      </div>
+
       <CampaignTable
         campaigns={load.campaigns}
         onSelect={(id) => {
@@ -1223,6 +1276,22 @@ export const AutopilotWorkspace = ({
         }}
         selectedId={selected}
       />
+
+      <TerminalDrawer
+        description="Start a research-only evolutionary campaign. Never arms or places live orders."
+        onOpenChange={setDrawerOpen}
+        open={drawerOpen}
+        title="New Campaign"
+      >
+        <CampaignForm
+          onCreate={async (input) => {
+            const created = await api.create(input);
+            setSelected(created.id);
+            await reload();
+          }}
+          series={load.series}
+        />
+      </TerminalDrawer>
       {candidateError === null ? null : (
         <p className="text-sm" role="alert">
           {candidateError}

@@ -49,6 +49,7 @@ import {
   exitRuleText,
   exitScheduleText,
   expiryDate,
+  expiryText,
   type GoLiveDraftContext,
   generatorText,
   groupDrafts,
@@ -57,6 +58,7 @@ import {
   keyedLines,
   LIVE_QUOTE_MAX_AGE_SECONDS,
   LOAD_ERROR_WORDS,
+  lateEntryOnlyBlocker,
   limitText,
   loadErrorText,
   loadedText,
@@ -108,6 +110,11 @@ import {
   staleDialogReason,
   strikesText,
   structureText,
+  TOP_DOWN_THESIS_EXEMPT_TEXT,
+  TOP_DOWN_THESIS_HEADING,
+  TOP_DOWN_THESIS_MISSING_TEXT,
+  TOP_DOWN_THESIS_STEPS,
+  topDownThesisView,
   VERTEX_ORDERS_TAB_LABEL,
   VERTEX_ORDERS_TAB_VALUE,
   wideSpreadWords,
@@ -152,6 +159,7 @@ const draft = (
   exitRule: "owner_standing_rule_v1",
   exitSchedule: null,
   expiry: "20261218",
+  farExpiry: null,
   id: "draft-1",
   kind: "entry",
   longStrike: 450,
@@ -184,6 +192,16 @@ const draft = (
   state: "proposed",
   structure: "callDebitVertical",
   symbol: "SPY",
+  topDownThesis: {
+    ideaDriver:
+      "Systematic entry + vol gate; live JEV and net drift checked in preCheck.",
+    macroTopDown:
+      "VIX 19.5 contango, 3M rate 4.10%, constructive equity macro backdrop.",
+    portfolioVolatilityTarget:
+      "1.25% position budget inside 2% standing max-loss and per-name caps.",
+    systematicProcess:
+      "Vertex allocation plan plan-1 v3 sleeve trend (repeatable backtest).",
+  },
   tradingDay: "2026-11-11",
   updatedAt: AT,
   ...overrides,
@@ -303,10 +321,14 @@ describe("wording maps", () => {
 
   it("uses the agreed words", () => {
     expect(STRUCTURE_WORDS).toEqual({
+      callCalendar:
+        "Long call calendar spread (near short / far long, max loss = debit)",
       callCreditVertical: "Call credit vertical (bear call spread)",
       callDebitVertical: "Call debit vertical (bull call spread)",
       longCall: "Long call (single option, max loss = premium)",
       longPut: "Long put (single option, max loss = premium)",
+      putCalendar:
+        "Long put calendar spread (near short / far long, max loss = debit)",
       putCreditVertical: "Put credit vertical (bull put spread)",
       putDebitVertical: "Put debit vertical (bear put spread)",
     });
@@ -1149,6 +1171,7 @@ describe("drafts", () => {
       decision:
         "Dry pre-check (web final gate): not run, because there is no sized order to check.",
       enginePolicy: ENGINE_POLICY_LINE,
+      netDrift: null,
       reasons: [],
       stance: null,
     });
@@ -1161,6 +1184,8 @@ describe("drafts", () => {
           jevState: "fresh",
           maxLoss: 470,
           maxLossPct: 0.47,
+          netDriftDirection: null,
+          netDriftRead: "not-applicable",
           reasons: [],
           structure: "debit-vertical",
         },
@@ -1169,6 +1194,8 @@ describe("drafts", () => {
       decision:
         "Dry pre-check (web final gate; positions, kill switch and options-only gate not included): allow. Not a clearance to send.",
       enginePolicy: ENGINE_POLICY_LINE,
+      netDrift:
+        "Net drift + GEX gate: Not applicable (no dealer GEX/net-drift feed for non-index symbol; collected for SPY, SPX, QQQ, NDX)",
       reasons: [],
       stance: "JEV stance used by the check: bullish (the JEV read is fresh)",
     });
@@ -1181,6 +1208,8 @@ describe("drafts", () => {
           jevState: "stale",
           maxLoss: 470,
           maxLossPct: 2.4,
+          netDriftDirection: "bearish",
+          netDriftRead: "break-risk",
           reasons: ["Max loss 2.4% is above 2%", "JEV is stale"],
           structure: "debit-vertical",
         },
@@ -1189,6 +1218,8 @@ describe("drafts", () => {
       decision:
         "Dry pre-check (web final gate; positions, kill switch and options-only gate not included): deny. Not a clearance to send.",
       enginePolicy: ENGINE_POLICY_LINE,
+      netDrift:
+        "Net drift + GEX gate: Break risk (price at wall, flow pushes through) · bearish drift",
       reasons: ["Max loss 2.4% is above 2%", "JEV is stale"],
       stance: "JEV stance used by the check: none (the JEV read is stale)",
     });
@@ -2087,6 +2118,15 @@ describe("send of an approved entry", () => {
         send: "not_sent",
       })
     ).toBe(false);
+    // Calendar spreads are approved and recorded for paper/forward tracking, never sent through live combo sends.
+    for (const structure of ["callCalendar", "putCalendar"] as const)
+      expect(
+        canSendApproved({
+          ...approved,
+          send: "not_sent",
+          structure,
+        })
+      ).toBe(false);
     expect(
       canSendApproved({ ...approved, kind: "exit", send: "not_sent" })
     ).toBe(false);
@@ -2327,6 +2367,40 @@ describe("exitScheduleText", () => {
     });
     expect(text).toContain("Loser closes 2026-12-15");
     expect(text).toContain("3x SPY SELL 600C / BUY 610C");
+
+    const calendarText = exitScheduleText({
+      closeOrder: {
+        legs: [
+          {
+            expiry: "20270521",
+            ratio: 1,
+            right: "C",
+            side: "SELL",
+            strike: 620,
+          },
+          {
+            expiry: "20270219",
+            ratio: 1,
+            right: "C",
+            side: "BUY",
+            strike: 620,
+          },
+        ],
+        quantity: 1,
+        symbol: "SPY",
+      },
+      loserCloseDay: "2027-02-16",
+      winnerCloseAt: new Date("2027-02-19T20:45:00.000Z"),
+    });
+    expect(calendarText).toContain(
+      "1x SPY SELL 2027-05-21 620C / BUY 2027-02-19 620C"
+    );
+    expect(expiryText({ expiry: "20261218", farExpiry: null })).toBe(
+      "2026-12-18"
+    );
+    expect(expiryText({ expiry: "20270219", farExpiry: "20270521" })).toBe(
+      "near 2027-02-19 / far 2027-05-21"
+    );
   });
 });
 
@@ -2444,5 +2518,66 @@ describe("sendOutcomeText", () => {
     ).toBe(
       "Approved; nothing was sent: the order bridge refused it before IBKR (V3_REFUSED snapshot_stale: old). Its row shows whether it can be sent again."
     );
+  });
+
+  it("formats complete macro-first thesis, flags missing opening thesis in approveBlockers, and exempts exits", () => {
+    const complete = topDownThesisView(draft());
+    expect(complete.status).toBe("complete");
+    expect(complete.heading).toBe(TOP_DOWN_THESIS_HEADING);
+    expect(complete.message).toBeNull();
+    expect(complete.items.map((item) => [item.step, item.key])).toEqual(
+      TOP_DOWN_THESIS_STEPS.map((step) => [step.step, step.key])
+    );
+    expect(complete.items[0]?.key).toBe("macroTopDown");
+
+    const exempt = topDownThesisView(
+      draft({
+        entryBasis: null,
+        exitReason: "loser_3_trading_days_before_expiry",
+        kind: "exit",
+        topDownThesis: null,
+      })
+    );
+    expect(exempt).toEqual({
+      heading: TOP_DOWN_THESIS_HEADING,
+      items: [],
+      message: TOP_DOWN_THESIS_EXEMPT_TEXT,
+      status: "exempt",
+    });
+
+    const missing = topDownThesisView(draft({ topDownThesis: null }));
+    expect(missing).toEqual({
+      heading: TOP_DOWN_THESIS_HEADING,
+      items: [],
+      message: TOP_DOWN_THESIS_MISSING_TEXT,
+      status: "missing",
+    });
+
+    // Client-side approveBlockers refuses an opening draft missing its thesis even if an older
+    // server omitted MISSING_TOP_DOWN_THESIS from notApprovable.
+    expect(approveBlockers(draft({ topDownThesis: null }), CONTEXT)).toEqual([
+      NOT_APPROVABLE_WORDS.MISSING_TOP_DOWN_THESIS,
+    ]);
+    expect(
+      approveBlockers(
+        draft({
+          notApprovable: ["MISSING_TOP_DOWN_THESIS"],
+          topDownThesis: null,
+        }),
+        CONTEXT
+      )
+    ).toEqual([NOT_APPROVABLE_WORDS.MISSING_TOP_DOWN_THESIS]);
+
+    // Late-entry checkbox cannot bypass a missing top-down thesis.
+    expect(
+      lateEntryOnlyBlocker(
+        draft({
+          entryBasis: "model_holds_account_does_not",
+          notApprovable: ["LATE_ENTRY_NOT_TESTED", "MISSING_TOP_DOWN_THESIS"],
+          topDownThesis: null,
+        }),
+        CONTEXT
+      )
+    ).toBe(false);
   });
 });

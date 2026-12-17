@@ -34,6 +34,7 @@ class Bar:
     low: float
     close: float
     dividend: float = 0.0
+    volume: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -248,3 +249,147 @@ def time_exit_trades(bars: Sequence[Bar], entries: Sequence[int], hold: int = 20
         entry, exit_ = bars[start].open, bars[last].close
         trades.append(Trade(t, 1, entry, exit_, (exit_ - entry) / entry))
     return trades
+
+
+# --- Tight Base + Volume Dry-Up (Signal #33) ---------------------------------------------------
+
+@dataclass(frozen=True, slots=True)
+class TightBaseSignal:
+    index: int
+    day: str
+    detected: bool
+    reason: str
+    base_high: float | None
+    base_low: float | None
+    base_width_pct: float | None
+    range_ratio: float | None
+    volume_ratio: float | None
+    above_trend_ma: bool | None
+
+
+def _finite(value: float | None) -> bool:
+    return value is not None and not isinstance(value, bool) and math.isfinite(value)
+
+
+def _valid_ohlc(bar: Bar) -> bool:
+    return (
+        _finite(bar.high)
+        and _finite(bar.low)
+        and _finite(bar.close)
+        and bar.close > 0.0
+        and bar.high >= bar.low
+        and bar.low <= bar.close <= bar.high
+    )
+
+
+def _validate_tight_base_params(
+    base_bars: int,
+    lookback: int,
+    max_range_ratio: float,
+    max_base_width_pct: float,
+    max_volume_ratio: float,
+    trend_period: int | None,
+) -> None:
+    if isinstance(base_bars, bool) or not isinstance(base_bars, int) or base_bars < 3:
+        raise ValueError("base_bars must be an integer >= 3")
+    if isinstance(lookback, bool) or not isinstance(lookback, int) or lookback <= base_bars:
+        raise ValueError("lookback must be an integer > base_bars")
+    if not _finite(max_range_ratio) or not 0.0 < max_range_ratio <= 1.0:
+        raise ValueError("max_range_ratio must be a finite number in (0, 1]")
+    if not _finite(max_base_width_pct) or max_base_width_pct <= 0.0:
+        raise ValueError("max_base_width_pct must be a finite number > 0")
+    if not _finite(max_volume_ratio) or not 0.0 < max_volume_ratio <= 1.0:
+        raise ValueError("max_volume_ratio must be a finite number in (0, 1]")
+    if trend_period is not None and (
+        isinstance(trend_period, bool) or not isinstance(trend_period, int) or trend_period < 1
+    ):
+        raise ValueError("trend_period must be None or an integer >= 1")
+
+
+def tight_base_volume_dryup(
+    bars: Sequence[Bar],
+    base_bars: int = 5,
+    lookback: int = 20,
+    max_range_ratio: float = 0.65,
+    max_base_width_pct: float = 0.08,
+    max_volume_ratio: float = 0.75,
+    trend_period: int | None = 50,
+    require_uptrend: bool = False,
+) -> list[TightBaseSignal]:
+    """Multi-bar tight price-range consolidation with contracting volume (Signal #33).
+
+    Exact formula parity with ``packages/api/src/tight-base-scanner.ts``.
+    Research marker only: never authorizes an order.
+    """
+    _validate_tight_base_params(
+        base_bars, lookback, max_range_ratio, max_base_width_pct, max_volume_ratio, trend_period
+    )
+    closes = [b.close for b in bars]
+    closes_finite = all(_finite(c) for c in closes)
+    out: list[TightBaseSignal] = []
+
+    for t, bar in enumerate(bars):
+        if t < lookback - 1:
+            out.append(TightBaseSignal(t, bar.day, False, "insufficient_bars", None, None, None, None, None, None))
+            continue
+
+        lookback_slice = bars[t - lookback + 1 : t + 1]
+        base_slice = bars[t - base_bars + 1 : t + 1]
+
+        if not all(_valid_ohlc(b) for b in lookback_slice):
+            out.append(TightBaseSignal(t, bar.day, False, "invalid_ohlc", None, None, None, None, None, None))
+            continue
+
+        volumes = [b.volume for b in lookback_slice]
+        if any(not _finite(v) or (v is not None and v < 0.0) for v in volumes):
+            out.append(TightBaseSignal(t, bar.day, False, "missing_volume", None, None, None, None, None, None))
+            continue
+
+        lookback_vols = [float(v) for v in volumes if v is not None]
+        lookback_mean_vol = mean(lookback_vols)
+        if lookback_mean_vol <= 0.0:
+            out.append(TightBaseSignal(t, bar.day, False, "missing_volume", None, None, None, None, None, None))
+            continue
+
+        lookback_ranges = [b.high - b.low for b in lookback_slice]
+        lookback_mean_range = mean(lookback_ranges)
+        if lookback_mean_range <= 0.0:
+            out.append(TightBaseSignal(t, bar.day, False, "flat_range", None, None, None, None, None, None))
+            continue
+
+        base_ranges = [b.high - b.low for b in base_slice]
+        base_vols = [float(b.volume) for b in base_slice if b.volume is not None]
+        base_high = max(b.high for b in base_slice)
+        base_low = min(b.low for b in base_slice)
+
+        range_ratio = mean(base_ranges) / lookback_mean_range
+        base_width_pct = (base_high - base_low) / bar.close
+        volume_ratio = mean(base_vols) / lookback_mean_vol
+
+        above_trend_ma: bool | None = None
+        if trend_period is not None and closes_finite and t >= trend_period - 1:
+            trend_ma = mean(closes[t - trend_period + 1 : t + 1])
+            above_trend_ma = bar.close > trend_ma
+
+        detected = (
+            range_ratio <= max_range_ratio
+            and base_width_pct <= max_base_width_pct
+            and volume_ratio <= max_volume_ratio
+            and (not require_uptrend or above_trend_ma is True)
+        )
+        reason = "detected" if detected else "thresholds_not_met"
+        out.append(
+            TightBaseSignal(
+                t,
+                bar.day,
+                detected,
+                reason,
+                base_high,
+                base_low,
+                base_width_pct,
+                range_ratio,
+                volume_ratio,
+                above_trend_ma,
+            )
+        )
+    return out

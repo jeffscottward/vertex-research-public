@@ -19,6 +19,7 @@ import {
 import {
   createWorkflowApplication,
   WorkflowProjectionVerificationError,
+  workflowApprovalIdFor,
 } from "@darkfactory/jobs/server/workflow-runtime";
 import {
   canonicalJsonV1,
@@ -2135,7 +2136,7 @@ describe("operator workflow remaining defaults and replay paths", () => {
     }
   );
 
-  return it("uses validation fallback for an unexpected cancel persistence failure", async () => {
+  it("uses validation fallback for an unexpected cancel persistence failure", async () => {
     const fake = fakeRepository();
     vi.spyOn(fake.repository, "findProjectionByOwner").mockRejectedValue(
       new Error("unexpected persistence failure")
@@ -2153,6 +2154,123 @@ describe("operator workflow remaining defaults and replay paths", () => {
         "VALIDATION_ERROR",
         operatorServiceErrorMessage("VALIDATION_ERROR")
       )
+    );
+  });
+
+  return it("preserves the pending approvalId across OPERATOR_MESSAGE_ADDED so approve, reject, and requestPlanRevision succeed (TLA+ ApprovalBindingValid)", async () => {
+    const approvalIdOf = async (
+      fake: Readonly<{ repository: WorkflowRepository }>,
+      runId: string
+    ) => {
+      const projection = await fake.repository.findProjectionByOwner(
+        runId,
+        "owner-1"
+      );
+      return workflowApprovalIdFor({
+        machineId: projection!.snapshot.machineId as "darkfactory-pilot",
+        machineVersion: projection!.snapshot.machineVersion as 1,
+        state: projection!.snapshot.state,
+        sequence: projection!.snapshot.sequence,
+        journalHeadHash: projection!.snapshot.journalHeadHash,
+        context: projection!.snapshot.context as never,
+      });
+    };
+
+    // 1. Approve after OPERATOR_MESSAGE_ADDED during awaitingApproval.
+    const approveFake = fakeRepository();
+    const approvePort = portFor(approveFake);
+    const runA = await awaitingRun(approveFake, approvePort);
+    const initialApprovalIdA = await approvalIdOf(
+      approveFake,
+      runA.submitted.run.id
+    );
+    const afterMsgA = await approvePort.message({
+      ownerId: "owner-1",
+      actorUserId: "operator-1",
+      runId: runA.submitted.run.id,
+      requestId: "req-msg-before-approve",
+      body: "Checking plan details before approving.",
+      idempotencyKey: "msg-before-approve",
+    });
+    expect(afterMsgA.approval?.snapshotSequence).toBeGreaterThan(
+      runA.approval.snapshotSequence
+    );
+    expect(await approvalIdOf(approveFake, runA.submitted.run.id)).toBe(
+      initialApprovalIdA
+    );
+    const { stale: _staleA, ...bindingA } = afterMsgA.approval!;
+    const approved = await approvePort.approve({
+      ownerId: "owner-1",
+      actorUserId: "operator-1",
+      runId: runA.submitted.run.id,
+      requestId: "approve-after-message",
+      approval: bindingA,
+    });
+    expect(approved.run.state).toBe("implementing");
+    expect(approveFake.decideApprovalAndAppend).toHaveBeenCalledWith(
+      expect.objectContaining({
+        approval: expect.objectContaining({ id: initialApprovalIdA }),
+      })
+    );
+
+    // 2. Reject after OPERATOR_MESSAGE_ADDED during awaitingApproval.
+    const rejectFake = fakeRepository();
+    const rejectPort = portFor(rejectFake);
+    const runB = await awaitingRun(rejectFake, rejectPort);
+    const initialApprovalIdB = await approvalIdOf(
+      rejectFake,
+      runB.submitted.run.id
+    );
+    await rejectPort.message({
+      ownerId: "owner-1",
+      actorUserId: "operator-1",
+      runId: runB.submitted.run.id,
+      requestId: "req-msg-before-reject",
+      body: "Note before rejecting.",
+      idempotencyKey: "msg-before-reject",
+    });
+    const rejected = await rejectPort.reject({
+      ownerId: "owner-1",
+      actorUserId: "operator-1",
+      runId: runB.submitted.run.id,
+      requestId: "reject-after-message",
+    });
+    expect(rejected.run.state).toBe("cancelled");
+    expect(rejectFake.decideApprovalAndAppend).toHaveBeenCalledWith(
+      expect.objectContaining({
+        approval: expect.objectContaining({ id: initialApprovalIdB }),
+      })
+    );
+
+    // 3. requestPlanRevision after OPERATOR_MESSAGE_ADDED during awaitingApproval.
+    const reviseFake = fakeRepository();
+    const revisePort = portFor(reviseFake);
+    const runC = await awaitingRun(reviseFake, revisePort);
+    const initialApprovalIdC = await approvalIdOf(
+      reviseFake,
+      runC.submitted.run.id
+    );
+    await revisePort.message({
+      ownerId: "owner-1",
+      actorUserId: "operator-1",
+      runId: runC.submitted.run.id,
+      requestId: "req-msg-before-revise",
+      body: "Note before requesting plan revision.",
+      idempotencyKey: "msg-before-revise",
+    });
+    const revised = await revisePort.revise({
+      ownerId: "owner-1",
+      actorUserId: "operator-1",
+      runId: runC.submitted.run.id,
+      requestId: "revise-after-message",
+      idempotencyKey: "revise-after-message-key",
+      clarification: "Narrow scope to the approval path.",
+    });
+    expect(revised.run.state).toBe("planning");
+    return expect(reviseFake.decideApprovalAndAppend).toHaveBeenCalledWith(
+      expect.objectContaining({
+        approval: expect.objectContaining({ id: initialApprovalIdC }),
+      })
     );
   });
 });

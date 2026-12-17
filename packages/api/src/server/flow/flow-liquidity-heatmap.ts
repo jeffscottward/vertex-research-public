@@ -46,9 +46,9 @@ export const readFlowLiquidityHeatmapRows = async (
     | "readTapeSecondBubbles"
   >,
   input: FlowLiquidityHeatmapParsedInput,
-  now: Date
+  now: Date,
+  windowEnd: Date = now
 ): Promise<FlowLiquidityHeatmapRows> => {
-  const windowEnd = now;
   // Read an extra 3 minutes before windowStart so floor-aligned axis buckets never miss the left edge.
   const windowStart = new Date(windowEnd.getTime() - input.minutes * 60_000);
   const readFrom = new Date(windowStart.getTime() - 180_000);

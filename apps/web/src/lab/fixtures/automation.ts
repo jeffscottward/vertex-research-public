@@ -103,6 +103,7 @@ const modelRun = (
     flags: [],
     framework: "demo_agents",
     frameworkVersion: "0.1.0",
+    heartbeatAt: at(58 + index * 10),
     horizon: "2 weeks",
     horizonBucket: "weeks",
     id: `lab-run-${index + 1}`,
@@ -116,6 +117,7 @@ const modelRun = (
     purpose: "benchmark",
     rating,
     ratingSource: "stated",
+    reapedAt: null,
     runKey: `demo-batch-1:${ticker}`,
     startedAt: at(60 + index * 10),
     status: "succeeded",
@@ -633,6 +635,7 @@ export const LAB_GOLIVE_QUEUE: GoLiveQueueOutput = {
       exitRule: "owner_standing_rule_v1",
       exitSchedule: null,
       expiry: "20261218",
+      farExpiry: null,
       id: "lab-draft-1",
       kind: "entry",
       longStrike: 580,
@@ -706,6 +709,16 @@ export const LAB_GOLIVE_QUEUE: GoLiveQueueOutput = {
       state: "proposed",
       structure: "callDebitVertical",
       symbol: "SPY",
+      topDownThesis: {
+        ideaDriver:
+          "Demo multi-factor confluence: macro trend, price momentum, and dry pre-check.",
+        macroTopDown:
+          "Demo macro backdrop: calm implied volatility and constructive broad equity trend.",
+        portfolioVolatilityTarget:
+          "Demo 2% per-position risk budget with defined max loss inside plan caps.",
+        systematicProcess:
+          "Demo systematic lab sleeve demo-trend (not an ad-hoc tip).",
+      },
       tradingDay: LAB_GOLIVE_DAY,
       updatedAt: LAB_GOLIVE_RAN_AT,
     },

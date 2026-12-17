@@ -1805,6 +1805,7 @@ export const createVertexResearchChatConversationRuntime = (
     readResponse,
     readFirstMateAdvisoryConfiguration:
       execution.readFirstMateAdvisoryConfiguration,
+    readExpertRosterAvailability: execution.readExpertRosterAvailability,
   });
 };
 export type VertexResearchChatConversationService = ReturnType<

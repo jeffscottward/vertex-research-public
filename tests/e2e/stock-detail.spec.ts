@@ -178,12 +178,13 @@ test("stock detail opens with chart and options chain, all Greeks, no input", as
     await expect(page.locator(`[data-chart-menu="${button}"]`)).toBeVisible();
 
   const expiry = page.getByRole("combobox", { exact: true, name: "Expiry" });
-  await expiry.selectOption("2026-12-18");
+  await expiry.click();
+  await page.locator('[data-option-value="2026-12-18"]').click();
   await expect(page).toHaveURL(/\?expiry=2026-12-18$/u);
   await expect(page.locator('[data-options-chain="2026-12-18"]')).toBeVisible();
   await expect(
     page.getByRole("combobox", { exact: true, name: "Expected move expiry" })
-  ).toHaveValue("2026-12-18");
+  ).toHaveAttribute("data-value", "2026-12-18");
 
   await page.getByRole("button", { name: "1W" }).click();
   await expect(page).toHaveURL(/interval=1W/u);
@@ -245,7 +246,8 @@ test("stock detail keeps partial put/call OI details within the tile at target w
   );
   // The table shows "no OI" for the contracts the tile counts as not reported, and for no others:
   // 14 calls (27 of 41 reported) and 11 puts (30 of 41 reported).
-  await page.getByLabel("Strikes").selectOption("all");
+  await page.getByRole("combobox", { exact: true, name: "Strikes" }).click();
+  await page.locator('[data-option-value="all"]').click();
   const noOi = page
     .locator('table[data-chain-layout="split"]')
     .locator('td[title="Open interest not sent by the source"]');

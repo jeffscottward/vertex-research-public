@@ -1,0 +1,291 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1040 460"
+  width="1040"
+  height="460"
+  font-family="DejaVu Sans, sans-serif"
+  role="img"
+  aria-label="Data flow architecture of dayTrading.snapshot in Vertex Research"
+>
+  <rect width="1040" height="460" fill="#0f1013" />
+  <text x="24" y="34" font-size="20" fill="#e8e9ec" font-weight="700">
+    Data Flow · dayTrading.snapshot (Read-Only Fault-Isolated Aggregation)
+  </text>
+
+  <!-- Column 1: Existing Storage & Rig Feeds -->
+  <text x="28" y="68" font-size="12" fill="#9aa0a8" font-weight="700">
+    1. EXISTING SOURCES (ZERO NEW TABLES)
+  </text>
+  <rect
+    x="24"
+    y="80"
+    width="256"
+    height="68"
+    rx="8"
+    fill="#17181c"
+    stroke="#2f323a"
+  />
+  <text x="40" y="106" font-size="12" fill="#60a5fa" font-weight="700">
+    Postgres · flow_* tables
+  </text>
+  <text x="40" y="126" font-size="10" fill="#9aa0a8">
+    book_snapshots, large_trades, events
+  </text>
+  <text x="40" y="140" font-size="10" fill="#9aa0a8">
+    tape_seconds, option_prints, minutes
+  </text>
+
+  <rect
+    x="24"
+    y="164"
+    width="256"
+    height="68"
+    rx="8"
+    fill="#17181c"
+    stroke="#2f323a"
+  />
+  <text x="40" y="190" font-size="12" fill="#d4af37" font-weight="700">
+    Rig Loopback · market-context
+  </text>
+  <text x="40" y="210" font-size="10" fill="#9aa0a8">
+    SPY / QQQ 0DTE GEX, VEX, CHEX
+  </text>
+  <text x="40" y="224" font-size="10" fill="#9aa0a8">
+    Optional (fault-isolated if absent)
+  </text>
+
+  <rect
+    x="24"
+    y="248"
+    width="256"
+    height="68"
+    rx="8"
+    fill="#17181c"
+    stroke="#2f323a"
+  />
+  <text x="40" y="274" font-size="12" fill="#34d399" font-weight="700">
+    Postgres · breadth_90_*
+  </text>
+  <text x="40" y="294" font-size="10" fill="#9aa0a8">
+    NYSE UVOL/DVOL, Adv/Decl, 90% thrusts
+  </text>
+  <text x="40" y="308" font-size="10" fill="#9aa0a8">
+    Intraday &amp; final session status
+  </text>
+
+  <rect
+    x="24"
+    y="332"
+    width="256"
+    height="68"
+    rx="8"
+    fill="#17181c"
+    stroke="#2f323a"
+  />
+  <text x="40" y="358" font-size="12" fill="#a78bfa" font-weight="700">
+    Postgres · sector_breadth_*
+  </text>
+  <text x="40" y="378" font-size="10" fill="#9aa0a8">
+    11 GICS sectors % above 20d MA
+  </text>
+  <text x="40" y="392" font-size="10" fill="#9aa0a8">
+    Daily participation context
+  </text>
+
+  <!-- Arrows Col 1 -> Col 2 -->
+  <path d="M280 114 L328 164" stroke="#60a5fa" stroke-width="2" />
+  <path d="M280 198 L328 214" stroke="#d4af37" stroke-width="2" />
+  <path d="M280 282 L328 264" stroke="#34d399" stroke-width="2" />
+  <path d="M280 366 L328 314" stroke="#a78bfa" stroke-width="2" />
+
+  <!-- Column 2: Server Orchestrator + Pure Rules -->
+  <text x="336" y="68" font-size="12" fill="#9aa0a8" font-weight="700">
+    2. oRPC SERVER &amp; PURE RULES
+  </text>
+  <rect
+    x="332"
+    y="80"
+    width="320"
+    height="320"
+    rx="10"
+    fill="#17181c"
+    stroke="#d4af37"
+    stroke-width="1.5"
+  />
+  <text x="350" y="106" font-size="13" fill="#d4af37" font-weight="700">
+    GET /day-trading/snapshot
+  </text>
+  <text x="350" y="124" font-size="10" fill="#9aa0a8">
+    requireOperator · Agent viewer GET allowed
+  </text>
+
+  <rect
+    x="350"
+    y="138"
+    width="284"
+    height="104"
+    rx="6"
+    fill="#1e2026"
+    stroke="#2f323a"
+  />
+  <text x="364" y="158" font-size="11" fill="#e8e9ec" font-weight="700">
+    Parallel Settled Readers
+  </text>
+  <text x="364" y="176" font-size="10" fill="#9aa0a8">
+    • readFlowSnapshot + readFlowControl
+  </text>
+  <text x="364" y="192" font-size="10" fill="#9aa0a8">
+    • readFlowLiquidityHeatmap (ES/NQ)
+  </text>
+  <text x="364" y="208" font-size="10" fill="#9aa0a8">
+    • readFlowTapeSpeed + readFlowHedging
+  </text>
+  <text x="364" y="224" font-size="10" fill="#9aa0a8">
+    • fetchMarketContext + readBreadth90 + sectors
+  </text>
+
+  <path d="M492 242 L492 262" stroke="#d4af37" stroke-width="2" />
+  <path d="M486 258 L492 266 L498 258 Z" fill="#d4af37" />
+
+  <rect
+    x="350"
+    y="268"
+    width="284"
+    height="114"
+    rx="6"
+    fill="#1e2026"
+    stroke="#2f323a"
+  />
+  <text x="364" y="288" font-size="11" fill="#e8e9ec" font-weight="700">
+    day-trading-rules.ts (Pure)
+  </text>
+  <text x="364" y="306" font-size="10" fill="#34d399">
+    • Per-pillar status: ok | partial | unavailable
+  </text>
+  <text x="364" y="322" font-size="10" fill="#9aa0a8">
+    • Explicit freshness + source labels
+  </text>
+  <text x="364" y="338" font-size="10" fill="#f5b942">
+    • Honest unavailable flags ($TICK, QQQ hedge)
+  </text>
+  <text x="364" y="354" font-size="10" fill="#e06c75">
+    • Research-only · Zero order/share paths
+  </text>
+  <text x="364" y="370" font-size="10" fill="#9aa0a8">
+    • Validated against Zod contract
+  </text>
+
+  <!-- Arrow Col 2 -> Col 3 -->
+  <path d="M652 240 L698 240" stroke="#d4af37" stroke-width="3" />
+  <path d="M698 232 L712 240 L698 248 Z" fill="#d4af37" />
+
+  <!-- Column 3: Portal UI -->
+  <text x="720" y="68" font-size="12" fill="#9aa0a8" font-weight="700">
+    3. PORTAL WORKSPACE (/day-trading)
+  </text>
+  <rect
+    x="716"
+    y="80"
+    width="300"
+    height="320"
+    rx="10"
+    fill="#17181c"
+    stroke="#2f323a"
+  />
+  <text x="734" y="106" font-size="13" fill="#e8e9ec" font-weight="700">
+    DayTradingWorkspace
+  </text>
+  <text x="734" y="124" font-size="10" fill="#9aa0a8">
+    SPY / QQQ / ES / NQ · 15m / 1h / 3h / Full
+  </text>
+
+  <rect
+    x="734"
+    y="138"
+    width="264"
+    height="44"
+    rx="6"
+    fill="#1e2026"
+    stroke="#34d399"
+  />
+  <text x="748" y="158" font-size="11" fill="#34d399" font-weight="700">
+    Summary Strip + Freshness
+  </text>
+  <text x="748" y="173" font-size="10" fill="#9aa0a8">
+    Collapsible 4-pillar readiness &amp; regime
+  </text>
+
+  <rect
+    x="734"
+    y="192"
+    width="264"
+    height="38"
+    rx="6"
+    fill="#1e2026"
+    stroke="#2f323a"
+  />
+  <text x="748" y="215" font-size="11" fill="#e8e9ec">
+    Pillar 1 · Icebergs &amp; Stops
+  </text>
+
+  <rect
+    x="734"
+    y="238"
+    width="264"
+    height="38"
+    rx="6"
+    fill="#1e2026"
+    stroke="#2f323a"
+  />
+  <text x="748" y="261" font-size="11" fill="#e8e9ec">
+    Pillar 2 · Options Flow &amp; 0DTE GEX
+  </text>
+
+  <rect
+    x="734"
+    y="284"
+    width="264"
+    height="38"
+    rx="6"
+    fill="#1e2026"
+    stroke="#2f323a"
+  />
+  <text x="748" y="307" font-size="11" fill="#e8e9ec">
+    Pillar 3 · Price-Change Algos &amp; Tape
+  </text>
+
+  <rect
+    x="734"
+    y="330"
+    width="264"
+    height="38"
+    rx="6"
+    fill="#1e2026"
+    stroke="#2f323a"
+  />
+  <text x="748" y="353" font-size="11" fill="#e8e9ec">
+    Pillar 4 · Program Buying &amp; Breadth
+  </text>
+
+  <!-- Bottom Safety Bar -->
+  <rect
+    x="24"
+    y="416"
+    width="992"
+    height="28"
+    rx="6"
+    fill="#1b1815"
+    stroke="#5a4520"
+  />
+  <text
+    x="520"
+    y="434"
+    font-size="11"
+    fill="#f5b942"
+    text-anchor="middle"
+    font-weight="700"
+  >
+    SAFETY INVARIANT: Read-only research view · No shares · No order placement ·
+    No arming · No JSON data files
+  </text>
+</svg>

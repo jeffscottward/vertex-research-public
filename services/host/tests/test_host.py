@@ -230,3 +230,163 @@ class DispatcherTests(unittest.IsolatedAsyncioTestCase):
             await dispatcher._execute(lease)
         prepare.assert_not_called()
         client.cancel.assert_awaited_once()
+
+
+class HostOwnerFenceRegressionTests(unittest.IsolatedAsyncioTestCase):
+    async def test_failed_duplicate_host_drain_never_clobbers_readiness_or_forges_drain_receipt(self):
+        # TLA+ HostOwnerFence :: NoForgedDrainReceipt & RunningHostNotClobbered
+        import os
+        from pathlib import Path
+        import tempfile
+        from vertex_host.lifecycle import HostRuntime
+        from vertex_host.local_state import LocalOwnerFence, atomic_receipt
+
+        authority = CanonicalTestAuthority()
+        with tempfile.TemporaryDirectory() as tmp:
+            state_dir = Path(tmp) / "private"
+            state_dir.mkdir(mode=0o700)
+            os.chmod(state_dir, 0o700)
+            fence_path = str(state_dir / "owner.fence")
+            readiness_path = str(state_dir / "readiness.json")
+            drain_req_path = str(state_dir / "drain-req.json")
+            drain_rcpt_path = str(state_dir / "drain-rcpt.json")
+
+            # Host A holds the owner flock and marks readiness = "ready".
+            host_a_fence = LocalOwnerFence(fence_path)
+            host_a_fence.open()
+            self.addCleanup(host_a_fence.close)
+            atomic_receipt(readiness_path, {"status": "ready", "reasons": []}, authority)
+
+            # A matching drain request exists on disk (e.g. deploy orchestration).
+            atomic_receipt(drain_req_path, {
+                "format": "vertex-host-drain-request-v1",
+                "requestId": "req-1",
+                "releaseId": "rel-1",
+                "instanceId": "inst-b",
+            }, authority)
+
+            # Host B constructs a HostRuntime whose owner_fence.open() fails (fence held by Host A),
+            # then enters finally: await host_b.drain().
+            host_b = object.__new__(HostRuntime)
+            host_b._drained = False
+            host_b.cancelled = asyncio.Event()
+            host_b.work_cancellation = asyncio.Event()
+            host_b._background = []
+            host_b.dispatcher = Mock(active_task=None, active_cancel=None)
+            host_b.ticks = Mock(close=Mock())
+            host_b._history_owner = None
+            host_b.native_admin = None
+            host_b._actor = asyncio.Lock()
+            host_b.journal = None
+            host_b.native_approval = None
+            host_b.ports = Mock(gateway_status=None)
+            host_b.nautilus = None
+            host_b.kernel = None
+            host_b.contracts = authority
+            host_b.clock = Mock(now_ns=lambda: 12345)
+            host_b.config = {
+                "accountAlias": "paper-a",
+                "environment": "paper",
+                "releaseId": "rel-1",
+                "instanceId": "inst-b",
+                "journalIdentity": "j-1",
+                "readinessReceiptPath": readiness_path,
+                "drainRequestPath": drain_req_path,
+                "drainReceiptPath": drain_rcpt_path,
+            }
+            host_b.owner_fence = LocalOwnerFence(fence_path)
+
+            with self.assertRaises(BlockingIOError):
+                host_b.owner_fence.open()
+            self.assertFalse(host_b.owner_fence.is_current())
+
+            await host_b.drain()
+
+            # Host A's readiness receipt must stay "ready" and no drain receipt may be forged.
+            self.assertEqual(json.loads(Path(readiness_path).read_text())["status"], "ready")
+            self.assertFalse(Path(drain_rcpt_path).exists())
+            self.assertTrue(host_a_fence.is_current())
+
+    def test_atomic_epoch_commit_rolls_back_wrapper_when_record_genesis_fails(self):
+        # TLA+ HostOwnerFence :: NoWedgedEpoch
+        from copy import deepcopy
+        import os
+        from pathlib import Path
+        import tempfile
+        from vertex_execution.journal import Journal
+        from vertex_execution.ports import ExecutionError
+        from vertex_host.epoch_store import EpochTransitionStore
+
+        authority = CanonicalTestAuthority()
+        with tempfile.TemporaryDirectory() as tmp:
+            jdir = Path(tmp) / "journal"
+            jdir.mkdir(mode=0o700)
+            os.chmod(jdir, 0o700)
+            journal = Journal(jdir / "paper.sqlite", authority=authority,
+                              account_alias="paper-a", simulator_id="sim-1", currency="USD")
+            self.addCleanup(journal.close)
+            epoch = journal.claim(now_ns=100)
+            store = EpochTransitionStore(journal, authority)
+            store.initialize()
+
+            wrapper = {
+                "schemaVersion": "1.0.0",
+                "transitionId": "t-1",
+                "snapshot": {
+                    "ownerEpoch": str(epoch),
+                    "accountAlias": "paper-a",
+                    "environment": "paper",
+                    "currency": "USD",
+                    "sequence": "1",
+                    "snapshotId": "snap-1",
+                },
+                "priorOwnerEpoch": "0",
+                "priorProjectionSequence": "0",
+                "priorProjectionHash": "0" * 64,
+                "journalIdentity": "j-1",
+                "journalSequence": str(journal.sequence),
+                "journalHeadSha256": journal.event_hash,
+                "nativeOutboxEvidenceSha256": "5" * 64,
+                "nativeOwnerFenceSha256": "6" * 64,
+                "approvalBase64": "cHVibGlj",
+            }
+            seq_before = journal.sequence
+            hash_before = journal.event_hash
+
+            # Simulate wrapper store succeeding and record_genesis failing in the same atomic tx.
+            with self.assertRaisesRegex(ExecutionError, "simulated-genesis-failure"):
+                with journal.mutex:
+                    with journal.transaction():
+                        store.store(wrapper)
+                        raise ExecutionError("simulated-genesis-failure")
+
+            # host_epoch_transitions must be rolled back (not wedged!) and journal state intact.
+            count = journal._db().execute("SELECT COUNT(*) FROM host_epoch_transitions").fetchone()[0]
+            self.assertEqual(count, 0)
+            self.assertEqual(journal.sequence, seq_before)
+            self.assertEqual(journal.event_hash, hash_before)
+
+            # A retry with a fresh transitionId in the SAME epoch E succeeds without PK conflict.
+            retry_wrapper = {**wrapper, "transitionId": "t-2"}
+            with journal.mutex:
+                with journal.transaction():
+                    store.store(retry_wrapper)
+            self.assertEqual(store.get(retry_wrapper["snapshot"]), retry_wrapper)
+
+            # Nested SAVEPOINT rollback caught inside an outer transaction must also restore
+            # in-memory journal fields (state, sequence, event_hash, epoch).
+            state_before = deepcopy(journal.state)
+            with journal.mutex:
+                with journal.transaction():
+                    try:
+                        with journal.transaction():
+                            journal.append("pause", {"reason": "nested-test"}, now_ns=200,
+                                           event_id="pause-nested-1")
+                            self.assertEqual(journal.sequence, seq_before + 1)
+                            self.assertIn("nested-test", journal.state["pauseReasons"])
+                            raise ExecutionError("abort-inner-savepoint")
+                    except ExecutionError:
+                        pass
+                    self.assertEqual(journal.sequence, seq_before)
+                    self.assertEqual(journal.event_hash, hash_before)
+                    self.assertEqual(journal.state, state_before)

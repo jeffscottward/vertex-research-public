@@ -28,6 +28,7 @@ import type {
   GoLiveQuoteSourceValue,
   GoLiveStoredQuoteValue,
   GoLiveStructureValue,
+  GoLiveTopDownThesisValue,
 } from "../schema/index.ts";
 import {
   GOLIVE_EXIT_RULE_VALUE,
@@ -66,6 +67,7 @@ export type {
   GoLiveQuoteSourceValue,
   GoLiveStoredQuoteValue,
   GoLiveStructureValue,
+  GoLiveTopDownThesisValue,
 } from "../schema/index.ts";
 
 export type GoLivePlanRecord = Readonly<{
@@ -97,8 +99,10 @@ export type GoLiveDraftRecord = Readonly<{
   sleeveKey: string;
   symbol: string;
   structure: GoLiveStructureValue;
-  /** YYYYMMDD. */
+  /** YYYYMMDD (near expiry for calendar spreads). */
   expiry: string;
+  /** YYYYMMDD far expiry for calendar spreads; null for verticals and single long options. */
+  farExpiry: string | null;
   longStrike: number;
   /** null for a single long option (longCall, longPut). */
   shortStrike: number | null;
@@ -118,6 +122,8 @@ export type GoLiveDraftRecord = Readonly<{
   revision: number;
   /** The order the owner approved, as stored with the approval. null unless state is approved. */
   approvedOrder: GoLiveApprovedOrderValue | null;
+  /** 4-part macro-first pre-trade thesis; null on closing (exit) drafts or legacy rows. */
+  topDownThesis: GoLiveTopDownThesisValue | null;
   createdAt: Date;
   updatedAt: Date;
 }>;
@@ -141,6 +147,7 @@ export type GoLivePlanSeedInput = Readonly<{
 export type GoLiveDraftCandidateInput = Readonly<{
   entryBasis: GoLiveEntryBasisValue;
   expiry: string;
+  farExpiry?: string | null | undefined;
   longStrike: number;
   quote: Readonly<{
     asOf: Date;
@@ -155,6 +162,7 @@ export type GoLiveDraftCandidateInput = Readonly<{
   sleeveKey: string;
   structure: GoLiveStructureValue;
   symbol: string;
+  topDownThesis: Readonly<GoLiveTopDownThesisValue>;
 }>;
 
 export type GoLiveCollectRecord = Readonly<{
@@ -207,6 +215,20 @@ export type GoLiveDecideInput =
         decision: "approved";
         approvedOrder: GoLiveApprovedOrderInput;
         expectedRevision: number;
+        /** Trading day to lock (`golive:day:<tradingDay>`) and re-read inside the approval tx. */
+        tradingDay?: string;
+        /** Active approved plan identity verified inside the locked approval transaction. */
+        expectedPlan?: Readonly<{ id: string; version: number }>;
+        /**
+         * Synchronous validator run inside the locked approval transaction with the fresh plan
+         * and trading-day drafts before the approval UPDATE commits.
+         */
+        validateInTransaction?: (
+          state: Readonly<{
+            plan: GoLivePlanRecord | null;
+            records: readonly GoLiveDraftRecord[];
+          }>
+        ) => void;
       }
     >
   | Readonly<
@@ -214,6 +236,9 @@ export type GoLiveDecideInput =
         decision: "rejected";
         approvedOrder?: never;
         expectedRevision?: never;
+        tradingDay?: never;
+        expectedPlan?: never;
+        validateInTransaction?: never;
       }
     >;
 
@@ -357,6 +382,7 @@ const draftOf = (row: GoLiveDraftRow): GoLiveDraftRecord => ({
   exitReason: row.exitReason,
   exitRule: row.exitRule,
   expiry: row.expiry,
+  farExpiry: row.farExpiry,
   id: row.id,
   kind: row.kind,
   longStrike: row.longStrike,
@@ -372,6 +398,7 @@ const draftOf = (row: GoLiveDraftRow): GoLiveDraftRecord => ({
   state: row.state,
   structure: row.structure,
   symbol: row.symbol,
+  topDownThesis: row.topDownThesis,
   tradingDay: row.tradingDay,
   updatedAt: row.updatedAt,
 });
@@ -391,11 +418,12 @@ export const goLiveEntryDraftId = async (
     | "symbol"
     | "structure"
     | "expiry"
+    | "farExpiry"
     | "longStrike"
     | "shortStrike"
   >
 ): Promise<string> => {
-  const text = [
+  const parts = [
     run.planId,
     run.planVersion,
     run.tradingDay,
@@ -406,7 +434,9 @@ export const goLiveEntryDraftId = async (
     candidate.expiry,
     candidate.longStrike,
     candidate.shortStrike,
-  ].join("|");
+  ];
+  if (typeof candidate.farExpiry === "string") parts.push(candidate.farExpiry);
+  const text = parts.join("|");
   const digest = await crypto.subtle.digest(
     "SHA-256",
     new TextEncoder().encode(text)
@@ -431,6 +461,16 @@ const storedQuote = (
         shortBid: quote.shortBid,
         source: quote.source,
       };
+
+/** The top-down thesis as stored: a plain 4-key clone in macro-first order. */
+const storedTopDownThesis = (
+  thesis: Readonly<GoLiveTopDownThesisValue>
+): GoLiveTopDownThesisValue => ({
+  ideaDriver: thesis.ideaDriver,
+  macroTopDown: thesis.macroTopDown,
+  portfolioVolatilityTarget: thesis.portfolioVolatilityTarget,
+  systematicProcess: thesis.systematicProcess,
+});
 
 /** The approved order as stored: a new object with the order fields and nothing else. */
 const storedOrder = (
@@ -459,6 +499,7 @@ const draftValues = (
   entryBasis: candidate.entryBasis,
   exitRule: GOLIVE_EXIT_RULE_VALUE,
   expiry: candidate.expiry,
+  farExpiry: candidate.farExpiry ?? null,
   id,
   kind: "entry" as const,
   longStrike: candidate.longStrike,
@@ -472,6 +513,7 @@ const draftValues = (
   state: "proposed" as const,
   structure: candidate.structure,
   symbol: candidate.symbol,
+  topDownThesis: storedTopDownThesis(candidate.topDownThesis),
   tradingDay: run.tradingDay,
   updatedAt: at,
 });
@@ -511,10 +553,22 @@ const sameQuote = (
       a.shortBid === b.shortBid &&
       a.source === b.source;
 
+// Field-by-field comparison (never JSON.stringify: Postgres jsonb reorders object keys).
+const sameTopDownThesis = (
+  a: GoLiveTopDownThesisValue | null,
+  b: Readonly<GoLiveTopDownThesisValue>
+): boolean =>
+  a !== null &&
+  Object.keys(a).length === 4 &&
+  a.macroTopDown === b.macroTopDown &&
+  a.portfolioVolatilityTarget === b.portfolioVolatilityTarget &&
+  a.ideaDriver === b.ideaDriver &&
+  a.systematicProcess === b.systematicProcess;
+
 /**
  * true when collect must write a stored draft that a run sends again: the draft has no decision
- * and it is expired (it goes back to proposed), or its quote, its facts or its entry basis
- * differ from the candidate. Approved and rejected drafts are never written.
+ * and it is expired (it goes back to proposed), or its quote, its facts, its entry basis or its
+ * top-down thesis differ from the candidate. Approved and rejected drafts are never written.
  */
 const needsRefresh = (
   row: Readonly<{
@@ -522,6 +576,7 @@ const needsRefresh = (
     quote: GoLiveStoredQuoteValue | null;
     signalFacts: readonly string[];
     state: GoLiveDraftStateValue;
+    topDownThesis: GoLiveTopDownThesisValue | null;
   }>,
   candidate: GoLiveDraftCandidateInput
 ): boolean => {
@@ -530,6 +585,7 @@ const needsRefresh = (
     row.state === "expired" ||
     row.entryBasis !== candidate.entryBasis ||
     !sameQuote(row.quote, storedQuote(candidate.quote)) ||
+    !sameTopDownThesis(row.topDownThesis, candidate.topDownThesis) ||
     row.signalFacts.length !== candidate.signalFacts.length ||
     row.signalFacts.some((fact, index) => fact !== candidate.signalFacts[index])
   );
@@ -569,6 +625,7 @@ const storeWanted = async (
       quote: goLiveDrafts.quote,
       signalFacts: goLiveDrafts.signalFacts,
       state: goLiveDrafts.state,
+      topDownThesis: goLiveDrafts.topDownThesis,
     })
     .from(goLiveDrafts)
     .where(eq(goLiveDrafts.tradingDay, run.tradingDay))
@@ -610,6 +667,7 @@ const storeWanted = async (
         revision: NEXT_REVISION,
         signalFacts: [...candidate.signalFacts],
         state: "proposed",
+        topDownThesis: storedTopDownThesis(candidate.topDownThesis),
         updatedAt: at,
       })
       .where(
@@ -631,6 +689,23 @@ export const createGoLiveDraftsRepository = (
 ): GoLiveDraftsRepository => {
   const now = dependencies.now ?? (() => new Date());
 
+  const assertApprovedPlanInTx = (
+    expected: Readonly<{ id: string; version: number }>,
+    plan: GoLivePlanRow | undefined
+  ): void => {
+    if (
+      plan !== undefined &&
+      plan.status === "approved" &&
+      plan.id === expected.id &&
+      plan.version === expected.version
+    )
+      return;
+    throw new GoLivePlanMismatchError(
+      { planId: expected.id, planVersion: expected.version },
+      plan === undefined ? null : { planId: plan.id, planVersion: plan.version }
+    );
+  };
+
   const selectPlanInForce = async (
     executor: DatabaseExecutor
   ): Promise<GoLivePlanRow | undefined> => {
@@ -642,9 +717,45 @@ export const createGoLiveDraftsRepository = (
     return rows[0];
   };
 
+  const selectDraftsForDay = async (
+    executor: DatabaseExecutor,
+    tradingDay: string
+  ): Promise<GoLiveDraftRecord[]> => {
+    const rows = await executor
+      .select()
+      .from(goLiveDrafts)
+      .where(eq(goLiveDrafts.tradingDay, tradingDay))
+      .orderBy(
+        asc(goLiveDrafts.sleeveKey),
+        asc(goLiveDrafts.symbol),
+        asc(goLiveDrafts.id)
+      );
+    return rows.map(draftOf);
+  };
+
+  // Fixed lock order across writePlan, collect, and approve: plan lock first, then optional
+  // trading-day lock. Prevents phantom-insert breaches of maxDrafts in collect(), cross-draft
+  // risk-cap TOCTOU across concurrent approvals, and approvals racing with plan retirement.
+  const lockGoLive = async (
+    transaction: DatabaseExecutor,
+    tradingDay?: string
+  ): Promise<void> => {
+    const planKey = "golive:plan";
+    await transaction.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended(${planKey}, 0))`
+    );
+    if (tradingDay !== undefined) {
+      const dayKey = `golive:day:${tradingDay}`;
+      await transaction.execute(
+        sql`select pg_advisory_xact_lock(hashtextextended(${dayKey}, 0))`
+      );
+    }
+  };
+
   const repository: GoLiveDraftsRepository = {
     collect: (run) =>
       withTransaction(database, async (transaction) => {
+        await lockGoLive(transaction, run.tradingDay);
         const plan = await selectPlanInForce(transaction);
         assertPlanInForce(run, plan);
         const at = now();
@@ -709,42 +820,75 @@ export const createGoLiveDraftsRepository = (
         input.decision === "approved"
           ? eq(goLiveDrafts.revision, readRevision(input.expectedRevision))
           : undefined;
-      // One statement: the state, the decision fields and the approved order change together,
-      // and only while the draft is still proposed. The table check refuses an approved row
-      // without an order and an order on any other state.
-      const decided = await database
-        .update(goLiveDrafts)
-        .set({
-          approvedOrder,
-          decidedAt: at,
-          decidedBy: input.decidedBy,
-          decisionNote: input.note,
-          nodeBadgeAtDecision: input.nodeBadge,
-          revision: NEXT_REVISION,
-          state: input.decision,
-          updatedAt: at,
-        })
-        .where(
-          and(
-            eq(goLiveDrafts.id, input.id),
-            eq(goLiveDrafts.state, "proposed"),
-            asRead
+      const runDecision = async (
+        executor: DatabaseExecutor
+      ): Promise<GoLiveDraftRecord> => {
+        // One statement: the state, the decision fields and the approved order change together,
+        // and only while the draft is still proposed. The table check refuses an approved row
+        // without an order and an order on any other state.
+        const decided = await executor
+          .update(goLiveDrafts)
+          .set({
+            approvedOrder,
+            decidedAt: at,
+            decidedBy: input.decidedBy,
+            decisionNote: input.note,
+            nodeBadgeAtDecision: input.nodeBadge,
+            revision: NEXT_REVISION,
+            state: input.decision,
+            updatedAt: at,
+          })
+          .where(
+            and(
+              eq(goLiveDrafts.id, input.id),
+              eq(goLiveDrafts.state, "proposed"),
+              asRead
+            )
           )
-        )
-        .returning();
-      const row = decided[0];
-      if (row !== undefined) return draftOf(row);
-      const existing = await database
-        .select({ id: goLiveDrafts.id, state: goLiveDrafts.state })
-        .from(goLiveDrafts)
-        .where(eq(goLiveDrafts.id, input.id))
-        .limit(1);
-      const found = existing[0];
-      if (found === undefined) throw new GoLiveDraftNotFoundError(input.id);
-      // Still proposed, and the statement did not match: the draft has another revision.
-      if (found.state === "proposed")
-        throw new GoLiveDraftChangedError(input.id);
-      throw new GoLiveDraftConflictError(input.id);
+          .returning();
+        const row = decided[0];
+        if (row !== undefined) return draftOf(row);
+        const existing = await executor
+          .select({ id: goLiveDrafts.id, state: goLiveDrafts.state })
+          .from(goLiveDrafts)
+          .where(eq(goLiveDrafts.id, input.id))
+          .limit(1);
+        const found = existing[0];
+        if (found === undefined) throw new GoLiveDraftNotFoundError(input.id);
+        // Still proposed, and the statement did not match: the draft has another revision.
+        if (found.state === "proposed")
+          throw new GoLiveDraftChangedError(input.id);
+        throw new GoLiveDraftConflictError(input.id);
+      };
+      if (input.decision === "approved") {
+        return await withTransaction(database, async (transaction) => {
+          await lockGoLive(transaction, input.tradingDay);
+          const needsPlan =
+            input.expectedPlan !== undefined ||
+            input.validateInTransaction !== undefined;
+          const planInForce = needsPlan
+            ? await selectPlanInForce(transaction)
+            : undefined;
+          if (input.expectedPlan !== undefined) {
+            assertApprovedPlanInTx(input.expectedPlan, planInForce);
+          }
+          if (
+            input.validateInTransaction !== undefined &&
+            input.tradingDay !== undefined
+          ) {
+            const records = await selectDraftsForDay(
+              transaction,
+              input.tradingDay
+            );
+            input.validateInTransaction({
+              plan: planInForce === undefined ? null : planOf(planInForce),
+              records,
+            });
+          }
+          return await runDecision(transaction);
+        });
+      }
+      return await runDecision(database);
     },
     lastRun: async (tradingDay) => {
       const rows = await database
@@ -761,24 +905,15 @@ export const createGoLiveDraftsRepository = (
         planVersion: row.planVersion,
       };
     },
-    listDrafts: async ({ tradingDay }) => {
-      const rows = await database
-        .select()
-        .from(goLiveDrafts)
-        .where(eq(goLiveDrafts.tradingDay, tradingDay))
-        .orderBy(
-          asc(goLiveDrafts.sleeveKey),
-          asc(goLiveDrafts.symbol),
-          asc(goLiveDrafts.id)
-        );
-      return rows.map(draftOf);
-    },
+    listDrafts: async ({ tradingDay }) =>
+      await selectDraftsForDay(database, tradingDay),
     planInForce: async () => {
       const row = await selectPlanInForce(database);
       return row === undefined ? null : planOf(row);
     },
     writePlan: (seed, { actor }) =>
       withTransaction(database, async (transaction) => {
+        await lockGoLive(transaction);
         const at = now();
         await transaction
           .update(goLivePlans)

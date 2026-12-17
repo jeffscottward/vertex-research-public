@@ -261,10 +261,31 @@ export const createWorkflowRunMethods = (
         })
         .returning();
       if (!message) throw new WorkflowConcurrencyError();
+      let projection = appended.projection;
+      // OPERATOR_MESSAGE_ADDED leaves pendingEffect unchanged, so keep any pending
+      // awaitingApproval row bound to the new journal head sequence and hash
+      // (TLA+ WorkflowOutboxApproval :: ApprovalBindingValid).
+      if (run.state === "awaitingApproval") {
+        await transaction
+          .update(workflowApprovals)
+          .set({
+            journalHeadHash: appended.projection.run.headHash,
+            snapshotSequence: appended.projection.run.headSequence,
+          })
+          .where(
+            andWhere(
+              eq(workflowApprovals.runId, input.runId),
+              eq(workflowApprovals.status, "pending")
+            )
+          );
+        projection = projectionOrConflict(
+          await readProjection(transaction, input.runId, input.ownerId)
+        );
+      }
       return Object.freeze({
         duplicate: false,
         message,
-        projection: appended.projection,
+        projection,
       });
     });
   },

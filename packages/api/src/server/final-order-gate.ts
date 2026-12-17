@@ -1,26 +1,43 @@
+import { FLOW_INDEX_OPTION_TICKERS } from "../contracts/flow.ts";
 import type { JevVerdictOutput } from "../contracts/jev-verdict.ts";
+import {
+  type GexDriftDirection,
+  type GexWallDriftInput,
+  type GexWallDriftReadValue,
+  gexDriftDirection,
+  gradeGexWallDrift,
+} from "../gex-wall-drift-rules.ts";
 import { utcClock } from "./status-time.ts";
 import {
   daysToExpiry,
   type OrderPosition,
+  parseExpiry,
   sameContract,
 } from "./vertex-orders-rules.ts";
 
-// Final JEV order gate (merge plan P6). One pure function that every order path (platform ticket,
-// re-entry, harness, wish-list, ops scripts) calls after its own code gates and immediately before
-// transmit. Owner rules enforced here (2026-11-02 / 2026-11-04):
+// Final JEV + net drift / gamma order gate (merge plan P6 + owner decision 2026-12-13). One pure
+// function that every order path (platform ticket, go-live draft pre-check, combo send) calls
+// after its own code gates and immediately before transmit. Owner rules enforced here:
 // - options only, defined risk: a long option, a debit vertical or a defined-width credit vertical;
 //   no shares, no naked short options, no ratio or mixed-expiry shapes;
-// - max possible loss of a new position <= 2% of account value; unknown account value denies;
+// - max possible loss of a new position <= 2% of account value; missing account value denies;
 // - the P5 JEV verdict must be fresh and must not oppose the structure's direction; missing,
-//   stale or unreachable denies. Risk-reducing orders (stops, closes) are sent when JEV is
-//   unreachable, but an explicit JEV deny still blocks them. "Risk-reducing" is derived from the
-//   held positions (every leg reverses a held leg, no larger than the holding), never a caller flag.
+//   stale or unreachable denies;
+// - net drift + gamma wall levels (gradeGexWallDrift) must be fresh (<= 5 min net drift, <= 30 min
+//   GEX), must not read break-risk, and net drift direction must not oppose the structure's
+//   direction; missing, stale, off-hours or uncollected data always fails closed on opening orders.
+// - Risk-reducing orders (stops, closes) are sent when JEV is unreachable and are never blocked by
+//   net drift or gamma outages, but an explicit JEV deny still blocks them. "Risk-reducing" is
+//   derived from held positions (every leg reverses a held leg, no larger than the holding), never
+//   a caller flag.
 // JEV never changes size or price: this gate only answers allow or deny with reasons.
 // This module places no orders and reads no environment.
 
 const MULTIPLIER = 100;
 const FINAL_GATE_MAX_LOSS_PCT = 2;
+const COLLECTED_INDEX_TICKERS: ReadonlySet<string> = new Set(
+  FLOW_INDEX_OPTION_TICKERS
+);
 
 export type FinalGateLeg = Readonly<{
   secType: string;
@@ -45,6 +62,7 @@ export type StructureKind =
   | "long-option"
   | "debit-vertical"
   | "credit-vertical"
+  | "debit-calendar"
   | "risk-reducing"
   | "rejected";
 
@@ -109,6 +127,44 @@ const classifyVertical = (
   };
 };
 
+const classifyCalendar = (
+  first: FinalGateLeg,
+  second: FinalGateLeg,
+  quantity: number,
+  limitPrice: number
+): Structure => {
+  if (first.right !== second.right)
+    return rejected("A calendar spread needs one right on both legs.");
+  if (first.side === second.side)
+    return rejected("A calendar spread needs one BUY leg and one SELL leg.");
+  if (first.strike !== second.strike)
+    return rejected(
+      "A calendar spread needs the same strike on both legs (diagonals are refused)."
+    );
+  const buy = first.side === "BUY" ? first : second;
+  const sell = first.side === "BUY" ? second : first;
+  const buyDate = parseExpiry(buy.expiry);
+  const sellDate = parseExpiry(sell.expiry);
+  if (buyDate === null || sellDate === null)
+    return rejected(
+      "A calendar spread needs valid YYYYMMDD expiries on both legs."
+    );
+  if (buyDate.getTime() <= sellDate.getTime())
+    return rejected(
+      "A short calendar spread (buying the nearer expiry) has undefined risk: refused."
+    );
+  if (!(Number.isFinite(limitPrice) && limitPrice > 0))
+    return rejected(
+      "A long calendar spread needs a finite debit limit above 0."
+    );
+  return {
+    direction: buy.right === "C" ? "bullish" : "bearish",
+    kind: "debit-calendar",
+    maxLoss: round2(limitPrice * quantity * MULTIPLIER),
+    reasons: [],
+  };
+};
+
 export const classifyStructure = (order: FinalGateOrder): Structure => {
   const { legs, quantity, limitPrice } = order;
   if (legs.some((l) => l.secType !== "OPT"))
@@ -134,9 +190,13 @@ export const classifyStructure = (order: FinalGateOrder): Structure => {
     };
   }
   if (legs.length !== 2 || first === undefined || second === undefined)
-    return rejected("Only single legs and two-leg verticals are allowed.");
+    return rejected(
+      "Only single legs, two-leg verticals, and long calendar spreads are allowed."
+    );
 
-  return classifyVertical(first, second, quantity, limitPrice);
+  return first.expiry === second.expiry
+    ? classifyVertical(first, second, quantity, limitPrice)
+    : classifyCalendar(first, second, quantity, limitPrice);
 };
 
 // true when every leg only reduces a held leg of the same instrument: SELL against a long, BUY
@@ -165,6 +225,19 @@ export const isRiskReducing = (
   });
 };
 
+export type FinalGateNetDriftNotApplicable = Readonly<{
+  kind: "not-applicable";
+}>;
+
+export type FinalGateNetDriftInput =
+  | Pick<GexWallDriftInput, "drift" | "levels">
+  | FinalGateNetDriftNotApplicable;
+
+export type FinalGateNetDriftRead =
+  | GexWallDriftReadValue
+  | "not-applicable"
+  | "skipped";
+
 export type FinalGateInput = Readonly<{
   order: FinalGateOrder;
   // Account gates from the same snapshot. Kill switch on or OPTIONS_ONLY not confirmed: no new
@@ -172,12 +245,16 @@ export type FinalGateInput = Readonly<{
   accountGates?: Readonly<{ killSwitch: boolean; optionsOnly: boolean }>;
   // Held positions from the same fresh snapshot; decides whether the order is risk-reducing.
   positions: readonly OrderPosition[];
-  // Account value (NLV) from a fresh snapshot; null when unknown.
+  // Account value (NLV) from a fresh snapshot; null when missing.
   accountValue: number | null;
   // P5 verdict; null when JEV or the verdict store is unreachable.
   jev: JevVerdictOutput | null;
   // true when JEV was reached for this order and answered deny.
   jevDenied?: boolean;
+  // GEX wall levels + settled net drift series graded at `now` via gradeGexWallDrift.
+  // Missing, null, stale (>5 min), off-hours or uncollected data always fails closed on opening
+  // orders; never blocks risk-reducing closes or protective stops.
+  netDrift?: FinalGateNetDriftInput | null | undefined;
   now: Date;
 }>;
 
@@ -188,6 +265,8 @@ export type FinalGateDecision = Readonly<{
   maxLossPct: number | null;
   jevState: "fresh" | "stale" | "none" | "unreachable";
   jevStance: "BULLISH" | "NEUTRAL" | "BEARISH" | null;
+  netDriftRead: FinalGateNetDriftRead;
+  netDriftDirection: GexDriftDirection | null;
   reasons: readonly string[];
 }>;
 
@@ -205,6 +284,81 @@ const jevReasons = (
   )
     return [`JEV stance ${stance} opposes this ${direction} structure.`];
   return [];
+};
+
+const evaluateNetDrift = (
+  netDrift: FinalGateNetDriftInput | null | undefined,
+  orderSymbol: string,
+  direction: Direction | null,
+  now: Date
+): Readonly<{
+  direction: GexDriftDirection | null;
+  read: GexWallDriftReadValue | "not-applicable";
+  reasons: readonly string[];
+}> => {
+  if (netDrift === null || netDrift === undefined) {
+    return {
+      direction: null,
+      read: "no-data",
+      reasons: [
+        `Net drift + gamma validation missing at ${utcClock(now, now)}: fresh net drift (<= 5 min) and GEX wall levels are required for opening orders.`,
+      ],
+    };
+  }
+  if ("kind" in netDrift) {
+    const normalizedSymbol = orderSymbol.trim().toUpperCase();
+    if (
+      normalizedSymbol === "" ||
+      COLLECTED_INDEX_TICKERS.has(normalizedSymbol)
+    ) {
+      return {
+        direction: null,
+        read: "no-data",
+        reasons: [
+          `Net drift + gamma validation cannot be marked not-applicable for collected index symbol ${normalizedSymbol || "(empty)"}: fresh net drift (<= 5 min) and GEX wall levels are required.`,
+        ],
+      };
+    }
+    return {
+      direction: null,
+      read: "not-applicable",
+      reasons: [],
+    };
+  }
+  const graded = gradeGexWallDrift({
+    drift: netDrift.drift,
+    levels: netDrift.levels,
+    now,
+  });
+  if (graded.read === "no-data") {
+    return {
+      direction: null,
+      read: "no-data",
+      reasons: [
+        `Net drift + gamma validation failed closed (${graded.code}): ${graded.reason}.`,
+      ],
+    };
+  }
+  const driftDirection = gexDriftDirection(graded);
+  const reasons: string[] = [];
+  if (graded.read === "break-risk") {
+    reasons.push(
+      `Net drift + gamma reads break-risk (${graded.reason}): opening order denied.`
+    );
+  }
+  if (
+    (direction === "bullish" && driftDirection === "bearish") ||
+    (direction === "bearish" && driftDirection === "bullish")
+  ) {
+    reasons.push(
+      `Net drift direction ${driftDirection} opposes this ${direction} structure (${graded.reason}).`
+    );
+  }
+  return {
+    direction: driftDirection,
+    read: graded.read,
+    reasons,
+  };
 };
 
 const expiryReasons = (order: FinalGateOrder, now: Date): string[] =>
@@ -225,13 +379,16 @@ export const evaluateFinalOrderGate = (
   if (input.jevDenied === true) reasons.push("JEV denied this order.");
 
   if (isRiskReducing(order, input.positions)) {
-    // Stops and closes: no structure or loss check (they remove risk); a JEV outage never blocks.
+    // Stops and closes: no structure, loss, or net drift check (they remove risk);
+    // a JEV or net drift outage never blocks a risk-reducing order.
     return {
       decision: reasons.length === 0 ? "allow" : "deny",
       jevStance,
       jevState,
       maxLoss: null,
       maxLossPct: null,
+      netDriftDirection: null,
+      netDriftRead: "skipped",
       reasons:
         reasons.length === 0 && jevState !== "fresh"
           ? ["Risk-reducing order sent without a fresh JEV verdict (logged)."]
@@ -267,6 +424,13 @@ export const evaluateFinalOrderGate = (
   }
 
   reasons.push(...jevReasons(jev, structure.direction));
+  const netDriftCheck = evaluateNetDrift(
+    input.netDrift,
+    order.symbol,
+    structure.direction,
+    now
+  );
+  reasons.push(...netDriftCheck.reasons);
 
   return {
     decision: reasons.length === 0 ? "allow" : "deny",
@@ -274,6 +438,8 @@ export const evaluateFinalOrderGate = (
     jevState,
     maxLoss: structure.maxLoss,
     maxLossPct,
+    netDriftDirection: netDriftCheck.direction,
+    netDriftRead: netDriftCheck.read,
     reasons,
     structure: structure.kind,
   };

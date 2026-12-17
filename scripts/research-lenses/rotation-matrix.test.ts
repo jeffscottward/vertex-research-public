@@ -10,6 +10,7 @@ import {
   periodReturn,
   quantile,
   type RotationSecurity,
+  screen52WeekProximity,
 } from "./rotation-matrix.ts";
 
 /** Linear path from 100 to 100 x (1 + endPct%) over `len` closes. */
@@ -336,5 +337,34 @@ describe("buildRotationMatrix", () => {
     expect(s.periods["3M"]?.standouts.length).toBeLessThanOrEqual(10);
     expect(s.ours[0]?.ret1M).toEqual(expect.any(Number));
     expect(s.uncovered).toEqual([]);
+  });
+
+  it("screens 52-week proximity via shared kernel with optional highs/lows/volumes", () => {
+    const closes = Array.from({ length: 30 }, (_, i) => 100 + i * 3);
+    const result = screen52WeekProximity([
+      {
+        asOf: "2026-12-10",
+        closes,
+        highs: closes.map((c) => c + 1),
+        industry: "Semis",
+        lows: closes.map((c) => c - 1),
+        marketCap: 2e10,
+        sector: "Tech",
+        symbol: "LEAD",
+        volumes: closes.map(() => 500_000),
+      },
+      {
+        closes,
+        industry: "Semis",
+        marketCap: 5e9,
+        sector: "Tech",
+        symbol: "CLOSE_ONLY",
+      },
+    ]);
+    expect(result.matchedCount).toBe(2);
+    expect(result.rows.map((row) => row.symbol)).toEqual([
+      "LEAD",
+      "CLOSE_ONLY",
+    ]);
   });
 });

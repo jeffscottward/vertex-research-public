@@ -250,6 +250,12 @@ const REVIEWED_READS: readonly string[] = [
   "agentOps.summary",
   "agentOps.tasks.get",
   "agentOps.tasks.list",
+  "agentProduction.alerts.listEvents",
+  "agentProduction.alerts.listRules",
+  "agentProduction.memory.list",
+  "agentProduction.rollouts.compare",
+  "agentProduction.rollouts.list",
+  "agentProduction.steering.list",
   "assistant.threads.get",
   "assistant.threads.list",
   "autopilot.campaigns.get",
@@ -268,7 +274,9 @@ const REVIEWED_READS: readonly string[] = [
   "clickLog.query",
   "congressTrades.feed",
   "connectivity.health",
+  "crossAsset.get",
   "dashboard.summary",
+  "dayTrading.snapshot",
   "deploymentRequests.get",
   "deploymentRequests.list",
   "engines.status",
@@ -308,6 +316,8 @@ const REVIEWED_READS: readonly string[] = [
   "lseData.preview",
   "lseData.reference",
   "lseData.status",
+  "macroReentry.get",
+  "macroSentiment.get",
   "marketContext.get",
   "marketData.bars",
   "marketData.depth",
@@ -316,11 +326,16 @@ const REVIEWED_READS: readonly string[] = [
   "marketNews.watchlist",
   "marketNotes.get",
   "marketNotes.list",
+  "marketReadouts.get",
   "marketRegime.get",
   "masterRules.search",
   "nautilusArm.status",
   // GET without side effects; the handler itself refuses viewers (operator chat traces).
+  "observability.evalDataset.list",
   "observability.snapshot",
+  "observability.traces.get",
+  "observability.traces.list",
+  "observability.watchers.list",
   "openbb.aisVessels",
   "openbb.changes13f",
   "openbb.cot",
@@ -358,6 +373,8 @@ const REVIEWED_READS: readonly string[] = [
   "researchLenses.deepValue",
   "researchLenses.deepValueScore",
   "researchLenses.rotationMatrix",
+  "researchLenses.valuationScreen",
+  "researchLenses.week52Screen",
   "researchReports.companyResearch",
   "researchReports.dataset",
   "researchReports.list",
@@ -536,6 +553,9 @@ describe("agent viewer through the real handler", () => {
       .catch((caught: unknown) => caught);
     expect(arm).not.toMatchObject({ message: "Operator access required" });
     expect(arm).not.toMatchObject({ message: AGENT_VIEWER_READ_ONLY_MESSAGE });
+    expect(isAgentViewerReadProcedure(["researchLenses", "week52Screen"])).toBe(
+      true
+    );
     // Owner-only read: the viewer is not an admin.
     const status = await viewer.vertexOrders
       .status({})

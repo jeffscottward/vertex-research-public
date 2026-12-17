@@ -1,0 +1,696 @@
+<svg
+  aria-label="Architecture and Data Flow: Five Vertex Setup Tools"
+  height="520"
+  role="img"
+  viewBox="0 0 1200 520"
+  width="1200"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <defs>
+    <linearGradient id="bg2" x1="0" x2="1" y1="0" y2="1">
+      <stop offset="0%" stop-color="#0b1018" />
+      <stop offset="100%" stop-color="#131a26" />
+    </linearGradient>
+    <marker
+      id="arrow"
+      markerHeight="6"
+      markerWidth="6"
+      orient="auto"
+      refX="8"
+      refY="5"
+      viewBox="0 0 10 10"
+    >
+      <path d="M0 1 L10 5 L0 9 z" fill="#60a5fa" />
+    </marker>
+    <marker
+      id="arrowGold"
+      markerHeight="6"
+      markerWidth="6"
+      orient="auto"
+      refX="8"
+      refY="5"
+      viewBox="0 0 10 10"
+    >
+      <path d="M0 1 L10 5 L0 9 z" fill="#d4af37" />
+    </marker>
+  </defs>
+
+  <rect fill="url(#bg2)" height="520" width="1200" />
+  <rect fill="#d4af37" height="4" width="1200" x="0" y="0" />
+
+  <text
+    fill="#f8fafc"
+    font-family="system-ui, sans-serif"
+    font-size="22"
+    font-weight="700"
+    x="40"
+    y="44"
+  >
+    Data &amp; Parity Architecture — Postgres → Pure Kernels → oRPC → Portal UI
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="13"
+    x="40"
+    y="66"
+  >
+    Zero new JSON data files · Strict Drizzle + oRPC boundaries · Read-only
+    research surfaces
+  </text>
+
+  <!-- Tier 1: Storage / Inputs -->
+  <text
+    fill="#d4af37"
+    font-family="monospace"
+    font-size="12"
+    font-weight="700"
+    x="40"
+    y="102"
+  >
+    1. POSTGRES &amp; CANDLE INPUTS
+  </text>
+
+  <rect
+    fill="#162032"
+    height="84"
+    rx="10"
+    stroke="#334155"
+    width="230"
+    x="40"
+    y="116"
+  />
+  <text
+    fill="#f8fafc"
+    font-family="system-ui, sans-serif"
+    font-size="14"
+    font-weight="700"
+    x="58"
+    y="144"
+  >
+    market_bar_series (1d)
+  </text>
+  <text fill="#94a3b8" font-family="monospace" font-size="11" x="58" y="164">
+    MarketBarsRepository
+  </text>
+  <text
+    fill="#64748b"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    x="58"
+    y="182"
+  >
+    OHLCV tracked universe
+  </text>
+
+  <rect
+    fill="#162032"
+    height="84"
+    rx="10"
+    stroke="#334155"
+    width="230"
+    x="40"
+    y="216"
+  />
+  <text
+    fill="#f8fafc"
+    font-family="system-ui, sans-serif"
+    font-size="14"
+    font-weight="700"
+    x="58"
+    y="244"
+  >
+    research_reports
+  </text>
+  <text fill="#94a3b8" font-family="monospace" font-size="11" x="58" y="264">
+    ResearchReportsRepo
+  </text>
+  <text
+    fill="#64748b"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    x="58"
+    y="282"
+  >
+    Dossier bars + revisions
+  </text>
+
+  <rect
+    fill="#162032"
+    height="84"
+    rx="10"
+    stroke="#334155"
+    width="230"
+    x="40"
+    y="316"
+  />
+  <text
+    fill="#f8fafc"
+    font-family="system-ui, sans-serif"
+    font-size="14"
+    font-weight="700"
+    x="58"
+    y="344"
+  >
+    openbb_short_interest
+  </text>
+  <text fill="#94a3b8" font-family="monospace" font-size="11" x="58" y="364">
+    OpenbbRepository
+  </text>
+  <text
+    fill="#64748b"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    x="58"
+    y="382"
+  >
+    FINRA SI &amp; days-to-cover
+  </text>
+
+  <rect
+    fill="#1c1917"
+    height="72"
+    rx="10"
+    stroke="#78350f"
+    width="230"
+    x="40"
+    y="416"
+  />
+  <text
+    fill="#fbbf24"
+    font-family="system-ui, sans-serif"
+    font-size="13"
+    font-weight="700"
+    x="58"
+    y="444"
+  >
+    Python Research Engine
+  </text>
+  <text fill="#d6d3d1" font-family="monospace" font-size="11" x="58" y="466">
+    services/research/
+  </text>
+
+  <!-- Tier 2: Pure Computation Modules -->
+  <text
+    fill="#60a5fa"
+    font-family="monospace"
+    font-size="12"
+    font-weight="700"
+    x="340"
+    y="102"
+  >
+    2. PURE COMPUTATION KERNELS (TS + PY PARITY)
+  </text>
+
+  <rect
+    fill="#122126"
+    height="66"
+    rx="10"
+    stroke="#1e4040"
+    width="290"
+    x="340"
+    y="116"
+  />
+  <text
+    fill="#34d399"
+    font-family="system-ui, sans-serif"
+    font-size="14"
+    font-weight="700"
+    x="358"
+    y="142"
+  >
+    #35 week52-screen.ts + rotation-matrix.ts
+  </text>
+  <text fill="#cbd5e1" font-family="monospace" font-size="11" x="358" y="164">
+    252-bar H/L, ≥70% above low, vol sort
+  </text>
+
+  <rect
+    fill="#122126"
+    height="66"
+    rx="10"
+    stroke="#1e4040"
+    width="290"
+    x="340"
+    y="194"
+  />
+  <text
+    fill="#34d399"
+    font-family="system-ui, sans-serif"
+    font-size="14"
+    font-weight="700"
+    x="358"
+    y="220"
+  >
+    #28 &amp; #33 technicals + tight-base-scanner
+  </text>
+  <text fill="#cbd5e1" font-family="monospace" font-size="11" x="358" y="242">
+    Weekly HH/HL + 30W MA; base vol dry-up
+  </text>
+
+  <rect
+    fill="#122126"
+    height="66"
+    rx="10"
+    stroke="#1e4040"
+    width="290"
+    x="340"
+    y="272"
+  />
+  <text
+    fill="#34d399"
+    font-family="system-ui, sans-serif"
+    font-size="14"
+    font-weight="700"
+    x="358"
+    y="298"
+  >
+    #31 strategy-dsl.ts (holyGrail)
+  </text>
+  <text fill="#cbd5e1" font-family="monospace" font-size="11" x="358" y="320">
+    ADX(14)&gt;30↑ + 20EMA pullback/reclaim
+  </text>
+
+  <rect
+    fill="#122126"
+    height="66"
+    rx="10"
+    stroke="#1e4040"
+    width="290"
+    x="340"
+    y="350"
+  />
+  <text
+    fill="#34d399"
+    font-family="system-ui, sans-serif"
+    font-size="14"
+    font-weight="700"
+    x="358"
+    y="376"
+  >
+    #32 anchored-vwap.ts + vertex-studies
+  </text>
+  <text fill="#cbd5e1" font-family="monospace" font-size="11" x="358" y="398">
+    YTD / Swing / Custom anchor AVWAP
+  </text>
+
+  <rect
+    fill="#1c1917"
+    height="60"
+    rx="10"
+    stroke="#92400e"
+    width="290"
+    x="340"
+    y="428"
+  />
+  <text
+    fill="#fbbf24"
+    font-family="system-ui, sans-serif"
+    font-size="13"
+    font-weight="700"
+    x="358"
+    y="452"
+  >
+    Python Parity (core.py &amp; published_rules.py)
+  </text>
+  <text fill="#d6d3d1" font-family="monospace" font-size="11" x="358" y="472">
+    anchored_vwap · tight_base · holy_grail
+  </text>
+
+  <!-- Tier 3: oRPC Contracts -->
+  <text
+    fill="#d4af37"
+    font-family="monospace"
+    font-size="12"
+    font-weight="700"
+    x="690"
+    y="102"
+  >
+    3. oRPC CONTRACTS
+  </text>
+
+  <rect
+    fill="#1e1b2e"
+    height="78"
+    rx="10"
+    stroke="#4c1d95"
+    width="210"
+    x="690"
+    y="116"
+  />
+  <text
+    fill="#c4b5fd"
+    font-family="monospace"
+    font-size="12"
+    font-weight="700"
+    x="706"
+    y="144"
+  >
+    researchLenses
+  </text>
+  <text fill="#e2e8f0" font-family="monospace" font-size="11" x="706" y="164">
+    .week52Screen
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    x="706"
+    y="182"
+  >
+    GET /week52-screen
+  </text>
+
+  <rect
+    fill="#1e1b2e"
+    height="78"
+    rx="10"
+    stroke="#4c1d95"
+    width="210"
+    x="690"
+    y="210"
+  />
+  <text
+    fill="#c4b5fd"
+    font-family="monospace"
+    font-size="12"
+    font-weight="700"
+    x="706"
+    y="238"
+  >
+    researchReports
+  </text>
+  <text fill="#e2e8f0" font-family="monospace" font-size="11" x="706" y="258">
+    .technicals
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    x="706"
+    y="276"
+  >
+    +weeklyStructure +tightBase
+  </text>
+
+  <rect
+    fill="#1e1b2e"
+    height="78"
+    rx="10"
+    stroke="#4c1d95"
+    width="210"
+    x="690"
+    y="304"
+  />
+  <text
+    fill="#c4b5fd"
+    font-family="monospace"
+    font-size="12"
+    font-weight="700"
+    x="706"
+    y="332"
+  >
+    openbb.shorts
+  </text>
+  <text fill="#e2e8f0" font-family="monospace" font-size="11" x="706" y="352">
+    + marketData.bars
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    x="706"
+    y="370"
+  >
+    Existing endpoints
+  </text>
+
+  <!-- Tier 4: Portal UI -->
+  <text
+    fill="#34d399"
+    font-family="monospace"
+    font-size="12"
+    font-weight="700"
+    x="954"
+    y="102"
+  >
+    4. PORTAL UI SURFACES
+  </text>
+
+  <rect
+    fill="#0f241d"
+    height="82"
+    rx="10"
+    stroke="#10b981"
+    width="206"
+    x="954"
+    y="116"
+  />
+  <text
+    fill="#f8fafc"
+    font-family="monospace"
+    font-size="13"
+    font-weight="700"
+    x="970"
+    y="144"
+  >
+    /rotation-matrix
+  </text>
+  <text
+    fill="#a7f3d0"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    x="970"
+    y="164"
+  >
+    52-Week Proximity Screen
+  </text>
+  <text
+    fill="#6ee7b7"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    x="970"
+    y="182"
+  >
+    Filter &amp; volume rank table
+  </text>
+
+  <rect
+    fill="#0f241d"
+    height="82"
+    rx="10"
+    stroke="#10b981"
+    width="206"
+    x="954"
+    y="212"
+  />
+  <text
+    fill="#f8fafc"
+    font-family="monospace"
+    font-size="13"
+    font-weight="700"
+    x="970"
+    y="240"
+  >
+    /research/reports/[id]
+  </text>
+  <text
+    fill="#a7f3d0"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    x="970"
+    y="260"
+  >
+    Weekly HH/HL + 30W MA
+  </text>
+  <text
+    fill="#6ee7b7"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    x="970"
+    y="278"
+  >
+    Tight Base + Vol Dry-Up
+  </text>
+
+  <rect
+    fill="#0f241d"
+    height="82"
+    rx="10"
+    stroke="#10b981"
+    width="206"
+    x="954"
+    y="308"
+  />
+  <text
+    fill="#f8fafc"
+    font-family="monospace"
+    font-size="13"
+    font-weight="700"
+    x="970"
+    y="336"
+  >
+    /charts
+  </text>
+  <text
+    fill="#a7f3d0"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    x="970"
+    y="356"
+  >
+    YTD AVWAP Overlay + Bar
+  </text>
+  <text
+    fill="#6ee7b7"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    x="970"
+    y="374"
+  >
+    Paired FINRA SI / DTC
+  </text>
+
+  <rect
+    fill="#0f241d"
+    height="82"
+    rx="10"
+    stroke="#10b981"
+    width="206"
+    x="954"
+    y="404"
+  />
+  <text
+    fill="#f8fafc"
+    font-family="monospace"
+    font-size="13"
+    font-weight="700"
+    x="970"
+    y="432"
+  >
+    /strategy-builder
+  </text>
+  <text
+    fill="#a7f3d0"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    x="970"
+    y="452"
+  >
+    Holy Grail Preset Button
+  </text>
+  <text
+    fill="#6ee7b7"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    x="970"
+    y="470"
+  >
+    Signal study + KB caveat
+  </text>
+
+  <!-- Arrows -->
+  <line
+    marker-end="url(#arrow)"
+    stroke="#60a5fa"
+    stroke-width="2"
+    x1="270"
+    x2="334"
+    y1="150"
+    y2="150"
+  />
+  <line
+    marker-end="url(#arrow)"
+    stroke="#60a5fa"
+    stroke-width="2"
+    x1="270"
+    x2="334"
+    y1="250"
+    y2="227"
+  />
+  <line
+    marker-end="url(#arrowGold)"
+    stroke="#d4af37"
+    stroke-dasharray="5 3"
+    stroke-width="1.8"
+    x1="270"
+    x2="684"
+    y1="358"
+    y2="343"
+  />
+  <line
+    marker-end="url(#arrowGold)"
+    stroke="#d4af37"
+    stroke-width="2"
+    x1="270"
+    x2="334"
+    y1="452"
+    y2="458"
+  />
+
+  <line
+    marker-end="url(#arrow)"
+    stroke="#60a5fa"
+    stroke-width="2"
+    x1="630"
+    x2="684"
+    y1="150"
+    y2="150"
+  />
+  <line
+    marker-end="url(#arrow)"
+    stroke="#60a5fa"
+    stroke-width="2"
+    x1="630"
+    x2="684"
+    y1="227"
+    y2="249"
+  />
+  <line
+    marker-end="url(#arrow)"
+    stroke="#60a5fa"
+    stroke-dasharray="5 3"
+    stroke-width="1.8"
+    x1="630"
+    x2="948"
+    y1="305"
+    y2="445"
+  />
+  <line
+    marker-end="url(#arrow)"
+    stroke="#60a5fa"
+    stroke-width="2"
+    x1="630"
+    x2="948"
+    y1="383"
+    y2="349"
+  />
+
+  <line
+    marker-end="url(#arrow)"
+    stroke="#60a5fa"
+    stroke-width="2"
+    x1="900"
+    x2="948"
+    y1="155"
+    y2="155"
+  />
+  <line
+    marker-end="url(#arrow)"
+    stroke="#60a5fa"
+    stroke-width="2"
+    x1="900"
+    x2="948"
+    y1="249"
+    y2="249"
+  />
+  <line
+    marker-end="url(#arrow)"
+    stroke="#60a5fa"
+    stroke-width="2"
+    x1="900"
+    x2="948"
+    y1="343"
+    y2="349"
+  />
+</svg>

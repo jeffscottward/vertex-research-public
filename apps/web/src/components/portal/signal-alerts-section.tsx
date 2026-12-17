@@ -24,6 +24,7 @@ import {
   describeBackfill,
   type SignalAlertsGateway,
 } from "./signal-alerts-client.ts";
+import { SegmentedPills } from "./portal-controls.tsx";
 
 /** " 2 series failed: NQ 15m (no bars), ES 1h (HTTP 503)." after a manual check, or "" without a failure. */
 const seriesErrorsText = (
@@ -108,9 +109,6 @@ const DIRECTION_LABELS: Readonly<Record<Direction, string>> = {
 };
 
 const POLL_OVERLAP_MS = 5 * 60_000;
-
-const selectClass =
-  "min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm";
 
 export type SignalAlertForm = Readonly<{
   preset: Preset;
@@ -270,23 +268,38 @@ export function SignalAlertsSection({
     }
   }, []);
 
-  const load = useCallback(async () => {
-    try {
-      const [list, recent] = await Promise.all([
-        gateway.list(),
-        gateway.events(null),
-      ]);
+  const mounted = useRef(false);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      let list: SignalAlertListOutput;
+      let recent: SignalAlertEvent[];
+      try {
+        [list, recent] = await Promise.all([
+          gateway.list(),
+          gateway.events(null),
+        ]);
+      } catch (error) {
+        if (active) setFeedback(describePriceAlertFailure(error));
+        return;
+      }
+      if (!active) return;
       setData(list);
       setEvents(recent);
       remember(recent);
-    } catch (error) {
-      setFeedback(describePriceAlertFailure(error));
-    }
+    })();
+    return () => {
+      active = false;
+    };
   }, [gateway, remember]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   useEffect(() => {
     setPermission(notifier.permission());
@@ -295,6 +308,7 @@ export function SignalAlertsSection({
   // New fires since the last poll become in-app rows and, when allowed, browser/OS notifications.
   useEffect(() => {
     if (pollMs <= 0) return;
+    let active = true;
     const timer = setInterval(() => {
       void (async () => {
         try {
@@ -304,6 +318,7 @@ export function SignalAlertsSection({
               ? null
               : new Date(seenRef.current.getTime() - POLL_OVERLAP_MS);
           const fresh = await gateway.events(since);
+          if (!active) return;
           const unseen = fresh.filter(
             (event) => !knownRef.current.has(event.id)
           );
@@ -321,17 +336,29 @@ export function SignalAlertsSection({
         }
       })();
     }, pollMs);
-    return () => clearInterval(timer);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
   }, [gateway, notifier, pollMs, remember]);
 
-  const run = async (action: () => Promise<string>) => {
+  const run = async <T,>(
+    action: () => Promise<T>,
+    apply: (result: T) => string
+  ) => {
     setBusy(true);
     try {
-      setFeedback(await action());
+      const result = await action();
+      if (!mounted.current) return;
+      setFeedback(apply(result));
     } catch (error) {
-      setFeedback(describePriceAlertFailure(error));
+      if (mounted.current) {
+        setFeedback(describePriceAlertFailure(error));
+      }
     } finally {
-      setBusy(false);
+      if (mounted.current) {
+        setBusy(false);
+      }
     }
   };
 
@@ -348,76 +375,97 @@ export function SignalAlertsSection({
   });
 
   const propose = () =>
-    run(async () => {
-      const result = await gateway.propose(request);
-      if (!result.ok)
-        return `Quant could not turn that into a watch: ${result.reason}`;
-      setProposal(result);
-      withRule(result.rule);
-      return "Quant suggests a watch.";
-    });
+    run(
+      () => gateway.propose(request),
+      (result) => {
+        if (!result.ok)
+          return `Quant could not turn that into a watch: ${result.reason}`;
+        setProposal(result);
+        withRule(result.rule);
+        return "Quant suggests a watch.";
+      }
+    );
 
   const startWatch = (id: string) =>
-    run(async () => {
-      const rule = await gateway.start(id);
-      withRule(rule);
-      setProposal(null);
-      return `Watching ${rule.symbol}.`;
-    });
+    run(
+      () => gateway.start(id),
+      (rule) => {
+        withRule(rule);
+        setProposal(null);
+        return `Watching ${rule.symbol}.`;
+      }
+    );
 
   const dismiss = (id: string) =>
-    run(async () => {
-      const rule = await gateway.dismiss(id);
-      withRule(rule);
-      if (proposal?.rule.id === id) setProposal(null);
-      return `${rule.kind === "watch" ? "Watch" : "Alert"} stopped.`;
-    });
+    run(
+      () => gateway.dismiss(id),
+      (rule) => {
+        withRule(rule);
+        if (proposal?.rule.id === id) setProposal(null);
+        return `${rule.kind === "watch" ? "Watch" : "Alert"} stopped.`;
+      }
+    );
 
   const remove = (rule: SignalAlertRule) =>
-    run(async () => {
-      await gateway.remove(rule.id);
-      setData((current) => ({
-        ...current,
-        rules: current.rules.filter((entry) => entry.id !== rule.id),
-      }));
-      return "Removed.";
-    });
+    run(
+      () => gateway.remove(rule.id),
+      () => {
+        setData((current) => ({
+          ...current,
+          rules: current.rules.filter((entry) => entry.id !== rule.id),
+        }));
+        return "Removed.";
+      }
+    );
 
   const previewBackfill = () =>
-    run(async () => {
-      const result = await gateway.backfill(draft());
-      setBackfill(result);
-      return describeBackfill(result.backfill);
-    });
+    run(
+      () => gateway.backfill(draft()),
+      (result) => {
+        setBackfill(result);
+        return describeBackfill(result.backfill);
+      }
+    );
 
   const create = () =>
-    run(async () => {
-      const rule = await gateway.create({
-        ...draft(),
-        frequency,
-        origin: form.preset === "price-level" ? "manual" : "strategy",
-      });
-      withRule(rule);
-      return `Alert created: ${rule.name}.`;
-    });
+    run(
+      () =>
+        gateway.create({
+          ...draft(),
+          frequency,
+          origin: form.preset === "price-level" ? "manual" : "strategy",
+        }),
+      (rule) => {
+        withRule(rule);
+        return `Alert created: ${rule.name}.`;
+      }
+    );
 
   const check = () =>
-    run(async () => {
-      const result = await gateway.check();
-      remember(result.events);
-      setEvents((current) => mergeEvents(result.events, current));
-      setData(await gateway.list());
-      return `Checked ${result.checked}; ${result.events.length} fired.${seriesErrorsText(result.seriesErrors)}`;
-    });
+    run(
+      async () => {
+        const result = await gateway.check();
+        const list = await gateway.list();
+        return { list, result };
+      },
+      ({ list, result }) => {
+        remember(result.events);
+        setEvents((current) => mergeEvents(result.events, current));
+        setData(list);
+        return `Checked ${result.checked}; ${result.events.length} fired.${seriesErrorsText(result.seriesErrors)}`;
+      }
+    );
 
   const enableNotifications = () =>
-    run(async () => {
-      const next = await notifier.request();
-      setPermission(next);
-      return next === "granted"
-        ? "Browser notifications on while a Vertex tab is open."
-        : "Browser notifications are not allowed.";
-    });
+    run(
+      () => notifier.request(),
+      (next) => {
+        setPermission(next);
+        return next === "granted"
+          ? "Browser notifications on while a Vertex tab is open."
+          : "Browser notifications are not allowed.";
+      }
+    );
 
   const needsPeriod = form.preset !== "price-level";
   const missingValue = !needsPeriod && form.value.trim() === "";
@@ -514,74 +562,50 @@ export function SignalAlertsSection({
               className="min-h-11"
               id={`${ids}-symbol`}
               maxLength={12}
-              placeholder="SPY or NQ=F"
               onChange={(event) => setSymbol(event.target.value)}
+              placeholder="SPY or NQ=F"
               value={symbol}
             />
           </div>
-          <div className="space-y-1">
-            <label className="text-sm" htmlFor={`${ids}-timeframe`}>
-              Timeframe
-            </label>
-            <select
-              className={selectClass}
-              id={`${ids}-timeframe`}
-              onChange={(event) =>
-                setTimeframe(event.target.value as SignalAlertTimeframe)
-              }
+          <div className="space-y-1.5 sm:col-span-2">
+            <span className="block text-sm">Timeframe</span>
+            <SegmentedPills
+              ariaLabel="Signal timeframe"
+              onChange={setTimeframe}
+              options={SIGNAL_ALERT_TIMEFRAMES.map((entry) => ({
+                label: entry,
+                value: entry,
+              }))}
               value={timeframe}
-            >
-              {SIGNAL_ALERT_TIMEFRAMES.map((entry) => (
-                <option key={entry} value={entry}>
-                  {entry}
-                </option>
-              ))}
-            </select>
+            />
           </div>
-          <div className="space-y-1 sm:col-span-2">
-            <label className="text-sm" htmlFor={`${ids}-preset`}>
-              Alert on
-            </label>
-            <select
-              className={selectClass}
-              id={`${ids}-preset`}
-              onChange={(event) =>
-                setForm(withPreset(form, event.target.value as Preset))
-              }
+          <div className="space-y-1.5 sm:col-span-2 lg:col-span-4">
+            <span className="block text-sm">Alert on</span>
+            <SegmentedPills
+              ariaLabel="Signal alert type"
+              onChange={(next) => setForm(withPreset(form, next))}
+              options={PRESETS.map((entry) => ({
+                label: PRESET_LABELS[entry],
+                value: entry,
+              }))}
               value={form.preset}
-            >
-              {PRESETS.map((entry) => (
-                <option key={entry} value={entry}>
-                  {PRESET_LABELS[entry]}
-                </option>
-              ))}
-            </select>
+            />
           </div>
           {needsDirection ? (
-            <div className="space-y-1">
-              <label className="text-sm" htmlFor={`${ids}-direction`}>
-                Condition
-              </label>
-              <select
-                className={selectClass}
-                id={`${ids}-direction`}
-                onChange={(event) =>
-                  setForm({
-                    ...form,
-                    direction: event.target.value as Direction,
-                  })
-                }
-                value={form.direction}
-              >
-                {DIRECTIONS.filter(
+            <div className="space-y-1.5 sm:col-span-2">
+              <span className="block text-sm">Condition</span>
+              <SegmentedPills
+                ariaLabel="Signal condition"
+                onChange={(direction) => setForm({ ...form, direction })}
+                options={DIRECTIONS.filter(
                   (entry) =>
                     form.preset !== "opening-range" || entry !== "crosses"
-                ).map((entry) => (
-                  <option key={entry} value={entry}>
-                    {DIRECTION_LABELS[entry]}
-                  </option>
-                ))}
-              </select>
+                ).map((entry) => ({
+                  label: DIRECTION_LABELS[entry],
+                  value: entry,
+                }))}
+                value={form.direction}
+              />
             </div>
           ) : null}
           {needsPeriod ? (
@@ -635,24 +659,17 @@ export function SignalAlertsSection({
               />
             </div>
           ) : null}
-          <div className="space-y-1">
-            <label className="text-sm" htmlFor={`${ids}-frequency`}>
-              Frequency
-            </label>
-            <select
-              className={selectClass}
-              id={`${ids}-frequency`}
-              onChange={(event) =>
-                setFrequency(event.target.value as SignalAlertFrequency)
-              }
+          <div className="space-y-1.5 sm:col-span-2">
+            <span className="block text-sm">Frequency</span>
+            <SegmentedPills
+              ariaLabel="Signal frequency"
+              onChange={setFrequency}
+              options={SIGNAL_ALERT_FREQUENCIES.map((entry) => ({
+                label: FREQUENCY_LABELS[entry],
+                value: entry,
+              }))}
               value={frequency}
-            >
-              {SIGNAL_ALERT_FREQUENCIES.map((entry) => (
-                <option key={entry} value={entry}>
-                  {FREQUENCY_LABELS[entry]}
-                </option>
-              ))}
-            </select>
+            />
           </div>
         </div>
         <p className="text-muted-foreground text-xs">

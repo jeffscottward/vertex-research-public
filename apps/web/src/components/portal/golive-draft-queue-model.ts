@@ -1,5 +1,6 @@
 import {
   AGENT_OPS_API_ERRORS,
+  GOLIVE_CALENDAR_STRUCTURES,
   type GOLIVE_DRAFT_STATE_VALUES,
   type GOLIVE_EXIT_REASON_VALUES,
   type GOLIVE_NODE_BADGE_VALUES,
@@ -18,9 +19,12 @@ import {
   type GoLiveQuote,
   type GoLiveSizing,
   ORDER_INTENT_LOOKBACK_MS,
+  type TopDownThesisKey,
   type VertexOrderResult,
+  validateTopDownThesis,
 } from "@darkfactory/api";
 
+import { netDriftReadText } from "./final-gate-model.ts";
 import { unknownView } from "./nautilus-arm-model.ts";
 import { pct, price, usd } from "./portfolio-monitor-model.ts";
 
@@ -163,10 +167,14 @@ export const LIVE_QUOTE_MAX_AGE_SECONDS = 120;
 
 export const STRUCTURE_WORDS: Readonly<Record<GoLiveStructure, string>> =
   Object.freeze({
+    callCalendar:
+      "Long call calendar spread (near short / far long, max loss = debit)",
     callCreditVertical: "Call credit vertical (bear call spread)",
     callDebitVertical: "Call debit vertical (bull call spread)",
     longCall: "Long call (single option, max loss = premium)",
     longPut: "Long put (single option, max loss = premium)",
+    putCalendar:
+      "Long put calendar spread (near short / far long, max loss = debit)",
     putCreditVertical: "Put credit vertical (bull put spread)",
     putDebitVertical: "Put debit vertical (bear put spread)",
   });
@@ -214,6 +222,8 @@ export const NOT_APPROVABLE_WORDS: Readonly<
   DRAFT_EXPIRED: "The draft has expired",
   DRAFT_NOT_PROPOSED: "The draft is no longer proposed",
   LATE_ENTRY_NOT_TESTED: "Late entry is not in the backtest",
+  MISSING_TOP_DOWN_THESIS:
+    "The top-down pre-trade thesis is missing or incomplete",
   // The cause and data time of the queue's account reading: notApprovableText adds them.
   NLV_UNAVAILABLE: "No account value from the portfolio monitor",
   // The cause depends on the quote: notApprovableText gives it.
@@ -223,6 +233,100 @@ export const NOT_APPROVABLE_WORDS: Readonly<
   PRECHECK_DENIED: "The dry pre-check (web final gate) denied the order",
   SIZED_TO_ZERO: "The quantity is 0",
 });
+
+// Ordered 4-part Top-Down Pre-Trade Thesis display metadata (macro first).
+export const TOP_DOWN_THESIS_HEADING =
+  "Top-down pre-trade thesis (macro first)";
+export const TOP_DOWN_THESIS_EXEMPT_TEXT =
+  "Closing or risk-reducing order: top-down opening thesis is exempt.";
+export const TOP_DOWN_THESIS_MISSING_TEXT =
+  "Top-down pre-trade thesis is missing or incomplete. Opening trades require all four answers in macro-first order.";
+
+export type GoLiveTopDownThesisStepMeta = Readonly<{
+  key: TopDownThesisKey;
+  label: string;
+  prompt: string;
+  step: 1 | 2 | 3 | 4;
+}>;
+
+export const TOP_DOWN_THESIS_STEPS: readonly GoLiveTopDownThesisStepMeta[] =
+  Object.freeze([
+    Object.freeze({
+      key: "macroTopDown",
+      label: "Macro top-down context (first)",
+      prompt:
+        "Current macro regime, rate/liquidity/cycle backdrop, and sector or asset-class tailwind/headwind",
+      step: 1,
+    }),
+    Object.freeze({
+      key: "portfolioVolatilityTarget",
+      label: "Portfolio volatility target",
+      prompt:
+        "Active risk-reward and portfolio volatility target versus passive exposure within existing risk caps",
+      step: 2,
+    }),
+    Object.freeze({
+      key: "ideaDriver",
+      label: "Idea driver and multi-factor confluence",
+      prompt:
+        "Macro, fundamental, technical, sentiment, and options flow (gamma + net drift) drivers behind the position",
+      step: 3,
+    }),
+    Object.freeze({
+      key: "systematicProcess",
+      label: "Systematic process and source (anti-tip check)",
+      prompt:
+        "Repeatable Vertex process, scanner, or playbook that generated this trade",
+      step: 4,
+    }),
+  ]);
+
+export type GoLiveTopDownThesisItem = Readonly<
+  GoLiveTopDownThesisStepMeta & { value: string }
+>;
+
+export type GoLiveTopDownThesisView = Readonly<{
+  heading: string;
+  items: readonly GoLiveTopDownThesisItem[];
+  message: string | null;
+  status: "complete" | "exempt" | "missing";
+}>;
+
+/** Ordered 4-part macro-first thesis view for a draft row or approval dialog. */
+export const topDownThesisView = (
+  draft: Pick<GoLiveDraftOutput, "kind"> &
+    Readonly<{ topDownThesis?: GoLiveDraftOutput["topDownThesis"] }>
+): GoLiveTopDownThesisView => {
+  const checked = validateTopDownThesis({
+    kind: draft.kind,
+    topDownThesis: draft.topDownThesis,
+  });
+  if (checked.exempt) {
+    return {
+      heading: TOP_DOWN_THESIS_HEADING,
+      items: [],
+      message: TOP_DOWN_THESIS_EXEMPT_TEXT,
+      status: "exempt",
+    };
+  }
+  if (!checked.ok) {
+    return {
+      heading: TOP_DOWN_THESIS_HEADING,
+      items: [],
+      message: TOP_DOWN_THESIS_MISSING_TEXT,
+      status: "missing",
+    };
+  }
+  return {
+    heading: TOP_DOWN_THESIS_HEADING,
+    items: TOP_DOWN_THESIS_STEPS.map((step) => ({
+      ...step,
+      value: checked.thesis[step.key],
+    })),
+    message: null,
+    status: "complete",
+  };
+};
 
 export const NODE_BADGE_WORDS: Readonly<Record<GoLiveNodeBadge, string>> =
   Object.freeze({
@@ -342,6 +446,14 @@ export const etDayClock = (value: Date): string =>
 /** An option expiry "YYYYMMDD" as "YYYY-MM-DD". Any other text is shown unchanged. */
 export const expiryDate = (expiry: string): string =>
   expiry.replace(/^(\d{4})(\d{2})(\d{2})$/u, "$1-$2-$3");
+
+/** Single expiry for verticals/single legs; near and far expiries for calendar spreads. */
+export const expiryText = (
+  draft: Pick<GoLiveDraftOutput, "expiry" | "farExpiry">
+): string =>
+  draft.farExpiry === null
+    ? expiryDate(draft.expiry)
+    : `near ${expiryDate(draft.expiry)} / far ${expiryDate(draft.farExpiry)}`;
 
 /** The page has no polling: the line says so and when the queue on screen was loaded. */
 export const loadedText = (loadedAt: Date): string =>
@@ -779,6 +891,8 @@ export const currentSizingText = (
 export type GoLivePreCheckView = Readonly<{
   decision: string;
   enginePolicy: string;
+  /** The net drift + GEX gate read in plain words; null when the gate did not run. */
+  netDrift: string | null;
   reasons: readonly string[];
   /** The JEV stance the gate used with the state of that read; null when the gate did not run. */
   stance: string | null;
@@ -798,6 +912,10 @@ export const preCheckView = (
         ? "Dry pre-check (web final gate): not run, because there is no sized order to check."
         : `Dry pre-check (web final gate; positions, kill switch and options-only gate not included): ${wordsOf(PRECHECK_DECISION_WORDS, gate.decision)}. Not a clearance to send.`,
     enginePolicy: ENGINE_POLICY_LINE,
+    netDrift:
+      gate === null
+        ? null
+        : `Net drift + GEX gate: ${netDriftReadText(gate.netDriftRead, gate.netDriftDirection)}`,
     reasons: gate === null ? [] : gate.reasons,
     stance:
       gate === null
@@ -834,7 +952,8 @@ type GoLiveApproveFacts = GoLiveBlockerFacts &
     | "preCheck"
     | "sizing"
     | "structure"
-  >;
+  > &
+  Readonly<{ topDownThesis?: GoLiveDraftOutput["topDownThesis"] }>;
 
 /**
  * A value of the draft this page version has no words for. The page does not offer Approve on a
@@ -901,6 +1020,11 @@ export const approveBlockers = (
     !listed("PRECHECK_DENIED")
   )
     reasons.push(NOT_APPROVABLE_WORDS.PRECHECK_DENIED);
+  if (
+    topDownThesisView(draft).status === "missing" &&
+    !listed("MISSING_TOP_DOWN_THESIS")
+  )
+    reasons.push(NOT_APPROVABLE_WORDS.MISSING_TOP_DOWN_THESIS);
   reasons.push(...unknownValueBlockers(draft));
   // Approve repeats the exact order; without one there is nothing to confirm.
   return reasons.length === 0 && draft.order === null
@@ -1379,8 +1503,14 @@ export const exitScheduleText = (
 ): string | null => {
   if (schedule === null) return null;
   const { closeOrder } = schedule;
+  const multiExpiry =
+    new Set(closeOrder.legs.map((leg) => leg.expiry)).size > 1;
   const legs = closeOrder.legs
-    .map((leg) => `${leg.side} ${leg.strike}${leg.right}`)
+    .map((leg) =>
+      multiExpiry
+        ? `${leg.side} ${expiryDate(leg.expiry)} ${leg.strike}${leg.right}`
+        : `${leg.side} ${leg.strike}${leg.right}`
+    )
     .join(" / ");
   return `Loser closes ${schedule.loserCloseDay} (3 trading days before expiry); open winner closes ${etDayClock(schedule.winnerCloseAt)}. Close: ${closeOrder.quantity}x ${closeOrder.symbol} ${legs}, limit from the live quote at exit.`;
 };
@@ -1532,13 +1662,17 @@ export const SEND_APPROVED_SENTENCE =
  * owner only; the server checks every rule again at send and refuses a ref already sent.
  */
 export const canSendApproved = (
-  draft: Pick<GoLiveDraftOutput, "approvedOrder" | "kind" | "send" | "state">
+  draft: Pick<
+    GoLiveDraftOutput,
+    "approvedOrder" | "kind" | "send" | "state" | "structure"
+  >
 ): boolean =>
   draft.kind === "entry" &&
   draft.state === "approved" &&
   draft.approvedOrder !== null &&
-  // A single long option is approved and recorded; the combo send path sends verticals only.
+  // A single long option or calendar spread is approved and recorded; the combo send path sends verticals only.
   draft.approvedOrder.legs.length >= 2 &&
+  !GOLIVE_CALENDAR_STRUCTURES.has(draft.structure) &&
   GOLIVE_SENDABLE_STATES.some((state) => state === draft.send);
 
 /** The rows of the send dialog: the stored order and the room its approval holds. */

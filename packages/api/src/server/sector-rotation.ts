@@ -21,6 +21,9 @@ import {
   type SectorRotationSnapshotSector,
   type SectorRotationTimeframe,
   type SectorRotationTransition,
+  STAPLES_RELATIVE_REASON_MAX,
+  STAPLES_RELATIVE_SYMBOL,
+  type StaplesRelative,
 } from "../contracts/sector-rotation.ts";
 import {
   type ClosePoint,
@@ -32,6 +35,7 @@ import {
   SECTOR_ROTATION_PARAMS,
 } from "../sector-rotation.ts";
 import { newYorkClock } from "../signal-alerts.ts";
+import { staplesRelative } from "../staples-relative.ts";
 import type { ApiContext } from "./context.ts";
 import type { DeployStatusConfig, DeployStatusFetch } from "./deploy-status.ts";
 import {
@@ -55,7 +59,9 @@ import { fetchDailyBars } from "./yahoo-daily-closes.ts";
 // and weekly points for every computed date, and records one insert-once alert per daily entry into
 // leading or lagging; only a newly recorded alert is sent to the price alert ntfy destination. map
 // reads the stored sector points, or computes a custom list on request (two years of bars, 10-minute
-// in-process cache). snapshot is the versioned research input. Research only: no order path.
+// in-process cache). The daily stored map also carries Staples vs S&P 500 (12 months), from XLP and
+// SPY closes read on request (two years; kept 10 minutes, or 60 seconds after a failed read).
+// snapshot is the versioned research input. Research only: no order path.
 // Closes: IBKR ADJUSTED_LAST history first, Yahoo adjusted closes for days before IBKR's first bar.
 // collect takes one source per run: IBKR for all 12 symbols (waiting for the service pacing) or Yahoo
 // for all when any symbol fails. map is a view: IBKR within merged-bars.ts's per-isolate budget, Yahoo
@@ -93,6 +99,12 @@ const mapCache = new Map<
   string,
   Readonly<{ at: number; value: SectorRotationMapOutput }>
 >();
+/** The last Staples vs S&P 500 readout and how long it is kept (complete or read_failed). */
+let staplesCache: Readonly<{
+  at: number;
+  ttlMs: number;
+  value: StaplesRelative;
+}> | null = null;
 
 /** Replaces the fetch, ntfy and clock seams and clears the map cache. */
 export const setSectorRotationOptionsForTesting = (
@@ -100,6 +112,7 @@ export const setSectorRotationOptionsForTesting = (
 ): void => {
   options = next;
   mapCache.clear();
+  staplesCache = null;
   yahooNames.clear();
 };
 
@@ -629,6 +642,52 @@ const computeMap = async (
   return value;
 };
 
+/** Characters of one symbol's fetch failure kept in the reason, so both symbols fit. */
+const STAPLES_FAILURE_CHARS = 100;
+/**
+ * How long a read_failed readout is kept: an outage answers from memory for a minute instead of
+ * making every daily map wait for the fetch timeouts. A complete readout keeps MAP_CACHE_TTL_MS.
+ */
+const STAPLES_FAILED_CACHE_MS = 60_000;
+
+/**
+ * Staples vs S&P 500 (12 months) from XLP and SPY daily closes read on request. When either
+ * symbol could not be read the state is read_failed, and the reason names each failure.
+ */
+const staplesReadout = async (
+  config: DeployStatusConfig | null | undefined
+): Promise<StaplesRelative> => {
+  const now = clock().getTime();
+  if (staplesCache !== null && now - staplesCache.at < staplesCache.ttlMs)
+    return staplesCache.value;
+  const symbols = [STAPLES_RELATIVE_SYMBOL, SECTOR_ROTATION_BENCHMARK];
+  const fetched = await fetchAllBars(symbols, MAP_RANGE, config);
+  const failures: string[] = [];
+  const [staples, benchmark] = symbols.map((symbol) => {
+    const result = fetched.get(symbol) as BarsResult;
+    if (result.ok) return result.bars.closes;
+    failures.push(
+      `${symbol} closes could not be read: ${result.reason.slice(0, STAPLES_FAILURE_CHARS)}`
+    );
+    return [];
+  }) as [ClosePoint[], ClosePoint[]];
+  if (failures.length > 0) {
+    const value: StaplesRelative = {
+      asOf: null,
+      changePct: null,
+      fromDate: null,
+      reason: `${failures.join("; ")}.`.slice(0, STAPLES_RELATIVE_REASON_MAX),
+      sessions: 0,
+      state: "read_failed",
+    };
+    staplesCache = { at: now, ttlMs: STAPLES_FAILED_CACHE_MS, value };
+    return value;
+  }
+  const value = staplesRelative(staples, benchmark);
+  staplesCache = { at: now, ttlMs: MAP_CACHE_TTL_MS, value };
+  return value;
+};
+
 const map = api.sectorRotation.map
   .use(requireOperator)
   .handler(async ({ context, input, errors }) => {
@@ -651,10 +710,12 @@ const map = api.sectorRotation.map
         failures,
         context.marketHistory
       );
-    const window = await loadStoredWindow(
-      repositoryFor(context, failures),
-      input.timeframe
-    );
+    const [window, staplesVsSp500] = await Promise.all([
+      loadStoredWindow(repositoryFor(context, failures), input.timeframe),
+      input.timeframe === "daily"
+        ? staplesReadout(context.marketHistory)
+        : undefined,
+    ]);
     if (window === null) throw failures.NOT_FOUND();
     const series: SectorRotationSeries[] = [];
     const missing: SymbolError[] = [];
@@ -672,6 +733,7 @@ const map = api.sectorRotation.map
       params: SECTOR_ROTATION_PARAMS[input.timeframe],
       series,
       source: "stored" as const,
+      ...(staplesVsSp500 === undefined ? {} : { staplesVsSp500 }),
       timeframe: input.timeframe,
       universe: "sectors" as const,
     };

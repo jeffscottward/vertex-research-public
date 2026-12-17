@@ -115,6 +115,7 @@ If an approved draft has no stored order, a stored value that is not an order, o
 - No quote carries the label `ibkr_live` (see Live quotes do not exist yet).
 - No quote is dated more than 60 seconds after the server clock. A quote dated ahead would count as live later without being read again. 60 seconds is the clock difference the approval rule allows.
 - Every time (`generatedAt` and the `asOf` of a quote) is ISO-8601 date-time text with `Z` or a numeric offset, for example `2026-11-11T20:45:02Z`. Nothing is coerced: `null`, `true`, a number and a time without an offset are refused.
+- Every opening candidate carries a 4-part Top-Down Pre-Trade Thesis (`topDownThesis`) in macro-first order (`macroTopDown`, `portfolioVolatilityTarget`, `ideaDriver`, `systematicProcess`), each a non-empty trimmed string of at most 1,000 characters (`packages/api/src/contracts/top-down-thesis.ts`). Closing/risk-reducing drafts (`kind: "exit"`) are exempt and store `topDownThesis: null`. Pre-migration opening drafts without a thesis are flagged `MISSING_TOP_DOWN_THESIS` and cannot be approved until refreshed with all four answers.
 - The trading day holds at most 200 drafts after the run (`GOLIVE_DRAFT_LIST_MAX`), counting every state. A batch that would go above it is refused, so the queue always lists every draft of the day.
 
 The strike rule exists because the limit and the max loss use the strike width without its sign. A call debit vertical with swapped strikes is really a call credit vertical with another max loss, and it would be sized as the position it is not.
@@ -125,7 +126,7 @@ A stored draft with its strikes the wrong way round gets no size and no order. N
 
 The generator runs three times on a trading day. A draft has the same id in every run of the day (plan, plan version, trading day, sleeve, symbol, structure, expiry and strikes), so a later run adds no second draft. For a candidate whose id is stored:
 
-- The draft is proposed, and its quote, its facts or its entry basis differ from the candidate: the three fields are replaced and the draft gets the next revision (see Approved order). A draft first sent as `signal_today` and later sent as `model_holds_account_does_not` is a late entry from then on, and cannot be approved.
+- The draft is proposed, and its quote, its facts, its entry basis or its top-down thesis differ from the candidate: the fields are replaced and the draft gets the next revision (see Approved order). A draft first sent as `signal_today` and later sent as `model_holds_account_does_not` is a late entry from then on, and cannot be approved.
 - The draft was expired by an earlier run of the same trading day: it goes back to proposed, with the content of this run.
 - The draft is proposed and nothing differs: nothing is written.
 - The draft is approved or rejected: nothing is written, whatever the run sends.
@@ -215,6 +216,7 @@ Limits of this version:
 | `PRECHECK_DENIED` | The web final order gate denies the sized order. |
 | `DRAFT_NOT_PROPOSED` | The draft is approved, rejected or expired. |
 | `DRAFT_EXPIRED` | The draft is expired. |
+| `MISSING_TOP_DOWN_THESIS` | Opening draft (`kind: "entry"`) is missing any of the four required macro-first top-down pre-trade thesis answers. Closing/exit drafts (`kind: "exit"`) are exempt. |
 
 `approve` also refuses when the order in the request is not exactly the order the server sized: same symbol, quantity, limit and legs. One cent or one contract of difference refuses. The owner must have seen the exact order.
 
@@ -267,6 +269,7 @@ Limits:
 - `--write` reads the plan in force first and prints what it retires and what it writes.
 - When the plan in force is equal to the new document, nothing is written.
 - An approved plan in force is replaced by a proposed one only with `--replace-approved`.
+- Paper/forward promotion plans (`PAPER_ONLY_PLAN_IDS`, e.g. `calendar-spread-c-paper`) stay `proposed` and are refused from retiring an approved plan in force even when `--replace-approved` is supplied; seed them only into an isolated paper database or dry-run print them.
 - Every real write makes a new version. Proposed drafts of the retired version cannot be approved until the next collect. Drafts already approved under the retired version stay approved.
 - Run one seed at a time: the read and the write are two database steps.
 
@@ -275,8 +278,11 @@ Limits:
 `preCheck.webFinalGate` is the web final order gate run dry on the sized order. It is empty when the quantity is 0.
 
 - The account value is the NLV used for sizing.
-- The JEV verdict is the cached verdict of the shared store. Without a fresh verdict the gate denies.
-- Held positions are not read: the order is checked as a new position.
+- The JEV verdict is refreshed automatically for active Go-Live draft symbols on operator queue loads (with single-flight coalescing; never for API keys or read-only agent viewers), on single-symbol approve and order-gate calls, and on a 45-minute weekday schedule (`infra/jev-verdict/`, `bun run vertex:jev:tick`, operator write API key on `jevVerdict.refresh`). Only public daily price features leave the server; without a fresh verdict the gate still denies.
+- Net drift + GEX validation (`netDriftRead`) stays strictly fail-closed on collected index tickers (`SPY`, `SPX`, `QQQ`, `NDX`). Non-index symbols (`USO`, `TLT`, `GLD`, `XLF`, single stocks) have no dealer GEX/net-drift feed and return explicit `netDriftRead: "not-applicable"` without denying.
+- Monthly-sleeve drafts in `services/research/golive/generator.py` re-evaluate entry rules, filters, and selection rank on `last_day` and roll eligible open positions into the current valid entry window (`signal_today`, fresh expiry `>= dteMin`, fresh strikes via `al.hold_options`). Spreads whose rules fail on `last_day` do not roll: they are omitted when at or past the 3-trading-day loser-close cutoff, and otherwise stay `model_holds_account_does_not` (`LATE_ENTRY_NOT_TESTED`).
+- Two-expiry long calendar spreads (`callCalendar`, `putCalendar`, migration `0117_golive_calendar_spread`, `farExpiry > expiry`, equal strikes, max loss = debit) are supported for paper/forward promotion (`lib/long-calendar-spread-c`, `calendar-spread-c-paper`): `final-order-gate.ts` classifies them as `"debit-calendar"` (rejecting undefined-risk short calendars where `buy.expiry <= sell.expiry`), `paperOrders.comboPreview`/`comboSubmit` accepts them in isolated paper mode, and both live send paths remain fail-closed (`CALENDAR_NOT_ON_SEND_PATH` in `golive-send-gate.ts` and opening `"debit-calendar"` refusal in `vertex-orders.ts`).
+- Held positions are not read in the dry pre-check: `golive-send-gate.ts` enforces live held positions and plan caps at send time.
 - The kill switch and the OPTIONS_ONLY setting are not read here. The order screen checks them when an order is sent.
 
 The dry web gate is run without the account's positions and without the kill-switch and options-only gates, so a real order review can still refuse an order that the pre-check allowed. Approve sends a vertical only through the checks in "Placing an approved order". The pre-check is not a clearance to send.

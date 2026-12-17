@@ -8,6 +8,8 @@ import {
 } from "@darkfactory/shared/universes";
 import { useId } from "react";
 
+import { TerminalSelect } from "./quant-controls.tsx";
+
 // Universe choice for the backtest, sweep, backtest-run and Autopilot forms. "Core 7 futures" is
 // preselected (owner decision 2026-11-03); the user can change it or show every stored series.
 
@@ -61,7 +63,7 @@ export const firstSeriesKey = (
 };
 
 const DEFAULT_SELECT_CLASS =
-  "min-h-11 rounded-md border bg-background px-3 text-sm";
+  "min-h-11 rounded-md border border-border bg-background px-3 text-sm";
 
 export type UniverseSelectProps = Readonly<{
   id?: string;
@@ -98,19 +100,14 @@ export const UniverseSelect = ({
       <label className="font-medium text-sm" htmlFor={selectId}>
         Universe
       </label>
-      <select
-        aria-describedby={describedBy === "" ? undefined : describedBy}
-        className={selectClassName}
+      <TerminalSelect
+        ariaDescribedBy={describedBy === "" ? undefined : describedBy}
         id={selectId}
-        onChange={(event) => onChange(parseUniverseChoice(event.target.value))}
+        onChange={(next) => onChange(parseUniverseChoice(next))}
+        options={UNIVERSE_CHOICES}
+        triggerClassName={selectClassName}
         value={value}
-      >
-        {UNIVERSE_CHOICES.map((choice) => (
-          <option key={choice.value} value={choice.value}>
-            {choice.label}
-          </option>
-        ))}
-      </select>
+      />
       {members.length === 0 ? null : (
         <p
           className="text-muted-foreground text-xs"

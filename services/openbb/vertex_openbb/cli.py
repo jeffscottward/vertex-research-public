@@ -25,7 +25,25 @@ from zoneinfo import ZoneInfo
 from . import rows as row_rules
 from . import sec_guard
 from .context import STOCKS, UNIVERSE_ENV, ArgumentError, Context, all_blocked, all_failed, parse_list
-from .jobs import ais, cboe, cftc, cme, congress, daily_prices, dividends, fed, finra, form4, fundamentals, sec, series, sovereign, treasury
+from .jobs import (
+    ais,
+    cboe,
+    cftc,
+    cme,
+    congress,
+    cross_asset,
+    daily_prices,
+    dividends,
+    fed,
+    finra,
+    form4,
+    fundamentals,
+    macro_sentiment,
+    sec,
+    series,
+    sovereign,
+    treasury,
+)
 from .upstream import Upstream
 
 SCHEMA_VERSION = "openbb-batch.v1"
@@ -63,6 +81,9 @@ JOBS: dict[str, Job] = {
     "sec-fundamentals": fundamentals.sec_fundamentals,
     "yahoo-dividends": dividends.yahoo_dividends,
     "ais-vessels": ais.ais_vessels,
+    "cross-asset-prices": cross_asset.cross_asset_prices,
+    "macro-sentiment": macro_sentiment.macro_sentiment,
+    "naaim-exposure": macro_sentiment.naaim_exposure,
 }
 # Tables each job prints (always present, possibly empty).
 JOB_TABLES: dict[str, tuple[str, ...]] = {
@@ -94,7 +115,10 @@ JOB_TABLES: dict[str, tuple[str, ...]] = {
     "global-macro": ("macro_points",),
     "sec-fundamentals": ("company_fundamentals",),
     "yahoo-dividends": ("corporate_actions",),
+    "cross-asset-prices": ("daily_series",),
     "ais-vessels": ("ais_vessels",),
+    "macro-sentiment": ("macro_points",),
+    "naaim-exposure": ("macro_points",),
 }
 # Every OpenBB provider fetcher a job calls (checked by --warm).
 FETCHERS_USED = (
@@ -192,6 +216,7 @@ STATE_JOBS = ("sec-form4", "cboe-option-iv", "daily-prices")
 SYMBOL_JOBS = {
     "cboe-vol-indices", "cboe-option-iv", "cftc-cot", "finra-otc", "finra-short-interest",
     "finra-short-volume", "sec-filings", "sec-ftd", "sec-13f", "sec-fundamentals", "yahoo-dividends",
+    "cross-asset-prices",
 }
 
 

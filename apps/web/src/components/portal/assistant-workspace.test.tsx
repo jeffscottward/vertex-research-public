@@ -241,6 +241,7 @@ describe("AssistantWorkspace", () => {
     );
     expect(gateway.send).toHaveBeenCalledWith(
       {
+        idempotencyKey: expect.any(String),
         threadId: "thread-1",
         message: "Summarize my latest backtests",
         mode: "plan",
@@ -740,7 +741,13 @@ describe("createBrowserAssistantGateway", () => {
       () => gateway.send({ threadId: "thread-1", message: "hi", mode: "act" }),
       () =>
         gateway.send(
-          { threadId: "thread-1", message: "hi", mode: "act" },
+          {
+            idempotencyKey: "idem-client-1",
+            message: "hi",
+            mode: "act",
+            resumeToken: "ckp_0123456789abcdef0123456789abcdef",
+            threadId: "thread-1",
+          },
           new AbortController().signal
         ),
       () => gateway.decide("action-1", "approve"),
@@ -779,6 +786,15 @@ describe("assistant client helpers", () =>
     ).toBe("Agent viewer may chat in Plan mode only");
     expect(describeAssistantFailure({ code: "FORBIDDEN" })).toBe(
       "Operator access required."
+    );
+    expect(
+      describeAssistantFailure({
+        code: "RATE_LIMITED",
+        message: "Too many concurrent assistant turns (limit 2 per user)",
+      })
+    ).toBe("Too many concurrent assistant turns (limit 2 per user)");
+    expect(describeAssistantFailure({ code: "RATE_LIMITED" })).toBe(
+      "Too many concurrent assistant turns."
     );
     expect(describeAssistantFailure({ code: "UNAUTHORIZED" })).toBe(
       "Session expired. Sign in again."
@@ -822,6 +838,46 @@ describe("AssistantWorkspace streaming", () => {
     expect(seen[2]?.running).toEqual(["backtests_list", "summary"]);
     expect(seen[3]).toMatchObject({ running: ["summary"], tools: [call] });
     expect(seen[4]).toMatchObject({ modelCall: 2, text: "Done" });
+    const withResume = applyLiveEvent(seen[5]!, {
+      resumeToken: "ckp_0123456789abcdef0123456789abcdef",
+      resumedFromStep: 1,
+      thread: thread(),
+      type: "started",
+      userMessage: message({ id: "m-1" }),
+    });
+    expect(withResume).toMatchObject({
+      checkpointStep: 1,
+      resumeToken: "ckp_0123456789abcdef0123456789abcdef",
+    });
+    const tokenOnly = applyLiveEvent(seen[5]!, {
+      resumeToken: "ckp_0123456789abcdef0123456789abcdef",
+      thread: thread(),
+      type: "started",
+      userMessage: message({ id: "m-1" }),
+    });
+    expect(tokenOnly.checkpointStep).toBe(0);
+    const stepOnly = applyLiveEvent(seen[5]!, {
+      resumedFromStep: 2,
+      thread: thread(),
+      type: "started",
+      userMessage: message({ id: "m-1" }),
+    });
+    expect(stepOnly.resumeToken).toBeNull();
+    expect(stepOnly.checkpointStep).toBe(2);
+    const afterCheckpoint = applyLiveEvent(withResume, {
+      resumeToken: "ckp_0123456789abcdef0123456789abcdef",
+      step: 2,
+      type: "checkpoint",
+    });
+    const afterDone = applyLiveEvent(afterCheckpoint, {
+      result: sendOutput("plan", "Done."),
+      type: "done",
+    });
+    expect(afterDone).toBe(afterCheckpoint);
+    expect(afterCheckpoint).toMatchObject({
+      checkpointStep: 2,
+      resumeToken: "ckp_0123456789abcdef0123456789abcdef",
+    });
     return expect(seen[5]).toBe(seen[4]);
   });
 
@@ -1067,6 +1123,7 @@ describe("AssistantWorkspace panel variant", () => {
     await click(button("Explain this page"));
     expect(gateway.send).toHaveBeenCalledWith(
       {
+        idempotencyKey: expect.any(String),
         message: "Explain this page",
         mode: "plan",
         page,
@@ -1377,3 +1434,115 @@ describe("createBrowserAssistantGateway page context", () =>
       '"page":{"path":"/engines","title":"Engines"}'
     );
   }));
+
+describe("AssistantWorkspace idempotency retry", () => {
+  it("reuses the same idempotencyKey when retrying an unchanged failed message", async () => {
+    const sentKeys: string[] = [];
+    let attempt = 0;
+    const gateway = fakeGateway({
+      send: vi.fn(async (input) => {
+        sentKeys.push(input.idempotencyKey ?? "");
+        attempt += 1;
+        if (attempt === 1)
+          throw Object.assign(new Error("Upstream failed"), {
+            code: "UPSTREAM_ERROR",
+          });
+        return {
+          ...sendOutput(input.mode, "Recovered."),
+          reply: message({
+            content: "Recovered.",
+            id: "m-2",
+            role: "assistant",
+          }),
+          userMessage: message({ content: input.message, id: "m-1" }),
+        };
+      }),
+    });
+    const container = await mount(<AssistantWorkspace gateway={gateway} />);
+    await click(button("Summarize my latest backtests"));
+    expect(sentKeys).toHaveLength(1);
+    expect(sentKeys[0]).not.toBe("");
+
+    const textarea = container.querySelector("textarea")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLTextAreaElement.prototype,
+        "value"
+      )?.set?.call(textarea, "Summarize my latest backtests");
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
+      await flush();
+    });
+    await click(button("Send"));
+    expect(sentKeys).toHaveLength(2);
+    expect(sentKeys[1]).toBe(sentKeys[0]);
+    // Transcript deduplicated m-1 when openThread loaded it and send returned the same id.
+    expect(
+      container.querySelectorAll('[data-message-role="user"]')
+    ).toHaveLength(1);
+  });
+
+  it("clears pendingIdempotency on Stop and rotates idempotencyKey when Teach toggles", async () => {
+    const sentKeys: string[] = [];
+    let attempt = 0;
+    const gateway = fakeGateway({
+      send: vi.fn(async (input, signal) => {
+        sentKeys.push(input.idempotencyKey ?? "");
+        attempt += 1;
+        if (attempt === 1) {
+          return await new Promise<AssistantSendOutput>((_resolve, reject) => {
+            signal?.addEventListener("abort", () =>
+              reject(new DOMException("Aborted", "AbortError"))
+            );
+          });
+        }
+        if (attempt === 2) {
+          throw Object.assign(new Error("Upstream failed"), {
+            code: "UPSTREAM_ERROR",
+          });
+        }
+        return {
+          ...sendOutput(input.mode, "Fresh turn."),
+          reply: message({
+            content: "Fresh turn.",
+            id: `m-reply-${attempt}`,
+            role: "assistant",
+          }),
+          userMessage: message({
+            content: input.message,
+            id: `m-user-${attempt}`,
+          }),
+        };
+      }),
+    });
+    const container = await mount(<AssistantWorkspace gateway={gateway} />);
+    const textarea = container.querySelector("textarea")!;
+    const setDraft = async (value: string) => {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(
+          HTMLTextAreaElement.prototype,
+          "value"
+        )?.set?.call(textarea, value);
+        textarea.dispatchEvent(new Event("input", { bubbles: true }));
+        await flush();
+      });
+    };
+
+    // 1. Start a send, then click Stop: pendingIdempotency must clear so next Send uses a new key.
+    await setDraft("Check momentum");
+    await click(button("Send"));
+    await click(button("Stop"));
+    expect(sentKeys).toHaveLength(1);
+
+    await setDraft("Check momentum");
+    await click(button("Send"));
+    expect(sentKeys).toHaveLength(2);
+    expect(sentKeys[1]).not.toBe(sentKeys[0]);
+
+    // 2. Attempt 2 failed; toggling Teach changes signature so attempt 3 gets a fresh key.
+    await click(button("Teach"));
+    await setDraft("Check momentum");
+    await click(button("Send"));
+    expect(sentKeys).toHaveLength(3);
+    expect(sentKeys[2]).not.toBe(sentKeys[1]);
+  });
+});

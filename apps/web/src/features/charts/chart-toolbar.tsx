@@ -1,10 +1,11 @@
 "use client";
 
 import { cn } from "@darkfactory/ui";
-import { ChevronDown } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { Check, ChevronDown } from "lucide-react";
 import type { ReactNode } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
+import { TerminalToggleChip } from "../../components/portal/terminal-controls.tsx";
 import {
   type ChartIndicatorKey,
   type ChartIndicatorOption,
@@ -14,7 +15,7 @@ import {
   toggleIndicator,
 } from "./chart-indicators.ts";
 import { CHART_INTERVALS, type ChartInterval } from "./chart-intervals.ts";
-import { CHART_BUTTON, CHART_CHIP } from "./chart-ui.ts";
+import { CHART_BUTTON } from "./chart-ui.ts";
 import {
   ORDERFLOW_PROFILE_KEYS,
   ORDERFLOW_PROFILE_META,
@@ -84,20 +85,37 @@ const IndicatorMenu = ({ label, options, selected, onToggle }: MenuProps) => {
           id={listId}
         >
           <legend className="sr-only">{label} indicators</legend>
-          {options.map((option) => (
-            <label
-              className="flex h-7 cursor-pointer items-center gap-2 rounded-sm px-2 text-xs hover:bg-muted"
-              key={option.key}
-            >
-              <input
-                checked={selected.includes(option.key)}
-                className="size-3.5"
-                onChange={() => onToggle(option.key)}
-                type="checkbox"
-              />
-              {option.label}
-            </label>
-          ))}
+          {options.map((option) => {
+            const active = selected.includes(option.key);
+            return (
+              <label
+                className={cn(
+                  "relative flex h-8 cursor-pointer select-none items-center gap-2 rounded-sm px-2 text-xs transition-colors focus-within:bg-muted hover:bg-muted",
+                  active && "bg-[var(--vx-viz-gold-accent)]/10 text-foreground"
+                )}
+                key={option.key}
+              >
+                <input
+                  checked={active}
+                  className="absolute inset-0 z-10 m-0 size-full cursor-pointer opacity-0"
+                  onChange={() => onToggle(option.key)}
+                  type="checkbox"
+                />
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "inline-flex size-3.5 shrink-0 items-center justify-center rounded-xs border transition-colors",
+                    active
+                      ? "border-[var(--vx-viz-gold-accent)] bg-[var(--vx-viz-gold-accent)] text-black"
+                      : "border-border-strong bg-background"
+                  )}
+                >
+                  {active ? <Check className="size-2.5 stroke-[3]" /> : null}
+                </span>
+                <span>{option.label}</span>
+              </label>
+            );
+          })}
         </fieldset>
       ) : null}
     </div>
@@ -160,7 +178,7 @@ export const ChartToolbar = ({
             className={cn(
               "inline-flex h-6 items-center justify-center rounded-sm px-1.5 font-medium text-xs tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-foreground focus-visible:outline-offset-1 sm:px-2",
               option === interval
-                ? "bg-background text-foreground shadow-xs ring-1 ring-border-strong"
+                ? "bg-[var(--vx-viz-gold-accent)]/15 text-foreground shadow-xs ring-1 ring-[var(--vx-viz-gold-accent)]/60"
                 : "text-muted-foreground hover:text-foreground"
             )}
             key={option}
@@ -186,7 +204,7 @@ export const ChartToolbar = ({
                 className={cn(
                   "relative inline-flex h-6 cursor-pointer select-none items-center gap-1 rounded-sm px-1.5 font-medium text-xs transition-colors focus-within:outline-2 focus-within:outline-foreground focus-within:outline-offset-1 sm:px-2",
                   active
-                    ? "bg-background text-foreground shadow-xs ring-1 ring-border-strong"
+                    ? "bg-[var(--vx-viz-gold-accent)]/15 text-foreground shadow-xs ring-1 ring-[var(--vx-viz-gold-accent)]/60"
                     : "text-muted-foreground hover:text-foreground"
                 )}
                 data-profile-active={active ? "true" : "false"}
@@ -229,37 +247,18 @@ export const ChartToolbar = ({
         options={STUDY_OPTIONS}
         selected={indicators}
       />
-      <label className={CHART_CHIP}>
-        <input
-          checked={volume}
-          className="size-3.5"
-          onChange={(event) => onVolume(event.target.checked)}
-          type="checkbox"
-        />
-        Volume
-      </label>
+      <TerminalToggleChip checked={volume} label="Volume" onChange={onVolume} />
       {openInterest === undefined ? null : (
         <>
-          <label
-            className={cn(
-              CHART_CHIP,
-              openInterest.disabled
-                ? "cursor-not-allowed text-muted-foreground"
-                : "cursor-pointer"
-            )}
-          >
-            <input
-              aria-describedby={
-                openInterest.hint === null ? undefined : openInterestHintId
-              }
-              checked={openInterest.checked}
-              className="size-3.5"
-              disabled={openInterest.disabled}
-              onChange={(event) => openInterest.onChange(event.target.checked)}
-              type="checkbox"
-            />
-            Open interest
-          </label>
+          <TerminalToggleChip
+            ariaDescribedBy={
+              openInterest.hint === null ? undefined : openInterestHintId
+            }
+            checked={openInterest.checked}
+            disabled={openInterest.disabled}
+            label="Open interest"
+            onChange={openInterest.onChange}
+          />
           {openInterest.hint === null ? null : (
             <span
               className="text-muted-foreground text-xs"

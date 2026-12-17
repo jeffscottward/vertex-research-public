@@ -30,6 +30,7 @@ export const ASSISTANT_API_ERRORS = {
   NOT_CONFIGURED: { status: 503, message: "Assistant model not configured" },
   UPSTREAM_ERROR: { status: 502, message: "Model provider failed" },
   BUDGET_EXCEEDED: { status: 429, message: "Daily assistant budget used up" },
+  RATE_LIMITED: { status: 429, message: "Too many concurrent assistant turns" },
 } as const;
 
 export const ASSISTANT_ACTION_STATUS_VALUES = [
@@ -45,6 +46,23 @@ export const AssistantModeSchema = z.enum(ASSISTANT_MODE_VALUES);
 export const AssistantStopReasonSchema = z.enum(ASSISTANT_STOP_REASONS);
 
 const IdSchema = z.string().trim().min(1).max(128);
+const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
+const RESUME_TOKEN_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{15,159}$/u;
+
+export const AssistantIdempotencyKeySchema = z
+  .string()
+  .trim()
+  .regex(IDEMPOTENCY_KEY_PATTERN, {
+    message:
+      "idempotencyKey must be 1-128 letters, digits, '.', '_', ':' or '-'",
+  });
+
+export const AssistantResumeTokenSchema = z
+  .string()
+  .trim()
+  .regex(RESUME_TOKEN_PATTERN, {
+    message: "resumeToken must be 16-160 letters, digits, '.', '_', ':' or '-'",
+  });
 
 // Chart artifacts: what a chart tool call (chart_draw, chart_clear_drawings, chart_script,
 // teach_steps) hands the browser. Display only: the portal applies them to the chart workstation
@@ -293,8 +311,20 @@ export const AssistantSendInputSchema = z
     page: AssistantPageContextSchema.optional(),
     /** Teach mode: step-by-step explanations (a teach_steps walkthrough when it helps). */
     teach: z.boolean().optional(),
+    /** Client-supplied deduplication key; retries with the same key replay or resume cleanly. */
+    idempotencyKey: AssistantIdempotencyKeySchema.optional(),
+    /** Server-issued checkpoint token to resume an interrupted or failed turn from its last step. */
+    resumeToken: AssistantResumeTokenSchema.optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (input) =>
+      !(input.idempotencyKey !== undefined && input.resumeToken !== undefined),
+    {
+      message: "Provide either idempotencyKey or resumeToken, not both",
+      path: ["resumeToken"],
+    }
+  );
 export const AssistantSendOutputSchema = z
   .object({
     thread: AssistantThreadSchema,
@@ -306,20 +336,26 @@ export const AssistantSendOutputSchema = z
     usage: AssistantUsageSchema,
     /** Confirm cards proposed in this turn; none of them has run. */
     actions: z.array(AssistantActionSchema),
+    /** Server-issued durable checkpoint token when step checkpointing is active. */
+    resumeToken: AssistantResumeTokenSchema.optional(),
+    /** Step index resumed from (0 for a fresh turn). */
+    resumedFromStep: z.number().int().nonnegative().optional(),
   })
   .strict();
 
 // assistant.send streams one turn as events. "started" comes first (the stored user message);
 // "text" carries reply text as the model writes it (modelCall numbers each model call, so a
 // client starts a new text block when it changes); "step" names the tools one model step asked
-// for, before they run; "tool" reports each finished tool call; "done" is last and carries the
-// stored reply, exactly the former response body. A failed turn ends the stream with a typed error.
+// for, before they run; "tool" reports each finished tool call; "checkpoint" reports each durable
+// step checkpoint and its resumeToken; "done" is last and carries the stored reply.
 export const AssistantSendEventSchema = z.discriminatedUnion("type", [
   z
     .object({
       type: z.literal("started"),
       thread: AssistantThreadSchema,
       userMessage: AssistantMessageSchema,
+      resumeToken: AssistantResumeTokenSchema.optional(),
+      resumedFromStep: z.number().int().nonnegative().optional(),
     })
     .strict(),
   z
@@ -341,6 +377,13 @@ export const AssistantSendEventSchema = z.discriminatedUnion("type", [
       type: z.literal("tool"),
       step: z.number().int().positive(),
       call: AssistantToolTraceSchema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("checkpoint"),
+      step: z.number().int().positive(),
+      resumeToken: AssistantResumeTokenSchema,
     })
     .strict(),
   z

@@ -25,6 +25,7 @@ Every deployment unit, systemd template, Docker Compose file, and host runbook l
 | `infra/price-alerts/` | Rig | Price & signal alert user units |
 | `infra/quant-lab/` | Rig | SSRN paper search timer (`vertex-quantlab-ssrn.service`) |
 | `infra/research-worker/` | Rig | Nautilus backtest worker service & venv setup |
+| `infra/santa-checklist/` | Rig | FlexTiger Santa checklist monitor user unit (six signs, alerts to `#trading-alerts`; [spec](../docs/specs/research/flextiger-santa-checklist.md)) |
 | `infra/rig/` | Rig | Rig engine-status & market-context push service |
 | `infra/docker/` | Local dev / CI | PostgreSQL Docker Compose stack & deployment image policy |
 

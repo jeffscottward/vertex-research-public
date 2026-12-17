@@ -29,7 +29,10 @@ import {
 } from "@darkfactory/ui";
 import { StickyTabs } from "@darkfactory/ui/client/page-sections";
 import {
+  ArrowDown,
   ArrowLeft,
+  ArrowUp,
+  ArrowUpDown,
   BadgeCheck,
   CalendarClock,
   FileText,
@@ -41,6 +44,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -54,12 +58,11 @@ import {
 } from "../../features/research-reports/technicals-view-model.ts";
 import {
   type CatalogGroupView,
+  type CatalogReportView,
   type CatalogSummaryView,
-  countCatalogReports,
   DATASET_LABELS,
   DATASET_TABS,
   type DatasetView,
-  filterCatalogGroups,
   RESEARCH_REPORTS_PATH,
   toCatalogSummary,
   toCatalogViewModel,
@@ -68,6 +71,7 @@ import {
 import { TickerLink } from "../ticker-link.tsx";
 import { describeApiFailure } from "./api-failure.ts";
 import { utcTime } from "./owner-market-notes-model.ts";
+import { PaginationBar, SegmentedPills } from "./wave4-controls.tsx";
 
 // Research dossier pages (researchReports.*): the imported workspace catalog and one report's
 // datasets. Read-only and operator-only. Rows come from `bun run vertex:research-reports:import`.
@@ -269,75 +273,90 @@ const CatalogKpis = ({ summary }: { readonly summary: CatalogSummaryView }) => (
   </KpiRow>
 );
 
-const CatalogGroup = ({ group }: { readonly group: CatalogGroupView }) => (
-  <Panel
-    data-research-group={group.id}
-    description={group.description}
-    flush
-    headingId={`research-group-${group.id}`}
-    title={group.label}
+const CATALOG_PAGE_SIZE = 25;
+
+type CatalogSortColumn = "name" | "symbol" | "group" | "updated";
+type CatalogSortDirection = "asc" | "desc";
+type FreshnessFilter = "all" | "fresh" | "stale";
+
+type CatalogTableRow = Readonly<{
+  groupIds: readonly string[];
+  groupLabel: string;
+  report: CatalogReportView;
+}>;
+
+const buildCatalogRows = (
+  groups: readonly CatalogGroupView[]
+): readonly CatalogTableRow[] => {
+  const rows = new Map<
+    string,
+    { groupIds: string[]; groupLabels: string[]; report: CatalogReportView }
+  >();
+  for (const group of groups) {
+    for (const report of group.reports) {
+      const existing = rows.get(report.id);
+      if (existing === undefined) {
+        rows.set(report.id, {
+          groupIds: [group.id],
+          groupLabels: [group.label],
+          report,
+        });
+      } else {
+        existing.groupIds.push(group.id);
+        existing.groupLabels.push(group.label);
+      }
+    }
+  }
+  return [...rows.values()].map((entry) => ({
+    groupIds: entry.groupIds,
+    groupLabel: entry.groupLabels.join(", "),
+    report: entry.report,
+  }));
+};
+
+const compareCatalogRows = (
+  a: CatalogTableRow,
+  b: CatalogTableRow,
+  column: CatalogSortColumn,
+  direction: CatalogSortDirection
+): number => {
+  const factor = direction === "asc" ? 1 : -1;
+  const pick = (row: CatalogTableRow): string => {
+    if (column === "symbol") return row.report.symbol;
+    if (column === "group") return row.groupLabel;
+    if (column === "updated") return row.report.updated;
+    return row.report.name;
+  };
+  return pick(a).localeCompare(pick(b), "en-US") * factor;
+};
+
+const SortButton = ({
+  active,
+  direction,
+  label,
+  onClick,
+}: {
+  readonly active: boolean;
+  readonly direction: CatalogSortDirection;
+  readonly label: string;
+  readonly onClick: () => void;
+}) => (
+  <button
+    className="inline-flex min-h-11 cursor-pointer items-center gap-1 font-medium text-inherit hover:text-foreground focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    onClick={onClick}
+    type="button"
   >
-    <TableScroll label={`${group.label} dossiers`} minWidth="36rem">
-      <Table>
-        <TableCaption className="sr-only">{group.label} reports</TableCaption>
-        <TableHeader>
-          <TableRow>
-            <TableHead scope="col">Dossier</TableHead>
-            <TableHead scope="col">Symbol</TableHead>
-            <TableHead scope="col">Type</TableHead>
-            <TableHead scope="col">Company research</TableHead>
-            <TableHead numeric scope="col">
-              Data date
-            </TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {group.reports.map((report) => (
-            <TableRow data-research-report={report.id} key={report.id}>
-              <TableHead
-                className="h-auto min-w-48 whitespace-normal font-normal"
-                scope="row"
-              >
-                <Link
-                  className="inline-flex min-h-11 items-center gap-2 font-medium underline-offset-4 hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  data-research-dossier-link=""
-                  href={report.href}
-                  prefetch={false}
-                >
-                  <FileText
-                    aria-hidden="true"
-                    className="size-4 shrink-0 text-muted-foreground"
-                  />
-                  {report.name}
-                </Link>
-              </TableHead>
-              <TableCell>
-                <TickerLink symbol={report.symbol} />
-              </TableCell>
-              <TableCell>{report.assetType}</TableCell>
-              <TableCell>
-                {report.research ? (
-                  <StatusBadge status="success">Accepted</StatusBadge>
-                ) : (
-                  <span className="text-muted-foreground">
-                    No accepted dossier
-                  </span>
-                )}
-              </TableCell>
-              <TableCell numeric>
-                <span className="inline-flex flex-wrap items-center justify-end gap-2">
-                  <span>{report.updated}</span>
-                  {report.isStale ? (
-                    <StatusBadge status="warning">Stale</StatusBadge>
-                  ) : null}
-                </span>
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </TableScroll>
-  </Panel>
+    <span>{label}</span>
+    {active ? (
+      direction === "asc" ? (
+        <ArrowUp aria-hidden="true" className="size-3.5" />
+      ) : (
+        <ArrowDown aria-hidden="true" className="size-3.5" />
+      )
+    ) : (
+      <ArrowUpDown aria-hidden="true" className="size-3.5 opacity-60" />
+    )}
+  </button>
 );
 
 const CatalogBody = ({
@@ -349,7 +368,16 @@ const CatalogBody = ({
   readonly onQuery: (value: string) => void;
   readonly query: string;
 }) => {
-  const groups = toCatalogViewModel(data);
+  const [groupFilter, setGroupFilter] = useState("all");
+  const [freshness, setFreshness] = useState<FreshnessFilter>("all");
+  const [sortColumn, setSortColumn] = useState<CatalogSortColumn>("name");
+  const [sortDirection, setSortDirection] =
+    useState<CatalogSortDirection>("asc");
+  const [page, setPage] = useState(0);
+
+  const groups = useMemo(() => toCatalogViewModel(data), [data]);
+  const allRows = useMemo(() => buildCatalogRows(groups), [groups]);
+
   if (groups.length === 0)
     return (
       <EmptyState
@@ -364,40 +392,238 @@ const CatalogBody = ({
         title="No research dossiers imported yet"
       />
     );
+
   const summary = toCatalogSummary(data, groups);
-  const shown = filterCatalogGroups(groups, query);
+  const freshCount = summary.dossiers - summary.stale;
+  const needle = query.trim().toLowerCase();
+  const filtered = allRows.filter((row) => {
+    if (groupFilter !== "all" && !row.groupIds.includes(groupFilter))
+      return false;
+    if (freshness === "fresh" && row.report.isStale) return false;
+    if (freshness === "stale" && !row.report.isStale) return false;
+    if (needle === "") return true;
+    return (
+      row.report.symbol.toLowerCase().includes(needle) ||
+      row.report.name.toLowerCase().includes(needle) ||
+      row.groupLabel.toLowerCase().includes(needle)
+    );
+  });
+
+  const sorted = [...filtered].sort((a, b) =>
+    compareCatalogRows(a, b, sortColumn, sortDirection)
+  );
+  const pageCount = Math.max(1, Math.ceil(sorted.length / CATALOG_PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount - 1);
+  const pageRows = sorted.slice(
+    currentPage * CATALOG_PAGE_SIZE,
+    (currentPage + 1) * CATALOG_PAGE_SIZE
+  );
+
+  const toggleSort = (column: CatalogSortColumn) => {
+    setPage(0);
+    if (sortColumn === column) {
+      setSortDirection((dir) => (dir === "asc" ? "desc" : "asc"));
+      return;
+    }
+    setSortColumn(column);
+    setSortDirection(column === "updated" ? "desc" : "asc");
+  };
+
+  const sortOrder = (
+    column: CatalogSortColumn
+  ): "ascending" | "descending" | "none" =>
+    sortColumn === column
+      ? sortDirection === "asc"
+        ? "ascending"
+        : "descending"
+      : "none";
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <CatalogKpis summary={summary} />
-      <form
-        aria-label="Filter research dossiers"
-        className="flex flex-wrap items-center gap-x-4 gap-y-2"
-        onSubmit={(event) => event.preventDefault()}
-        role="search"
-      >
-        <Input
-          aria-label="Filter by symbol or name"
-          className="sm:max-w-xs"
-          name={QUERY_PARAM}
-          onChange={(event) => onQuery(event.target.value)}
-          placeholder="Filter by symbol or name"
-          type="search"
-          value={query}
-        />
-        <p
-          aria-live="polite"
-          className="text-muted-foreground text-sm"
-          data-research-reports-shown=""
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <SegmentedPills
+            ariaLabel="Filter dossiers by category"
+            onChange={(next) => {
+              setGroupFilter(next);
+              setPage(0);
+            }}
+            options={[
+              { count: summary.dossiers, label: "All", value: "all" },
+              ...groups.map((group) => ({
+                count: group.reports.length,
+                label: group.label,
+                value: group.id,
+              })),
+            ]}
+            value={groupFilter}
+          />
+          <SegmentedPills
+            ariaLabel="Filter dossiers by freshness"
+            onChange={(next) => {
+              setFreshness(next);
+              setPage(0);
+            }}
+            options={[
+              { label: "All", value: "all" },
+              { count: freshCount, label: "Fresh", value: "fresh" },
+              { count: summary.stale, label: "Stale", value: "stale" },
+            ]}
+            value={freshness}
+          />
+        </div>
+        <form
+          aria-label="Filter research dossiers"
+          className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2"
+          onSubmit={(event) => event.preventDefault()}
+          role="search"
         >
-          {countCatalogReports(shown)} of {summary.dossiers} dossiers
-        </p>
-      </form>
-      {shown.length === 0 ? (
+          <Input
+            aria-label="Filter by symbol or name"
+            className="min-h-11 sm:max-w-xs"
+            name={QUERY_PARAM}
+            onChange={(event) => {
+              onQuery(event.target.value);
+              setPage(0);
+            }}
+            placeholder="Filter by symbol or name"
+            type="search"
+            value={query}
+          />
+          <p
+            aria-live="polite"
+            className="text-muted-foreground text-sm tabular-nums"
+            data-research-reports-shown=""
+          >
+            {filtered.length} of {summary.dossiers} dossiers
+          </p>
+        </form>
+      </div>
+      {sorted.length === 0 ? (
         <p className="text-muted-foreground text-sm">
-          No dossier matches “{query.trim()}”.
+          {query.trim() === ""
+            ? "No dossier matches the active filters."
+            : `No dossier matches “${query.trim()}”.`}
         </p>
       ) : (
-        shown.map((group) => <CatalogGroup group={group} key={group.id} />)
+        <Panel
+          data-research-catalog-table=""
+          flush
+          headingId="research-dossiers-table"
+          title={`Dossiers (${sorted.length})`}
+        >
+          <TableScroll label="Research dossiers" minWidth="44rem">
+            <Table>
+              <TableCaption className="sr-only">
+                Consolidated research dossiers table
+              </TableCaption>
+              <TableHeader>
+                <TableRow>
+                  <TableHead aria-sort={sortOrder("name")} scope="col">
+                    <SortButton
+                      active={sortColumn === "name"}
+                      direction={sortDirection}
+                      label="Dossier"
+                      onClick={() => toggleSort("name")}
+                    />
+                  </TableHead>
+                  <TableHead aria-sort={sortOrder("symbol")} scope="col">
+                    <SortButton
+                      active={sortColumn === "symbol"}
+                      direction={sortDirection}
+                      label="Symbol"
+                      onClick={() => toggleSort("symbol")}
+                    />
+                  </TableHead>
+                  <TableHead aria-sort={sortOrder("group")} scope="col">
+                    <SortButton
+                      active={sortColumn === "group"}
+                      direction={sortDirection}
+                      label="Group"
+                      onClick={() => toggleSort("group")}
+                    />
+                  </TableHead>
+                  <TableHead scope="col">Type</TableHead>
+                  <TableHead scope="col">Status</TableHead>
+                  <TableHead
+                    aria-sort={sortOrder("updated")}
+                    numeric
+                    scope="col"
+                  >
+                    <SortButton
+                      active={sortColumn === "updated"}
+                      direction={sortDirection}
+                      label="Data date"
+                      onClick={() => toggleSort("updated")}
+                    />
+                  </TableHead>
+                  <TableHead scope="col">Freshness</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {pageRows.map(({ groupIds, groupLabel, report }) => (
+                  <TableRow
+                    data-research-groups={groupIds.join(",")}
+                    data-research-report={report.id}
+                    key={report.id}
+                  >
+                    <TableHead
+                      className="h-auto min-w-48 whitespace-normal font-normal"
+                      scope="row"
+                    >
+                      <Link
+                        className="inline-flex min-h-11 items-center gap-2 font-medium underline-offset-4 hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        data-research-dossier-link=""
+                        href={report.href}
+                        prefetch={false}
+                      >
+                        <FileText
+                          aria-hidden="true"
+                          className="size-4 shrink-0 text-muted-foreground"
+                        />
+                        {report.name}
+                      </Link>
+                    </TableHead>
+                    <TableCell>
+                      <TickerLink symbol={report.symbol} />
+                    </TableCell>
+                    <TableCell className="text-muted-foreground text-sm">
+                      {groupLabel}
+                    </TableCell>
+                    <TableCell>{report.assetType}</TableCell>
+                    <TableCell>
+                      {report.research ? (
+                        <StatusBadge status="success">Accepted</StatusBadge>
+                      ) : (
+                        <span className="text-muted-foreground">
+                          No accepted dossier
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell className="font-mono text-xs" numeric>
+                      {report.updated}
+                    </TableCell>
+                    <TableCell>
+                      {report.isStale ? (
+                        <StatusBadge status="warning">Stale</StatusBadge>
+                      ) : (
+                        <StatusBadge status="success">Fresh</StatusBadge>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableScroll>
+          <PaginationBar
+            ariaLabel="Research dossier pages"
+            onPageChange={setPage}
+            page={currentPage}
+            pageSize={CATALOG_PAGE_SIZE}
+            total={sorted.length}
+          />
+        </Panel>
       )}
     </div>
   );
@@ -706,6 +932,53 @@ const TechnicalsBody = ({ view }: { readonly view: TechnicalsView }) => (
           <RowsTable
             label="Weinstein stage inputs"
             rows={view.weinstein.rows}
+          />
+        </>
+      )}
+    </Panel>
+    <Panel flush title="Weekly structure (30-week MA + HH/HL)">
+      {view.weeklyStructure === null ? (
+        <p className="px-4 py-3 text-muted-foreground">
+          Not computed for this revision; no complete weekly bars are stored.
+        </p>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-2 px-4 py-3">
+            <StatusBadge
+              data-technicals-weekly-structure=""
+              status={view.weeklyStructure.tone}
+            >
+              {view.weeklyStructure.badge}
+            </StatusBadge>
+            {view.weeklyStructure.isStale ? (
+              <StatusBadge status="warning">Stale</StatusBadge>
+            ) : null}
+          </div>
+          <RowsTable
+            label="Weekly HH/HL structure inputs"
+            rows={view.weeklyStructure.rows}
+          />
+        </>
+      )}
+    </Panel>
+    <Panel flush title="Tight base and volume dry-up">
+      {view.tightBase === null ? (
+        <p className="px-4 py-3 text-muted-foreground">
+          Not computed for this revision; no daily bars are stored.
+        </p>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-2 px-4 py-3">
+            <StatusBadge
+              data-technicals-tight-base=""
+              status={view.tightBase.tone}
+            >
+              {view.tightBase.badge}
+            </StatusBadge>
+          </div>
+          <RowsTable
+            label="Tight base contraction metrics"
+            rows={view.tightBase.rows}
           />
         </>
       )}

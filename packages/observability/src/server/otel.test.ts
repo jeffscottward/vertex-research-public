@@ -642,7 +642,7 @@ describe("initializeTelemetry", () => {
     return await runtime.dispose();
   });
 
-  return it("converts full semantic events and accepts only bounded semantic counters", async () => {
+  it("converts full semantic events and accepts only bounded semantic counters", async () => {
     const runtime = initializeTelemetry({
       enabled: true,
       serviceName: "darkfactory-test",
@@ -757,6 +757,152 @@ describe("initializeTelemetry", () => {
         0
       )
     ).toBe(10);
+    return await runtime.dispose();
+  });
+
+  it("records domain-neutral agent counters and histograms with sanitized attributes and strict bounds", async () => {
+    const inactive = initializeTelemetry({ enabled: false });
+    inactive.recordMetric?.({
+      name: "agent.tokens",
+      value: 100,
+    });
+
+    const runtime = initializeTelemetry({
+      enabled: true,
+      serviceName: "darkfactory-agent-metrics",
+      testExport: true,
+    });
+    const throwingAttributes = new Proxy(
+      {} as Readonly<Record<string, string | number | boolean>>,
+      {
+        getOwnPropertyDescriptor: () => {
+          throw new Error("attribute trap");
+        },
+      }
+    );
+
+    runtime.recordMetric?.({
+      name: "agent.tokens",
+      value: 250,
+      attributes: {
+        agent: "research-assistant",
+        mode: "act",
+        stopReason: "completed",
+        variant: "control",
+        outcomeStatus: "scored",
+        ignored: "dropped",
+      },
+    });
+    runtime.recordMetric?.({
+      name: "agent.tokens",
+      value: 50,
+      attributes: {
+        agent: "  sk-secret12345678901234567890123456  ",
+        variant: "   ",
+        mode: "invalid-mode",
+        stopReason: "invalid-stop",
+        outcomeStatus: "invalid-status",
+      },
+    });
+    runtime.recordMetric?.({
+      name: "agent.tool_calls",
+      value: 3,
+      attributes: throwingAttributes,
+    });
+    runtime.recordMetric?.({
+      name: "agent.retries",
+      value: 1,
+      attributes: { agent: "   " },
+    });
+    runtime.recordMetric?.({
+      name: "agent.turn_duration_ms",
+      kind: "histogram",
+      value: 420,
+      attributes: { agent: "research-assistant", mode: "plan" },
+    });
+    runtime.recordMetric?.({
+      name: "agent.turn_duration_ms",
+      kind: "histogram",
+      value: 180,
+      attributes: { agent: "research-assistant", mode: "plan" },
+    });
+    runtime.recordMetric?.({
+      name: "agent.step_count",
+      kind: "histogram",
+      value: 2,
+    });
+    runtime.recordMetric?.({
+      name: "agent.outcome_score",
+      kind: "histogram",
+      value: 0.92,
+      attributes: { outcomeStatus: "scored", variant: "canary" },
+    });
+
+    // Rejected observations: kind mismatch, unknown histogram, score > 1, negative, NaN.
+    runtime.recordMetric?.({
+      name: "agent.turn_duration_ms",
+      kind: "counter",
+      value: 100,
+    });
+    runtime.recordMetric?.({
+      name: "agent.tokens",
+      kind: "histogram",
+      value: 100,
+    });
+    runtime.recordMetric?.({
+      name: "agent.unknown",
+      kind: "histogram",
+      value: 1,
+    });
+    runtime.recordMetric?.({
+      name: "agent.outcome_score",
+      kind: "histogram",
+      value: 1.5,
+    });
+    runtime.recordMetric?.({
+      name: "agent.outcome_score",
+      kind: "histogram",
+      value: -0.1,
+    });
+
+    await runtime.forceFlush();
+
+    const metrics = (runtime.testExports?.metrics.getMetrics() ?? [])
+      .flatMap((resourceMetrics) => resourceMetrics.scopeMetrics)
+      .flatMap((scopeMetrics) => scopeMetrics.metrics);
+    const byName = new Map(metrics.map((item) => [item.descriptor.name, item]));
+
+    expect(byName.has("agent.unknown")).toBe(false);
+    expect(byName.get("agent.tokens")?.dataPoints).toHaveLength(2);
+    const firstTokenAttrs =
+      byName.get("agent.tokens")?.dataPoints[0]?.attributes;
+    expect(firstTokenAttrs).toEqual({
+      agent: "research-assistant",
+      mode: "act",
+      stopReason: "completed",
+      variant: "control",
+      outcomeStatus: "scored",
+    });
+    const secondTokenAttrs =
+      byName.get("agent.tokens")?.dataPoints[1]?.attributes;
+    expect(secondTokenAttrs?.["agent"]).not.toContain("sk-secret");
+    expect(secondTokenAttrs).not.toHaveProperty("variant");
+    expect(secondTokenAttrs).not.toHaveProperty("mode");
+
+    expect(byName.get("agent.tool_calls")?.dataPoints[0]?.attributes).toEqual(
+      {}
+    );
+    expect(byName.get("agent.retries")?.dataPoints[0]?.value).toBe(1);
+
+    const durationPoint = byName.get("agent.turn_duration_ms")?.dataPoints[0]
+      ?.value as { count: number; sum: number };
+    expect(durationPoint.count).toBe(2);
+    expect(durationPoint.sum).toBe(600);
+
+    const outcomePoint = byName.get("agent.outcome_score")?.dataPoints[0]
+      ?.value as { count: number; sum: number };
+    expect(outcomePoint.count).toBe(1);
+    expect(outcomePoint.sum).toBeCloseTo(0.92, 5);
     return await runtime.dispose();
   });
 });

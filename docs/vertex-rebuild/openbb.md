@@ -110,7 +110,7 @@ One rig user timer (`infra/openbb/rig/vertex-openbb.timer`, 5 minutes after the 
 The steps file (`infra/openbb/rig/vertex-openbb.steps`, format `name timeout_s every_s stage command`)
 holds one step per job: tick-runner runs a step when `every_s` has passed since its last run, steps
 of one stage in parallel and stages one after another (stage 1 Cboe/CFTC/Fed, stage 2
-Treasury/OECD/FRED/FINRA/Fama-French/Congress/CME/LSE feeds, SEC jobs alone in stages 3-7). Each step runs the wrapper
+Treasury/OECD/FRED/FINRA/Fama-French/Congress/CME/LSE feeds/daily and cross-asset prices, SEC jobs alone in stages 3-7). Each step runs the wrapper
 `vertex-openbb-run <job> [--window <days>@<HH:MM>-<HH:MM>]`; outside its window the tick prints
 `skip: outside window` and exits 0. The wrapper holds `~/.cache/vertex-openbb/sec.lock` for `sec-*`
 jobs, so a manual SEC backfill never overlaps the timer's SEC stages: a manual run waits for the lock;
@@ -163,6 +163,9 @@ worktree so bulk worktree cleanup leaves it intact, and syncs the venv with `uv 
 | `global-macro` | World Bank API v2 (15 economies × 4 macro indicators) + FRED keyless 3M short rates (8 economies) | `macro_points` | 2, 24 h, any time, 330 s | 5 years |
 | `sec-fundamentals` | SEC EDGAR CompanyFacts XBRL 10-K/10-Q normalized GAAP facts (`sec_guard`) | `company_fundamentals` | 7, 12 h, any time, 350 s | 5 years |
 | `yahoo-dividends` | Yahoo Finance v8 chart `events=div,splits` (Core 7 ETFs + stocks) | `corporate_actions` | 2, 12 h, any time, 330 s | 10 years |
+| `cross-asset-prices` | Yahoo Finance v8 chart daily bars + keyless FRED `DGS2` (22 cross-asset series) | `daily_series` | 2, 1 h, `daily@00:30-06:00`, 330 s | 10 days (backfill: 2011-12-01) |
+| `macro-sentiment` | Keyless FRED `fredgraph.csv` for Buffett Indicator (`NCBEILQ027S`, `GDP`) and consumer stress (`UMCSENT`, `UNRATE`, `DRCCLACBS`, `REVOLSL`, `DPSACBW027SBOG`) | `macro_points` | 2, 24 h, any time, 330 s | Buffett `1950-01-01`; consumer 550 days (backfill: `--since`) |
+| `naaim-exposure` | Public weekly NAAIM Exposure Index HTML table (`index.naaim.org/embeddable/table`; 3-month public delay, 2 MB cap) | `macro_points` | 2, 24 h, any time, 330 s | full public table (backfill: `--since`) |
 | `ais-vessels` | Fintraffic Digitraffic Marine AIS live locations + vessel metadata (CC BY 4.0, Baltic/Nordic regional scope, 500-vessel cap) | `ais_vessels` | 2, 1 h, any time, 330 s | live snapshot |
 
 `flow.control` reads the `openbb_event_calendar` rows of kind `fomc_meeting` and source `federal_reserve` for the session date to set `session.event`; when the job has not run there is no FOMC mark, and the document says "not read" only when the read itself failed.
@@ -175,7 +178,8 @@ manual import.
 Provenance rule (`upsertPoints`; it and `replaceSeries` take
 `pg_advisory_xact_lock(hashtextextended('market_daily_series:' || id, 0))` first): for Cboe vol
 indices a series missing from storage is created with source `cboe` (`createIfMissing: true`),
-while for `daily-prices` price series `openbb.ingest` passes `createIfMissing: false` and refuses
+for the 22 `cross-asset-prices` series it is created with source
+`vertex-openbb cross-asset-prices: Yahoo chart` (`createIfMissing: true`), while for `daily-prices` price series `openbb.ingest` passes `createIfMissing: false` and refuses
 a missing series with `BAD_REQUEST`; a series whose source matches the writer gets a full upsert
 by date; a series another source owns (a `vertex:series:import` file) keeps its source and its
 stored closes, and openbb.ingest only appends dates after its `last_date`. After every write
@@ -201,6 +205,11 @@ Macro series ids (`macro_points.seriesId`, unit in brackets):
 - oecd-cli: `OECD_CLI_USA` [index].
 - fred-keyless: `HY_OAS` (BAMLH0A0HYM2), `IG_OAS` (BAMLC0A0CM), `T10Y3M`, `T10Y2Y`, `RRP` (RRPONTSYD),
   `WALCL`, `DTWEXBGS`, `ICSA`, `STLFSI4` [as FRED reports them].
+- macro-sentiment: `NCBEILQ027S` [millions of usd, quarterly], `GDP` [billions of usd, quarterly],
+  `UMCSENT` [index, monthly], `UNRATE` [percent, monthly], `DRCCLACBS` [percent, quarterly],
+  `REVOLSL` [millions of usd, monthly], `DPSACBW027SBOG` [billions of usd, weekly].
+- naaim-exposure: `NAAIM_EXPOSURE`, `NAAIM_BEARISH`, `NAAIM_BULLISH`, `NAAIM_STDDEV` [percent, weekly;
+  3-month public delay].
 - cme-futures-oi: `CME_ES_OI`, `CME_NQ_OI` [contracts; preliminary open interest of the future, all contract months,
   one point per CME trade date].
 
@@ -262,6 +271,31 @@ futures). A stored row never changes.
   the text of the base import. A backtest run in flight while its bar series is appended is refused
   by the existing "stored bars changed" check; start it again.
 - **Fixture:** the test fixture holds made-up prices (IBKR and Yahoo rows are not redistributed).
+
+## Cross-asset prices (cross-asset-prices)
+
+Design: `docs/vertex-rebuild/designs/fom-cross-asset-series/plan.md`. Daily closes of 22 series
+for the @figuringoutmoney cross-asset readouts (`crossAsset.get`, card on `/markets`) and macro
+re-entry checklist (`macroReentry.get`): `BTC-USD`, `SPX` (`^GSPC`), `HGX` (`^HGX`), `DXY`
+(`DX-Y.NYB`), `DBC`, `KWEB`, `KRE` (SPDR S&P Regional Banking ETF), `SOXX`, `JETS` and the 11 SPDR
+sector ETFs (`OPENBB_CROSS_ASSET_SERIES_KINDS`), plus `MOVE` (`^MOVE`, ICE BofA bond volatility) and
+`US02Y` (2-year Treasury constant maturity from keyless FRED `DGS2`; Yahoo has no 2-year yield
+history) for the market health board macro tiles and backtests (cards vertex-health-board-macro-tickers
+and vertex-macro-reentry-signals).
+
+- **Source:** Yahoo chart v8 only (`interval=1d&events=split`), one request per series, 0.25 s
+  apart. This is a recorded exception to the IBKR-first source order
+  (`docs/data-sources-and-platform-roles.md`): three series have no IBKR contract, and IBKR pacing
+  is kept for `daily-prices` in the same window.
+- **Rows:** finished sessions only (dated before today, New York; the bar date is read in the
+  exchange time zone, UTC for BTC-USD). Close split-adjusted, `adjClose` null; a close that is not
+  above 0 is skipped; high and low are cleared when the range does not hold the close.
+- **Upsert:** the series belong to this job's source, so each run replaces the stored rows of its
+  window by date (Yahoo corrections within 10 days reach storage).
+- **Splits:** when an answer holds a split inside the window, the job reads that series again from
+  2011-12-01, so the whole stored history moves to the new scale.
+- **Backfill:** `vertex-openbb-run cross-asset-prices --since 2011-12-01` (about 70,000 rows).
+- **Fixture:** made-up prices (Yahoo figures are not redistributed).
 
 ## Congress trades (congress-house, congress-senate)
 
@@ -394,8 +428,10 @@ Writes (operator + agent API key, like `sectorRotation.collect`):
   low, close, adjClose}` (`adjClose` may be absent: null) and go through the market daily series
   repository (`upsertPoints`; a vol index id passes `createIfMissing: true` with kind `index`,
   source `cboe`; a `daily-prices` id passes `createIfMissing: false` with its kind and the
-  `daily-prices` source and is refused with `BAD_REQUEST` when missing). A job may send only
-  its own ids. `daily_bars` rows carry `{symbol, date, open, high, low, close, volume}` and go
+  `daily-prices` source and is refused with `BAD_REQUEST` when missing; a `cross-asset-prices`
+  id passes `createIfMissing: true` with its kind and the cross-asset source). A job may send only
+  its own ids (`openbbSeriesJob`: price ids `daily-prices`, cross-asset ids `cross-asset-prices`,
+  vol index ids `cboe-vol-indices`). `daily_bars` rows carry `{symbol, date, open, high, low, close, volume}` and go
   through the market bars repository (`appendBars`, timeframe `1d`). Output `{ table, received, written }`; for `daily_series`, `written` counts the points
   stored (an imported series takes only dates after its `last_date`).
 - `openbb.dailyPricesState` input `{}`: the stored last rows of the price series and the `1d` bar

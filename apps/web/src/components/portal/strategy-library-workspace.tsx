@@ -55,7 +55,11 @@ import {
   type StrategyTab,
   strategyBadges,
 } from "./strategy-library-model.ts";
-import { selectClass } from "./strategy-param-field.tsx";
+import {
+  SegmentedPills,
+  TerminalDrawer,
+  TerminalSplitPane,
+} from "./portal-controls.tsx";
 
 export interface StrategyLibraryWorkspaceProps {
   readonly gateway?: StrategyLibraryGateway;
@@ -179,15 +183,15 @@ const NameLink = ({
   </a>
 );
 
-const NO_LINKED_BACKTEST = "No linked backtest";
+const EMPTY_METRIC = "—";
 
 const latestText = (row: StrategySummaryOutput) => {
   const latest = row.latestBacktest;
   return {
     maxDrawdown:
-      latest === null ? NO_LINKED_BACKTEST : formatPercent(latest.maxDrawdown),
+      latest === null ? EMPTY_METRIC : formatPercent(latest.maxDrawdown),
     ...(latest === null
-      ? { sharpe: NO_LINKED_BACKTEST, totalReturn: NO_LINKED_BACKTEST }
+      ? { sharpe: EMPTY_METRIC, totalReturn: EMPTY_METRIC }
       : latestBacktestTexts(latest)),
   };
 };
@@ -393,7 +397,7 @@ const badgeCell = (
   key: StrategyBadgeKey
 ): ReactNode => {
   const badge = badgeOf(row, key);
-  return badge === null ? "—" : <BadgeText badge={badge} />;
+  return badge === null ? EMPTY_METRIC : <BadgeText badge={badge} />;
 };
 
 const CardsView = ({
@@ -496,13 +500,9 @@ const CreateForm = ({
   };
 
   return (
-    <section aria-labelledby="strategy-create-heading" className="space-y-2">
-      <h2 className="font-medium text-sm" id="strategy-create-heading">
-        New strategy
-        <InfoGlyph text="The slug is derived from the name and must be unique. Status starts as Idea." />
-      </h2>
+    <div className="space-y-3">
       <form
-        className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_2fr_1fr_auto] lg:items-end"
+        className="grid grid-cols-1 gap-3"
         data-strategy-create=""
         onSubmit={(event) => {
           event.preventDefault();
@@ -518,25 +518,18 @@ const CreateForm = ({
             value={name}
           />
         </label>
-        <label className="text-xs">
-          Kind
-          <select
-            aria-label="Strategy kind"
-            className={selectClass}
-            onChange={(event) =>
-              setKind(event.target.value as StrategyKindValue)
-            }
+        <div className="space-y-1 text-xs">
+          <span className="block">Kind</span>
+          <SegmentedPills
+            ariaLabel="Strategy kind"
+            onChange={setKind}
+            options={STRATEGY_KIND_VALUES.map((value) => ({
+              label: String(STRATEGY_KIND_LABELS[value]),
+              value,
+            }))}
             value={kind}
-          >
-            {STRATEGY_KIND_VALUES.map((value) => {
-              return (
-                <option key={value} value={value}>
-                  {STRATEGY_KIND_LABELS[value]}
-                </option>
-              );
-            })}
-          </select>
-        </label>
+          />
+        </div>
         <label className="text-xs">
           Description
           <Input
@@ -555,7 +548,7 @@ const CreateForm = ({
             value={section}
           />
         </label>
-        <Button disabled={busy} type="submit">
+        <Button className="w-full" disabled={busy} type="submit">
           <Plus aria-hidden="true" className="size-4" />
           Create strategy
         </Button>
@@ -568,7 +561,7 @@ const CreateForm = ({
           {message.text}
         </p>
       )}
-    </section>
+    </div>
   );
 };
 
@@ -591,6 +584,8 @@ export const StrategyLibraryWorkspace = ({
   const [view, setView] = useState<ViewMode>("rows");
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
+  const [createOpen, setCreateOpen] = useState(false);
+  const [previewId, setPreviewId] = useState<string | null>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => setQuery(search.trim()), SEARCH_DEBOUNCE_MS);
@@ -747,7 +742,38 @@ export const StrategyLibraryWorkspace = ({
           tab={tab}
         />
       ) : null}
-      <CreateForm gateway={gateway} onCreated={created} />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <SegmentedPills
+          ariaLabel="Status filter"
+          onChange={(next) => setStatus(next as StrategyStatusValue | "")}
+          options={[
+            { label: "All statuses", value: "" },
+            ...STRATEGY_STATUS_VALUES.map((value) => ({
+              label: STRATEGY_STATUS_LABELS[value],
+              value,
+            })),
+          ]}
+          value={status}
+        />
+        <Button onClick={() => setCreateOpen(true)} type="button">
+          <Plus aria-hidden="true" className="size-4" />
+          New Strategy
+        </Button>
+      </div>
+      <TerminalDrawer
+        description="The slug is derived from the name and must be unique. Status starts as Idea."
+        onClose={() => setCreateOpen(false)}
+        open={createOpen}
+        title="New strategy"
+      >
+        <CreateForm
+          gateway={gateway}
+          onCreated={(item) => {
+            setCreateOpen(false);
+            return created(item);
+          }}
+        />
+      </TerminalDrawer>
       <section aria-labelledby="strategy-board-heading" className="space-y-3">
         <h2 className="sr-only" id="strategy-board-heading">
           Strategies
@@ -766,63 +792,33 @@ export const StrategyLibraryWorkspace = ({
               value={search}
             />
           </label>
-          <label className="w-44 text-xs">
-            Status
-            <select
-              aria-label="Status filter"
-              className={selectClass}
-              onChange={(event) =>
-                setStatus(event.target.value as StrategyStatusValue | "")
-              }
-              value={status}
-            >
-              <option value="">All statuses</option>
-              {STRATEGY_STATUS_VALUES.map((value) => {
-                return (
-                  <option key={value} value={value}>
-                    {STRATEGY_STATUS_LABELS[value]}
-                  </option>
-                );
-              })}
-            </select>
-          </label>
-          <label className="w-48 text-xs">
-            Source
-            <select
-              aria-label="Source filter"
-              className={selectClass}
-              onChange={(event) => setSource(event.target.value)}
+          <div className="space-y-1 text-xs">
+            <span className="block text-muted-foreground">Source</span>
+            <SegmentedPills
+              ariaLabel="Source filter"
+              onChange={setSource}
+              options={[
+                { label: "All sources", value: "" },
+                ...Object.entries(STRATEGY_SOURCE_TAGS).map(([tag, label]) => ({
+                  label,
+                  value: tag,
+                })),
+              ]}
               value={source}
-            >
-              <option value="">All sources</option>
-              {Object.entries(STRATEGY_SOURCE_TAGS).map(([tag, label]) => {
-                return (
-                  <option key={tag} value={tag}>
-                    {label}
-                  </option>
-                );
-              })}
-            </select>
-          </label>
-          <label className="w-56 text-xs">
-            Sort
-            <select
-              aria-label="Sort strategies"
-              className={selectClass}
-              onChange={(event) =>
-                setSort(event.target.value as StrategySortValue)
-              }
+            />
+          </div>
+          <div className="space-y-1 text-xs">
+            <span className="block text-muted-foreground">Sort</span>
+            <SegmentedPills
+              ariaLabel="Sort strategies"
+              onChange={setSort}
+              options={STRATEGY_SORT_VALUES.map((value) => ({
+                label: STRATEGY_SORT_LABELS[value],
+                value,
+              }))}
               value={sort}
-            >
-              {STRATEGY_SORT_VALUES.map((value) => {
-                return (
-                  <option key={value} value={value}>
-                    {STRATEGY_SORT_LABELS[value]}
-                  </option>
-                );
-              })}
-            </select>
-          </label>
+            />
+          </div>
           <button
             aria-pressed={favoritesOnly}
             className={toggleClass(favoritesOnly)}
@@ -874,47 +870,117 @@ export const StrategyLibraryWorkspace = ({
               Retry
             </Button>
           </div>
-        ) : state.rows.length === 0 ? (
-          <p className="text-muted-foreground text-sm">No strategies match.</p>
         ) : (
-          <div className="space-y-5">
-            {groups.map((group, index) => {
+          (() => {
+            const previewRow =
+              state.rows.find((r) => r.id === previewId) ?? state.rows[0];
+            if (previewRow === undefined) {
               return (
-                <section
-                  aria-labelledby={`strategy-section-${index}`}
-                  className="space-y-2"
-                  data-section={group.label}
-                  key={group.key}
-                >
-                  <h3
-                    className="font-medium text-sm"
-                    id={`strategy-section-${index}`}
-                  >
-                    {group.label}{" "}
-                    <span className="font-normal text-muted-foreground">
-                      ({group.rows.length})
-                    </span>
-                  </h3>
-                  {view === "rows" ? (
-                    <RowsView
-                      busy={busy}
-                      label={group.label}
-                      onOpen={(id) => void open(id)}
-                      onToggle={(row) => void toggleFavorite(row)}
-                      rows={group.rows}
-                    />
-                  ) : (
-                    <CardsView
-                      busy={busy}
-                      onOpen={(id) => void open(id)}
-                      onToggle={(row) => void toggleFavorite(row)}
-                      rows={group.rows}
-                    />
-                  )}
-                </section>
+                <p className="text-muted-foreground text-sm">
+                  No strategies match.
+                </p>
               );
-            })}
-          </div>
+            }
+            const handleOpen = (id: string) => {
+              setPreviewId(id);
+              return void open(id);
+            };
+            return (
+              <TerminalSplitPane
+                detail={
+                  <div className="space-y-3" data-slot="strategy-spec-preview">
+                    <div className="flex items-start justify-between gap-2">
+                      <h3 className="font-semibold text-sm">
+                        Spec Preview · {previewRow.name}
+                      </h3>
+                      <Button
+                        onClick={() => void open(previewRow.id)}
+                        size="sm"
+                        type="button"
+                        variant="outline"
+                      >
+                        Open Detail
+                      </Button>
+                    </div>
+                    <p className="text-muted-foreground text-xs leading-relaxed">
+                      {previewRow.description}
+                    </p>
+                    <div className="rounded-lg border border-border bg-card p-3 text-xs">
+                      <p className="font-medium text-muted-foreground">
+                        Walk-Forward / Latest Evidence
+                      </p>
+                      <dl className="mt-2 grid grid-cols-2 gap-2 font-mono tabular-nums">
+                        <div>
+                          <dt className="text-muted-foreground">Sharpe</dt>
+                          <dd className="font-semibold">
+                            {latestText(previewRow).sharpe}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-muted-foreground">Return</dt>
+                          <dd className="font-semibold">
+                            {latestText(previewRow).totalReturn}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-muted-foreground">Max DD</dt>
+                          <dd className="font-semibold">
+                            {latestText(previewRow).maxDrawdown}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-muted-foreground">Runs</dt>
+                          <dd className="font-semibold">
+                            {previewRow.backtestCount}
+                          </dd>
+                        </div>
+                      </dl>
+                    </div>
+                  </div>
+                }
+                main={
+                  <div className="space-y-5 p-4">
+                    {groups.map((group, index) => {
+                      return (
+                        <section
+                          aria-labelledby={`strategy-section-${index}`}
+                          className="space-y-2"
+                          data-section={group.label}
+                          key={group.key}
+                        >
+                          <h3
+                            className="font-medium text-sm"
+                            id={`strategy-section-${index}`}
+                          >
+                            {group.label}{" "}
+                            <span className="font-normal text-muted-foreground">
+                              ({group.rows.length})
+                            </span>
+                          </h3>
+                          {view === "rows" ? (
+                            <RowsView
+                              busy={busy}
+                              label={group.label}
+                              onOpen={handleOpen}
+                              onToggle={(row) => void toggleFavorite(row)}
+                              rows={group.rows}
+                            />
+                          ) : (
+                            <CardsView
+                              busy={busy}
+                              onOpen={handleOpen}
+                              onToggle={(row) => void toggleFavorite(row)}
+                              rows={group.rows}
+                            />
+                          )}
+                        </section>
+                      );
+                    })}
+                  </div>
+                }
+              />
+            );
+          })()
         )}
       </section>
     </div>

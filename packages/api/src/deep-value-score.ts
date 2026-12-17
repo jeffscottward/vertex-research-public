@@ -108,6 +108,8 @@ export interface DeepValueFacts {
   peerEvSales?: number;
   price?: number;
   priceAdjusted?: number;
+  /** Adjusted 1-year price return; null with fewer than 240 daily bars. */
+  return1y?: number | null;
   revenue?: number;
   revenuePrior?: number;
   revenueYear?: string;

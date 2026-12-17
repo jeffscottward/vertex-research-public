@@ -185,13 +185,19 @@ const choose = async (
   const field = [...container.querySelectorAll("label")].find(
     (element) => element.textContent === label
   );
-  const select = container.querySelector<HTMLSelectElement>(
+  const trigger = container.querySelector<HTMLButtonElement>(
     `#${CSS.escape(field?.htmlFor ?? "")}`
   );
-  if (select === null) throw new Error(`No select labelled ${label}`);
+  if (trigger === null) throw new Error(`No combobox labelled ${label}`);
   await act(async () => {
-    select.value = String(index);
-    select.dispatchEvent(new Event("change", { bubbles: true }));
+    trigger.click();
+    await flush();
+  });
+  const option = container.querySelector<HTMLButtonElement>(
+    `[role="option"][data-option-value="${index}"]`
+  );
+  await act(async () => {
+    option?.click();
     await flush();
   });
 };
@@ -250,13 +256,24 @@ describe("SetupReplayWorkspace", () => {
     );
     expect(container.textContent).toContain("Preparing the replay…");
     expect(window.location.search).toBe("");
+    expect(container.querySelector("select")).toBeNull();
+    const firstCombo =
+      container.querySelector<HTMLButtonElement>('[role="combobox"]');
+    await act(async () => {
+      firstCombo?.click();
+      await flush();
+    });
     const seriesOptions = [
-      ...(container.querySelector("select")?.options ?? []),
+      ...container.querySelectorAll('[role="option"]'),
     ].map((option) => option.textContent);
     expect(seriesOptions).toEqual([
       "SPY daily (5,000 bars)",
       "QQQ daily (5,000 bars)",
     ]);
+    await act(async () => {
+      firstCombo?.click();
+      await flush();
+    });
     expect(container.textContent).toContain(
       "Opens above the prior high and holds."
     );
@@ -298,7 +315,9 @@ describe("SetupReplayWorkspace", () => {
       stop: { kind: "atr", multiple: 3 },
       targetR: 1,
     });
-    const button = container.querySelector("button");
+    const button = container.querySelector<HTMLButtonElement>(
+      'button[type="submit"]'
+    );
     expect(button?.disabled).toBe(true);
     expect(button?.textContent).toBe("Running…");
     expect(container.textContent).toContain("Replaying…");
@@ -374,7 +393,11 @@ describe("SetupReplayWorkspace", () => {
         })}
       />
     );
-    expect(container.querySelector("select")?.value).toBe("2");
+    expect(
+      container.querySelector<HTMLButtonElement>('[role="combobox"]')?.dataset[
+        "value"
+      ]
+    ).toBe("2");
     await settle();
     expect(run).toHaveBeenCalledWith(
       expect.objectContaining({ seriesId: "ES=F:1d" })
@@ -474,6 +497,28 @@ describe("SetupReplayWorkspace", () => {
     });
     expect(stat(container, "Occurrences")).toContain("9");
     expect(container.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it("handles 403 forbidden on load and run cleanly", async () => {
+    const { container } = await mount(
+      <SetupReplayWorkspace
+        gateway={gatewayWith({
+          series: vi.fn(async () => Promise.reject({ code: "FORBIDDEN" })),
+        })}
+      />
+    );
+    expect(container.querySelector("[data-operator-access]")).not.toBeNull();
+
+    document.body.replaceChildren();
+    const { container: c2 } = await mount(
+      <SetupReplayWorkspace
+        gateway={gatewayWith({
+          run: vi.fn(async () => Promise.reject({ code: "FORBIDDEN" })),
+        })}
+      />
+    );
+    await settle();
+    expect(c2.querySelector("[data-operator-access]")).not.toBeNull();
   });
 
   it("uses the browser gateway when none is supplied", async () => {
@@ -640,8 +685,8 @@ describe("SetupReplayWorkspace", () => {
       />
     );
     expect(
-      forbidden.container.querySelector('[role="alert"]')?.textContent
-    ).toBe("Operator access required.");
+      forbidden.container.querySelector("[data-operator-access]")
+    ).not.toBeNull();
     const broken = await mount(
       <SetupReplayWorkspace
         gateway={gatewayWith({

@@ -4,17 +4,20 @@ import {
   type SafeAuthSession,
 } from "@darkfactory/auth/server";
 import type { AssistantMessage, AssistantThread } from "@darkfactory/db/schema";
-import type {
-  AssistantActionRecord,
-  AssistantActionsRepository,
-  AssistantRepository,
-  MarketNoteRecord,
-  MarketNotesRepository,
-  Repositories,
+import {
+  type AgentDurableOutcomesRepository,
+  type AssistantActionRecord,
+  type AssistantActionsRepository,
+  type AssistantRepository,
+  DatabasePersistenceError,
+  type MarketNoteRecord,
+  type MarketNotesRepository,
+  type Repositories,
 } from "@darkfactory/db/server";
 import type {
   SemanticEvent,
   SemanticEventPort,
+  SpanHandle,
 } from "@darkfactory/observability/port";
 import { createChatTracer } from "@darkfactory/observability/chat-trace";
 import { ORPCError } from "@orpc/client";
@@ -45,11 +48,14 @@ import {
 } from "./server/assistant-chart-tools.ts";
 import {
   ASSISTANT_DEFERRED_TOOL_PATTERN,
+  ASSISTANT_MAX_CONCURRENT_TURNS_PER_USER,
   ASSISTANT_MAX_PROPOSALS_PER_TURN,
   ASSISTANT_MAX_STEPS,
   ASSISTANT_MAX_TOOL_CALLS_PER_STEP,
   ASSISTANT_PROCEDURES,
+  ASSISTANT_PROMPT_VERSION,
   ASSISTANT_SMART_MONEY_TOOLS,
+  ASSISTANT_TOOLSET_VERSION,
   ASSISTANT_WRITE_TOOLS,
   type AssistantBudget,
   AssistantBudgetError,
@@ -59,6 +65,8 @@ import {
   AssistantTurnError,
   type AssistantTurnEvent,
   assistantToolsFor,
+  createAssistantRuntime,
+  createConcurrencyLimiter,
   createOpenRouterClient,
   OPENROUTER_CHAT_URL,
   proposeAction,
@@ -1050,7 +1058,8 @@ const denied = () =>
 const repositoriesFor = (
   assistant: AssistantRepository,
   assistantActions: AssistantActionsRepository | undefined,
-  marketNotes?: MarketNotesRepository
+  marketNotes?: MarketNotesRepository,
+  agentDurableOutcomes?: AgentDurableOutcomesRepository
 ): Repositories => ({
   addresses: {} as Repositories["addresses"],
   adminUsers: {} as Repositories["adminUsers"],
@@ -1061,6 +1070,7 @@ const repositoriesFor = (
   userPreferences: {} as Repositories["userPreferences"],
   ...(assistantActions === undefined ? {} : { assistantActions }),
   ...(marketNotes === undefined ? {} : { marketNotes }),
+  ...(agentDurableOutcomes === undefined ? {} : { agentDurableOutcomes }),
 });
 
 const writeKeys = () => {
@@ -1097,6 +1107,8 @@ type Harness = Readonly<{
   chatUrl?: string;
   /** The owner market notes store; absent means the deployment has none. */
   marketNotes?: MarketNotesRepository;
+  /** Optional durable agent outcomes repository for cross-isolate leases and trace persistence. */
+  agentDurableOutcomes?: AgentDurableOutcomesRepository;
   /** Receives the structured events of the request. */
   semanticEvents?: SemanticEventPort;
 }>;
@@ -1108,7 +1120,8 @@ const contextFor = (request: Request, harness: Harness) => {
       harness.actions === null
         ? undefined
         : (harness.actions ?? memoryAssistant().actionsRepository),
-      harness.marketNotes
+      harness.marketNotes,
+      harness.agentDurableOutcomes
     ),
     requestId: "request-1",
     ...(harness.semanticEvents === undefined
@@ -4243,9 +4256,675 @@ describe("assistant chat tracing", () => {
         inputTokens: 100,
         model: MODEL,
         outputTokens: 20,
+        promptVersion: ASSISTANT_PROMPT_VERSION,
+        toolsetVersion: ASSISTANT_TOOLSET_VERSION,
       },
       level: "info",
       tag: "[assistant:turn]",
     });
+  });
+});
+
+describe("production-agent assurances: retries, concurrency limiter, and metrics", () => {
+  it("retries transient 429/5xx/network errors before first delta, honors Retry-After, and skips non-retryable 4xx", async () => {
+    const sleeps: number[] = [];
+    let calls = 0;
+    const retryingClient = createOpenRouterClient({
+      apiKey: "sk-or-test",
+      model: MODEL,
+      maxRetries: 2,
+      retryDelayMs: 100,
+      random: () => 1,
+      clock: () => 10_000,
+      sleep: async (ms) => {
+        sleeps.push(ms);
+      },
+      fetch: async () => {
+        calls += 1;
+        if (calls === 1) {
+          return new Response(
+            JSON.stringify({ error: { message: "slow down" } }),
+            {
+              status: 429,
+              headers: {
+                "content-type": "application/json",
+                "retry-after": "1",
+              },
+            }
+          );
+        }
+        if (calls === 2) {
+          return new Response(
+            JSON.stringify({ error: { message: "bad gateway" } }),
+            {
+              status: 503,
+              headers: { "content-type": "application/json" },
+            }
+          );
+        }
+        return completion({ content: "recovered" });
+      },
+    });
+
+    const result = await retryingClient.complete({
+      maxTokens: 200,
+      messages: [{ role: "user", content: "hi" }],
+      toolChoice: "none",
+      tools: [],
+    });
+    expect(result).toMatchObject({ content: "recovered", retries: 2 });
+    expect(calls).toBe(3);
+    expect(sleeps).toEqual([1000, 200]);
+
+    // Non-retryable 402 credits exhausted must NOT retry.
+    let creditsCalls = 0;
+    const creditsClient = createOpenRouterClient({
+      apiKey: "sk-or-test",
+      model: MODEL,
+      maxRetries: 3,
+      sleep: async () => undefined,
+      fetch: async () => {
+        creditsCalls += 1;
+        return new Response(
+          JSON.stringify({ error: { message: "no credits" } }),
+          {
+            status: 402,
+            headers: { "content-type": "application/json" },
+          }
+        );
+      },
+    });
+    await expect(
+      creditsClient.complete({
+        maxTokens: 200,
+        messages: [{ role: "user", content: "hi" }],
+        toolChoice: "none",
+        tools: [],
+      })
+    ).rejects.toMatchObject({
+      code: "UPSTREAM_ERROR",
+      retryable: false,
+      retries: 0,
+    });
+    expect(creditsCalls).toBe(1);
+  });
+
+  it("never retries after any streamed text delta has been emitted and exits cleanly on Stop during sleep", async () => {
+    let streamCalls = 0;
+    const cutStreamClient = createOpenRouterClient({
+      apiKey: "sk-or-test",
+      model: MODEL,
+      maxRetries: 2,
+      sleep: async () => undefined,
+      fetch: async () => {
+        streamCalls += 1;
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(
+              new TextEncoder().encode(
+                'data: {"choices":[{"delta":{"content":"partial"}}]}\n\n'
+              )
+            );
+            controller.close();
+          },
+        });
+        return new Response(body, {
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+        });
+      },
+    });
+    const deltas: string[] = [];
+    await expect(
+      cutStreamClient.complete({
+        maxTokens: 200,
+        messages: [{ role: "user", content: "hi" }],
+        onText: (delta) => deltas.push(delta),
+        toolChoice: "none",
+        tools: [],
+      })
+    ).rejects.toMatchObject({ code: "UPSTREAM_ERROR", retries: 0 });
+    expect(deltas).toEqual(["partial"]);
+    expect(streamCalls).toBe(1);
+
+    // Stop during backoff sleep returns empty completion without throwing.
+    const stopper = new AbortController();
+    const stopClient = createOpenRouterClient({
+      apiKey: "sk-or-test",
+      model: MODEL,
+      maxRetries: 2,
+      retryDelayMs: 500,
+      sleep: async (_ms, signal) => {
+        stopper.abort();
+        expect(signal?.aborted).toBe(true);
+      },
+      fetch: async () => {
+        throw new Error("network down");
+      },
+    });
+    const stoppedResult = await stopClient.complete({
+      maxTokens: 200,
+      messages: [{ role: "user", content: "hi" }],
+      signal: stopper.signal,
+      toolChoice: "none",
+      tools: [],
+    });
+    expect(stoppedResult).toMatchObject({ content: "", finishReason: null });
+  });
+
+  it("records session lineage, prompt/toolset versions, variant, retries, and agent.* metrics in runAssistantTurn", async () => {
+    const tracer = createChatTracer();
+    const metrics: Array<{ name: string; kind?: string; value: number }> = [];
+    const logs: AssistantLogEntry[] = [];
+    let attempt = 0;
+    const client = createOpenRouterClient({
+      apiKey: "sk-or-test",
+      model: MODEL,
+      maxRetries: 1,
+      retryDelayMs: 0,
+      fetch: async () => {
+        attempt += 1;
+        if (attempt === 1) {
+          return new Response(
+            JSON.stringify({ error: { message: "transient" } }),
+            {
+              status: 502,
+              headers: { "content-type": "application/json" },
+            }
+          );
+        }
+        return completion({ content: "ok" });
+      },
+    });
+
+    await runAssistantTurn({
+      budget: allowAll(),
+      callProcedure: okProcedure(),
+      client,
+      history: [],
+      log: (entry) => logs.push(entry),
+      message: "check",
+      mode: "plan",
+      parentTraceId: "parent-trace-1",
+      recordMetric: (metric) => metrics.push(metric),
+      sessionId: "thread-abc",
+      tracer,
+      variant: "canary-b",
+    });
+
+    const [trace] = tracer.list();
+    expect(trace).toMatchObject({
+      sessionId: "thread-abc",
+      parentTraceId: "parent-trace-1",
+      promptVersion: ASSISTANT_PROMPT_VERSION,
+      toolsetVersion: ASSISTANT_TOOLSET_VERSION,
+      variant: "canary-b",
+      outcome: { status: "pending", score: null },
+      attributes: { retries: 1, stopReason: "completed" },
+    });
+    expect(
+      trace?.spans.find((span) => span.name === "model.call.1")?.attributes
+    ).toMatchObject({ retries: 1 });
+    expect(logs[0]).toMatchObject({
+      sessionId: "thread-abc",
+      variant: "canary-b",
+      retries: 1,
+      promptVersion: ASSISTANT_PROMPT_VERSION,
+      toolsetVersion: ASSISTANT_TOOLSET_VERSION,
+    });
+    expect(metrics.map((m) => m.name)).toEqual([
+      "agent.turn_duration_ms",
+      "agent.step_count",
+      "agent.tokens",
+      "agent.tool_calls",
+      "agent.retries",
+    ]);
+  });
+
+  it("enforces per-user concurrency limits with self-expiring leases and rejects 3rd parallel turn without orphan rows", async () => {
+    let nowMs = 1000;
+    const limiter = createConcurrencyLimiter(
+      ASSISTANT_MAX_CONCURRENT_TURNS_PER_USER,
+      { leaseTtlMs: 5000, now: () => nowMs }
+    );
+    const s1 = limiter.acquire("user-1");
+    const s2 = limiter.acquire("user-1");
+    expect(s1).not.toBeNull();
+    expect(s2).not.toBeNull();
+    expect(limiter.acquire("user-1")).toBeNull();
+    expect(limiter.active("user-1")).toBe(2);
+
+    // Double release is idempotent; deleting empty keys works cleanly.
+    s1?.();
+    s1?.();
+    expect(limiter.active("user-1")).toBe(1);
+
+    // Lease expiration automatically reclaims abandoned slots; a late release from the expired
+    // lease must never delete the newly active lease set.
+    nowMs = 7000;
+    expect(limiter.active("user-1")).toBe(0);
+    const s3 = limiter.acquire("user-1");
+    const s4 = limiter.acquire("user-1");
+    expect(s3).not.toBeNull();
+    expect(s4).not.toBeNull();
+    s2?.();
+    expect(limiter.active("user-1")).toBe(2);
+    expect(limiter.acquire("user-1")).toBeNull();
+    s3?.();
+    s4?.();
+    expect(limiter.active("user-1")).toBe(0);
+    limiter.reset();
+    expect(limiter.active("user-1")).toBe(0);
+
+    // Wire into assistant.send: 2 occupied slots reject a 3rd turn with RATE_LIMITED and no orphan message.
+    const memory = memoryAssistant();
+    const request = new Request(`${ORIGIN}/api/orpc`, {
+      headers: { cookie: COOKIE },
+    });
+    const baseContext = contextFor(request, { repository: memory.repository });
+    const userId = (await baseContext.requireSession()).user.id;
+    const apiLimiter = createConcurrencyLimiter(2);
+    const hold1 = apiLimiter.acquire(userId);
+    const hold2 = apiLimiter.acquire(userId);
+    const context = {
+      ...baseContext,
+      ...(baseContext.assistant === undefined
+        ? {}
+        : {
+            assistant: {
+              ...baseContext.assistant,
+              concurrencyLimiter: apiLimiter,
+            },
+          }),
+    };
+    const thread = await memory.repository.createThread({
+      userId,
+      title: "Rate limit test",
+    });
+    await expect(
+      call(
+        assistantSend,
+        {
+          threadId: thread.id,
+          mode: "plan",
+          message: "should be rate limited",
+        },
+        { context }
+      )
+    ).rejects.toMatchObject({ code: "RATE_LIMITED" });
+    expect(await memory.repository.listMessages(thread.id, 10)).toEqual([]);
+    hold1?.();
+    hold2?.();
+
+    // Pre-turn DB failure releases the concurrency slot cleanly.
+    const failingRepo = {
+      ...memory.repository,
+      appendMessage: async () => {
+        throw new Error("disk full");
+      },
+    };
+    const failingBase = contextFor(request, { repository: failingRepo });
+    const failingCtx = {
+      ...failingBase,
+      ...(failingBase.assistant === undefined
+        ? {}
+        : {
+            assistant: {
+              ...failingBase.assistant,
+              concurrencyLimiter: apiLimiter,
+            },
+          }),
+    };
+    await expect(
+      call(
+        assistantSend,
+        { threadId: thread.id, mode: "plan", message: "fail before turn" },
+        { context: failingCtx }
+      )
+    ).rejects.toThrow("disk full");
+    expect(apiLimiter.active(userId)).toBe(0);
+
+    // Passing span + runtime variant/retry overrides emits agent.* metrics and frees the slot.
+    const emitted: unknown[] = [];
+    const span: SpanHandle = {
+      correlation: { requestId: "req-span-1" },
+      addEvent: () => undefined,
+      recordMetric: (metric) => emitted.push(metric),
+    };
+    const runtime = createAssistantRuntime(request, {
+      apiKey: KEY,
+      appOrigin: ORIGIN,
+      concurrencyLimiter: apiLimiter,
+      dispatch: async () => Response.json({ json: {} }),
+      fetch: async () => completion({ content: "metric reply" }),
+      maxRetries: 1,
+      model: MODEL,
+      retryDelayMs: 5,
+      totalTimeoutMs: 5000,
+      variant: "canary-live",
+    });
+    const spanCtx = {
+      ...baseContext,
+      assistant: runtime,
+      span,
+    };
+    const events: AssistantSendEvent[] = [];
+    for await (const event of await call(
+      assistantSend,
+      { threadId: thread.id, mode: "plan", message: "emit metrics" },
+      { context: spanCtx }
+    )) {
+      events.push(event);
+    }
+    expect(events.some((event) => event.type === "done")).toBe(true);
+    expect(emitted.length).toBeGreaterThanOrEqual(4);
+    expect(apiLimiter.active(userId)).toBe(0);
+  });
+
+  it("handles real sleep timer, abort during default sleep, HTTP-date Retry-After, invalid headers, and throwing metric listeners", async () => {
+    let calls = 0;
+    const futureHttpDate = new Date(Date.now() + 50).toUTCString();
+    const realTimerClient = createOpenRouterClient({
+      apiKey: "sk-or-test",
+      model: MODEL,
+      maxRetries: 3,
+      retryDelayMs: 5,
+      fetch: async () => {
+        calls += 1;
+        if (calls === 1) {
+          return new Response(JSON.stringify({ error: { message: "date" } }), {
+            status: 429,
+            headers: {
+              "content-type": "application/json",
+              "retry-after": futureHttpDate,
+            },
+          });
+        }
+        if (calls === 2) {
+          return new Response(JSON.stringify({ error: { message: "bad" } }), {
+            status: 429,
+            headers: {
+              "content-type": "application/json",
+              "retry-after": "not-a-date",
+            },
+          });
+        }
+        if (calls === 3) {
+          return new Response(JSON.stringify({ error: { message: "blank" } }), {
+            status: 429,
+            headers: {
+              "content-type": "application/json",
+              "retry-after": "   ",
+            },
+          });
+        }
+        return completion({ content: "after real sleep" });
+      },
+    });
+    const ok = await realTimerClient.complete({
+      maxTokens: 100,
+      messages: [{ role: "user", content: "hi" }],
+      toolChoice: "none",
+      tools: [],
+    });
+    expect(ok).toMatchObject({ content: "after real sleep", retries: 3 });
+
+    // Abort during default timer sleep wakes up immediately (driven with fake timers).
+    vi.useFakeTimers();
+    try {
+      const abortController = new AbortController();
+      const abortSleepClient = createOpenRouterClient({
+        apiKey: "sk-or-test",
+        model: MODEL,
+        maxRetries: 2,
+        retryDelayMs: 5000,
+        fetch: async () =>
+          new Response(JSON.stringify({ error: { message: "retry" } }), {
+            status: 503,
+            headers: { "content-type": "application/json" },
+          }),
+      });
+      const pending = abortSleepClient.complete({
+        maxTokens: 100,
+        messages: [{ role: "user", content: "hi" }],
+        signal: abortController.signal,
+        toolChoice: "none",
+        tools: [],
+      });
+      await vi.advanceTimersByTimeAsync(10);
+      abortController.abort();
+      const aborted = await pending;
+      expect(aborted).toMatchObject({ content: "", finishReason: null });
+    } finally {
+      vi.useRealTimers();
+    }
+
+    // Oversized Retry-After fails immediately without sleeping, and post-sleep deadline
+    // exhaustion fails without launching a doomed attempt.
+    const oversizedSleeps: number[] = [];
+    let oversizedCalls = 0;
+    const oversizedClient = createOpenRouterClient({
+      apiKey: "sk-or-test",
+      model: MODEL,
+      maxRetries: 2,
+      sleep: async (ms) => {
+        oversizedSleeps.push(ms);
+      },
+      fetch: async () => {
+        oversizedCalls += 1;
+        return new Response(
+          JSON.stringify({ error: { message: "slow down" } }),
+          {
+            status: 429,
+            headers: {
+              "content-type": "application/json",
+              "retry-after": "120",
+            },
+          }
+        );
+      },
+    });
+    await expect(
+      oversizedClient.complete({
+        maxTokens: 100,
+        messages: [{ role: "user", content: "hi" }],
+        toolChoice: "none",
+        tools: [],
+      })
+    ).rejects.toMatchObject({ code: "UPSTREAM_ERROR", retries: 0 });
+    expect(oversizedCalls).toBe(1);
+    expect(oversizedSleeps).toEqual([]);
+
+    let virtualNow = 10_000;
+    let deadlineCalls = 0;
+    const deadlineClient = createOpenRouterClient({
+      apiKey: "sk-or-test",
+      model: MODEL,
+      maxRetries: 2,
+      retryDelayMs: 500,
+      totalTimeoutMs: 3000,
+      clock: () => virtualNow,
+      random: () => 1,
+      sleep: async () => {
+        // Simulate clock advancing past the total deadline during sleep.
+        virtualNow += 2500;
+      },
+      fetch: async () => {
+        deadlineCalls += 1;
+        return new Response(
+          JSON.stringify({ error: { message: "transient" } }),
+          {
+            status: 503,
+            headers: { "content-type": "application/json" },
+          }
+        );
+      },
+    });
+    await expect(
+      deadlineClient.complete({
+        maxTokens: 100,
+        messages: [{ role: "user", content: "hi" }],
+        toolChoice: "none",
+        tools: [],
+      })
+    ).rejects.toMatchObject({ code: "UPSTREAM_ERROR", retries: 0 });
+    expect(deadlineCalls).toBe(1);
+
+    // Throwing recordMetric never breaks the turn; invalid limiter defaults safely.
+    const fallbackLimiter = createConcurrencyLimiter(0, { leaseTtlMs: -1 });
+    expect(fallbackLimiter.active("nobody")).toBe(0);
+    await expect(
+      runAssistantTurn({
+        budget: allowAll(),
+        callProcedure: okProcedure(),
+        client: clientWith(
+          scriptedModel([() => completion({ content: "fine" })]).fetch
+        ),
+        history: [],
+        log: () => undefined,
+        message: "hi",
+        mode: "plan",
+        recordMetric: () => {
+          throw new Error("metrics sink down");
+        },
+      })
+    ).resolves.toMatchObject({ content: "fine" });
+  });
+
+  it("acquires/releases PostgreSQL concurrency leases and persists durable traces best-effort", async () => {
+    const memory = memoryAssistant();
+    const acquireLease = vi.fn().mockResolvedValue({
+      leaseId: "lease-pg-1",
+      scopeKey: "assistant:user-a",
+      holderId: "request-1",
+      acquiredAt: at.toISOString(),
+      expiresAt: new Date(at.getTime() + 600_000).toISOString(),
+    });
+    const releaseLease = vi.fn().mockResolvedValue(true);
+    const upsertTrace = vi.fn().mockResolvedValue(undefined);
+    const durableOutcomes = {
+      acquireConcurrencyLease: acquireLease,
+      releaseConcurrencyLease: releaseLease,
+      upsertTrace,
+    } as unknown as AgentDurableOutcomesRepository;
+
+    const client = clientFor({
+      agentDurableOutcomes: durableOutcomes,
+      model: scriptedModel([() => completion({ content: "Durable reply" })]),
+      repository: memory.repository,
+    });
+    const thread = await client.assistant.threads.create({ title: "Durable" });
+    const events = await collect(
+      client.assistant.send({
+        threadId: thread.id,
+        mode: "plan",
+        message: "Check durable path",
+      })
+    );
+    expect(events.some((event) => event.type === "done")).toBe(true);
+    expect(acquireLease).toHaveBeenCalledWith({
+      scopeKey: "assistant:user-a",
+      holderId: "request-1",
+      maxConcurrent: ASSISTANT_MAX_CONCURRENT_TURNS_PER_USER,
+      leaseTtlMs: 600_000,
+    });
+    expect(upsertTrace).toHaveBeenCalledTimes(1);
+    expect(upsertTrace.mock.calls[0]?.[0]).toMatchObject({
+      name: "assistant.turn",
+      sessionId: thread.id,
+      status: "ok",
+    });
+    expect(releaseLease).toHaveBeenCalledWith("lease-pg-1");
+
+    // Rejects with RATE_LIMITED when Postgres lease cap is reached.
+    acquireLease.mockResolvedValueOnce(null);
+    await expectCode(
+      client.assistant.send({
+        threadId: thread.id,
+        mode: "plan",
+        message: "Over cap",
+      }),
+      "RATE_LIMITED",
+      429
+    );
+
+    // Fails closed with STORAGE_ERROR on Postgres outage during lease acquisition.
+    acquireLease.mockRejectedValueOnce(
+      new DatabasePersistenceError("acquireConcurrencyLease")
+    );
+    await expectCode(
+      client.assistant.send({
+        threadId: thread.id,
+        mode: "plan",
+        message: "DB outage",
+      }),
+      "STORAGE_ERROR",
+      503
+    );
+
+    // Releases acquired lease if pre-stream setup fails.
+    const failingSetupRepo = {
+      ...memory.repository,
+      listMessages: vi
+        .fn()
+        .mockRejectedValueOnce(new DatabasePersistenceError("listMessages")),
+    };
+    const failingSetupClient = clientFor({
+      agentDurableOutcomes: durableOutcomes,
+      model: scriptedModel([]),
+      repository: failingSetupRepo,
+    });
+    await expectCode(
+      failingSetupClient.assistant.send({
+        threadId: thread.id,
+        mode: "plan",
+        message: "Setup failure",
+      }),
+      "STORAGE_ERROR",
+      503
+    );
+    expect(releaseLease).toHaveBeenCalledTimes(2);
+
+    // Best-effort trace persistence and lease release failures never abort a completed turn.
+    upsertTrace.mockRejectedValueOnce(new Error("trace db down"));
+    releaseLease.mockRejectedValueOnce(new Error("lease db down"));
+    const resilientClient = clientFor({
+      agentDurableOutcomes: durableOutcomes,
+      model: scriptedModel([() => completion({ content: "Still works" })]),
+      repository: memory.repository,
+    });
+    const resilientEvents = await collect(
+      resilientClient.assistant.send({
+        threadId: thread.id,
+        mode: "plan",
+        message: "Resilient turn",
+      })
+    );
+    expect(resilientEvents.some((event) => event.type === "done")).toBe(true);
+    expect(upsertTrace).toHaveBeenCalledTimes(2);
+    expect(releaseLease).toHaveBeenCalledTimes(3);
+
+    // Error turns still persist their failed trace and release the lease.
+    const failingTurnClient = clientFor({
+      agentDurableOutcomes: durableOutcomes,
+      model: scriptedModel([() => new Response("boom", { status: 500 })]),
+      repository: memory.repository,
+    });
+    await expectCode(
+      collect(
+        failingTurnClient.assistant.send({
+          threadId: thread.id,
+          mode: "plan",
+          message: "Fail turn",
+        })
+      ),
+      "UPSTREAM_ERROR",
+      502
+    );
+    expect(upsertTrace).toHaveBeenCalledTimes(3);
+    expect(upsertTrace.mock.calls[2]?.[0]).toMatchObject({
+      status: "error",
+    });
+    expect(releaseLease).toHaveBeenCalledTimes(4);
   });
 });

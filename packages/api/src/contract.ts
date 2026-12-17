@@ -26,6 +26,7 @@ import { basketsContract } from "./contracts/baskets.ts";
 import { pickListsContract } from "./contracts/pick-lists.ts";
 import { agentOpsContract, papersContract } from "./contracts/agent-ops.ts";
 import { agentModelRunsContract } from "./contracts/agent-model-runs.ts";
+import { agentProductionContract } from "./contracts/agent-production.ts";
 import { optimizationsContract } from "./contracts/optimizations.ts";
 import { sealedHoldoutContract } from "./contracts/sealed-holdout.ts";
 import { quantLabContract } from "./contracts/quant-lab.ts";
@@ -34,6 +35,7 @@ import { researchScreenContract } from "./contracts/research-screen.ts";
 import { observabilityContract } from "./contracts/observability.ts";
 import { researchStudiesContract } from "./contracts/research-studies.ts";
 import { flowContract } from "./contracts/flow.ts";
+import { dayTradingContract } from "./contracts/day-trading.ts";
 import { connectivityContract } from "./contracts/connectivity.ts";
 import { systemStatusContract } from "./contracts/system-status.ts";
 import { semanticTermsContract } from "./contracts/semantic-terms.ts";
@@ -58,6 +60,9 @@ import { openbbPriceFreshnessContract } from "./contracts/price-freshness.ts";
 import { sectorRotationContract } from "./contracts/sector-rotation.ts";
 import { sectorBreadthContract } from "./contracts/sector-breadth.ts";
 import { breadth90Contract } from "./contracts/breadth-90.ts";
+import { macroReentryContract } from "./contracts/macro-reentry.ts";
+import { macroSentimentContract } from "./contracts/macro-sentiment.ts";
+import { marketReadoutsContract } from "./contracts/market-readouts.ts";
 import { goLiveDraftsContract } from "./contracts/golive-drafts.ts";
 import { congressTradesContract } from "./contracts/congress-trades.ts";
 import { smartMoneyContract } from "./contracts/smart-money.ts";
@@ -72,6 +77,7 @@ import { ibkrMonitorContract } from "./contracts/ibkr-monitor.ts";
 import { marketContextContract } from "./contracts/market-context.ts";
 import { marketHealthContract } from "./contracts/market-health.ts";
 import { marketNotesContract } from "./contracts/market-notes.ts";
+import { crossAssetContract } from "./contracts/cross-asset.ts";
 import { marketRegimeContract } from "./contracts/market-regime.ts";
 import { ibkrRecoveryContract } from "./contracts/ibkr-recovery.ts";
 import { nautilusArmContract } from "./contracts/nautilus-arm.ts";
@@ -338,6 +344,7 @@ export const appContract = {
   researchStudies: researchStudiesContract,
   observability: observabilityContract,
   flow: flowContract,
+  dayTrading: dayTradingContract,
   connectivity: connectivityContract,
   systemStatus: systemStatusContract,
   semanticTerms: semanticTermsContract,
@@ -346,6 +353,7 @@ export const appContract = {
   papers: papersContract,
   agentModelRuns: agentModelRunsContract,
   agentApiKeys: agentApiKeysContract,
+  agentProduction: agentProductionContract,
   strategyLibrary: strategyLibraryContract,
   deploymentRequests: deploymentRequestsContract,
   marketData: marketDataContract,
@@ -370,6 +378,9 @@ export const appContract = {
   sectorBreadth: sectorBreadthContract,
   sectorRotation: sectorRotationContract,
   breadth90: breadth90Contract,
+  macroReentry: macroReentryContract,
+  macroSentiment: macroSentimentContract,
+  marketReadouts: marketReadoutsContract,
   goLiveDrafts: goLiveDraftsContract,
   congressTrades: congressTradesContract,
   smartMoney: smartMoneyContract,
@@ -381,6 +392,7 @@ export const appContract = {
   marketHealth: marketHealthContract,
   marketNotes: marketNotesContract,
   marketRegime: marketRegimeContract,
+  crossAsset: crossAssetContract,
   ibkrRecovery: ibkrRecoveryContract,
   nautilusArm: nautilusArmContract,
   vertexOrders: vertexOrdersContract,

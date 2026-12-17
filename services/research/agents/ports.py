@@ -1,7 +1,7 @@
 """All effects supplied by the composition root; no default provider or SDK."""
 from __future__ import annotations
 
-from typing import Any, Callable, Literal, Mapping, Protocol, Sequence
+from typing import Any, Callable, Generic, Literal, Mapping, Protocol, Sequence, TypeVar
 
 from .framework_types import FrameworkEvent, FrameworkInfo, FrameworkRunRequest, FrameworkRunResult
 from .types import AcceptedReview, ModelRequest, ModelResponse, RetrievalResult, RightsGrant
@@ -90,6 +90,23 @@ class ArtifactStore(Protocol):
         ...
 
 
+TCheckpoint = TypeVar("TCheckpoint")
+
+
+class CheckpointStore(Protocol, Generic[TCheckpoint]):
+    """Durable step-level checkpoint port shared by ResearchOrchestrator and ApprovedChatConsumer."""
+
+    def save(self, checkpoint: TCheckpoint, *, deadline_ns: int,
+             cancellation: Cancellation) -> str:
+        """Persist one checkpoint and return its confirmed resume_token."""
+        ...
+
+    def load(self, *, run_id: str, resume_token: str, deadline_ns: int,
+             cancellation: Cancellation) -> TCheckpoint | None:
+        """Load the checkpoint bound to (run_id, resume_token), or None if absent."""
+        ...
+
+
 class RunAdmission(Protocol):
     def claim(self, *, actor_id: str, run_id: str, trace_id: str, request_digest: str,
               token_budget: int, cost_budget_usd: str,
@@ -144,4 +161,14 @@ class RunRecorder(Protocol):
                        accept: Callable[[Mapping[str, Any]], bool] | None = None) -> int:
         """Finished (succeeded) runs that match the list filters and, when given, `accept` (for
         fields the list filters cannot express, such as a missing variant), for reuse."""
+        ...
+
+    def heartbeat(self, run_id: str) -> Mapping[str, Any]:
+        """Refresh heartbeat_at for an active (queued or running) model run."""
+        ...
+
+    def reap_stale(self, *, stale_after_ms: int | None = None,
+                   limit: int | None = None,
+                   reason: str | None = None) -> Mapping[str, Any]:
+        """Atomically transition stale active runs to failed and return the reaper summary."""
         ...

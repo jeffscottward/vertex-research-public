@@ -1,11 +1,10 @@
 "use client";
 
 import {
+  type BacktestGetOutput,
   type BacktestResultSummaryOutput,
   createInitialReplayPaperState,
   futurePaperExpiryFromDte,
-  replayPaperReducer,
-  replayTradesToChartMarkers,
   MARKET_BAR_SIZES,
   MARKET_SEC_TYPES,
   MARKET_WHAT_TO_SHOW,
@@ -13,10 +12,12 @@ import {
   type MarketBarsInput,
   type MarketBarsOutput,
   type MarketSecType,
+  replayPaperReducer,
+  replayTradesToChartMarkers,
 } from "@darkfactory/api";
-import { Button, Input, Panel } from "@darkfactory/ui";
+import { Button, cn, Input, Panel } from "@darkfactory/ui";
 import Link from "next/link";
-import type { ChangeEvent, FormEvent, ReactNode } from "react";
+import type { FormEvent, ReactNode } from "react";
 import {
   lazy,
   Suspense,
@@ -59,7 +60,6 @@ import {
   ChartToolbar,
   type ChartToolbarOpenInterest,
 } from "../../features/charts/chart-toolbar.tsx";
-import { CHART_CHIP, CHART_FIELD } from "../../features/charts/chart-ui.ts";
 import {
   type FuturesOiBar,
   futuresOiBars,
@@ -78,6 +78,7 @@ import {
   tradeMarkers,
 } from "../../features/charts/market-bars.ts";
 import { ChartRendererBoundary } from "../../features/charts/renderer-host.tsx";
+import { ReplayTradingPanel } from "../../features/charts/replay-trading-panel.tsx";
 import {
   isLinkableSymbol,
   parseExchangeParam,
@@ -112,6 +113,11 @@ import {
   isOperatorAccessDenied,
   OPERATOR_ACCESS_REQUIRED_TEXT,
 } from "./agent-ops-client.tsx";
+import { AnchoredVwapBar } from "./anchored-vwap-bar.tsx";
+import type {
+  AnchoredVwapMode,
+  FinraShortsLoadState,
+} from "./anchored-vwap-view-model.ts";
 import {
   ReturnHistogram,
   ReturnStatsTable,
@@ -142,13 +148,17 @@ import {
   type FlowEventsLoadState,
   OrderFlowMarksBar,
 } from "./order-flow-marks-bar.tsx";
-import { ReplayTradingPanel } from "../../features/charts/replay-trading-panel.tsx";
 import { OrderFlowPanel } from "./order-flow-panel.tsx";
 import { PaperOrders, type PaperTicketDraft } from "./paper-orders.tsx";
 import {
   createBrowserPaperOrdersGateway,
   type PaperOrdersGateway,
 } from "./paper-orders-client.ts";
+import {
+  TerminalSelect,
+  TerminalToggleChip,
+  tablistNextIndex,
+} from "./terminal-controls.tsx";
 import { useExpectedMoveView } from "./use-expected-move.ts";
 import { useFuturesOi } from "./use-futures-oi.ts";
 import {
@@ -408,8 +418,6 @@ const SEC_TYPE_LABELS: Readonly<Record<MarketSecType, string>> = {
   FUT: "Future (FUT)",
   STK: "Stock (STK)",
 };
-const selectClass =
-  "h-11 w-full rounded-sm border border-border-strong bg-surface px-2 text-sm";
 const fieldClass = "space-y-1 text-xs";
 
 const decimals = (value: number): number => {
@@ -459,8 +467,8 @@ const BarsForm = ({
     event.preventDefault();
     return onSubmit();
   };
-  const changeSecType = (event: ChangeEvent<HTMLSelectElement>) => {
-    const secType = event.target.value as MarketSecType;
+  const changeSecType = (value: string) => {
+    const secType = value as MarketSecType;
     return onChange({
       ...form,
       contractMonth: secType === "FUT" ? form.contractMonth : "",
@@ -468,8 +476,8 @@ const BarsForm = ({
       secType,
     });
   };
-  const changeQuickPick = (event: ChangeEvent<HTMLSelectElement>) => {
-    const pick = QUICK_PICKS.find(({ label }) => label === event.target.value);
+  const changeQuickPick = (value: string) => {
+    const pick = QUICK_PICKS.find(({ label }) => label === value);
     return pick === undefined
       ? undefined
       : onChange({
@@ -478,8 +486,8 @@ const BarsForm = ({
           contractMonth: "",
         });
   };
-  const changeBarSize = (event: ChangeEvent<HTMLSelectElement>) => {
-    const barSize = event.target.value as MarketBarSize;
+  const changeBarSize = (value: string) => {
+    const barSize = value as MarketBarSize;
     return onChange({
       ...form,
       barSize,
@@ -506,21 +514,18 @@ const BarsForm = ({
         spellCheck={false}
         value={form.symbol}
       />
-      <select
-        aria-label="Quick pick"
-        className="h-8 rounded-md border border-border-strong bg-surface px-2 text-xs"
+      <TerminalSelect
+        ariaLabel="Quick pick"
+        className="min-w-28"
         onChange={changeQuickPick}
+        options={QUICK_PICKS.map((pick) => ({
+          label: pick.label,
+          value: pick.label,
+        }))}
+        placeholder="Markets…"
+        size="compact"
         value=""
-      >
-        <option disabled value="">
-          Markets…
-        </option>
-        {QUICK_PICKS.map((pick) => (
-          <option key={pick.label} value={pick.label}>
-            {pick.label}
-          </option>
-        ))}
-      </select>
+      />
       <Button className="h-8 px-3 text-xs" disabled={busy} type="submit">
         Open
       </Button>
@@ -530,19 +535,17 @@ const BarsForm = ({
         </summary>
         <div className="mt-2 grid w-full gap-3 rounded-md border border-border-strong bg-popover p-4 text-popover-foreground shadow-md sm:grid-cols-2">
           <Field controlId={`${fieldId}-security-type`} label="Security type">
-            <select
-              aria-label="Security type"
-              className={selectClass}
+            <TerminalSelect
+              ariaLabel="Security type"
+              className="w-full"
               id={`${fieldId}-security-type`}
               onChange={changeSecType}
+              options={MARKET_SEC_TYPES.map((value) => ({
+                label: SEC_TYPE_LABELS[value],
+                value,
+              }))}
               value={form.secType}
-            >
-              {MARKET_SEC_TYPES.map((value) => (
-                <option key={value} value={value}>
-                  {SEC_TYPE_LABELS[value]}
-                </option>
-              ))}
-            </select>
+            />
           </Field>
           <Field controlId={`${fieldId}-exchange`} label="Exchange">
             <Input
@@ -587,71 +590,60 @@ const BarsForm = ({
             </Field>
           ) : null}
           <Field controlId={`${fieldId}-bar-size`} label="Bar size">
-            <select
-              aria-label="Bar size"
-              className={selectClass}
+            <TerminalSelect
+              ariaLabel="Bar size"
+              className="w-full"
               id={`${fieldId}-bar-size`}
               onChange={changeBarSize}
+              options={MARKET_BAR_SIZES.map((value) => ({
+                label: value,
+                value,
+              }))}
               value={form.barSize}
-            >
-              {MARKET_BAR_SIZES.map((value) => (
-                <option key={value} value={value}>
-                  {value}
-                </option>
-              ))}
-            </select>
+            />
           </Field>
           <Field controlId={`${fieldId}-duration`} label="Duration">
-            <select
-              aria-label="Duration"
-              className={selectClass}
+            <TerminalSelect
+              ariaLabel="Duration"
+              className="w-full"
               id={`${fieldId}-duration`}
-              onChange={(event) =>
-                onChange({ ...form, duration: event.target.value })
-              }
+              onChange={(value) => onChange({ ...form, duration: value })}
+              options={durations.map((value) => ({
+                label: value,
+                value,
+              }))}
               value={form.duration}
-            >
-              {durations.map((value) => (
-                <option key={value} value={value}>
-                  {value}
-                </option>
-              ))}
-            </select>
+            />
           </Field>
           <Field controlId={`${fieldId}-data`} label="Data">
-            <select
-              aria-label="Data"
-              className={selectClass}
+            <TerminalSelect
+              ariaLabel="Data"
+              className="w-full"
               id={`${fieldId}-data`}
-              onChange={(event) =>
+              onChange={(value) =>
                 onChange({
                   ...form,
-                  whatToShow: event.target.value as ChartsForm["whatToShow"],
+                  whatToShow: value as ChartsForm["whatToShow"],
                 })
               }
-              value={whatToShowFor(form)}
-            >
-              {(form.secType === "CASH"
+              options={(form.secType === "CASH"
                 ? (["MIDPOINT"] as const)
                 : MARKET_WHAT_TO_SHOW
-              ).map((value) => (
-                <option key={value} value={value}>
-                  {value}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <label className="flex min-h-11 items-center gap-2 self-end text-sm">
-            <input
-              checked={form.useRTH}
-              className="size-5"
-              onChange={(event) =>
-                onChange({ ...form, useRTH: event.target.checked })
-              }
-              type="checkbox"
+              ).map((value) => ({
+                label: value,
+                value,
+              }))}
+              value={whatToShowFor(form)}
             />
-            Regular trading hours only
-          </label>
+          </Field>
+          <div className="flex items-end">
+            <TerminalToggleChip
+              checked={form.useRTH}
+              label="Regular trading hours only"
+              onChange={(checked) => onChange({ ...form, useRTH: checked })}
+              size="default"
+            />
+          </div>
         </div>
       </details>
     </form>
@@ -825,8 +817,9 @@ export interface ChartsWorkspaceProps {
   readonly ivHistory?: IvHistoryGateway;
   readonly jevVerdict?: JevVerdictGateway;
   readonly marketData?: MarketDataGateway;
-  // Reads the stored CME open-interest series of ES and NQ (daily futures charts only).
-  readonly openbb?: Pick<OpenbbGateway, "macro">;
+  // Reads stored CME open-interest (daily futures) and FINRA short interest (STK equities only).
+  readonly openbb?: Pick<OpenbbGateway, "macro"> &
+    Partial<Pick<OpenbbGateway, "shorts">>;
   readonly optionsAnalytics?: OptionsAnalyticsGateway;
   readonly optionsChain?: Pick<OptionsChainGateway, "expectedMove">;
   readonly orderFlow?: OrderFlowGateway;
@@ -886,12 +879,25 @@ export const ChartsWorkspace = ({
   const [indicators, setIndicators] = useState<readonly ChartIndicatorKey[]>(
     DEFAULT_CHART_INDICATORS
   );
+  const [avwapMode, setAvwapMode] = useState<AnchoredVwapMode>("ytd");
+  const [avwapCustomDate, setAvwapCustomDate] = useState("");
+  const [finraShorts, setFinraShorts] = useState<FinraShortsLoadState>({
+    type: "non-equity",
+  });
   const [showFlowMarks, setShowFlowMarks] = useState(true);
   const [flowEventsState, setFlowEventsState] = useState<FlowEventsLoadState>({
     type: "idle",
   });
   const [analyticsReport, setAnalyticsReport] =
     useState<OptionsAnalyticsReport | null>(null);
+  type ChartsDockTab =
+    | "order-flow"
+    | "return-analysis"
+    | "options-analytics"
+    | "iv-rank"
+    | "jev-verdict"
+    | "futures-oi";
+  const [dockTab, setDockTab] = useState<ChartsDockTab>("order-flow");
   const [backtestList, setBacktestList] = useState<BacktestListState>({
     type: "loading",
   });
@@ -900,23 +906,33 @@ export const ChartsWorkspace = ({
   const tradesGeneration = useRef(0);
   const flowEventsGeneration = useRef(0);
   const started = useRef(false);
+  // False once the page is gone: a load that settles later sets no state.
+  // StrictMode runs this effect's cleanup and setup again (refs are kept): the
+  // second setup sets it back, so the loads that `started` lets run only once
+  // still show their result.
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const load = useCallback(
     async (input: MarketBarsInput) => {
       const mine = ++generation.current;
       setBars({ type: "loading" });
+      // Each load sets its success state outside the `try`, so an error of
+      // that update is never shown as a failed load.
+      let data: MarketBarsOutput;
       try {
-        const data = await marketData.bars(input);
-        if (mine === generation.current)
-          return setBars({ data, type: "ready" });
-        return;
+        data = await marketData.bars(input);
       } catch (error) {
-        if (mine === generation.current)
-          return setBars({
-            failure: describeMarketDataFailure(error),
-            type: "error",
-          });
+        if (mounted.current && mine === generation.current)
+          setBars({ failure: describeMarketDataFailure(error), type: "error" });
         return;
       }
+      if (mounted.current && mine === generation.current)
+        setBars({ data, type: "ready" });
     },
     [marketData]
   );
@@ -937,15 +953,19 @@ export const ChartsWorkspace = ({
     const initial = applyUrlSymbol();
     if (autoLoad) void load(buildBarsInput(initial));
     return void (async () => {
+      let rows: BacktestResultSummaryOutput[];
       try {
-        return setBacktestList({ rows: await backtests.list(), type: "ready" });
+        rows = await backtests.list();
       } catch (error) {
-        return setBacktestList(
-          isOperatorAccessDenied(error)
-            ? { type: "forbidden" }
-            : { message: describeAgentOpsFailure(error), type: "error" }
-        );
+        if (mounted.current)
+          setBacktestList(
+            isOperatorAccessDenied(error)
+              ? { type: "forbidden" }
+              : { message: describeAgentOpsFailure(error), type: "error" }
+          );
+        return;
       }
+      if (mounted.current) setBacktestList({ rows, type: "ready" });
     })();
   }, [applyUrlSymbol, autoLoad, backtests, load]);
 
@@ -986,24 +1006,20 @@ export const ChartsWorkspace = ({
         return;
       }
       setTrades({ id, type: "loading" });
+      let detail: BacktestGetOutput;
       try {
-        const detail = await backtests.get(id);
-        if (mine === tradesGeneration.current)
-          return setTrades({
-            id,
-            trades: detail.backtest.trades,
-            type: "ready",
-          });
-        return;
+        detail = await backtests.get(id);
       } catch (error) {
-        if (mine === tradesGeneration.current)
-          return setTrades({
+        if (mounted.current && mine === tradesGeneration.current)
+          setTrades({
             id,
             message: describeAgentOpsFailure(error),
             type: "error",
           });
         return;
       }
+      if (mounted.current && mine === tradesGeneration.current)
+        setTrades({ id, trades: detail.backtest.trades, type: "ready" });
     },
     [backtests]
   );
@@ -1155,6 +1171,49 @@ export const ChartsWorkspace = ({
     secType: data?.request.secType ?? null,
     symbol: data?.request.symbol ?? null,
   });
+  const shortsSymbol =
+    data !== null && data.request.secType === "STK"
+      ? data.request.symbol
+      : null;
+  useEffect(() => {
+    if (shortsSymbol === null) {
+      setFinraShorts({ type: "non-equity" });
+      return;
+    }
+    const fetchShorts = openbb.shorts;
+    if (fetchShorts === undefined) {
+      setFinraShorts({
+        data: {
+          from: "",
+          ftd: [],
+          otcWeekly: [],
+          shortInterest: [],
+          shortVolume: [],
+          symbol: shortsSymbol,
+        },
+        type: "ready",
+      });
+      return;
+    }
+    let cancelled = false;
+    setFinraShorts({ type: "loading" });
+    void fetchShorts(shortsSymbol, 120).then(
+      (output) => {
+        if (!cancelled) setFinraShorts({ data: output, type: "ready" });
+      },
+      (error: unknown) => {
+        if (!cancelled) {
+          setFinraShorts({
+            message: describeAgentOpsFailure(error),
+            type: "error",
+          });
+        }
+      }
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [openbb, shortsSymbol]);
 
   const shown = marketLabel(data?.request ?? form);
   const [orderflowProfiles, setOrderflowProfiles] = useOrderflowProfiles(shown);
@@ -1175,9 +1234,40 @@ export const ChartsWorkspace = ({
     data !== null && data.request.secType === "STK"
       ? data.request.symbol
       : null;
+  const isUsdStock =
+    data !== null &&
+    data.request.secType === "STK" &&
+    data.request.currency === "USD";
+  const hasOrderFlow = data !== null && data.request.secType !== "CASH";
+  const hasFuturesOi = data !== null && oi.market !== null;
+
+  const dockTabs: readonly Readonly<{ id: ChartsDockTab; label: string }>[] =
+    data === null
+      ? []
+      : [
+          ...(hasOrderFlow
+            ? [{ id: "order-flow" as const, label: "Order flow" }]
+            : []),
+          { id: "return-analysis" as const, label: "Return analysis" },
+          ...(isUsdStock
+            ? [
+                {
+                  id: "options-analytics" as const,
+                  label: "Options analytics",
+                },
+                { id: "iv-rank" as const, label: "IV rank" },
+                { id: "jev-verdict" as const, label: "JEV verdict" },
+              ]
+            : []),
+          ...(hasFuturesOi
+            ? [{ id: "futures-oi" as const, label: "Futures OI" }]
+            : []),
+        ];
+  const activeDockTab: ChartsDockTab | null =
+    dockTabs.find((tab) => tab.id === dockTab)?.id ?? dockTabs[0]?.id ?? null;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <Panel
         actions={
           <>
@@ -1189,7 +1279,7 @@ export const ChartsWorkspace = ({
             />
             {stockLink === null ? null : (
               <Link
-                className="inline-flex h-8 items-center rounded-md px-2.5 font-medium text-xs underline-offset-4 hover:underline"
+                className="inline-flex h-8 items-center rounded-md border border-border bg-card px-2.5 font-medium text-xs hover:bg-muted"
                 href={`/stock/${encodeURIComponent(stockLink)}`}
                 prefetch={false}
               >
@@ -1198,7 +1288,7 @@ export const ChartsWorkspace = ({
             )}
             <Button
               aria-expanded={paperDrawerOpen}
-              className="h-8 px-2.5 text-xs"
+              className="h-8 border-[var(--vx-viz-gold-accent)]/70 bg-[var(--vx-viz-gold-accent)]/15 px-2.5 text-foreground text-xs hover:bg-[var(--vx-viz-gold-accent)]/25"
               onClick={() => {
                 setPaperDrawerOpen((open) => {
                   const next = !open;
@@ -1218,7 +1308,7 @@ export const ChartsWorkspace = ({
                 });
               }}
               type="button"
-              variant={paperDrawerOpen ? "default" : "outline"}
+              variant="outline"
             >
               Trade (Paper)
             </Button>
@@ -1229,8 +1319,8 @@ export const ChartsWorkspace = ({
         flush
         title={`${shown} · ${interval ?? form.barSize}`}
       >
-        <div className="space-y-2.5">
-          <div className="space-y-2 px-3 pt-2.5 sm:px-4">
+        <div className="space-y-2">
+          <div className="space-y-2 border-border border-b px-3 py-2 sm:px-4">
             <LinkError message={linkError} />
             <ChartToolbar
               indicators={indicators}
@@ -1259,95 +1349,49 @@ export const ChartsWorkspace = ({
                     {backtestList.message}
                   </span>
                 ) : (
-                  <select
-                    aria-label="Backtest trades"
-                    className={`${CHART_FIELD} max-w-44`}
+                  <TerminalSelect
+                    ariaLabel="Backtest trades"
+                    className="max-w-44"
                     disabled={backtestList.type === "loading"}
                     id={backtestSelectId}
-                    onChange={(event) =>
-                      void chooseBacktest(event.target.value)
-                    }
+                    onChange={(value) => void chooseBacktest(value)}
+                    options={[
+                      { label: "None", value: "" },
+                      ...(backtestList.type === "ready"
+                        ? backtestList.rows.map((row) => ({
+                            label: `${row.strategy} · ${row.instruments} · ${row.periodStart} to ${row.periodEnd}`,
+                            value: row.id,
+                          }))
+                        : []),
+                    ]}
+                    size="compact"
                     value={selectedBacktest}
-                  >
-                    <option value="">None</option>
-                    {backtestList.type === "ready"
-                      ? backtestList.rows.map((row) => (
-                          <option key={row.id} value={row.id}>
-                            {row.strategy} · {row.instruments} ·{" "}
-                            {row.periodStart} to {row.periodEnd}
-                          </option>
-                        ))
-                      : null}
-                  </select>
+                  />
                 )}
               </div>
-              <label className={CHART_CHIP}>
-                <input
-                  checked={showFlowMarks}
-                  className="size-3.5"
-                  data-flow-marks-toggle=""
-                  onChange={(event) => setShowFlowMarks(event.target.checked)}
-                  type="checkbox"
-                />
-                Order-flow marks
-              </label>
+              <TerminalToggleChip
+                checked={showFlowMarks}
+                inputDataAttrs={{ "data-flow-marks-toggle": "" }}
+                label="Order-flow marks"
+                onChange={setShowFlowMarks}
+              />
               {expectedMove.eligible ? (
-                <label className={CHART_CHIP}>
-                  <input
-                    checked={expectedMove.enabled}
-                    className="size-3.5"
-                    data-expected-move-toggle=""
-                    onChange={(event) =>
-                      expectedMove.setEnabled(event.target.checked)
-                    }
-                    type="checkbox"
-                  />
-                  Expected move
-                </label>
+                <TerminalToggleChip
+                  checked={expectedMove.enabled}
+                  inputDataAttrs={{ "data-expected-move-toggle": "" }}
+                  label="Expected move"
+                  onChange={expectedMove.setEnabled}
+                />
               ) : null}
               {gammaLevels.eligible ? (
-                <label className={CHART_CHIP}>
-                  <input
-                    checked={gammaLevels.enabled}
-                    className="size-3.5"
-                    data-gamma-levels-toggle=""
-                    onChange={(event) =>
-                      gammaLevels.setEnabled(event.target.checked)
-                    }
-                    type="checkbox"
-                  />
-                  Gamma levels
-                </label>
+                <TerminalToggleChip
+                  checked={gammaLevels.enabled}
+                  inputDataAttrs={{ "data-gamma-levels-toggle": "" }}
+                  label="Gamma levels"
+                  onChange={gammaLevels.setEnabled}
+                />
               ) : null}
             </ChartToolbar>
-            <OrderFlowMarksBar
-              enabled={showFlowMarks}
-              priceDigits={data === null ? 2 : pricePrecisionFor(data)}
-              state={flowEventsState}
-              summary={flowMarkerOverlay}
-            />
-            {expectedMove.eligible ? (
-              <ExpectedMoveBar
-                enabled={expectedMove.enabled}
-                expiries={expectedMove.expiries}
-                horizonScale={expectedMove.horizonScale}
-                onExpiry={expectedMove.onExpiry}
-                onRetry={expectedMove.onRetry}
-                priceDigits={data === null ? 2 : pricePrecisionFor(data)}
-                replayActive={replay.active}
-                selectedExpiry={expectedMove.selectedExpiry}
-                state={expectedMove.state}
-              />
-            ) : null}
-            {gammaLevels.eligible && data !== null ? (
-              <GammaLevelsBar
-                enabled={gammaLevels.enabled}
-                onRetry={gammaLevels.onRetry}
-                priceDigits={pricePrecisionFor(data)}
-                replayActive={replay.active}
-                state={gammaLevels.state}
-              />
-            ) : null}
             {trades.type === "loading" ? (
               <p aria-busy="true" className="text-muted-foreground text-xs">
                 Loading trades…
@@ -1386,73 +1430,127 @@ export const ChartsWorkspace = ({
               </div>
             ) : null}
           </div>
-          {data !== null && display !== null ? (
-            <div className="space-y-3" data-chart-results="" ref={resultsRef}>
-              {display.candles.length === 0 ? (
-                <p className="px-4 pb-3 text-muted-foreground text-sm">
-                  No bars returned.
-                </p>
-              ) : (
-                <ChartRendererBoundary>
-                  <div className="space-y-2 px-3 sm:px-4">
-                    <BarReplayControls
-                      dispatch={replayDispatch}
-                      label={replayLabel}
-                      state={replay}
-                      total={display.candles.length}
-                    />
-                    {replay.active ? (
-                      <ReplayTradingPanel
-                        dispatch={dispatchReplayPaper}
-                        onLoadTicket={(draft) => {
-                          setPaperDraft(draft);
-                          setPaperDrawerOpen(true);
-                        }}
-                        secType={data.request.secType}
-                        state={replayPaper}
-                        symbol={data.request.symbol}
-                      />
-                    ) : null}
-                  </div>
-                  <Suspense
-                    fallback={
-                      <p className="px-4 pb-3 text-muted-foreground text-xs">
-                        Loading chart…
-                      </p>
-                    }
-                  >
-                    <LazyMarketBarsChart
-                      candles={replayCandles}
-                      expectedMove={expectedMove.cone}
-                      gammaLevels={gammaLevels.overlay}
-                      label={`${data.contract.localSymbol} ${interval ?? data.request.barSize} bars`}
-                      markers={markers}
-                      orderflowProfiles={orderflowProfiles}
-                      pricePrecision={pricePrecisionFor(data)}
-                      seriesPane={oi.pane}
-                      studies={studies}
-                      symbol={data.contract.localSymbol}
-                    />
-                  </Suspense>
-                </ChartRendererBoundary>
-              )}
-              <div className="space-y-3 px-3 pb-3 sm:px-4">
-                <SourceSummary
-                  data={data}
-                  dropped={display.dropped}
-                  skipped={display.skipped}
-                />
-                {oi.market === null ? null : (
-                  <FuturesOiPanel
-                    bars={oi.bars}
-                    candles={replayCandles}
-                    market={oi.market}
-                    state={oi.state}
-                  />
-                )}
-              </div>
+
+          <div className="grid grid-cols-1 items-start xl:grid-cols-[minmax(0,1fr)_21rem]">
+            <div className="min-w-0">
+              {data !== null && display !== null ? (
+                <div
+                  className="space-y-2 pb-3"
+                  data-chart-results=""
+                  ref={resultsRef}
+                >
+                  {display.candles.length === 0 ? (
+                    <p className="px-4 py-3 text-muted-foreground text-sm">
+                      No bars returned.
+                    </p>
+                  ) : (
+                    <ChartRendererBoundary>
+                      <Suspense
+                        fallback={
+                          <p className="px-4 py-3 text-muted-foreground text-xs">
+                            Loading chart…
+                          </p>
+                        }
+                      >
+                        <LazyMarketBarsChart
+                          candles={replayCandles}
+                          expectedMove={expectedMove.cone}
+                          gammaLevels={gammaLevels.overlay}
+                          label={`${data.contract.localSymbol} ${interval ?? data.request.barSize} bars`}
+                          markers={markers}
+                          orderflowProfiles={orderflowProfiles}
+                          pricePrecision={pricePrecisionFor(data)}
+                          seriesPane={oi.pane}
+                          studies={studies}
+                          symbol={data.contract.localSymbol}
+                        />
+                      </Suspense>
+                      <div className="space-y-2 px-3 sm:px-4">
+                        <BarReplayControls
+                          dispatch={replayDispatch}
+                          label={replayLabel}
+                          state={replay}
+                          total={display.candles.length}
+                        />
+                        {replay.active ? (
+                          <ReplayTradingPanel
+                            dispatch={dispatchReplayPaper}
+                            onLoadTicket={(draft) => {
+                              setPaperDraft(draft);
+                              setPaperDrawerOpen(true);
+                            }}
+                            secType={data.request.secType}
+                            state={replayPaper}
+                            symbol={data.request.symbol}
+                          />
+                        ) : null}
+                      </div>
+                    </ChartRendererBoundary>
+                  )}
+                </div>
+              ) : null}
             </div>
-          ) : null}
+            <aside
+              aria-label="Chart inspector"
+              className="space-y-3 border-border border-t p-3 xl:border-t-0 xl:border-l"
+              data-chart-inspector=""
+            >
+              {gammaLevels.eligible && data !== null ? (
+                <GammaLevelsBar
+                  enabled={gammaLevels.enabled}
+                  onRetry={gammaLevels.onRetry}
+                  priceDigits={pricePrecisionFor(data)}
+                  replayActive={replay.active}
+                  state={gammaLevels.state}
+                />
+              ) : null}
+              <OrderFlowMarksBar
+                enabled={showFlowMarks}
+                priceDigits={data === null ? 2 : pricePrecisionFor(data)}
+                state={flowEventsState}
+                summary={flowMarkerOverlay}
+              />
+              {expectedMove.eligible ? (
+                <ExpectedMoveBar
+                  enabled={expectedMove.enabled}
+                  expiries={expectedMove.expiries}
+                  horizonScale={expectedMove.horizonScale}
+                  onExpiry={expectedMove.onExpiry}
+                  onRetry={expectedMove.onRetry}
+                  priceDigits={data === null ? 2 : pricePrecisionFor(data)}
+                  replayActive={replay.active}
+                  selectedExpiry={expectedMove.selectedExpiry}
+                  state={expectedMove.state}
+                />
+              ) : null}
+              {data === null ? null : (
+                <AnchoredVwapBar
+                  bars={replayCandles}
+                  customDate={avwapCustomDate}
+                  mode={avwapMode}
+                  onCustomDate={setAvwapCustomDate}
+                  onMode={setAvwapMode}
+                  priceDigits={pricePrecisionFor(data)}
+                  shortsState={finraShorts}
+                  symbol={data.request.symbol}
+                  timeZone={
+                    isIntradayBarSize(data.request.barSize)
+                      ? "America/New_York"
+                      : "UTC"
+                  }
+                />
+              )}
+              {data !== null && display !== null ? (
+                <div className="rounded-md border border-border bg-background/60 p-2.5">
+                  <SourceSummary
+                    data={data}
+                    dropped={display.dropped}
+                    skipped={display.skipped}
+                  />
+                </div>
+              ) : null}
+            </aside>
+          </div>
         </div>
       </Panel>
       {paperDrawerOpen ? (
@@ -1464,49 +1562,153 @@ export const ChartsWorkspace = ({
           <PaperOrders gateway={paperOrders} initialDraft={paperDraft} />
         </Panel>
       ) : null}
-      {data === null ? null : (
-        <Panel data-return-analysis="" title="Return analysis">
-          <Analysis data={data} />
-        </Panel>
+      {data === null || activeDockTab === null ? null : (
+        <section className="space-y-3" data-charts-dock="">
+          <div
+            aria-label="Chart analysis views"
+            className="flex flex-wrap items-center gap-1 border-border border-b"
+            onKeyDown={(event) => {
+              const current = dockTabs.findIndex(
+                (tab) => tab.id === activeDockTab
+              );
+              const next = tablistNextIndex(
+                current,
+                dockTabs.length,
+                event.key
+              );
+              if (next === null) return;
+              const target = dockTabs[next];
+              if (target === undefined) return;
+              event.preventDefault();
+              setDockTab(target.id);
+              document.getElementById(`charts-dock-tab-${target.id}`)?.focus();
+            }}
+            role="tablist"
+          >
+            {dockTabs.map((tab) => {
+              const selected = tab.id === activeDockTab;
+              return (
+                <button
+                  aria-controls={`charts-dock-panel-${tab.id}`}
+                  aria-selected={selected}
+                  className={cn(
+                    "-mb-px inline-flex min-h-11 items-center border-b-2 px-3.5 font-medium text-xs transition-colors focus-visible:outline-2 focus-visible:outline-ring",
+                    selected
+                      ? "border-[var(--vx-viz-gold-accent)] text-foreground"
+                      : "border-transparent text-muted-foreground hover:text-foreground"
+                  )}
+                  data-charts-dock-tab={tab.id}
+                  id={`charts-dock-tab-${tab.id}`}
+                  key={tab.id}
+                  onClick={() => setDockTab(tab.id)}
+                  role="tab"
+                  tabIndex={selected ? 0 : -1}
+                  type="button"
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+          {hasOrderFlow ? (
+            <div
+              aria-labelledby="charts-dock-tab-order-flow"
+              data-charts-dock-panel="order-flow"
+              hidden={activeDockTab !== "order-flow"}
+              id="charts-dock-panel-order-flow"
+              role="tabpanel"
+            >
+              <OrderFlowPanel
+                gateway={orderFlow}
+                instrument={{
+                  contractMonth: data.request.contractMonth,
+                  currency: data.request.currency,
+                  exchange: data.request.exchange,
+                  secType: data.request.secType,
+                  symbol: data.request.symbol,
+                }}
+                key={`${data.request.symbol}|${data.request.secType}|${data.request.exchange}|${data.request.currency}|${data.request.contractMonth ?? ""}`}
+                marketData={marketData}
+                storedEvents={
+                  flowEventsState.type === "ready"
+                    ? flowEventsState.events
+                    : undefined
+                }
+                timeZoneId={data.contract.timeZoneId}
+              />
+            </div>
+          ) : null}
+          <div
+            aria-labelledby="charts-dock-tab-return-analysis"
+            data-charts-dock-panel="return-analysis"
+            hidden={activeDockTab !== "return-analysis"}
+            id="charts-dock-panel-return-analysis"
+            role="tabpanel"
+          >
+            <Panel data-return-analysis="" title="Return analysis">
+              <Analysis data={data} />
+            </Panel>
+          </div>
+          {isUsdStock ? (
+            <>
+              {/* Mounted while hidden so onReport always feeds GammaLevelsBar on load. */}
+              <div
+                aria-labelledby="charts-dock-tab-options-analytics"
+                data-charts-dock-panel="options-analytics"
+                hidden={activeDockTab !== "options-analytics"}
+                id="charts-dock-panel-options-analytics"
+                role="tabpanel"
+              >
+                <OptionsAnalyticsPanel
+                  gateway={optionsAnalytics}
+                  onReport={setAnalyticsReport}
+                  symbol={data.request.symbol}
+                />
+              </div>
+              <div
+                aria-labelledby="charts-dock-tab-iv-rank"
+                data-charts-dock-panel="iv-rank"
+                hidden={activeDockTab !== "iv-rank"}
+                id="charts-dock-panel-iv-rank"
+                role="tabpanel"
+              >
+                <IvRankHistoryPanel
+                  gateway={ivHistory}
+                  symbol={data.request.symbol}
+                />
+              </div>
+              <div
+                aria-labelledby="charts-dock-tab-jev-verdict"
+                data-charts-dock-panel="jev-verdict"
+                hidden={activeDockTab !== "jev-verdict"}
+                id="charts-dock-panel-jev-verdict"
+                role="tabpanel"
+              >
+                <JevVerdictPanel
+                  gateway={jevVerdict}
+                  symbol={data.request.symbol}
+                />
+              </div>
+            </>
+          ) : null}
+          {hasFuturesOi && oi.market !== null ? (
+            <div
+              aria-labelledby="charts-dock-tab-futures-oi"
+              data-charts-dock-panel="futures-oi"
+              hidden={activeDockTab !== "futures-oi"}
+              id="charts-dock-panel-futures-oi"
+              role="tabpanel"
+            >
+              <FuturesOiPanel
+                bars={oi.bars}
+                candles={replayCandles}
+                market={oi.market}
+                state={oi.state}
+              />
+            </div>
+          ) : null}
+        </section>
       )}
-      {/* Lazy: fetches nothing until the operator presses Load order flow. Forex has no ticks or depth. */}
-      {data === null || data.request.secType === "CASH" ? null : (
-        <OrderFlowPanel
-          gateway={orderFlow}
-          instrument={{
-            contractMonth: data.request.contractMonth,
-            currency: data.request.currency,
-            exchange: data.request.exchange,
-            secType: data.request.secType,
-            symbol: data.request.symbol,
-          }}
-          key={`${data.request.symbol}|${data.request.secType}|${data.request.exchange}|${data.request.currency}|${data.request.contractMonth ?? ""}`}
-          marketData={marketData}
-          storedEvents={
-            flowEventsState.type === "ready"
-              ? flowEventsState.events
-              : undefined
-          }
-          timeZoneId={data.contract.timeZoneId}
-        />
-      )}
-      {/* QuantData covers US-listed equities only; the JEV verdict uses the same scope. */}
-      {data !== null &&
-      data.request.secType === "STK" &&
-      data.request.currency === "USD" ? (
-        <>
-          <JevVerdictPanel gateway={jevVerdict} symbol={data.request.symbol} />
-          <IvRankHistoryPanel
-            gateway={ivHistory}
-            symbol={data.request.symbol}
-          />
-          <OptionsAnalyticsPanel
-            gateway={optionsAnalytics}
-            onReport={setAnalyticsReport}
-            symbol={data.request.symbol}
-          />
-        </>
-      ) : null}
     </div>
   );
 };

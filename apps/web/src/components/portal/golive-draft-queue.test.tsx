@@ -103,6 +103,7 @@ const draft = (
   exitRule: "owner_standing_rule_v1",
   exitSchedule: null,
   expiry: "20261218",
+  farExpiry: null,
   id: "draft-spy",
   kind: "entry",
   longStrike: 450,
@@ -153,6 +154,16 @@ const draft = (
   state: "proposed",
   structure: "callDebitVertical",
   symbol: "SPY",
+  topDownThesis: {
+    ideaDriver:
+      "Multi-factor confluence: macro filter + momentum + JEV/net-drift pre-check.",
+    macroTopDown:
+      "Macro regime risk-on: VIX 19.5 contango, rates stable, equity tailwind.",
+    portfolioVolatilityTarget:
+      "1.25% NLV risk target within standing 2% max-loss and per-name caps.",
+    systematicProcess:
+      "Systematic Vertex plan-1 v3 sleeve trend playbook (anti-tip verified).",
+  },
   tradingDay: "2026-11-11",
   updatedAt: AT,
   ...overrides,
@@ -582,7 +593,8 @@ describe("GoLiveDraftQueue", () => {
     expect(sleeve).toContain("Trend verticals");
     expect(sleeve).toContain("Budget4% of the account");
     expect(sleeve).toContain("Call debit vertical (bull call spread)");
-    expect(sleeve).toContain("SPY, QQQ");
+    expect(sleeve).toContain("SPY");
+    expect(sleeve).toContain("QQQ");
     expect(sleeve).toContain("Entry rule always true.");
     expect(texts(container, "[data-golive-status]")).toEqual([
       "Account value: $100,000 as of 2026-11-11 10:30 ET",
@@ -669,7 +681,7 @@ describe("GoLiveDraftQueue", () => {
       Limit: "$2.35 debit per spread",
       "Market notes": "Breadth thrust: bullish (unverified)Rates: neutral",
       "Max loss": "$470.00 (0.47% of account)",
-      "Pre-check": `Dry pre-check (web final gate; positions, kill switch and options-only gate not included): allow. Not a clearance to send.Max loss 0.47% is within 2%JEV stance used by the check: bullish (the JEV read is fresh)${ENGINE_POLICY_LINE}`,
+      "Pre-check": `Dry pre-check (web final gate; positions, kill switch and options-only gate not included): allow. Not a clearance to send.Max loss 0.47% is within 2%JEV stance used by the check: bullish (the JEV read is fresh)Net drift + GEX gate: Not reported by this server version${ENGINE_POLICY_LINE}`,
       Quantity: "2 spreads (sized from the plan's risk per position)",
       Quote: "IBKR live, as of 2026-11-11 10:30 ET",
       "Signal facts": "VIX 19.5 on 2026-11-11",
@@ -1144,7 +1156,9 @@ describe("GoLiveDraftQueue", () => {
     const dialog = one(document, "[role='dialog']");
     const submit = one(dialog, "[data-golive-dialog-submit]");
     expect(submit.hasAttribute("disabled")).toBe(true);
-    await click(one(dialog, "[data-golive-outside-rule]"));
+    await click(
+      one(dialog, "[data-golive-outside-rule-wrap] button[role='switch']")
+    );
     expect(submit.hasAttribute("disabled")).toBe(false);
     await click(submit);
     expect(gateway.approve).toHaveBeenCalledWith({
@@ -1515,7 +1529,25 @@ describe("GoLiveDraftQueue", () => {
     );
     expect(container.querySelector("[data-golive-action]")).toBeNull();
     expect(container.querySelector("[data-golive-actions]")).toBeNull();
-    expect(texts(container, "button")).toEqual(["Reload queue"]);
+    expect(
+      texts(container, "button").filter((t) => !/^(Plan|Drafts|Status)/.test(t))
+    ).toEqual(["Reload queue"]);
+    // Also exercise switching tabs between Plan, Status and Drafts & Queue.
+    const tabButtons = [
+      ...container.querySelectorAll("[data-slot='segmented-pills'] button"),
+    ] as HTMLButtonElement[];
+    await click(tabButtons[0] as HTMLElement);
+    expect(
+      (one(container, "[data-golive-tab='plan']") as HTMLElement).hidden
+    ).toBe(false);
+    await click(tabButtons[2] as HTMLElement);
+    expect(
+      (one(container, "[data-golive-tab='status']") as HTMLElement).hidden
+    ).toBe(false);
+    await click(tabButtons[1] as HTMLElement);
+    expect(
+      (one(container, "[data-golive-tab='drafts']") as HTMLElement).hidden
+    ).toBe(false);
     expect(texts(container, "[data-golive-cannot-decide]")).toEqual([
       "Only the owner can approve or reject a draft.",
     ]);
@@ -2559,6 +2591,92 @@ describe("createBrowserGoLiveDraftsGateway", () => {
       message: "bridge",
       sent: "unknown",
     });
+  });
+
+  it("renders the 4-part macro-first thesis on opening drafts, in the Approve dialog, exempt on exits, and warning when missing", async () => {
+    const openDraft = draft({ id: "d-open" });
+    const missingDraft = draft({
+      id: "d-missing",
+      notApprovable: ["MISSING_TOP_DOWN_THESIS"],
+      symbol: "IWM",
+      topDownThesis: null,
+    });
+    const exitDraft = draft({
+      entryBasis: null,
+      exitReason: "loser_3_trading_days_before_expiry",
+      id: "d-exit",
+      kind: "exit",
+      notApprovable: [],
+      order: null,
+      parentDraftId: "d-open",
+      symbol: "QQQ",
+      topDownThesis: null,
+    });
+    const container = await mount(
+      gatewayOf(queue({ drafts: [openDraft, missingDraft, exitDraft] }))
+    );
+
+    // Opening draft displays all 4 answers in strict macro-first order.
+    const openSection = one(
+      container,
+      "[data-golive-draft='d-open'] [data-golive-topdown-thesis='complete']"
+    );
+    const steps = [
+      ...openSection.querySelectorAll<HTMLElement>("[data-thesis-step]"),
+    ].map((el) => [
+      el.getAttribute("data-thesis-step"),
+      el.getAttribute("data-thesis-key"),
+    ]);
+    expect(steps).toEqual([
+      ["1", "macroTopDown"],
+      ["2", "portfolioVolatilityTarget"],
+      ["3", "ideaDriver"],
+      ["4", "systematicProcess"],
+    ]);
+    expect(openSection.textContent).toContain("Macro regime risk-on");
+    expect(openSection.textContent).toContain("Systematic Vertex plan-1");
+
+    // Missing opening thesis displays warning and disables Approve.
+    const missingSection = one(
+      container,
+      "[data-golive-draft='d-missing'] [data-golive-topdown-thesis='missing']"
+    );
+    expect(missingSection.textContent).toContain("missing or incomplete");
+    expect(
+      (
+        one(
+          container,
+          "[data-golive-draft='d-missing'] [data-golive-action='approve']"
+        ) as HTMLButtonElement
+      ).disabled
+    ).toBe(true);
+
+    // Closing / exit draft is explicitly marked exempt.
+    const exitSection = one(
+      container,
+      "[data-golive-draft='d-exit'] [data-golive-topdown-thesis='exempt']"
+    );
+    expect(exitSection.textContent).toContain("exempt");
+
+    // Opening Approve dialog on the complete opening draft shows the ordered thesis summary.
+    await click(
+      one(
+        container,
+        "[data-golive-draft='d-open'] [data-golive-action='approve']"
+      )
+    );
+    const dialogThesis = one(
+      document.body,
+      "[data-golive-dialog-topdown-thesis]"
+    );
+    expect(
+      [
+        ...dialogThesis.querySelectorAll<HTMLElement>(
+          "[data-dialog-thesis-step]"
+        ),
+      ].map((el) => el.getAttribute("data-dialog-thesis-step"))
+    ).toEqual(["1", "2", "3", "4"]);
+    expect(dialogThesis.textContent).toContain("Macro regime risk-on");
   });
 
   it("is what the queue uses when no gateway is supplied", async () => {

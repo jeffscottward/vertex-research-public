@@ -97,6 +97,7 @@ const modelRun = (
   flags: ["rerun"],
   framework: "tradingagents",
   frameworkVersion: "0.2.0+abc123",
+  heartbeatAt: null,
   horizon: "2-4 weeks",
   horizonBucket: "weeks",
   id: "run-1",
@@ -110,6 +111,7 @@ const modelRun = (
   purpose: "live",
   rating: "buy",
   ratingSource: "stated",
+  reapedAt: null,
   runKey: "key-1",
   startedAt: null,
   status: "succeeded",
@@ -263,11 +265,10 @@ const click = async (element: HTMLElement) => {
 
 const checkbox = (container: HTMLElement, facet: string, label: string) => {
   const field = container.querySelector(`[data-facet="${facet}"]`);
-  const input = [...(field?.querySelectorAll("label") ?? [])]
-    .find((element) => element.textContent?.includes(label))
-    ?.querySelector("input");
-  if (input === undefined || input === null)
-    throw new Error(`No ${facet} checkbox ${label}`);
+  const input = [
+    ...(field?.querySelectorAll<HTMLButtonElement>('[role="switch"]') ?? []),
+  ].find((element) => element.getAttribute("aria-label")?.includes(label));
+  if (input === undefined) throw new Error(`No ${facet} checkbox ${label}`);
   return input;
 };
 
@@ -393,8 +394,8 @@ describe("AgentModelRunsWorkspace", () => {
     );
     // "unrated" no longer has runs but stays checked so it can be cleared.
     const unrated = checkbox(container, "rating", "Unrated");
-    expect(unrated.checked).toBe(true);
-    expect(unrated.closest("label")?.textContent).toContain("0");
+    expect(unrated.getAttribute("aria-checked")).toBe("true");
+    expect(unrated.closest("li")?.textContent).toContain("0");
     await click(checkbox(container, "ticker", "AAPL"));
     expect(gateway.list).toHaveBeenLastCalledWith({
       rating: ["unrated"],
@@ -410,18 +411,33 @@ describe("AgentModelRunsWorkspace", () => {
     gateway.breakdown.mockRejectedValueOnce(
       Object.assign(new Error("x"), { code: "STORAGE_ERROR" })
     );
-    const select = container.querySelector("select") as HTMLSelectElement;
+    expect(container.querySelector("select")).toBeNull();
+    const select = container.querySelector<HTMLButtonElement>(
+      '[role="combobox"][aria-label="Group by"]'
+    ) as HTMLButtonElement;
     await act(async () => {
-      select.value = "ticker";
-      select.dispatchEvent(new Event("change", { bubbles: true }));
+      select.click();
+    });
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>(
+          '[role="option"][data-option-value="ticker"]'
+        )
+        ?.click();
     });
     await act(flush);
     expect(gateway.breakdown).toHaveBeenLastCalledWith({}, "ticker");
     expect(container.textContent).toContain("Model run storage unavailable");
     gateway.breakdown.mockResolvedValueOnce(breakdownOf({ rows: [] }));
     await act(async () => {
-      select.value = "framework";
-      select.dispatchEvent(new Event("change", { bubbles: true }));
+      select.click();
+    });
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>(
+          '[role="option"][data-option-value="framework"]'
+        )
+        ?.click();
     });
     await act(flush);
     expect(container.textContent).toContain("No runs to group.");

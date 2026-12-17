@@ -5,6 +5,10 @@ import {
 } from "@darkfactory/auth/server";
 import {
   createInMemoryOrderConfirmNonceRepository,
+  type FlowGexRecord,
+  type FlowNetDriftRecord,
+  type FlowRepository,
+  type FlowWindowRows,
   type OrderIntent,
   type OrderIntentRepository,
   type OrderSendState,
@@ -18,17 +22,20 @@ import { ORPCError } from "@orpc/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "./client.ts";
+import { FLOW_FILTER_PROFILE } from "./contracts/flow.ts";
 import type { JevVerdictOutput } from "./contracts/jev-verdict.ts";
 import type {
   VertexComboInput,
   VertexOrderInput,
 } from "./contracts/vertex-orders.ts";
 import { createApiContext } from "./server/context.ts";
+import type { FinalGateNetDriftInput } from "./server/final-order-gate.ts";
 import { goLiveOrderRef } from "./server/golive-order-ref.ts";
 import {
   AGENT_API_KEY_PROCEDURE_ROOTS,
   handleApiRequest,
 } from "./server/handler.ts";
+import { setJevVerdictForTesting } from "./server/jev-verdict.ts";
 import { MCP_TOOLS } from "./server/mcp.ts";
 import {
   setVertexOrdersDependenciesForTesting as setOrdersDependencies,
@@ -66,11 +73,44 @@ const neutralJev = (symbol: string): JevVerdictOutput => ({
     stance: "NEUTRAL",
   },
 });
+// Fresh neutral net drift for tests covering non-drift order rules; dedicated tests below cover
+// the live/stored flow repository path and fail-closed rules without this default.
+const neutralNetDrift = async (
+  _context: unknown,
+  _symbol: string,
+  now: Date
+): Promise<FinalGateNetDriftInput> => ({
+  drift: {
+    kind: "series",
+    points: Array.from({ length: 16 }, (_, index) => ({
+      minute: new Date(now.getTime() - (17 - index) * 60_000).toISOString(),
+      total: {
+        netCallPremiumUsd: index * 100_000,
+        netPutPremiumUsd: index * 100_000,
+      },
+      underlyingPrice: 605,
+    })),
+    ticker: "SPY",
+  },
+  levels: {
+    at: new Date(now.getTime() - 5 * 60_000).toISOString(),
+    callWall: 610,
+    flip: 590,
+    kind: "levels",
+    putWall: 600,
+    source: "flow_gex",
+    spot: 605,
+    ticker: "SPY",
+  },
+});
+
 const setVertexOrdersDependenciesForTesting = (
   next: Parameters<typeof setOrdersDependencies>[0]
 ): void =>
   setOrdersDependencies(
-    next === undefined ? undefined : { jevVerdict: neutralJev, ...next }
+    next === undefined
+      ? undefined
+      : { jevVerdict: neutralJev, netDrift: neutralNetDrift, ...next }
   );
 
 // Fictional values only. No test here can reach IBKR: the bridge fetch is a spy.
@@ -118,6 +158,9 @@ type Options = Readonly<{
   span?: SpanHandle;
   intents?: OrderIntentRepository;
   goLiveDrafts?: unknown;
+  flow?: FlowRepository;
+  jev?: Readonly<{ apiKey: string; model: string }> | null;
+  marketHistory?: Readonly<{ token: string; url: string }> | null;
 }>;
 
 const clientFor = ({
@@ -129,6 +172,9 @@ const clientFor = ({
   span,
   intents,
   goLiveDrafts,
+  flow,
+  jev,
+  marketHistory,
 }: Options = {}) => {
   const fetch = async (request: Request): Promise<Response> => {
     const denied = () =>
@@ -140,10 +186,13 @@ const clientFor = ({
         emailDelivery: false,
         telemetryExport: false,
       },
+      jev: jev ?? null,
+      marketHistory: marketHistory ?? null,
       operatorEmails: ["operator@domain.test", "member-op@domain.test"],
       repositories: {
         ...(intents === undefined ? {} : { orderIntents: intents }),
         ...(goLiveDrafts === undefined ? {} : { goLiveDrafts }),
+        ...(flow === undefined ? {} : { flow }),
       } as unknown as Repositories,
       requestId: "request-1",
       // Owner = operator allow-list AND admin role; "member-op" is an operator without admin.
@@ -2431,8 +2480,7 @@ describe("final JEV order gate on the simulated gateway (merge plan P6)", () => 
 
   it("audits a refused (aborted) placement as a failure", async () => {
     const events: SemanticEvent[] = [];
-    setOrdersDependencies({
-      jevVerdict: neutralJev,
+    setVertexOrdersDependenciesForTesting({
       mock: {
         ...mock,
         place: async () => ({
@@ -2453,8 +2501,7 @@ describe("final JEV order gate on the simulated gateway (merge plan P6)", () => 
     expect(result.state).toBe("aborted");
     const last = events.at(-1);
     expect(JSON.stringify(last)).toContain("failure");
-    setOrdersDependencies({
-      jevVerdict: neutralJev,
+    setVertexOrdersDependenciesForTesting({
       mock: {
         ...mock,
         placeCombo: async () => ({
@@ -2778,5 +2825,596 @@ describe("passkey step-up, Postgres nonces, and atomic rate limit", () => {
       permId: sub.permId ?? 0,
     });
     expect(cancelP.confirmToken).toBeTruthy();
+  });
+});
+
+describe("net drift + gamma final order gate on vertexOrders", () => {
+  const makeFlow = (
+    options: Readonly<{
+      callPerMinute?: number;
+      putPerMinute?: number;
+      price?: number;
+      newestAgo?: number;
+      gex?: FlowGexRecord | null;
+    }> = {}
+  ): FlowRepository => {
+    const {
+      callPerMinute = 300_000,
+      putPerMinute = 0,
+      price = 600.4,
+      newestAgo = 1,
+    } = options;
+    const gex: FlowGexRecord | null =
+      options.gex === undefined
+        ? {
+            at: new Date(at.getTime() - 5 * 60_000),
+            basis: null,
+            callWall: 610,
+            flip: 590,
+            ivRegime: "contango",
+            kingNode: 605,
+            maxPain: 605,
+            netDex: 0,
+            putWall: 600,
+            regime: "positive",
+            spot: price,
+            symbol: "SPY",
+            ticker: "SPY",
+            totalGex: 1_000_000,
+            zeroDteShare: 0.4,
+          }
+        : options.gex;
+    const rows: FlowNetDriftRecord[] = Array.from({ length: 17 }, (_, i) => ({
+      filterProfile: FLOW_FILTER_PROFILE,
+      minute: new Date(at.getTime() - (newestAgo + 16 - i) * 60_000),
+      netCallPremium: callPerMinute,
+      netCallVolume: 50,
+      netPutPremium: putPerMinute,
+      netPutVolume: 10,
+      part: "total",
+      ticker: "SPY",
+      underlyingPrice: price,
+    }));
+    const window: FlowWindowRows = {
+      books: [],
+      events: [],
+      gex,
+      minutes: [],
+      prints: [],
+    };
+    return {
+      readNetDrift: vi.fn(async () => rows),
+      readWindow: vi.fn(async () => window),
+    } as unknown as FlowRepository;
+  };
+
+  const spyCall = (): VertexOrderInput => ({
+    expiry: "20261218",
+    limitPrice: 2.5,
+    orderType: "LMT",
+    quantity: 1,
+    right: "C",
+    secType: "OPT",
+    side: "BUY",
+    strike: 600,
+    symbol: "SPY",
+  });
+
+  const spyBullVertical = (): VertexComboInput => ({
+    legs: [
+      { expiry: "20261218", ratio: 1, right: "C", side: "BUY", strike: 600 },
+      { expiry: "20261218", ratio: 1, right: "C", side: "SELL", strike: 610 },
+    ],
+    limitPrice: 3,
+    quantity: 1,
+    symbol: "SPY",
+  });
+
+  it("allows opening single and combo orders when flow storage holds fresh aligned hold-A net drift", async () => {
+    setOrdersDependencies({
+      jevVerdict: neutralJev,
+      mock: createMockOrderGateway(),
+      now: () => at,
+    });
+    const client = clientFor({ flow: makeFlow() });
+    const single = await client.vertexOrders.preview(spyCall());
+    expect(single.review.accepted).toBe(true);
+    expect(single.review.finalGate).toMatchObject({
+      decision: "allow",
+      netDriftDirection: "bullish",
+      netDriftRead: "hold-A",
+    });
+    const combo = await client.vertexOrders.comboPreview(spyBullVertical());
+    expect(combo.review.accepted).toBe(true);
+    expect(combo.review.finalGate).toMatchObject({
+      decision: "allow",
+      netDriftDirection: "bullish",
+      netDriftRead: "hold-A",
+    });
+  });
+
+  it("denies opening orders on break-risk, opposing drift, stale (>5 min), off-hours, or missing flow storage", async () => {
+    setOrdersDependencies({
+      jevVerdict: neutralJev,
+      mock: createMockOrderGateway(),
+      now: () => at,
+    });
+    const breakRisk = await clientFor({
+      flow: makeFlow({ callPerMinute: 0, putPerMinute: 300_000 }),
+    }).vertexOrders.comboPreview(spyBullVertical());
+    expect(breakRisk.review.accepted).toBe(false);
+    expect(breakRisk.review.finalGate).toMatchObject({
+      decision: "deny",
+      netDriftDirection: "bearish",
+      netDriftRead: "break-risk",
+    });
+    expect(breakRisk.confirmToken).toBeNull();
+
+    const stale = await clientFor({
+      flow: makeFlow({ newestAgo: 7 }),
+    }).vertexOrders.preview(spyCall());
+    expect(stale.review.accepted).toBe(false);
+    expect(stale.review.finalGate).toMatchObject({
+      decision: "deny",
+      netDriftRead: "no-data",
+    });
+    expect(stale.review.reasons.join(" ")).toMatch(/drift_stale/);
+
+    const missingStore = await clientFor().vertexOrders.preview(spyCall());
+    expect(missingStore.review.accepted).toBe(false);
+    expect(missingStore.review.reasons.join(" ")).toMatch(
+      /Flow storage is not configured/
+    );
+
+    const offHoursAt = new Date("2026-10-22T21:30:00.000Z");
+    setOrdersDependencies({
+      jevVerdict: neutralJev,
+      mock: createMockOrderGateway(),
+      now: () => offHoursAt,
+    });
+    const offHours = await clientFor({
+      flow: makeFlow(),
+    }).vertexOrders.preview(spyCall());
+    expect(offHours.review.accepted).toBe(false);
+    expect(offHours.review.reasons.join(" ")).toMatch(/off-hours/);
+  });
+
+  it("rejects submit and comboSubmit if net drift flips to break-risk after preview", async () => {
+    let callPerMinute = 300_000;
+    let putPerMinute = 0;
+    const dynamicFlow = {
+      readNetDrift: vi.fn(async () =>
+        Array.from({ length: 17 }, (_, i) => ({
+          filterProfile: FLOW_FILTER_PROFILE,
+          minute: new Date(at.getTime() - (17 - i) * 60_000),
+          netCallPremium: callPerMinute,
+          netCallVolume: 50,
+          netPutPremium: putPerMinute,
+          netPutVolume: 10,
+          part: "total" as const,
+          ticker: "SPY" as const,
+          underlyingPrice: 600.4,
+        }))
+      ),
+      readWindow: vi.fn(async () => ({
+        books: [],
+        events: [],
+        gex: {
+          at: new Date(at.getTime() - 5 * 60_000),
+          basis: null,
+          callWall: 610,
+          flip: 590,
+          ivRegime: "contango" as const,
+          kingNode: 605,
+          maxPain: 605,
+          netDex: 0,
+          putWall: 600,
+          regime: "positive" as const,
+          spot: 600.4,
+          symbol: "SPY" as const,
+          ticker: "SPY" as const,
+          totalGex: 1_000_000,
+          zeroDteShare: 0.4,
+        },
+        minutes: [],
+        prints: [],
+      })),
+    } as unknown as FlowRepository;
+
+    setOrdersDependencies({
+      jevVerdict: neutralJev,
+      mock: createMockOrderGateway(),
+      now: () => at,
+    });
+    const client = clientFor({ flow: dynamicFlow });
+    const singlePreview = await client.vertexOrders.preview(spyCall());
+    const comboPreview = await client.vertexOrders.comboPreview(
+      spyBullVertical()
+    );
+    expect(singlePreview.confirmToken).not.toBeNull();
+    expect(comboPreview.confirmToken).not.toBeNull();
+
+    // Drift flips to bearish break-risk at the put wall before submit.
+    callPerMinute = 0;
+    putPerMinute = 300_000;
+    await expectCode(
+      client.vertexOrders.submit({
+        confirm: true,
+        confirmToken: singlePreview.confirmToken ?? "",
+        order: spyCall(),
+      }),
+      "ORDER_REJECTED",
+      422
+    );
+    await expectCode(
+      client.vertexOrders.comboSubmit({
+        confirm: true,
+        confirmToken: comboPreview.confirmToken ?? "",
+        order: spyBullVertical(),
+      }),
+      "ORDER_REJECTED",
+      422
+    );
+  });
+
+  it("allows risk-reducing closes even when flow storage is absent and skips flow DB reads", async () => {
+    setOrdersDependencies({
+      jevVerdict: neutralJev,
+      mock: createMockOrderGateway(),
+      now: () => at,
+    });
+    const close = await clientFor().vertexOrders.preview({
+      expiry: "",
+      limitPrice: 90,
+      orderType: "LMT",
+      quantity: 100,
+      right: "",
+      secType: "STK",
+      side: "SELL",
+      strike: 0,
+      symbol: "MOCKA",
+    });
+    expect(close.review.accepted).toBe(true);
+    expect(close.review.finalGate).toMatchObject({
+      decision: "allow",
+      netDriftDirection: null,
+      netDriftRead: "skipped",
+      structure: "risk-reducing",
+    });
+  });
+
+  it("auto-refreshes a missing JEV verdict on opening order preview for non-index symbols without deadlocking", async () => {
+    const barsFetch = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            as_of: "2026-11-04T00:00:00Z",
+            bars: [
+              { c: 75, h: 76, l: 74, o: 74.5, t: 1_762_214_400, v: 1000 },
+              { c: 76, h: 77, l: 75, o: 75.5, t: 1_762_300_800, v: 1200 },
+            ],
+            cache: {
+              age_seconds: 1,
+              hit: true,
+              stale: false,
+              ttl_seconds: 3600,
+            },
+            client_id: 77,
+            contract: {
+              conId: 1,
+              currency: "USD",
+              exchange: "SMART",
+              lastTradeDateOrContractMonth: null,
+              localSymbol: "USO",
+              longName: null,
+              matches: 1,
+              multiplier: null,
+              secType: "STK",
+              timeZoneId: "US/Eastern",
+            },
+            count: 2,
+            fetched_at: "2026-11-05T14:59:00Z",
+            request: {
+              barSize: "1 day",
+              contractMonth: null,
+              currency: "USD",
+              duration: "1 Y",
+              exchange: "SMART",
+              secType: "STK",
+              symbol: "USO",
+              useRTH: true,
+              whatToShow: "TRADES",
+            },
+            schema: "vertex-history-bars-v2",
+            source: "ibkr-gateway",
+            volume_unit: "shares",
+          }),
+          { headers: { "content-type": "application/json" }, status: 200 }
+        )
+    );
+    const jevFetch = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            answers: {
+              decision: {
+                choice: "BULLISH",
+                probabilities: { BEARISH: 0.1, BULLISH: 0.8, NEUTRAL: 0.1 },
+              },
+            },
+            model: "~typesafe/jev-latest",
+          }),
+          { headers: { "content-type": "application/json" }, status: 200 }
+        )
+    );
+    setJevVerdictForTesting({
+      bars: { fetch: barsFetch },
+      jev: { fetch: jevFetch },
+      now: () => at,
+    });
+    setOrdersDependencies({
+      mock: createMockOrderGateway(),
+      now: () => at,
+    });
+    const client = clientFor({
+      jev: {
+        apiKey: `fictional-jev-${"k".repeat(20)}`,
+        model: "~typesafe/jev-latest",
+      },
+      marketHistory: {
+        token: "h".repeat(43),
+        url: "https://history.example/bars",
+      },
+    });
+    const preview = await client.vertexOrders.preview({
+      ...spyCall(),
+      symbol: "USO",
+    });
+    expect(jevFetch).toHaveBeenCalledTimes(1);
+    expect(preview.review.accepted).toBe(true);
+    expect(preview.review.finalGate).toMatchObject({
+      decision: "allow",
+      jevStance: "BULLISH",
+      jevState: "fresh",
+      netDriftDirection: null,
+      netDriftRead: "not-applicable",
+    });
+    setJevVerdictForTesting();
+  });
+
+  it("cancels an open BAG combo order through cancelPreview and cancelSubmit (TLA+ BagCancelNeverFailsNotFound)", async () => {
+    const cancel = vi.fn(async () => ({
+      message: "Cancelled",
+      permId: 77,
+      state: "cancelled" as const,
+    }));
+    const bagOrder = {
+      expiry: null,
+      limitPrice: 2.5,
+      orderRef: "vertex-bag-77",
+      orderType: "LMT" as const,
+      permId: 77,
+      quantity: 1,
+      right: null,
+      secType: "BAG" as const,
+      side: "BUY" as const,
+      status: "Submitted",
+      strike: null,
+      symbol: "SPY",
+    };
+    const mock: OrderGatewayPort = {
+      ...createMockOrderGateway(() => at),
+      account: async () => ({
+        ...(await createMockOrderGateway(() => at).account()),
+        openOrders: [bagOrder],
+      }),
+      cancel,
+    };
+    setVertexOrdersDependenciesForTesting({ mock, now: () => at });
+    const client = clientFor();
+    const preview = await client.vertexOrders.cancelPreview({ permId: 77 });
+    expect(preview.order.cancellable).toBe(true);
+    const done = await client.vertexOrders.cancelSubmit({
+      confirm: true,
+      confirmToken: preview.confirmToken,
+      permId: 77,
+    });
+    expect(done).toMatchObject({
+      mode: "simulated",
+      orderRef: "vertex-bag-77",
+      permId: 77,
+      state: "cancelled",
+    });
+    expect(cancel).toHaveBeenCalledWith(77);
+  });
+
+  it("serializes concurrent submits across isolates with the DB placement lease (TLA+ RiskWithinCap)", async () => {
+    const hold = deferred();
+    const placed: string[] = [];
+    const mock: OrderGatewayPort = {
+      ...createMockOrderGateway(() => at),
+      place: async (_order, orderRef) => {
+        placed.push(orderRef);
+        await hold.promise;
+        return { message: "ok", permId: 11, state: "submitted" as const };
+      },
+    };
+    setVertexOrdersDependenciesForTesting({ mock, now: () => at });
+
+    // Shared cross-isolate lease store.
+    const activeLeases = new Map<string, string>();
+    let releaseShouldFail = false;
+    const sharedBase = intentStore().store;
+    const sharedStore: OrderIntentRepository = {
+      ...sharedBase,
+      acquirePlacementLease: async ({ leaseId, scope }) => {
+        expect(leaseId.length).toBeLessThanOrEqual(128);
+        if (activeLeases.has(scope)) return false;
+        activeLeases.set(scope, leaseId);
+        return true;
+      },
+      releasePlacementLease: async ({ leaseId, scope }) => {
+        if (releaseShouldFail) throw new Error("release transient error");
+        if (activeLeases.get(scope) === leaseId) activeLeases.delete(scope);
+      },
+    };
+    const client = clientFor({ intents: sharedStore });
+    const p1 = await client.vertexOrders.preview(order({ quantity: 1 }));
+    const p2 = await client.vertexOrders.preview(order({ quantity: 1 }));
+
+    const first = client.vertexOrders.submit({
+      confirm: true,
+      confirmToken: p1.confirmToken ?? "",
+      order: order({ quantity: 1 }),
+    });
+    // Wait until Isolate 1 is inside gateway.place.
+    await vi.waitFor(() => expect(placed).toHaveLength(1));
+
+    // Simulate a second isolate where process-local placingUntil is 0.
+    setVertexOrdersDependenciesForTesting({ mock, now: () => at });
+    await expectCode(
+      clientFor({ intents: sharedStore }).vertexOrders.submit({
+        confirm: true,
+        confirmToken: p2.confirmToken ?? "",
+        order: order({ quantity: 1 }),
+      }),
+      "RATE_LIMITED",
+      429
+    );
+    expect(placed).toHaveLength(1);
+
+    // Release failure in finally must not mask the placed result.
+    releaseShouldFail = true;
+    hold.resolve();
+    await expect(first).resolves.toMatchObject({ state: "submitted" });
+
+    // Lease store error fails closed with AUDIT_UNAVAILABLE.
+    const brokenStore: OrderIntentRepository = {
+      ...sharedBase,
+      acquirePlacementLease: async () => {
+        throw new Error("db unavailable");
+      },
+    };
+    const p3 = await clientFor({ intents: brokenStore }).vertexOrders.preview(
+      order({ quantity: 1 })
+    );
+    await expectCode(
+      clientFor({ intents: brokenStore }).vertexOrders.submit({
+        confirm: true,
+        confirmToken: p3.confirmToken ?? "",
+        order: order({ quantity: 1 }),
+      }),
+      "AUDIT_UNAVAILABLE",
+      503
+    );
+  });
+
+  it("keeps goLiveSentRefs reserved when engine_refused outcome DB write fails (TLA+ NoDivergentPendingAfterRelease)", async () => {
+    const draftId = "d-tla-1";
+    const verticalOrder: VertexComboInput = {
+      legs: [
+        { expiry: "20280121", ratio: 1, right: "C", side: "BUY", strike: 100 },
+        { expiry: "20280121", ratio: 1, right: "C", side: "SELL", strike: 105 },
+      ],
+      limitPrice: 1.25,
+      quantity: 1,
+      symbol: "MOCKS",
+    };
+    const baseMock = createMockOrderGateway(() => at);
+    const mock: OrderGatewayPort = {
+      ...baseMock,
+      account: async () => {
+        const account = await baseMock.account();
+        return {
+          ...account,
+          gates: {
+            ...account.gates,
+            orderPolicy: "options_only_defined_risk_v3",
+          },
+          openOrders: [],
+          positions: [],
+        };
+      },
+      placeCombo: async () => ({
+        message: "engine refused",
+        permId: null,
+        state: "engine_refused" as const,
+      }),
+    };
+    setVertexOrdersDependenciesForTesting({
+      goLiveNode: async () => ({
+        arm: null,
+        badge: "running-armed",
+        checkedAt: "T",
+      }),
+      mock,
+      now: () => at,
+    });
+    const base = intentStore();
+    let hideDbIntent = false;
+    const failingOutcomeStore: OrderIntentRepository = {
+      ...base.store,
+      hasIntent: async (orderRef) =>
+        hideDbIntent ? false : await base.store.hasIntent(orderRef),
+      recordOutcome: async () => {
+        throw new Error("db write failed");
+      },
+    };
+    const goLiveDrafts = {
+      listDrafts: async () => [
+        {
+          approvedOrder: verticalOrder,
+          expiry: "20280121",
+          id: draftId,
+          kind: "entry",
+          longStrike: 100,
+          planId: "pie",
+          shortStrike: 105,
+          state: "approved",
+          structure: "callDebitVertical",
+          symbol: "MOCKS",
+          tradingDay: "2026-10-22",
+        },
+      ],
+      planInForce: async () => ({
+        id: "pie",
+        limits: {
+          maxPositions: 4,
+          nameRiskCapPct: 2,
+          openRiskCapPct: 4,
+          positionRiskPct: 1,
+        },
+        sleeves: [{ symbols: ["MOCKS"] }],
+        status: "approved",
+      }),
+    };
+    const client = clientFor({
+      goLiveDrafts: goLiveDrafts as never,
+      intents: failingOutcomeStore,
+    });
+    const preview = await client.vertexOrders.comboPreview({
+      ...verticalOrder,
+      goLiveDraftId: draftId,
+    });
+    expect(preview.review.accepted).toBe(true);
+    const first = await client.vertexOrders.comboSubmit({
+      confirm: true,
+      confirmToken: preview.confirmToken ?? "",
+      goLiveDraftId: draftId,
+      order: verticalOrder,
+    });
+    expect(first.state).toBe("engine_refused");
+
+    // Even if DB visibility lags, goLiveSentRefs must stay reserved because
+    // recordOutcome("refused") failed and left the DB intent pending.
+    hideDbIntent = true;
+    const secondPreview = await client.vertexOrders.comboPreview({
+      ...verticalOrder,
+      goLiveDraftId: draftId,
+    });
+    expect(secondPreview.review.accepted).toBe(false);
+    expect(secondPreview.review.reasons.join(" ")).toContain(
+      `GO-LIVE DRAFT_ALREADY_SENT: a send of draft order ${await goLiveOrderRef(draftId)} started on this server`
+    );
   });
 });

@@ -513,10 +513,13 @@ describe("papers arXiv intake", () => {
         .mockResolvedValueOnce({ paper: paper(), created: false }),
     };
     const container = await mount(<PapersWorkspace gateway={gateway} />);
-    const input = document.querySelector<HTMLInputElement>(
-      '[aria-label="arXiv ID or URL"]'
-    )!;
-    await setValue(input, " 2402.05272 ");
+    await clickButton("Add paper");
+    await setValue(
+      document.querySelector<HTMLInputElement>(
+        '[aria-label="arXiv ID or URL"]'
+      )!,
+      " 2402.05272 "
+    );
     await clickButton("Add from arXiv");
     expect(gateway.addFromArxiv).toHaveBeenCalledWith("2402.05272");
     expect(
@@ -525,7 +528,13 @@ describe("papers arXiv intake", () => {
     expect(container.textContent).toContain(
       "Added arXiv:2402.05272v3 from the arXiv API"
     );
-    await setValue(input, "arXiv:2402.05272v3");
+    await clickButton("Add paper");
+    await setValue(
+      document.querySelector<HTMLInputElement>(
+        '[aria-label="arXiv ID or URL"]'
+      )!,
+      "arXiv:2402.05272v3"
+    );
     await clickButton("Add from arXiv");
     expect(container.textContent).toContain(
       "Already listed: arXiv:2402.05272v3"
@@ -543,6 +552,7 @@ describe("papers arXiv intake", () => {
       addFromArxiv: vi.fn(),
     };
     const container = await mount(<PapersWorkspace gateway={gateway} />);
+    await clickButton("Add paper");
     await clickButton("Add from arXiv");
     expect(gateway.addFromArxiv).not.toHaveBeenCalled();
     return expect(container.textContent).toContain(

@@ -83,14 +83,30 @@ export const OptionsChainInputSchema = z
 // Greeks per contract: delta and gamma per $1 of the underlying, theta per calendar day,
 // vega per 1 volatility point, rho per 1 rate point, and lambda (elasticity/omega: % option
 // move per 1% underlying move; null when option price is zero or missing). Null when IV or spot is missing.
+// Higher-order Greeks (Black-Scholes from the chosen IV; units in
+// options/options-chain-greeks.ts): epsilon per dividend-yield point; vanna, zomma,
+// vomma, vera and ultima per volatility point; charm, veta and color per calendar day as
+// time passes; speed per $1 of the underlying; dualDelta and dualGamma per $1 of strike.
 export const OptionGreeksSchema = z
   .object({
+    charm: finite,
+    color: finite,
     delta: finite,
+    dualDelta: finite,
+    dualGamma: finite,
+    epsilon: finite,
     gamma: finite,
     lambda: finite.nullable(),
     rho: finite,
+    speed: finite,
     theta: finite,
+    ultima: finite,
+    vanna: finite,
     vega: finite,
+    vera: finite,
+    veta: finite,
+    vomma: finite,
+    zomma: finite,
   })
   .strict();
 

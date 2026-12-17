@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import type {
   BacktestGetOutput,
+  BacktestResultSummaryOutput,
   FlowEventsOutput,
   MarketBarSize,
   MarketBarsInput,
   MarketBarsOutput,
   OpenbbMacroOutput,
 } from "@darkfactory/api";
-import { act, type ReactElement } from "react";
+import { act, type ReactElement, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import {
   afterAll,
@@ -50,7 +51,13 @@ const scrollDescriptor = Object.getOwnPropertyDescriptor(
   "scrollIntoView"
 );
 const scrolled = vi.fn();
+// No network in a unit test: a gateway that a test does not supply sends a
+// request that never settles, so no load ends after the file is torn down.
+// The oRPC link keeps the `fetch` it finds when its browser client is built,
+// so the stub stays for the whole file.
+const offline = vi.fn(() => new Promise<never>(() => undefined));
 beforeAll(() => {
+  vi.stubGlobal("fetch", offline);
   testGlobal.IS_REACT_ACT_ENVIRONMENT = true;
   Object.defineProperty(Element.prototype, "scrollIntoView", {
     configurable: true,
@@ -59,6 +66,7 @@ beforeAll(() => {
   });
 });
 afterAll(() => {
+  vi.unstubAllGlobals();
   if (scrollDescriptor === undefined)
     Reflect.deleteProperty(Element.prototype, "scrollIntoView");
   else
@@ -101,31 +109,68 @@ const mount = async (element: ReactElement) => {
   return container;
 };
 
-const select = (label: string): HTMLSelectElement => {
-  const element = document.querySelector<HTMLSelectElement>(
-    `select[aria-label="${label}"]`
+const select = (label: string): HTMLButtonElement => {
+  const element = document.querySelector<HTMLButtonElement>(
+    `[role="combobox"][aria-label="${label}"]`
   );
   if (element === null) throw new Error(`Missing select ${label}`);
   return element;
 };
+const selectValue = (label: string): string =>
+  select(label).getAttribute("data-value") ?? "";
+const selectOptions = async (
+  label: string
+): Promise<readonly Readonly<{ text: string; value: string }>[]> => {
+  const trigger = select(label);
+  await act(async () => {
+    trigger.click();
+    return await flush();
+  });
+  const listbox = document.getElementById(
+    trigger.getAttribute("aria-controls") ?? ""
+  );
+  const items = [
+    ...(listbox?.querySelectorAll<HTMLElement>('[role="option"]') ?? []),
+  ].map((node) => ({
+    text: node.textContent ?? "",
+    value: node.getAttribute("data-option-value") ?? "",
+  }));
+  await act(async () => {
+    trigger.click();
+    return await flush();
+  });
+  return items;
+};
 const change = async (
-  element: HTMLSelectElement | HTMLInputElement,
+  element: HTMLButtonElement | HTMLInputElement,
   value: string
 ) => {
+  if (element instanceof HTMLButtonElement) {
+    await act(async () => {
+      element.click();
+      return await flush();
+    });
+    const listbox = document.getElementById(
+      element.getAttribute("aria-controls") ?? ""
+    );
+    const option = listbox?.querySelector<HTMLElement>(
+      `[data-option-value="${value}"]`
+    );
+    return await act(async () => {
+      if (option === null || option === undefined) {
+        element.click();
+      } else {
+        option.click();
+      }
+      return await flush();
+    });
+  }
   return await act(async () => {
-    const prototype =
-      element instanceof HTMLSelectElement
-        ? HTMLSelectElement.prototype
-        : HTMLInputElement.prototype;
-    Object.getOwnPropertyDescriptor(prototype, "value")!.set!.call(
-      element,
-      value
-    );
-    element.dispatchEvent(
-      new Event(element instanceof HTMLSelectElement ? "change" : "input", {
-        bubbles: true,
-      })
-    );
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value"
+    )!.set!.call(element, value);
+    element.dispatchEvent(new Event("input", { bubbles: true }));
     return await flush();
   });
 };
@@ -351,11 +396,12 @@ describe("ChartsWorkspace", () => {
         optionsAnalytics={optionsGateway()}
       />
     );
+    expect(document.querySelector("select")).toBeNull();
     await change(select("Bar size"), "1 min");
     expect(
-      [...select("Duration").options].map((option) => option.value)
+      (await selectOptions("Duration")).map((option) => option.value)
     ).toEqual(["1 D", "2 D"]);
-    expect(select("Duration").value).toBe("2 D");
+    expect(selectValue("Duration")).toBe("2 D");
     await change(select("Security type"), "FUT");
     const exchange = document.querySelector<HTMLInputElement>(
       'input[aria-label="Exchange"]'
@@ -401,27 +447,29 @@ describe("ChartsWorkspace", () => {
     );
     const exchange = () =>
       document.querySelector<HTMLInputElement>('input[aria-label="Exchange"]')!;
-    const dataOptions = () =>
-      [...select("Data").options].map((option) => option.value);
-    expect(
-      [...select("Security type").options].map((option) => option.value)
-    ).toEqual(["STK", "FUT", "CONTFUT", "CASH"]);
-    expect(
-      [...select("Security type").options].map((option) => option.text)
-    ).toContain("Forex (CASH)");
-    expect(dataOptions()).toEqual(["TRADES", "MIDPOINT"]);
+    const dataOptions = async () =>
+      (await selectOptions("Data")).map((option) => option.value);
+    const secOptions = await selectOptions("Security type");
+    expect(secOptions.map((option) => option.value)).toEqual([
+      "STK",
+      "FUT",
+      "CONTFUT",
+      "CASH",
+    ]);
+    expect(secOptions.map((option) => option.text)).toContain("Forex (CASH)");
+    expect(await dataOptions()).toEqual(["TRADES", "MIDPOINT"]);
     // Forex is MIDPOINT only on IDEALPRO; the operator's own Data choice comes back after forex.
     await change(select("Security type"), "CASH");
     expect(exchange().value).toBe("IDEALPRO");
-    expect(dataOptions()).toEqual(["MIDPOINT"]);
-    expect(select("Data").value).toBe("MIDPOINT");
+    expect(await dataOptions()).toEqual(["MIDPOINT"]);
+    expect(selectValue("Data")).toBe("MIDPOINT");
     await change(select("Security type"), "FUT");
     expect(exchange().value).toBe("CME");
     await change(select("Security type"), "CASH");
     await change(select("Security type"), "STK");
     expect(exchange().value).toBe("SMART");
-    expect(dataOptions()).toEqual(["TRADES", "MIDPOINT"]);
-    expect(select("Data").value).toBe("TRADES");
+    expect(await dataOptions()).toEqual(["TRADES", "MIDPOINT"]);
+    expect(selectValue("Data")).toBe("TRADES");
     // A custom venue survives a sec type switch; presets follow it.
     await change(exchange(), "ARCA");
     await change(select("Security type"), "FUT");
@@ -435,7 +483,7 @@ describe("ChartsWorkspace", () => {
     expect(exchange().value).toBe("SMART");
 
     expect(
-      [...select("Quick pick").options].slice(1).map((option) => option.value)
+      (await selectOptions("Quick pick")).map((option) => option.value)
     ).toEqual([
       "ES (E-mini S&P)",
       "NQ (E-mini Nasdaq)",
@@ -448,7 +496,7 @@ describe("ChartsWorkspace", () => {
     const panelTitle = () =>
       container.querySelector("[data-chart-panel] h2")?.textContent;
     await change(select("Quick pick"), "USD.JPY");
-    expect(select("Quick pick").value).toBe("");
+    expect(selectValue("Quick pick")).toBe("");
     await submit();
     expect(market.bars).toHaveBeenLastCalledWith({
       barSize: "1 day",
@@ -484,7 +532,7 @@ describe("ChartsWorkspace", () => {
     expect(panelTitle()).toBe("ES · 1D");
     expect(container.querySelector("[data-order-flow]")).not.toBeNull();
     await change(select("Data"), "MIDPOINT");
-    expect(select("Data").value).toBe("MIDPOINT");
+    expect(selectValue("Data")).toBe("MIDPOINT");
     // An unknown pick changes nothing.
     await change(select("Quick pick"), "BTC");
     expect(symbolInput().value).toBe("ES");
@@ -584,9 +632,36 @@ describe("ChartsWorkspace", () => {
     const panel = container.querySelector('[data-order-flow="ES"]');
     expect(panel).not.toBeNull();
     expect(panel?.querySelector("h2")?.textContent).toBe("Order flow");
+    // Order flow is the default active bottom dock tab; Return analysis switches cleanly on click.
     expect(
-      container.querySelector("[data-return-analysis]")?.nextElementSibling
-    ).toBe(panel);
+      container
+        .querySelector('[data-charts-dock-panel="order-flow"]')
+        ?.hasAttribute("hidden")
+    ).toBe(false);
+    expect(
+      container
+        .querySelector('[data-charts-dock-panel="return-analysis"]')
+        ?.hasAttribute("hidden")
+    ).toBe(true);
+    const returnTab = container.querySelector<HTMLButtonElement>(
+      '[data-charts-dock-tab="return-analysis"]'
+    );
+    await act(async () => {
+      returnTab?.click();
+      return await flush();
+    });
+    expect(
+      container
+        .querySelector('[data-charts-dock-panel="return-analysis"]')
+        ?.hasAttribute("hidden")
+    ).toBe(false);
+    const flowTab = container.querySelector<HTMLButtonElement>(
+      '[data-charts-dock-tab="order-flow"]'
+    );
+    await act(async () => {
+      flowTab?.click();
+      return await flush();
+    });
     // Lazy: the chart load does not fetch order flow.
     expect(orderFlow.ticks).not.toHaveBeenCalled();
     expect(market.bars).toHaveBeenCalledTimes(1);
@@ -1141,9 +1216,10 @@ describe("ChartsWorkspace futures open interest", () => {
       title: "OI change",
     });
     const panel = container.querySelector('[data-futures-oi="ES"]');
-    expect(panel?.previousElementSibling).toBe(
-      container.querySelector("[data-market-source]")?.parentElement ?? null
-    );
+    expect(panel).not.toBeNull();
+    expect(
+      container.querySelector('[data-charts-dock-tab="futures-oi"]')
+    ).not.toBeNull();
     expect(panel?.textContent).toContain(
       "Open interest, ES futures, all contract months (CME, preliminary): 118 contracts on 2024-01-04, -2 against 2024-01-03."
     );
@@ -1816,5 +1892,278 @@ describe("ChartsWorkspace order-flow marks", () => {
         symbol: "ES",
       })
     );
+  });
+});
+
+describe("ChartsWorkspace loads that settle after the page is gone", () => {
+  // Unmounts every mounted page, then settles the loads as after the jsdom
+  // teardown: there is no usable `window`. React reads `window.event` in a
+  // state update made outside a React event, so a late update throws and
+  // rejects its load with nobody to catch it. Returns the unhandled rejections.
+  const settleAfterTeardown = async (
+    settlers: readonly (() => void)[]
+  ): Promise<unknown[]> => {
+    for (const root of roots.splice(0)) await act(async () => root.unmount());
+    const unhandled: unknown[] = [];
+    const record = (reason: unknown) => {
+      unhandled.push(reason);
+    };
+    process.on("unhandledRejection", record);
+    const page = window;
+    vi.stubGlobal("window", undefined);
+    try {
+      for (const settle of settlers) settle();
+      // Node reports an unhandled rejection after the microtask queue drains.
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
+    } finally {
+      // Puts back only `window`: the file keeps its `fetch` stub.
+      vi.stubGlobal("window", page);
+      process.off("unhandledRejection", record);
+    }
+    return unhandled;
+  };
+  // One load that succeeds late and one that fails late.
+  const lateLoads = <T,>(value: T) => {
+    // Executor form: the web TypeScript lib has no Promise.withResolvers.
+    const settlers: (() => void)[] = [];
+    const loads = [
+      new Promise<T>((resolve) => {
+        settlers.push(() => resolve(value));
+      }),
+      new Promise<T>((_resolve, reject) => {
+        settlers.push(() => reject({ code: "STORAGE_ERROR" }));
+      }),
+    ];
+    return { loads, settlers };
+  };
+  const workspace = (
+    overrides: Partial<{
+      backtests: BacktestsGateway;
+      marketData: MarketDataGateway;
+    }>
+  ) => (
+    <ChartsWorkspace
+      backtests={overrides.backtests ?? backtestsGateway()}
+      flowEvents={pendingFlowEventsGateway()}
+      jevVerdict={jevGateway()}
+      marketData={overrides.marketData ?? marketGateway(async () => output())}
+      optionsAnalytics={optionsGateway()}
+    />
+  );
+
+  it("sends the requests of the default gateways to the file's fetch stub", async () => {
+    offline.mockClear();
+    await mount(
+      <ChartsWorkspace marketData={marketGateway(async () => output())} />
+    );
+    // At least the backtest list request; none reaches the network.
+    expect(offline).toHaveBeenCalled();
+  });
+
+  it("shows the bars and backtest list it loads once under StrictMode", async () => {
+    // StrictMode runs each effect's setup, cleanup and setup again: the loads
+    // still run once, and their results still show.
+    const market = marketGateway(async () => output());
+    const backtests = backtestsGateway();
+    const container = await mount(
+      <StrictMode>{workspace({ backtests, marketData: market })}</StrictMode>
+    );
+    expect(market.bars).toHaveBeenCalledOnce();
+    expect(backtests.list).toHaveBeenCalledOnce();
+    expect(container.querySelector("[data-bar-count]")?.textContent).toContain(
+      "5"
+    );
+    expect(
+      (await selectOptions("Backtest trades")).map((option) => option.value)
+    ).toEqual(["", "bt-1"]);
+  });
+
+  it.each([
+    [{ code: "FORBIDDEN" }, "Operator access required"],
+    [
+      { code: "STORAGE_ERROR", message: "database did not answer" },
+      "Storage error (503): database did not answer",
+    ],
+  ])(
+    "shows a backtest list failure in place of the picker (%o)",
+    async (error, text) => {
+      const container = await mount(
+        workspace({
+          backtests: {
+            ...backtestsGateway(),
+            list: vi.fn(() => Promise.reject(error)),
+          },
+        })
+      );
+      expect(
+        container.querySelector(
+          '[role="combobox"][aria-label="Backtest trades"]'
+        )
+      ).toBeNull();
+      // Exact text: the error branch would print "Operator access required."
+      expect(
+        [...container.querySelectorAll('[role="status"]')].map(
+          (node) => node.textContent
+        )
+      ).toContain(text);
+    }
+  );
+
+  it("ignores a backtest list load that settles after unmount", async () => {
+    const { loads, settlers } = lateLoads<BacktestResultSummaryOutput[]>([]);
+    for (const list of loads)
+      await mount(
+        workspace({
+          backtests: { ...backtestsGateway(), list: vi.fn(() => list) },
+        })
+      );
+    expect(await settleAfterTeardown(settlers)).toEqual([]);
+  });
+
+  it("ignores a bars load that settles after unmount", async () => {
+    const { loads, settlers } = lateLoads(output());
+    for (const bars of loads)
+      await mount(workspace({ marketData: { bars: vi.fn(() => bars) } }));
+    expect(await settleAfterTeardown(settlers)).toEqual([]);
+  });
+
+  it("ignores a backtest trades load that settles after unmount", async () => {
+    const { loads, settlers } = lateLoads(await backtestsGateway().get("bt-1"));
+    for (const detail of loads) {
+      const container = await mount(
+        workspace({
+          backtests: { ...backtestsGateway(), get: vi.fn(() => detail) },
+        })
+      );
+      const picker = container.querySelector<HTMLButtonElement>(
+        '[role="combobox"][aria-label="Backtest trades"]'
+      );
+      if (picker === null) throw new Error("Missing Backtest trades");
+      await change(picker, "bt-1");
+      expect(picker.getAttribute("data-value")).toBe("bt-1");
+    }
+    expect(await settleAfterTeardown(settlers)).toEqual([]);
+  });
+
+  it("supports keyboard navigation and matching aria-controls on the bottom dock tablist", async () => {
+    const container = await mount(workspace({}));
+    const tabs = [
+      ...container.querySelectorAll<HTMLButtonElement>(
+        '[data-charts-dock] [role="tab"]'
+      ),
+    ];
+    expect(tabs.length).toBeGreaterThanOrEqual(2);
+    const firstTab = tabs[0];
+    const secondTab = tabs[1];
+    if (firstTab === undefined || secondTab === undefined)
+      throw new Error("Missing dock tabs");
+    const firstPanelId = firstTab.getAttribute("aria-controls");
+    expect(firstPanelId).toBeTruthy();
+    expect(
+      container
+        .querySelector(`#${firstPanelId}`)
+        ?.getAttribute("aria-labelledby")
+    ).toBe(firstTab.id);
+
+    await act(async () => {
+      firstTab.dispatchEvent(
+        new KeyboardEvent("keydown", { bubbles: true, key: "a" })
+      );
+    });
+    expect(firstTab.getAttribute("aria-selected")).toBe("true");
+
+    await act(async () => {
+      firstTab.dispatchEvent(
+        new KeyboardEvent("keydown", { bubbles: true, key: "ArrowRight" })
+      );
+    });
+    expect(secondTab.getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("renders AnchoredVwapBar with FINRA short interest on STK (ready + error) and skips FINRA fetch on FUT", async () => {
+    const shortsOk = vi.fn(async () => ({
+      from: "2026-08-01",
+      ftd: [],
+      otcWeekly: [],
+      shortInterest: [
+        {
+          avgDailyVolume: 2_000_000,
+          daysToCover: 3.5,
+          previousShortInterest: 9_000_000,
+          settlementDate: "2026-10-15",
+          shortInterest: 10_000_000,
+          symbol: "SPY",
+        },
+      ],
+      shortVolume: [],
+      symbol: "SPY",
+    }));
+    const okContainer = await mount(
+      <ChartsWorkspace
+        backtests={backtestsGateway()}
+        flowEvents={pendingFlowEventsGateway()}
+        jevVerdict={jevGateway()}
+        marketData={marketGateway(async () => output())}
+        openbb={{
+          macro: vi.fn(async () => ({ asOf: null, from: "", series: [] })),
+          shorts: shortsOk,
+        }}
+        optionsAnalytics={optionsGateway()}
+      />
+    );
+    expect(shortsOk).toHaveBeenCalledWith("SPY", 120);
+    expect(
+      okContainer.querySelector("[data-avwap-finra]")?.textContent
+    ).toContain("10.00M shs (3.50d DTC)");
+
+    const shortsErr = vi.fn(async () => {
+      throw new Error("FINRA offline");
+    });
+    const errContainer = await mount(
+      <ChartsWorkspace
+        backtests={backtestsGateway()}
+        flowEvents={pendingFlowEventsGateway()}
+        jevVerdict={jevGateway()}
+        marketData={marketGateway(async () => output())}
+        openbb={{
+          macro: vi.fn(async () => ({ asOf: null, from: "", series: [] })),
+          shorts: shortsErr,
+        }}
+        optionsAnalytics={optionsGateway()}
+      />
+    );
+    expect(
+      errContainer.querySelector("[data-avwap-finra]")?.textContent
+    ).toContain("FINRA short interest failed to load");
+
+    const shortsFut = vi.fn();
+    const baseOut = output();
+    const futContainer = await mount(
+      <ChartsWorkspace
+        backtests={backtestsGateway()}
+        flowEvents={pendingFlowEventsGateway()}
+        jevVerdict={jevGateway()}
+        marketData={marketGateway(async () => ({
+          ...baseOut,
+          request: {
+            ...baseOut.request,
+            exchange: "CME",
+            secType: "FUT",
+            symbol: "ES",
+          },
+        }))}
+        openbb={{
+          macro: vi.fn(async () => ({ asOf: null, from: "", series: [] })),
+          shorts: shortsFut,
+        }}
+        optionsAnalytics={optionsGateway()}
+      />
+    );
+    expect(shortsFut).not.toHaveBeenCalled();
+    expect(
+      futContainer.querySelector("[data-avwap-finra]")?.textContent
+    ).toContain("not applicable (non-equity)");
   });
 });

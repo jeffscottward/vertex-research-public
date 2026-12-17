@@ -9,6 +9,7 @@ import { implement } from "@orpc/server";
 
 import { appContract } from "../contract.ts";
 import {
+  GOLIVE_CALENDAR_STRUCTURES,
   GOLIVE_DRAFT_LIST_MAX,
   type GoLiveDraftOutput,
   GoLiveDraftSchema,
@@ -16,16 +17,21 @@ import {
   type GoLiveQueueOutput,
   type GoLiveQuote,
   type GoLiveSendState,
-  goLiveStrikesFitStructure,
 } from "../contracts/golive-drafts.ts";
 import type { JevVerdictOutput } from "../contracts/jev-verdict.ts";
+import { TopDownThesisSchema } from "../contracts/top-down-thesis.ts";
 import { type ApiContext, releaseRequestDatabase } from "./context.ts";
-import { evaluateFinalOrderGate } from "./final-order-gate.ts";
+import {
+  evaluateFinalOrderGate,
+  type FinalGateNetDriftInput,
+} from "./final-order-gate.ts";
+import { readFinalGateNetDrift } from "./final-order-gate-drift.ts";
 import {
   approvedOrderFitsDraft,
   approvedRoomOf,
   exitScheduleOf,
   GOLIVE_QUOTE_MAX_FUTURE_SKEW_MS,
+  goLiveDraftShapeFitsStructure,
   notApprovableReasons,
   orderFor,
   orderSessionDay,
@@ -34,7 +40,7 @@ import {
 } from "./golive-drafts-sizing.ts";
 import type { GoLiveQuotesPort } from "./golive-live-quotes.ts";
 import { goLiveOrderRef } from "./golive-order-ref.ts";
-import { readCachedJevVerdict } from "./jev-verdict.ts";
+import { ensureFreshJevVerdicts, readCachedJevVerdict } from "./jev-verdict.ts";
 import { readNautilusArmStatus } from "./nautilus-arm.ts";
 import { requireOperator } from "./operator-access.ts";
 import {
@@ -96,6 +102,12 @@ export type GoLiveDraftsDependencies = Readonly<{
   // Live IBKR spread quotes; defaults to context.goLiveQuotes (the bridge POST /quotes reader).
   liveQuotes?: GoLiveQuotesPort;
   marketNotes?: GoLiveMarketNotesPort;
+  // Live/stored GEX wall x net drift input for the dry final gate; defaults to reading flow storage.
+  netDrift?: (
+    context: ApiContext,
+    symbol: string,
+    now: Date
+  ) => Promise<FinalGateNetDriftInput | null>;
   node?: (context: ApiContext) => Promise<GoLiveNodeReading>;
   now?: () => Date;
   // The fetch of the default account reader.
@@ -274,6 +286,7 @@ type Loaded = Readonly<{
   // true: an API key asked. It gets no account value and no order that was sized from one.
   forKey: boolean;
   generatedAt: Date | null;
+  netDrift: ReadonlyMap<string, FinalGateNetDriftInput | null>;
   node: GoLiveQueueOutput["node"];
   // null: no market-notes reader is wired.
   notes: ReadonlyMap<string, readonly DraftNote[]> | null;
@@ -296,25 +309,35 @@ const withLiveQuotes = async (
 ): Promise<readonly GoLiveDraftRecord[]> => {
   const reader = dependencies.liveQuotes ?? context.goLiveQuotes;
   if (reader === undefined) return records;
-  const proposed = records.filter((record) => record.state === "proposed");
+  const proposed = records.filter(
+    (record) =>
+      record.state === "proposed" &&
+      (!GOLIVE_CALENDAR_STRUCTURES.has(record.structure) ||
+        (record.farExpiry !== null && record.farExpiry > record.expiry))
+  );
   if (proposed.length === 0) return records;
   const spreads = proposed.map((record) => {
     const right =
       record.structure.startsWith("call") || record.structure === "longCall"
         ? "C"
         : "P";
-    const leg = (strike: number) =>
+    const leg = (expiry: string, strike: number) =>
       ({
-        expiry: record.expiry,
+        expiry,
         right,
         strike,
         symbol: record.symbol,
       }) as const;
-    // A single long option has no short leg: the bridge reads the long leg twice, and sizing
-    // reads only the long side of its quote.
+    // A calendar spread buys farExpiry and sells near expiry. A single long option has no short
+    // leg: the bridge reads the long leg twice, and sizing reads only the long side of its quote.
+    const longExpiry =
+      GOLIVE_CALENDAR_STRUCTURES.has(record.structure) &&
+      record.farExpiry !== null
+        ? record.farExpiry
+        : record.expiry;
     return {
-      long: leg(record.longStrike),
-      short: leg(record.shortStrike ?? record.longStrike),
+      long: leg(longExpiry, record.longStrike),
+      short: leg(record.expiry, record.shortStrike ?? record.longStrike),
     };
   });
   const quotes = await reader(spreads).catch(() => spreads.map(() => null));
@@ -390,27 +413,87 @@ const readSends = async (
     : sendLookup(new Map(refs.map(([id, ref]) => [id, states.get(ref)])), null);
 };
 
+const readNetDriftBySymbol = async (
+  context: ApiContext,
+  records: readonly GoLiveDraftRecord[],
+  now: Date
+): Promise<ReadonlyMap<string, FinalGateNetDriftInput | null>> => {
+  const symbols = [...new Set(records.map((record) => record.symbol))];
+  const reader = dependencies.netDrift;
+  const entries = await Promise.all(
+    symbols.map(
+      async (symbol) =>
+        [
+          symbol,
+          reader === undefined
+            ? await readFinalGateNetDrift(
+                context.repositories.flow,
+                symbol,
+                now
+              )
+            : await reader(context, symbol, now),
+        ] as const
+    )
+  );
+  return new Map(entries);
+};
+
+const activeJevSymbols = (
+  records: readonly GoLiveDraftRecord[],
+  onlyDraftId?: string
+): string[] => {
+  const active = records.filter((record) =>
+    onlyDraftId === undefined
+      ? record.kind === "entry" &&
+        (record.state === "proposed" || record.state === "approved")
+      : record.id === onlyDraftId
+  );
+  return [...new Set(active.map((record) => record.symbol))];
+};
+
 const load = async (
   context: ApiContext,
   repository: GoLiveDraftsRepositoryPort,
   tradingDay: string,
   now: Date,
-  options: Readonly<{ releaseDbBeforeExternal?: boolean }> = {}
+  options: Readonly<{
+    refreshJev?: "active" | Readonly<{ draftId: string }>;
+    releaseDbBeforeExternal?: boolean;
+  }> = {}
 ): Promise<Loaded> => {
   const forKey = context.agentApiKeyPresented === true;
   const listed = repository.listDrafts({ tradingDay });
-  const [plan, records, sends, run] = await Promise.all([
+  const [plan, records, sends, netDrift, run] = await Promise.all([
     repository.planInForce(),
     listed,
     listed.then((rows) => (forKey ? NO_SENDS : readSends(context, rows, now))),
+    listed.then((rows) =>
+      forKey ? new Map() : readNetDriftBySymbol(context, rows, now)
+    ),
     repository.lastRun(tradingDay),
   ]);
   if (options.releaseDbBeforeExternal === true)
     await releaseRequestDatabase(context);
+  const refreshJev = options.refreshJev;
+  const jevRefresh =
+    refreshJev !== undefined &&
+    !forKey &&
+    context.callerCanWrite === true &&
+    dependencies.jevVerdict === undefined
+      ? ensureFreshJevVerdicts(
+          activeJevSymbols(
+            records,
+            refreshJev === "active" ? undefined : refreshJev.draftId
+          ),
+          context,
+          { logVerdict: options.releaseDbBeforeExternal !== true }
+        )
+      : Promise.resolve();
   const [quoted, account, node] = await Promise.all([
     forKey ? Promise.resolve(records) : withLiveQuotes(context, records),
     forKey ? KEY_ACCOUNT : (dependencies.account ?? readAccount)(context, now),
     (dependencies.node ?? readNode)(context),
+    jevRefresh,
   ]);
   const notes =
     dependencies.marketNotes === undefined
@@ -422,6 +505,7 @@ const load = async (
     account,
     forKey,
     generatedAt: run?.generatedAt ?? null,
+    netDrift,
     node: { ...node, checkedAt: now },
     notes,
     now,
@@ -487,21 +571,37 @@ const strikesProblem = (
   records: readonly GoLiveDraftRecord[]
 ): string | null => {
   const broken = records.find(
-    (record) =>
-      !goLiveStrikesFitStructure(
-        record.structure,
-        record.longStrike,
-        record.shortStrike
-      )
+    (record) => !goLiveDraftShapeFitsStructure(record)
   );
   return broken === undefined
     ? null
     : `Draft ${broken.id} has strikes that are the wrong way round for ${broken.structure} and cannot be sized`;
 };
 
+/**
+ * The first stored draft carrying a non-null top-down thesis that fails the 4-part schema, or
+ * null. SQL NULL is valid for closing (exit) drafts and pre-migration legacy rows (opening rows
+ * with NULL are flagged MISSING_TOP_DOWN_THESIS in notApprovableReasons); a corrupt non-null JSON
+ * value fails loud here rather than crashing the queue response.
+ */
+const topDownThesisProblem = (
+  records: readonly GoLiveDraftRecord[]
+): string | null => {
+  const broken = records.find(
+    (record) =>
+      record.topDownThesis !== null &&
+      !TopDownThesisSchema.safeParse(record.topDownThesis).success
+  );
+  return broken === undefined
+    ? null
+    : `Draft ${broken.id} has a stored top-down thesis that is not valid`;
+};
+
 // The stored drafts that the sizing would refuse, by name: wrong strikes first.
 const draftsProblem = (records: readonly GoLiveDraftRecord[]): string | null =>
-  strikesProblem(records) ?? approvedOrderProblem(records);
+  strikesProblem(records) ??
+  approvedOrderProblem(records) ??
+  topDownThesisProblem(records);
 
 // What the store holds is checked before it is sized and returned: a problem is named, so it
 // never fails the answer as an unexplained 500 and never reaches the page.
@@ -543,6 +643,7 @@ const viewsOf = (
             jev: (dependencies.jevVerdict ?? readCachedJevVerdict)(
               order.symbol
             ),
+            netDrift: loaded.netDrift.get(order.symbol),
             now: loaded.now,
             order: {
               engine: "golive-draft-queue",
@@ -668,6 +769,7 @@ const queue = api.goLiveDrafts.queue
     const tradingDay = input.tradingDay ?? orderSessionDay(now);
     const refusal = await decisionRefusal(context);
     const loaded = await load(context, repository, tradingDay, now, {
+      refreshJev: "active",
       releaseDbBeforeExternal: true,
     });
     const problem = storedProblem(loaded);
@@ -773,6 +875,58 @@ const collect = api.goLiveDrafts.collect
     return { created, expired, unchanged, updated };
   });
 
+const checkApprovable = (
+  failures: Failures,
+  loaded: Loaded,
+  input: Readonly<{
+    id: string;
+    order: NonNullable<GoLiveDraftOutput["order"]>;
+    outsideTestedEntryRule?: boolean | undefined;
+    revision: number;
+  }>,
+  tradingDay: string
+): Readonly<{
+  activePlan: GoLivePlanRecord;
+  lateAcknowledged: boolean;
+  sized: NonNullable<GoLiveDraftOutput["order"]>;
+}> => {
+  // Nothing is approved while a stored record of the day cannot be shown.
+  const problem = storedProblem(loaded);
+  if (problem !== null) throw failures.STORAGE_ERROR({ message: problem });
+  const draft = viewsOf(loaded, loaded.records).find(
+    (entry) => entry.id === input.id
+  );
+  if (draft === undefined)
+    throw failures.NOT_FOUND({
+      message: `Draft is not in the queue of trading day ${tradingDay}`,
+    });
+  // A late entry is approvable only with the owner's explicit outside-the-tested-rule tick
+  // (owner 2026-11-12); every other reason still refuses.
+  const lateAcknowledged =
+    input.outsideTestedEntryRule === true &&
+    draft.entryBasis === "model_holds_account_does_not";
+  const blocking = draft.notApprovable.filter(
+    (reason) => !(lateAcknowledged && reason === "LATE_ENTRY_NOT_TESTED")
+  );
+  if (loaded.plan === null || blocking.length > 0)
+    throw failures.CONFLICT({
+      message: `Draft cannot be approved: ${blocking.join(", ")}`,
+    });
+  // The owner must have read this draft as it is now: a later run that replaced its quote, its
+  // facts or its entry basis gave it another revision, also when the order is the same.
+  // Checked after the reasons above, so a draft that was decided or expired in between is
+  // named as that.
+  if (draft.revision !== input.revision)
+    throw failures.CONFLICT({ message: DRAFT_CHANGED_MESSAGE });
+  // The owner must have seen the exact order: one cent or one contract of difference refuses.
+  const sized = draft.order;
+  if (sized === null || !sameCombo(input.order, sized))
+    throw failures.CONFLICT({
+      message: "The order is not the order the server sized; reload the queue",
+    });
+  return { activePlan: loaded.plan, lateAcknowledged, sized };
+};
+
 // Records the decision and nothing else. The store has no lookup by id, so the draft must be in
 // the queue of the order session day (orderSessionDay); a draft of another day is NOT_FOUND.
 const approve = api.goLiveDrafts.approve
@@ -784,48 +938,29 @@ const approve = api.goLiveDrafts.approve
     const repository = repositoryFor(context, failures);
     const now = clock();
     const tradingDay = orderSessionDay(now);
-    const loaded = await load(context, repository, tradingDay, now);
-    // Nothing is approved while a stored record of the day cannot be shown.
-    const problem = storedProblem(loaded);
-    if (problem !== null) throw failures.STORAGE_ERROR({ message: problem });
-    const draft = viewsOf(loaded, loaded.records).find(
-      (entry) => entry.id === input.id
+    const loaded = await load(context, repository, tradingDay, now, {
+      refreshJev: { draftId: input.id },
+    });
+    const { activePlan, lateAcknowledged, sized } = checkApprovable(
+      failures,
+      loaded,
+      input,
+      tradingDay
     );
-    if (draft === undefined)
-      throw failures.NOT_FOUND({
-        message: `Draft is not in the queue of trading day ${tradingDay}`,
-      });
-    // A late entry is approvable only with the owner's explicit outside-the-tested-rule tick
-    // (owner 2026-11-12); every other reason still refuses.
-    const lateAcknowledged =
-      input.outsideTestedEntryRule === true &&
-      draft.entryBasis === "model_holds_account_does_not";
-    const blocking = draft.notApprovable.filter(
-      (reason) => !(lateAcknowledged && reason === "LATE_ENTRY_NOT_TESTED")
+    const loadedById = new Map(
+      loaded.records.map((entry) => [entry.id, entry])
     );
-    if (blocking.length > 0)
-      throw failures.CONFLICT({
-        message: `Draft cannot be approved: ${blocking.join(", ")}`,
-      });
-    // The owner must have read this draft as it is now: a later run that replaced its quote, its
-    // facts or its entry basis gave it another revision, also when the order is the same.
-    // Checked after the reasons above, so a draft that was decided or expired in between is
-    // named as that.
-    if (draft.revision !== input.revision)
-      throw failures.CONFLICT({ message: DRAFT_CHANGED_MESSAGE });
-    // The owner must have seen the exact order: one cent or one contract of difference refuses.
-    const sized = draft.order;
-    if (sized === null || !sameCombo(input.order, sized))
-      throw failures.CONFLICT({
-        message:
-          "The order is not the order the server sized; reload the queue",
-      });
+    let viewLoaded: Loaded = loaded;
     const record = await storeCall(failures, () =>
       repository.decide({
         // The order this server sized just now. The request body is only compared with it.
         approvedOrder: sized,
         decidedBy: context.principal.userId,
         decision: "approved",
+        expectedPlan: {
+          id: activePlan.id,
+          version: activePlan.version,
+        },
         // The revision the owner read, which is the revision of the draft this request read: a
         // collect that changes the draft before the write refuses the write.
         expectedRevision: input.revision,
@@ -837,9 +972,37 @@ const approve = api.goLiveDrafts.approve
               1000
             )
           : (input.note ?? null),
+        tradingDay,
+        validateInTransaction: ({ plan, records }) => {
+          const target = records.find((entry) => entry.id === input.id);
+          if (target !== undefined) {
+            if (target.state !== "proposed")
+              throw failures.CONFLICT({
+                message: "The draft is no longer proposed",
+              });
+            if (target.revision !== input.revision)
+              throw failures.CONFLICT({ message: DRAFT_CHANGED_MESSAGE });
+          }
+          // Preserve live quotes fetched before the DB lock for unchanged proposed drafts while
+          // using authoritative locked DB states, approved orders, revisions, and active plan.
+          const merged = records.map((entry) => {
+            const prior = loadedById.get(entry.id);
+            if (
+              entry.state === "proposed" &&
+              prior !== undefined &&
+              prior.revision === entry.revision
+            ) {
+              return { ...entry, quote: prior.quote };
+            }
+            return entry;
+          });
+          const lockedLoaded: Loaded = { ...loaded, plan, records: merged };
+          checkApprovable(failures, lockedLoaded, input, tradingDay);
+          viewLoaded = lockedLoaded;
+        },
       })
     );
-    return decidedView(loaded, record);
+    return decidedView(viewLoaded, record);
   });
 
 const reject = api.goLiveDrafts.reject

@@ -4,8 +4,8 @@ import { ORPCError } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fetch";
 
 import { agentViewerReadOnlyInterceptor } from "./agent-viewer.ts";
-import { procedureTelemetryInterceptor } from "./observability.ts";
 import type { ApiContext } from "./context.ts";
+import { procedureTelemetryInterceptor } from "./observability.ts";
 import { appRouter } from "./router.ts";
 
 export const ORPC_RPC_PREFIX = "/api/orpc";
@@ -41,6 +41,8 @@ export const AGENT_API_KEY_PROCEDURE_ROOTS: readonly string[] = Object.freeze([
 // write key, and research agents read the other openbb.* procedures with a read key.
 // The breadth-90 rig tick pushes sessions with a write key (breadth90.collect) and research agents
 // read the signal with a read key (breadth90.get).
+// Research agents read the /markets seasonal and volatility readouts with a read key
+// (marketReadouts.get).
 // The market-notes rig intake stores a note, records claim checks and reviews a note with a write
 // key (marketNotes.add, recordChecks, review), and research agents read notes with a read key
 // (marketNotes.list, marketNotes.get).
@@ -63,6 +65,10 @@ export const AGENT_API_KEY_PROCEDURE_ROOTS: readonly string[] = Object.freeze([
 // stored snapshots with a read key (optionsChain.snapshot).
 // Research agents read the unified market regime view with a read key (marketRegime.get, research
 // only: Postgres and loopback reads, no order path).
+// The scheduled JEV verdict refresh timer (infra/jev-verdict, scripts/jev/refresh-active.ts)
+// refreshes active Go-Live symbols with an operator write key (jevVerdict.refresh; not in
+// AGENT_API_KEY_READ_PROCEDURES). Only public daily price features leave the server, and the
+// server enforces per-symbol and hourly call limits. jevVerdict.get stays session-only.
 // systemStatus.overview is not a key path: no script or MCP tool reads it, and its payload holds
 // the rig unit names, the IBKR gateway state and the account mode. It answers operator sessions
 // and read-only agent viewer sessions only.
@@ -88,8 +94,10 @@ export const AGENT_API_KEY_PROCEDURE_PATHS: readonly string[] = Object.freeze([
   "connectivity.recordAlertChat",
   "breadth90.collect",
   "breadth90.get",
+  "marketReadouts.get",
   "goLiveDrafts.collect",
   "goLiveDrafts.queue",
+  "jevVerdict.refresh",
   "instantBacktest.run",
   "academy.backtest",
   "marketNotes.add",
@@ -105,6 +113,18 @@ export const AGENT_API_KEY_PROCEDURE_PATHS: readonly string[] = Object.freeze([
   "optionsChain.chain",
   "optionsChain.ingestSnapshot",
   "optionsChain.snapshot",
+  "agentProduction.alerts.listRules",
+  "agentProduction.alerts.listEvents",
+  "agentProduction.alerts.evaluateNow",
+  "agentProduction.rollouts.list",
+  "agentProduction.rollouts.assign",
+  "agentProduction.rollouts.compare",
+  "agentProduction.steering.list",
+  "agentProduction.steering.send",
+  "agentProduction.steering.acknowledge",
+  "agentProduction.steering.supersede",
+  "agentProduction.memory.list",
+  "agentProduction.memory.upsert",
 ]);
 
 export const isAgentApiKeyProcedurePath = (

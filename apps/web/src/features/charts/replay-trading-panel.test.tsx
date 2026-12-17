@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import {
   createInitialReplayPaperState,
-  replayPaperReducer,
   type ReplayPaperAction,
   type ReplayPaperState,
+  replayPaperReducer,
 } from "@darkfactory/api";
 import { act, useReducer } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -136,11 +136,17 @@ describe("ReplayTradingPanel", () => {
     expect(container.textContent).toContain("Closed replay trades (1)");
 
     // Switch to bull-call-debit, adjust inputs, click ATM, load vertical draft
-    const select = container.querySelector<HTMLSelectElement>(
-      "select"
-    ) as HTMLSelectElement;
+    expect(container.querySelector("select")).toBeNull();
+    const select = container.querySelector<HTMLButtonElement>(
+      '[role="combobox"][aria-label="Structure"]'
+    ) as HTMLButtonElement;
     await act(async () => {
-      setInput(select, "bull-call-debit");
+      select.click();
+    });
+    await act(async () => {
+      container
+        .querySelector<HTMLElement>('[data-option-value="bull-call-debit"]')
+        ?.click();
     });
     const inputs = [...container.querySelectorAll<HTMLInputElement>("input")];
     await act(async () => {
@@ -165,7 +171,12 @@ describe("ReplayTradingPanel", () => {
 
     // Switch to bear-put-debit and load vertical draft
     await act(async () => {
-      setInput(select, "bear-put-debit");
+      select.click();
+    });
+    await act(async () => {
+      container
+        .querySelector<HTMLElement>('[data-option-value="bear-put-debit"]')
+        ?.click();
     });
     await act(async () => {
       buttonByText("Load into Paper ticket").click();

@@ -109,7 +109,7 @@ describe("ExpectedMoveBar", () => {
       />
     );
     expect(loading.textContent).toContain("Loading expected move");
-    const select = loading.querySelector<HTMLSelectElement>(
+    const select = loading.querySelector<HTMLButtonElement>(
       "[data-expected-move-expiry]"
     );
     expect(select?.disabled).toBe(true);
@@ -209,12 +209,15 @@ describe("ExpectedMoveBar", () => {
       "compressed into the chart right margin"
     );
 
-    const select = quoted.querySelector<HTMLSelectElement>(
+    const select = quoted.querySelector<HTMLButtonElement>(
       "[data-expected-move-expiry]"
     )!;
+    await act(async () => select.click());
+    const opt = quoted.querySelector<HTMLElement>(
+      '[data-option-value="2026-11-06"]'
+    )!;
     await act(async () => {
-      select.value = "2026-11-06";
-      select.dispatchEvent(new Event("change", { bubbles: true }));
+      opt.click();
     });
     expect(onExpiry).toHaveBeenCalledWith("2026-11-06");
 

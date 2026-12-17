@@ -77,7 +77,10 @@ test("an operator sweeps two parameters and runs the full backtest for one cell"
   await expect(
     results.locator("[data-sweep-heatmap] tbody button")
   ).toHaveCount(48);
-  await expect(page.getByLabel("Symbol and timeframe")).toHaveValue("TEST:1d");
+  await expect(page.getByLabel("Symbol and timeframe")).toHaveAttribute(
+    "data-value",
+    "TEST:1d"
+  );
   await expect(page).toHaveURL(/\/backtest-sweeps$/u);
   expect(submits).toHaveLength(0);
 
@@ -102,13 +105,16 @@ test("an operator sweeps two parameters and runs the full backtest for one cell"
   const robust = page.getByRole("region", { name: "Most robust cells" });
   await expect(robust.locator("tbody tr")).toHaveCount(20);
 
-  await results.getByLabel("Metric", { exact: true }).selectOption("sharpe");
+  await results.getByLabel("Metric", { exact: true }).click();
+  await results.locator('[role="option"][data-option-value="sharpe"]').click();
   await expect(results.getByText(/for sharpe ratio\./u)).toBeVisible();
   await expect(page).toHaveURL(/\?metric=sharpe$/u);
+  await results.getByLabel("Metric", { exact: true }).click();
   await results
-    .getByLabel("Metric", { exact: true })
-    .selectOption("totalReturn");
-  await results.getByLabel("Colour by", { exact: true }).selectOption("worst");
+    .locator('[role="option"][data-option-value="totalReturn"]')
+    .click();
+  await results.getByLabel("Colour by", { exact: true }).click();
+  await results.locator('[role="option"][data-option-value="worst"]').click();
   await expect(
     results.getByText(/\(worst in neighbourhood\) by/u)
   ).toBeVisible();
@@ -175,23 +181,27 @@ test("a URL deep link opens the chosen rule and metric with the sweep already ru
   await page.goto(
     "/backtest-sweeps?rule=breakout&metric=sharpe&universe=bogus"
   );
-  await expect(page.getByLabel("Rule", { exact: true })).toHaveValue(
+  await expect(page.getByLabel("Rule", { exact: true })).toHaveAttribute(
+    "data-value",
     "breakout"
   );
-  await expect(page.getByLabel("Universe", { exact: true })).toHaveValue(
+  await expect(page.getByLabel("Universe", { exact: true })).toHaveAttribute(
+    "data-value",
     "core7-futures"
   );
   const results = page.getByRole("region", { name: "Sweep results" });
   // Breakout default grid: 6 x 6 cells, ranked by Sharpe.
   await expect(results.getByText(/^36 cells over/u)).toBeVisible();
-  await expect(results.getByLabel("Metric", { exact: true })).toHaveValue(
+  await expect(results.getByLabel("Metric", { exact: true })).toHaveAttribute(
+    "data-value",
     "sharpe"
   );
   await expect(results.getByText(/for sharpe ratio\./u)).toBeVisible();
   // The unknown universe leaves the URL; the default metric does too.
   await expect(page).toHaveURL(/\?rule=breakout&metric=sharpe$/u);
+  await results.getByLabel("Metric", { exact: true }).click();
   await results
-    .getByLabel("Metric", { exact: true })
-    .selectOption("totalReturn");
+    .locator('[role="option"][data-option-value="totalReturn"]')
+    .click();
   await expect(page).toHaveURL(/\?rule=breakout$/u);
 });

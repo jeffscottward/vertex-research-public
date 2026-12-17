@@ -213,6 +213,8 @@ class ModelRequest:
     max_tokens: int
     max_cost_usd: str
     deadline_ns: int
+    untrusted_steering: tuple[str, ...] = ()
+    untrusted_memories: tuple[Mapping[str, Any], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -259,6 +261,34 @@ class LifecycleEvent:
 
 
 @dataclass(frozen=True)
+class OrchestratorCheckpoint:
+    """Digest-bound durable step snapshot for ResearchOrchestrator crash recovery."""
+    schema_version: str
+    resume_token: str
+    run_id: str
+    trace_id: str
+    actor_id: str
+    request_digest: str
+    started_ns: int
+    step_index: int
+    next_phase_index: int
+    evidence: tuple[Evidence, ...]
+    prior: tuple[AdvisoryOutput, ...]
+    tool_results: tuple[ToolResult, ...]
+    tool_ids: tuple[str, ...]
+    proposals: tuple[Proposal, ...]
+    attempts: tuple[AttemptRecord, ...]
+    spent_tokens: int
+    spent_usd: str
+    tool_calls: int
+    breached: bool
+    event_sequence: int
+    checkpoint_digest: str
+    steering_notes: tuple[str, ...] = ()
+    steering_after_seq: int = 0
+
+
+@dataclass(frozen=True)
 class RunResult:
     run_id: str
     trace_id: str
@@ -271,3 +301,5 @@ class RunResult:
     publication_status: str = "not-requested"
     artifact_ids: tuple[str, ...] = ()
     execution_authorized: bool = False
+    resume_token: str | None = None
+    resumed_from_step: int = 0

@@ -199,21 +199,21 @@ const press = async (element: HTMLElement) =>
     return await flush();
   });
 
-const choose = async (select: HTMLSelectElement, value: string) =>
+const choose = async (group: HTMLElement, value: string) =>
   await act(async () => {
-    Object.getOwnPropertyDescriptor(
-      HTMLSelectElement.prototype,
-      "value"
-    )?.set?.call(select, value);
-    select.dispatchEvent(new Event("change", { bubbles: true }));
+    const btn = group.querySelector<HTMLButtonElement>(
+      `button[data-value="${value}"]`
+    );
+    if (btn === null) throw new Error(`Missing pill ${value}`);
+    btn.click();
     return await flush();
   });
 
 const selects = (container: HTMLElement) =>
-  [...container.querySelectorAll("select")] as [
-    HTMLSelectElement,
-    HTMLSelectElement,
-  ];
+  [
+    container.querySelector<HTMLElement>('[aria-label="Sessions"]')!,
+    container.querySelector<HTMLElement>('[aria-label="Sort"]')!,
+  ] as [HTMLElement, HTMLElement];
 
 const typeTicker = async (container: HTMLElement, value: string) =>
   await act(async () => {
@@ -371,16 +371,24 @@ describe("smart money workspace", () => {
     const ranking = vi.fn(async () => sample);
     const container = await render({ ranking });
     const [sessions, sort] = selects(container);
-    expect([...sessions.options].map((option) => option.textContent)).toEqual([
-      "1 session",
-      "5 sessions",
-      "20 sessions",
-    ]);
-    expect([...sort.options].map((option) => option.textContent)).toEqual([
-      "Net bullish",
-      "Net bearish",
-      "Total premium",
-    ]);
+    expect(
+      [...sessions.querySelectorAll("button")].map((b) => b.textContent)
+    ).toEqual(["1 session", "5 sessions", "20 sessions"]);
+    expect(
+      [...sort.querySelectorAll("button")].map((b) => b.textContent)
+    ).toEqual(["Net bullish", "Net bearish", "Total premium"]);
+    const feedTabs = container.querySelector<HTMLElement>(
+      '[aria-label="Smart money feeds"]'
+    )!;
+    await choose(feedTabs, "insiders");
+    expect(
+      (
+        container.querySelector(
+          '[data-smart-money-tab="insiders"]'
+        ) as HTMLElement
+      ).hidden
+    ).toBe(false);
+    await choose(feedTabs, "options");
     await choose(sessions, "20");
     expect(ranking).toHaveBeenLastCalledWith({ ...defaults, sessions: 20 });
     await choose(sort, "net_bearish");

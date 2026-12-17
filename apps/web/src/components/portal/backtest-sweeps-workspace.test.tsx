@@ -84,18 +84,22 @@ const mount = async (element: ReactElement) => {
   return container;
 };
 const setNative = async (
-  element: HTMLInputElement | HTMLSelectElement,
+  element: HTMLInputElement | HTMLButtonElement,
   value: string
 ) => {
-  const prototype =
-    element instanceof HTMLSelectElement
-      ? HTMLSelectElement.prototype
-      : HTMLInputElement.prototype;
-  await settle(() => {
-    Object.getOwnPropertyDescriptor(prototype, "value")?.set?.call(
-      element,
-      value
+  if (element.getAttribute("role") === "combobox") {
+    await settle(() => element.click());
+    const opt = document.querySelector<HTMLButtonElement>(
+      `[role="option"][data-option-value="${value}"]`
     );
+    await settle(() => opt?.click());
+    return;
+  }
+  await settle(() => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value"
+    )?.set?.call(element, value);
     element.dispatchEvent(new Event("input", { bubbles: true }));
     element.dispatchEvent(new Event("change", { bubbles: true }));
   });
@@ -106,7 +110,16 @@ const field = (label: string) => {
   );
   return document.getElementById(
     target?.getAttribute("for") ?? ""
-  ) as HTMLInputElement & HTMLSelectElement;
+  ) as HTMLInputElement & HTMLButtonElement;
+};
+const comboOptions = async (label: string) => {
+  const trigger = field(label);
+  await settle(() => trigger.click());
+  const vals = [
+    ...document.querySelectorAll<HTMLButtonElement>('[role="option"]'),
+  ].map((node) => node.dataset["optionValue"]);
+  await settle(() => trigger.click());
+  return vals;
 };
 const button = (text: string) =>
   [...document.querySelectorAll("button")].find(
@@ -846,19 +859,18 @@ describe("BacktestSweepsWorkspace", () => {
         })}
       />
     );
-    const options = () =>
-      [...field("Symbol and timeframe").options].map((option) => option.value);
+    expect(document.querySelector("select")).toBeNull();
     expect(field("Universe").value).toBe("core7-futures");
     expect(field("Symbol and timeframe").value).toBe("ES=F:1d");
-    expect(options()).toEqual(["ES=F:1d"]);
+    expect(await comboOptions("Symbol and timeframe")).toEqual(["ES=F:1d"]);
     expect(field("From").value).toBe("1970-01-06");
     expect(field("To").value).toBe("1970-03-02");
     await setNative(field("Universe"), "core7-etf-twins");
-    expect(options()).toEqual(["SPY:1d"]);
+    expect(await comboOptions("Symbol and timeframe")).toEqual(["SPY:1d"]);
     expect(field("From").value).toBe("1970-01-01");
     expect(field("To").value).toBe("1970-04-10");
     await setNative(field("Universe"), "all");
-    expect(options()).toHaveLength(4);
+    expect(await comboOptions("Symbol and timeframe")).toHaveLength(4);
     expect(field("Symbol and timeframe").value).toBe("BTCUSDT:1m");
   });
 
@@ -886,14 +898,28 @@ describe("BacktestSweepsWorkspace", () => {
     await mount(<BacktestSweepsWorkspace gateway={gatewayOf()} />);
     expect(field("Universe").value).toBe("core7-futures");
     expect(field("Symbol and timeframe").value).toBe("SPY:1d");
-    expect(field("Symbol and timeframe").options).toHaveLength(2);
+    expect(await comboOptions("Symbol and timeframe")).toHaveLength(2);
     expect(text()).toContain(
       "No stored bars for Core 7 futures yet. Showing all stored series."
     );
     await setNative(field("Universe"), "core7-etf-twins");
-    expect(
-      [...field("Symbol and timeframe").options].map((option) => option.value)
-    ).toEqual(["SPY:1d", "QQQ:1d"]);
+    expect(await comboOptions("Symbol and timeframe")).toEqual([
+      "SPY:1d",
+      "QQQ:1d",
+    ]);
+  });
+
+  it("handles 403 forbidden on sweep gracefully", async () => {
+    await mount(
+      <BacktestSweepsWorkspace
+        gateway={gatewayOf({
+          sweep: vi.fn(async () =>
+            Promise.reject({ code: "FORBIDDEN", message: "Operator" })
+          ),
+        })}
+      />
+    );
+    expect(document.querySelector("[data-operator-access]")).not.toBeNull();
   });
 
   it("shows empty, forbidden and error states", async () => {

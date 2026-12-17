@@ -139,9 +139,37 @@ const setValue = async (
   });
 };
 
-const selects = (container: HTMLElement) => [
-  ...container.querySelectorAll("select"),
-];
+const universeTrigger = (container: HTMLElement) =>
+  container.querySelector<HTMLButtonElement>(
+    "#sector-rotation-universe-select"
+  ) as HTMLButtonElement;
+
+const chooseUniverse = async (container: HTMLElement, value: string) => {
+  await click(universeTrigger(container));
+  const option = container.querySelector<HTMLButtonElement>(
+    `[role="listbox"] [data-option-value="${value}"]`
+  );
+  return await click(option);
+};
+
+const universeOptionValues = async (container: HTMLElement) => {
+  const trigger = universeTrigger(container);
+  await click(trigger);
+  const values = [
+    ...container.querySelectorAll<HTMLButtonElement>(
+      '[role="listbox"] [data-option-value]'
+    ),
+  ].map((el) => el.getAttribute("data-option-value") ?? "");
+  await click(trigger);
+  return values;
+};
+
+const chooseTail = async (container: HTMLElement, length: number) =>
+  click(
+    container.querySelector(
+      `[aria-labelledby="sector-rotation-tail"] [data-pill-value="${length}"]`
+    )
+  );
 const scrub = (container: HTMLElement, index: number) =>
   setValue(
     container.querySelector('input[type="range"]'),
@@ -301,7 +329,7 @@ describe("SectorRotationWorkspace page chrome", () => {
     expect(window.location.search).toBe("?tail=20&timeframe=daily");
     await click(button(container, "Weekly"));
     expect(window.location.search).toBe("?tail=20");
-    await setValue(selects(container)[0], "watchlist", "change");
+    await chooseUniverse(container, "watchlist");
     expect(window.location.search).toBe("?tail=20&universe=watchlist");
   });
 
@@ -322,7 +350,7 @@ describe("SectorRotationWorkspace page chrome", () => {
     expect(window.location.search).toBe("?theme=light&timeframe=daily");
     await click(button(container, "Weekly"));
     expect(window.location.search).toBe("?theme=light");
-    await setValue(selects(container)[1], "20", "change");
+    await chooseTail(container, 20);
     expect(window.location.search).toBe("?theme=light&tail=20");
     expect(window.location.pathname).toBe("/sector-rotation");
     return expect(window.location.hash).toBe("#map");
@@ -373,10 +401,6 @@ describe("SectorRotationWorkspace preset restore", () => {
       universes,
     };
   };
-  const universeSelect = (container: HTMLElement) =>
-    selects(container)[0] as HTMLSelectElement;
-  const optionValues = (select: HTMLSelectElement) =>
-    [...select.options].map((option) => option.value);
   const BASKET: SectorRotationUniversePreset = {
     id: "basket:b-42",
     label: "Basket Energy (2)",
@@ -397,11 +421,11 @@ describe("SectorRotationWorkspace preset restore", () => {
       universeId: "watchlist",
     });
     expect(gateway.map).not.toHaveBeenCalled();
-    const pending = universeSelect(container);
+    const pending = universeTrigger(container);
     expect(pending.disabled).toBe(true);
     expect(pending.getAttribute("aria-busy")).toBe("true");
-    expect(pending.value).toBe("watchlist");
-    expect(optionValues(pending)).toContain(pending.value);
+    expect(pending.getAttribute("data-select-value")).toBe("watchlist");
+    expect(pending.textContent).toContain("Loading lists…");
     expect(container.textContent).toContain("Loading sector rotation…");
     expect(button(container, "Refresh")?.hasAttribute("disabled")).toBe(true);
     // A timeframe switch while the lists load still draws nothing.
@@ -413,10 +437,14 @@ describe("SectorRotationWorkspace preset restore", () => {
       timeframe: "daily",
       universe: { kind: "custom", symbols: ["AAPL", "MSFT"] },
     });
-    const resolved = universeSelect(container);
+    const resolved = universeTrigger(container);
     expect(resolved.disabled).toBe(false);
-    expect(resolved.value).toBe("watchlist");
-    expect(optionValues(resolved)).toEqual(["sectors", "watchlist", "custom"]);
+    expect(resolved.getAttribute("data-select-value")).toBe("watchlist");
+    expect(await universeOptionValues(container)).toEqual([
+      "sectors",
+      "watchlist",
+      "custom",
+    ]);
     return expect(window.location.search).toBe(
       "?theme=light&universe=watchlist&timeframe=daily"
     );
@@ -441,7 +469,9 @@ describe("SectorRotationWorkspace preset restore", () => {
       timeframe: "weekly",
       universe: { kind: "custom", symbols: ["XOM", "CVX"] },
     });
-    expect(universeSelect(container).value).toBe("basket:b-42");
+    expect(universeTrigger(container).getAttribute("data-select-value")).toBe(
+      "basket:b-42"
+    );
     return expect(
       new URLSearchParams(window.location.search).get("universe")
     ).toBe("basket:b-42");
@@ -461,17 +491,19 @@ describe("SectorRotationWorkspace preset restore", () => {
       universeId: "gone",
     });
     expect(gateway.map).not.toHaveBeenCalled();
-    expect(universeSelect(container).value).toBe("gone");
+    expect(universeTrigger(container).getAttribute("data-select-value")).toBe(
+      "gone"
+    );
     await held.settle([SECTORS_PRESET, WATCHLIST]);
     expect(gateway.map).toHaveBeenCalledTimes(1);
     expect(gateway.map).toHaveBeenCalledWith({
       timeframe: "weekly",
       universe: { kind: "sectors" },
     });
-    const select = universeSelect(container);
+    const select = universeTrigger(container);
     expect(select.disabled).toBe(false);
-    expect(select.value).toBe("sectors");
-    expect(optionValues(select)).not.toContain("gone");
+    expect(select.getAttribute("data-select-value")).toBe("sectors");
+    expect(await universeOptionValues(container)).not.toContain("gone");
     return expect(window.location.search).toBe("?theme=light&tail=20");
   });
 
@@ -495,9 +527,12 @@ describe("SectorRotationWorkspace preset restore", () => {
       timeframe: "weekly",
       universe: { kind: "sectors" },
     });
-    const select = universeSelect(container);
-    expect(select.value).toBe("sectors");
-    expect(optionValues(select)).toEqual(["sectors", "custom"]);
+    const select = universeTrigger(container);
+    expect(select.getAttribute("data-select-value")).toBe("sectors");
+    expect(await universeOptionValues(container)).toEqual([
+      "sectors",
+      "custom",
+    ]);
     return expect(window.location.search).toBe("?theme=light");
   });
 
@@ -509,12 +544,14 @@ describe("SectorRotationWorkspace preset restore", () => {
       timeframe: "weekly",
       universeId: "custom",
     });
-    expect(universeSelect(container).disabled).toBe(false);
+    expect(universeTrigger(container).disabled).toBe(false);
     expect(container.textContent).toContain(
       "Type up to 30 tickers and select Apply to draw them."
     );
     await held.settle([SECTORS_PRESET, WATCHLIST]);
-    expect(universeSelect(container).value).toBe("custom");
+    expect(universeTrigger(container).getAttribute("data-select-value")).toBe(
+      "custom"
+    );
     expect(gateway.map).not.toHaveBeenCalled();
     return expect(window.location.search).toBe("?universe=custom");
   });
@@ -524,7 +561,7 @@ describe("SectorRotationWorkspace preset restore", () => {
     const gateway = gatewayWith(async () => mapFixture(), held.universes);
     const container = await render(gateway);
     expect(gateway.map).toHaveBeenCalledTimes(1);
-    expect(universeSelect(container).disabled).toBe(false);
+    expect(universeTrigger(container).disabled).toBe(false);
     // A fresh (equal) sectors preset object, as a server round trip would return.
     await held.settle([
       {
@@ -576,9 +613,8 @@ describe("SectorRotationWorkspace", () => {
     expect(button(container, "Weekly")?.getAttribute("aria-selected")).toBe(
       "true"
     );
-    return expect(
-      selects(container)[0]?.querySelectorAll("option")
-    ).toHaveLength(3);
+    expect(container.querySelector("select")).toBeNull();
+    return expect(await universeOptionValues(container)).toHaveLength(3);
   });
 
   it("reloads on a timeframe switch", async () => {
@@ -597,6 +633,29 @@ describe("SectorRotationWorkspace", () => {
     return expect(row(container, "XLK")[5]).toBe("2 days");
   });
 
+  it("shows Staples vs S&P 500 on the daily sector map only", async () => {
+    const gateway = gatewayWith(async (input) =>
+      mapFixture({
+        staplesVsSp500: {
+          asOf: "2026-10-30",
+          changePct: 1.5,
+          fromDate: "2025-10-29",
+          reason: "XLP/SPY changed +1.50% over 252 sessions.",
+          sessions: 300,
+          state: "staples_ahead",
+        },
+        timeframe: input.timeframe ?? "weekly",
+      })
+    );
+    const container = await render(gateway);
+    expect(container.querySelector("#sector-rotation-staples")).toBeNull();
+    await click(button(container, "Daily"));
+    expect(
+      container.querySelector('[data-staples-state="staples_ahead"]')
+        ?.textContent
+    ).toBe("+1.50%");
+  });
+
   it("switches to a preset list and to a typed custom list", async () => {
     const gateway = gatewayWith(async () =>
       mapFixture({
@@ -606,14 +665,14 @@ describe("SectorRotationWorkspace", () => {
       })
     );
     const container = await render(gateway);
-    await setValue(selects(container)[0], "watchlist", "change");
+    await chooseUniverse(container, "watchlist");
     expect(gateway.map).toHaveBeenLastCalledWith({
       timeframe: "weekly",
       universe: { kind: "custom", symbols: ["AAPL", "MSFT"] },
     });
     expect(container.textContent).toContain("Computed now.");
     expect(container.textContent).toContain("ZZZZ: No bars");
-    await setValue(selects(container)[0], "custom", "change");
+    await chooseUniverse(container, "custom");
     expect(container.textContent).toContain(
       "Type up to 30 tickers and select Apply to draw them."
     );
@@ -642,7 +701,7 @@ describe("SectorRotationWorkspace", () => {
       }
     );
     const container = await render(failing);
-    expect(selects(container)[0]?.querySelectorAll("option")).toHaveLength(2);
+    expect(await universeOptionValues(container)).toHaveLength(2);
     const empty = gatewayWith(
       async () => mapFixture(),
       async () => []
@@ -691,7 +750,7 @@ describe("SectorRotationWorkspace", () => {
     ]);
     await scrub(container, 0);
     expect(row(container, "XLE")[2]).toBe("No data on this date");
-    await setValue(selects(container)[1], "5", "change");
+    await chooseTail(container, 5);
     return expect(container.querySelector("figcaption")?.textContent).toContain(
       "Tails show up to 5 weeks to 2026-10-09"
     );
@@ -746,6 +805,25 @@ describe("SectorRotationWorkspace", () => {
     );
     await act$(() => ticker?.blur());
     return expect(container.querySelector("[data-tooltip]")).toBeNull();
+  });
+
+  it("renders a calm read-only viewer notice on HTTP 403 forbidden without a red error alert", async () => {
+    const container = await render(
+      gatewayWith(async () => {
+        throw Object.assign(new Error("Forbidden"), {
+          code: "FORBIDDEN",
+          status: 403,
+        });
+      })
+    );
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(container.querySelector('[data-slot="badge"]')?.textContent).toBe(
+      "Status:Read-only viewer"
+    );
+    expect(
+      container.querySelector('[data-viewer-restricted="sector-rotation"]')
+        ?.textContent
+    ).toContain("Read-only viewer snapshot");
   });
 
   it("reports an empty map", async () => {
