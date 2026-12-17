@@ -11,3 +11,4 @@
 ../openbb/tests/test_daily_prices.py
 ../openbb/tests/test_lse_feeds.py
 ../openbb/tests/test_cross_asset.py
+../openbb/tests/test_macro_sentiment.py
