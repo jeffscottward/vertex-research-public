@@ -37,6 +37,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { OperatorAccessRequired } from "./agent-ops-client.tsx";
+import { TerminalSelect } from "./quant-controls.tsx";
 import {
   type AgentProductionGateway,
   type AgentProductionTab,
@@ -446,20 +447,20 @@ const AlertsPanel = ({
             value={ruleFramework}
           />
         </label>
-        <label className="space-y-1 text-sm">
-          <span className="font-medium">Metric</span>
-          <select
-            className={selectClass}
-            onChange={(e) =>
-              setRuleMetric(e.target.value as AgentAlertMetricKind)
-            }
+        <div className="space-y-1 text-sm">
+          <span className="block font-medium">Metric</span>
+          <TerminalSelect
+            ariaLabel="Metric"
+            onChange={(value) => setRuleMetric(value as AgentAlertMetricKind)}
+            options={[
+              { label: "error_rate (>=)", value: "error_rate" },
+              { label: "p95_latency_ms (>=)", value: "p95_latency_ms" },
+              { label: "outcome_score (<=)", value: "outcome_score" },
+            ]}
+            triggerClassName={selectClass}
             value={ruleMetric}
-          >
-            <option value="error_rate">error_rate (&gt;=)</option>
-            <option value="p95_latency_ms">p95_latency_ms (&gt;=)</option>
-            <option value="outcome_score">outcome_score (&lt;=)</option>
-          </select>
-        </label>
+          />
+        </div>
         <label className="space-y-1 text-sm">
           <span className="font-medium">Threshold</span>
           <Input
@@ -878,13 +879,13 @@ const SteeringPanel = ({
             value={steerChild}
           />
         </label>
-        <label className="space-y-1 text-sm">
-          <span className="font-medium">Kind</span>
-          <select
-            className={selectClass}
-            onChange={(e) =>
+        <div className="space-y-1 text-sm">
+          <span className="block font-medium">Kind</span>
+          <TerminalSelect
+            ariaLabel="Kind"
+            onChange={(value) =>
               setSteerKind(
-                e.target.value as
+                value as
                   | "focus"
                   | "constrain"
                   | "reprioritize"
@@ -892,15 +893,17 @@ const SteeringPanel = ({
                   | "cancel"
               )
             }
+            options={[
+              { label: "focus", value: "focus" },
+              { label: "constrain", value: "constrain" },
+              { label: "reprioritize", value: "reprioritize" },
+              { label: "pause", value: "pause" },
+              { label: "cancel", value: "cancel" },
+            ]}
+            triggerClassName={selectClass}
             value={steerKind}
-          >
-            <option value="focus">focus</option>
-            <option value="constrain">constrain</option>
-            <option value="reprioritize">reprioritize</option>
-            <option value="pause">pause</option>
-            <option value="cancel">cancel</option>
-          </select>
-        </label>
+          />
+        </div>
         <label className="space-y-1 text-sm">
           <span className="font-medium">Instruction</span>
           <Input

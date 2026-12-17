@@ -77,7 +77,7 @@ test("an operator builds a strategy visually and backtests it", async ({
   await expect(page.getByText(/No builder run exists yet\./u)).toBeVisible();
   await expect(
     page.getByLabel("Symbol and timeframe", { exact: true })
-  ).toHaveValue("TEST:1d");
+  ).toHaveAttribute("data-value", "TEST:1d");
   expect(submits).toHaveLength(0);
 
   // Text edits are validated at once.
@@ -88,7 +88,8 @@ test("an operator builds a strategy visually and backtests it", async ({
   ).toBeDisabled();
 
   // Loading a template from the visual builder rewrites the text.
-  await page.getByLabel("Template", { exact: true }).selectOption("smaCross");
+  await page.getByLabel("Template", { exact: true }).click();
+  await page.locator('[role="option"][data-option-value="smaCross"]').click();
   await expect(page.getByText("The definition is valid.")).toBeVisible();
 
   // Build an SMA 10/40 cross with the visual controls.
@@ -158,12 +159,14 @@ test("an operator builds a strategy visually and backtests it", async ({
 
   // Compile parity: the golden smaCross 10/40 rule over the same bars reports the same result.
   await page.goto("/backtest-runs");
+  await page.getByRole("button", { name: "Run New Backtest" }).click();
   await page.getByLabel("Fast average (bars)", { exact: true }).fill("10");
   await page.getByLabel("Slow average (bars)", { exact: true }).fill("40");
   await page.getByLabel("Cost per side (bps)", { exact: true }).fill("0");
   await page.getByLabel("From", { exact: true }).fill("1970-06-01");
   await page.getByLabel("To", { exact: true }).fill("1973-12-31");
   await page.getByRole("button", { name: "Run backtest" }).click();
+  await page.getByRole("button", { name: "Close drawer" }).click();
   const report = page.getByRole("region", { name: "Backtest report" });
   await expect(metric(report, "Total net profit")).toHaveText(netProfit ?? "", {
     timeout: 30_000,

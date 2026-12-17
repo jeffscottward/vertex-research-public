@@ -146,19 +146,23 @@ const settle = async (work: () => void) => {
 };
 
 const setNative = async (
-  element: HTMLInputElement | HTMLSelectElement,
+  element: HTMLInputElement | HTMLButtonElement,
   value: string,
   eventName: "input" | "change"
 ) => {
-  const prototype =
-    element instanceof HTMLSelectElement
-      ? HTMLSelectElement.prototype
-      : HTMLInputElement.prototype;
-  await settle(() => {
-    Object.getOwnPropertyDescriptor(prototype, "value")?.set?.call(
-      element,
-      value
+  if (element.getAttribute("role") === "combobox") {
+    await settle(() => element.click());
+    const opt = document.querySelector<HTMLButtonElement>(
+      `[role="option"][data-option-value="${value}"]`
     );
+    await settle(() => opt?.click());
+    return;
+  }
+  await settle(() => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value"
+    )?.set?.call(element, value);
     element.dispatchEvent(new Event(eventName, { bubbles: true }));
   });
 };
@@ -169,7 +173,18 @@ const field = (label: string) => {
   );
   return document.getElementById(
     target?.getAttribute("for") ?? ""
-  ) as HTMLInputElement & HTMLSelectElement;
+  ) as HTMLInputElement & HTMLButtonElement;
+};
+
+const comboboxValue = (el: HTMLButtonElement) => el.dataset["value"];
+
+const comboboxOptionValues = async (el: HTMLButtonElement) => {
+  await settle(() => el.click());
+  const values = [
+    ...document.querySelectorAll<HTMLButtonElement>('[role="option"]'),
+  ].map((node) => node.dataset["optionValue"]);
+  await settle(() => el.click());
+  return values;
 };
 
 const statText = (label: string) =>
@@ -307,13 +322,16 @@ describe("InstantBacktestWorkspace", () => {
       "8,487 bars, 1970-01-01 to 1970-04-11"
     );
 
+    expect(document.querySelector("select")).toBeNull();
+    expect(document.querySelector('input[type="range"]')).toBeNull();
     await setNative(field("Fast average (bars)"), "20", "input");
-    await setNative(
-      document.querySelector(
-        'input[aria-label="Fast average (bars) slider"]'
-      ) as HTMLInputElement,
-      "30",
-      "input"
+    const fastSlider = document.querySelector<HTMLDivElement>(
+      '[role="slider"][aria-label="Fast average (bars) slider"]'
+    );
+    await settle(() =>
+      fastSlider?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })
+      )
     );
     // One request is in flight; the slider change waits as the single queued request.
     expect(pending.map((entry) => entry.input.rule)).toEqual([
@@ -328,7 +346,7 @@ describe("InstantBacktestWorkspace", () => {
     expect(statusText()).toBe("Running…");
     expect(pending[2]?.input.rule).toEqual({
       kind: "smaCross",
-      fast: 30,
+      fast: 21,
       slow: 200,
     });
     await settle(() => pending[2]?.resolve(output(pending[2].input, 0.3)));
@@ -407,24 +425,20 @@ describe("InstantBacktestWorkspace", () => {
       series: [BTC, ES, SPY, TEST],
     }));
     await mount(<InstantBacktestWorkspace gateway={gateway} />);
-    expect(field("Universe").value).toBe("core7-futures");
-    expect(field("Bars").value).toBe("ES=F:1d");
-    expect([...field("Bars").options].map((option) => option.value)).toEqual([
-      "ES=F:1d",
-    ]);
+    expect(comboboxValue(field("Universe"))).toBe("core7-futures");
+    expect(comboboxValue(field("Bars"))).toBe("ES=F:1d");
+    expect(await comboboxOptionValues(field("Bars"))).toEqual(["ES=F:1d"]);
     expect(pending.at(-1)?.input.symbol).toBe("ES=F");
     expect(document.querySelector("[data-universe-fallback]")).toBeNull();
     // One request is in flight at a time; finish it so the next one is sent.
     await settle(() => pending[0]?.resolve(output(pending[0].input, 0.1)));
     await setNative(field("Universe"), "core7-etf-twins", "change");
-    expect([...field("Bars").options].map((option) => option.value)).toEqual([
-      "SPY:1d",
-    ]);
+    expect(await comboboxOptionValues(field("Bars"))).toEqual(["SPY:1d"]);
     expect(pending.at(-1)?.input.symbol).toBe("SPY");
 
     await setNative(field("Universe"), "all", "change");
-    expect(field("Bars").options).toHaveLength(4);
-    expect(field("Bars").value).toBe("BTCUSDT:1m");
+    expect(await comboboxOptionValues(field("Bars"))).toHaveLength(4);
+    expect(comboboxValue(field("Bars"))).toBe("BTCUSDT:1m");
   });
 
   it("keeps the universe choice when the series list reloads", async () => {
@@ -439,8 +453,8 @@ describe("InstantBacktestWorkspace", () => {
       root.render(<InstantBacktestWorkspace gateway={second.gateway} />);
       await flush();
     });
-    expect(field("Universe").value).toBe("core7-etf-twins");
-    expect(field("Bars").value).toBe("SPY:1d");
+    expect(comboboxValue(field("Universe"))).toBe("core7-etf-twins");
+    expect(comboboxValue(field("Bars"))).toBe("SPY:1d");
   });
 
   it("shows every stored series when no Core 7 future is stored", async () => {
@@ -449,17 +463,57 @@ describe("InstantBacktestWorkspace", () => {
       series: [SPY, TEST],
     }));
     await mount(<InstantBacktestWorkspace gateway={gateway} />);
-    expect(field("Universe").value).toBe("core7-futures");
-    expect(field("Bars").value).toBe("SPY:1d");
-    expect(field("Bars").options).toHaveLength(2);
+    expect(comboboxValue(field("Universe"))).toBe("core7-futures");
+    expect(comboboxValue(field("Bars"))).toBe("SPY:1d");
+    expect(await comboboxOptionValues(field("Bars"))).toHaveLength(2);
     expect(
       document.querySelector("[data-universe-fallback]")?.textContent
     ).toBe("No stored bars for Core 7 futures yet. Showing all stored series.");
     await setNative(field("Universe"), "core7-etf-twins", "change");
-    expect([...field("Bars").options].map((option) => option.value)).toEqual([
-      "SPY:1d",
-    ]);
+    expect(await comboboxOptionValues(field("Bars"))).toEqual(["SPY:1d"]);
     expect(document.querySelector("[data-universe-fallback]")).toBeNull();
+  });
+
+  it("renders underwater drawdown, resets parameters, and handles 403 on run", async () => {
+    const { gateway, pending } = controlledGateway(async () => ({
+      series: [SPY],
+    }));
+    await mount(<InstantBacktestWorkspace gateway={gateway} />);
+    await settle(() =>
+      pending[0]?.resolve({
+        ...output(pending[0].input, 0.2),
+        equity: [
+          { t: 0, equity: 0 },
+          { t: DAY_MS, equity: 1.2 },
+          { t: 2 * DAY_MS, equity: 0.9 },
+        ],
+      })
+    );
+    expect(
+      document.querySelector('svg[aria-label="Underwater drawdown chart"]')
+    ).not.toBeNull();
+
+    // Reset button restores default params
+    await setNative(field("Fast average (bars)"), "12", "input");
+    await settle(() =>
+      pending[1]?.resolve({ ...output(pending[1].input, 0.1), equity: [] })
+    );
+    expect(
+      document.querySelector('svg[aria-label="Underwater drawdown chart"]')
+    ).toBeNull();
+    const resetBtn = [...document.querySelectorAll("button")].find(
+      (node) => node.textContent === "Reset"
+    );
+    await settle(() => resetBtn?.click());
+    expect(field("Fast average (bars)").value).toBe("50");
+
+    // 403 on run switches to OperatorAccessRequired cleanly
+    await settle(() =>
+      pending
+        .at(-1)
+        ?.reject({ code: "FORBIDDEN", message: "Operator access required" })
+    );
+    expect(document.querySelector("[data-operator-access]")).not.toBeNull();
   });
 
   it("shows run errors and keeps the last result", async () => {

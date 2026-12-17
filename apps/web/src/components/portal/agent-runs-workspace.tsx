@@ -9,6 +9,7 @@ import {
   type AgentTaskStatusValue,
 } from "@darkfactory/api";
 import {
+  Badge,
   Button,
   Input,
   Table,
@@ -38,6 +39,11 @@ import {
   upsertById,
   type AgentOpsGateway,
 } from "./agent-ops-client.tsx";
+import {
+  SegmentedControl,
+  TerminalDrawer,
+  TerminalSelect,
+} from "./quant-controls.tsx";
 
 export interface AgentRunsWorkspaceProps {
   readonly gateway?: AgentOpsGateway;
@@ -171,6 +177,8 @@ export const AgentRunsWorkspace = ({
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
+  const [createFeedback, setCreateFeedback] = useState<string | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
 
   const load = useCallback(async () => {
     setState({ type: "loading" });
@@ -262,10 +270,11 @@ export const AgentRunsWorkspace = ({
 
   const create = async (): Promise<void> => {
     if (draft.title.trim() === "" || draft.agent.trim() === "") {
-      setFeedback("Title and agent are required.");
+      setCreateFeedback("Title and agent are required.");
       return;
     }
     setBusy(true);
+    setCreateFeedback(null);
     try {
       const task = await gateway.createTask({
         kind: draft.kind,
@@ -275,9 +284,11 @@ export const AgentRunsWorkspace = ({
       });
       replaceTask(task);
       setDraft({ ...BLANK_DRAFT, kind: draft.kind, agent: draft.agent });
-      setFeedback(`Created ${task.title}`);
+      const created = `Created ${task.title}`;
+      setCreateFeedback(created);
+      setFeedback(created);
     } catch (error) {
-      setFeedback(describeAgentOpsFailure(error));
+      setCreateFeedback(describeAgentOpsFailure(error));
     } finally {
       setBusy(false);
     }
@@ -301,120 +312,149 @@ export const AgentRunsWorkspace = ({
   if (state.type === "forbidden")
     return <OperatorAccessRequired feature="agent-runs" />;
 
+  const statusOptions = [
+    { label: "All", value: "" as const },
+    ...AGENT_TASK_STATUS_VALUES.map((status) => ({
+      label: labelFor(STATUS_LABELS, status),
+      value: status,
+    })),
+  ];
+  const kindOptions = [
+    { label: "All Kinds", value: "" as const },
+    ...AGENT_TASK_KIND_VALUES.map((kind) => ({
+      label: labelFor(TASK_KIND_LABELS, kind),
+      value: kind,
+    })),
+  ];
+  const rowStatusOptions = AGENT_TASK_STATUS_VALUES.map((status) => ({
+    label: labelFor(STATUS_LABELS, status),
+    value: status,
+  }));
+  const newKindOptions = AGENT_TASK_KIND_VALUES.map((kind) => ({
+    label: labelFor(TASK_KIND_LABELS, kind),
+    value: kind,
+  }));
+
   return (
-    <div className="space-y-6">
-      <section aria-labelledby="agent-runs-create" className="space-y-2">
-        <h2 className="font-medium text-sm" id="agent-runs-create">
-          Create task
-          <InfoGlyph text="Manual entry. Agents create tasks through agentOps.tasks.create with the same fields." />
-        </h2>
-        <div className="flex flex-wrap items-end gap-2">
-          <label className="text-xs">
-            Kind
-            <select
-              aria-label="New task kind"
-              className={`${selectClass} block`}
-              onChange={(event) =>
-                setDraft({
-                  ...draft,
-                  kind: event.target.value as AgentTaskKindValue,
-                })
-              }
-              value={draft.kind}
-            >
-              {AGENT_TASK_KIND_VALUES.map((kind) => (
-                <option key={kind} value={kind}>
-                  {labelFor(TASK_KIND_LABELS, kind)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="text-xs">
-            Agent
-            <Input
-              aria-label="New task agent"
-              maxLength={100}
-              onChange={(event) =>
-                setDraft({ ...draft, agent: event.target.value })
-              }
-              value={draft.agent}
-            />
-          </label>
-          <label className="min-w-64 flex-1 text-xs">
-            Title
-            <Input
-              aria-label="New task title"
-              maxLength={300}
-              onChange={(event) =>
-                setDraft({ ...draft, title: event.target.value })
-              }
-              value={draft.title}
-            />
-          </label>
-          <label className="min-w-64 flex-1 text-xs">
-            Summary (optional)
-            <Input
-              aria-label="New task summary"
-              maxLength={4000}
-              onChange={(event) =>
-                setDraft({ ...draft, summary: event.target.value })
-              }
-              value={draft.summary}
-            />
-          </label>
-          <Button disabled={busy} onClick={() => void create()} type="button">
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <SegmentedControl
+            ariaLabel="Filter by status"
+            onChange={(value) => setStatusFilter(value)}
+            options={statusOptions}
+            value={statusFilter}
+          />
+          <SegmentedControl
+            ariaLabel="Filter by kind"
+            onChange={(value) => setKindFilter(value)}
+            options={kindOptions}
+            value={kindFilter}
+          />
+        </div>
+        <div className="flex items-center gap-2">
+          <Button
+            aria-label="Reload tasks"
+            onClick={() => void load()}
+            type="button"
+            variant="secondary"
+          >
+            <RotateCcw aria-hidden="true" className="size-4" />
+            Reload
+          </Button>
+          <Button onClick={() => setCreateOpen(true)} type="button">
             <Plus aria-hidden="true" className="size-4" />
-            Create task
+            New task
           </Button>
         </div>
-      </section>
-      <div className="flex flex-wrap items-end gap-2">
-        <label className="text-xs">
-          Status
-          <select
-            aria-label="Filter by status"
-            className={`${selectClass} block`}
-            onChange={(event) =>
-              setStatusFilter(event.target.value as AgentTaskStatusValue | "")
-            }
-            value={statusFilter}
-          >
-            <option value="">All</option>
-            {AGENT_TASK_STATUS_VALUES.map((status) => (
-              <option key={status} value={status}>
-                {labelFor(STATUS_LABELS, status)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="text-xs">
-          Kind
-          <select
-            aria-label="Filter by kind"
-            className={`${selectClass} block`}
-            onChange={(event) =>
-              setKindFilter(event.target.value as AgentTaskKindValue | "")
-            }
-            value={kindFilter}
-          >
-            <option value="">All</option>
-            {AGENT_TASK_KIND_VALUES.map((kind) => (
-              <option key={kind} value={kind}>
-                {labelFor(TASK_KIND_LABELS, kind)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <Button
-          aria-label="Reload tasks"
-          onClick={() => void load()}
-          type="button"
-          variant="secondary"
-        >
-          <RotateCcw aria-hidden="true" className="size-4" />
-          Reload
-        </Button>
       </div>
+
+      <TerminalDrawer
+        description="Manual entry. Agents create tasks through agentOps.tasks.create with the same fields."
+        onOpenChange={(next) => {
+          setCreateOpen(next);
+          if (!next) setCreateFeedback(null);
+        }}
+        open={createOpen}
+        title="Create task"
+      >
+        <section aria-labelledby="agent-runs-create" className="space-y-4">
+          <h2 className="sr-only" id="agent-runs-create">
+            Create task
+          </h2>
+          <div className="grid gap-3">
+            <div className="grid gap-1">
+              <span className="font-medium text-muted-foreground text-xs">
+                Kind
+              </span>
+              <TerminalSelect
+                ariaLabel="New task kind"
+                onChange={(kind) =>
+                  setDraft({ ...draft, kind: kind as AgentTaskKindValue })
+                }
+                options={newKindOptions}
+                triggerClassName={selectClass}
+                value={draft.kind}
+              />
+            </div>
+            <label className="grid gap-1 text-xs">
+              <span className="font-medium text-muted-foreground">Agent</span>
+              <Input
+                aria-label="New task agent"
+                maxLength={100}
+                onChange={(event) =>
+                  setDraft({ ...draft, agent: event.target.value })
+                }
+                value={draft.agent}
+              />
+            </label>
+            <label className="grid gap-1 text-xs">
+              <span className="font-medium text-muted-foreground">Title</span>
+              <Input
+                aria-label="New task title"
+                maxLength={300}
+                onChange={(event) =>
+                  setDraft({ ...draft, title: event.target.value })
+                }
+                value={draft.title}
+              />
+            </label>
+            <label className="grid gap-1 text-xs">
+              <span className="font-medium text-muted-foreground">
+                Summary (optional)
+              </span>
+              <Input
+                aria-label="New task summary"
+                maxLength={4000}
+                onChange={(event) =>
+                  setDraft({ ...draft, summary: event.target.value })
+                }
+                value={draft.summary}
+              />
+            </label>
+            <Button
+              disabled={busy}
+              onClick={() => {
+                void create();
+              }}
+              type="button"
+            >
+              <Plus aria-hidden="true" className="size-4" />
+              Create task
+            </Button>
+            {createFeedback === null ? null : (
+              <p
+                aria-live="polite"
+                className="text-foreground text-sm"
+                role="status"
+              >
+                {createFeedback}
+              </p>
+            )}
+          </div>
+        </section>
+      </TerminalDrawer>
+
       <div aria-live="polite" className="min-h-5 text-sm" role="status">
         {feedback}
       </div>
@@ -430,14 +470,17 @@ export const AgentRunsWorkspace = ({
           </Button>
         </div>
       ) : state.tasks.length === 0 ? (
-        <p className="text-muted-foreground text-sm">
+        <p className="rounded-xl border border-border bg-card p-4 text-muted-foreground text-sm">
           No tasks match. Agents record tasks through the agentOps API, or
-          create one above.
+          create one with New task.
         </p>
       ) : (
         // `relative` makes the scroll box the containing block of the absolutely
         // positioned sr-only "Expand" label, so it cannot widen the page on a phone.
-        <div className="relative overflow-x-auto" data-agent-tasks-scroll>
+        <div
+          className="relative overflow-x-auto rounded-xl border border-border bg-card p-2"
+          data-agent-tasks-scroll
+        >
           <Table
             containerClassName="overflow-visible"
             className="w-full text-sm"
@@ -462,13 +505,19 @@ export const AgentRunsWorkspace = ({
                   Status
                   <InfoGlyph text="Running sets the started time once. Succeeded, failed and cancelled set the finished time. Queued clears both." />
                 </TableHead>
-                <TableHead className="text-muted-foreground" scope="col">
+                <TableHead
+                  className="text-right text-muted-foreground"
+                  scope="col"
+                >
                   Duration
                 </TableHead>
                 <TableHead className="text-muted-foreground" scope="col">
                   Metrics
                 </TableHead>
-                <TableHead className="text-muted-foreground" scope="col">
+                <TableHead
+                  className="text-right text-muted-foreground"
+                  scope="col"
+                >
                   Updated (UTC)
                 </TableHead>
               </TableRow>
@@ -479,7 +528,9 @@ export const AgentRunsWorkspace = ({
                 return (
                   <Fragment key={task.id}>
                     <TableRow
-                      className="border-border border-b [&>td]:align-top [&>th]:align-top"
+                      className={`border-border border-b [&>td]:align-top [&>th]:align-top ${
+                        open ? "bg-primary-subtle/20" : ""
+                      }`}
                       data-task-id={task.id}
                     >
                       <TableCell className="whitespace-normal py-1">
@@ -507,53 +558,53 @@ export const AgentRunsWorkspace = ({
                         className="h-auto whitespace-normal py-1 font-normal"
                         scope="row"
                       >
-                        {task.title}
+                        <span className="font-medium text-foreground">
+                          {task.title}
+                        </span>
                         {task.summary === null ? null : (
                           <div className="text-muted-foreground text-xs">
                             {task.summary.slice(0, 200)}
                           </div>
                         )}
                       </TableHead>
-                      <TableCell className="whitespace-normal py-1 font-mono text-xs">
-                        {labelFor(TASK_KIND_LABELS, task.kind)}
+                      <TableCell className="whitespace-normal py-1">
+                        <Badge variant="outline">
+                          {labelFor(TASK_KIND_LABELS, task.kind)}
+                        </Badge>
                       </TableCell>
                       <TableCell className="whitespace-normal py-1 font-mono text-xs">
                         {task.agent}
                       </TableCell>
                       <TableCell className="whitespace-normal py-1">
-                        <select
-                          aria-label={`${task.title} status`}
-                          className={selectClass}
+                        <TerminalSelect
+                          ariaLabel={`${task.title} status`}
+                          className="w-36"
                           disabled={busy}
-                          onChange={(event) =>
+                          onChange={(nextStatus) =>
                             void changeStatus(
                               task,
-                              event.target.value as AgentTaskStatusValue
+                              nextStatus as AgentTaskStatusValue
                             )
                           }
+                          options={rowStatusOptions}
+                          triggerClassName={selectClass}
                           value={task.status}
-                        >
-                          {AGENT_TASK_STATUS_VALUES.map((status) => (
-                            <option key={status} value={status}>
-                              {labelFor(STATUS_LABELS, status)}
-                            </option>
-                          ))}
-                        </select>
+                        />
                       </TableCell>
-                      <TableCell className="whitespace-normal py-1 font-mono text-xs">
+                      <TableCell className="whitespace-normal py-1 text-right font-mono text-xs tabular-nums">
                         {formatDuration(task)}
                       </TableCell>
                       <TableCell className="whitespace-normal py-1 font-mono text-xs">
                         {formatMetrics(task.metrics)}
                       </TableCell>
-                      <TableCell className="whitespace-normal py-1 font-mono text-muted-foreground text-xs">
+                      <TableCell className="whitespace-normal py-1 text-right font-mono text-muted-foreground text-xs tabular-nums">
                         {formatTimestamp(task.updatedAt)}
                       </TableCell>
                     </TableRow>
                     {open ? (
-                      <TableRow className="border-border border-b bg-surface hover:bg-surface">
+                      <TableRow className="border-border border-b bg-background/60 hover:bg-background/60">
                         <TableCell
-                          className="whitespace-normal p-0"
+                          className="whitespace-normal p-4"
                           colSpan={8}
                         >
                           {detail?.type === "loading" ? (
@@ -570,7 +621,7 @@ export const AgentRunsWorkspace = ({
                           ) : detail?.type === "ready" ? (
                             <TaskDetail detail={detail.detail} />
                           ) : null}
-                          <div className="flex gap-2 pb-2">
+                          <div className="mt-3 flex gap-2">
                             <Input
                               aria-label={`Event for ${task.title}`}
                               maxLength={2000}

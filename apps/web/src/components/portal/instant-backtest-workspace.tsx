@@ -8,7 +8,7 @@ import {
   type InstantBacktestSeries,
   type InstantBacktestSeriesListOutput,
 } from "@darkfactory/api";
-import { StatCard } from "@darkfactory/ui";
+import { Badge, Button, Input, StatCard } from "@darkfactory/ui";
 import {
   lazy,
   Suspense,
@@ -38,6 +38,7 @@ import {
   TypeScriptEngineLine,
 } from "./engine-comparison.tsx";
 import { describeMarketDataFailure } from "./market-data-client.ts";
+import { TerminalSelect, TerminalSlider } from "./quant-controls.tsx";
 import {
   CAUSE_FLAT_RETURNS,
   CAUSE_NO_CLOSED_TRADES,
@@ -267,22 +268,26 @@ const ParamField = ({
   };
   return (
     <div className="space-y-1">
-      <label className="block font-medium text-sm" htmlFor={id}>
-        {spec.label}
-      </label>
+      <div className="flex items-center justify-between gap-2">
+        <label className="block font-medium text-sm" htmlFor={id}>
+          {spec.label}
+        </label>
+        <span className="font-mono text-primary text-xs tabular-nums">
+          {value}
+        </span>
+      </div>
       <div className="flex items-center gap-3">
-        <input
-          aria-label={`${spec.label} slider`}
-          className="h-11 min-w-0 flex-1 accent-primary"
+        <TerminalSlider
+          ariaLabel={`${spec.label} slider`}
+          className="min-w-0 flex-1"
           max={spec.max}
           min={spec.min}
-          onChange={(event) => update(event.currentTarget.value)}
+          onChange={onChange}
           step={spec.step}
-          type="range"
           value={value}
         />
-        <input
-          className="h-11 w-24 rounded-md border border-input bg-transparent px-2 text-right text-sm tabular-nums"
+        <Input
+          className="w-24 text-right font-mono tabular-nums"
           id={id}
           max={spec.max}
           min={spec.min}
@@ -300,7 +305,46 @@ const ParamField = ({
 };
 
 const selectClass =
-  "h-11 w-full rounded-md border border-input bg-transparent px-3 text-sm";
+  "min-h-11 w-full rounded-md border border-border bg-background px-3 text-sm";
+
+const DD_WIDTH = 960;
+const DD_HEIGHT = 140;
+
+const underwaterPath = (
+  equity: InstantBacktestRunOutput["equity"]
+): Readonly<{ line: string; area: string; minDdPct: number }> => {
+  const firstPoint = equity[0];
+  const lastPoint = equity.at(-1);
+  if (
+    firstPoint === undefined ||
+    lastPoint === undefined ||
+    equity.length < 2
+  ) {
+    return { area: "", line: "", minDdPct: 0 };
+  }
+  let peak = firstPoint.equity;
+  const series = equity.map((point) => {
+    if (point.equity > peak) peak = point.equity;
+    const dd = peak > 0 ? ((point.equity - peak) / peak) * 100 : 0;
+    return { dd, t: point.t };
+  });
+  const minDdPct = Math.min(0, ...series.map((item) => item.dd));
+  const floor = Math.min(-1, minDdPct);
+  const firstT = firstPoint.t;
+  const span = Math.max(1, lastPoint.t - firstT);
+  const line = series
+    .map((item, index) => {
+      const x = (((item.t - firstT) / span) * DD_WIDTH).toFixed(1);
+      const y = ((item.dd / floor) * (DD_HEIGHT - 12) + 6).toFixed(1);
+      return `${index === 0 ? "M" : "L"}${x},${y}`;
+    })
+    .join(" ");
+  return {
+    area: `${line} L${DD_WIDTH},6 L0,6 Z`,
+    line,
+    minDdPct,
+  };
+};
 
 const Results = ({ result }: { readonly result: RunResult }) => {
   const { output } = result;
@@ -313,16 +357,15 @@ const Results = ({ result }: { readonly result: RunResult }) => {
       })),
     [output.equity]
   );
+  const underwater = useMemo(
+    () => underwaterPath(output.equity),
+    [output.equity]
+  );
   const cards: readonly [string, string][] = [
+    ["Sharpe", formatRatio(stats.sharpe, notDefined(CAUSE_FLAT_RETURNS))],
     ["Total return", percentOf(stats.totalReturn)],
     ["CAGR", formatPercent(stats.cagr, notComputed(CAUSE_PERIOD_TOO_SHORT))],
     ["Max drawdown", percentOf(stats.maxDrawdown)],
-    ["Sharpe", formatRatio(stats.sharpe, notDefined(CAUSE_FLAT_RETURNS))],
-    [
-      "Sortino",
-      formatRatio(stats.sortino, notDefined(CAUSE_NO_LOSING_PERIODS)),
-    ],
-    ["Trades", String(stats.trades)],
     [
       "Win rate",
       formatPercent(stats.winRate, notDefined(CAUSE_NO_CLOSED_TRADES)),
@@ -330,6 +373,11 @@ const Results = ({ result }: { readonly result: RunResult }) => {
     [
       "Profit factor",
       formatRatio(stats.profitFactor, profitFactorNullText(stats.trades)),
+    ],
+    ["Trades", String(stats.trades)],
+    [
+      "Sortino",
+      formatRatio(stats.sortino, notDefined(CAUSE_NO_LOSING_PERIODS)),
     ],
     ["Time in market", percentOf(stats.exposure)],
     ["Buy and hold", percentOf(stats.buyHoldReturn)],
@@ -339,7 +387,7 @@ const Results = ({ result }: { readonly result: RunResult }) => {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         {cards.map(([label, value]) => (
           <StatCard
-            className="px-4 py-4"
+            className="rounded-xl border border-border bg-card px-4 py-4"
             data-stat={label}
             key={label}
             label={label}
@@ -347,22 +395,62 @@ const Results = ({ result }: { readonly result: RunResult }) => {
           />
         ))}
       </div>
-      <ChartRendererBoundary>
-        <Suspense
-          fallback={
-            <p className="h-[220px] text-muted-foreground text-xs">
-              Loading chart…
-            </p>
-          }
-        >
-          <LazyBacktestSeriesChart
-            caption={`Equity, start = 1. ${stats.bars.toLocaleString("en-US")} bars; chart shows ${points.length.toLocaleString("en-US")} points.`}
-            label="Strategy equity curve"
-            points={points}
-            yLabel="Equity"
-          />
-        </Suspense>
-      </ChartRendererBoundary>
+      <div className="rounded-xl border border-border bg-card p-4">
+        <ChartRendererBoundary>
+          <Suspense
+            fallback={
+              <p className="h-[220px] text-muted-foreground text-xs">
+                Loading chart…
+              </p>
+            }
+          >
+            <LazyBacktestSeriesChart
+              caption={`Equity, start = 1. ${stats.bars.toLocaleString("en-US")} bars; chart shows ${points.length.toLocaleString("en-US")} points.`}
+              label="Strategy equity curve"
+              points={points}
+              yLabel="Equity"
+            />
+          </Suspense>
+        </ChartRendererBoundary>
+      </div>
+      {underwater.line === "" ? null : (
+        <div className="rounded-xl border border-border bg-card p-4">
+          <div className="mb-2 flex items-center justify-between text-xs">
+            <span className="font-medium text-foreground">
+              Underwater Drawdown (%)
+            </span>
+            <span className="font-mono text-destructive tabular-nums">
+              Min {underwater.minDdPct.toFixed(1)}%
+            </span>
+          </div>
+          <svg
+            aria-label="Underwater drawdown chart"
+            className="h-auto w-full rounded-md border border-border/60 bg-background"
+            role="img"
+            viewBox={`0 0 ${DD_WIDTH} ${DD_HEIGHT}`}
+          >
+            <line
+              stroke="var(--border)"
+              strokeWidth={1}
+              x1={0}
+              x2={DD_WIDTH}
+              y1={6}
+              y2={6}
+            />
+            <path
+              d={underwater.area}
+              fill="var(--destructive)"
+              fillOpacity={0.18}
+            />
+            <path
+              d={underwater.line}
+              fill="none"
+              stroke="var(--destructive)"
+              strokeWidth={1.75}
+            />
+          </svg>
+        </div>
+      )}
       <p className="text-muted-foreground text-xs">
         Data: {series.source}. {series.barCount.toLocaleString("en-US")} bars,{" "}
         {formatDate(series.firstT)} to {formatDate(series.lastT)}. Source
@@ -480,6 +568,10 @@ export const InstantBacktestWorkspace = ({
         },
         (error: unknown) => {
           if (sendQueued() || mine !== generation.current) return;
+          if (isOperatorAccessDenied(error)) {
+            setSeriesState({ type: "forbidden" });
+            return;
+          }
           setRun((previous) => ({
             ...previous,
             message: describeMarketDataFailure(error).message,
@@ -537,13 +629,35 @@ export const InstantBacktestWorkspace = ({
 
   const visible = visibleSeries(seriesState.series, universe);
 
+  const seriesOptions = visible.series.map((entry) => ({
+    label: `${entry.symbol} ${entry.timeframe === "1d" ? "daily" : "1-minute"} (${entry.barCount.toLocaleString("en-US")} bars)`,
+    value: seriesKey(entry),
+  }));
+  const ruleOptions = [
+    { label: "Moving-average cross", value: "smaCross" as const },
+    { label: "Breakout (prior high and low)", value: "breakout" as const },
+  ];
+
   return (
-    <div className="grid gap-6 lg:grid-cols-[22rem_minmax(0,1fr)]">
+    <div className="grid gap-6 lg:grid-cols-[22rem_minmax(0,1fr)] lg:items-start">
       <form
         aria-label="Backtest parameters"
-        className="space-y-4 rounded-xl border p-4"
+        className="space-y-4 rounded-xl border border-border bg-card p-4"
         onSubmit={(event) => event.preventDefault()}
       >
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-semibold text-foreground text-sm">
+            Strategy Parameters
+          </h2>
+          <Button
+            onClick={() => setParams(DEFAULT_INSTANT_PARAMS)}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            Reset
+          </Button>
+        </div>
         <UniverseSelect
           fallback={visible.fallback}
           onChange={(choice) => {
@@ -558,39 +672,27 @@ export const InstantBacktestWorkspace = ({
           <label className="block font-medium text-sm" htmlFor={seriesId}>
             Bars
           </label>
-          <select
-            className={selectClass}
+          <TerminalSelect
             id={seriesId}
-            onChange={(event) => setSelected(event.currentTarget.value)}
+            onChange={setSelected}
+            options={seriesOptions}
+            triggerClassName={selectClass}
             value={selected}
-          >
-            {visible.series.map((entry) => (
-              <option key={seriesKey(entry)} value={seriesKey(entry)}>
-                {entry.symbol} {entry.timeframe === "1d" ? "daily" : "1-minute"}{" "}
-                ({entry.barCount.toLocaleString("en-US")} bars)
-              </option>
-            ))}
-          </select>
+          />
         </div>
         <div className="space-y-1">
           <label className="block font-medium text-sm" htmlFor={ruleId}>
             Rule
           </label>
-          <select
-            className={selectClass}
+          <TerminalSelect
             id={ruleId}
-            onChange={(event) => {
-              const ruleKind =
-                event.currentTarget.value === "breakout"
-                  ? "breakout"
-                  : "smaCross";
-              setParams((previous) => ({ ...previous, ruleKind }));
-            }}
+            onChange={(ruleKind) =>
+              setParams((previous) => ({ ...previous, ruleKind }))
+            }
+            options={ruleOptions}
+            triggerClassName={selectClass}
             value={params.ruleKind}
-          >
-            <option value="smaCross">Moving-average cross</option>
-            <option value="breakout">Breakout (prior high and low)</option>
-          </select>
+          />
         </div>
         {fields.map((spec) => (
           <ParamField
@@ -600,26 +702,32 @@ export const InstantBacktestWorkspace = ({
             value={params[spec.key]}
           />
         ))}
-        <p className="text-muted-foreground text-xs">
+        <p className="rounded-lg border border-border bg-background/50 p-3 text-muted-foreground text-xs">
           Long only. Signals use each close; fills happen at the next open.
           Stops and targets fill inside the bar. Past results do not predict
           future results.
         </p>
       </form>
-      <section aria-label="Backtest result" className="min-w-0 space-y-3">
-        {request !== null && "error" in request ? (
-          <p className="text-destructive text-sm" role="alert">
-            {request.error}
-          </p>
-        ) : (
-          <p
-            aria-live="polite"
-            className="min-h-5 text-muted-foreground text-sm"
-            data-instant-status={run.status}
-          >
-            {statusText(run)}
-          </p>
-        )}
+      <section aria-label="Backtest result" className="min-w-0 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-4 py-2.5">
+          {request !== null && "error" in request ? (
+            <p className="text-destructive text-sm" role="alert">
+              {request.error}
+            </p>
+          ) : (
+            <p
+              aria-live="polite"
+              className="min-h-5 text-muted-foreground text-sm"
+              data-instant-status={run.status}
+            >
+              {statusText(run)}
+            </p>
+          )}
+          <Badge variant="outline">
+            {series.symbol} {series.timeframe === "1d" ? "Daily" : "1m"} (
+            {series.barCount.toLocaleString("en-US")} bars)
+          </Badge>
+        </div>
         {run.result?.output.comparison === undefined ? null : (
           <div className="space-y-2" data-engine-comparison="on">
             <TypeScriptEngineLine

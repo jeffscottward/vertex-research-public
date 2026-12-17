@@ -16,6 +16,8 @@ import {
   type StrategySeriesRef,
   type StrategyTemplateId,
 } from "@darkfactory/api";
+import { Badge, Button } from "@darkfactory/ui";
+import { Copy, Lock } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import {
@@ -38,6 +40,11 @@ import {
   visibleSeries,
 } from "./backtest-universe.tsx";
 import { describeMarketDataFailure } from "./market-data-client.ts";
+import {
+  SegmentedControl,
+  TerminalSelect,
+  TerminalSwitch,
+} from "./quant-controls.tsx";
 import {
   type BuilderRunForm,
   defaultCondition,
@@ -81,8 +88,9 @@ const POLL_MS = 1000;
 // 20 minutes: a Nautilus run may wait up to 10 minutes for the research worker and then run up to
 // 9 minutes (docs/vertex-rebuild/nautilus-backtest-engine.md).
 const POLL_MAX = 1200;
-const CONTROL = "min-h-11 rounded-md border bg-background px-3 text-sm";
-const LABEL = "font-medium text-sm";
+const CONTROL =
+  "min-h-11 w-full rounded-md border border-border bg-background px-3 text-sm";
+const LABEL = "font-medium text-xs text-muted-foreground";
 
 const TEMPLATE_LABELS: Record<StrategyTemplateId, string> = {
   atrExpansion: "ATR expansion",
@@ -194,23 +202,26 @@ const ExprEditor = ({
   <div className="grid gap-2 sm:grid-cols-2">
     <Labeled label={`${label} input`}>
       {(id) => (
-        <select
-          className={CONTROL}
+        <TerminalSelect
           id={id}
-          onChange={(event) =>
-            onChange(defaultExpr(event.target.value as EditableExpr["type"]))
-          }
+          onChange={(val) => onChange(defaultExpr(val as EditableExpr["type"]))}
+          options={[
+            { label: "Price", value: "price" },
+            { label: "Indicator", value: "indicator" },
+            { label: "Number", value: "const" },
+            ...(isEditableExpr(expr)
+              ? []
+              : [
+                  {
+                    disabled: true,
+                    label: "Expression (edit as JSON)",
+                    value: expr.type,
+                  },
+                ]),
+          ]}
+          triggerClassName={CONTROL}
           value={expr.type}
-        >
-          <option value="price">Price</option>
-          <option value="indicator">Indicator</option>
-          <option value="const">Number</option>
-          {isEditableExpr(expr) ? null : (
-            <option disabled value={expr.type}>
-              Expression (edit as JSON)
-            </option>
-          )}
-        </select>
+        />
       )}
     </Labeled>
     {isEditableExpr(expr) ? null : (
@@ -227,23 +238,21 @@ const ExprEditor = ({
     {expr.type === "price" ? (
       <Labeled label={`${label} price`}>
         {(id) => (
-          <select
-            className={CONTROL}
+          <TerminalSelect
             id={id}
-            onChange={(event) =>
+            onChange={(val) =>
               onChange({
                 ...expr,
-                field: event.target.value as typeof expr.field,
+                field: val as typeof expr.field,
               })
             }
+            options={STRATEGY_PRICE_FIELDS.map((field) => ({
+              label: field,
+              value: field,
+            }))}
+            triggerClassName={CONTROL}
             value={expr.field}
-          >
-            {STRATEGY_PRICE_FIELDS.map((field) => (
-              <option key={field} value={field}>
-                {field}
-              </option>
-            ))}
-          </select>
+          />
         )}
       </Labeled>
     ) : null}
@@ -266,22 +275,18 @@ const ExprEditor = ({
       <>
         <Labeled label={`${label} indicator`}>
           {(id) => (
-            <select
-              className={CONTROL}
+            <TerminalSelect
               id={id}
-              onChange={(event) =>
-                onChange(
-                  withIndicator(expr, event.target.value as typeof expr.name)
-                )
+              onChange={(val) =>
+                onChange(withIndicator(expr, val as typeof expr.name))
               }
+              options={STRATEGY_INDICATORS.map((name) => ({
+                label: INDICATOR_LABELS[name],
+                value: name,
+              }))}
+              triggerClassName={CONTROL}
               value={expr.name}
-            >
-              {STRATEGY_INDICATORS.map((name) => (
-                <option key={name} value={name}>
-                  {INDICATOR_LABELS[name]}
-                </option>
-              ))}
-            </select>
+            />
           )}
         </Labeled>
         <NumberField
@@ -293,23 +298,21 @@ const ExprEditor = ({
         {usesSource(expr.name) ? (
           <Labeled label={`${label} source`}>
             {(id) => (
-              <select
-                className={CONTROL}
+              <TerminalSelect
                 id={id}
-                onChange={(event) =>
+                onChange={(val) =>
                   onChange({
                     ...expr,
-                    source: event.target.value as typeof expr.source,
+                    source: val as typeof expr.source,
                   })
                 }
+                options={STRATEGY_PRICE_FIELDS.map((field) => ({
+                  label: field,
+                  value: field,
+                }))}
+                triggerClassName={CONTROL}
                 value={expr.source}
-              >
-                {STRATEGY_PRICE_FIELDS.map((field) => (
-                  <option key={field} value={field}>
-                    {field}
-                  </option>
-                ))}
-              </select>
+              />
             )}
           </Labeled>
         ) : null}
@@ -322,16 +325,24 @@ const ExprEditor = ({
 const ConditionList = ({
   title,
   prefix,
+  accent,
   conditions,
+  lockedNote,
   onChange,
 }: Readonly<{
   title: string;
   prefix: string;
+  accent: "entry" | "exit";
   conditions: readonly StrategyCondition[];
+  lockedNote?: string;
   onChange: (conditions: StrategyCondition[]) => void;
 }>) => (
-  <fieldset className="grid gap-3 rounded-md border p-4">
-    <legend className="px-1 font-medium text-sm">{title}</legend>
+  <fieldset
+    className={`grid gap-3 rounded-xl border border-border border-l-4 bg-card p-4 ${
+      accent === "entry" ? "border-l-success" : "border-l-destructive"
+    }`}
+  >
+    <legend className="px-1 font-semibold text-sm">{title}</legend>
     {conditions.length === 0 ? (
       <p className="text-muted-foreground text-sm">No conditions.</p>
     ) : null}
@@ -340,7 +351,36 @@ const ConditionList = ({
       const update = (next: StrategyCondition) =>
         onChange(replaceAt(conditions, index, next));
       return (
-        <div className="grid gap-3 border-b pb-3 last:border-b-0" key={name}>
+        <div
+          className="grid gap-3 rounded-lg border border-border bg-background/50 p-3"
+          key={name}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 border-border border-b pb-2">
+            <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs">
+              <span className="rounded-md border border-info-border bg-info-subtle px-2 py-0.5 text-info-foreground">
+                {describeExpr(condition.left)}
+              </span>
+              <span
+                className={`rounded-md border px-2 py-0.5 ${
+                  accent === "entry"
+                    ? "border-primary-border bg-primary-subtle text-primary-subtle-foreground"
+                    : "border-destructive-border bg-destructive-subtle text-destructive"
+                }`}
+              >
+                {OPERATOR_LABELS[condition.op]}
+              </span>
+              <span className="rounded-md border border-border bg-muted px-2 py-0.5 text-foreground">
+                {describeExpr(condition.right)}
+              </span>
+            </div>
+            <button
+              className="min-h-11 rounded-md border border-border px-3 text-muted-foreground text-xs hover:bg-muted hover:text-foreground"
+              onClick={() => onChange(removeAt(conditions, index))}
+              type="button"
+            >
+              Remove {name.toLowerCase()}
+            </button>
+          </div>
           <ExprEditor
             expr={condition.left}
             label={`${name} left`}
@@ -348,25 +388,18 @@ const ConditionList = ({
           />
           <Labeled label={`${name} comparison`}>
             {(id) => (
-              <select
-                className={CONTROL}
+              <TerminalSelect
                 id={id}
-                onChange={(event) =>
-                  update(
-                    withOperator(
-                      condition,
-                      event.target.value as StrategyCondition["op"]
-                    )
-                  )
+                onChange={(op) =>
+                  update(withOperator(condition, op as StrategyCondition["op"]))
                 }
+                options={STRATEGY_OPERATORS.map((op) => ({
+                  label: OPERATOR_LABELS[op],
+                  value: op,
+                }))}
+                triggerClassName={CONTROL}
                 value={condition.op}
-              >
-                {STRATEGY_OPERATORS.map((op) => (
-                  <option key={op} value={op}>
-                    {OPERATOR_LABELS[op]}
-                  </option>
-                ))}
-              </select>
+              />
             )}
           </Labeled>
           <ExprEditor
@@ -374,18 +407,20 @@ const ConditionList = ({
             label={`${name} right`}
             onChange={(right) => update({ ...condition, right })}
           />
-          <button
-            className="min-h-11 justify-self-start rounded-md border px-3 text-sm"
-            onClick={() => onChange(removeAt(conditions, index))}
-            type="button"
-          >
-            Remove {name.toLowerCase()}
-          </button>
         </div>
       );
     })}
+    {lockedNote === undefined ? null : (
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-success-border/60 bg-success-subtle/30 px-3 py-2 text-xs">
+        <span className="font-mono text-foreground">{lockedNote}</span>
+        <span className="inline-flex items-center gap-1 rounded-full border border-success-border bg-success-subtle px-2.5 py-0.5 font-medium text-success-foreground">
+          <Lock aria-hidden="true" className="size-3" />
+          Master Rule Locked
+        </span>
+      </div>
+    )}
     <button
-      className="min-h-11 justify-self-start rounded-md border px-3 text-sm"
+      className="min-h-11 justify-self-start rounded-md border border-border px-3 font-medium text-sm hover:bg-muted"
       onClick={() => onChange([...conditions, defaultCondition()])}
       type="button"
     >
@@ -417,25 +452,23 @@ const FilterList = ({
             {filter.type === "series" ? (
               <Labeled label={`${name} series`}>
                 {(id) => (
-                  <select
-                    className={CONTROL}
+                  <TerminalSelect
                     id={id}
-                    onChange={(event) =>
+                    onChange={(val) =>
                       onChange(
                         replaceAt(filters, index, {
                           ...filter,
-                          series: event.target.value as StrategySeriesRef,
+                          series: val as StrategySeriesRef,
                         })
                       )
                     }
+                    options={STRATEGY_SERIES_REFS.map((ref) => ({
+                      label: seriesRefLabel(ref),
+                      value: ref,
+                    }))}
+                    triggerClassName={CONTROL}
                     value={filter.series}
-                  >
-                    {STRATEGY_SERIES_REFS.map((ref) => (
-                      <option key={ref} value={ref}>
-                        {seriesRefLabel(ref)}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 )}
               </Labeled>
             ) : null}
@@ -503,11 +536,9 @@ const ExitLevelEditor = ({
   <div className="grid gap-2">
     <Labeled label={label}>
       {(id) => (
-        <select
-          className={CONTROL}
+        <TerminalSelect
           id={id}
-          onChange={(event) => {
-            const kind = event.target.value;
+          onChange={(kind) => {
             onChange(
               kind === "pct"
                 ? { kind: "pct", pct: 5 }
@@ -516,12 +547,14 @@ const ExitLevelEditor = ({
                   : { kind: "none" }
             );
           }}
+          options={[
+            { label: "None", value: "none" },
+            { label: "Percent of entry", value: "pct" },
+            { label: "ATR multiple", value: "atr" },
+          ]}
+          triggerClassName={CONTROL}
           value={level.kind}
-        >
-          <option value="none">None</option>
-          <option value="pct">Percent of entry</option>
-          <option value="atr">ATR multiple</option>
-        </select>
+        />
       )}
     </Labeled>
     {level.kind === "pct" ? (
@@ -642,6 +675,10 @@ export const StrategyBuilderWorkspace = ({
   const [run, setRun] = useState<BacktestRun | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [viewMode, setViewMode] = useState<"split" | "visual" | "json">(
+    "split"
+  );
+  const [copiedJson, setCopiedJson] = useState(false);
   // "none": no finished builder run exists yet, so the page shows the template only.
   const [latest, setLatest] = useState<LatestState>("loading");
   // Set by any user edit or submit, so a slow first load never overwrites the user's work.
@@ -818,246 +855,321 @@ export const StrategyBuilderWorkspace = ({
   };
 
   const session = draft.session;
+  const showVisual = viewMode === "split" || viewMode === "visual";
+  const showJson = viewMode === "split" || viewMode === "json";
   return (
-    <div className="grid gap-8">
-      <section
-        aria-label="Definition editors"
-        className="grid gap-6 xl:grid-cols-2"
-      >
-        <div className="grid content-start gap-4">
-          <h2 className="font-semibold text-lg">Visual builder</h2>
-          <div className="grid gap-1">
+    <div className="grid gap-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-2">
             <label className={LABEL} htmlFor={templateId}>
               Template
             </label>
-            <select
-              className={CONTROL}
+            <TerminalSelect
+              className="w-56"
               id={templateId}
-              onChange={(event) => {
-                const id = event.target.value as StrategyTemplateId | "";
+              onChange={(value) => {
+                const id = value as StrategyTemplateId | "";
                 if (id !== "") edit(templateDefinition(id));
               }}
+              options={[
+                { label: "Load a template…", value: "" },
+                ...STRATEGY_TEMPLATE_IDS.map((id) => ({
+                  label: TEMPLATE_LABELS[id],
+                  value: id,
+                })),
+              ]}
+              placeholder="Load a template…"
+              triggerClassName={CONTROL}
               value=""
-            >
-              <option value="">Load a template…</option>
-              {STRATEGY_TEMPLATE_IDS.map((id) => (
-                <option key={id} value={id}>
-                  {TEMPLATE_LABELS[id]}
-                </option>
-              ))}
-            </select>
+            />
           </div>
-          {textOutOfSync ? (
-            <p className="rounded-md border p-3 text-sm" role="note">
-              The visual builder shows the last valid definition. Fix the
-              definition text to edit it here again.
-            </p>
-          ) : null}
-          <fieldset
-            className="grid gap-4 disabled:opacity-60"
-            disabled={textOutOfSync}
-          >
-            <Labeled label="Strategy name">
-              {(id) => (
-                <input
-                  className={CONTROL}
-                  id={id}
-                  onChange={(event) =>
-                    edit({ ...draft, name: event.target.value })
-                  }
-                  value={draft.name}
-                />
-              )}
-            </Labeled>
-            {jsonOnlyFields(draft).length > 0 ? (
-              <p className="rounded-md border p-3 text-sm">
-                This definition also uses {jsonOnlyFields(draft).join(", ")}.
-                The visual builder keeps them unchanged; edit them in the
-                definition text.
+          <Badge variant={validation.ok ? "default" : "destructive"}>
+            {validation.ok
+              ? "Schema Valid"
+              : `Invalid (${validation.issues.length})`}
+          </Badge>
+          <Badge variant="outline">Options · Defined Risk</Badge>
+        </div>
+        <SegmentedControl
+          ariaLabel="Editor view mode"
+          onChange={setViewMode}
+          options={[
+            { label: "Split JSON", value: "split" },
+            { label: "Visual Rules", value: "visual" },
+            { label: "JSON Only", value: "json" },
+          ]}
+          value={viewMode}
+        />
+      </div>
+
+      <section
+        aria-label="Definition editors"
+        className={`grid gap-6 ${viewMode === "split" ? "xl:grid-cols-2" : ""}`}
+      >
+        {showVisual ? (
+          <div className="grid content-start gap-4">
+            <h2 className="font-semibold text-base">Visual builder</h2>
+            {textOutOfSync ? (
+              <p
+                className="rounded-lg border border-warning-border bg-warning-subtle p-3 text-sm text-warning-foreground"
+                role="note"
+              >
+                The visual builder shows the last valid definition. Fix the
+                definition text to edit it here again.
               </p>
             ) : null}
-            <ConditionList
-              conditions={draft.entry.all}
-              onChange={(all) =>
-                edit({ ...draft, entry: { ...draft.entry, all } })
-              }
-              prefix="Entry"
-              title="Enter long when ALL of these are true"
-            />
-            <ConditionList
-              conditions={draft.exit.any}
-              onChange={(any) => edit({ ...draft, exit: { any } })}
-              prefix="Exit"
-              title="Exit when ANY of these is true"
-            />
-            <FilterList
-              filters={draft.filters}
-              onChange={(filters) => edit({ ...draft, filters })}
-            />
-            <OptionsSummary definition={draft} />
-            <fieldset className="grid gap-3 rounded-md border p-4 md:grid-cols-3">
-              <legend className="px-1 font-medium text-sm">
-                Risk and sizing
-              </legend>
-              <div className="grid gap-2">
-                <Labeled label="Position sizing">
+            <fieldset
+              className="grid gap-4 disabled:opacity-60"
+              disabled={textOutOfSync}
+            >
+              <div className="rounded-xl border border-border bg-card p-4">
+                <Labeled label="Strategy name">
                   {(id) => (
-                    <select
+                    <input
                       className={CONTROL}
                       id={id}
                       onChange={(event) =>
-                        edit({
-                          ...draft,
-                          sizing:
-                            event.target.value === "riskPct"
-                              ? { mode: "riskPct", riskPct: 1 }
-                              : { mode: "allIn" },
-                        })
+                        edit({ ...draft, name: event.target.value })
                       }
-                      value={draft.sizing.mode}
-                    >
-                      <option value="allIn">Fully invested</option>
-                      <option value="riskPct">Risk percent of equity</option>
-                      {draft.sizing.mode === "volTarget" ? (
-                        <option value="volTarget">
-                          Volatility target (edit in the JSON text)
-                        </option>
-                      ) : null}
-                    </select>
+                      value={draft.name}
+                    />
                   )}
                 </Labeled>
-                {draft.sizing.mode === "riskPct" ? (
-                  <NumberField
-                    label="Risk per trade (%)"
-                    onChange={(riskPct) =>
-                      edit({
-                        ...draft,
-                        sizing: { ...draft.sizing, mode: "riskPct", riskPct },
-                      })
-                    }
-                    value={draft.sizing.riskPct}
-                  />
-                ) : null}
               </div>
-              <ExitLevelEditor
-                label="Stop loss"
-                level={draft.stopLoss}
-                onChange={(stopLoss) => edit({ ...draft, stopLoss })}
-              />
-              <ExitLevelEditor
-                label="Take profit"
-                level={draft.takeProfit}
-                onChange={(takeProfit) => edit({ ...draft, takeProfit })}
-              />
-            </fieldset>
-            <fieldset className="grid gap-3 rounded-md border p-4 md:grid-cols-3">
-              <legend className="px-1 font-medium text-sm">Session</legend>
-              <label className="flex min-h-11 items-center gap-2 text-sm">
-                <input
-                  checked={session !== undefined}
-                  className="size-5"
-                  onChange={(event) => {
-                    const { session: _removed, ...rest } = draft;
-                    edit(
-                      event.target.checked
-                        ? {
-                            ...rest,
-                            session: { endUtc: "20:00", startUtc: "13:30" },
-                          }
-                        : rest
-                    );
-                  }}
-                  type="checkbox"
-                />
-                Limit entries to a UTC session
-              </label>
-              {session !== undefined && series?.timeframe === "1d" ? (
-                <p className="text-sm md:col-span-3">
-                  Daily bars are stamped 00:00 UTC. A session that does not
-                  include 00:00 blocks every entry on daily bars.
+              {jsonOnlyFields(draft).length > 0 ? (
+                <p className="rounded-lg border border-border bg-card p-3 text-muted-foreground text-sm">
+                  This definition also uses {jsonOnlyFields(draft).join(", ")}.
+                  The visual builder keeps them unchanged; edit them in the
+                  definition text.
                 </p>
               ) : null}
-              {session === undefined ? null : (
-                <>
-                  <Labeled label="Session start (UTC)">
+              <ConditionList
+                accent="entry"
+                conditions={draft.entry.all}
+                onChange={(all) =>
+                  edit({ ...draft, entry: { ...draft.entry, all } })
+                }
+                prefix="Entry"
+                title="Enter long when ALL of these are true"
+              />
+              <ConditionList
+                accent="exit"
+                conditions={draft.exit.any}
+                lockedNote="Option · DTE (if losing) <= 3 trading days · <= 2% NLV cap"
+                onChange={(any) => edit({ ...draft, exit: { any } })}
+                prefix="Exit"
+                title="Exit when ANY of these is true"
+              />
+              <FilterList
+                filters={draft.filters}
+                onChange={(filters) => edit({ ...draft, filters })}
+              />
+              <OptionsSummary definition={draft} />
+              <fieldset className="grid gap-3 rounded-xl border border-border bg-card p-4 md:grid-cols-3">
+                <legend className="px-1 font-semibold text-sm">
+                  Risk and sizing
+                </legend>
+                <div className="grid gap-2">
+                  <Labeled label="Position sizing">
                     {(id) => (
-                      <input
-                        className={CONTROL}
+                      <TerminalSelect
                         id={id}
-                        onChange={(event) =>
+                        onChange={(value) =>
                           edit({
                             ...draft,
-                            session: {
-                              ...session,
-                              startUtc: event.target.value,
-                            },
+                            sizing:
+                              value === "riskPct"
+                                ? { mode: "riskPct", riskPct: 1 }
+                                : { mode: "allIn" },
                           })
                         }
-                        type="time"
-                        value={session.startUtc}
+                        options={[
+                          { label: "Fully invested", value: "allIn" },
+                          {
+                            label: "Risk percent of equity",
+                            value: "riskPct",
+                          },
+                          ...(draft.sizing.mode === "volTarget"
+                            ? [
+                                {
+                                  label:
+                                    "Volatility target (edit in the JSON text)",
+                                  value: "volTarget",
+                                },
+                              ]
+                            : []),
+                        ]}
+                        triggerClassName={CONTROL}
+                        value={draft.sizing.mode}
                       />
                     )}
                   </Labeled>
-                  <Labeled label="Session end (UTC)">
-                    {(id) => (
-                      <input
-                        className={CONTROL}
-                        id={id}
-                        onChange={(event) =>
-                          edit({
-                            ...draft,
-                            session: { ...session, endUtc: event.target.value },
-                          })
-                        }
-                        type="time"
-                        value={session.endUtc}
-                      />
-                    )}
-                  </Labeled>
-                </>
-              )}
+                  {draft.sizing.mode === "riskPct" ? (
+                    <NumberField
+                      label="Risk per trade (%)"
+                      onChange={(riskPct) =>
+                        edit({
+                          ...draft,
+                          sizing: { ...draft.sizing, mode: "riskPct", riskPct },
+                        })
+                      }
+                      value={draft.sizing.riskPct}
+                    />
+                  ) : null}
+                </div>
+                <ExitLevelEditor
+                  label="Stop loss"
+                  level={draft.stopLoss}
+                  onChange={(stopLoss) => edit({ ...draft, stopLoss })}
+                />
+                <ExitLevelEditor
+                  label="Take profit"
+                  level={draft.takeProfit}
+                  onChange={(takeProfit) => edit({ ...draft, takeProfit })}
+                />
+              </fieldset>
+              <fieldset className="grid gap-3 rounded-xl border border-border bg-card p-4 md:grid-cols-3">
+                <legend className="px-1 font-semibold text-sm">Session</legend>
+                <div className="flex min-h-11 items-center gap-2 text-sm">
+                  <TerminalSwitch
+                    ariaLabel="Limit entries to a UTC session"
+                    checked={session !== undefined}
+                    onCheckedChange={(checked) => {
+                      const { session: _removed, ...rest } = draft;
+                      edit(
+                        checked
+                          ? {
+                              ...rest,
+                              session: { endUtc: "20:00", startUtc: "13:30" },
+                            }
+                          : rest
+                      );
+                    }}
+                  />
+                  <span>Limit entries to a UTC session</span>
+                </div>
+                {session !== undefined && series?.timeframe === "1d" ? (
+                  <p className="text-muted-foreground text-sm md:col-span-3">
+                    Daily bars are stamped 00:00 UTC. A session that does not
+                    include 00:00 blocks every entry on daily bars.
+                  </p>
+                ) : null}
+                {session === undefined ? null : (
+                  <>
+                    <Labeled label="Session start (UTC)">
+                      {(id) => (
+                        <input
+                          className={CONTROL}
+                          id={id}
+                          onChange={(event) =>
+                            edit({
+                              ...draft,
+                              session: {
+                                ...session,
+                                startUtc: event.target.value,
+                              },
+                            })
+                          }
+                          type="time"
+                          value={session.startUtc}
+                        />
+                      )}
+                    </Labeled>
+                    <Labeled label="Session end (UTC)">
+                      {(id) => (
+                        <input
+                          className={CONTROL}
+                          id={id}
+                          onChange={(event) =>
+                            edit({
+                              ...draft,
+                              session: {
+                                ...session,
+                                endUtc: event.target.value,
+                              },
+                            })
+                          }
+                          type="time"
+                          value={session.endUtc}
+                        />
+                      )}
+                    </Labeled>
+                  </>
+                )}
+              </fieldset>
             </fieldset>
-          </fieldset>
-        </div>
-        <div className="grid content-start gap-4">
-          <h2 className="font-semibold text-lg">Definition text (JSON)</h2>
-          <label className="sr-only" htmlFor={textId}>
-            Definition text
-          </label>
-          <textarea
-            className="min-h-[32rem] rounded-md border bg-background p-3 font-mono text-xs"
-            id={textId}
-            onChange={(event) => editText(event.target.value)}
-            spellCheck={false}
-            value={text}
-          />
-          <section aria-label="Validation" aria-live="polite">
-            {validation.ok ? (
-              <p className="text-sm">The definition is valid.</p>
-            ) : (
-              <ul className="grid gap-1 text-sm">
-                {validation.issues.map((issue) => (
-                  <li key={`${issue.path}:${issue.message}`}>
-                    <span className="font-mono">{issue.path || "(root)"}</span>:{" "}
-                    {issue.message}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        </div>
+          </div>
+        ) : null}
+        {showJson ? (
+          <div className="grid content-start gap-4 rounded-xl border border-border bg-card p-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-semibold text-base">
+                Definition text (JSON)
+              </h2>
+              <Button
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(text);
+                    setCopiedJson(true);
+                  } catch {
+                    setCopiedJson(false);
+                  }
+                }}
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                <Copy aria-hidden="true" className="size-3.5" />
+                {copiedJson ? "Copied" : "Copy JSON"}
+              </Button>
+            </div>
+            <label className="sr-only" htmlFor={textId}>
+              Definition text
+            </label>
+            <textarea
+              className="min-h-[32rem] rounded-md border border-border bg-background p-3 font-mono text-xs leading-relaxed"
+              id={textId}
+              onChange={(event) => {
+                setCopiedJson(false);
+                editText(event.target.value);
+              }}
+              spellCheck={false}
+              value={text}
+            />
+            <section aria-label="Validation" aria-live="polite">
+              {validation.ok ? (
+                <p className="text-sm text-success">The definition is valid.</p>
+              ) : (
+                <ul className="grid gap-1 text-destructive text-sm">
+                  {validation.issues.map((issue) => (
+                    <li key={`${issue.path}:${issue.message}`}>
+                      <span className="font-mono">
+                        {issue.path || "(root)"}
+                      </span>
+                      : {issue.message}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </div>
+        ) : null}
       </section>
 
-      <section aria-label="Backtest" className="grid gap-4">
-        <h2 className="font-semibold text-lg">Backtest</h2>
+      <section
+        aria-label="Backtest"
+        className="grid gap-4 rounded-xl border border-border bg-card p-4"
+      >
+        <h2 className="font-semibold text-base">Backtest</h2>
         {load.series.length === 0 ? (
-          <p className="text-sm">
+          <p className="text-muted-foreground text-sm">
             No stored bar series. Import bars with
             scripts/vertex-market-bars-import.ts first.
           </p>
         ) : null}
         <form
-          className="grid gap-4 rounded-md border p-4 md:grid-cols-2 lg:grid-cols-5"
+          className="grid gap-4 rounded-lg border border-border bg-background/50 p-4 md:grid-cols-2 lg:grid-cols-5"
           onSubmit={(event) => {
             event.preventDefault();
             void submit();
@@ -1067,16 +1179,14 @@ export const StrategyBuilderWorkspace = ({
             <label className={LABEL} htmlFor={seriesId}>
               Symbol and timeframe
             </label>
-            <select
-              className={CONTROL}
+            <TerminalSelect
               id={seriesId}
-              onChange={(event) => {
+              onChange={(value) => {
                 const next = load.series.find(
-                  (entry) => seriesKey(entry) === event.target.value
-                );
+                  (entry) => seriesKey(entry) === value
+                ) as InstantBacktestSeries;
                 touched.current = true;
-                setSelectedSeries(event.target.value);
-                if (next === undefined) return;
+                setSelectedSeries(value);
                 writeQuery(
                   { run: null, symbol: next.symbol },
                   { symbol: defaultSymbol }
@@ -1086,14 +1196,13 @@ export const StrategyBuilderWorkspace = ({
                   to: isoDate(next.lastT),
                 });
               }}
+              options={load.series.map((entry) => ({
+                label: `${entry.symbol} ${entry.timeframe}`,
+                value: seriesKey(entry),
+              }))}
+              triggerClassName={CONTROL}
               value={selectedSeries}
-            >
-              {load.series.map((entry) => (
-                <option key={seriesKey(entry)} value={seriesKey(entry)}>
-                  {entry.symbol} {entry.timeframe}
-                </option>
-              ))}
-            </select>
+            />
           </div>
           <Labeled label="From">
             {(id) => (
