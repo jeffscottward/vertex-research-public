@@ -60,7 +60,7 @@ The reference fixture was generated with TA-Lib C 0.8.1 through Python TA-Lib 0.
 
 - Hand-computed cases: `services/research/tests/test_indicators.py` and `apps/web/src/features/charts/indicator-math.test.ts` use the same small inputs and the same expected values.
 - TA-Lib reference: `services/research/tests/fixtures/indicator-reference.json` holds 80 synthetic bars and TA-Lib output. Both test files compare every bar that TA-Lib defines.
-- To regenerate the fixture, follow the steps in `services/research/tests/fixtures/make_indicator_reference.py`. TA-Lib is not a project dependency; use a throwaway virtual environment.
+- To regenerate the fixture, follow the steps in `services/research/tests/fixtures/make_indicator_reference.py`. Python TA-Lib is not a project dependency; use a throwaway virtual environment.
 - Run the Python tests from `services/research` with `python -m pytest tests/test_indicators.py`. The CI lanes do not run the Python research suite, so RSI parity, the SMMA, VWAP and ATR(1) hand cases and the Python input guards are checked only by local runs. The web tests cover the same formulas except RSI and rolling VWAP.
 - The Python Bollinger, rolling VWAP and Stochastic kernels use running windows (O(rows)). A brute-force test checks them on 600 random bars.
 - Z-score and realized volatility: hand cases and a brute-force check in `services/research/tests/test_indicators.py`.
