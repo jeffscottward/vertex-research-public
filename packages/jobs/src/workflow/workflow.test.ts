@@ -24,6 +24,7 @@ import {
   MAX_WORKFLOW_SCOPE_PATH_BYTES,
   MAX_WORKFLOW_SCOPE_PATHS,
   MAX_WORKFLOW_STAGE_ATTEMPTS_V1,
+  MAX_WORKFLOW_TASK_REVISIONS_V1,
   parseWorkflowEffectScopeV1,
   replayWorkflowV1,
   sha256Hex,
@@ -1220,7 +1221,7 @@ describe("state machine boundaries", () => {
     );
   });
 
-  return it("rejects mutations from both terminal states", () => {
+  it("rejects mutations from both terminal states", () => {
     const completed = live(verifying(), verification()).snapshot;
     const cancelled = live(initial(), {
       ...base("cancelled"),
@@ -1243,5 +1244,65 @@ describe("state machine boundaries", () => {
     return expect(() => live(cancelled, retry)).toThrow(
       "cancelled is terminal"
     );
+  });
+
+  return it("bounds blocked plan revisions by MAX_WORKFLOW_STAGE_ATTEMPTS_V1 and awaitingApproval revisions by MAX_WORKFLOW_TASK_REVISIONS_V1 (TLA+ PlanRetriesBounded)", () => {
+    let current = planning();
+    for (let attempt = 1; attempt < MAX_WORKFLOW_STAGE_ATTEMPTS_V1; attempt++) {
+      const blocked = live(current, {
+        ...base(`fail-plan-${attempt}`),
+        type: "EFFECT_FAILED",
+        effectKind: "plan",
+        failure,
+      }).snapshot;
+      const revised = live(blocked, {
+        ...base(`revise-blocked-${attempt}`),
+        type: "PLAN_REVISION_REQUESTED",
+        clarification: `Blocked revision ${attempt}.`,
+      });
+      expect(revised.snapshot.context.attempts.plan).toBe(attempt + 1);
+      current = revised.snapshot;
+    }
+    const exhaustedBlocked = live(current, {
+      ...base("fail-plan-final"),
+      type: "EFFECT_FAILED",
+      effectKind: "plan",
+      failure,
+    }).snapshot;
+    expect(exhaustedBlocked.context.attempts.plan).toBe(
+      MAX_WORKFLOW_STAGE_ATTEMPTS_V1
+    );
+    expect(() =>
+      live(exhaustedBlocked, {
+        ...base("revise-past-attempt-cap"),
+        type: "PLAN_REVISION_REQUESTED",
+        clarification: "Should fail because plan attempts are exhausted.",
+      })
+    ).toThrow(WorkflowRetryLimitReachedError);
+
+    let approvedStage = awaitingApproval();
+    for (let rev = 1; rev < MAX_WORKFLOW_TASK_REVISIONS_V1; rev++) {
+      const revised = live(approvedStage, {
+        ...base(`revise-awaiting-${rev}`),
+        type: "PLAN_REVISION_REQUESTED",
+        clarification: `Revision ${rev + 1}.`,
+      }).snapshot;
+      expect(revised.context.taskRevision).toBe(rev + 1);
+      expect(revised.context.attempts.plan).toBe(1);
+      approvedStage = live(revised, {
+        ...plan(),
+        eventId: `plan-rev-${rev + 1}`,
+      }).snapshot;
+    }
+    expect(approvedStage.context.taskRevision).toBe(
+      MAX_WORKFLOW_TASK_REVISIONS_V1
+    );
+    return expect(() =>
+      live(approvedStage, {
+        ...base("revise-past-revision-cap"),
+        type: "PLAN_REVISION_REQUESTED",
+        clarification: "Should fail at taskRevision cap.",
+      })
+    ).toThrow(WorkflowRetryLimitReachedError);
   });
 });

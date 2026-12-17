@@ -3061,7 +3061,7 @@ describe("workflow runtime composition", () => {
       })
     ).rejects.toBeInstanceOf(WorkflowRunNotFoundError);
   });
-  return it("preserves one shutdown failure and aggregates concurrent shutdown failures", async () => {
+  it("preserves one shutdown failure and aggregates concurrent shutdown failures", async () => {
     const fake = fakeRepository();
     const allSettled = vi.spyOn(Promise, "allSettled");
     try {
@@ -3107,5 +3107,64 @@ describe("workflow runtime composition", () => {
     } finally {
       allSettled.mockRestore();
     }
+  });
+
+  return it("retains the in-memory claim when failEffect throws transiently so worker catch-retry persists failure (TLA+ FailEffectRetryKeepsClaim)", async () => {
+    const fake = fakeRepository();
+    const failingAdapter: OmpCliAdapter = {
+      execute: vi.fn(async () => ({
+        ...successfulExecution(),
+        status: "failed" as const,
+        exitCode: 1,
+        plan: null,
+        stderr: "transient failure",
+      })),
+      cleanupRetainedWorkspace,
+    };
+    const runtime = runtimeFor(fake, failingAdapter, "unused-worker");
+    await runtime.application.createRun({
+      ownerId: OWNER_ID,
+      event: submission(),
+    });
+    let failCalls = 0;
+    const flakyRepository = Object.freeze({
+      ...fake.repository,
+      failEffect: vi.fn(
+        async (input: Parameters<WorkflowRepository["failEffect"]>[0]) => {
+          failCalls += 1;
+          if (failCalls === 1) {
+            throw new Error("transient db error");
+          }
+          return await fake.repository.failEffect(input);
+        }
+      ),
+    });
+    const outbox = createWorkflowRepositoryOutboxAdapter({
+      repository: flakyRepository,
+      application: runtime.application,
+      now: fake.now,
+    });
+    const worker = createWorkflowOutboxWorker({
+      repository: outbox,
+      adapter: failingAdapter,
+      leaseOwner: "worker-a",
+      authorizeRepository: () => true,
+      leaseMilliseconds: 1000,
+      heartbeatMilliseconds: 100,
+    });
+
+    await expect(worker.runOnce()).resolves.toEqual([
+      { id: fake.outbox()!.id, status: "failed" },
+    ]);
+    expect(flakyRepository.failEffect).toHaveBeenCalledTimes(2);
+    // After the retry succeeded, the claim was cleanly removed from memory.
+    return expect(
+      outbox.heartbeatEffect({
+        id: fake.outbox()!.id,
+        leaseOwner: "worker-a",
+        fenceToken: fake.outbox()!.fence,
+        leaseMilliseconds: 1000,
+      })
+    ).resolves.toBe(false);
   });
 });

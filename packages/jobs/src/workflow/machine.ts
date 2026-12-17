@@ -12,6 +12,7 @@ import { required } from "../server/required.ts";
 import {
   GENESIS_WORKFLOW_JOURNAL_HASH,
   MAX_WORKFLOW_STAGE_ATTEMPTS_V1,
+  MAX_WORKFLOW_TASK_REVISIONS_V1,
   WORKFLOW_MACHINE_ID,
   WORKFLOW_MACHINE_VERSION,
   type WorkflowActiveEffectStateV1,
@@ -305,7 +306,13 @@ const reduceContext = (
           })
         ),
         planClarification: event.clarification,
-        attempts: { ...context.attempts, plan: 1 },
+        // Revising a blocked plan consumes the next plan attempt instead of resetting the counter
+        // (TLA+ WorkflowOutboxApproval :: PlanRetriesBounded); revising an approved-stage plan
+        // starts attempt 1 of the new taskRevision (still capped at MAX_WORKFLOW_TASK_REVISIONS_V1).
+        attempts:
+          previousState === "blocked"
+            ? incrementAttempt(context, "plan")
+            : { ...context.attempts, plan: 1 },
         planEvidenceId: null,
         planHash: null,
         approvalId: null,
@@ -434,6 +441,28 @@ const materializeEffect = (context: WorkflowContextV1): WorkflowEffectV1 => {
   };
 };
 
+const assertPlanRevisionAllowed = (snapshot: WorkflowSnapshotV1): void => {
+  if (
+    snapshot.state === "blocked" &&
+    snapshot.context.failedStage !== "planning"
+  ) {
+    throw new Error("Workflow plan revision requires a failed plan stage");
+  }
+  const currentRevision = required(
+    snapshot.context.taskRevision,
+    "workflow task revision"
+  );
+  if (currentRevision >= MAX_WORKFLOW_TASK_REVISIONS_V1) {
+    throw new WorkflowRetryLimitReachedError();
+  }
+  if (
+    snapshot.state === "blocked" &&
+    snapshot.context.attempts.plan >= MAX_WORKFLOW_STAGE_ATTEMPTS_V1
+  ) {
+    throw new WorkflowRetryLimitReachedError();
+  }
+};
+
 const emitsEffect = (event: WorkflowEventV1): boolean => {
   return (
     event.type === "RUN_SUBMITTED" ||
@@ -470,12 +499,8 @@ export const transitionWorkflowV1 = (
       throw new WorkflowRetryLimitReachedError();
     }
   }
-  if (
-    event.type === "PLAN_REVISION_REQUESTED" &&
-    snapshot.state === "blocked" &&
-    snapshot.context.failedStage !== "planning"
-  ) {
-    throw new Error("Workflow plan revision requires a failed plan stage");
+  if (event.type === "PLAN_REVISION_REQUESTED") {
+    assertPlanRevisionAllowed(snapshot);
   }
 
   if (event.type === "EFFECT_FAILED") {

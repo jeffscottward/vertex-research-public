@@ -1119,33 +1119,34 @@ export const createWorkflowRepositoryOutboxAdapter = (
     failEffect: async (input) => {
       const parsed = owned(input);
       if (parsed === null) return "unpersisted" as const;
-      try {
-        if (
-          input.result.retryable &&
-          parsed.claim.attemptCount + 1 < MAX_EFFECT_ATTEMPTS
-        ) {
-          const retried = await options.repository.failEffect({
-            id: input.id,
-            leaseOwner: input.leaseOwner,
-            fence: input.fenceToken,
-            error: input.result.failureCode,
-            retryAt: new Date(
-              now().getTime() +
-                BASE_RETRY_MILLISECONDS * 2 ** parsed.claim.attemptCount
-            ),
-          });
-          return retried ? ("retry" as const) : ("unpersisted" as const);
-        }
-        const projection = await options.application.failEffect({
-          ...parsed.metadata,
-          result: input.result,
+      // Delete the in-memory claim only after persistence resolves; a transient DB
+      // throw must keep the claim so workflow-worker catch-retry still owns it
+      // (TLA+ WorkflowOutboxApproval :: FailEffectRetryKeepsClaim).
+      if (
+        input.result.retryable &&
+        parsed.claim.attemptCount + 1 < MAX_EFFECT_ATTEMPTS
+      ) {
+        const retried = await options.repository.failEffect({
+          id: input.id,
+          leaseOwner: input.leaseOwner,
+          fence: input.fenceToken,
+          error: input.result.failureCode,
+          retryAt: new Date(
+            now().getTime() +
+              BASE_RETRY_MILLISECONDS * 2 ** parsed.claim.attemptCount
+          ),
         });
-        return projection === null
-          ? ("unpersisted" as const)
-          : ("persisted" as const);
-      } finally {
         claims.delete(input.id);
+        return retried ? ("retry" as const) : ("unpersisted" as const);
       }
+      const projection = await options.application.failEffect({
+        ...parsed.metadata,
+        result: input.result,
+      });
+      claims.delete(input.id);
+      return projection === null
+        ? ("unpersisted" as const)
+        : ("persisted" as const);
     },
   });
 };
