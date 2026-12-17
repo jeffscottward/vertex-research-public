@@ -2070,3 +2070,185 @@ def test_main_needs_its_arguments(capsys):
         cli.main(["--data", "x"], stdin=io.StringIO("{}"))
     assert usage.value.code == 2
     assert "--chain-store" in capsys.readouterr().err
+
+
+# --------------------------------------------------------------------------- calendar spread C wiring
+
+def _calendar_sleeve(**changes) -> dict:
+    return {
+        "anchorDelta": 0.3,
+        "budgetPct": 1,
+        "definitionNote": "SPY 100/200d 0.30d long call calendar spread.",
+        "definitionVariant": "as_studied",
+        "dteMin": 80,
+        "dteTarget": 100,
+        "farDteMin": 160,
+        "farDteTarget": 200,
+        "key": "calendar-spread-c",
+        "maxTermRatio": 1.1,
+        "name": "Long calendar spread C",
+        "runKey": "lib/long-calendar-spread-c",
+        "structure": "callCalendar",
+        "symbols": ["SPY"],
+        "widthSigma": 0,
+        **changes,
+    }
+
+
+def _calendar_plan(**changes) -> dict:
+    return {
+        "id": "calendar-spread-c-paper",
+        "limits": {"maxPositions": 1, "nameRiskCapPct": 2, "openRiskCapPct": 2, "positionRiskPct": 1},
+        "name": "Long calendar spread C (paper promotion)",
+        "sleeves": [_calendar_sleeve()],
+        "status": "proposed",
+        "version": 1,
+        **changes,
+    }
+
+
+def _calendar_dataset(last_day: str, *, last_vix6m: float = 20.5, drop_vix6m_day: str | None = None) -> pf.Dataset:
+    base = _dataset(last_day)
+    days = base.calendar
+    vix6m = {day: 20.5 for day in days[:-1]}
+    vix6m[days[-1]] = last_vix6m
+    if drop_vix6m_day is not None:
+        vix6m.pop(drop_vix6m_day, None)
+    return pf.Dataset(base.bars, {**base.series, "VIX6M": vix6m})
+
+
+def test_calendar_spread_c_definition_sleeve_check_and_required_series():
+    facts = _facts()
+    runs = qi.family(facts)
+    sleeve = _calendar_sleeve()
+    definition, start = gl.build_definition(sleeve, runs, facts)
+    assert definition["calendarFormKey"] == "lib/long-calendar-spread-c"
+    assert definition["options"]["structure"] == "callCalendar"
+    assert definition["portfolio"]["symbols"] == ["SPY"]
+    assert start == "2008-01-02"
+    gl.check_sleeve(sleeve, definition)
+
+    # Non-as_studied variant refused on calendar form.
+    with pytest.raises(gl.GoLiveError, match="supports definitionVariant 'as_studied' only"):
+        gl.build_definition(_calendar_sleeve(definitionVariant="always_on_entry"), runs, facts)
+
+    # Mismatched sleeve terms refused.
+    for field, bad_value in (("farDteTarget", 180), ("farDteMin", 150), ("widthSigma", 1), ("maxTermRatio", 1.2),
+                             ("anchorDelta", 0.5)):
+        with pytest.raises(gl.GoLiveError, match=field):
+            gl.check_sleeve(_calendar_sleeve(**{field: bad_value}), definition)
+
+    # Required series and history readers include VIX, VIX3M, VIX6M, and IRX.
+    req = gl.required_series(definition)
+    assert set(req) == {"VIX", "VIX3M", "VIX6M", "IRX"}
+    readers = gl.history_readers([sleeve], {sleeve["key"]: (definition, start)})
+    assert "VIX6M" in readers and "VIX3M" in readers and "SPY bars" in readers
+
+
+def test_calendar_spread_c_generates_valid_paper_draft_and_fails_closed_on_missing_vix6m(tmp_path, monkeypatch):
+    (tmp_path / "chains").mkdir()
+    data = _calendar_dataset("2026-11-11")
+    pins = {**SYNTHETIC_PINS, "VIX6M": (FIRST_DAY, ())}
+    monkeypatch.setattr(gl, "TESTED_GAPS", pins)
+
+    # Missing VIX6M on last_day fails closed with StaleDataError.
+    stale_data = _calendar_dataset("2026-11-11", drop_vix6m_day="2026-11-11")
+    with pytest.raises(gl.StaleDataError, match="VIX6M"):
+        gl.generate(_calendar_plan(), stale_data, _facts(), tmp_path / "chains", "2026-11-12", NOW)
+
+    # Historical hole in VIX6M fails closed with StaleDataError.
+    hole_data = _calendar_dataset("2026-11-11", drop_vix6m_day="2026-06-10")
+    with pytest.raises(gl.StaleDataError, match="VIX6M"):
+        gl.generate(_calendar_plan(), hole_data, _facts(), tmp_path / "chains", "2026-11-12", NOW)
+
+    # Valid run emits a signal_today callCalendar candidate with farExpiry > expiry, equal strikes, and thesis.
+    document = gl.generate(_calendar_plan(), data, _facts(), tmp_path / "chains", "2026-11-12", NOW)
+    assert document["planId"] == "calendar-spread-c-paper"
+    assert len(document["candidates"]) == 1
+    cand = document["candidates"][0]
+    assert cand["structure"] == "callCalendar"
+    assert cand["symbol"] == "SPY"
+    assert cand["entryBasis"] == gl.SIGNAL_TODAY
+    assert cand["longStrike"] == cand["shortStrike"] and cand["longStrike"] > 0
+    assert cand["farExpiry"] > cand["expiry"] > "20261112"
+    assert cand["quote"] is None  # 100/200 DTE is outside 30-75 DTE Yahoo chain store
+    assert any("VIX6M" in line for line in cand["signalFacts"])
+    assert any("Term ratio" in line for line in cand["signalFacts"])
+    assert "width 0 sigma" not in cand["topDownThesis"]["portfolioVolatilityTarget"]
+    assert "near DTE target 100/min 80, far DTE target 200/min 160" in cand["topDownThesis"]["portfolioVolatilityTarget"]
+    gl.check_candidate(cand, "2026-11-12")
+
+    # When Rule 4 (far ATM IV <= 1.10x near ATM IV) fails on last_day, mid-cycle refresh is skipped -> MODEL_HOLDS.
+    steep_data = _calendar_dataset("2026-11-11", last_vix6m=45.0)
+    steep_doc = gl.generate(_calendar_plan(), steep_data, _facts(), tmp_path / "chains", "2026-11-12", NOW)
+    assert len(steep_doc["candidates"]) == 1
+    steep_cand = steep_doc["candidates"][0]
+    assert steep_cand["entryBasis"] == gl.MODEL_HOLDS
+    assert any("term structure" in line for line in steep_cand["signalFacts"])
+
+
+def test_calendar_check_candidate_and_in_range_chain_snapping(tmp_path, monkeypatch):
+    (tmp_path / "chains").mkdir()
+    data = _calendar_dataset("2026-11-11")
+    pins = {**SYNTHETIC_PINS, "VIX6M": (FIRST_DAY, ())}
+    monkeypatch.setattr(gl, "TESTED_GAPS", pins)
+
+    # First get a valid calendar candidate and verify check_candidate rejects broken calendar invariants.
+    document = gl.generate(_calendar_plan(), data, _facts(), tmp_path / "chains", "2026-11-12", NOW)
+    valid = copy.deepcopy(document["candidates"][0])
+    for change, match in (
+        ({"shortStrike": valid["longStrike"] + 5}, "equal strikes"),
+        ({"farExpiry": None}, "needs farExpiry"),
+        ({"farExpiry": valid["expiry"]}, "needs farExpiry"),
+        ({"farExpiry": "20260230"}, "needs farExpiry"),
+    ):
+        with pytest.raises(gl.UnsafeOutputError, match=match):
+            gl.check_candidate({**valid, **change}, "2026-11-12")
+    # Non-calendar candidate carrying farExpiry is refused.
+    vert = {**valid, "structure": "callDebitVertical", "shortStrike": valid["longStrike"] + 10}
+    with pytest.raises(gl.UnsafeOutputError, match="must not carry farExpiry"):
+        gl.check_candidate(vert, "2026-11-12")
+
+    # In-range calendar chain snapping (wide mocked DTE_RANGE) snaps to common listed strike and quotes from single run.
+    near_iso = f"{valid['expiry'][:4]}-{valid['expiry'][4:6]}-{valid['expiry'][6:8]}"
+    far_iso = f"{valid['farExpiry'][:4]}-{valid['farExpiry'][4:6]}-{valid['farExpiry'][6:8]}"
+    strike = valid["longStrike"]
+    run_dir = tmp_path / "chains" / "2026-11-11" / "203000Z"
+    run_dir.mkdir(parents=True)
+    (run_dir / "summary.json").write_text(json.dumps({
+        "fetchedAt": "2026-11-11T20:30:00Z", "symbols": ["SPY"], "errors": {},
+    }))
+    (run_dir / f"SPY-{near_iso}-calls.csv").write_text(
+        f"strike,bid,ask\n{strike - 10},15.0,15.2\n{strike},9.75,9.85\n{strike + 10},5.0,5.2\n"
+    )
+    (run_dir / f"SPY-{far_iso}-calls.csv").write_text(
+        f"strike,bid,ask\n{strike - 10},20.0,20.2\n{strike},14.5,14.6\n{strike + 10},10.0,10.2\n"
+    )
+    monkeypatch.setattr(gl, "stored_dte_range", lambda: (30, 300))
+    quoted_doc = gl.generate(_calendar_plan(), data, _facts(), tmp_path / "chains", "2026-11-12", NOW)
+    quoted_cand = quoted_doc["candidates"][0]
+    assert quoted_cand["quote"] == {
+        "asOf": "2026-11-11T20:30:00Z",
+        "longAsk": 14.6,
+        "longBid": 14.5,
+        "shortAsk": 9.85,
+        "shortBid": 9.75,
+        "source": gl.QUOTE_SOURCE,
+    }
+
+
+def test_dataset_from_dir_loads_optional_vix6m(tmp_path):
+    # Minimal qc-ports directory with optional VIX6M.csv -> loaded into Dataset.series.
+    from strategies.qc_ports import data as qd
+    for sym in qd.ETF_SYMBOLS:
+        (tmp_path / f"{sym}.csv").write_text("date,open,high,low,close,adj_close\n2026-01-02,100,101,99,100,100\n")
+    for fut in qd.FUTURES:
+        (tmp_path / f"{fut}.csv").write_text("date,open,high,low,close,adj_close\n2026-01-02,100,101,99,100,100\n")
+    for idx in qd.INDICES:
+        (tmp_path / f"{idx}.csv").write_text("date,close\n2026-01-02,20.0\n")
+    (tmp_path / "SHILLER.csv").write_text("month,price,earnings\n2025-07,5000,200\n")
+    without = pf.dataset_from_dir(tmp_path)
+    assert "VIX6M" not in without.series
+    (tmp_path / "VIX6M.csv").write_text("date,close\n2026-01-02,22.5\n")
+    with_vix6m = pf.dataset_from_dir(tmp_path)
+    assert with_vix6m.series["VIX6M"] == {"2026-01-02": 22.5}
