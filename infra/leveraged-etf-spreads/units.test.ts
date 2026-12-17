@@ -224,13 +224,22 @@ describe("vertex-leveraged-etf-spreads units", () => {
     expect(result.stdout).not.toContain("args:");
   });
 
-  it("the wrapper runs when LEVERAGED_ETF_SPREADS_STOP_AFTER is today or in the future", () => {
-    const nyToday = new Intl.DateTimeFormat("en-CA", {
-      timeZone: "America/New_York",
-    }).format(new Date());
-    expect(runWrapper({ LEVERAGED_ETF_SPREADS_STOP_AFTER: nyToday })).toBe(
+  it("the wrapper runs when LEVERAGED_ETF_SPREADS_STOP_AFTER is empty, today, or in the future", () => {
+    const formatNyDate = (): string =>
+      new Intl.DateTimeFormat("en-CA", {
+        timeZone: "America/New_York",
+      }).format(new Date());
+    expect(runWrapper({ LEVERAGED_ETF_SPREADS_STOP_AFTER: "" })).toBe(
       output("runner")
     );
+    // Guard against crossing 00:00:00 America/New_York between formatting and running the wrapper.
+    const before = formatNyDate();
+    let stdout = runWrapper({ LEVERAGED_ETF_SPREADS_STOP_AFTER: before });
+    const after = formatNyDate();
+    if (after !== before) {
+      stdout = runWrapper({ LEVERAGED_ETF_SPREADS_STOP_AFTER: after });
+    }
+    expect(stdout).toBe(output("runner"));
     expect(runWrapper({ LEVERAGED_ETF_SPREADS_STOP_AFTER: "2099-12-31" })).toBe(
       output("runner")
     );
@@ -244,7 +253,7 @@ describe("vertex-leveraged-etf-spreads units", () => {
     mkdirSync(join(root, "runner"));
     writeFileSync(join(shims, "uv"), FAKE_UV);
     chmodSync(join(shims, "uv"), 0o755);
-    for (const bad of ["not-a-date", "2026-02-30"]) {
+    for (const bad of ["not-a-date", "2026-02-30", " 2027-01-05 "]) {
       const result = spawnSync("bash", [WRAPPER], {
         encoding: "utf8",
         env: {

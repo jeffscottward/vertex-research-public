@@ -17,7 +17,7 @@ All 8 trading knowledge-base agents on `omarchy-rig` (`127.0.0.1:8787`) answered
 | --- | --- | --- | --- | --- |
 | Q1 | Session aggregation rule (deferred Stage 2 Q2) | **A:** Keep median of `>= 2` counted reads `<= 4.0%`, keep diagnostics (`worstReadPct`, `readRangePct`, `medianWidthUsd`), keep cheap-band flag | 8 of 8 | No rule change in `spread_gate.py` or `gate_v2.py` |
 | Q2 | Holiday-week weekly expiry split | **A:** Keep two expiry types (`monthly`, `weekly`); record caveat that all 4 collected weekly sessions were holiday weeks; leave holiday status derivable from `(day, expiry)` | 8 of 8 | No schema or expiry-type change |
-| Q3 | Collector timer fate and Stage 3 Postgres | **B:** Keep `vertex-leveraged-etf-spreads.timer` running through `2027-01-05` (12 more NYSE sessions) to capture 1 ordinary weekly cycle (`2027-01-08`), then stop automatically unless a reader exists; keep Stage 3 Postgres parked | 7 of 8 (`A`: 1) | Add optional `LEVERAGED_ETF_SPREADS_STOP_AFTER` guard to wrapper and set `2027-01-05` on `omarchy-rig` |
+| Q3 | Collector timer fate and Stage 3 Postgres | **B:** Keep `vertex-leveraged-etf-spreads.timer` running through `2027-01-05` (11 more NYSE sessions) to capture 1 ordinary weekly cycle (`2027-01-08`), then stop automatically unless a reader exists; keep Stage 3 Postgres parked | 7 of 8 (`A`: 1) | Add optional `LEVERAGED_ETF_SPREADS_STOP_AFTER` guard to wrapper and set `2027-01-05` on `omarchy-rig` |
 
 ## 10-Session Empirical Dataset (`build-20261217`)
 
@@ -61,7 +61,7 @@ Build command: `gate_v2.py --store ~/.local/share/vertex/leveraged-etf-spreads -
    - Across all 24 `inside-limit` (`<= 4.0%`) fund-sessions, **24 of 24 (100%)** had 3 counted reads.
    - Raising the minimum from 2 to 3 produces **0 pass/fail changes** on any day or 2-day block, while shifting 3 illiquid failing funds from `fail` to `spread-not-measured` (`fewer-than-2-judged-sessions` increases from 2 to 5 on monthly).
 2. **Rule C (`worstReadPct <= 4.0%`) over-penalizes single-snapshot noise:**
-   - Across all 471 judged sessions with spreads, `readRangePct` has median 4.84 pp (p90 13.20 pp). That dispersion comes from illiquid `> 8%` names.
+   - Across all 460 judged sessions with spreads (`472` judged minus `11 too-few-two-sided-quotes` and `1 no-two-sided-quote`), `readRangePct` has median 4.84 pp (p90 13.20 pp). That dispersion comes from illiquid `> 8%` names.
    - Among `inside-limit` (`<= 4.0%`) sessions (`n = 24`), `readRangePct` has median **0.71 pp** (p90 2.74 pp) and `worstReadPct - valuePct` has median **0.24 pp** (p90 1.72 pp).
    - Switching to `worstReadPct <= 4.0%` flips **9 of 24 (37.5%)** `inside-limit` sessions to `fail`:
      - `SOXL` `2026-12-10` monthly (`med = 3.85%`, `worst = 4.01%`, range 0.24 pp — fails by 1 bp)
@@ -74,7 +74,7 @@ Build command: `gate_v2.py --store ~/.local/share/vertex/leveraged-etf-spreads -
 
 ## Active Vertex Market Notes (Context Inputs)
 
-Read via `vertex-market-note list` on `2026-12-17` (17 active notes; research context only — no note sets a gate, cap, or size). Two notes provide market-structure context for the December sessions:
+Read via `vertex-market-note list` on `2026-12-17` (17 active notes; research context only — no note sets a gate, cap, or size). Three notes provide market-structure context for the December sessions:
 
 - **`2026-12-12` Triple Witching (`2026-12-18`) volatility flush and OpEx positioning reset** (`stance: neutral`, `confidence: medium`; verification: 1 supported, 0 contradicted, 0 cannot check, 2 unverified — not fully checked). Relevant because sessions 5–8 (`2026-12-10`..`15`) measured the `2026-12-18` quarterly Triple Witching monthly chain.
 - **`2026-12-12` FlexTiger 6-signal checklist and year-end liquidity stress** (`stance: risk-off`, `confidence: medium`; verification: 9 supported, 2 contradicted, 1 cannot check, 0 unverified — all claims checked) and **`2026-12-13` Fed hike / AI infrastructure risk-off** (`stance: risk-off`, `confidence: medium`; verification: 0 supported, 12 unverified — not fully checked). Relevant because elevated December volatility coincided with tighter `SOXL` spreads (`1.78%` monthly median) while sub-dollar `NVDL` mid prices fell from `$1.57`–`$1.66` in November to `$0.50`–`$0.86` in December.
@@ -107,7 +107,7 @@ No trading knowledge base holds direct rules on leveraged-ETF intraday option qu
 
 1. **Hard automatic cutoff after `2027-01-05`:** `infra/leveraged-etf-spreads/vertex-leveraged-etf-spreads-run` now supports optional `LEVERAGED_ETF_SPREADS_STOP_AFTER` (`YYYY-MM-DD`, inclusive in `America/New_York`). On `omarchy-rig`, `~/.config/vertex/leveraged-etf-spreads.env` sets `LEVERAGED_ETF_SPREADS_STOP_AFTER=2027-01-05`. Starting `2027-01-06`, the wrapper logs a skip line and exits `0` without starting `uv` or contacting Cboe/Yahoo. This captures the `2027-01-08` ordinary weekly cycle (`2026-12-29`..`2027-01-05`) and prevents unbounded background collection.
 2. **Core-7 Yahoo IP protection (unchanged Stage 1 rollback trigger):** If `vertex-option-chain.service` fails on any day that a leveraged-ETF spread run sees a Yahoo rate limit (`429` / `yahoo-rate-limited`), disable `vertex-leveraged-etf-spreads.timer` immediately.
-3. **Universe file age caveat (35 days):** Renewing `~/.local/share/vertex/leveraged-etf-spreads-universe.json` via `universe.py` is currently blocked by the same Cboe Cloudflare HTTP 403 (`cdn.cboe.com`). Because `spread_reads.py` reads only symbol names and `optionsListed` flags from the universe file, keeping the 2026-11-12 universe (793 funds / 458 optionable) is safe for the 12-session bounded window.
+3. **Universe file age caveat (35 days):** Renewing `~/.local/share/vertex/leveraged-etf-spreads-universe.json` via `universe.py` is currently blocked by the same Cboe Cloudflare HTTP 403 (`cdn.cboe.com`). Because `spread_reads.py` reads only symbol names and `optionsListed` flags from the universe file, keeping the 2026-11-12 universe (793 funds / 458 optionable) is safe for the 11-session bounded window.
 4. **Source provenance caveat:** Sessions 5–10 (`2026-12-10`..`17`) ran under Yahoo fallback (`chainSource: "yahoo"`) with no Cboe dual-source cross-check (sessions 1–4 paired median absolute gap was 1.13 pp, median signed `yahoo - cboe` was `-0.11` pp across 77 paired sessions).
 5. **Stage 3 Postgres disposition (`vertex-leveraged-etf-gate-v2-stage3`):** The session-rule review entry criterion is now **met**. Stage 3 remains **parked** because zero code readers of `typeLabels` exist in the repository (the follow-up share test PR #400 passed 0 of 32 rows; `AGENTS.md` Golden Rule 12 forbids speculative Postgres infrastructure).
 
