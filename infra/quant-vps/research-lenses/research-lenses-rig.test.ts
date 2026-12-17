@@ -3,12 +3,13 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { IBKR_BUDGET_MINUTES } from "../../../scripts/research-lenses/history-bars.ts";
@@ -16,6 +17,13 @@ import { IBKR_BUDGET_MINUTES } from "../../../scripts/research-lenses/history-ba
 // The rig runs the research-lens data jobs from an export of this repo, pushes their output to
 // QuantVPS, and the tailnet Caddy serves it. These tests keep the three files that must agree
 // (units, push script, Caddy template) in step, and run the fetch script against a local git repo.
+const ARCHIVE_PATHS_RE = /git -C "\$REPO" archive "origin\/\$BRANCH" ([^|]+)/u;
+const RELATIVE_IMPORT_RE = /\bfrom\s+["'](\.[^"']+)["']/gu;
+const TEST_FILE_RE = /\.test\.ts$/u;
+const WHITESPACE_RE = /\s+/u;
+const TRAILING_SLASH_RE = /\/+$/u;
+const MISSING_INDICATORS_RE = /packages\/shared\/src\/indicators\/index\.ts/u;
+
 const here = (name: string): string =>
   fileURLToPath(new URL(name, import.meta.url));
 const read = (name: string): string => readFileSync(here(name), "utf8");
@@ -174,7 +182,7 @@ describe("vertex-research-lenses-fetch", () => {
     }
   };
 
-  const setup = (withCollector: boolean) => {
+  const setup = (withCollector: boolean, withIndicators = true) => {
     const root = mkdtempSync(join(tmpdir(), "vtx-lenses-"));
     dirs.push(root);
     const origin = join(root, "origin");
@@ -185,6 +193,15 @@ describe("vertex-research-lenses-fetch", () => {
       join(origin, "scripts/research-lenses", collector),
       "export {};\n"
     );
+    if (withIndicators) {
+      mkdirSync(join(origin, "packages/shared/src/indicators"), {
+        recursive: true,
+      });
+      writeFileSync(
+        join(origin, "packages/shared/src/indicators/index.ts"),
+        "export {};\n"
+      );
+    }
     writeFileSync(join(origin, "apps/not-exported.txt"), "x\n");
     git(origin, "init", "-q", "-b", "main");
     git(origin, "add", ".");
@@ -218,8 +235,8 @@ describe("vertex-research-lenses-fetch", () => {
     return { app, run };
   };
 
-  it("replaces the runner directory with only the research-lens scripts", () => {
-    const { app, run } = setup(true);
+  it("replaces the runner directory with only the archived research-lens paths", () => {
+    const { app, run } = setup(true, true);
     expect(run.status).toBe(0);
     expect(run.stderr).toContain("research lenses from origin/main");
     expect(
@@ -227,14 +244,63 @@ describe("vertex-research-lenses-fetch", () => {
         join(app, "scripts/research-lenses/collect-rotation-matrix.ts")
       )
     ).toBe(true);
+    expect(
+      existsSync(join(app, "packages/shared/src/indicators/index.ts"))
+    ).toBe(true);
     expect(existsSync(join(app, "apps"))).toBe(false);
     expect(existsSync(join(app, "stale.ts"))).toBe(false);
   });
 
   it("fails and keeps the previous runner directory when the branch has no collector", () => {
-    const { app, run } = setup(false);
+    const { app, run } = setup(false, true);
     expect(run.status).not.toBe(0);
     expect(run.stderr).toMatch(/collect-rotation-matrix\.ts/u);
     expect(existsSync(join(app, "stale.ts"))).toBe(true);
+  });
+
+  it("fails and keeps the previous runner directory when shared indicators are missing", () => {
+    const { app, run } = setup(true, false);
+    expect(run.status).not.toBe(0);
+    expect(run.stderr).toMatch(MISSING_INDICATORS_RE);
+    expect(existsSync(join(app, "stale.ts"))).toBe(true);
+  });
+
+  it("archives every relative runtime dependency imported by research-lens scripts", () => {
+    const script = read("./vertex-research-lenses-fetch");
+    const match = ARCHIVE_PATHS_RE.exec(script);
+    expect(match?.[1]).toBeDefined();
+    const archivedPrefixes = (match?.[1] ?? "")
+      .trim()
+      .split(WHITESPACE_RE)
+      .map((dir) => `${dir.replace(TRAILING_SLASH_RE, "")}/`);
+
+    const lensDir = join(repoRoot, "scripts/research-lenses");
+    const queue = readdirSync(lensDir)
+      .filter((name) => name.endsWith(".ts") && !TEST_FILE_RE.test(name))
+      .map((name) => join(lensDir, name));
+    const seen = new Set<string>();
+
+    while (queue.length > 0) {
+      const file = queue.pop();
+      if (file === undefined || seen.has(file)) {
+        continue;
+      }
+      seen.add(file);
+      const source = readFileSync(file, "utf8");
+      for (const hit of source.matchAll(RELATIVE_IMPORT_RE)) {
+        const spec = hit[1];
+        if (spec === undefined) {
+          continue;
+        }
+        const target = resolve(dirname(file), spec);
+        const relTarget = relative(repoRoot, target).replaceAll("\\", "/");
+        expect(existsSync(target), `${file} -> ${spec}`).toBe(true);
+        expect(
+          archivedPrefixes.some((prefix) => relTarget.startsWith(prefix)),
+          `${relTarget} imported from ${relative(repoRoot, file)} must be in vertex-research-lenses-fetch`
+        ).toBe(true);
+        queue.push(target);
+      }
+    }
   });
 });
