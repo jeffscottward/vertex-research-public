@@ -13,7 +13,7 @@ import {
 } from "@darkfactory/ui";
 import { Upload } from "lucide-react";
 import { useId, useState } from "react";
-
+import { SegmentedPills } from "../portal-controls.tsx";
 import {
   MANUAL_IMPORT_SOURCES,
   type PickListImportParse,
@@ -47,16 +47,19 @@ export const PickListImportPanel = ({
   today,
 }: PickListImportPanelProps) => {
   const id = useId();
-  const [sourceId, setSourceId] = useState<string>(MANUAL_IMPORT_SOURCES[0].id);
+  type ManualSource = (typeof MANUAL_IMPORT_SOURCES)[number];
+  const [sourceId, setSourceId] = useState<ManualSource["id"]>(
+    MANUAL_IMPORT_SOURCES[0].id
+  );
+  const sourceById = Object.fromEntries(
+    MANUAL_IMPORT_SOURCES.map((entry) => [entry.id, entry])
+  ) as Record<ManualSource["id"], ManualSource>;
+  const source = sourceById[sourceId];
   const [name, setName] = useState("");
   const [asOf, setAsOf] = useState(() => today ?? todayIso());
   const [text, setText] = useState("");
   const [preview, setPreview] = useState<PickListImportParse | null>(null);
   const [save, setSave] = useState<SaveState>({ type: "idle" });
-
-  const source =
-    MANUAL_IMPORT_SOURCES.find((entry) => entry.id === sourceId) ??
-    MANUAL_IMPORT_SOURCES[0];
   const slug = slugifyListName(name);
   const canSave = preview !== null && preview.members.length > 0 && slug !== "";
 
@@ -111,21 +114,18 @@ export const PickListImportPanel = ({
           }}
         >
           <div className="flex flex-wrap gap-3">
-            <label className="space-y-1 text-sm" htmlFor={`${id}-source`}>
+            <div className="space-y-1 text-sm" id={`${id}-source`}>
               <span className="block">Source</span>
-              <select
-                className="h-11 max-w-full rounded-md border bg-background px-3"
-                id={`${id}-source`}
-                onChange={(event) => setSourceId(event.target.value)}
+              <SegmentedPills
+                ariaLabel="Import source"
+                onChange={setSourceId}
+                options={MANUAL_IMPORT_SOURCES.map((entry) => ({
+                  label: entry.label,
+                  value: entry.id,
+                }))}
                 value={sourceId}
-              >
-                {MANUAL_IMPORT_SOURCES.map((entry) => (
-                  <option key={entry.id} value={entry.id}>
-                    {entry.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+              />
+            </div>
             <label className="space-y-1 text-sm" htmlFor={`${id}-name`}>
               <span className="block">List name</span>
               <Input

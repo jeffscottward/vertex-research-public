@@ -187,10 +187,22 @@ const mount = async (
   return container;
 };
 
+const SIGNAL_PILL_ARIA: Record<string, string> = {
+  "Alert on": "Signal alert type",
+  Condition: "Signal condition",
+  Frequency: "Signal frequency",
+  Timeframe: "Signal timeframe",
+};
+
 const labelled = <T extends HTMLElement>(
   container: HTMLElement,
   text: string
 ) => {
+  const pillAria = SIGNAL_PILL_ARIA[text];
+  if (pillAria !== undefined) {
+    const group = container.querySelector<T>(`[aria-label="${pillAria}"]`);
+    if (group !== null) return group;
+  }
   const label = [...container.querySelectorAll("label")].find(
     (node) => node.textContent === text
   );
@@ -201,24 +213,24 @@ const labelled = <T extends HTMLElement>(
   return control;
 };
 
-const setValue = async (
-  element: HTMLInputElement | HTMLSelectElement,
-  value: string
-) => {
-  const prototype =
-    element instanceof HTMLSelectElement
-      ? HTMLSelectElement.prototype
-      : HTMLInputElement.prototype;
+const setValue = async (element: HTMLElement, value: string) => {
+  if (element.dataset["slot"] === "segmented-pills") {
+    const btn = element.querySelector<HTMLButtonElement>(
+      `button[data-value="${value}"]`
+    );
+    if (btn === null) throw new Error(`Missing pill ${value}`);
+    await act(async () => {
+      btn.click();
+      await flush();
+    });
+    return;
+  }
   await act(async () => {
-    Object.getOwnPropertyDescriptor(prototype, "value")?.set?.call(
-      element,
-      value
-    );
-    element.dispatchEvent(
-      new Event(element instanceof HTMLSelectElement ? "change" : "input", {
-        bubbles: true,
-      })
-    );
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value"
+    )?.set?.call(element, value);
+    element.dispatchEvent(new Event("input", { bubbles: true }));
     await flush();
   });
 };

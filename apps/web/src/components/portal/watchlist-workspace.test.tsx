@@ -54,12 +54,12 @@ const item = (
   symbol: string,
   overrides: Partial<WatchlistItemOutput> = {}
 ): WatchlistItemOutput => ({
-  id: `id-${symbol}`,
-  symbol,
-  note: null,
-  buyZoneLow: null,
   buyZoneHigh: null,
+  buyZoneLow: null,
   createdAt: at,
+  id: `id-${symbol}`,
+  note: null,
+  symbol,
   updatedAt: at,
   ...overrides,
 });
@@ -118,32 +118,33 @@ describe("watchlist workspace", () => {
   it("pastes symbols, edits a buy zone and note, then removes a row", async () => {
     let rows: WatchlistItemOutput[] = [];
     const gateway: WatchlistGateway = {
-      list: vi.fn(async () => rows),
       add: vi.fn(async (symbols: readonly string[]) => {
         rows = [item("AAA"), item("BBB.X")];
         return {
-          items: rows,
           added: ["AAA", "BBB.X"],
           existing: [],
+          items: rows,
           rejected: symbols.filter((token) => token === "9ZZ"),
         };
       }),
+      list: vi.fn(async () => rows),
+      remove: vi.fn(async (id: string) => {
+        rows = rows.filter((row) => row.id !== id);
+      }),
       update: vi.fn(async (id: string, input: WatchlistEditInput) => {
         const next = item("AAA", {
-          note: input.note ?? null,
-          buyZoneLow: input.buyZone?.low ?? null,
           buyZoneHigh: input.buyZone?.high ?? null,
+          buyZoneLow: input.buyZone?.low ?? null,
+          note: input.note ?? null,
         });
         rows = rows.map((row) => (row.id === id ? next : row));
         return next;
-      }),
-      remove: vi.fn(async (id: string) => {
-        rows = rows.filter((row) => row.id !== id);
       }),
     };
     const container = await mount(gateway);
     expect(container.textContent).toContain("No symbols.");
 
+    await clickButton("Add Symbols");
     await setValue(
       byLabel<HTMLTextAreaElement>("Symbols to add"),
       "aaa, bbb.x\n9ZZ"
@@ -159,6 +160,11 @@ describe("watchlist workspace", () => {
       "Added 2 · already listed 0 · rejected 1: 9ZZ"
     );
     expect(byLabel<HTMLTextAreaElement>("Symbols to add").value).toBe("9ZZ");
+    await clickButton("Close Add symbols");
+    await clickButton("Quick view BBB.X");
+    expect(
+      container.querySelector("[data-slot='watchlist-quick-view']")?.textContent
+    ).toContain("Quick View · BBB.X");
 
     await clickButton("Edit AAA");
     await setValue(byLabel<HTMLInputElement>("AAA buy zone low"), "15");
@@ -180,12 +186,16 @@ describe("watchlist workspace", () => {
     await setValue(byLabel<HTMLInputElement>("AAA note"), "base retest");
     await clickButton("Save");
     expect(gateway.update).toHaveBeenCalledWith("id-AAA", {
+      buyZone: { high: "12.5", low: "10" },
       note: "base retest",
-      buyZone: { low: "10", high: "12.5" },
     });
     const aaa = container.querySelector('tr[data-symbol="AAA"]')!;
     expect(aaa.textContent).toContain("10 – 12.5");
     expect(aaa.textContent).toContain("base retest");
+    await clickButton("Quick view AAA");
+    expect(
+      container.querySelector("[data-slot='watchlist-quick-view']")?.textContent
+    ).toContain("base retest");
 
     const order = () =>
       [...container.querySelectorAll("tbody tr")].map((row) =>
@@ -228,26 +238,47 @@ describe("watchlist workspace", () => {
       finishRemoval = resolve;
     });
     const gateway: WatchlistGateway = {
-      list: vi.fn(async () => [item("AAA"), item("BBB")]),
       add: vi
         .fn()
         .mockRejectedValueOnce(failure("FORBIDDEN"))
         .mockResolvedValueOnce({
-          items: [item("AAA"), item("BBB"), item("CCC")],
           added: ["CCC"],
           existing: ["AAA"],
+          items: [item("AAA"), item("BBB"), item("CCC")],
           rejected: [],
         }),
-      update: vi.fn().mockRejectedValueOnce(failure("NOT_FOUND")),
+      list: vi.fn(async () => [item("AAA"), item("BBB")]),
       remove: vi
         .fn()
         .mockRejectedValueOnce(failure("UNAUTHORIZED"))
         .mockImplementationOnce(() => removal),
+      update: vi.fn().mockRejectedValueOnce(failure("NOT_FOUND")),
     };
     const container = await mount(gateway);
     const status = () =>
       container.querySelector('[role="status"]')?.textContent;
 
+    // Also exercise filter pills (In Buy Zone, Has Notes, All)
+    const filterPills = [
+      ...container.querySelectorAll("[data-slot='segmented-pills'] button"),
+    ] as HTMLButtonElement[];
+    await act(async () => {
+      filterPills[1]?.click();
+      return await flush();
+    });
+    expect(container.textContent).toContain(
+      "No watchlist symbols match this filter."
+    );
+    await act(async () => {
+      filterPills[2]?.click();
+      return await flush();
+    });
+    await act(async () => {
+      filterPills[0]?.click();
+      return await flush();
+    });
+
+    await clickButton("Add Symbols");
     await clickButton("Add symbols");
     expect(status()).toBe(
       "Nothing to add. Paste symbols separated by commas, spaces or newlines."
@@ -269,7 +300,10 @@ describe("watchlist workspace", () => {
     expect(status()).toBe("Not permitted for this session.");
     await clickButton("Add symbols");
     expect(status()).toBe("Added 1 · already listed 1 · rejected 0");
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    await clickButton("Add Symbols");
     expect(byLabel<HTMLTextAreaElement>("Symbols to add").value).toBe("");
+    await clickButton("Close Add symbols");
 
     const rowAlert = () =>
       container.querySelector('tr[data-symbol="AAA"] [role="alert"]')
@@ -329,6 +363,7 @@ describe("watchlist workspace", () => {
 
   return it("shows a retryable error state when the list fails", async () => {
     const gateway: WatchlistGateway = {
+      add: vi.fn(),
       list: vi
         .fn()
         .mockRejectedValueOnce(
@@ -340,9 +375,8 @@ describe("watchlist workspace", () => {
           )
         )
         .mockResolvedValueOnce([item("AAA")]),
-      add: vi.fn(),
-      update: vi.fn(),
       remove: vi.fn(),
+      update: vi.fn(),
     };
     const container = await mount(gateway);
     expect(container.querySelector('[role="alert"]')?.textContent).toContain(

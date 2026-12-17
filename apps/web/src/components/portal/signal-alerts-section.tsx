@@ -24,6 +24,7 @@ import {
   describeBackfill,
   type SignalAlertsGateway,
 } from "./signal-alerts-client.ts";
+import { SegmentedPills } from "./portal-controls.tsx";
 
 /** " 2 series failed: NQ 15m (no bars), ES 1h (HTTP 503)." after a manual check, or "" without a failure. */
 const seriesErrorsText = (
@@ -108,9 +109,6 @@ const DIRECTION_LABELS: Readonly<Record<Direction, string>> = {
 };
 
 const POLL_OVERLAP_MS = 5 * 60_000;
-
-const selectClass =
-  "min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm";
 
 export type SignalAlertForm = Readonly<{
   preset: Preset;
@@ -564,74 +562,50 @@ export function SignalAlertsSection({
               className="min-h-11"
               id={`${ids}-symbol`}
               maxLength={12}
-              placeholder="SPY or NQ=F"
               onChange={(event) => setSymbol(event.target.value)}
+              placeholder="SPY or NQ=F"
               value={symbol}
             />
           </div>
-          <div className="space-y-1">
-            <label className="text-sm" htmlFor={`${ids}-timeframe`}>
-              Timeframe
-            </label>
-            <select
-              className={selectClass}
-              id={`${ids}-timeframe`}
-              onChange={(event) =>
-                setTimeframe(event.target.value as SignalAlertTimeframe)
-              }
+          <div className="space-y-1.5 sm:col-span-2">
+            <span className="block text-sm">Timeframe</span>
+            <SegmentedPills
+              ariaLabel="Signal timeframe"
+              onChange={setTimeframe}
+              options={SIGNAL_ALERT_TIMEFRAMES.map((entry) => ({
+                label: entry,
+                value: entry,
+              }))}
               value={timeframe}
-            >
-              {SIGNAL_ALERT_TIMEFRAMES.map((entry) => (
-                <option key={entry} value={entry}>
-                  {entry}
-                </option>
-              ))}
-            </select>
+            />
           </div>
-          <div className="space-y-1 sm:col-span-2">
-            <label className="text-sm" htmlFor={`${ids}-preset`}>
-              Alert on
-            </label>
-            <select
-              className={selectClass}
-              id={`${ids}-preset`}
-              onChange={(event) =>
-                setForm(withPreset(form, event.target.value as Preset))
-              }
+          <div className="space-y-1.5 sm:col-span-2 lg:col-span-4">
+            <span className="block text-sm">Alert on</span>
+            <SegmentedPills
+              ariaLabel="Signal alert type"
+              onChange={(next) => setForm(withPreset(form, next))}
+              options={PRESETS.map((entry) => ({
+                label: PRESET_LABELS[entry],
+                value: entry,
+              }))}
               value={form.preset}
-            >
-              {PRESETS.map((entry) => (
-                <option key={entry} value={entry}>
-                  {PRESET_LABELS[entry]}
-                </option>
-              ))}
-            </select>
+            />
           </div>
           {needsDirection ? (
-            <div className="space-y-1">
-              <label className="text-sm" htmlFor={`${ids}-direction`}>
-                Condition
-              </label>
-              <select
-                className={selectClass}
-                id={`${ids}-direction`}
-                onChange={(event) =>
-                  setForm({
-                    ...form,
-                    direction: event.target.value as Direction,
-                  })
-                }
-                value={form.direction}
-              >
-                {DIRECTIONS.filter(
+            <div className="space-y-1.5 sm:col-span-2">
+              <span className="block text-sm">Condition</span>
+              <SegmentedPills
+                ariaLabel="Signal condition"
+                onChange={(direction) => setForm({ ...form, direction })}
+                options={DIRECTIONS.filter(
                   (entry) =>
                     form.preset !== "opening-range" || entry !== "crosses"
-                ).map((entry) => (
-                  <option key={entry} value={entry}>
-                    {DIRECTION_LABELS[entry]}
-                  </option>
-                ))}
-              </select>
+                ).map((entry) => ({
+                  label: DIRECTION_LABELS[entry],
+                  value: entry,
+                }))}
+                value={form.direction}
+              />
             </div>
           ) : null}
           {needsPeriod ? (
@@ -685,24 +659,17 @@ export function SignalAlertsSection({
               />
             </div>
           ) : null}
-          <div className="space-y-1">
-            <label className="text-sm" htmlFor={`${ids}-frequency`}>
-              Frequency
-            </label>
-            <select
-              className={selectClass}
-              id={`${ids}-frequency`}
-              onChange={(event) =>
-                setFrequency(event.target.value as SignalAlertFrequency)
-              }
+          <div className="space-y-1.5 sm:col-span-2">
+            <span className="block text-sm">Frequency</span>
+            <SegmentedPills
+              ariaLabel="Signal frequency"
+              onChange={setFrequency}
+              options={SIGNAL_ALERT_FREQUENCIES.map((entry) => ({
+                label: FREQUENCY_LABELS[entry],
+                value: entry,
+              }))}
               value={frequency}
-            >
-              {SIGNAL_ALERT_FREQUENCIES.map((entry) => (
-                <option key={entry} value={entry}>
-                  {FREQUENCY_LABELS[entry]}
-                </option>
-              ))}
-            </select>
+            />
           </div>
         </div>
         <p className="text-muted-foreground text-xs">

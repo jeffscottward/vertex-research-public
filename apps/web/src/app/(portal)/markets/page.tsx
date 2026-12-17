@@ -10,19 +10,17 @@ export const metadata = { title: "Market context" };
 
 export default function MarketsPage() {
   return (
-    <div className="space-y-8">
-      <MarketContextPage
-        belowHeader={
-          <>
-            <OwnerMarketNotesCard />
-            <Breadth90Card />
-            <MacroReentryCard />
-            <MarketReadoutsCard />
-            <CrossAssetCard />
-          </>
-        }
-      />
-      <OpenbbMarketsSection />
-    </div>
+    <MarketContextPage
+      belowHeader={
+        <>
+          <OwnerMarketNotesCard />
+          <Breadth90Card />
+          <MacroReentryCard />
+          <MarketReadoutsCard />
+          <CrossAssetCard />
+        </>
+      }
+      macroCurves={<OpenbbMarketsSection />}
+    />
   );
 }

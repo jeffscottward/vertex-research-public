@@ -154,12 +154,12 @@ const draft = (
   structure: "callDebitVertical",
   symbol: "SPY",
   topDownThesis: {
+    ideaDriver:
+      "Multi-factor confluence: macro filter + momentum + JEV/net-drift pre-check.",
     macroTopDown:
       "Macro regime risk-on: VIX 19.5 contango, rates stable, equity tailwind.",
     portfolioVolatilityTarget:
       "1.25% NLV risk target within standing 2% max-loss and per-name caps.",
-    ideaDriver:
-      "Multi-factor confluence: macro filter + momentum + JEV/net-drift pre-check.",
     systematicProcess:
       "Systematic Vertex plan-1 v3 sleeve trend playbook (anti-tip verified).",
   },
@@ -592,7 +592,8 @@ describe("GoLiveDraftQueue", () => {
     expect(sleeve).toContain("Trend verticals");
     expect(sleeve).toContain("Budget4% of the account");
     expect(sleeve).toContain("Call debit vertical (bull call spread)");
-    expect(sleeve).toContain("SPY, QQQ");
+    expect(sleeve).toContain("SPY");
+    expect(sleeve).toContain("QQQ");
     expect(sleeve).toContain("Entry rule always true.");
     expect(texts(container, "[data-golive-status]")).toEqual([
       "Account value: $100,000 as of 2026-11-11 10:30 ET",
@@ -1154,7 +1155,9 @@ describe("GoLiveDraftQueue", () => {
     const dialog = one(document, "[role='dialog']");
     const submit = one(dialog, "[data-golive-dialog-submit]");
     expect(submit.hasAttribute("disabled")).toBe(true);
-    await click(one(dialog, "[data-golive-outside-rule]"));
+    await click(
+      one(dialog, "[data-golive-outside-rule-wrap] button[role='switch']")
+    );
     expect(submit.hasAttribute("disabled")).toBe(false);
     await click(submit);
     expect(gateway.approve).toHaveBeenCalledWith({
@@ -1525,7 +1528,25 @@ describe("GoLiveDraftQueue", () => {
     );
     expect(container.querySelector("[data-golive-action]")).toBeNull();
     expect(container.querySelector("[data-golive-actions]")).toBeNull();
-    expect(texts(container, "button")).toEqual(["Reload queue"]);
+    expect(
+      texts(container, "button").filter((t) => !/^(Plan|Drafts|Status)/.test(t))
+    ).toEqual(["Reload queue"]);
+    // Also exercise switching tabs between Plan, Status and Drafts & Queue.
+    const tabButtons = [
+      ...container.querySelectorAll("[data-slot='segmented-pills'] button"),
+    ] as HTMLButtonElement[];
+    await click(tabButtons[0] as HTMLElement);
+    expect(
+      (one(container, "[data-golive-tab='plan']") as HTMLElement).hidden
+    ).toBe(false);
+    await click(tabButtons[2] as HTMLElement);
+    expect(
+      (one(container, "[data-golive-tab='status']") as HTMLElement).hidden
+    ).toBe(false);
+    await click(tabButtons[1] as HTMLElement);
+    expect(
+      (one(container, "[data-golive-tab='drafts']") as HTMLElement).hidden
+    ).toBe(false);
     expect(texts(container, "[data-golive-cannot-decide]")).toEqual([
       "Only the owner can approve or reject a draft.",
     ]);

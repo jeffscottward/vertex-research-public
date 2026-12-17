@@ -20,6 +20,7 @@ import {
   describePriceAlertFailure,
   type PriceAlertsGateway,
 } from "./price-alerts-client.ts";
+import { SegmentedPills, TerminalDrawer } from "./portal-controls.tsx";
 
 // Price alerts page: a rule watches one watchlist symbol for a price at or above / at or below a
 // level. Check now evaluates the active rules; a trigger is shown here with the price that reached
@@ -74,9 +75,6 @@ export const describePriceAlertCheck = (
     );
   return parts.join(" · ");
 };
-
-const selectClass =
-  "min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm";
 
 const RuleItem = ({
   rule,
@@ -138,6 +136,8 @@ export const PriceAlertsWorkspace = ({
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
+  const [activeTab, setActiveTab] = useState<"active" | "triggered">("active");
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   const load = useCallback(async () => {
     setState({ type: "loading" });
@@ -207,6 +207,7 @@ export const PriceAlertsWorkspace = ({
       withRules([rule, ...data.rules]);
       setLevel("");
       setNote("");
+      setDrawerOpen(false);
       return `Alert created for ${rule.symbol}.`;
     });
 
@@ -237,107 +238,134 @@ export const PriceAlertsWorkspace = ({
           ? "on (fixed text; details stay on this page)."
           : "not configured; triggered alerts show here only."}
       </p>
-      <section
-        aria-labelledby={`${ids}-create`}
-        className="space-y-3 rounded-md border border-border p-4"
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SegmentedPills
+          ariaLabel="Price alert views"
+          onChange={setActiveTab}
+          options={[
+            { count: active.length, label: "Active Rules", value: "active" },
+            {
+              count: triggered.length,
+              label: "Triggered Log",
+              value: "triggered",
+            },
+          ]}
+          value={activeTab}
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            className="min-h-11"
+            disabled={busy || active.length === 0}
+            onClick={() => void check()}
+            type="button"
+            variant="secondary"
+          >
+            <RefreshCw aria-hidden="true" className="size-4" />
+            Check now
+          </Button>
+          <Button
+            className="min-h-11"
+            onClick={() => setDrawerOpen(true)}
+            type="button"
+          >
+            <Plus aria-hidden="true" className="size-4" />
+            New Alert Rule
+          </Button>
+        </div>
+      </div>
+      {drawerOpen ? null : (
+        <div aria-live="polite" className="min-h-5 text-sm" role="status">
+          {feedback}
+        </div>
+      )}
+      {data.symbols.length === 0 ? (
+        <p className="rounded-lg border border-border bg-card p-4 text-sm">
+          Your watchlist is empty. Add symbols on the{" "}
+          <a className="underline" href="/watchlist">
+            watchlist
+          </a>{" "}
+          first; alerts watch watchlist symbols only.
+        </p>
+      ) : null}
+      <TerminalDrawer
+        description="Alerts are research notices on watchlist symbols; nothing places an order."
+        onClose={() => setDrawerOpen(false)}
+        open={drawerOpen}
+        title="New alert"
       >
-        <h2 className="font-semibold" id={`${ids}-create`}>
-          New alert
-        </h2>
         {data.symbols.length === 0 ? (
           <p className="text-sm">
             Your watchlist is empty. Add symbols on the{" "}
             <a className="underline" href="/watchlist">
               watchlist
             </a>{" "}
-            first; alerts watch watchlist symbols only.
+            first.
           </p>
         ) : (
-          <>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-              <div className="space-y-1">
-                <label className="text-sm" htmlFor={`${ids}-symbol`}>
-                  Symbol
-                </label>
-                <select
-                  className={selectClass}
-                  id={`${ids}-symbol`}
-                  onChange={(event) => setSymbol(event.target.value)}
-                  value={symbol}
-                >
-                  {data.symbols.map((entry) => (
-                    <option key={entry} value={entry}>
-                      {entry}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="space-y-1">
-                <label className="text-sm" htmlFor={`${ids}-kind`}>
-                  Condition
-                </label>
-                <select
-                  className={selectClass}
-                  id={`${ids}-kind`}
-                  onChange={(event) =>
-                    setKind(event.target.value as PriceAlertKind)
-                  }
-                  value={kind}
-                >
-                  {PRICE_ALERT_KINDS.map((entry) => (
-                    <option key={entry} value={entry}>
-                      {KIND_LABELS[entry]}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="space-y-1">
-                <label className="text-sm" htmlFor={`${ids}-level`}>
-                  Level
-                </label>
-                <Input
-                  className="min-h-11"
-                  id={`${ids}-level`}
-                  inputMode="decimal"
-                  onChange={(event) => setLevel(event.target.value)}
-                  placeholder="54.00"
-                  value={level}
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="text-sm" htmlFor={`${ids}-role`}>
-                  Role
-                </label>
-                <select
-                  className={selectClass}
-                  id={`${ids}-role`}
-                  onChange={(event) =>
-                    setRole(event.target.value as PriceAlertRole)
-                  }
-                  value={role}
-                >
-                  {PRICE_ALERT_ROLES.map((entry) => (
-                    <option key={entry} value={entry}>
-                      {ROLE_LABELS[entry]}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="space-y-1">
-                <label className="text-sm" htmlFor={`${ids}-note`}>
-                  Note (optional)
-                </label>
-                <Input
-                  className="min-h-11"
-                  id={`${ids}-note`}
-                  maxLength={PRICE_ALERT_NOTE_MAX_LENGTH}
-                  onChange={(event) => setNote(event.target.value)}
-                  value={note}
-                />
-              </div>
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <span className="font-medium text-sm">Symbol</span>
+              <SegmentedPills
+                ariaLabel="Alert symbol"
+                onChange={setSymbol}
+                options={data.symbols.map((entry) => ({
+                  label: entry,
+                  value: entry,
+                }))}
+                value={symbol}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <span className="font-medium text-sm">Condition</span>
+              <SegmentedPills
+                ariaLabel="Alert condition"
+                onChange={setKind}
+                options={PRICE_ALERT_KINDS.map((entry) => ({
+                  label: KIND_LABELS[entry],
+                  value: entry,
+                }))}
+                value={kind}
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-sm" htmlFor={`${ids}-level`}>
+                Level
+              </label>
+              <Input
+                className="min-h-11 font-mono"
+                id={`${ids}-level`}
+                inputMode="decimal"
+                onChange={(event) => setLevel(event.target.value)}
+                placeholder="54.00"
+                value={level}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <span className="font-medium text-sm">Role</span>
+              <SegmentedPills
+                ariaLabel="Alert role"
+                onChange={setRole}
+                options={PRICE_ALERT_ROLES.map((entry) => ({
+                  label: ROLE_LABELS[entry],
+                  value: entry,
+                }))}
+                value={role}
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-sm" htmlFor={`${ids}-note`}>
+                Note (optional)
+              </label>
+              <Input
+                className="min-h-11"
+                id={`${ids}-note`}
+                maxLength={PRICE_ALERT_NOTE_MAX_LENGTH}
+                onChange={(event) => setNote(event.target.value)}
+                value={note}
+              />
             </div>
             <Button
-              className="min-h-11"
+              className="min-h-11 w-full"
               disabled={busy}
               onClick={() => void create()}
               type="button"
@@ -345,25 +373,17 @@ export const PriceAlertsWorkspace = ({
               <Plus aria-hidden="true" className="size-4" />
               Create alert
             </Button>
-          </>
+            <div aria-live="polite" className="min-h-5 text-sm" role="status">
+              {feedback}
+            </div>
+          </div>
         )}
-      </section>
-      <div className="flex flex-wrap items-center gap-3">
-        <Button
-          className="min-h-11"
-          disabled={busy || active.length === 0}
-          onClick={() => void check()}
-          type="button"
-          variant="secondary"
-        >
-          <RefreshCw aria-hidden="true" className="size-4" />
-          Check now
-        </Button>
-        <div aria-live="polite" className="min-h-5 text-sm" role="status">
-          {feedback}
-        </div>
-      </div>
-      <section aria-labelledby={`${ids}-active`} className="space-y-2">
+      </TerminalDrawer>
+      <section
+        aria-labelledby={`${ids}-active`}
+        className="space-y-2"
+        hidden={activeTab !== "active"}
+      >
         <h2 className="font-semibold" id={`${ids}-active`}>
           Active ({active.length})
         </h2>
@@ -382,7 +402,11 @@ export const PriceAlertsWorkspace = ({
           </ul>
         )}
       </section>
-      <section aria-labelledby={`${ids}-triggered`} className="space-y-2">
+      <section
+        aria-labelledby={`${ids}-triggered`}
+        className="space-y-2"
+        hidden={activeTab !== "triggered"}
+      >
         <h2
           className="flex items-center gap-2 font-semibold"
           id={`${ids}-triggered`}

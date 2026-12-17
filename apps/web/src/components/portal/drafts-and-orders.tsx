@@ -76,31 +76,38 @@ export const DraftsAndOrders = ({
     view.orders === "owner-only"
       ? []
       : view.orders;
+  const statusLine =
+    view === null
+      ? gateway.orders === undefined
+        ? "Checking drafts…"
+        : "Checking drafts and IBKR orders…"
+      : summaryText(view);
   return (
     <section
       aria-labelledby="drafts-and-orders-title"
-      className="space-y-3 rounded-md border border-border p-4"
+      className="space-y-2 rounded-lg border border-border bg-card px-4 py-2.5"
       data-drafts-and-orders=""
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-semibold text-base" id="drafts-and-orders-title">
-          Drafts and orders
-        </h2>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h2 className="font-semibold text-sm" id="drafts-and-orders-title">
+            Drafts and orders
+          </h2>
+          <p
+            aria-live="polite"
+            className="rounded-full border border-border bg-muted/50 px-2.5 py-0.5 text-muted-foreground text-xs"
+          >
+            {statusLine}
+          </p>
+        </div>
         <Link
-          className="inline-flex min-h-11 items-center rounded-md px-3 text-sm underline underline-offset-4"
+          className="inline-flex min-h-11 items-center rounded-md border border-border px-3 font-medium text-xs hover:bg-muted"
           href="/drafts"
           prefetch={false}
         >
           Open order drafts
         </Link>
       </div>
-      <p aria-live="polite" className="text-muted-foreground text-sm">
-        {view === null
-          ? gateway.orders === undefined
-            ? "Checking drafts…"
-            : "Checking drafts and IBKR orders…"
-          : summaryText(view)}
-      </p>
       {view !== null && view.drafts !== null && view.drafts.length > 0 ? (
         <ul className="space-y-2" data-drafts-list="">
           {view.drafts.map((draft) => (

@@ -86,8 +86,8 @@ import {
   SEND_APPROVED_LABEL,
   SEND_APPROVED_SENTENCE,
   safeHttpsUrl,
-  sendOutcomeText,
   sendLines,
+  sendOutcomeText,
   sendSummaryRows,
   sleeveRow,
   staleDialogNotice,
@@ -97,6 +97,11 @@ import {
   TOP_DOWN_THESIS_HEADING,
   topDownThesisView,
 } from "./golive-draft-queue-model.ts";
+import {
+  RiskCapBar,
+  SegmentedPills,
+  TerminalSwitch,
+} from "./portal-controls.tsx";
 
 // Go-live order draft queue (/drafts): the allocation plan in force, the state of the account,
 // node and generator, and the order drafts of the order session day. The owner approves or
@@ -218,21 +223,34 @@ const Notice = ({
 }: Readonly<{ plan: GoLivePlanOutput | null | undefined }>) => {
   const parts = noOrdersNoticeParts(plan);
   return (
-    <p
-      className="rounded-lg border border-warning-border bg-warning-subtle p-3 font-medium text-sm text-warning-foreground"
-      data-golive-notice=""
-      role="note"
+    <details
+      className="rounded-lg border border-warning-border bg-warning-subtle px-3.5 py-2 text-warning-foreground"
+      data-golive-policy-ribbon=""
     >
-      {parts.before}
-      <Link
-        className="underline underline-offset-2"
-        href={PORTFOLIO_HREF}
-        prefetch={false}
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 font-medium text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <span>
+          {plan?.status === "approved"
+            ? `Policy: Armed Engine + ${plan.limits.positionRiskPct}% Position Cap · Details`
+            : "Policy: Armed Engine + Plan Risk Caps · Details"}
+        </span>
+        <span className="text-[11px]">Expand</span>
+      </summary>
+      <p
+        className="mt-2 border-warning-border/40 border-t pt-2 font-medium text-sm"
+        data-golive-notice=""
+        role="note"
       >
-        {parts.link}
-      </Link>
-      {parts.after}
-    </p>
+        {parts.before}
+        <Link
+          className="underline underline-offset-2"
+          href={PORTFOLIO_HREF}
+          prefetch={false}
+        >
+          {parts.link}
+        </Link>
+        {parts.after}
+      </p>
+    </details>
   );
 };
 
@@ -335,24 +353,49 @@ const PlanBlock = ({ plan }: Readonly<{ plan: GoLivePlanOutput | null }>) => (
             </Field>
           ))}
         </dl>
-        <ul aria-label="Sleeves" className="space-y-2">
-          {plan.sleeves.map(sleeveRow).map((sleeve) => (
-            <li
-              className="rounded-md border border-border p-3"
-              data-golive-sleeve={sleeve.key}
-              key={sleeve.key}
-            >
-              <p className="font-medium text-sm">{sleeve.name}</p>
-              <dl className="mt-1 grid gap-2 sm:grid-cols-3">
-                <Field label="Budget">{sleeve.budget}</Field>
-                <Field label="Structure">{sleeve.structure}</Field>
-                <Field label="Symbols">{sleeve.symbols}</Field>
-              </dl>
-              <p className="mt-1 text-muted-foreground text-xs">
-                {sleeve.note}
-              </p>
-            </li>
-          ))}
+        <ul
+          aria-label="Sleeves"
+          className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3"
+        >
+          {plan.sleeves.map((rawSleeve) => {
+            const sleeve = sleeveRow(rawSleeve);
+            const symbolsList = rawSleeve.symbols;
+            return (
+              <li
+                className="flex flex-col justify-between space-y-2.5 rounded-lg border border-border bg-background p-3.5"
+                data-golive-sleeve={sleeve.key}
+                key={sleeve.key}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <p className="font-semibold text-sm">{sleeve.name}</p>
+                  <span className="shrink-0 rounded-full border border-border bg-muted px-2 py-0.5 font-mono text-[11px] text-foreground tabular-nums">
+                    <span className="sr-only">Budget</span>
+                    {sleeve.budget}
+                  </span>
+                </div>
+                <p className="font-mono text-info-foreground text-xs">
+                  {sleeve.structure}
+                </p>
+                <RiskCapBar
+                  currentPct={rawSleeve.budgetPct}
+                  label="Sleeve risk budget"
+                  limitPct={plan.limits.openRiskCapPct}
+                  tone="gold"
+                />
+                <div className="flex flex-wrap gap-1">
+                  {symbolsList.map((sym) => (
+                    <span
+                      className="rounded-md border border-border bg-muted/60 px-2 py-0.5 font-mono text-[11px]"
+                      key={sym}
+                    >
+                      {sym}
+                    </span>
+                  ))}
+                </div>
+                <p className="text-muted-foreground text-xs">{sleeve.note}</p>
+              </li>
+            );
+          })}
         </ul>
       </div>
     )}
@@ -904,15 +947,13 @@ const DecisionDialog = ({
             </dl>
             <DialogTopDownThesis draft={draft} type={type} />
             {needsTick ? (
-              <div className="flex items-start gap-2">
-                <input
+              <div data-golive-outside-rule-wrap="">
+                <TerminalSwitch
                   checked={outsideTicked}
-                  data-golive-outside-rule=""
                   id={outsideId}
-                  onChange={(event) => setOutsideTicked(event.target.checked)}
-                  type="checkbox"
+                  label={OUTSIDE_TESTED_RULE_LABEL}
+                  onCheckedChange={setOutsideTicked}
                 />
-                <label htmlFor={outsideId}>{OUTSIDE_TESTED_RULE_LABEL}</label>
               </div>
             ) : null}
           </div>
@@ -970,6 +1011,9 @@ export const GoLiveDraftQueue = ({
   const [busy, setBusy] = useState(false);
   /** What a decision attempt came to when it closed the dialog: said once, above the queue. */
   const [notice, setNotice] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<
+    "plan" | "drafts" | "status" | null
+  >(null);
   // A second click on Record arrives before `busy` has rendered; the ref refuses it at once.
   const submitting = useRef(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -1284,6 +1328,7 @@ export const GoLiveDraftQueue = ({
     context,
     onDecide: open,
   };
+  const currentTab = activeTab ?? (data.drafts.length > 0 ? "drafts" : "plan");
   return (
     <Frame inert={dialogOpen} plan={data.plan} rootRef={rootRef}>
       {notice === null ? null : (
@@ -1305,70 +1350,93 @@ export const GoLiveDraftQueue = ({
           {reloadError}
         </p>
       )}
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <p
-          className="mr-auto text-muted-foreground text-sm"
-          data-golive-loaded=""
-        >
-          {loadedText(loadedAt)}
-        </p>
-        {loading ? <LoadingMark /> : null}
-        <Button
-          disabled={busy || dialogOpen || loading}
-          onClick={() => void load(true)}
-          variant="outline"
-        >
-          <RotateCcw aria-hidden="true" className="size-4" />
-          Reload queue
-        </Button>
-      </div>
-      <PlanBlock plan={data.plan} />
-      <StatusRow data={data} />
-      <section aria-labelledby="golive-drafts-title" className={SECTION}>
-        <h2
-          className="font-heading font-semibold text-lg"
-          id="golive-drafts-title"
-        >
-          {draftsTitle(data.tradingDay)}
-        </h2>
-        {data.canDecide ? null : (
-          <p className="text-sm" data-golive-cannot-decide="">
-            {OWNER_ONLY_DECISION_TEXT}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <SegmentedPills
+          ariaLabel="Order drafts sections"
+          onChange={setActiveTab}
+          options={[
+            {
+              count: data.plan?.sleeves.length ?? 0,
+              label: "Plan",
+              value: "plan",
+            },
+            {
+              count: data.drafts.length,
+              label: "Drafts & Queue",
+              value: "drafts",
+            },
+            { label: "Status", value: "status" },
+          ]}
+          value={currentTab}
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-muted-foreground text-xs" data-golive-loaded="">
+            {loadedText(loadedAt)}
           </p>
-        )}
-        <DraftGroup
-          {...group}
-          drafts={groups.entrySignal}
-          empty={emptyGroupText("entrySignal", data)}
-          id="golive-group-entry-signal"
-          title={entrySignalGroupTitle(data.tradingDay)}
-        />
-        <DraftGroup
-          {...group}
-          drafts={groups.modelHolds}
-          empty={emptyGroupText("modelHolds", data)}
-          id="golive-group-model-holds"
-          title={MODEL_HOLDS_GROUP_TITLE}
-        />
-        {groups.exits.length === 0 ? null : (
+          {loading ? <LoadingMark /> : null}
+          <Button
+            disabled={busy || dialogOpen || loading}
+            onClick={() => void load(true)}
+            variant="outline"
+          >
+            <RotateCcw aria-hidden="true" className="size-4" />
+            Reload queue
+          </Button>
+        </div>
+      </div>
+      <div data-golive-tab="plan" hidden={currentTab !== "plan"}>
+        <PlanBlock plan={data.plan} />
+      </div>
+      <div data-golive-tab="status" hidden={currentTab !== "status"}>
+        <StatusRow data={data} />
+      </div>
+      <div data-golive-tab="drafts" hidden={currentTab !== "drafts"}>
+        <section aria-labelledby="golive-drafts-title" className={SECTION}>
+          <h2
+            className="font-heading font-semibold text-lg"
+            id="golive-drafts-title"
+          >
+            {draftsTitle(data.tradingDay)}
+          </h2>
+          {data.canDecide ? null : (
+            <p className="text-sm" data-golive-cannot-decide="">
+              {OWNER_ONLY_DECISION_TEXT}
+            </p>
+          )}
           <DraftGroup
             {...group}
-            drafts={groups.exits}
-            empty=""
-            id="golive-group-exit"
-            title={EXIT_GROUP_TITLE}
+            drafts={groups.entrySignal}
+            empty={emptyGroupText("entrySignal", data)}
+            id="golive-group-entry-signal"
+            title={entrySignalGroupTitle(data.tradingDay)}
           />
-        )}
-        {groups.other.length === 0 ? null : (
           <DraftGroup
             {...group}
-            drafts={groups.other}
-            empty=""
-            id="golive-group-other"
-            title={OTHER_GROUP_TITLE}
+            drafts={groups.modelHolds}
+            empty={emptyGroupText("modelHolds", data)}
+            id="golive-group-model-holds"
+            title={MODEL_HOLDS_GROUP_TITLE}
           />
-        )}
-      </section>
+          {groups.exits.length === 0 ? null : (
+            <DraftGroup
+              {...group}
+              drafts={groups.exits}
+              empty=""
+              id="golive-group-exit"
+              title={EXIT_GROUP_TITLE}
+            />
+          )}
+          {groups.other.length === 0 ? null : (
+            <DraftGroup
+              {...group}
+              drafts={groups.other}
+              empty=""
+              id="golive-group-other"
+              title={OTHER_GROUP_TITLE}
+            />
+          )}
+        </section>
+      </div>
       {decision === null ? null : (
         <DecisionDialog
           busy={busy}

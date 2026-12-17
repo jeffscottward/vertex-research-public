@@ -39,6 +39,9 @@ import {
   TASK_KIND_LABELS,
 } from "./agent-ops-client.tsx";
 import { SectorRotationChanges } from "./sector-rotation/sector-rotation-changes.tsx";
+import { SegmentedPills } from "./portal-controls.tsx";
+
+type ActivityTab = "running" | "recent" | "events";
 
 export interface MissionControlProps {
   readonly gateway?: AgentOpsGateway;
@@ -224,6 +227,7 @@ export const MissionControl = ({
     () => suppliedGateway ?? createBrowserAgentOpsGateway()
   );
   const [state, setState] = useState<State>({ type: "loading" });
+  const [activityTab, setActivityTab] = useState<ActivityTab>("running");
 
   const load = useCallback(async () => {
     setState({ type: "loading" });
@@ -365,139 +369,187 @@ export const MissionControl = ({
           Reload
         </Button>
       </div>
-      <SectorRotationChanges load={sectorRotation} />
-      <Panel
-        headingId="mc-papers"
-        title={
-          <>
-            Papers by stage
-            <InfoGlyph text="Count of research papers at each pipeline stage. Open Papers to change stage or verdict." />
-          </>
-        }
+      <div
+        className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-12"
+        data-slot="mission-control-bento"
       >
-        {/* A grid, not a table: the seven stages wrap at 375 px instead of widening the page.
-            The panel is the only bordered surface: the stage cells have no border. */}
-        <dl
-          aria-label="Paper counts by stage"
-          className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4 lg:grid-cols-7"
-        >
-          {RESEARCH_PAPER_STAGE_VALUES.map((stage) => (
-            <div className="min-w-0" key={stage}>
-              <dt className="text-muted-foreground text-xs">
-                {labelFor(STAGE_LABELS, stage)}
-              </dt>
-              <dd className="font-mono text-sm tabular-nums" data-stage={stage}>
-                {summary.paperStageCounts[stage] ?? 0}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </Panel>
-      <Panel
-        flush={attention.length > 0}
-        headingId="mc-attention"
-        title={
-          <>
-            Needs you
-            <InfoGlyph text="Tasks with status needs review, blocked or failed. Change status on Agent runs." />
-          </>
-        }
-      >
-        <TaskTable
-          caption="Tasks that need the operator"
-          empty="Nothing needs you. No task is in needs review, blocked or failed."
-          tasks={attention}
-        />
-      </Panel>
-      <Panel
-        flush={running.length > 0}
-        headingId="mc-running"
-        title={
-          <>
-            Running now
-            <InfoGlyph text="Tasks with status running. Duration counts from the first running transition." />
-          </>
-        }
-      >
-        <TaskTable
-          caption="Running tasks"
-          empty="No task is running."
-          tasks={running}
-        />
-      </Panel>
-      <Panel
-        flush={recent.length > 0}
-        headingId="mc-recent"
-        title={
-          <>
-            Recent results
-            <InfoGlyph
-              text={`Last ${RECENT_RESULTS_LIMIT} succeeded or cancelled tasks, newest first. Failed tasks show under Needs you.`}
+        <div className="min-w-0 space-y-4 xl:col-span-7">
+          <Panel
+            flush={attention.length > 0}
+            headingId="mc-attention"
+            title={
+              <>
+                Needs you
+                <InfoGlyph text="Tasks with status needs review, blocked or failed. Change status on Agent runs." />
+              </>
+            }
+          >
+            <TaskTable
+              caption="Tasks that need the operator"
+              empty="Nothing needs you. No task is in needs review, blocked or failed."
+              tasks={attention}
             />
-          </>
-        }
-      >
-        <TaskTable
-          caption="Recent task results"
-          empty="No finished tasks yet."
-          showOutcome
-          tasks={recent}
-        />
-      </Panel>
-      <Panel
-        flush={summary.latestEvents.length > 0}
-        headingId="mc-events"
-        title={
-          <>
-            Latest events
-            <InfoGlyph text="Last 20 events appended by agents or the operator, newest first." />
-          </>
-        }
-      >
-        {summary.latestEvents.length === 0 ? (
-          <p className="text-muted-foreground text-sm">No events recorded.</p>
-        ) : (
-          <TableScroll label="Latest task events">
-            <Table containerClassName="overflow-visible">
-              <TableCaption className="sr-only">
-                Latest task events
-              </TableCaption>
-              <TableHeader>
-                <TableRow>
-                  <TableHead scope="col">Time (UTC)</TableHead>
-                  <TableHead scope="col">Level</TableHead>
-                  <TableHead scope="col">Task</TableHead>
-                  <TableHead scope="col">Message</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {summary.latestEvents.map((event) => {
-                  return (
-                    <TableRow
-                      className="[&>td]:align-top [&>th]:align-top"
-                      data-level={event.level}
-                      key={event.id}
+          </Panel>
+          <Panel
+            headingId="mc-papers"
+            title={
+              <>
+                Papers by stage
+                <InfoGlyph text="Count of research papers at each pipeline stage. Open Papers to change stage or verdict." />
+              </>
+            }
+          >
+            <dl
+              aria-label="Paper counts by stage"
+              className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7"
+            >
+              {RESEARCH_PAPER_STAGE_VALUES.map((stage) => {
+                const count = summary.paperStageCounts[stage] ?? 0;
+                return (
+                  <div
+                    className="min-w-0 rounded-lg border border-border bg-background px-3 py-2"
+                    key={stage}
+                  >
+                    <dt className="truncate text-muted-foreground text-xs">
+                      {labelFor(STAGE_LABELS, stage)}
+                    </dt>
+                    <dd
+                      className="mt-1 font-mono font-semibold text-base tabular-nums"
+                      data-stage={stage}
                     >
-                      <TableCell className="align-top font-mono text-muted-foreground text-xs">
-                        {formatTimestamp(event.at)}
-                      </TableCell>
-                      <TableCell className="align-top font-mono text-xs">
-                        {event.level}
-                      </TableCell>
-                      <TableCell className="min-w-48 whitespace-normal align-top">
-                        {event.taskTitle}
-                      </TableCell>
-                      <TableCell className="min-w-48 whitespace-normal align-top">
-                        {event.message}
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </TableScroll>
-        )}
-      </Panel>
+                      {count}
+                    </dd>
+                  </div>
+                );
+              })}
+            </dl>
+          </Panel>
+          <SectorRotationChanges load={sectorRotation} />
+        </div>
+        <div className="min-w-0 space-y-4 xl:col-span-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <SegmentedPills
+              ariaLabel="Mission control activity feed"
+              onChange={setActivityTab}
+              options={[
+                {
+                  count: running.length,
+                  label: "Running now",
+                  value: "running",
+                },
+                {
+                  count: recent.length,
+                  label: "Recent results",
+                  value: "recent",
+                },
+                {
+                  count: summary.latestEvents.length,
+                  label: "Latest events",
+                  value: "events",
+                },
+              ]}
+              value={activityTab}
+            />
+          </div>
+          <div data-mc-tab="running" hidden={activityTab !== "running"}>
+            <Panel
+              flush={running.length > 0}
+              headingId="mc-running"
+              title={
+                <>
+                  Running now
+                  <InfoGlyph text="Tasks with status running. Duration counts from the first running transition." />
+                </>
+              }
+            >
+              <TaskTable
+                caption="Running tasks"
+                empty="No task is running."
+                tasks={running}
+              />
+            </Panel>
+          </div>
+          <div data-mc-tab="recent" hidden={activityTab !== "recent"}>
+            <Panel
+              flush={recent.length > 0}
+              headingId="mc-recent"
+              title={
+                <>
+                  Recent results
+                  <InfoGlyph
+                    text={`Last ${RECENT_RESULTS_LIMIT} succeeded or cancelled tasks, newest first. Failed tasks show under Needs you.`}
+                  />
+                </>
+              }
+            >
+              <TaskTable
+                caption="Recent task results"
+                empty="No finished tasks yet."
+                showOutcome
+                tasks={recent}
+              />
+            </Panel>
+          </div>
+          <div data-mc-tab="events" hidden={activityTab !== "events"}>
+            <Panel
+              flush={summary.latestEvents.length > 0}
+              headingId="mc-events"
+              title={
+                <>
+                  Latest events
+                  <InfoGlyph text="Last 20 events appended by agents or the operator, newest first." />
+                </>
+              }
+            >
+              {summary.latestEvents.length === 0 ? (
+                <p className="text-muted-foreground text-sm">
+                  No events recorded.
+                </p>
+              ) : (
+                <TableScroll label="Latest task events">
+                  <Table containerClassName="overflow-visible">
+                    <TableCaption className="sr-only">
+                      Latest task events
+                    </TableCaption>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead scope="col">Time (UTC)</TableHead>
+                        <TableHead scope="col">Level</TableHead>
+                        <TableHead scope="col">Task</TableHead>
+                        <TableHead scope="col">Message</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {summary.latestEvents.map((event) => {
+                        return (
+                          <TableRow
+                            className="[&>td]:align-top [&>th]:align-top"
+                            data-level={event.level}
+                            key={event.id}
+                          >
+                            <TableCell className="align-top font-mono text-muted-foreground text-xs">
+                              {formatTimestamp(event.at)}
+                            </TableCell>
+                            <TableCell className="align-top font-mono text-xs">
+                              {event.level}
+                            </TableCell>
+                            <TableCell className="min-w-48 whitespace-normal align-top">
+                              {event.taskTitle}
+                            </TableCell>
+                            <TableCell className="min-w-48 whitespace-normal align-top">
+                              {event.message}
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                </TableScroll>
+              )}
+            </Panel>
+          </div>
+        </div>
+      </div>
     </div>
   );
 };

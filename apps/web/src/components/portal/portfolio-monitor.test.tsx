@@ -1238,22 +1238,23 @@ describe("PortfolioMonitor", () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
     const gateway = gatewayOf(fixtureSnapshot());
     await mount(<PortfolioMonitor defaultTab="positions" gateway={gateway} />);
-    const select = find("#pm-interval") as HTMLSelectElement;
-    expect(select.value).toBe("10");
+    const intervalGroup = find("#pm-interval");
+    expect(
+      intervalGroup.querySelector("button[aria-pressed='true']")?.textContent
+    ).toBe("10s");
     await act(async () => {
       vi.advanceTimersByTime(10_000);
       return await flush();
     });
     expect(gateway.snapshot).toHaveBeenCalledTimes(2);
-    await run(() => {
-      Object.getOwnPropertyDescriptor(
-        HTMLSelectElement.prototype,
-        "value"
-      )!.set!.call(select, "5");
-      return select.dispatchEvent(new Event("change", { bubbles: true }));
-    });
+    const fiveSec = [...intervalGroup.querySelectorAll("button")].find(
+      (b) => b.textContent === "5s"
+    ) as HTMLButtonElement;
+    await run(() => fiveSec.click());
     expect(readStored(INTERVAL_STORAGE_KEY)).toBe(5);
-    expect(select.value).toBe("5");
+    expect(
+      intervalGroup.querySelector("button[aria-pressed='true']")?.textContent
+    ).toBe("5s");
     const calls = gateway.snapshot.mock.calls.length;
     await act(async () => {
       vi.advanceTimersByTime(5000);
@@ -1270,7 +1271,45 @@ describe("PortfolioMonitor", () => {
         gateway={gatewayOf(fixtureSnapshot())}
       />
     );
-    return expect((find("#pm-interval") as HTMLSelectElement).value).toBe("30");
+    return expect(
+      find("#pm-interval").querySelector("button[aria-pressed='true']")
+        ?.textContent
+    ).toBe("30s");
+  });
+
+  it("computes option risk cap utilization bars from live option positions and handles missing NLV", async () => {
+    const withOptions = fixtureSnapshot();
+    withOptions.summary.netLiquidation = 100_000;
+    withOptions.positions = [
+      {
+        ...withOptions.positions[0]!,
+        marketValue: 1200,
+        secType: "OPT",
+        symbol: "SPY",
+      },
+      {
+        ...withOptions.positions[0]!,
+        marketValue: null,
+        secType: "OPT",
+        symbol: "QQQ",
+      },
+    ];
+    await mount(
+      <PortfolioMonitor
+        defaultTab="positions"
+        gateway={gatewayOf(withOptions)}
+      />
+    );
+    const panel = find("[data-slot='portfolio-risk-panel']");
+    expect(panel.textContent).toContain("1.20% / 2.00%");
+    expect(panel.textContent).toContain("1.20% / 6.00%");
+
+    const noNlv = fixtureSnapshot();
+    noNlv.summary.netLiquidation = null;
+    await mount(
+      <PortfolioMonitor defaultTab="positions" gateway={gatewayOf(noNlv)} />
+    );
+    expect(document.body.textContent).toContain("0.00% / 2.00%");
   });
 
   return it("has no buttons that act on the account in any section", async () => {
@@ -1606,5 +1645,41 @@ describe("round-number flags on open orders", () => {
     });
     expect(document.querySelector("[data-round-handle]")).toBeNull();
     return expect(find("[data-round-handle-state='failed']")).not.toBeNull();
+  });
+
+  it("groups multi-contract option exposure per underlying in the risk rail", async () => {
+    const snapshot = fixtureSnapshot({
+      positions: [
+        fixturePosition({
+          id: "opt-1",
+          marketValue: 1200,
+          position: 2,
+          secType: "OPT",
+          symbol: "AAPL",
+        }),
+        fixturePosition({
+          id: "opt-2",
+          marketValue: 800,
+          position: 1,
+          secType: "OPT",
+          symbol: "AAPL",
+        }),
+        fixturePosition({
+          id: "opt-3",
+          marketValue: 500,
+          position: 1,
+          secType: "OPT",
+          symbol: "MSFT",
+        }),
+      ],
+    });
+    await mount(
+      <PortfolioMonitor defaultTab="positions" gateway={gatewayOf(snapshot)} />
+    );
+    const rail = find("[data-slot='portfolio-risk-panel']");
+    expect(rail.textContent).toContain("Largest Option Position (2% Cap)");
+    expect(rail.textContent).toContain("Largest Underlying Options (2% Cap)");
+    expect(rail.textContent).toContain("Total Option Exposure (6% Ref)");
+    expect(rail.textContent).toContain("3");
   });
 });

@@ -25,8 +25,14 @@ vi.mock("../../../components/portal/macro-reentry-card.tsx", () => ({
 }));
 
 vi.mock("../../../components/portal/market-context-page.tsx", () => ({
-  MarketContextPage: (props: { belowHeader?: ReactNode }) => (
-    <div data-workspace="markets">{props.belowHeader}</div>
+  MarketContextPage: (props: {
+    belowHeader?: ReactNode;
+    macroCurves?: ReactNode;
+  }) => (
+    <div data-workspace="markets">
+      {props.belowHeader}
+      {props.macroCurves}
+    </div>
   ),
 }));
 

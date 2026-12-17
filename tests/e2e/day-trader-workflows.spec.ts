@@ -131,11 +131,15 @@ const addToWatchlist = async (page: Page, symbols: readonly string[]) => {
   await openPage(page, "/watchlist", "Watchlist");
   // The list must have loaded before an add, or its answer races the first read.
   await expect(page.getByText("Loading watchlist…")).toHaveCount(0);
+  await page.getByRole("button", { exact: true, name: "Add Symbols" }).click();
   await page.getByLabel("Symbols to add").fill(symbols.join(", "));
   await page.getByRole("button", { exact: true, name: "Add symbols" }).click();
   await expect(
     page.getByRole("status").filter({ hasText: /^Added \d+/u })
   ).toContainText("rejected 0");
+  await expect(
+    page.getByRole("dialog", { exact: true, name: "Add symbols" })
+  ).toHaveCount(0);
 };
 
 /** The feed table, or the alert that says the House Clerk could not be read. */
@@ -172,7 +176,7 @@ const runReplay = async (page: Page): Promise<Locator> => {
  * Condition, Create alert and Check now controls, so every lookup is scoped.
  */
 const priceAlertForm = (page: Page) =>
-  page.getByRole("region", { exact: true, name: "New alert" });
+  page.getByRole("dialog", { exact: true, name: "New alert" });
 
 /** The price-level Check now renders before the signal section's own Check now. */
 const priceAlertCheckNow = (page: Page) =>
@@ -188,11 +192,25 @@ const createPriceAlert = async (
   choice: { kind: "above" | "below"; level: string; role?: string }
 ) => {
   const form = priceAlertForm(page);
-  await form.getByLabel("Symbol", { exact: true }).selectOption("KO");
-  await form.getByLabel("Condition", { exact: true }).selectOption(choice.kind);
+  if ((await form.count()) === 0) {
+    await page
+      .getByRole("button", { exact: true, name: "New Alert Rule" })
+      .click();
+  }
+  await form
+    .locator('[aria-label="Alert symbol"] button[data-value="KO"]')
+    .click();
+  await form
+    .locator(
+      `[aria-label="Alert condition"] button[data-value="${choice.kind}"]`
+    )
+    .click();
   await form.getByLabel("Level", { exact: true }).fill(choice.level);
-  if (choice.role !== undefined)
-    await form.getByLabel("Role", { exact: true }).selectOption(choice.role);
+  if (choice.role !== undefined) {
+    await form
+      .locator(`[aria-label="Alert role"] button[data-value="${choice.role}"]`)
+      .click();
+  }
   return form;
 };
 
@@ -238,7 +256,7 @@ for (const viewport of VIEWPORTS) {
 
     await openPriceAlerts(page);
     await expect(
-      priceAlertForm(page).getByRole("link", { exact: true, name: "watchlist" })
+      page.getByRole("link", { exact: true, name: "watchlist" })
     ).toHaveAttribute("href", "/watchlist");
     await expect(priceAlertCheckNow(page)).toBeDisabled();
     await expectNoPageOverflow(page, viewport.width);
@@ -300,6 +318,7 @@ test("an operator creates a price alert for a watchlist symbol", async ({
   await expect(
     page.getByRole("status").filter({ hasText: "Alert created for KO." })
   ).toBeVisible();
+  await expect(priceAlertForm(page)).toHaveCount(0);
 
   const active = page.getByRole("region", { name: "Active (1)" });
   await expect(active).toBeVisible();
@@ -350,6 +369,7 @@ test("live screenshots of the four day-trader pages", async ({
     await expect(
       page.getByRole("status").filter({ hasText: "Alert created for KO." })
     ).toBeVisible();
+    await expect(priceAlertForm(page)).toHaveCount(0);
   }
   await priceAlertCheckNow(page).click();
   await expect(
@@ -386,6 +406,13 @@ test("live screenshots of the four day-trader pages", async ({
     await shoot("setup-replay", viewport.width);
 
     await openPage(page, "/price-alerts", "Price alerts");
+    const triggeredTab = page.locator(
+      '[aria-label="Price alert views"] button[data-value="triggered"]'
+    );
+    await expect(async () => {
+      await triggeredTab.click();
+      await expect(triggeredTab).toHaveAttribute("aria-pressed", "true");
+    }).toPass();
     await expect(
       page.getByRole("heading", { level: 2, name: /^Triggered \(/u })
     ).toBeVisible();

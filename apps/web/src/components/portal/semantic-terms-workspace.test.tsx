@@ -314,7 +314,8 @@ describe("SemanticTermsWorkspace", () => {
     expect(pnl.textContent).toContain("realized_pnl");
     expect(pnl.textContent).toContain("postgres");
     expect(pnl.textContent).toContain("USD");
-    expect(pnl.textContent).toContain("pnl, profit");
+    expect(pnl.textContent).toContain("pnl");
+    expect(pnl.textContent).toContain("profit");
     // The status is one plain line, with no pill.
     expect(pnl.querySelector("[data-certified-status]")?.textContent).toBe(
       "Certified 11/2/26, 2:30 PM by op@example.com"
@@ -337,15 +338,38 @@ describe("SemanticTermsWorkspace", () => {
       "Rows: per run spec (symbol, timeframe, rule, stop loss, take profit, cost, date range) for engine runs with no strategy"
     );
 
+    // Select the second term in the Glossary Index split-view.
+    await click(
+      container.querySelector('[data-term-index="net_liq"]') as HTMLElement
+    );
     const liq = term(container, "net_liq");
     expect(liq.getAttribute("data-certified")).toBe("false");
     expect(liq.querySelector('[data-uncertified="true"]')?.textContent).toBe(
       NOT_CERTIFIED_TEXT
     );
     expect(liq.textContent).toContain("No SQL attribute for this term.");
-    expect(liq.querySelector("dl")?.textContent).toContain(
-      "Unitnone (unitless)Synonymsnone recorded"
+    expect(liq.textContent).toContain("none (unitless)");
+    expect(liq.textContent).toContain("none recorded");
+
+    // Verify segmented pills & search filter work cleanly.
+    const filterButtons = [
+      ...container.querySelectorAll('[data-slot="segmented-pills"] button'),
+    ] as HTMLButtonElement[];
+    await click(filterButtons[1] as HTMLElement); // Certified
+    expect(container.querySelectorAll("[data-term-index]")).toHaveLength(1);
+    await click(filterButtons[2] as HTMLElement); // Uncertified
+    expect(container.querySelectorAll("[data-term-index]")).toHaveLength(1);
+    await click(filterButtons[3] as HTMLElement); // SQL Attributes
+    expect(container.querySelectorAll("[data-term-index]")).toHaveLength(1);
+    await click(filterButtons[0] as HTMLElement); // All
+    const search = container.querySelector(
+      'input[type="search"]'
+    ) as HTMLInputElement;
+    await setValue(search, "zzz-no-match");
+    expect(container.textContent).toContain(
+      "No semantic terms match that filter."
     );
+    await setValue(search, "");
 
     const relationship = container.querySelector(
       '[data-relationship="trades_accounts"]'
@@ -406,6 +430,9 @@ describe("SemanticTermsWorkspace", () => {
   it("certifies with a note, removes certification and refreshes after each write", async () => {
     const gateway = fakeGateway();
     const container = await mount(gateway);
+    await click(
+      container.querySelector('[data-term-index="net_liq"]') as HTMLElement
+    );
     const liq = term(container, "net_liq");
     await setValue(
       field(liq, "Certification note (optional)"),
@@ -432,6 +459,9 @@ describe("SemanticTermsWorkspace", () => {
       ).value
     ).toBe("");
 
+    await click(
+      container.querySelector('[data-term-index="realized_pnl"]') as HTMLElement
+    );
     await click(
       buttonIn(term(container, "realized_pnl"), "Remove certification")
     );
@@ -477,6 +507,9 @@ describe("SemanticTermsWorkspace", () => {
       }),
     });
     const container = await mount(gateway);
+    await click(
+      container.querySelector('[data-term-index="net_liq"]') as HTMLElement
+    );
     await click(buttonIn(term(container, "net_liq"), "Certify"));
     expect(container.querySelector('[data-notice="error"]')?.textContent).toBe(
       CERTIFY_CONFLICT_TEXT
@@ -542,6 +575,9 @@ describe("SemanticTermsWorkspace", () => {
   it("edits a term without touching synonyms and cancels", async () => {
     const gateway = fakeGateway();
     const container = await mount(gateway);
+    await click(
+      container.querySelector('[data-term-index="net_liq"]') as HTMLElement
+    );
     const liq = term(container, "net_liq");
     await click(buttonIn(liq, "Edit term"));
     let form = liq.querySelector("form") as HTMLFormElement;
