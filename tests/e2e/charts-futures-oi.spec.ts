@@ -167,13 +167,17 @@ for (const view of [
     await page.route("**/api/orpc/marketData/bars", fulfillBars);
     await page.route(/\/api\/orpc\/openbb\/macro(\?|$)/, fulfillMacro);
     await page.goto("/charts");
+    // Wait for ChartsWorkspace hydration (initial canvas mount) before opening the React combobox.
+    await expect(
+      page.locator("[data-chart-canvas] canvas").first()
+    ).toBeVisible({ timeout: 20_000 });
 
     // The quick pick makes the form agree with the stubbed ES continuous future.
     await page.getByRole("combobox", { name: "Quick pick" }).click();
     await page.getByRole("option", { name: "ES (E-mini S&P)" }).click();
     await page.getByRole("button", { exact: true, name: "Open" }).click();
     await expect(
-      page.locator("[data-chart-canvas] canvas").first()
+      page.locator('[data-charts-dock-tab="futures-oi"]')
     ).toBeVisible({ timeout: 20_000 });
     await page.locator('[data-charts-dock-tab="futures-oi"]').click();
 
