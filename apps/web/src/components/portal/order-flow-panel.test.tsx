@@ -510,14 +510,43 @@ const selectNamed = (container: HTMLElement, name: string) => {
     (node) => node.textContent?.trim() === name
   );
   const select = label?.htmlFor ? document.getElementById(label.htmlFor) : null;
-  if (!(select instanceof HTMLSelectElement))
-    throw new Error(`Missing select ${name}`);
+  if (!(select instanceof HTMLButtonElement))
+    throw new Error(`Missing combobox ${name}`);
   return select;
 };
-const choose = async (select: HTMLSelectElement, value: string) => {
+const readOptions = async (trigger: HTMLButtonElement) => {
   await act(async () => {
-    select.value = value;
-    select.dispatchEvent(new Event("change", { bubbles: true }));
+    trigger.click();
+    await flush();
+  });
+  const listbox = document.getElementById(
+    trigger.getAttribute("aria-controls") ?? ""
+  );
+  const items = [
+    ...(listbox?.querySelectorAll<HTMLElement>('[role="option"]') ?? []),
+  ].map((node) => ({
+    text: node.textContent ?? "",
+    value: node.getAttribute("data-option-value") ?? "",
+  }));
+  await act(async () => {
+    trigger.click();
+    await flush();
+  });
+  return items;
+};
+const choose = async (trigger: HTMLButtonElement, value: string) => {
+  await act(async () => {
+    trigger.click();
+    await flush();
+  });
+  const listbox = document.getElementById(
+    trigger.getAttribute("aria-controls") ?? ""
+  );
+  const option = listbox?.querySelector<HTMLElement>(
+    `[data-option-value="${value}"]`
+  );
+  await act(async () => {
+    option?.click();
     await flush();
   });
 };
@@ -566,7 +595,7 @@ describe("OrderFlowPanel edge states", () => {
       "No trade prints to build a footprint from."
     );
     expect(
-      [...selectNamed(container, "Bucket").options].map((o) => o.textContent)
+      (await readOptions(selectNamed(container, "Bucket"))).map((o) => o.text)
     ).toEqual(["Auto"]);
     await click(tab(container, "delta"));
     expect(viewText(container)).toContain(
@@ -754,25 +783,33 @@ describe("OrderFlowPanel edge states", () => {
     );
     await click(tab(container, "footprint"));
     const bucket = selectNamed(container, "Bucket");
-    const seconds = [...bucket.options]
+    const seconds = (await readOptions(bucket))
       .map((o) => o.value)
       .find((v) => v !== "auto");
     await choose(bucket, seconds ?? "auto");
-    expect(selectNamed(container, "Bucket").value).toBe(seconds);
+    expect(selectNamed(container, "Bucket").getAttribute("data-value")).toBe(
+      seconds
+    );
     await choose(selectNamed(container, "Bucket"), "auto");
-    expect(selectNamed(container, "Bucket").value).toBe("auto");
+    expect(selectNamed(container, "Bucket").getAttribute("data-value")).toBe(
+      "auto"
+    );
     const step = selectNamed(container, "Price step");
-    const multiple = [...step.options]
+    const multiple = (await readOptions(step))
       .map((o) => o.value)
       .find((v) => v !== "auto");
     await choose(step, multiple ?? "auto");
-    expect(selectNamed(container, "Price step").value).toBe(multiple);
+    expect(
+      selectNamed(container, "Price step").getAttribute("data-value")
+    ).toBe(multiple);
     await choose(selectNamed(container, "Price step"), "auto");
     await click(tab(container, "tpo"));
     const session = selectNamed(container, "Session");
-    const older = [...session.options].at(-1)?.value ?? "";
+    const older = (await readOptions(session)).at(-1)?.value ?? "";
     await choose(session, older);
-    expect(selectNamed(container, "Session").value).toBe(older);
+    expect(selectNamed(container, "Session").getAttribute("data-value")).toBe(
+      older
+    );
     const list = container.querySelector("[role=tablist]");
     await act(async () => {
       list?.dispatchEvent(
@@ -962,7 +999,7 @@ describe("OrderFlowPanel edge states", () => {
     expect(summary()).toContain("Initial balance (A+B)");
     expect(summary()).toContain("none");
     const session = selectNamed(container, "Session");
-    await choose(session, [...session.options].at(-1)?.value ?? "");
+    await choose(session, (await readOptions(session)).at(-1)?.value ?? "");
     expect(summary()).toContain("Initial balance (A)");
   });
 

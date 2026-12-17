@@ -12,9 +12,10 @@ import { Button, Input, Label, StatusBadge } from "@darkfactory/ui";
 import { type Dispatch, useEffect, useId, useMemo, useState } from "react";
 
 import type { PaperTicketDraft } from "../../components/portal/paper-orders.tsx";
+import { TerminalSelect } from "../../components/portal/terminal-controls.tsx";
 
 const money = (value: number): string =>
-  value.toLocaleString("en-US", { style: "currency", currency: "USD" });
+  value.toLocaleString("en-US", { currency: "USD", style: "currency" });
 
 const signedMoney = (value: number): string =>
   value > 0 ? `+${money(value)}` : money(value);
@@ -24,9 +25,6 @@ const roundStrike = (spot: number): number => {
   if (spot >= 20) return Math.round(spot);
   return Math.round(spot * 2) / 2;
 };
-
-const SELECT_CLASS =
-  "h-11 w-full rounded-md border border-input bg-background px-3 text-sm";
 
 export interface ReplayTradingPanelProps {
   readonly dispatch: Dispatch<ReplayPaperAction>;
@@ -202,19 +200,19 @@ export const ReplayTradingPanel = ({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
         <div className="space-y-1">
           <Label htmlFor={`${idPrefix}-struct`}>Structure</Label>
-          <select
-            className={SELECT_CLASS}
+          <TerminalSelect
+            ariaLabel="Structure"
+            className="w-full"
             id={`${idPrefix}-struct`}
-            onChange={(e) =>
-              setStructure(e.target.value as ReplayStructureKind)
-            }
+            onChange={(value) => setStructure(value as ReplayStructureKind)}
+            options={[
+              { label: "Long call", value: "long-call" },
+              { label: "Long put", value: "long-put" },
+              { label: "Bull call debit", value: "bull-call-debit" },
+              { label: "Bear put debit", value: "bear-put-debit" },
+            ]}
             value={structure}
-          >
-            <option value="long-call">Long call</option>
-            <option value="long-put">Long put</option>
-            <option value="bull-call-debit">Bull call debit</option>
-            <option value="bear-put-debit">Bear put debit</option>
-          </select>
+          />
         </div>
         <div className="space-y-1">
           <Label htmlFor={`${idPrefix}-strike`}>Strike</Label>

@@ -65,6 +65,10 @@ import {
   TimeAndSalesTable,
   TpoView,
 } from "./order-flow-views.tsx";
+import {
+  TerminalSelect,
+  type TerminalSelectOption,
+} from "./terminal-controls.tsx";
 import { VolumeProfileView } from "./volume-profile-view.tsx";
 export type OrderFlowInstrument = Readonly<{
   symbol: string;
@@ -136,8 +140,6 @@ const DEPTH_ROWS = [5, 10, 20] as const;
  * used up the history service's burst budget); module-level so the loader callback stays stable.
  */
 const pacedRetryOptions = Object.freeze({ retryPaced: true });
-const selectClass =
-  "h-11 rounded-md border border-border bg-background px-2 text-sm";
 
 /** Waits `ms` milliseconds; injectable so tests need no real timers. */
 const sleep = (ms: number) =>
@@ -272,12 +274,12 @@ const SelectField = ({
   label,
   value,
   onChange,
-  children,
+  options,
 }: {
   readonly label: string;
   readonly value: string;
   readonly onChange: (value: string) => void;
-  readonly children: ReactNode;
+  readonly options: readonly TerminalSelectOption[];
 }) => {
   const id = useId();
   return (
@@ -285,14 +287,14 @@ const SelectField = ({
       <label className="block text-muted-foreground" htmlFor={id}>
         {label}
       </label>
-      <select
-        className={selectClass}
+      <TerminalSelect
+        ariaLabel={label}
+        className="min-w-32"
         id={id}
-        onChange={(event) => onChange(event.target.value)}
+        onChange={onChange}
+        options={options}
         value={value}
-      >
-        {children}
-      </select>
+      />
     </div>
   );
 };
@@ -479,17 +481,18 @@ export const OrderFlowPanel = ({
       onChange={(value) =>
         setBucketSeconds(value === "auto" ? null : Number(value))
       }
+      options={[
+        {
+          label: `Auto${autoBucket === null ? "" : ` (${formatBucketSeconds(autoBucket)})`}`,
+          value: "auto",
+        },
+        ...bucketChoices.map((seconds) => ({
+          label: formatBucketSeconds(seconds),
+          value: String(seconds),
+        })),
+      ]}
       value={bucketSeconds === null ? "auto" : String(bucketSeconds)}
-    >
-      <option value="auto">
-        Auto{autoBucket === null ? "" : ` (${formatBucketSeconds(autoBucket)})`}
-      </option>
-      {bucketChoices.map((seconds) => (
-        <option key={seconds} value={seconds}>
-          {formatBucketSeconds(seconds)}
-        </option>
-      ))}
-    </SelectField>
+    />
   );
   const ticksSummary = (windowNote: boolean) =>
     tickData === null ? null : (
@@ -509,14 +512,12 @@ export const OrderFlowPanel = ({
           <SelectField
             label="Rows per side"
             onChange={(value) => setDepthRows(Number(value))}
+            options={DEPTH_ROWS.map((option) => ({
+              label: String(option),
+              value: String(option),
+            }))}
             value={String(depthRows)}
-          >
-            {DEPTH_ROWS.map((option) => (
-              <option key={option} value={option}>
-                {option}
-              </option>
-            ))}
-          </SelectField>
+          />
         }
         onRefresh={refreshDepth}
         state={depth}
@@ -558,26 +559,27 @@ export const OrderFlowPanel = ({
               onChange={(value) =>
                 setStepMultiple(value === "auto" ? null : Number(value))
               }
-              value={stepMultiple === null ? "auto" : String(stepMultiple)}
-            >
-              <option value="auto">
-                Auto
-                {footprint === null
-                  ? ""
-                  : ` (${formatPrice(footprint.priceStep, priceDigits)})`}
-              </option>
-              {tickSize === null
-                ? null
-                : PRICE_STEP_MULTIPLES.slice(0, 7).map((multiple) => (
-                    <option key={multiple} value={multiple}>
-                      {formatPrice(
+              options={[
+                {
+                  label: `Auto${
+                    footprint === null
+                      ? ""
+                      : ` (${formatPrice(footprint.priceStep, priceDigits)})`
+                  }`,
+                  value: "auto",
+                },
+                ...(tickSize === null
+                  ? []
+                  : PRICE_STEP_MULTIPLES.slice(0, 7).map((multiple) => ({
+                      label: `${formatPrice(
                         roundPrice(tickSize * multiple, decimalsOf(tickSize)),
                         priceDigits
-                      )}
-                      {multiple === 1 ? " (tick)" : ""}
-                    </option>
-                  ))}
-            </SelectField>
+                      )}${multiple === 1 ? " (tick)" : ""}`,
+                      value: String(multiple),
+                    }))),
+              ]}
+              value={stepMultiple === null ? "auto" : String(stepMultiple)}
+            />
           </>
         }
         onRefresh={refreshTicks}
@@ -617,14 +619,12 @@ export const OrderFlowPanel = ({
           <SelectField
             label="Prints"
             onChange={(value) => setTickCount(Number(value))}
+            options={TICK_COUNTS.map((option) => ({
+              label: `${option} most recent`,
+              value: String(option),
+            }))}
             value={String(tickCount)}
-          >
-            {TICK_COUNTS.map((option) => (
-              <option key={option} value={option}>
-                {option} most recent
-              </option>
-            ))}
-          </SelectField>
+          />
         }
         onRefresh={refreshTicks}
         state={ticks}

@@ -36,6 +36,7 @@ test("panel actions, settings drawer and return analysis fit at 375 px without h
   await expectHydrated(page.locator("[data-lab-frame]"));
 
   const chartPanel = page.locator('[data-chart-panel][data-slot="panel"]');
+  await page.locator('[data-charts-dock-tab="return-analysis"]').click();
   const returnAnalysis = page.locator(
     '[data-return-analysis][data-slot="panel"]'
   );

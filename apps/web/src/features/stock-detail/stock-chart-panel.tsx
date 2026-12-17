@@ -13,6 +13,7 @@ import {
   type MarketDataFailure,
   type MarketDataGateway,
 } from "../../components/portal/market-data-client.ts";
+import { TerminalToggleChip } from "../../components/portal/terminal-controls.tsx";
 import {
   type ChartIndicatorKey,
   DEFAULT_CHART_INDICATORS,
@@ -24,7 +25,6 @@ import {
   INTERVAL_BARS,
 } from "../charts/chart-intervals.ts";
 import { ChartToolbar } from "../charts/chart-toolbar.tsx";
-import { CHART_CHIP } from "../charts/chart-ui.ts";
 import {
   barSpacing,
   expectedMoveTargetIndex,
@@ -157,7 +157,7 @@ export const StockChartPanel = ({
       title={`${symbol} price · ${interval}`}
     >
       <div className="space-y-2.5">
-        <div className="space-y-2 px-3 pt-2.5 sm:px-4">
+        <div className="px-3 pt-2.5 sm:px-4">
           <ChartToolbar
             indicators={indicators}
             interval={interval}
@@ -168,28 +168,13 @@ export const StockChartPanel = ({
             profiles={orderflowProfiles}
             volume={volume}
           >
-            <label className={CHART_CHIP}>
-              <input
-                checked={showExpectedMove}
-                className="size-3.5"
-                data-expected-move-toggle=""
-                onChange={(event) => setShowExpectedMove(event.target.checked)}
-                type="checkbox"
-              />
-              Expected move
-            </label>
+            <TerminalToggleChip
+              checked={showExpectedMove}
+              inputDataAttrs={{ "data-expected-move-toggle": "" }}
+              label="Expected move"
+              onChange={setShowExpectedMove}
+            />
           </ChartToolbar>
-          <ExpectedMoveBar
-            enabled={showExpectedMove}
-            errorRole="status"
-            expiries={expectedMove.expiries}
-            horizonScale={horizonScale}
-            onExpiry={expectedMove.onExpiry}
-            onRetry={expectedMove.onRetry}
-            priceDigits={2}
-            selectedExpiry={expectedMove.selectedExpiry}
-            state={expectedMove.state}
-          />
         </div>
         {bars.type === "loading" ? (
           <p
@@ -235,6 +220,19 @@ export const StockChartPanel = ({
             </Suspense>
           </ChartRendererBoundary>
         )}
+        <div className="px-3 pb-3 sm:px-4">
+          <ExpectedMoveBar
+            enabled={showExpectedMove}
+            errorRole="status"
+            expiries={expectedMove.expiries}
+            horizonScale={horizonScale}
+            onExpiry={expectedMove.onExpiry}
+            onRetry={expectedMove.onRetry}
+            priceDigits={2}
+            selectedExpiry={expectedMove.selectedExpiry}
+            state={expectedMove.state}
+          />
+        </div>
       </div>
     </Panel>
   );

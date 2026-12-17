@@ -174,15 +174,20 @@ describe("OptionsLambdaChart", () => {
       container.querySelectorAll("[data-lambda-series='put']").length
     ).toBeGreaterThan(0);
 
-    const select = container.querySelector("select") as HTMLSelectElement;
+    const select = container.querySelector(
+      '[role="combobox"][aria-label="Strike"]'
+    ) as HTMLButtonElement;
     expect(select).not.toBeNull();
-    const firstOption = select.options[0]?.value;
-    expect(firstOption).toBeDefined();
+    await act(async () => select.click());
+    const firstOpt = container.querySelector(
+      '[role="option"]'
+    ) as HTMLElement | null;
+    const firstOption = firstOpt?.getAttribute("data-option-value") ?? "";
+    expect(firstOption).not.toBe("");
     await act(async () => {
-      select.value = firstOption as string;
-      select.dispatchEvent(new Event("change", { bubbles: true }));
+      firstOpt?.click();
     });
-    expect(select.value).toBe(firstOption);
+    expect(select.getAttribute("data-value")).toBe(firstOption);
     // Accessible fallback table lists every visible strike.
     expect(container.querySelectorAll("table.sr-only tbody tr")).toHaveLength(
       20
@@ -325,17 +330,22 @@ describe("OptionsLambdaChart", () => {
     await act(async () =>
       root.render(<OptionsLambdaChart chain={chain} strikes="all" />)
     );
-    const select = container.querySelector("select") as HTMLSelectElement;
+    const select = container.querySelector(
+      '[role="combobox"][aria-label="Strike"]'
+    ) as HTMLButtonElement;
     const outerStrike = String(chain.rows[0]?.strike);
+    await act(async () => select.click());
+    const outerOpt = container.querySelector(
+      `[data-option-value="${outerStrike}"]`
+    ) as HTMLElement;
     await act(async () => {
-      select.value = outerStrike;
-      select.dispatchEvent(new Event("change", { bubbles: true }));
+      outerOpt.click();
     });
-    expect(select.value).toBe(outerStrike);
+    expect(select.getAttribute("data-value")).toBe(outerStrike);
     await act(async () =>
       root.render(<OptionsLambdaChart chain={chain} strikes={10} />)
     );
     const atmStrike = String(chain.rows[20]?.strike);
-    expect(select.value).toBe(atmStrike);
+    expect(select.getAttribute("data-value")).toBe(atmStrike);
   });
 });

@@ -4,11 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-import {
-  AcademyThemeScope,
-  AcademyThemeToggle,
-  useAcademyTheme,
-} from "./academy-theme.tsx";
+import { AcademyThemeScope, useAcademyTheme } from "./academy-theme.tsx";
 import { labelOf } from "./labels.ts";
 
 const testGlobal: typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean } =
@@ -20,7 +16,8 @@ beforeAll(() => {
 afterEach(async () => {
   for (const root of roots.splice(0)) await act(async () => root.unmount());
   document.body.replaceChildren();
-  window.localStorage.clear();
+  delete document.documentElement.dataset["theme"];
+  vi.restoreAllMocks();
 });
 
 const render = async (node: React.ReactNode) => {
@@ -32,129 +29,113 @@ const render = async (node: React.ReactNode) => {
   return container;
 };
 
-const Probe = ({ onTheme }: { onTheme: (toggle: () => void) => void }) => {
-  const { theme, palette, toggle } = useAcademyTheme();
-  onTheme(toggle);
-  return <span data-probe={theme} data-palette={typeof palette} />;
+const Probe = () => {
+  const { theme, palette } = useAcademyTheme();
+  return <span data-palette={typeof palette} data-probe={theme} />;
 };
 
 describe("AcademyThemeScope", () => {
-  it("defaults to dark, toggles to light and back, and stores the choice", async () => {
+  it("follows portal data-theme across light, dark, and system themes without forcing data-theme", async () => {
+    document.documentElement.dataset["theme"] = "default-dark";
     const container = await render(
       <AcademyThemeScope>
-        <AcademyThemeToggle />
+        <Probe />
       </AcademyThemeScope>
     );
     const scope = container.querySelector("[data-academy-theme]");
-    const button = container.querySelector("button") as HTMLButtonElement;
-    expect(scope?.getAttribute("data-theme")).toBe("default-dark");
-    expect(button.getAttribute("aria-label")).toBe(
-      "Switch the Academy to light mode"
-    );
-    expect(
-      button.querySelector("[data-academy-theme-label]")?.textContent
-    ).toBe("Light mode");
-    expect(button.querySelector(".invisible")?.textContent).toBe("Dark mode");
-    await act(async () => button.click());
-    expect(scope?.getAttribute("data-academy-theme")).toBe("light");
-    expect(scope?.getAttribute("data-theme")).toBe("default-light");
-    expect(button.getAttribute("aria-label")).toBe(
-      "Switch the Academy to dark mode"
-    );
-    expect(
-      button.querySelector("[data-academy-theme-label]")?.textContent
-    ).toBe("Dark mode");
-    expect(button.querySelector(".invisible")?.textContent).toBe("Light mode");
-    expect(window.localStorage.getItem("vertex-academy-theme")).toBe("light");
-    await act(async () => button.click());
     expect(scope?.getAttribute("data-academy-theme")).toBe("dark");
-    expect(window.localStorage.getItem("vertex-academy-theme")).toBe("dark");
-  });
-
-  it("restores a stored light choice and ignores other stored values", async () => {
-    window.localStorage.setItem("vertex-academy-theme", "light");
-    const light = await render(
-      <AcademyThemeScope>
-        <span />
-      </AcademyThemeScope>
-    );
-    expect(
-      light.querySelector("[data-academy-theme]")?.getAttribute("data-theme")
-    ).toBe("default-light");
-    window.localStorage.setItem("vertex-academy-theme", "sepia");
-    const other = await render(
-      <AcademyThemeScope>
-        <span />
-      </AcademyThemeScope>
-    );
-    expect(
-      other.querySelector("[data-academy-theme]")?.getAttribute("data-theme")
-    ).toBe("default-dark");
-  });
-
-  it("defaults to dark and still toggles when storage access throws", async () => {
-    const blocked = vi
-      .spyOn(window, "localStorage", "get")
-      .mockImplementation(() => {
-        throw new DOMException("Storage is blocked", "SecurityError");
-      });
-    try {
-      const container = await render(
-        <AcademyThemeScope>
-          <AcademyThemeToggle />
-        </AcademyThemeScope>
-      );
-      const scope = container.querySelector("[data-academy-theme]");
-      expect(scope?.getAttribute("data-theme")).toBe("default-dark");
-      await act(async () =>
-        (container.querySelector("button") as HTMLButtonElement).click()
-      );
-      expect(scope?.getAttribute("data-theme")).toBe("default-light");
-      expect(blocked).toHaveBeenCalled();
-    } finally {
-      blocked.mockRestore();
-    }
-  });
-
-  it("keeps the in-memory choice when the stored write fails", async () => {
-    const full = vi
-      .spyOn(Storage.prototype, "setItem")
-      .mockImplementation(() => {
-        throw new DOMException("Quota exceeded", "QuotaExceededError");
-      });
-    try {
-      const container = await render(
-        <AcademyThemeScope>
-          <AcademyThemeToggle />
-        </AcademyThemeScope>
-      );
-      await act(async () =>
-        (container.querySelector("button") as HTMLButtonElement).click()
-      );
-      expect(
-        container
-          .querySelector("[data-academy-theme]")
-          ?.getAttribute("data-academy-theme")
-      ).toBe("light");
-      expect(full).toHaveBeenCalledWith("vertex-academy-theme", "light");
-    } finally {
-      full.mockRestore();
-    }
-  });
-
-  it("gives a dark no-op theme outside the scope", async () => {
-    let toggle: (() => void) | undefined;
-    const container = await render(
-      <Probe
-        onTheme={(value) => {
-          toggle = value;
-        }}
-      />
-    );
+    expect(scope?.getAttribute("data-theme")).toBeNull();
     expect(
       container.querySelector("[data-probe]")?.getAttribute("data-probe")
     ).toBe("dark");
-    expect(toggle?.()).toBeUndefined();
+
+    await act(async () => {
+      document.documentElement.dataset["theme"] = "github-light";
+    });
+    expect(scope?.getAttribute("data-academy-theme")).toBe("light");
+
+    await act(async () => {
+      document.documentElement.dataset["theme"] = "dracula";
+    });
+    expect(scope?.getAttribute("data-academy-theme")).toBe("dark");
+
+    await act(async () => {
+      document.documentElement.dataset["theme"] = "unknown-theme";
+    });
+    expect(scope?.getAttribute("data-academy-theme")).toBe("light");
+  });
+
+  it("follows prefers-color-scheme: dark when data-theme is system", async () => {
+    let matches = true;
+    const listeners: Array<() => void> = [];
+    const original = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation(() => ({
+      addEventListener: (_event: string, listener: () => void) => {
+        listeners.push(listener);
+      },
+      get matches() {
+        return matches;
+      },
+      removeEventListener: vi.fn(),
+    }));
+    try {
+      document.documentElement.dataset["theme"] = "system";
+      const container = await render(
+        <AcademyThemeScope>
+          <Probe />
+        </AcademyThemeScope>
+      );
+      const scope = container.querySelector("[data-academy-theme]");
+      expect(scope?.getAttribute("data-academy-theme")).toBe("dark");
+
+      matches = false;
+      await act(async () => {
+        for (const listener of listeners) listener();
+      });
+      expect(scope?.getAttribute("data-academy-theme")).toBe("light");
+    } finally {
+      window.matchMedia = original;
+    }
+  });
+
+  it("defaults to light when data-theme is unset or matchMedia is unavailable, and dark outside the scope", async () => {
+    const original = Object.getOwnPropertyDescriptor(window, "matchMedia");
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: undefined,
+    });
+    try {
+      const unsetContainer = await render(
+        <AcademyThemeScope>
+          <Probe />
+        </AcademyThemeScope>
+      );
+      expect(
+        unsetContainer
+          .querySelector("[data-academy-theme]")
+          ?.getAttribute("data-academy-theme")
+      ).toBe("light");
+
+      document.documentElement.dataset["theme"] = "system";
+      const systemContainer = await render(
+        <AcademyThemeScope>
+          <Probe />
+        </AcademyThemeScope>
+      );
+      expect(
+        systemContainer
+          .querySelector("[data-academy-theme]")
+          ?.getAttribute("data-academy-theme")
+      ).toBe("light");
+    } finally {
+      if (original === undefined) Reflect.deleteProperty(window, "matchMedia");
+      else Object.defineProperty(window, "matchMedia", original);
+    }
+
+    const outside = await render(<Probe />);
+    expect(
+      outside.querySelector("[data-probe]")?.getAttribute("data-probe")
+    ).toBe("dark");
   });
 });
 
