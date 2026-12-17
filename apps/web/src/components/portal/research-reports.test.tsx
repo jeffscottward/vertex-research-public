@@ -815,7 +815,7 @@ describe("research dossier technicals", () => {
     expect(
       container.querySelectorAll("[data-technicals-warnings] li")
     ).toHaveLength(1);
-    expect(container.textContent).toContain("Method version 1.");
+    expect(container.textContent).toContain("Method version 2.");
   });
 
   it("does not read the technicals on other tabs", async () => {
@@ -980,6 +980,33 @@ describe("research dossier technicals", () => {
     expect(
       text(detailContainer, "[data-technicals-stage-stale-reason]")
     ).toContain("50 NYSE sessions behind");
+    expect(
+      text(detailContainer, "[data-technicals-weekly-structure]")
+    ).toContain("Uptrend (HH / HL)");
+    expect(text(detailContainer, "[data-technicals-tight-base]")).toContain(
+      "Tight base + volume dry-up detected"
+    );
+
+    const nullDetail = await mount(
+      <ResearchReportDetail
+        gateway={gatewayOf({
+          list: async () => staleCatalog(),
+          technicals: async () => ({
+            ...tech,
+            tightBase: null,
+            weeklyStructure: null,
+          }),
+        })}
+        initialTab="technicals"
+        reportId="AAA"
+      />
+    );
+    expect(nullDetail.textContent).toContain(
+      "Not computed for this revision; no complete weekly bars are stored."
+    );
+    expect(nullDetail.textContent).toContain(
+      "Not computed for this revision; no daily bars are stored."
+    );
   });
 });
 

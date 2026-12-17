@@ -23,10 +23,10 @@ const bars = Array.from({ length: 40 }, (_, index) => {
 });
 
 describe("Vertex chart studies", () => {
-  it("lists fifteen studies with unique names and valid ids", () => {
-    expect(VERTEX_STUDY_IDS).toHaveLength(15);
+  it("lists sixteen studies with unique names and valid ids", () => {
+    expect(VERTEX_STUDY_IDS).toHaveLength(16);
     const names = VERTEX_STUDY_IDS.map((id) => VERTEX_STUDIES[id].name);
-    expect(new Set(names).size).toBe(15);
+    expect(new Set(names).size).toBe(16);
     for (const id of VERTEX_STUDY_IDS) {
       expect(VERTEX_STUDIES[id].id).toBe(id);
       expect(isVertexStudyId(id)).toBe(true);
@@ -55,8 +55,25 @@ describe("Vertex chart studies", () => {
         expect(keys.has(key)).toBe(true);
         expect(Number.isFinite(value)).toBe(true);
       }
-    // Bar 0 is warmup for every study.
-    expect(rows[0]).toEqual({});
+    // Bar 0 is warmup for every rolling study; avwapYtd anchors on the first bar of the year.
+    if (id === "avwapYtd") {
+      expect(rows[0]).toHaveProperty("avwap");
+      const withWarning = VERTEX_STUDIES.avwapYtd.lineStyles?.({
+        accent: "#111",
+        falling: "#222",
+        foreground: "#333",
+        warning: "#f59e0b",
+      });
+      const fallback = VERTEX_STUDIES.avwapYtd.lineStyles?.({
+        accent: "#111",
+        falling: "#222",
+        foreground: "#333",
+      });
+      expect(withWarning?.[0]?.color).toBe("#f59e0b");
+      expect(fallback?.[0]?.color).toBe("#111");
+    } else {
+      expect(rows[0]).toEqual({});
+    }
   });
 
   it("bounds oscillators to 0..100 and keeps SAR off the bar", () => {

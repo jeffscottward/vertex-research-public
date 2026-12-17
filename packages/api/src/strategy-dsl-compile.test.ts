@@ -163,12 +163,101 @@ describe("compile parity with the golden rules", () => {
     expect(runStrategyDefinition(bars, template, 3)).toEqual(golden);
   });
 
-  it("every template runs and trades on the synthetic series", () => {
+  it("every non-options template runs and trades on the synthetic series", () => {
     for (const template of Object.values(STRATEGY_TEMPLATES)) {
+      if (template.options !== undefined) continue;
       const result = runStrategyDefinition(bars, define(template), 5);
       expect(result.trades.length).toBeGreaterThan(0);
       expect(result.equity.every(Number.isFinite)).toBe(true);
     }
+  });
+
+  it("holyGrail compiles signal arrays, triggers on rising-ADX 20-EMA pullback reclaim, rejects downtrends, and is refused by the equity runner", () => {
+    const def = define(STRATEGY_TEMPLATES.holyGrail);
+    expect(() => runStrategyDefinition(bars, def, 5)).toThrow(
+      /STRATEGY_OPTIONS_UNSUPPORTED/u
+    );
+
+    // Choppy base (bars 0..19) -> accelerating uptrend (bars 20..36, ADX > 30 & rising) ->
+    // 20-EMA pullback touch (bar 38) -> reclaim above prior high below 10-bar peak (bar 39) ->
+    // breakout exit above prior 10-bar high (bar 41).
+    const count = 45;
+    const t = new Float64Array(count);
+    const o = new Float64Array(count);
+    const h = new Float64Array(count);
+    const l = new Float64Array(count);
+    const c = new Float64Array(count);
+    const v = new Float64Array(count);
+    for (let i = 0; i < count; i += 1) {
+      t[i] = Date.UTC(2026, 0, 2 + i);
+      const base = i < 20 ? 100 + (i % 2 === 0 ? 3 : -3) : 100 + (i - 19) * 3.5;
+      o[i] = base - 0.5;
+      h[i] = base + 1.5;
+      l[i] = base - 1.5;
+      c[i] = base;
+      v[i] = 1_000_000;
+    }
+    // Bar 36: swing peak high so bar 39 reclaim stays below the prior 10-bar highest high
+    h[36] = 182;
+    c[36] = 165;
+    // Bar 37: mild pause
+    o[37] = 164;
+    h[37] = 166;
+    l[37] = 148;
+    c[37] = 162;
+    // Bar 38: pullback low touches/dips below EMA(20) while EMA(20) still rises and ADX > 30
+    o[38] = 161;
+    h[38] = 162;
+    l[38] = 137;
+    c[38] = 158;
+    // Bar 39: reclaim above bar 38 high (162) and close above EMA(20), still below 10-bar high (182)
+    o[39] = 160;
+    h[39] = 180;
+    l[39] = 159;
+    c[39] = 178;
+    // Bar 40: hold
+    o[40] = 170;
+    h[40] = 175;
+    l[40] = 168;
+    c[40] = 173;
+    // Bar 41: close above prior 10-bar high (182) -> exit trigger
+    o[41] = 175;
+    h[41] = 188;
+    l[41] = 174;
+    c[41] = 186;
+    const upCompiled = compileStrategy({ c, h, l, o, t, v }, def);
+    expect(upCompiled.options).toEqual(def.options);
+    expect(upCompiled.signals[39]).toBe(1);
+    expect(upCompiled.exits[41]).toBe(1);
+    expect(upCompiled.signals.slice(0, 28).every((flag) => flag !== 1)).toBe(
+      true
+    );
+
+    // Strong downtrend (high ADX > 30, falling EMA(20)): must never trigger long entry
+    const dt = new Float64Array(count);
+    const do_ = new Float64Array(count);
+    const dh = new Float64Array(count);
+    const dl = new Float64Array(count);
+    const dc = new Float64Array(count);
+    const dv = new Float64Array(count);
+    for (let i = 0; i < count; i += 1) {
+      dt[i] = Date.UTC(2026, 0, 2 + i);
+      const base = 250 - i * 3;
+      do_[i] = base + 0.5;
+      dh[i] = base + 1.5;
+      dl[i] = base - 1.5;
+      dc[i] = base;
+      dv[i] = 1_000_000;
+    }
+    // Attempt a bounce above prior bar high inside the downtrend
+    const prevDownHigh = dh[38] as number;
+    dh[39] = prevDownHigh + 25;
+    dc[39] = prevDownHigh + 20;
+    const downCompiled = compileStrategy(
+      { c: dc, h: dh, l: dl, o: do_, t: dt, v: dv },
+      def
+    );
+    expect(downCompiled.signals.every((flag) => flag !== 1)).toBe(true);
   });
 });
 

@@ -238,15 +238,19 @@ describe("argument errors", () => {
     ).toThrow(new RangeError("momentum must be mfi or rsi"));
   });
 
-  it("is a leaf: index.ts re-exports only ./trend.ts and trend.ts imports nothing, so broker-isolation guards may allow it", () => {
+  it("is a leaf: index.ts re-exports only pure zero-import modules so broker-isolation guards may allow it", () => {
     const index = readFileSync(new URL("./index.ts", import.meta.url), "utf8");
     const specifiers = [...index.matchAll(/\bfrom\s+"([^"]+)"/gu)].map(
       (match) => match[1]
     );
-    expect(new Set(specifiers)).toEqual(new Set(["./trend.ts"]));
-    const trend = readFileSync(new URL("./trend.ts", import.meta.url), "utf8");
-    expect(trend).not.toMatch(/^\s*(?:import|export)[^;]*\bfrom\s/mu);
-    expect(trend).not.toMatch(/\bimport\s*\(/u);
-    return expect(trend).not.toMatch(/\brequire\s*\(/u);
+    expect(new Set(specifiers)).toEqual(
+      new Set(["./trend.ts", "./week52-screen.ts"])
+    );
+    for (const specifier of ["./trend.ts", "./week52-screen.ts"] as const) {
+      const source = readFileSync(new URL(specifier, import.meta.url), "utf8");
+      expect(source).not.toMatch(/^\s*(?:import|export)[^;]*\bfrom\s/mu);
+      expect(source).not.toMatch(/\bimport\s*\(/u);
+      expect(source).not.toMatch(/\brequire\s*\(/u);
+    }
   });
 });

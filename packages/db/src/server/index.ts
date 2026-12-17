@@ -20,12 +20,40 @@ export {
   SeedIdentityCollisionError,
   seedDevelopment,
 } from "../seeds/index.ts";
+export {
+  ACADEMY_AUDIT_ACTIONS,
+  type AcademyAuditAction,
+  type AcademyAuditInput,
+  type AcademyAuditRepository,
+  createAcademyAuditRepository,
+} from "./academy/academy-audit.ts";
+export {
+  type AcademyContentRepository,
+  type AcademyCourseImportInput,
+  type AcademyCourseImportResult,
+  type AcademyImportCounts,
+  type AcademyLessonListEntry,
+  type AcademyLessonRecord,
+  type AcademyLessonSourceRecord,
+  type AcademyLessonSpecRecord,
+  academyLessonSpecHash,
+  createAcademyContentRepository,
+  parseAcademyCourseImport,
+  type ValidatedAcademyImport,
+} from "./academy/academy-content.ts";
 export type {
   AdminUserSummary,
   AdminUsersCursorKey,
   AdminUsersRepository,
   AdminUsersSearchInput,
   AdminUsersSearchResult,
+} from "./admin-users-repository.ts";
+export {
+  AdminUsersPersistenceError,
+  createAdminUsersRepository,
+  decodeAdminUsersCursor,
+  encodeAdminUsersCursor,
+  InvalidAdminUsersCursorError,
 } from "./admin-users-repository.ts";
 export type {
   AgentDurableOutcomesDependencies,
@@ -81,38 +109,61 @@ export {
   scrubDurableText,
   truncateUtf8Bytes,
 } from "./agent-durable-outcomes-normalize.ts";
-export type {
-  SealedHoldoutAbandonInput,
-  SealedHoldoutCheckWindowInput,
-  SealedHoldoutConsumeInput,
-  SealedHoldoutListFilters,
-  SealedHoldoutRecord,
-  SealedHoldoutRecordResultInput,
-  SealedHoldoutRecordResultOutcome,
-  SealedHoldoutRepository,
-  SealedHoldoutSealInput,
-  SealedHoldoutWindowCheck,
-  SealedHoldoutWindowReason,
-} from "./sealed-holdout.ts";
 export {
-  createSealedHoldoutRepository,
-  evaluateSealedHoldoutWindow,
-  isSealedHoldoutRetestError,
-  SealedHoldoutAlreadyConsumedError,
-  SealedHoldoutAlreadyExistsError,
-  SealedHoldoutContaminatedError,
-  SealedHoldoutNotConsumedError,
-  SealedHoldoutWindowBlockedError,
-  sealedHoldoutWindowsOverlap,
-} from "./sealed-holdout.ts";
-export type {
-  OrderConfirmNonceRepository,
-  OrderConfirmNonceRepositoryOptions,
-} from "./order-confirm-nonces.ts";
-export {
-  createInMemoryOrderConfirmNonceRepository,
-  createOrderConfirmNonceRepository,
-} from "./order-confirm-nonces.ts";
+  AGENT_MODEL_RUN_BREAKDOWN_MAX,
+  AGENT_MODEL_RUN_EVENTS_CLOSE_AFTER_MS,
+  AGENT_MODEL_RUN_EVENTS_MAX,
+  AGENT_MODEL_RUN_EVENTS_PAGE_MAX,
+  AGENT_MODEL_RUN_EXPORT_MAX,
+  AGENT_MODEL_RUN_FACET_VALUES_MAX,
+  AGENT_MODEL_RUN_FACETS,
+  AGENT_MODEL_RUN_GROUP_BY,
+  AGENT_MODEL_RUN_HEARTBEAT_STALE_DEFAULT_MS,
+  AGENT_MODEL_RUN_HEARTBEAT_STALE_MAX_MS,
+  AGENT_MODEL_RUN_HEARTBEAT_STALE_MIN_MS,
+  AGENT_MODEL_RUN_HORIZON_BUCKETS,
+  AGENT_MODEL_RUN_HORIZON_RULES,
+  AGENT_MODEL_RUN_LIST_MAX,
+  AGENT_MODEL_RUN_REAP_LIMIT_DEFAULT,
+  AGENT_MODEL_RUN_REAP_LIMIT_MAX,
+  AGENT_MODEL_RUN_SEARCH_MAX,
+  AGENT_MODEL_RUN_SEARCH_SNIPPETS,
+  AGENT_MODEL_RUN_STALE_FLAG,
+  AGENT_MODEL_RUN_STALE_REASON_DEFAULT,
+  type AgentModelRunAppendResult,
+  type AgentModelRunBreakdownRow,
+  AgentModelRunClosedError,
+  type AgentModelRunEventInput,
+  AgentModelRunEventLimitError,
+  type AgentModelRunEventRecord,
+  type AgentModelRunFacet,
+  type AgentModelRunFacets,
+  type AgentModelRunFacetValue,
+  type AgentModelRunFilters,
+  type AgentModelRunGroupBy,
+  type AgentModelRunHorizonBucket,
+  AgentModelRunInputError,
+  type AgentModelRunPage,
+  type AgentModelRunRatingFilter,
+  type AgentModelRunReapStaleInput,
+  type AgentModelRunReapStaleResult,
+  type AgentModelRunRecordInput,
+  type AgentModelRunRecordResult,
+  type AgentModelRunSearchHit,
+  type AgentModelRunSearchSnippet,
+  AgentModelRunSearchTimeoutError,
+  AgentModelRunSeqError,
+  AgentModelRunStateError,
+  AgentModelRunStorageError,
+  type AgentModelRunsRepository,
+  type AgentModelRunUpdateInput,
+  createAgentModelRunsRepository,
+  horizonBucketOf,
+  isModelRunClosed,
+  isTerminalModelRunStatus,
+  SEARCH_MATCH_START,
+  SEARCH_MATCH_STOP,
+} from "./agent-model-runs.ts";
 export type {
   AgentAlertClaimInput,
   AgentAlertEventListFilter,
@@ -130,12 +181,43 @@ export type {
 } from "./agent-production-repository.ts";
 export { createAgentProductionRepository } from "./agent-production-repository.ts";
 export {
-  AdminUsersPersistenceError,
-  createAdminUsersRepository,
-  decodeAdminUsersCursor,
-  encodeAdminUsersCursor,
-  InvalidAdminUsersCursorError,
-} from "./admin-users-repository.ts";
+  createNautilusArmAuditRepository,
+  NAUTILUS_ARM_AUDIT_ACTIONS,
+  type NautilusArmAuditAction,
+  type NautilusArmAuditInput,
+  type NautilusArmAuditRepository,
+} from "./arm-switch-audit.ts";
+export type {
+  AssistantActionCreateInput,
+  AssistantActionFinish,
+  AssistantActionRecord,
+  AssistantActionsRepository,
+} from "./assistant-actions.ts";
+export {
+  ASSISTANT_ACTION_ERROR_MAX_LENGTH,
+  ASSISTANT_ACTION_RESULT_MAX_LENGTH,
+  ASSISTANT_ACTION_SUMMARY_MAX_LENGTH,
+  ASSISTANT_ACTIONS_LIST_MAX,
+  boundAssistantActionText,
+  createAssistantActionsRepository,
+} from "./assistant-actions.ts";
+export type {
+  AssistantCheckpointProposalInput,
+  AssistantCheckpointsRepository,
+  CommitAssistantTurnCompletionInput,
+  CommitAssistantTurnCompletionResult,
+  CreateOrFindAssistantCheckpointInput,
+  CreateOrFindAssistantCheckpointResult,
+  MarkAssistantCheckpointFailedInput,
+  SaveAssistantCheckpointStepInput,
+} from "./assistant-checkpoints.ts";
+export {
+  ASSISTANT_CHECKPOINT_MESSAGES_FETCH_MAX,
+  ASSISTANT_CHECKPOINT_STALE_AFTER_MS,
+  ASSISTANT_CHECKPOINT_STALE_MIN_MS,
+  AssistantCheckpointLeaseLostError,
+  createAssistantCheckpointsRepository,
+} from "./assistant-checkpoints.ts";
 export {
   ASSISTANT_DEFAULT_THREAD_TITLE,
   ASSISTANT_MESSAGE_MAX_LENGTH,
@@ -145,30 +227,6 @@ export {
   assistantBudgetDay,
   normalizeAssistantToolTrace,
 } from "./assistant-records.ts";
-export type {
-  BacktestRunComparisonRecord,
-  BacktestRunCreateInput,
-  BacktestRunRecord,
-  BacktestRunSummaryRecord,
-  BacktestRunsRepository,
-} from "./backtest-runs.ts";
-export {
-  BACKTEST_RUN_ERROR_MAX_LENGTH,
-  BACKTEST_RUNS_LIST_MAX,
-  boundBacktestRunError,
-  createBacktestRunsRepository,
-} from "./backtest-runs.ts";
-export type {
-  StrategyDefinitionHistoryRecord,
-  StrategyDefinitionRevisionInput,
-  StrategyDefinitionRevisionRecord,
-  StrategyDefinitionsRepository,
-} from "./strategy-definitions.ts";
-export {
-  createStrategyDefinitionsRepository,
-  STRATEGY_DEFINITION_HISTORY_LIST_MAX,
-  STRATEGY_DEFINITIONS_LIST_MAX,
-} from "./strategy-definitions.ts";
 export type {
   AutopilotCampaignInput,
   AutopilotCampaignRecord,
@@ -191,246 +249,51 @@ export {
   createAutopilotRepository,
 } from "./autopilot.ts";
 export type {
-  AssistantCheckpointProposalInput,
-  AssistantCheckpointsRepository,
-  CommitAssistantTurnCompletionInput,
-  CommitAssistantTurnCompletionResult,
-  CreateOrFindAssistantCheckpointInput,
-  CreateOrFindAssistantCheckpointResult,
-  MarkAssistantCheckpointFailedInput,
-  SaveAssistantCheckpointStepInput,
-} from "./assistant-checkpoints.ts";
+  BacktestResultDraft,
+  NormalizedBacktestResult,
+} from "./backtest-results.ts";
 export {
-  ASSISTANT_CHECKPOINT_MESSAGES_FETCH_MAX,
-  ASSISTANT_CHECKPOINT_STALE_AFTER_MS,
-  ASSISTANT_CHECKPOINT_STALE_MIN_MS,
-  AssistantCheckpointLeaseLostError,
-  createAssistantCheckpointsRepository,
-} from "./assistant-checkpoints.ts";
+  BACKTEST_EQUITY_MAX_POINTS,
+  BACKTEST_FOLDS_MAX,
+  BACKTEST_TRADES_MAX,
+  BacktestResultInputError,
+  deriveBacktestDrawdown,
+  maxBacktestDrawdown,
+  normalizeBacktestResult,
+} from "./backtest-results.ts";
 export type {
-  AssistantActionCreateInput,
-  AssistantActionFinish,
-  AssistantActionRecord,
-  AssistantActionsRepository,
-} from "./assistant-actions.ts";
+  BacktestRunComparisonRecord,
+  BacktestRunCreateInput,
+  BacktestRunRecord,
+  BacktestRunSummaryRecord,
+  BacktestRunsRepository,
+} from "./backtest-runs.ts";
 export {
-  ASSISTANT_ACTION_ERROR_MAX_LENGTH,
-  ASSISTANT_ACTION_RESULT_MAX_LENGTH,
-  ASSISTANT_ACTION_SUMMARY_MAX_LENGTH,
-  ASSISTANT_ACTIONS_LIST_MAX,
-  boundAssistantActionText,
-  createAssistantActionsRepository,
-} from "./assistant-actions.ts";
-export {
-  AGENT_MODEL_RUN_BREAKDOWN_MAX,
-  AGENT_MODEL_RUN_EVENTS_CLOSE_AFTER_MS,
-  AGENT_MODEL_RUN_EVENTS_MAX,
-  AGENT_MODEL_RUN_EVENTS_PAGE_MAX,
-  AGENT_MODEL_RUN_SEARCH_MAX,
-  AGENT_MODEL_RUN_SEARCH_SNIPPETS,
-  AGENT_MODEL_RUN_EXPORT_MAX,
-  AGENT_MODEL_RUN_FACET_VALUES_MAX,
-  AGENT_MODEL_RUN_FACETS,
-  AGENT_MODEL_RUN_GROUP_BY,
-  AGENT_MODEL_RUN_HORIZON_BUCKETS,
-  AGENT_MODEL_RUN_HEARTBEAT_STALE_DEFAULT_MS,
-  AGENT_MODEL_RUN_HEARTBEAT_STALE_MAX_MS,
-  AGENT_MODEL_RUN_HEARTBEAT_STALE_MIN_MS,
-  AGENT_MODEL_RUN_HORIZON_RULES,
-  AGENT_MODEL_RUN_LIST_MAX,
-  AGENT_MODEL_RUN_REAP_LIMIT_DEFAULT,
-  AGENT_MODEL_RUN_REAP_LIMIT_MAX,
-  AGENT_MODEL_RUN_STALE_FLAG,
-  AGENT_MODEL_RUN_STALE_REASON_DEFAULT,
-  type AgentModelRunAppendResult,
-  type AgentModelRunReapStaleInput,
-  type AgentModelRunReapStaleResult,
-  type AgentModelRunBreakdownRow,
-  AgentModelRunClosedError,
-  AgentModelRunSearchTimeoutError,
-  AgentModelRunSeqError,
-  AgentModelRunEventLimitError,
-  type AgentModelRunEventInput,
-  type AgentModelRunEventRecord,
-  type AgentModelRunFacet,
-  type AgentModelRunFacets,
-  type AgentModelRunFacetValue,
-  type AgentModelRunFilters,
-  type AgentModelRunGroupBy,
-  type AgentModelRunHorizonBucket,
-  AgentModelRunInputError,
-  type AgentModelRunPage,
-  type AgentModelRunRatingFilter,
-  type AgentModelRunRecordInput,
-  type AgentModelRunRecordResult,
-  type AgentModelRunSearchHit,
-  type AgentModelRunSearchSnippet,
-  type AgentModelRunsRepository,
-  AgentModelRunStateError,
-  AgentModelRunStorageError,
-  type AgentModelRunUpdateInput,
-  createAgentModelRunsRepository,
-  horizonBucketOf,
-  isModelRunClosed,
-  isTerminalModelRunStatus,
-  SEARCH_MATCH_START,
-  SEARCH_MATCH_STOP,
-} from "./agent-model-runs.ts";
+  BACKTEST_RUN_ERROR_MAX_LENGTH,
+  BACKTEST_RUNS_LIST_MAX,
+  boundBacktestRunError,
+  createBacktestRunsRepository,
+} from "./backtest-runs.ts";
 export type {
-  ForwardDriftAlertInput,
-  ForwardDriftAlertRecord,
-  ForwardDriftCreateInput,
-  ForwardDriftMonitorRecord,
-  ForwardDriftMonitorSummaryRecord,
-  ForwardDriftRepository,
-  ForwardDriftSaveInput,
-} from "./forward-drift.ts";
+  BasketMemberInput,
+  BasketRepository,
+  BasketWithMembers,
+  CreateBasketInput,
+  FixBasketBaseInput,
+  SetBasketBenchmarkBaseInput,
+  UpdateBasketInput,
+} from "./basket-repository.ts";
 export {
-  ACADEMY_AUDIT_ACTIONS,
-  type AcademyAuditAction,
-  type AcademyAuditInput,
-  type AcademyAuditRepository,
-  createAcademyAuditRepository,
-} from "./academy/academy-audit.ts";
+  createBasketRepository,
+  normalizeBasketSymbol,
+  validateBasketMembers,
+} from "./basket-repository.ts";
+export type { BasketSeed, BasketSeedResult } from "./basket-seed.ts";
 export {
-  createNautilusArmAuditRepository,
-  NAUTILUS_ARM_AUDIT_ACTIONS,
-  type NautilusArmAuditAction,
-  type NautilusArmAuditInput,
-  type NautilusArmAuditRepository,
-} from "./arm-switch-audit.ts";
-export {
-  createJevVerdictLogRepository,
-  type JevVerdictLogForecast,
-  type JevVerdictLogInput,
-  type JevVerdictLogRepository,
-} from "./jev-verdict-log.ts";
-export {
-  createOrderIntentRepository,
-  ORDER_INTENT_ACTIONS,
-  ORDER_INTENT_OUTCOMES,
-  type OrderIntent,
-  type OrderIntentAction,
-  type OrderIntentOutcome,
-  type OrderIntentRepository,
-  type OrderSendState,
-  type OrderSendStateAt,
-} from "./order-intents.ts";
-export {
-  boundDriftMessage,
-  createForwardDriftRepository,
-  FORWARD_DRIFT_ALERTS_MAX,
-  FORWARD_DRIFT_LIST_MAX,
-  FORWARD_DRIFT_MESSAGE_MAX_LENGTH,
-} from "./forward-drift.ts";
-export {
-  createPriceAlertRepository,
-  PRICE_ALERT_RULES_PER_USER_MAX,
-  type PriceAlertActiveTotals,
-  PriceAlertLimitError,
-  type PriceAlertRepository,
-  type PriceAlertRuleCreateInput,
-  type PriceAlertRuleRecord,
-  type PriceAlertRuleState,
-  type PriceAlertTriggerInput,
-  priceAlertRecordOf,
-} from "./price-alerts/price-alerts.ts";
-export {
-  createSignalAlertRepository,
-  SIGNAL_ALERT_RULES_PER_USER_MAX,
-  type SignalAlertEventRecord,
-  type SignalAlertFireInput,
-  SignalAlertLimitError,
-  type SignalAlertActiveTotals,
-  type SignalAlertRepository,
-  type SignalAlertRuleCreateInput,
-  type SignalAlertRuleRecord,
-  signalAlertRecordOf,
-} from "./signal-alerts.ts";
-export {
-  createFlowRepository,
-  FLOW_UPSERT_BATCH,
-  type FlowBookRecord,
-  type FlowBookSnapshotRecord,
-  type FlowBookSnapshotsQuery,
-  type FlowEventRecord,
-  type FlowEventsQuery,
-  type FlowGexRecord,
-  type FlowHedgingPrintRecord,
-  type FlowHedgingPrintsQuery,
-  type FlowOptionStrikeTotalRecord,
-  type FlowOptionStrikeTotalsQuery,
-  type FlowLargeOptionPrintsQuery,
-  type FlowLargeTradeQuery,
-  type FlowLargeTradeRecord,
-  type FlowMarketPremiumRanking,
-  type FlowMarketPremiumRankingQuery,
-  type FlowMarketPremiumRankingRow,
-  type FlowMarketPremiumRecord,
-  type FlowMarketPremiumSessionRecord,
-  type FlowMarketPremiumSort,
-  type FlowMinuteRecord,
-  type FlowMinutesQuery,
-  type FlowNetDriftQuery,
-  type FlowNetDriftRecord,
-  type FlowOptionGapRecord,
-  type FlowOptionPrintBucketMinutes,
-  type FlowOptionPrintDayRecord,
-  type FlowOptionPrintDaysQuery,
-  type FlowOptionPrintMinuteRecord,
-  type FlowOptionPrintMinutesQuery,
-  type FlowOptionPrintSlotPriceRecord,
-  type FlowOptionPrintStrikeBucketRecord,
-  type FlowOptionPrintStrikeBucketsQuery,
-  type FlowIndexOptionTickerValue,
-  type FlowOptionPrintRecord,
-  type FlowOptionPrintSymbolValue,
-  type FlowOptionTapeQuery,
-  type FlowOptionTapeReadResult,
-  type FlowOptionTapeSummaryRecord,
-  type FlowUnusualOptionActivityQuery,
-  type FlowUnusualOptionActivityReadResult,
-  type FlowUnusualOptionActivityRecord,
-  type FlowOptionTickerValue,
-  type FlowPruneTable,
-  type FlowRepository,
-  type FlowSampleRecord,
-  type FlowSampleStatusValue,
-  type FlowSourceValue,
-  type FlowSymbolValue,
-  type FlowTapeAuditRecord,
-  type FlowTapeGapRecord,
-  type FlowTapeSecondsQuery,
-  type FlowTapeSecondBubblesRecord,
-  type FlowTapeSecondsRecord,
-  type FlowWindowQuery,
-  type FlowWindowRows,
-} from "./flow.ts";
-export {
-  createSectorBreadthRepository,
-  SECTOR_BREADTH_INSERT_BATCH,
-  type SectorBreadthAttemptStatus,
-  type SectorBreadthBasis,
-  type SectorBreadthCollectStatus,
-  type SectorBreadthCountRecord,
-  type SectorBreadthMemberDayRecord,
-  type SectorBreadthMemberRecord,
-  type SectorBreadthRepository,
-  type SectorBreadthSectorKey,
-  type SectorBreadthStatusRecord,
-} from "./sector-breadth.ts";
-export {
-  createSectorRotationRepository,
-  SECTOR_ROTATION_UPSERT_BATCH,
-  type SectorRotationAlertDeliveryValue,
-  type SectorRotationAlertKey,
-  type SectorRotationPointQuery,
-  type SectorRotationPointRecord,
-  type SectorRotationQuadrantValue,
-  type SectorRotationRepository,
-  type SectorRotationRepositoryDependencies,
-  type SectorRotationTimeframeValue,
-} from "./sector-rotation.ts";
+  equalBasketWeights,
+  findUserIdByEmail,
+  seedUserBaskets,
+} from "./basket-seed.ts";
 export {
   BREADTH90_STATUS_ID,
   BREADTH90_UPSERT_BATCH,
@@ -453,6 +316,148 @@ export {
   type Breadth90TriggerValue,
   createBreadth90Repository,
 } from "./breadth-90.ts";
+export type {
+  ClickLogInsert,
+  ClickLogQuery,
+  ClickLogQueryResult,
+  ClickLogRepository,
+  ClickLogRow,
+  ClickLogRowWithUser,
+} from "./click-log.ts";
+export {
+  CLICK_LOG_RETENTION_DAYS,
+  createClickLogRepository,
+} from "./click-log.ts";
+export type {
+  Database,
+  DatabaseExecutor,
+  DatabaseOptions,
+  DatabaseResource,
+  RequestDatabaseDiagnostic,
+  RequestDatabaseDiagnosticSink,
+  RequestDatabaseOptions,
+  Transaction,
+} from "./client.ts";
+export {
+  createNodeDatabase,
+  createRequestDatabase,
+  RequestDatabaseCapacityError,
+  withTransaction,
+} from "./client.ts";
+export type {
+  ContactThrottleRepository,
+  ContactThrottleRepositoryOptions,
+  ContactThrottleResult,
+} from "./contact-throttle-repository.ts";
+export { createContactThrottleRepository } from "./contact-throttle-repository.ts";
+export type {
+  DashboardFeatureSummary,
+  DashboardRepository,
+} from "./dashboard-repository.ts";
+export {
+  createDashboardRepository,
+  DashboardPersistenceError,
+} from "./dashboard-repository.ts";
+export type {
+  DeploymentOptionGroup,
+  DeploymentOptionLeg,
+  DeploymentOptionStructure,
+  DeploymentRequestAction,
+  DeploymentRequestOptions,
+} from "./deployment-requests.ts";
+export {
+  checkDeploymentTransition,
+  DEPLOYMENT_GROUP_MAX_SYMBOLS,
+  DEPLOYMENT_GROUP_MIN_SYMBOLS,
+  DEPLOYMENT_LIMIT_KEYS,
+  DEPLOYMENT_MAX_LOSS_PCT_CEILING,
+  DEPLOYMENT_OPTION_STRUCTURES,
+  DEPLOYMENT_REQUEST_ACTIONS,
+  DEPLOYMENT_REQUEST_TRANSITIONS,
+  DeploymentRequestInputError,
+  DeploymentRequestStateError,
+  deploymentOptionLegs,
+  normalizeDeploymentLimits,
+  normalizeDeploymentOptions,
+  normalizeDeploymentSymbol,
+  normalizeDeploymentTimeframe,
+  resolveDeploymentParams,
+} from "./deployment-requests.ts";
+export {
+  createFlowRepository,
+  FLOW_UPSERT_BATCH,
+  type FlowBookRecord,
+  type FlowBookSnapshotRecord,
+  type FlowBookSnapshotsQuery,
+  type FlowEventRecord,
+  type FlowEventsQuery,
+  type FlowGexRecord,
+  type FlowHedgingPrintRecord,
+  type FlowHedgingPrintsQuery,
+  type FlowIndexOptionTickerValue,
+  type FlowLargeOptionPrintsQuery,
+  type FlowLargeTradeQuery,
+  type FlowLargeTradeRecord,
+  type FlowMarketPremiumRanking,
+  type FlowMarketPremiumRankingQuery,
+  type FlowMarketPremiumRankingRow,
+  type FlowMarketPremiumRecord,
+  type FlowMarketPremiumSessionRecord,
+  type FlowMarketPremiumSort,
+  type FlowMinuteRecord,
+  type FlowMinutesQuery,
+  type FlowNetDriftQuery,
+  type FlowNetDriftRecord,
+  type FlowOptionGapRecord,
+  type FlowOptionPrintBucketMinutes,
+  type FlowOptionPrintDayRecord,
+  type FlowOptionPrintDaysQuery,
+  type FlowOptionPrintMinuteRecord,
+  type FlowOptionPrintMinutesQuery,
+  type FlowOptionPrintRecord,
+  type FlowOptionPrintSlotPriceRecord,
+  type FlowOptionPrintStrikeBucketRecord,
+  type FlowOptionPrintStrikeBucketsQuery,
+  type FlowOptionPrintSymbolValue,
+  type FlowOptionStrikeTotalRecord,
+  type FlowOptionStrikeTotalsQuery,
+  type FlowOptionTapeQuery,
+  type FlowOptionTapeReadResult,
+  type FlowOptionTapeSummaryRecord,
+  type FlowOptionTickerValue,
+  type FlowPruneTable,
+  type FlowRepository,
+  type FlowSampleRecord,
+  type FlowSampleStatusValue,
+  type FlowSourceValue,
+  type FlowSymbolValue,
+  type FlowTapeAuditRecord,
+  type FlowTapeGapRecord,
+  type FlowTapeSecondBubblesRecord,
+  type FlowTapeSecondsQuery,
+  type FlowTapeSecondsRecord,
+  type FlowUnusualOptionActivityQuery,
+  type FlowUnusualOptionActivityReadResult,
+  type FlowUnusualOptionActivityRecord,
+  type FlowWindowQuery,
+  type FlowWindowRows,
+} from "./flow.ts";
+export type {
+  ForwardDriftAlertInput,
+  ForwardDriftAlertRecord,
+  ForwardDriftCreateInput,
+  ForwardDriftMonitorRecord,
+  ForwardDriftMonitorSummaryRecord,
+  ForwardDriftRepository,
+  ForwardDriftSaveInput,
+} from "./forward-drift.ts";
+export {
+  boundDriftMessage,
+  createForwardDriftRepository,
+  FORWARD_DRIFT_ALERTS_MAX,
+  FORWARD_DRIFT_LIST_MAX,
+  FORWARD_DRIFT_MESSAGE_MAX_LENGTH,
+} from "./forward-drift.ts";
 export {
   createGoLiveDraftsRepository,
   type GoLiveApprovedOrderInput,
@@ -490,28 +495,17 @@ export {
   goLiveEntryDraftId,
 } from "./golive-drafts.ts";
 export {
-  MARKET_NOTES_ACTIVE_LIMIT,
-  MARKET_NOTES_LIST_LIMIT,
-  type MarketNoteAffectedValue,
-  type MarketNoteCheckRecord,
-  type MarketNoteChecksResult,
-  type MarketNoteClaimStatusValue,
-  type MarketNoteClaimValue,
-  type MarketNoteConfidenceValue,
-  type MarketNoteDetailRecord,
-  type MarketNoteInsertResult,
-  type MarketNoteListResult,
-  type MarketNoteNewRecord,
-  type MarketNoteRecord,
-  type MarketNoteReviewAction,
-  type MarketNoteReviewResult,
-  type MarketNoteSourceKindValue,
-  type MarketNoteStanceValue,
-  type MarketNoteStoredStatusValue,
-  type MarketNotesRepository,
-  type MarketNotesRepositoryDependencies,
-  createMarketNotesRepository,
-} from "./market-notes.ts";
+  createJevVerdictLogRepository,
+  type JevVerdictLogForecast,
+  type JevVerdictLogInput,
+  type JevVerdictLogRepository,
+} from "./jev-verdict-log.ts";
+export {
+  createLeveragedEtfUniverseRepository,
+  type LeveragedEtfUniverseDocument,
+  type LeveragedEtfUniverseReplaceResult,
+  type LeveragedEtfUniverseRepository,
+} from "./leveraged-etf-universe.ts";
 export type {
   MarketBarAppendResult,
   MarketBarColumns,
@@ -521,6 +515,7 @@ export type {
   MarketBarSeriesInput,
   MarketBarSeriesKey,
   MarketBarsRepository,
+  MarketBarWindowStat,
 } from "./market-bars.ts";
 export {
   createMarketBarsRepository,
@@ -545,6 +540,40 @@ export {
   MarketDailySeriesInputError,
   validateMarketDailySeries,
 } from "./market-daily-series.ts";
+export type {
+  MarketDailyBars,
+  MarketDailyViews,
+} from "./market-daily-views.ts";
+export {
+  createMarketDailyViews,
+  marketDailyBars,
+  marketDailyCloses,
+  marketDailyTotalReturn,
+  TOTAL_RETURN_SUFFIX,
+} from "./market-daily-views.ts";
+export {
+  createMarketNotesRepository,
+  MARKET_NOTES_ACTIVE_LIMIT,
+  MARKET_NOTES_LIST_LIMIT,
+  type MarketNoteAffectedValue,
+  type MarketNoteCheckRecord,
+  type MarketNoteChecksResult,
+  type MarketNoteClaimStatusValue,
+  type MarketNoteClaimValue,
+  type MarketNoteConfidenceValue,
+  type MarketNoteDetailRecord,
+  type MarketNoteInsertResult,
+  type MarketNoteListResult,
+  type MarketNoteNewRecord,
+  type MarketNoteRecord,
+  type MarketNoteReviewAction,
+  type MarketNoteReviewResult,
+  type MarketNoteSourceKindValue,
+  type MarketNoteStanceValue,
+  type MarketNoteStoredStatusValue,
+  type MarketNotesRepository,
+  type MarketNotesRepositoryDependencies,
+} from "./market-notes.ts";
 export type {
   Openbb13fFilingRow,
   Openbb13fMarketChangeFilter,
@@ -592,106 +621,71 @@ export {
   OPENBB_UPSERT_TABLES,
 } from "./openbb.ts";
 export type {
-  OpenbbFreshnessDeliveryOutcome,
-  OpenbbFreshnessRepository,
-  OpenbbFreshnessStageDecision,
-  OpenbbFreshnessStageResult,
-  OpenbbFreshnessState,
-} from "./price-alerts/price-freshness.ts";
-export { createOpenbbFreshnessRepository } from "./price-alerts/price-freshness.ts";
-export type {
-  MarketDailyBars,
-  MarketDailyViews,
-} from "./market-daily-views.ts";
+  NormalizedOptimizationRun,
+  OptimizationRunDraft,
+} from "./optimization-runs.ts";
 export {
-  createMarketDailyViews,
-  marketDailyBars,
-  marketDailyCloses,
-  marketDailyTotalReturn,
-  TOTAL_RETURN_SUFFIX,
-} from "./market-daily-views.ts";
+  normalizeOptimizationRun,
+  OPTIMIZATION_FOLDS_MAX,
+  OPTIMIZATION_MARKETS_MAX,
+  OPTIMIZATION_PARETO_MAX,
+  OPTIMIZATION_TRIALS_MAX,
+  OptimizationRunInputError,
+} from "./optimization-runs.ts";
 export type {
-  ResearchCatalogImport,
-  ResearchCategoryInput,
-  ResearchCompanyResearchInput,
-  ResearchCompanyResearchRecord,
-  ResearchDatasetInput,
-  ResearchDatasetRecord,
-  ResearchImportResult,
-  ResearchReportCategoryRecord,
-  ResearchReportCounts,
-  ResearchReportInput,
-  ResearchReportRecord,
-  ResearchReportsRepository,
-  ResearchRevisionInput,
-} from "./research-reports.ts";
-export type {
-  ClickLogInsert,
-  ClickLogQuery,
-  ClickLogQueryResult,
-  ClickLogRepository,
-  ClickLogRow,
-  ClickLogRowWithUser,
-} from "./click-log.ts";
+  OptionChainSnapshotExpiryRead,
+  OptionChainSnapshotIngestRecord,
+  OptionChainSnapshotIngestResult,
+  OptionChainSnapshotQuoteInput,
+  OptionChainSnapshotReadQuery,
+  OptionChainSnapshotReadResult,
+  OptionChainSnapshotRunSummary,
+  OptionChainSnapshotsRepository,
+} from "./option-chain-snapshots.ts";
 export {
-  CLICK_LOG_RETENTION_DAYS,
-  createClickLogRepository,
-} from "./click-log.ts";
+  createOptionChainSnapshotsRepository,
+  OPTION_CHAIN_SNAPSHOT_HEADER_SCAN_LIMIT,
+  OPTION_CHAIN_SNAPSHOT_MAX_AVAILABLE_DAYS,
+  OPTION_CHAIN_SNAPSHOT_MAX_AVAILABLE_RUNS,
+  OPTION_CHAIN_SNAPSHOT_QUOTE_BATCH,
+  optionChainSnapshotId,
+} from "./option-chain-snapshots.ts";
 export type {
-  SemanticAttributePatch,
-  SemanticAttributeResult,
-  SemanticAttributeRunOptions,
-  SemanticCatalog,
-  SemanticCatalogKind,
-  SemanticCertification,
-  SemanticJsonValue,
-  SemanticLayerRepository,
-  SemanticParamValue,
-  SemanticRelationshipPatch,
-  SemanticRelationshipRow,
-  SemanticRow,
-  SemanticRunFailure,
-  SemanticSqlAttributeRow,
-  SemanticTermPatch,
-  SemanticTermRow,
-} from "./semantic/semantic-layer.ts";
-export type {
-  CertifiedStatement,
-  SemanticReader,
-  SemanticReaderClient,
-  SemanticReaderConnection,
-} from "./semantic/semantic-layer.ts";
+  OrderConfirmNonceRepository,
+  OrderConfirmNonceRepositoryOptions,
+} from "./order-confirm-nonces.ts";
 export {
-  certifiedStatement,
-  createSemanticLayerRepository,
-  createSemanticReader,
-  SEMANTIC_READER_ROLE,
-  SemanticSqlParameterError,
-} from "./semantic/semantic-layer.ts";
+  createInMemoryOrderConfirmNonceRepository,
+  createOrderConfirmNonceRepository,
+} from "./order-confirm-nonces.ts";
 export {
-  createResearchReportsRepository,
-  ResearchReportsInputError,
-  validateResearchCatalogImport,
-} from "./research-reports.ts";
+  createOrderIntentRepository,
+  ORDER_INTENT_ACTIONS,
+  ORDER_INTENT_OUTCOMES,
+  type OrderIntent,
+  type OrderIntentAction,
+  type OrderIntentOutcome,
+  type OrderIntentRepository,
+  type OrderSendState,
+  type OrderSendStateAt,
+} from "./order-intents.ts";
 export type {
-  BacktestResultDraft,
-  NormalizedBacktestResult,
-} from "./backtest-results.ts";
-export type {
-  BasketMemberInput,
-  BasketRepository,
-  BasketWithMembers,
-  CreateBasketInput,
-  FixBasketBaseInput,
-  SetBasketBenchmarkBaseInput,
-  UpdateBasketInput,
-} from "./basket-repository.ts";
+  CreatePaperOrderInput,
+  CreatePaperOrderResult,
+  FillPaperOrderInput,
+  FillPaperOrderResult,
+  PaperAccountRecord,
+  PaperFillRecord,
+  PaperLedgerState,
+  PaperOrderRecord,
+  PaperOrdersRepository,
+  PaperPositionRecord,
+} from "./paper-orders.ts";
 export {
-  createBasketRepository,
-  normalizeBasketSymbol,
-  validateBasketMembers,
-} from "./basket-repository.ts";
-export type { BasketSeed, BasketSeedResult } from "./basket-seed.ts";
+  createPaperOrdersRepository,
+  PaperOrderNotFoundError,
+  PaperOrderStateError,
+} from "./paper-orders.ts";
 export type {
   ImportPickListSnapshotInput,
   PickListImportMethod,
@@ -709,97 +703,36 @@ export {
 export type {
   PlayLeg,
   PlayRecord,
-  PlaysRepository,
   PlayStatus,
+  PlaysRepository,
   UpsertPlayInput,
 } from "./plays-repository.ts";
 export {
   createPlaysRepository,
-  PLAY_MAX_LEGS,
   normalizePlayInput,
+  PLAY_MAX_LEGS,
   validatePlayLegs,
 } from "./plays-repository.ts";
 export {
-  equalBasketWeights,
-  findUserIdByEmail,
-  seedUserBaskets,
-} from "./basket-seed.ts";
-export {
-  BACKTEST_EQUITY_MAX_POINTS,
-  BACKTEST_FOLDS_MAX,
-  BACKTEST_TRADES_MAX,
-  BacktestResultInputError,
-  deriveBacktestDrawdown,
-  maxBacktestDrawdown,
-  normalizeBacktestResult,
-} from "./backtest-results.ts";
+  createPriceAlertRepository,
+  PRICE_ALERT_RULES_PER_USER_MAX,
+  type PriceAlertActiveTotals,
+  PriceAlertLimitError,
+  type PriceAlertRepository,
+  type PriceAlertRuleCreateInput,
+  type PriceAlertRuleRecord,
+  type PriceAlertRuleState,
+  type PriceAlertTriggerInput,
+  priceAlertRecordOf,
+} from "./price-alerts/price-alerts.ts";
 export type {
-  Database,
-  DatabaseExecutor,
-  DatabaseOptions,
-  DatabaseResource,
-  RequestDatabaseDiagnostic,
-  RequestDatabaseDiagnosticSink,
-  RequestDatabaseOptions,
-  Transaction,
-} from "./client.ts";
-export {
-  createNodeDatabase,
-  createRequestDatabase,
-  RequestDatabaseCapacityError,
-  withTransaction,
-} from "./client.ts";
-export type {
-  ContactThrottleRepository,
-  ContactThrottleRepositoryOptions,
-  ContactThrottleResult,
-} from "./contact-throttle-repository.ts";
-export { createContactThrottleRepository } from "./contact-throttle-repository.ts";
-export type {
-  DashboardFeatureSummary,
-  DashboardRepository,
-} from "./dashboard-repository.ts";
-export {
-  createDashboardRepository,
-  DashboardPersistenceError,
-} from "./dashboard-repository.ts";
-export type {
-  DeploymentOptionGroup,
-  DeploymentOptionLeg,
-  DeploymentOptionStructure,
-  DeploymentRequestAction,
-  DeploymentRequestOptions,
-} from "./deployment-requests.ts";
-export {
-  checkDeploymentTransition,
-  DEPLOYMENT_GROUP_MAX_SYMBOLS,
-  DEPLOYMENT_GROUP_MIN_SYMBOLS,
-  DEPLOYMENT_LIMIT_KEYS,
-  DEPLOYMENT_MAX_LOSS_PCT_CEILING,
-  DEPLOYMENT_OPTION_STRUCTURES,
-  deploymentOptionLegs,
-  normalizeDeploymentOptions,
-  DEPLOYMENT_REQUEST_ACTIONS,
-  DEPLOYMENT_REQUEST_TRANSITIONS,
-  DeploymentRequestInputError,
-  DeploymentRequestStateError,
-  normalizeDeploymentLimits,
-  normalizeDeploymentSymbol,
-  normalizeDeploymentTimeframe,
-  resolveDeploymentParams,
-} from "./deployment-requests.ts";
-export type {
-  NormalizedOptimizationRun,
-  OptimizationRunDraft,
-} from "./optimization-runs.ts";
-export {
-  normalizeOptimizationRun,
-  OPTIMIZATION_FOLDS_MAX,
-  OPTIMIZATION_MARKETS_MAX,
-  OPTIMIZATION_PARETO_MAX,
-  OPTIMIZATION_TRIALS_MAX,
-  OptimizationRunInputError,
-} from "./optimization-runs.ts";
+  OpenbbFreshnessDeliveryOutcome,
+  OpenbbFreshnessRepository,
+  OpenbbFreshnessStageDecision,
+  OpenbbFreshnessStageResult,
+  OpenbbFreshnessState,
+} from "./price-alerts/price-freshness.ts";
+export { createOpenbbFreshnessRepository } from "./price-alerts/price-freshness.ts";
 export type {
   QuantLabCaptureSummaryRow,
   QuantLabReadModel,
@@ -814,33 +747,6 @@ export {
   QUANT_LAB_CAPTURES_MAX_LISTED,
   QUANT_LAB_STUDIES_MAX_LISTED,
 } from "./quant-lab/quant-lab-read.ts";
-export {
-  createResearchStudyRepository,
-  type ResearchStudyRecord,
-  type ResearchStudyRepository,
-  type ResearchStudyUpsertInput,
-  type ResearchStudyUpsertResult,
-} from "./research-studies.ts";
-export {
-  createLeveragedEtfUniverseRepository,
-  type LeveragedEtfUniverseDocument,
-  type LeveragedEtfUniverseReplaceResult,
-  type LeveragedEtfUniverseRepository,
-} from "./leveraged-etf-universe.ts";
-export {
-  type AcademyContentRepository,
-  type AcademyCourseImportInput,
-  type AcademyCourseImportResult,
-  type AcademyImportCounts,
-  type AcademyLessonListEntry,
-  type AcademyLessonRecord,
-  type AcademyLessonSourceRecord,
-  type AcademyLessonSpecRecord,
-  academyLessonSpecHash,
-  createAcademyContentRepository,
-  parseAcademyCourseImport,
-  type ValidatedAcademyImport,
-} from "./academy/academy-content.ts";
 export type {
   QuantLabBacktestRow,
   QuantLabCaptureRow,
@@ -909,6 +815,8 @@ export type {
   StrategyLibraryRepository,
   StrategyListFilters,
   StrategyListRow,
+  TodoInput,
+  TodoRepository,
   TransitionDeploymentRequestInput,
   UpdateAddressInput,
   UpdateAgentTaskInput,
@@ -916,6 +824,7 @@ export type {
   UpdateFeatureItemInput,
   UpdateResearchPaperInput,
   UpdateStrategyInput,
+  UpdateTodoInput,
   UpdateWatchlistItemInput,
   UpsertProfileInput,
   UpsertUserPreferencesInput,
@@ -924,11 +833,7 @@ export type {
   UserThemePreference,
   WatchlistBuyZone,
   WatchlistRepository,
-  TodoInput,
-  TodoRepository,
-  UpdateTodoInput,
 } from "./repositories.ts";
-export type { RepositoryDependencies } from "./repository-errors.ts";
 export {
   AGENT_TERMINAL_STATUSES,
   ARXIV_BASE_ID_PATTERN,
@@ -947,18 +852,19 @@ export {
   createRepositories,
   createResearchPapersRepository,
   createStrategyLibraryRepository,
+  createTodoRepository,
   createUserPreferencesRepository,
   createWatchlistRepository,
-  createTodoRepository,
+  DEPLOYMENT_REQUESTS_MAX_LISTED,
   normalizeTodoDueDate,
   normalizeTodoTags,
-  DEPLOYMENT_REQUESTS_MAX_LISTED,
   normalizeWatchlistSymbol,
   OPTIMIZATION_RUNS_MAX_LISTED,
   STRATEGIES_MAX_LISTED,
   validateAgentLinks,
   validateAgentMetrics,
 } from "./repositories.ts";
+export type { RepositoryDependencies } from "./repository-errors.ts";
 export {
   DatabaseConflictError,
   DatabasePersistenceError,
@@ -979,22 +885,26 @@ export {
   REQUEST_DATABASE_POOL_MAX_CONNECTIONS,
   REQUEST_DATABASE_SLOT_MAX_AGE_MILLISECONDS,
 } from "./request-slots.ts";
+export type {
+  ResearchCatalogImport,
+  ResearchCategoryInput,
+  ResearchCompanyResearchInput,
+  ResearchCompanyResearchRecord,
+  ResearchDatasetInput,
+  ResearchDatasetRecord,
+  ResearchImportResult,
+  ResearchReportCategoryRecord,
+  ResearchReportCounts,
+  ResearchReportInput,
+  ResearchReportRecord,
+  ResearchReportsRepository,
+  ResearchRevisionInput,
+} from "./research-reports.ts";
 export {
-  checkStrategyParamValue,
-  normalizeStrategyParams,
-  normalizeStrategyPresetValues,
-  normalizeStrategySourceRef,
-  normalizeStrategyTags,
-  STRATEGY_DESCRIPTION_MAX_LENGTH,
-  STRATEGY_NAME_MAX_LENGTH,
-  STRATEGY_PARAMS_MAX,
-  STRATEGY_PRESETS_MAX,
-  STRATEGY_SEARCH_MAX_LENGTH,
-  STRATEGY_SECTION_MAX_LENGTH,
-  STRATEGY_TAGS_MAX,
-  StrategyInputError,
-  slugifyStrategyName,
-} from "./strategy-library.ts";
+  createResearchReportsRepository,
+  ResearchReportsInputError,
+  validateResearchCatalogImport,
+} from "./research-reports.ts";
 export type {
   ResearchScreenAttemptStatus,
   ResearchScreenBarsRecord,
@@ -1028,41 +938,130 @@ export {
   RESEARCH_SCREEN_MESSAGE_MAX,
   RESEARCH_SCREEN_SWINGLYTICS_ERROR_MAX,
 } from "./research-screen.ts";
-export type {
-  OptionChainSnapshotExpiryRead,
-  OptionChainSnapshotIngestRecord,
-  OptionChainSnapshotIngestResult,
-  OptionChainSnapshotQuoteInput,
-  OptionChainSnapshotReadQuery,
-  OptionChainSnapshotReadResult,
-  OptionChainSnapshotRunSummary,
-  OptionChainSnapshotsRepository,
-} from "./option-chain-snapshots.ts";
 export {
-  createOptionChainSnapshotsRepository,
-  OPTION_CHAIN_SNAPSHOT_HEADER_SCAN_LIMIT,
-  OPTION_CHAIN_SNAPSHOT_MAX_AVAILABLE_DAYS,
-  OPTION_CHAIN_SNAPSHOT_MAX_AVAILABLE_RUNS,
-  OPTION_CHAIN_SNAPSHOT_QUOTE_BATCH,
-  optionChainSnapshotId,
-} from "./option-chain-snapshots.ts";
+  createResearchStudyRepository,
+  type ResearchStudyRecord,
+  type ResearchStudyRepository,
+  type ResearchStudyUpsertInput,
+  type ResearchStudyUpsertResult,
+} from "./research-studies.ts";
 export type {
-  CreatePaperOrderInput,
-  CreatePaperOrderResult,
-  FillPaperOrderInput,
-  FillPaperOrderResult,
-  PaperAccountRecord,
-  PaperFillRecord,
-  PaperLedgerState,
-  PaperOrderRecord,
-  PaperOrdersRepository,
-  PaperPositionRecord,
-} from "./paper-orders.ts";
+  SealedHoldoutAbandonInput,
+  SealedHoldoutCheckWindowInput,
+  SealedHoldoutConsumeInput,
+  SealedHoldoutListFilters,
+  SealedHoldoutRecord,
+  SealedHoldoutRecordResultInput,
+  SealedHoldoutRecordResultOutcome,
+  SealedHoldoutRepository,
+  SealedHoldoutSealInput,
+  SealedHoldoutWindowCheck,
+  SealedHoldoutWindowReason,
+} from "./sealed-holdout.ts";
 export {
-  createPaperOrdersRepository,
-  PaperOrderNotFoundError,
-  PaperOrderStateError,
-} from "./paper-orders.ts";
+  createSealedHoldoutRepository,
+  evaluateSealedHoldoutWindow,
+  isSealedHoldoutRetestError,
+  SealedHoldoutAlreadyConsumedError,
+  SealedHoldoutAlreadyExistsError,
+  SealedHoldoutContaminatedError,
+  SealedHoldoutNotConsumedError,
+  SealedHoldoutWindowBlockedError,
+  sealedHoldoutWindowsOverlap,
+} from "./sealed-holdout.ts";
+export {
+  createSectorBreadthRepository,
+  SECTOR_BREADTH_INSERT_BATCH,
+  type SectorBreadthAttemptStatus,
+  type SectorBreadthBasis,
+  type SectorBreadthCollectStatus,
+  type SectorBreadthCountRecord,
+  type SectorBreadthMemberDayRecord,
+  type SectorBreadthMemberRecord,
+  type SectorBreadthRepository,
+  type SectorBreadthSectorKey,
+  type SectorBreadthStatusRecord,
+} from "./sector-breadth.ts";
+export {
+  createSectorRotationRepository,
+  SECTOR_ROTATION_UPSERT_BATCH,
+  type SectorRotationAlertDeliveryValue,
+  type SectorRotationAlertKey,
+  type SectorRotationPointQuery,
+  type SectorRotationPointRecord,
+  type SectorRotationQuadrantValue,
+  type SectorRotationRepository,
+  type SectorRotationRepositoryDependencies,
+  type SectorRotationTimeframeValue,
+} from "./sector-rotation.ts";
+export type {
+  CertifiedStatement,
+  SemanticAttributePatch,
+  SemanticAttributeResult,
+  SemanticAttributeRunOptions,
+  SemanticCatalog,
+  SemanticCatalogKind,
+  SemanticCertification,
+  SemanticJsonValue,
+  SemanticLayerRepository,
+  SemanticParamValue,
+  SemanticReader,
+  SemanticReaderClient,
+  SemanticReaderConnection,
+  SemanticRelationshipPatch,
+  SemanticRelationshipRow,
+  SemanticRow,
+  SemanticRunFailure,
+  SemanticSqlAttributeRow,
+  SemanticTermPatch,
+  SemanticTermRow,
+} from "./semantic/semantic-layer.ts";
+export {
+  certifiedStatement,
+  createSemanticLayerRepository,
+  createSemanticReader,
+  SEMANTIC_READER_ROLE,
+  SemanticSqlParameterError,
+} from "./semantic/semantic-layer.ts";
+export {
+  createSignalAlertRepository,
+  SIGNAL_ALERT_RULES_PER_USER_MAX,
+  type SignalAlertActiveTotals,
+  type SignalAlertEventRecord,
+  type SignalAlertFireInput,
+  SignalAlertLimitError,
+  type SignalAlertRepository,
+  type SignalAlertRuleCreateInput,
+  type SignalAlertRuleRecord,
+  signalAlertRecordOf,
+} from "./signal-alerts.ts";
+export type {
+  StrategyDefinitionHistoryRecord,
+  StrategyDefinitionRevisionInput,
+  StrategyDefinitionRevisionRecord,
+  StrategyDefinitionsRepository,
+} from "./strategy-definitions.ts";
+export {
+  createStrategyDefinitionsRepository,
+  STRATEGY_DEFINITION_HISTORY_LIST_MAX,
+  STRATEGY_DEFINITIONS_LIST_MAX,
+} from "./strategy-definitions.ts";
+export {
+  checkStrategyParamValue,
+  normalizeStrategyParams,
+  normalizeStrategyPresetValues,
+  normalizeStrategySourceRef,
+  normalizeStrategyTags,
+  STRATEGY_DESCRIPTION_MAX_LENGTH,
+  STRATEGY_NAME_MAX_LENGTH,
+  STRATEGY_PARAMS_MAX,
+  STRATEGY_PRESETS_MAX,
+  STRATEGY_SEARCH_MAX_LENGTH,
+  STRATEGY_SECTION_MAX_LENGTH,
+  STRATEGY_TAGS_MAX,
+  StrategyInputError,
+  slugifyStrategyName,
+} from "./strategy-library.ts";
 export type {
   ViewerGrantAuditAction,
   ViewerGrantAuditInput,

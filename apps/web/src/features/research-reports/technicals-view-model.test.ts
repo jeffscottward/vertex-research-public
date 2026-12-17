@@ -51,7 +51,11 @@ describe("toTechnicalsViewModel", () => {
       label: "Close above SMA 20",
       status: "pass",
     });
-    expect(view.methodNote).toContain("Method version 1.");
+    expect(view.methodNote).toContain("Method version 2.");
+    expect(view.weeklyStructure?.badge).toBe(
+      "Uptrend (HH / HL) · Above 30W SMA"
+    );
+    expect(view.tightBase?.badge).toBe("Tight base + volume dry-up detected");
     expect(view.warnings).toEqual(base.warnings);
   });
 
@@ -254,14 +258,85 @@ describe("toTechnicalsViewModel", () => {
       bars: null,
       fibonacci: null,
       pivots: null,
+      tightBase: null,
       volumeProfile: null,
+      weeklyStructure: null,
       weinstein: null,
     });
     expect(view.barsLine).toBe("No stored daily bars in this revision.");
     expect(view.fibonacci).toBeNull();
     expect(view.pivots).toBeNull();
+    expect(view.tightBase).toBeNull();
     expect(view.volumeProfile).toBeNull();
+    expect(view.weeklyStructure).toBeNull();
     expect(view.weinstein).toBeNull();
+
+    // Non-uptrend / stale weekly structure and unavailable tight-base branches
+    const unavailable = toTechnicalsViewModel({
+      ...base,
+      tightBase: {
+        aboveTrendMa: false,
+        baseBars: 5,
+        baseHigh: null,
+        baseLow: null,
+        baseWidthPct: null,
+        detected: false,
+        endDate: null,
+        lookback: 20,
+        rangeRatio: null,
+        reason: "missing_volume",
+        startDate: null,
+        volumeRatio: null,
+      },
+      weeklyStructure: {
+        aboveSma30: false,
+        bullishBias: false,
+        completeWeeks: 10,
+        higherHigh: null,
+        higherLow: null,
+        isStale: true,
+        latestHigh: null,
+        latestLow: null,
+        lowerHigh: null,
+        lowerLow: null,
+        previousHigh: null,
+        previousLow: null,
+        structure: "insufficient_pivots",
+        weekEnding: "2026-01-02",
+      },
+    });
+    expect(unavailable.weeklyStructure?.tone).toBe("warning");
+    expect(unavailable.weeklyStructure?.rows[0]?.value).toBe(
+      "At or below 30-week SMA"
+    );
+    expect(unavailable.weeklyStructure?.rows[1]?.value).toBe("Not confirmed");
+    expect(unavailable.tightBase?.tone).toBe("neutral");
+    expect(unavailable.tightBase?.rows[0]?.value).toBe("Not computed");
+    expect(unavailable.tightBase?.rows[2]?.detail).toBe(
+      "Close at or below 50-bar SMA"
+    );
+
+    const nullAboveSma = toTechnicalsViewModel({
+      ...base,
+      tightBase: {
+        ...(base.tightBase as NonNullable<
+          ResearchReportTechnicals["tightBase"]
+        >),
+        aboveTrendMa: null,
+        detected: false,
+        reason: "thresholds_not_met",
+      },
+      weeklyStructure: {
+        ...(base.weeklyStructure as NonNullable<
+          ResearchReportTechnicals["weeklyStructure"]
+        >),
+        aboveSma30: null,
+        bullishBias: null,
+        structure: "downtrend",
+      },
+    });
+    expect(nullAboveSma.weeklyStructure?.rows[0]?.value).toBe("Not computed");
+    expect(nullAboveSma.tightBase?.rows[2]?.detail).toBeNull();
     const bars = base.bars as NonNullable<ResearchReportTechnicals["bars"]>;
     expect(
       toTechnicalsViewModel({ ...base, bars: { ...bars, collectedAt: null } })

@@ -7,25 +7,31 @@ import {
   type DeepValueScoreOutput,
   type RotationMatrixOutput,
   type RotationPeriod,
+  type Week52ScreenInput,
+  type Week52ScreenOutput,
 } from "@darkfactory/api";
 
 import { isOperatorAccessDenied } from "./agent-ops-client.tsx";
 
 // Read-only research lenses (researchLenses.*). No write procedure exists.
 export interface ResearchLensesGateway {
+  readonly deepValue: () => Promise<DeepValueOutput>;
   readonly rotationMatrix: (
     period: RotationPeriod
   ) => Promise<RotationMatrixOutput>;
-  readonly deepValue: () => Promise<DeepValueOutput>;
   readonly score: (symbol: string) => Promise<DeepValueScoreOutput>;
+  readonly week52Screen?: (
+    input?: Week52ScreenInput
+  ) => Promise<Week52ScreenOutput>;
 }
 
 export const createResearchLensesGateway = (
   client: ApiClient
 ): ResearchLensesGateway => ({
-  rotationMatrix: (period) => client.researchLenses.rotationMatrix({ period }),
   deepValue: () => client.researchLenses.deepValue({}),
+  rotationMatrix: (period) => client.researchLenses.rotationMatrix({ period }),
   score: (symbol) => client.researchLenses.deepValueScore({ symbol }),
+  week52Screen: (input = {}) => client.researchLenses.week52Screen(input),
 });
 
 export const createBrowserResearchLensesGateway = (): ResearchLensesGateway => {
@@ -37,10 +43,16 @@ export const createBrowserResearchLensesGateway = (): ResearchLensesGateway => {
     return gateway;
   };
   return Object.freeze({
+    deepValue: () => current().deepValue(),
     rotationMatrix: (period: RotationPeriod) =>
       current().rotationMatrix(period),
-    deepValue: () => current().deepValue(),
     score: (symbol: string) => current().score(symbol),
+    week52Screen: (input?: Week52ScreenInput) =>
+      (
+        current().week52Screen as NonNullable<
+          ResearchLensesGateway["week52Screen"]
+        >
+      )(input),
   });
 };
 

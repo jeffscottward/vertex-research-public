@@ -373,6 +373,7 @@ const REVIEWED_READS: readonly string[] = [
   "researchLenses.deepValueScore",
   "researchLenses.rotationMatrix",
   "researchLenses.valuationScreen",
+  "researchLenses.week52Screen",
   "researchReports.companyResearch",
   "researchReports.dataset",
   "researchReports.list",
@@ -551,6 +552,9 @@ describe("agent viewer through the real handler", () => {
       .catch((caught: unknown) => caught);
     expect(arm).not.toMatchObject({ message: "Operator access required" });
     expect(arm).not.toMatchObject({ message: AGENT_VIEWER_READ_ONLY_MESSAGE });
+    expect(isAgentViewerReadProcedure(["researchLenses", "week52Screen"])).toBe(
+      true
+    );
     // Owner-only read: the viewer is not an admin.
     const status = await viewer.vertexOrders
       .status({})

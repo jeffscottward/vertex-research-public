@@ -113,6 +113,11 @@ import {
   isOperatorAccessDenied,
   OPERATOR_ACCESS_REQUIRED_TEXT,
 } from "./agent-ops-client.tsx";
+import { AnchoredVwapBar } from "./anchored-vwap-bar.tsx";
+import type {
+  AnchoredVwapMode,
+  FinraShortsLoadState,
+} from "./anchored-vwap-view-model.ts";
 import {
   ReturnHistogram,
   ReturnStatsTable,
@@ -812,8 +817,9 @@ export interface ChartsWorkspaceProps {
   readonly ivHistory?: IvHistoryGateway;
   readonly jevVerdict?: JevVerdictGateway;
   readonly marketData?: MarketDataGateway;
-  // Reads the stored CME open-interest series of ES and NQ (daily futures charts only).
-  readonly openbb?: Pick<OpenbbGateway, "macro">;
+  // Reads stored CME open-interest (daily futures) and FINRA short interest (STK equities only).
+  readonly openbb?: Pick<OpenbbGateway, "macro"> &
+    Partial<Pick<OpenbbGateway, "shorts">>;
   readonly optionsAnalytics?: OptionsAnalyticsGateway;
   readonly optionsChain?: Pick<OptionsChainGateway, "expectedMove">;
   readonly orderFlow?: OrderFlowGateway;
@@ -873,6 +879,11 @@ export const ChartsWorkspace = ({
   const [indicators, setIndicators] = useState<readonly ChartIndicatorKey[]>(
     DEFAULT_CHART_INDICATORS
   );
+  const [avwapMode, setAvwapMode] = useState<AnchoredVwapMode>("ytd");
+  const [avwapCustomDate, setAvwapCustomDate] = useState("");
+  const [finraShorts, setFinraShorts] = useState<FinraShortsLoadState>({
+    type: "non-equity",
+  });
   const [showFlowMarks, setShowFlowMarks] = useState(true);
   const [flowEventsState, setFlowEventsState] = useState<FlowEventsLoadState>({
     type: "idle",
@@ -1160,6 +1171,49 @@ export const ChartsWorkspace = ({
     secType: data?.request.secType ?? null,
     symbol: data?.request.symbol ?? null,
   });
+  const shortsSymbol =
+    data !== null && data.request.secType === "STK"
+      ? data.request.symbol
+      : null;
+  useEffect(() => {
+    if (shortsSymbol === null) {
+      setFinraShorts({ type: "non-equity" });
+      return;
+    }
+    const fetchShorts = openbb.shorts;
+    if (fetchShorts === undefined) {
+      setFinraShorts({
+        data: {
+          from: "",
+          ftd: [],
+          otcWeekly: [],
+          shortInterest: [],
+          shortVolume: [],
+          symbol: shortsSymbol,
+        },
+        type: "ready",
+      });
+      return;
+    }
+    let cancelled = false;
+    setFinraShorts({ type: "loading" });
+    void fetchShorts(shortsSymbol, 120).then(
+      (output) => {
+        if (!cancelled) setFinraShorts({ data: output, type: "ready" });
+      },
+      (error: unknown) => {
+        if (!cancelled) {
+          setFinraShorts({
+            message: describeAgentOpsFailure(error),
+            type: "error",
+          });
+        }
+      }
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [openbb, shortsSymbol]);
 
   const shown = marketLabel(data?.request ?? form);
   const [orderflowProfiles, setOrderflowProfiles] = useOrderflowProfiles(shown);
@@ -1469,6 +1523,18 @@ export const ChartsWorkspace = ({
                   state={expectedMove.state}
                 />
               ) : null}
+              {data === null ? null : (
+                <AnchoredVwapBar
+                  bars={replayCandles}
+                  customDate={avwapCustomDate}
+                  mode={avwapMode}
+                  onCustomDate={setAvwapCustomDate}
+                  onMode={setAvwapMode}
+                  priceDigits={pricePrecisionFor(data)}
+                  shortsState={finraShorts}
+                  symbol={data.request.symbol}
+                />
+              )}
               {data !== null && display !== null ? (
                 <div className="rounded-md border border-border bg-background/60 p-2.5">
                   <SourceSummary

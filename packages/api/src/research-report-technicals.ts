@@ -12,12 +12,18 @@ import type {
   ResearchReportTechnicalsRecomputed,
   ResearchReportTrendCheck,
   ResearchReportVolumeProfile,
+  ResearchReportWeeklyPivot,
+  ResearchReportWeeklyStructure,
   ResearchReportWeinstein,
 } from "./contracts/research-reports.ts";
 import {
   expectedFreshnessSession,
   nyseSessionsBehind,
 } from "./price-freshness.ts";
+import {
+  detectLatestTightBase,
+  TIGHT_BASE_DEFAULTS,
+} from "./tight-base-scanner.ts";
 
 // Technicals of a research dossier (merge plan P1-4). Pure functions only.
 // The indicator math is a port of the old workspace builders `scripts/analyze-technicals.mjs`
@@ -582,27 +588,170 @@ export const fibonacciLevels = (
 };
 
 export type WeeklyClose = Readonly<{ week: string; close: number }>;
+export type WeeklyOhlcBar = Readonly<{
+  week: string;
+  high: number;
+  low: number;
+  close: number;
+}>;
 
 /**
- * Closes of complete weeks (port of `weeklyCloses`): each week is keyed by its Friday. A week
- * is complete when a later bar exists (so a Friday holiday does not drop it) or when its
- * Friday 21:00 UTC is not after `now`. The last bar of a week gives its close.
+ * Complete weekly OHLC bars keyed by Friday: a week is complete when a later daily bar exists
+ * (so a Friday holiday does not drop it) or when its Friday 21:00 UTC is not after `now`.
+ * High/low fall back to close when missing so `high >= close >= low` holds without dropping weeks.
  */
-export const weeklyCloses = (
+export const weeklyOhlc = (
   bars: readonly DossierBar[],
   now: string
-): WeeklyClose[] => {
-  const weeks = new Map<string, number>();
+): WeeklyOhlcBar[] => {
+  const weeks = new Map<string, { high: number; low: number; close: number }>();
   const nowMillis = Date.parse(now);
   const lastDate = bars.at(-1)?.date ?? "";
   for (const bar of bars) {
     const day = new Date(`${bar.date}T00:00:00Z`);
     day.setUTCDate(day.getUTCDate() + ((5 - day.getUTCDay() + 7) % 7));
     const friday = day.toISOString().slice(0, 10);
-    if (lastDate > friday || Date.parse(`${friday}T21:00:00Z`) <= nowMillis)
-      weeks.set(friday, bar.close);
+    if (!(lastDate > friday || Date.parse(`${friday}T21:00:00Z`) <= nowMillis))
+      continue;
+    const barHigh = finite(bar.high)
+      ? Math.max(bar.high, bar.close)
+      : bar.close;
+    const barLow = finite(bar.low) ? Math.min(bar.low, bar.close) : bar.close;
+    const existing = weeks.get(friday);
+    if (existing === undefined) {
+      weeks.set(friday, { close: bar.close, high: barHigh, low: barLow });
+    } else {
+      existing.high = Math.max(existing.high, barHigh);
+      existing.low = Math.min(existing.low, barLow);
+      existing.close = bar.close;
+    }
   }
-  return [...weeks].map(([week, close]) => ({ close, week }));
+  return [...weeks].map(([week, values]) => ({
+    close: values.close,
+    high: values.high,
+    low: values.low,
+    week,
+  }));
+};
+
+/** Closes of complete weeks (port of `weeklyCloses`), projected directly from `weeklyOhlc`. */
+export const weeklyCloses = (
+  bars: readonly DossierBar[],
+  now: string
+): WeeklyClose[] =>
+  weeklyOhlc(bars, now).map(({ close, week }) => ({ close, week }));
+
+const WEEKLY_STRUCTURE_RULE = Object.freeze({
+  historyWeeks: 104,
+  pivotSideWeeks: 2,
+});
+
+/**
+ * Confirmed weekly swing highs and lows over the trailing `historyWeeks` complete weeks:
+ * strictly above (below) the 2 complete weeks on each side, confirmed by the second week after.
+ */
+export const weeklySwingPivots = (
+  weeks: readonly WeeklyOhlcBar[]
+): ResearchReportWeeklyPivot[] => {
+  const slice = weeks.slice(-WEEKLY_STRUCTURE_RULE.historyWeeks);
+  const side = WEEKLY_STRUCTURE_RULE.pivotSideWeeks;
+  const pivots: ResearchReportWeeklyPivot[] = [];
+  for (let index = side; index < slice.length - side; index += 1) {
+    const bar = slice[index] as WeeklyOhlcBar;
+    const around = [-2, -1, 1, 2].map(
+      (offset) => slice[index + offset] as WeeklyOhlcBar
+    );
+    const confirmedWeek = (slice[index + side] as WeeklyOhlcBar).week;
+    if (around.every((other) => bar.high > other.high))
+      pivots.push({
+        confirmedWeek,
+        kind: "high",
+        price: round(bar.high),
+        week: bar.week,
+      });
+    if (around.every((other) => bar.low < other.low))
+      pivots.push({
+        confirmedWeek,
+        kind: "low",
+        price: round(bar.low),
+        week: bar.week,
+      });
+  }
+  return pivots;
+};
+
+/**
+ * Weekly HH/HL trend structure paired with the 30-week SMA check (Signal #28).
+ * Research context marker only; never authorizes a trade.
+ */
+export const computeWeeklyStructure = (
+  weeks: readonly WeeklyOhlcBar[],
+  weinstein: ResearchReportWeinstein | null,
+  isStale = false
+): ResearchReportWeeklyStructure | null => {
+  const latest = weeks.at(-1);
+  if (latest === undefined) return null;
+  const pivots = weeklySwingPivots(weeks);
+  const highs = pivots.filter((pivot) => pivot.kind === "high");
+  const lows = pivots.filter((pivot) => pivot.kind === "low");
+  const latestHigh = highs.at(-1) ?? null;
+  const previousHigh = highs.at(-2) ?? null;
+  const latestLow = lows.at(-1) ?? null;
+  const previousLow = lows.at(-2) ?? null;
+  const aboveSma30 =
+    weinstein === null ? null : weinstein.weeklyClose > weinstein.sma30;
+
+  if (
+    latestHigh === null ||
+    previousHigh === null ||
+    latestLow === null ||
+    previousLow === null
+  ) {
+    return {
+      aboveSma30,
+      bullishBias: null,
+      completeWeeks: weeks.length,
+      higherHigh: null,
+      higherLow: null,
+      isStale,
+      latestHigh,
+      latestLow,
+      lowerHigh: null,
+      lowerLow: null,
+      previousHigh,
+      previousLow,
+      structure: "insufficient_pivots",
+      weekEnding: latest.week,
+    };
+  }
+
+  const higherHigh = latestHigh.price > previousHigh.price;
+  const lowerHigh = latestHigh.price < previousHigh.price;
+  const higherLow = latestLow.price > previousLow.price;
+  const lowerLow = latestLow.price < previousLow.price;
+  const structure =
+    higherHigh && higherLow
+      ? "uptrend"
+      : lowerHigh && lowerLow
+        ? "downtrend"
+        : "mixed";
+  return {
+    aboveSma30,
+    bullishBias:
+      aboveSma30 === null ? null : structure === "uptrend" && aboveSma30,
+    completeWeeks: weeks.length,
+    higherHigh,
+    higherLow,
+    isStale,
+    latestHigh,
+    latestLow,
+    lowerHigh,
+    lowerLow,
+    previousHigh,
+    previousLow,
+    structure,
+    weekEnding: latest.week,
+  };
 };
 
 const WEINSTEIN_RULE = Object.freeze({
@@ -716,8 +865,17 @@ export const TECHNICALS_METHOD = Object.freeze({
   fibonacciWindowSessions: FIBONACCI_WINDOW,
   freshnessMaxSessionsBehind: DOSSIER_TECHNICALS_MAX_SESSIONS_BEHIND,
   pivotLookbackSessions: PIVOT_LOOKBACK_SESSIONS,
-  version: 1,
+  tightBase: Object.freeze({
+    baseBars: TIGHT_BASE_DEFAULTS.baseBars,
+    lookback: TIGHT_BASE_DEFAULTS.lookback,
+    maxBaseWidthPct: TIGHT_BASE_DEFAULTS.maxBaseWidthPct,
+    maxRangeRatio: TIGHT_BASE_DEFAULTS.maxRangeRatio,
+    maxVolumeRatio: TIGHT_BASE_DEFAULTS.maxVolumeRatio,
+    trendPeriod: TIGHT_BASE_DEFAULTS.trendPeriod as number,
+  }),
+  version: 2,
   volumeProfile: VOLUME_PROFILE_RULE,
+  weeklyStructure: WEEKLY_STRUCTURE_RULE,
   weinstein: WEINSTEIN_RULE,
 });
 
@@ -903,7 +1061,7 @@ const appendMarkerWarnings = ({
     );
   if (assetType === "future")
     warnings.push(
-      "Continuous futures bars can contain roll gaps; a roll inside a window can distort pivots, Fibonacci levels and the volume profile."
+      "Continuous futures bars can contain roll gaps; a roll inside a window can distort pivots, weekly structure, tight base ratios, Fibonacci levels and the volume profile."
     );
 };
 
@@ -963,8 +1121,10 @@ export const buildResearchReportTechnicals = ({
       pivots: null,
       recomputed: null,
       stored,
+      tightBase: null,
       volumeProfile: null,
       warnings,
+      weeklyStructure: null,
       weinstein: null,
     };
   }
@@ -983,10 +1143,12 @@ export const buildResearchReportTechnicals = ({
   const current = computeFullIndicators(bars);
   const pivots = swingPivots(bars);
   const candidates = candidatePivots(pivots, last.close);
-  const weeks = weeklyCloses(bars, weekCompletenessAt);
+  const weeklyBars = weeklyOhlc(bars, weekCompletenessAt);
+  const weeks = weeklyBars.map(({ close, week }) => ({ close, week }));
   const rawWeinstein = weinsteinStage(weeks, last.date);
   const fibonacci = fibonacciLevels(bars, last.close);
   const profile = volumeProfile(bars, last.close);
+  const tightBase = detectLatestTightBase(bars);
   const dataDate = last.date;
   const freshness = evaluateDossierFreshness(dataDate, now);
   const weinstein = applyWeinsteinFreshness(
@@ -994,6 +1156,11 @@ export const buildResearchReportTechnicals = ({
     freshness,
     last.date,
     warnings
+  );
+  const weeklyStructure = computeWeeklyStructure(
+    weeklyBars,
+    weinstein,
+    freshness.isStale
   );
   appendMarkerWarnings({
     assetType,
@@ -1025,8 +1192,10 @@ export const buildResearchReportTechnicals = ({
     },
     recomputed: storedRecomputed,
     stored,
+    tightBase,
     volumeProfile: profile,
     warnings,
+    weeklyStructure,
     weinstein,
   };
 };

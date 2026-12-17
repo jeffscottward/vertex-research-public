@@ -2,6 +2,12 @@
 // Pure functions only. Input: securities with metadata and adjusted daily closes. No network, no orders.
 // Ported from vertex-research packages/reporting/rotation-matrix.mjs (main 1f2b8d4).
 
+import {
+  screen52WeekSeries,
+  type Week52ScreenOptions,
+  type Week52ScreenResult,
+} from "../../packages/shared/src/indicators/index.ts";
+
 export const PERIODS = { "1D": 1, "1M": 21, "3M": 63, "6M": 126 } as const;
 export type RotationPeriod = keyof typeof PERIODS;
 export const CAP_BUCKETS = ["large", "mid", "small"] as const;
@@ -151,7 +157,11 @@ export type RotationSecurity = Readonly<{
   sector?: Maybe<string>;
   industry?: Maybe<string>;
   marketCap: Maybe<number>;
+  asOf?: Maybe<string>;
   closes: readonly Maybe<number>[];
+  highs?: readonly Maybe<number>[];
+  lows?: readonly Maybe<number>[];
+  volumes?: readonly Maybe<number>[];
 }>;
 
 /** Role name -> tickers, e.g. {wish: [...], reentry: [...], held: [...]}. */
@@ -609,3 +619,20 @@ export const monitorSummary = (
     universeSize: matrix.universeSize,
   };
 };
+
+/** 52-week high/low proximity screen over rotation-matrix securities (shared pure kernel). */
+export const screen52WeekProximity = (
+  securities: readonly RotationSecurity[],
+  options?: Week52ScreenOptions
+): Week52ScreenResult =>
+  screen52WeekSeries(
+    securities.map((security) => ({
+      ...(security.asOf === undefined ? {} : { asOf: security.asOf }),
+      closes: security.closes,
+      ...(security.highs === undefined ? {} : { highs: security.highs }),
+      ...(security.lows === undefined ? {} : { lows: security.lows }),
+      symbol: security.symbol,
+      ...(security.volumes === undefined ? {} : { volumes: security.volumes }),
+    })),
+    options
+  );

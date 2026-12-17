@@ -29,6 +29,7 @@ export const OVERLAY_OPTIONS: readonly ChartIndicatorOption[] = Object.freeze([
   { key: "EMA", label: "EMA 20" },
   vertexOption("boll"),
   vertexOption("vwap"),
+  vertexOption("avwapYtd"),
   vertexOption("sar"),
   vertexOption("smma"),
   vertexOption("lwma"),
