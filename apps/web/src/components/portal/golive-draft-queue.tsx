@@ -234,7 +234,7 @@ const Notice = ({
             ? `Policy: Armed Engine + ${plan.limits.positionRiskPct}% Position Cap · Details`
             : "Policy: Armed Engine + Plan Risk Caps · Details"}
         </span>
-        <span className="text-[11px] opacity-80">Expand</span>
+        <span className="text-[11px]">Expand</span>
       </summary>
       <p
         className="mt-2 border-warning-border/40 border-t pt-2 font-medium text-sm"
@@ -362,13 +362,13 @@ const PlanBlock = ({ plan }: Readonly<{ plan: GoLivePlanOutput | null }>) => (
             const symbolsList = rawSleeve.symbols;
             return (
               <li
-                className="flex flex-col justify-between space-y-2.5 rounded-lg border border-border bg-background/50 p-3.5"
+                className="flex flex-col justify-between space-y-2.5 rounded-lg border border-border bg-background p-3.5"
                 data-golive-sleeve={sleeve.key}
                 key={sleeve.key}
               >
                 <div className="flex items-start justify-between gap-2">
                   <p className="font-semibold text-sm">{sleeve.name}</p>
-                  <span className="shrink-0 rounded-full border border-[var(--vx-viz-gold-accent)]/40 bg-[var(--vx-viz-gold-accent)]/15 px-2 py-0.5 font-mono text-[11px] text-[var(--vx-viz-gold)] tabular-nums">
+                  <span className="shrink-0 rounded-full border border-border bg-muted px-2 py-0.5 font-mono text-[11px] text-foreground tabular-nums">
                     <span className="sr-only">Budget</span>
                     {sleeve.budget}
                   </span>
