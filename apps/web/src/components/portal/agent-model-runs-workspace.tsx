@@ -55,6 +55,7 @@ import {
   totalTokens,
 } from "./agent-model-runs-client.ts";
 import { OperatorAccessRequired } from "./agent-ops-client.tsx";
+import { TerminalSelect, TerminalSwitch } from "./quant-controls.tsx";
 
 export interface AgentModelRunsWorkspaceProps {
   readonly gateway?: AgentModelRunsGateway;
@@ -126,12 +127,11 @@ export const FacetGroup = ({
       <ul className="max-h-60 overflow-y-auto">
         {values.map((entry) => (
           <li key={entry.value}>
-            <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
-              <input
+            <div className="flex min-h-11 items-center gap-2 text-sm">
+              <TerminalSwitch
+                ariaLabel={facetValueLabel(facet, entry.value)}
                 checked={selected.includes(entry.value)}
-                className="size-5 accent-primary"
-                onChange={() => onToggle(facet, entry.value)}
-                type="checkbox"
+                onCheckedChange={() => onToggle(facet, entry.value)}
               />
               <span className="min-w-0 flex-1 truncate">
                 {facetValueLabel(facet, entry.value)}
@@ -139,7 +139,7 @@ export const FacetGroup = ({
               <span className="text-muted-foreground text-xs tabular-nums">
                 {entry.count}
               </span>
-            </label>
+            </div>
           </li>
         ))}
       </ul>
@@ -529,8 +529,9 @@ export const AgentModelRunsWorkspace = ({
     void load();
   }, [load]);
 
+  const hasData = state.data !== null;
   useEffect(() => {
-    if (invalidApplied) return;
+    if (invalidApplied || !hasData) return;
     let current = true;
     setBreakdown({ type: "loading" });
     gateway.breakdown(filtersToInput(applied), groupBy).then(
@@ -548,7 +549,7 @@ export const AgentModelRunsWorkspace = ({
     return () => {
       current = false;
     };
-  }, [gateway, applied, groupBy, invalidApplied]);
+  }, [gateway, applied, groupBy, invalidApplied, hasData]);
 
   const loadMore = async (shown: PageData, next: string) => {
     const ticket = request.current;
@@ -778,24 +779,22 @@ export const AgentModelRunsWorkspace = ({
             ) : (
               <>
                 <section aria-label="Breakdown" className="space-y-2">
-                  <label className="flex items-center gap-2 text-sm">
+                  <div className="flex items-center gap-2 text-sm">
                     <span className="text-muted-foreground">Group by</span>
-                    <select
-                      className={selectClass}
-                      onChange={(event) =>
-                        setGroupBy(
-                          event.target.value as AgentModelRunGroupByValue
-                        )
+                    <TerminalSelect
+                      ariaLabel="Group by"
+                      className="w-48"
+                      onChange={(value) =>
+                        setGroupBy(value as AgentModelRunGroupByValue)
                       }
+                      options={AGENT_MODEL_RUN_GROUP_BY_VALUES.map((value) => ({
+                        label: GROUP_LABELS[value],
+                        value,
+                      }))}
+                      triggerClassName={selectClass}
                       value={groupBy}
-                    >
-                      {AGENT_MODEL_RUN_GROUP_BY_VALUES.map((value) => (
-                        <option key={value} value={value}>
-                          {GROUP_LABELS[value]}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                    />
+                  </div>
                   <BreakdownTable groupBy={groupBy} state={breakdown} />
                 </section>
                 <RunsTable runs={data.runs} />

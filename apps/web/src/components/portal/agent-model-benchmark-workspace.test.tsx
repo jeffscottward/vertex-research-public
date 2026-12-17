@@ -295,7 +295,9 @@ describe("AgentModelBenchmarkWorkspace", () => {
     expect(gateway.facets).toHaveBeenLastCalledWith({ batch: "grid-1" });
     await act(async () =>
       container
-        .querySelector<HTMLInputElement>('[data-facet="ticker"] input')
+        .querySelector<HTMLButtonElement>(
+          '[data-facet="ticker"] [role="switch"]'
+        )
         ?.click()
     );
     expect(lastInput(gateway)).toMatchObject({ ticker: ["AAPL"] });

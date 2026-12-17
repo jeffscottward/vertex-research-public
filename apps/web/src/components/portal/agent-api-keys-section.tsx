@@ -23,6 +23,7 @@ import {
   formatTimestamp,
   type AgentApiKeysGateway,
 } from "./agent-ops-client.tsx";
+import { TerminalSelect } from "./quant-controls.tsx";
 
 export interface AgentApiKeysSectionProps {
   readonly gateway?: AgentApiKeysGateway;
@@ -184,20 +185,21 @@ export const AgentApiKeysSection = ({
             value={name}
           />
         </label>
-        <label className="text-xs">
-          Access
-          <select
-            aria-label="API key access"
-            className="block min-h-11 rounded-md border border-border bg-background px-2 text-sm"
-            onChange={(event) =>
-              setAccess(event.target.value === "write" ? "write" : "read")
+        <div className="grid gap-1 text-xs">
+          <span>Access</span>
+          <TerminalSelect
+            ariaLabel="API key access"
+            className="w-40"
+            onChange={(value) =>
+              setAccess(value === "write" ? "write" : "read")
             }
+            options={[
+              { label: "Read", value: "read" },
+              { label: "Read and write", value: "write" },
+            ]}
             value={access}
-          >
-            <option value="read">Read</option>
-            <option value="write">Read and write</option>
-          </select>
-        </label>
+          />
+        </div>
         <Button disabled={busy} onClick={() => void create()} type="button">
           <KeyRound aria-hidden="true" className="size-4" />
           Create key

@@ -57,6 +57,7 @@ test("an operator runs a backtest and replays its trades", async ({ page }) => {
   await expect(
     page.getByRole("heading", { level: 1, name: "Backtest runs" })
   ).toBeVisible();
+  await page.getByRole("button", { name: "Run New Backtest" }).click();
   await page.getByLabel("Fast average (bars)", { exact: true }).fill("10");
   await page.getByLabel("Slow average (bars)", { exact: true }).fill("40");
   await page.getByLabel("Initial capital", { exact: true }).fill("25000");
@@ -68,6 +69,7 @@ test("an operator runs a backtest and replays its trades", async ({ page }) => {
   );
   await page.getByRole("button", { name: "Run backtest" }).click();
   expect((await submitted).ok()).toBe(true);
+  await page.getByRole("button", { name: "Close drawer" }).click();
 
   const report = page.getByRole("region", { name: "Backtest report" });
   await expect(report.getByText("Total net profit")).toBeVisible({

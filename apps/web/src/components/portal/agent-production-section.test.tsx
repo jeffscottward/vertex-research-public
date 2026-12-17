@@ -610,8 +610,20 @@ describe("agent-production-client & AgentProductionSection", () => {
     await setInputValue(alertInputs[0] as HTMLInputElement, "Latency spike");
     await setInputValue(alertInputs[1] as HTMLInputElement, "");
     await setInputValue(alertInputs[2] as HTMLInputElement, "5000");
-    const metricSelect = el.querySelector("select");
-    if (metricSelect) await setInputValue(metricSelect, "p95_latency_ms");
+    expect(el.querySelector("select")).toBeNull();
+    const metricCombo = el.querySelector<HTMLButtonElement>(
+      '[role="combobox"][aria-label="Metric"]'
+    );
+    await act(async () => {
+      metricCombo?.click();
+      await flush();
+    });
+    await act(async () => {
+      el.querySelector<HTMLButtonElement>(
+        '[role="option"][data-option-value="p95_latency_ms"]'
+      )?.click();
+      await flush();
+    });
     await act(async () => {
       el.querySelector("form")?.dispatchEvent(
         new Event("submit", { bubbles: true, cancelable: true })
@@ -693,8 +705,20 @@ describe("agent-production-client & AgentProductionSection", () => {
     await setInputValue(steerInputs[0] as HTMLInputElement, "run-p1");
     await setInputValue(steerInputs[1] as HTMLInputElement, "run-p1-sub-a");
     await setInputValue(steerInputs[2] as HTMLInputElement, "Tighten scope");
-    const steerSelect = el.querySelector("select");
-    if (steerSelect) await setInputValue(steerSelect, "constrain");
+    expect(el.querySelector("select")).toBeNull();
+    const steerCombo = el.querySelector<HTMLButtonElement>(
+      '[role="combobox"][aria-label="Kind"]'
+    );
+    await act(async () => {
+      steerCombo?.click();
+      await flush();
+    });
+    await act(async () => {
+      el.querySelector<HTMLButtonElement>(
+        '[role="option"][data-option-value="constrain"]'
+      )?.click();
+      await flush();
+    });
     await act(async () => {
       el.querySelector("form")?.dispatchEvent(
         new Event("submit", { bubbles: true, cancelable: true })

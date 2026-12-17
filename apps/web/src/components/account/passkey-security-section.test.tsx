@@ -168,6 +168,24 @@ describe("PasskeySecuritySection", () => {
       "Could not check passkey status."
     );
 
+    mocks.getPasskeyFactorStatus.mockResolvedValueOnce({
+      code: "FORBIDDEN",
+      forbidden: true,
+      message:
+        "Passkey management is restricted for read-only viewer sessions.",
+      ok: false,
+    });
+    await act(async () => {
+      root.unmount();
+      root = createRoot(container);
+      root.render(<PasskeySecuritySection />);
+    });
+    expect(container.querySelector("[role='alert']")).toBeNull();
+    expect(
+      container.querySelector("[data-viewer-restricted='passkeys']")
+        ?.textContent
+    ).toContain("Viewer restricted");
+
     const lateGate = deferred<unknown>();
     mocks.getPasskeyFactorStatus.mockReturnValueOnce(lateGate.promise);
     await act(async () => {

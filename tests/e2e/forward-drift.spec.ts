@@ -59,11 +59,13 @@ test("an operator records paper results that drift from the backtest and acknowl
     .getByRole("region", { name: "Recent runs" })
     .getByText(/TEST 1d .* succeeded/u);
   const before = await succeeded.count();
+  await page.getByRole("button", { name: "Run New Backtest" }).click();
   await page.getByLabel("Fast average (bars)", { exact: true }).fill("10");
   await page.getByLabel("Slow average (bars)", { exact: true }).fill("40");
   await page.getByLabel("From", { exact: true }).fill("1970-06-01");
   await page.getByLabel("To", { exact: true }).fill("1973-12-31");
   await page.getByRole("button", { name: "Run backtest" }).click();
+  await page.getByRole("button", { name: "Close drawer" }).click();
   await expect(succeeded).toHaveCount(before + 1, { timeout: 30_000 });
 
   await page.goto("/forward-drift");
@@ -79,6 +81,7 @@ test("an operator records paper results that drift from the backtest and acknowl
   const open = Number(
     /\((\d+)\)/u.exec((await inboxHeading.textContent()) ?? "")?.[1]
   );
+  await page.getByRole("button", { name: "New drift monitor" }).click();
   await page.getByLabel("Monitor name", { exact: true }).fill("TEST paper");
   await page.getByRole("button", { name: "Create monitor" }).click();
 
