@@ -5,7 +5,8 @@ covering DTE_RANGE 30-75 for model calibration and spread studies, plus the near
 >= 365 DTE). Pass `--symbols core7|forms-etfs|leaders|forms-all` or a comma-separated ticker list
 (default: Core 7). One run writes <store>/<New York day>/<HHMMSS>Z/ with coherent Yahoo CSVs and
 summary.json (measuring DTE_RANGE monthlies, or the nearest 21-29 DTE monthly when a quarterly-cycle
-symbol lists no DTE_RANGE monthly during OpEx week, so calibrate.py and golive stay unchanged), and
+symbol lists no DTE_RANGE monthly during OpEx week, with fallback to the closest measurable stored
+NEAR_DTE_RANGE 21-150 DTE monthly when every primary calibration expiry lacks usable quotes), and
 when VERTEX_ORIGIN (or VERTEX_API_URL) and VERTEX_AGENT_API_KEY are set, overlays live IBKR
 quotes from optionsChain.chain (Yahoo fills every gap) and posts each (snapshotAt, underlying,
 expiry) chain to optionsChain.ingestSnapshot in Postgres.
@@ -43,7 +44,7 @@ import time as clock
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -259,6 +260,52 @@ def calibration_expiries(expiries, today: date) -> list[str]:
         if NEAR_DTE_RANGE[0] <= (day - today).days < DTE_RANGE[0]
     ]
     return [near_below[-1].isoformat()] if near_below else []
+
+
+def fallback_calibration_expiries(
+    expiries, today: date, *, exclude: Collection[str] = ()
+) -> list[str]:
+    """Stored standard monthly expiries inside NEAR_DTE_RANGE (21-150 DTE) outside `exclude`,
+    ordered by distance to DTE_RANGE (30-75 DTE) ascending with ties broken by nearer expiry.
+    Never returns weeklies, <21 DTE expiries, or LEAPS (>150 DTE)."""
+    excluded = set(exclude)
+
+    def distance(day: date) -> int:
+        dte = (day - today).days
+        if dte < DTE_RANGE[0]:
+            return DTE_RANGE[0] - dte
+        if dte > DTE_RANGE[1]:
+            return dte - DTE_RANGE[1]
+        return 0
+
+    candidates = [
+        day
+        for day in standard_monthly_expiries(expiries)
+        if NEAR_DTE_RANGE[0] <= (day - today).days <= NEAR_DTE_RANGE[1]
+        and day.isoformat() not in excluded
+    ]
+    candidates.sort(key=lambda day: (distance(day), day))
+    return [day.isoformat() for day in candidates]
+
+
+def _measure_calibration_expiries(
+    cal_expiries: Sequence[str],
+    all_expiries: Sequence[str],
+    measure_one: Callable[[str], dict | None],
+    today: date,
+) -> tuple[list[dict], str | None]:
+    """Measure primary `cal_expiries` first; when all primary expiries lack usable quotes, fall back
+    to the first measurable stored NEAR_DTE_RANGE monthly while still reporting the primary quote gap."""
+    items = [item for expiry in cal_expiries if (item := measure_one(expiry)) is not None]
+    missing = len(cal_expiries) - len(items)
+    error = f"{missing} of {len(cal_expiries)} expiries without usable quotes" if missing > 0 else None
+    if cal_expiries and not items:
+        for fallback in fallback_calibration_expiries(all_expiries, today, exclude=cal_expiries):
+            item = measure_one(fallback)
+            if item is not None:
+                items = [item]
+                break
+    return items, error
 
 
 def target_expiries(expiries, today: date) -> list[str]:
@@ -956,27 +1003,33 @@ def collect(
                     frame.to_csv(out / f"{symbol}-{expiry}-{side}.csv", index=False)
             spot = retry(lambda: float(ticker.fast_info["last_price"]))
             summary["spots"][symbol] = spot
-            cal_expiries = set(calibration_expiries([expiry for expiry, _ in chains], today))
-            cal_chains = [(expiry, chain) for expiry, chain in chains if expiry in cal_expiries]
-            measured = [
-                measure(chain.calls.itertuples(), chain.puts.itertuples(), spot, expiry, today)
-                for expiry, chain in cal_chains
-            ]
-            items = [item for item in measured if item is not None]
+            chain_by_expiry = {expiry: chain for expiry, chain in chains}
+            stored_expiries = [expiry for expiry, _ in chains]
+            cal_expiries = calibration_expiries(stored_expiries, today)
             symbol_errors: list[str] = []
-            if not cal_chains:
+            if not cal_expiries:
                 # A monthly inside the 30-75 DTE window can be absent from the listed near monthlies
                 # (for example 2027-01-15 at 29 DTE: 2027-03-19 is 92 DTE and 2028-01-21 is 400 DTE),
                 # while the chain itself is healthy. Extended mode must then report a soft gap, not a
                 # hard error: every symbol would otherwise fail on such days. Strict mode stays closed.
-                message = "no DTE-range monthly chain stored"
-                symbol_errors.append(message)
+                symbol_errors.append("no DTE-range monthly chain stored")
                 if min_measured_ratio >= 1.0:
                     hard_errors.add(symbol)
-            elif len(items) < len(cal_chains):
-                symbol_errors.append(
-                    f"{len(cal_chains) - len(items)} of {len(cal_chains)} expiries without usable quotes"
+            else:
+                items, quote_error = _measure_calibration_expiries(
+                    cal_expiries,
+                    stored_expiries,
+                    lambda exp, by_exp=chain_by_expiry, px=spot: measure(
+                        by_exp[exp].calls.itertuples(),
+                        by_exp[exp].puts.itertuples(),
+                        px,
+                        exp,
+                        today,
+                    ),
+                    today,
                 )
+                if quote_error is not None:
+                    symbol_errors.append(quote_error)
             if api_client is not None:
                 ingest_errors: list[str] = []
                 ingested_map: dict[str, Any | None] = {expiry: chain for expiry, chain in chains}
@@ -1078,8 +1131,9 @@ def csv_rows(path: Path) -> list:
 
 def remeasure(run: Path, log=print, *, symbols: Sequence[str] | None = None) -> int:
     """Computes summary.json of a stored run again from its CSV files and the stored spot prices.
-    Measures calibration_expiries (DTE_RANGE monthlies, or 21-29 DTE fallback on cycle gaps) for
-    summary['symbols'] (calibrate.py compatibility)."""
+    Measures calibration_expiries (DTE_RANGE monthlies, or 21-29 DTE fallback on cycle gaps), with
+    fallback to the closest measurable stored NEAR_DTE_RANGE (21-150 DTE) monthly when every primary
+    expiry lacks usable quotes (matching collect())."""
     if not (run / "summary.json").is_file():
         log(f"{run} has no summary.json, so no spot prices: the run cannot be measured again")
         return 1
@@ -1118,11 +1172,20 @@ def remeasure(run: Path, log=print, *, symbols: Sequence[str] | None = None) -> 
         elif not expiries:
             summary["errors"][symbol] = "no DTE-range monthly chain stored"
         else:
-            measured = [measure(csv_rows(run / f"{symbol}-{expiry}-calls.csv"), csv_rows(run / f"{symbol}-{expiry}-puts.csv"),
-                                spots[symbol], expiry, today) for expiry in expiries]
-            items = [item for item in measured if item is not None]
-            if len(items) < len(expiries):
-                summary["errors"][symbol] = f"{len(expiries) - len(items)} of {len(expiries)} expiries without usable quotes"
+            items, quote_error = _measure_calibration_expiries(
+                expiries,
+                found,
+                lambda exp, sym=symbol, px=spots[symbol]: measure(
+                    csv_rows(run / f"{sym}-{exp}-calls.csv"),
+                    csv_rows(run / f"{sym}-{exp}-puts.csv"),
+                    px,
+                    exp,
+                    today,
+                ),
+                today,
+            )
+            if quote_error is not None:
+                summary["errors"][symbol] = quote_error
         summary["symbols"][symbol] = items
     summary["complete"] = not summary["errors"]
     write_summary(run, summary)
