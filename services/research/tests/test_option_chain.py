@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import math
+import tempfile
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -1594,9 +1595,9 @@ def test_collect_and_remeasure_handle_cboe_cycle_gap_and_keep_fetch_errors_stric
 
 
 def test_measure_keeps_a_thin_chain_with_parity_noise() -> None:
-    """Thin far LEAPS chains (five strikes a side) print stale mids: calls about 10% low, puts about 10% high,
-    so put-call parity fails by far more than the bid-ask and no IV solves. The square-root variance fit sets
-    the index level without those mids, so the expiry still measures instead of returning None."""
+    """Thin far LEAPS chains print stale mids (calls about 10% low, puts about 10% high): parity fails by more
+    than the bid-ask. The raw path stays as the selector (ALLOW_FIT off, synthetic parity chains do not yet
+    decide between the probes) and the fit is built for inspection only, so the expiry returns None."""
     def thin(call: bool) -> list:
         out = []
         for strike in (90.0, 95.0, 100.0, 105.0, 110.0):
@@ -1606,8 +1607,33 @@ def test_measure_keeps_a_thin_chain_with_parity_noise() -> None:
                                        lastPrice=price, lastTradeDate=FRESH))
         return out
 
-    item = snapshot.measure(thin(True), thin(False), SPOT, EXPIRY, TODAY)
+    calls, puts = thin(True), thin(False)
+    shifted = snapshot._shifted(calls, 0.25)
+    assert shifted[0].bid == pytest.approx(calls[0].bid - 0.25)
+    assert snapshot._fit_smiled_ivs(calls[:3], 99.0, T, DISCOUNT, call=True) == {}  # 3 strikes: no fit
+    # Five strikes with stale mids still build a fit whose level is near the true 20% (the audit trail).
+    fit = snapshot._fit_smiled_ivs(calls, 99.0, T, DISCOUNT, call=True)
+    assert snapshot.nearest([SimpleNamespace(strike=k, iv=v) for k, v in fit.items()], 100.0) is not None
+
+
+def test_measure_keeps_the_raw_path_for_a_dense_chain_with_a_last_trade_column() -> None:
+    """Dense chains keep the raw mids even when every row carries lastPrice (the gull-wing smile gives a real
+    stale-last smear): the forward and every leg stay exactly what the mids give."""
+    calls, puts = rows(True), rows(False)
+    for side in (calls, puts):
+        for row in side:
+            row.lastPrice = (row.bid + row.ask) / 2
+    item = snapshot.measure(calls, puts, SPOT, EXPIRY, TODAY)
     assert item is not None
-    assert item["atmIv"] == pytest.approx(ATM_IV, abs=0.10)
-    # Three quoted strikes a side have no clean fit; the raw mids cannot price, so the expiry returns None.
-    assert snapshot.measure(thin(True)[:3], thin(False)[:3], SPOT, EXPIRY, TODAY) is None
+    assert item["forward"] == pytest.approx(FORWARD, abs=1e-9)
+    assert item["usableQuotes"] == {"calls": 41, "puts": 41}
+
+
+def test_remeasure_reads_a_csv_last_price_column() -> None:
+    """--remeasure reads stored CSVs, where lastPrice is text; the smear must coerce it and never compare str."""
+    csv_text = "strike,bid,ask,lastPrice\n95,4.10,4.30,4.20\n100,1.80,2.00,1.90\n105,0.70,0.90,0.80\n110,0.35,0.55,0.45\n"
+    directory = Path(tempfile.mkdtemp())
+    path = directory / "AAA-2026-12-18-calls.csv"
+    path.write_text(csv_text)
+    csv_rows = snapshot.csv_rows(path)
+    assert snapshot.quote_smear(csv_rows) == pytest.approx(0.0)

@@ -80,8 +80,9 @@ MAX_PARITY_WINDOW = 0.12  # cap for coarse equity strike grids ($1 at $12, $5 at
 RATE = 0.04  # for the discount factor only: one point of rate moves a 75-day price by 0.2%
 ATM_TOLERANCE = 0.02  # floor: 2% of spot for dense ETF grids
 MAX_ATM_TOLERANCE = 0.05  # cap for coarse equity strike grids (half of a $10 step at $205 is 2.4%)
-ATM_IV_PROXY = 0.30  # a neutral annual IV for the square-root variance fit, for quotes the solver cannot price
-MAX_FIT_MONEYNESS = 1.0  # log-moneyness proxy of a quote with no solvable price (about one sigma at the proxy)
+ATM_IV_PROXY = 0.30  # a neutral annual IV for the fit, only for quotes the solver cannot price
+FIT_MIN_SOLVED = 4  # a fit that fills more quotes than this from the prior is refused
+ALLOW_FIT = False  # the clean fit is built but not selected until synthetic parity chains pass in the real run
 VOL_BOUNDS = (0.005, 5.0)
 MIN_PROVIDER_IV = 0.001
 MAX_IV = 100.0
@@ -365,11 +366,12 @@ def parity_forward(calls, puts, spot: float, discount: float, *, window: float |
 
 def quote_smear(rows) -> float:
     """Median of mid price minus last trade for one side: stale last prints bias the mid by about this much.
-    Rows without a last trade (no column in some feeds) carry no smear signal."""
+    Rows without a usable last trade carry no smear signal; CSV remeasure rows hold lastPrice as text."""
     diffs = sorted(
-        mid_of(row) - row.lastPrice
+        mid_of(row) - last
         for row in rows
-        if getattr(row, "lastPrice", None) and row.lastPrice > 0
+        for last in [_finite_pos(getattr(row, "lastPrice", None))]
+        if last is not None
     )
     return statistics.median(diffs) if len(diffs) >= 3 else 0.0
 
@@ -439,7 +441,16 @@ def measure(call_rows, put_rows, spot: float, expiry: str, today: date) -> dict 
     raw_put_iv = {row.strike: implied_vol(mid_of(row) / discount, raw_forward, row.strike, t, call=False) for row in puts} if raw_forward else {}
     fit_call_iv = _fit_smiled_ivs(fit_calls, fit_forward, t, discount, call=True) if fit_forward else {}
     fit_put_iv = _fit_smiled_ivs(fit_puts, fit_forward, t, discount, call=False) if fit_forward else {}
-    if _parity_error(fit_calls, fit_puts, fit_forward, discount) < _parity_error(calls, puts, raw_forward, discount):
+    raw_ivs = {**raw_call_iv, **raw_put_iv}
+    fit_ivs = {**fit_call_iv, **fit_put_iv}
+    fit_usable = raw_forward is None or sum(1 for iv in raw_ivs.values() if iv is not None) < 4
+    if (
+        ALLOW_FIT
+        and fit_usable
+        and fit_forward is not None
+        and fit_ivs
+        and _parity_error(fit_calls, fit_puts, fit_forward, discount) < _parity_error(calls, puts, raw_forward, discount)
+    ):
         forward, call_iv, put_iv = fit_forward, fit_call_iv, fit_put_iv
     else:
         forward, call_iv, put_iv = raw_forward, raw_call_iv, raw_put_iv
@@ -502,7 +513,7 @@ def _fit_smiled_ivs(rows, forward: float, t: float, discount: float, *, call: bo
     """IV per strike from one regression of the total square-root variance against |log-moneyness|: the grid
     weights the fit by strike density, and the flat intercept sets the level. Returns {} without a fit."""
     warp = math.sqrt(t)
-    width = math.log(MAX_FIT_MONEYNESS) + 0.10  # proxy variance for a quote the solver cannot price
+    width = warp * ATM_IV_PROXY + 0.10  # proxy variance for a quote the solver cannot price
     levels: dict[float, float | None] = {}
     points = []
     for row in rows:
@@ -513,14 +524,14 @@ def _fit_smiled_ivs(rows, forward: float, t: float, discount: float, *, call: bo
     if len(points) < 4:
         return {}
     level, tail = _regression([x for x, _ in points], [y for _, y in points])
+    if sum(1 for iv in levels.values() if iv is not None) < FIT_MIN_SOLVED:
+        return {}
     out = {}
     for row in rows:
         fitted = max(level + tail * abs(math.log(row.strike / forward)), 0.0) / warp
         iv = levels[row.strike]
         # A fitted IV that solved would equal the solve; the fit fills only the quotes that did not.
         out[row.strike] = iv if iv is not None else (fitted if fitted > 0.0 else None)
-    if sum(1 for iv in out.values() if iv is not None) < 4:
-        return {}
     return {strike: iv for strike, iv in out.items() if iv is not None}
 
 
@@ -952,7 +963,7 @@ def collect(
     for index, symbol in enumerate(target_symbols):
         if index > 0 and symbol_delay_s > 0:
             sleep(symbol_delay_s)
-        items, chains, listed = [], [], []
+        items, chains = [], []
         try:
             ticker = probe if symbol == PROBE else ticker_for(symbol)
             chains, expiry_errors = (
