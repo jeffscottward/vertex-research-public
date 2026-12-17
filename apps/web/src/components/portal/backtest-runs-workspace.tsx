@@ -1196,7 +1196,7 @@ export const BacktestRunsWorkspace = ({
                       <span>
                         {" · "}
                         {entry.spec.from} to {entry.spec.to}
-                      </span>
+                      </span>{" "}
                       <Badge variant="outline">{entry.status}</Badge>
                     </span>
                   </button>
