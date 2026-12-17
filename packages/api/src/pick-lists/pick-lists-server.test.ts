@@ -728,6 +728,19 @@ describe("pickLists.syncBucket", () => {
       id: "core",
     });
     expect(changedMembers.update).toHaveBeenCalledTimes(1);
+
+    // Same symbols with different weights also triggers an update.
+    const changedWeights = basket("CORE", [
+      { symbol: "AAA", weight: "0.60000000" },
+      { symbol: "BBB", weight: "0.40000000" },
+    ]);
+    changedWeights.basket.name = "core picks";
+    const reweighted = basketRepository([changedWeights]);
+    await operator(lists, reweighted).syncBucket({
+      bucketSymbol: "CORE",
+      id: "core",
+    });
+    expect(reweighted.update).toHaveBeenCalledTimes(1);
   });
 
   it("allows an operator write API key to sync a bucket and refuses read-only keys", async () => {

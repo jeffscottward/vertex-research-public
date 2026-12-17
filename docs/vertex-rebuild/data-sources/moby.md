@@ -16,7 +16,7 @@ Design specification: [Moby Research Integration into Vertex](../../specs/resear
 
 ### Automated private host sync (active)
 
-A private host sync runner reads the owner's personal subscription under conservative rate limits (`>= 3 s` between requests, 24-hour local response cache, exponential backoff on HTTP 429 starting at 30 s and stopping after 3 retries), validates the complete payload locally, stages it inside a `0700` runtime directory, and posts snapshots through the generic Vertex importer:
+A private host sync runner reads the owner's personal subscription under conservative rate limits (`>= 3 s` between requests, 25-hour local response cache, exponential backoff on HTTP 429 at 30 s / 60 s / 120 s stopping after 3 retries), validates the complete payload locally, stages it inside a `0700` runtime directory, and posts snapshots through the generic Vertex importer:
 
 ```sh
 bun run vertex:pick-lists -- import --adapter json --file <staged.json> --method adapter --sync-bucket value-picks=TMOBY

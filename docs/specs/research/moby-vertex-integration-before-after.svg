@@ -160,7 +160,7 @@
       x="71"
       y="58"
     >
-      moby-cli
+      Private CLI
     </text>
     <text fill="#64748b" font-size="11" text-anchor="middle" x="71" y="74">
       Ad-hoc CLI only

@@ -86,7 +86,7 @@ Requirement classification: **Core security and correctness boundary** (research
 Requirement classification: **Host automation** (installed outside `vertex-research-public`; zero private endpoints, credentials, or vendor payload schemas are stored in this repository).
 
 1. **Private runner contract**:
-   - A private Bun TypeScript runner installed on the operator host reads the owner's personal subscription through the local client, enforces a minimum request interval of **3 seconds** (`>= 3000 ms`) with **24-hour** local caching and exponential backoff on HTTP 429 (`30 s`, `60 s`, `120 s`, stop after 3 retries), and guards concurrent runs with `flock`.
+   - A private Bun TypeScript runner installed on the operator host reads the owner's personal subscription through the local client, enforces a minimum request interval of **3 seconds** (`>= 3000 ms`) with **25-hour** local caching (preventing weekday jitter misses) and exponential backoff on HTTP 429 (`30 s`, `60 s`, `120 s`, stop after 3 retries), and guards concurrent runs with `flock`.
    - Environment and secret checks mirror `vertex-market-note`: verify owner UID and non-group/world-writable mode on the env file, verify `0600` owner-only permissions on credential and write-key files, refuse mismatched `VERTEX_API_URL` and `VERTEX_ORIGIN`, require `https://` for remote origins, and never print any credential or key.
    - Supports `--dry-run`, `--skip-picks`, `--skip-notes`, and `--as-of YYYY-MM-DD` (default: current `America/New_York` date). On `--dry-run`, prints planned actions and performs zero writes to Vertex or local state.
 2. **Three Pick Lists (`source: "moby"`, `sourceLabel: "Moby"`, `method: "adapter"`)**:
@@ -105,12 +105,12 @@ Requirement classification: **Host automation** (installed outside `vertex-resea
      1. Local `0600` state file keyed by canonical item slug (updated only after `vertex-market-note add` exits `0`).
      2. Remote check via `vertex-market-note list --scope all --format json` matching canonical `[moby:<slug>]` embedded in `--theme` (and byte-deterministic `rawText` for server-side `sha256` dedup). If local state is missing and `list` reports `truncated: true`, fail closed rather than risking duplicates.
 4. **Daily Schedule**:
-   - User systemd oneshot unit (`vertex-moby-sync.service`) with explicit `Environment=PATH=...`, `Nice=10`, and `TimeoutStartSec=180`.
+   - User systemd oneshot unit (`vertex-moby-sync.service`) with explicit `Environment=PATH=...`, `Nice=10`, and `TimeoutStartSec=600` (giving headroom for cold-cache Mondays and bounded 429 backoff).
    - User systemd timer (`vertex-moby-sync.timer`) running `Mon..Fri *-*-* 16:45:00 America/New_York` with `Persistent=true` and `RandomizedDelaySec=120`.
 
 ## 4. Documentation Updates (`vertex-research-public`)
 
-1. **`docs/vertex-rebuild/data-sources/moby.md`**: Record the owner's 2026-12-17 integration decision (`2026-12-17, owner Discord message (private)`), document the three lists (`stock-picks`, `value-picks` -> `TMOBY`, `flagship-portfolio`), `method: "adapter"`, the private host adapter boundary, the `>= 3 s` rate limit and 24-hour cache policy, and failure modes. Keep the endpoint inventory empty in the public repository.
+1. **`docs/vertex-rebuild/data-sources/moby.md`**: Record the owner's 2026-12-17 integration decision (`2026-12-17, owner Discord message (private)`), document the three lists (`stock-picks`, `value-picks` -> `TMOBY`, `flagship-portfolio`), `method: "adapter"`, the private host adapter boundary, the `>= 3 s` rate limit and 25-hour cache policy, and failure modes. Keep the endpoint inventory empty in the public repository.
 2. **`docs/pick-list-import.md`**: Document `--method manual|adapter` and `--sync-bucket <slug>=<SYMBOL>` alongside the manual browser paste workflow.
 3. **`docs/vertex-rebuild/pick-lists.md`**: Update Access and Sources sections for write-key `pickLists.syncBucket` (with unchanged-basket no-op), read-only agent-viewer `pickLists.list` (thesis redacted) and `pickLists.screen`, and the generic CLI flags.
 
