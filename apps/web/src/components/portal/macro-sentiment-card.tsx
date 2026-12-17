@@ -499,7 +499,7 @@ export const MacroSentimentCard = ({
         );
       }
     } finally {
-      if (isManual && requestId === requestIdRef.current) setRefreshing(false);
+      if (requestId === requestIdRef.current) setRefreshing(false);
     }
   }, []);
 

@@ -376,14 +376,36 @@ describe("MacroSentimentCard", () => {
     });
     expect(container.textContent).toContain("190.50%");
 
-    // Trigger manual refresh that stays pending, then unmount before rejection settles.
+    // Manual refresh superseded by interval poll must still re-enable the refresh button.
     const btn = container.querySelector<HTMLButtonElement>("button");
+    await act(async () => {
+      btn?.click();
+    });
+    expect(btn?.disabled).toBe(true);
+    get.mockResolvedValueOnce(freshData);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(btn?.disabled).toBe(false);
+    await act(async () => {
+      rejectStale(new Error("late failure"));
+    });
+
+    // Unmount with a pending manual refresh ignores post-unmount settlement.
+    let resolveUnmounted: (value: MacroSentimentOutput) => void = () =>
+      undefined;
+    get.mockImplementationOnce(
+      () =>
+        new Promise<MacroSentimentOutput>((resolve) => {
+          resolveUnmounted = resolve;
+        })
+    );
     await act(async () => {
       btn?.click();
     });
     for (const root of roots.splice(0)) await act(async () => root.unmount());
     await act(async () => {
-      rejectStale(new Error("late failure"));
+      resolveUnmounted(freshData);
     });
     expect(document.body.textContent).toBe("");
     vi.useRealTimers();
