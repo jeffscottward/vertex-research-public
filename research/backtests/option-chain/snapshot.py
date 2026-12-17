@@ -4,7 +4,8 @@ Captures up to three standard monthly expiries per symbol (next two monthly expi
 covering DTE_RANGE 30-75 for model calibration and spread studies, plus the nearest LEAPS expiry
 >= 365 DTE). Pass `--symbols core7|forms-etfs|leaders|forms-all` or a comma-separated ticker list
 (default: Core 7). One run writes <store>/<New York day>/<HHMMSS>Z/ with coherent Yahoo CSVs and
-summary.json (measuring DTE_RANGE monthlies only so calibrate.py and golive stay unchanged), and
+summary.json (measuring DTE_RANGE monthlies, or the nearest 21-29 DTE monthly when a quarterly-cycle
+symbol lists no DTE_RANGE monthly during OpEx week, so calibrate.py and golive stay unchanged), and
 when VERTEX_ORIGIN (or VERTEX_API_URL) and VERTEX_AGENT_API_KEY are set, overlays live IBKR
 quotes from optionsChain.chain (Yahoo fills every gap) and posts each (snapshotAt, underlying,
 expiry) chain to optionsChain.ingestSnapshot in Postgres.
@@ -240,6 +241,22 @@ def monthly_expiries(expiries, today: date) -> list[str]:
         for day in standard_monthly_expiries(expiries)
         if DTE_RANGE[0] <= (day - today).days <= DTE_RANGE[1]
     ]
+
+
+def calibration_expiries(expiries, today: date) -> list[str]:
+    """Standard monthly expiries measured in summary['symbols']: every monthly inside DTE_RANGE
+    (30-75 DTE), or, when no DTE_RANGE monthly is listed on a CBOE quarterly-cycle OpEx-week gap
+    (for example 28-29 DTE front-next and 84-127 DTE next cycle), the single nearest monthly in
+    [NEAR_DTE_RANGE[0], DTE_RANGE[0]) (21-29 DTE)."""
+    primary = monthly_expiries(expiries, today)
+    if primary:
+        return primary
+    near_below = [
+        day
+        for day in standard_monthly_expiries(expiries)
+        if NEAR_DTE_RANGE[0] <= (day - today).days < DTE_RANGE[0]
+    ]
+    return [near_below[-1].isoformat()] if near_below else []
 
 
 def target_expiries(expiries, today: date) -> list[str]:
@@ -678,7 +695,7 @@ def fetch_chains(
         return expiries
 
     expiries = retry(list_expiries)
-    cal_set = set(monthly_expiries(expiries, today))
+    cal_set = set(calibration_expiries(expiries, today))
     chains: list[tuple[str, Any]] = []
     errors: dict[str, str] = {}
     first_error: Exception | None = None
@@ -824,7 +841,7 @@ def collect(
         return 0
     probe = ticker_for(PROBE)
     probe_chains, probe_expiry_errors = fetch_chains(probe, today)
-    probe_cal = set(monthly_expiries([expiry for expiry, _ in probe_chains], today))
+    probe_cal = set(calibration_expiries([expiry for expiry, _ in probe_chains], today))
     probe_frames = [
         frame
         for expiry, chain in probe_chains
@@ -869,7 +886,7 @@ def collect(
                     frame.to_csv(out / f"{symbol}-{expiry}-{side}.csv", index=False)
             spot = retry(lambda: float(ticker.fast_info["last_price"]))
             summary["spots"][symbol] = spot
-            cal_expiries = set(monthly_expiries([expiry for expiry, _ in chains], today))
+            cal_expiries = set(calibration_expiries([expiry for expiry, _ in chains], today))
             cal_chains = [(expiry, chain) for expiry, chain in chains if expiry in cal_expiries]
             measured = [
                 measure(chain.calls.itertuples(), chain.puts.itertuples(), spot, expiry, today)
@@ -985,7 +1002,8 @@ def csv_rows(path: Path) -> list:
 
 def remeasure(run: Path, log=print, *, symbols: Sequence[str] | None = None) -> int:
     """Computes summary.json of a stored run again from its CSV files and the stored spot prices.
-    Measures only DTE_RANGE monthly expiries for summary['symbols'] (calibrate.py compatibility)."""
+    Measures calibration_expiries (DTE_RANGE monthlies, or 21-29 DTE fallback on cycle gaps) for
+    summary['symbols'] (calibrate.py compatibility)."""
     if not (run / "summary.json").is_file():
         log(f"{run} has no summary.json, so no spot prices: the run cannot be measured again")
         return 1
@@ -1017,7 +1035,7 @@ def remeasure(run: Path, log=print, *, symbols: Sequence[str] | None = None) -> 
     for symbol in target_symbols:
         found = sorted(found_by_symbol.get(symbol, ()))
         summary["storedExpiries"][symbol] = found
-        expiries = monthly_expiries(found, today) if found else []
+        expiries = calibration_expiries(found, today) if found else []
         items = []
         if symbol not in spots or not found:
             summary["errors"][symbol] = old.get("errors", {}).get(symbol) or ("no spot price stored" if found else "no chain stored")

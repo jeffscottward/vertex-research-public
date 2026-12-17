@@ -67,9 +67,10 @@ Failures exit 1, so the systemd unit shows them:
   Research agents read stored snapshots through `optionsChain.snapshot` (agent read key).
 - **Local CSV mirror (`~/.local/share/vertex/option-chain/<New York day>/<HHMMSS>Z/`):** kept
   through phase-2 calibration (`calibrate.py`) and go-live candidate generation. `summary.json`
-  measures only `DTE_RANGE` (30–75 DTE) monthlies in `symbols` (while listing all captured expiries
-  in `storedExpiries`), so `calibrate.py` and `--remeasure` report the exact same day count and
-  calibration constants.
+  measures `DTE_RANGE` (30–75 DTE) monthlies in `symbols`—falling back to the single nearest
+  21–29 DTE monthly only when a quarterly-cycle symbol lists no `DTE_RANGE` monthly during OpEx
+  week (while listing all captured expiries in `storedExpiries`)—so `calibrate.py` and
+  `--remeasure` report the exact same day count and calibration constants.
 
 `summary.json` keeps the keys that `research/backtests/allocation/sensitivity.py --chain` reads (`fetchedAt`,
 `source` and, per expiry, `halfSpreadPct`, `callSlope` and `putSlope`).

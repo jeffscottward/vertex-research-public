@@ -1456,3 +1456,138 @@ def test_calibrate_emits_partial_for_symbols_with_measured_spread_and_missing_wi
     }
     assert "FXB" not in report["partial"]
     assert "SPY" not in report["partial"]
+
+
+def test_calibration_expiries_falls_back_to_near_monthly_only_on_cycle_gap() -> None:
+    """When a CBOE quarterly-cycle stock lists no monthly inside DTE_RANGE (30-75 DTE) during OpEx week,
+    calibration_expiries falls back to the single nearest 21-29 DTE monthly without changing DTE_RANGE."""
+    assert snapshot.DTE_RANGE == (30, 75)
+    gap_thu = date(2026, 12, 17)
+    gap_fri = date(2026, 12, 18)
+    cycle3 = ("2026-12-18", "2027-01-15", "2027-03-19", "2027-12-17")
+    consecutive = ("2026-12-18", "2027-01-15", "2027-02-19", "2027-12-17")
+
+    assert snapshot.monthly_expiries(cycle3, gap_thu) == []
+    assert snapshot.calibration_expiries(cycle3, gap_thu) == ["2027-01-15"]  # 29 DTE
+    assert snapshot.calibration_expiries(cycle3, gap_fri) == ["2027-01-15"]  # 28 DTE
+    # Consecutive-monthly listings keep DTE_RANGE only (never add the 29 DTE expiry).
+    assert snapshot.calibration_expiries(consecutive, gap_thu) == ["2027-02-19"]
+    # Holiday-shifted Thursday third-week monthly (Juneteenth 2027-06-18 -> Thu 2027-06-17, 27 DTE).
+    holiday_cycle = ("2027-05-21", "2027-06-17", "2027-08-20", "2028-01-21")
+    assert snapshot.calibration_expiries(holiday_cycle, date(2027, 5, 21)) == ["2027-06-17"]
+    # Expiries outside [21, 75] DTE (front 1 DTE, quarterly 92 DTE, LEAPS 365 DTE) do not trigger fallback.
+    no_near = ("2026-12-18", "2027-03-19", "2027-12-17")
+    assert snapshot.calibration_expiries(no_near, gap_thu) == []
+
+
+def test_collect_and_remeasure_handle_cboe_cycle_gap_and_keep_fetch_errors_strict(tmp_path: Path) -> None:
+    """On a quarterly-cycle OpEx-week gap day (2026-12-17), Cycle-3 stocks measure their stored 29-DTE
+    monthly instead of triggering hard errors, while missing-near/LEAPS-only tickers and failed DTE-range
+    fetches still fail closed."""
+    gap_now = datetime(2026, 12, 17, 16, 15, tzinfo=UTC)  # Thu 11:15 EST
+    gap_fresh = gap_now - timedelta(minutes=10)
+    consecutive = ("2026-12-18", "2027-01-15", "2027-02-19", "2027-12-17")
+    cycle3 = ("2026-12-18", "2027-01-15", "2027-03-19", "2028-01-21")
+
+    def make_rows(call: bool, expiry: str, *, live: bool = True) -> list:
+        dte = (date.fromisoformat(expiry) - date(2026, 12, 17)).days
+        t = dte / 365
+        df = math.exp(-snapshot.RATE * t)
+        out = []
+        for strike in range(80, 121):
+            price = df * snapshot.black(FORWARD, float(strike), t, ATM_IV, call)
+            out.append(SimpleNamespace(
+                strike=float(strike),
+                bid=price * 0.99 if live else 0.0,
+                ask=price * 1.01,
+                lastTradeDate=gap_fresh,
+            ))
+        return out
+
+    class GapTicker(Ticker):
+        def __init__(self, symbol: str, listed: tuple[str, ...], *, live: bool = True, fail_expiry: str | None = None) -> None:
+            super().__init__(symbol, stamp=gap_fresh, live=live, listed=listed, spot=SPOT)
+            self._fail_expiry = fail_expiry
+
+        def option_chain(self, expiry: str):
+            if expiry == self._fail_expiry:
+                return EMPTY
+            return SimpleNamespace(
+                calls=Frame(make_rows(True, expiry, live=self.live)),
+                puts=Frame(make_rows(False, expiry, live=self.live)),
+            )
+
+    # 1. Cycle-3 gap + soft thin quote passes extended-universe coverage floor with 0 hard errors.
+    d1 = tmp_path / "cycle-gap-ok"
+    logs: list[str] = []
+    tickers = {
+        "SPY": GapTicker("SPY", consecutive),
+        "AAPL": GapTicker("AAPL", consecutive),
+        "BNY": GapTicker("BNY", cycle3),
+        "TGT": GapTicker("TGT", cycle3),
+        "THIN": GapTicker("THIN", cycle3, live=False),
+    }
+    rc = snapshot.collect(
+        tickers.__getitem__,
+        gap_now,
+        d1,
+        "fake",
+        log=lambda *parts: logs.append(" ".join(map(str, parts))),
+        symbols=("AAPL", "BNY", "TGT", "THIN"),
+        min_measured_ratio=0.75,
+    )
+    assert rc == 0
+    run_dir = d1 / "2026-12-17" / "161500Z"
+    s1 = json.loads((run_dir / "summary.json").read_text())
+    assert [item["expiry"] for item in s1["symbols"]["AAPL"]] == ["2027-02-19"]
+    assert [(item["expiry"], item["dte"]) for item in s1["symbols"]["BNY"]] == [("2027-01-15", 29)]
+    assert [(item["expiry"], item["dte"]) for item in s1["symbols"]["TGT"]] == [("2027-01-15", 29)]
+    assert s1["storedExpiries"]["BNY"] == ["2027-01-15", "2027-03-19", "2028-01-21"]
+    assert s1["errors"] == {"THIN": "1 of 1 expiries without usable quotes"}
+    assert any("coverage: 3/4 symbols measured (75.0%, floor 75.0%), 0 hard errors" in line for line in logs)
+
+    # Remeasure matches collect() identically on the cycle-gap run directory.
+    assert snapshot.remeasure(run_dir, log=lambda *_: None) == 1
+    s1_re = json.loads((run_dir / "summary.json").read_text())
+    assert s1_re["symbols"] == s1["symbols"]
+    assert s1_re["errors"] == s1["errors"]
+
+    # 2. Failed fetch of a listed DTE_RANGE expiry (2027-02-19) is NOT masked by a 29-DTE expiry.
+    d2 = tmp_path / "failed-dte-range"
+    bad_tickers = {
+        "SPY": GapTicker("SPY", consecutive),
+        "AAPL": GapTicker("AAPL", consecutive),
+        "BROKEN": GapTicker("BROKEN", consecutive, fail_expiry="2027-02-19"),
+    }
+    rc_bad = snapshot.collect(
+        bad_tickers.__getitem__,
+        gap_now,
+        d2,
+        "fake",
+        log=lambda *_: None,
+        symbols=("AAPL", "BROKEN"),
+        min_measured_ratio=0.50,
+    )
+    assert rc_bad == 1
+    s2 = json.loads((d2 / "2026-12-17" / "161500Z" / "summary.json").read_text())
+    assert "empty chain for 2027-02-19" in s2["errors"]["BROKEN"]
+
+    # 3. Ticker with only far expiries (92 DTE + LEAPS, no 21-75 DTE monthly) still triggers hard error.
+    d3 = tmp_path / "far-only"
+    far_tickers = {
+        "SPY": GapTicker("SPY", consecutive),
+        "AAPL": GapTicker("AAPL", consecutive),
+        "FARONLY": GapTicker("FARONLY", ("2027-03-19", "2028-01-21")),
+    }
+    rc_far = snapshot.collect(
+        far_tickers.__getitem__,
+        gap_now,
+        d3,
+        "fake",
+        log=lambda *_: None,
+        symbols=("AAPL", "FARONLY"),
+        min_measured_ratio=0.50,
+    )
+    assert rc_far == 1
+    s3 = json.loads((d3 / "2026-12-17" / "161500Z" / "summary.json").read_text())
+    assert s3["errors"]["FARONLY"] == "no DTE-range monthly chain stored"
