@@ -1786,49 +1786,21 @@ def test_collect_and_remeasure_fall_back_to_stored_near_monthly_when_primary_unu
     )
     assert rc_low == 1
 
-    # 4. Partial primary pass (1 of 2 DTE_RANGE expiries succeeds) never invokes fallback.
-    two_primary_now = datetime(2026, 12, 16, 19, 20, tzinfo=UTC)  # 2027-01-15=30d, 2027-02-19=65d, 2027-03-19=93d
-    two_primary_fresh = two_primary_now - timedelta(minutes=5)
-    two_primary_today = date(2026, 12, 16)
+    # 4. Partial primary pass (1 of 2 DTE_RANGE expiries succeeds) never invokes fallback even when a
+    #    measurable NEAR_DTE_RANGE fallback expiry (2027-03-19, 93 DTE) is present in stored expiries.
+    two_primary_today = date(2026, 12, 16)  # 2027-01-15=30d, 2027-02-19=65d, 2027-03-19=93d
+    called: list[str] = []
 
-    class PartialPrimaryTicker(Ticker):
-        def __init__(self, symbol: str) -> None:
-            super().__init__(
-                symbol,
-                stamp=two_primary_fresh,
-                live=True,
-                listed=("2027-01-15", "2027-02-19", "2027-03-19"),
-                spot=SPOT,
-            )
+    def fake_measure(exp: str) -> dict | None:
+        called.append(exp)
+        return {"expiry": exp} if exp != "2027-02-19" else None
 
-        def option_chain(self, expiry: str):
-            is_live = expiry != "2027-02-19"
-            dte = (date.fromisoformat(expiry) - two_primary_today).days
-            t = dte / 365
-            df = math.exp(-snapshot.RATE * t)
-            def _mk(call: bool) -> list:
-                return [
-                    SimpleNamespace(
-                        strike=float(strike),
-                        bid=df * snapshot.black(FORWARD, float(strike), t, ATM_IV, call) * 0.99 if is_live else 0.0,
-                        ask=df * snapshot.black(FORWARD, float(strike), t, ATM_IV, call) * 1.01,
-                        lastTradeDate=two_primary_fresh,
-                    )
-                    for strike in range(80, 121)
-                ]
-            return SimpleNamespace(calls=Frame(_mk(True)), puts=Frame(_mk(False)))
-
-    d4 = tmp_path / "partial-primary-no-fallback"
-    rc_partial = snapshot.collect(
-        lambda s: PartialPrimaryTicker(s),
-        two_primary_now,
-        d4,
-        "fake",
-        log=lambda *_: None,
-        symbols=("XLP",),
-        min_measured_ratio=0.75,
+    partial_items, partial_err = snapshot._measure_calibration_expiries(
+        ("2027-01-15", "2027-02-19"),
+        ("2027-01-15", "2027-02-19", "2027-03-19"),
+        fake_measure,
+        two_primary_today,
     )
-    assert rc_partial == 0
-    s4 = json.loads((d4 / "2026-12-16" / "192000Z" / "summary.json").read_text())
-    assert [(i["expiry"], i["dte"]) for i in s4["symbols"]["XLP"]] == [("2027-01-15", 30)]
-    assert s4["errors"] == {"XLP": "1 of 2 expiries without usable quotes"}
+    assert called == ["2027-01-15", "2027-02-19"]
+    assert partial_items == [{"expiry": "2027-01-15"}]
+    assert partial_err == "1 of 2 expiries without usable quotes"
