@@ -66,6 +66,12 @@ export type MarketBarsRepository = Readonly<{
   ) => Promise<MarketBarSeries>;
   /** The last stored bar of every series of one timeframe, in symbol order. */
   latestBars: (timeframe: MarketBarTimeframe) => Promise<MarketBarLatest[]>;
+  /** Bounded trailing-window high/low/close/volume stats per series for one timeframe. */
+  trailingWindowStats?: (
+    timeframe: MarketBarTimeframe,
+    window?: number,
+    volumeWindow?: number
+  ) => Promise<MarketBarWindowStat[]>;
   /**
    * Appends bars to a stored series under a per-series advisory lock: only bars with `t` after
    * the stored last_t are inserted, stored bars never change. bar_count, last_t and source_sha256
@@ -89,6 +95,18 @@ export type MarketBarLatest = Readonly<{
   symbol: string;
   lastT: number;
   close: number;
+}>;
+
+/** Per-series trailing window high/low/close/volume aggregate (e.g. 252d / 52-week screen). */
+export type MarketBarWindowStat = Readonly<{
+  asOfT: number;
+  avgVolume20: number | null;
+  barCount: number;
+  close: number;
+  high52: number;
+  latestVolume: number | null;
+  low52: number;
+  symbol: string;
 }>;
 
 /** The series after appendBars and the number of bars it inserted. */
@@ -325,5 +343,67 @@ export const createMarketBarsRepository = (
       }
       return row;
     });
+  },
+  trailingWindowStats: async (timeframe, window = 252, volumeWindow = 20) => {
+    if (!MARKET_BAR_TIMEFRAMES.includes(timeframe)) {
+      throw new MarketBarsInputError("timeframe must be 1d or 1m");
+    }
+    if (!Number.isInteger(window) || window < 1) {
+      throw new MarketBarsInputError("window must be a positive integer");
+    }
+    if (!Number.isInteger(volumeWindow) || volumeWindow < 1) {
+      throw new MarketBarsInputError("volumeWindow must be a positive integer");
+    }
+    const result = await database.execute(sql`
+      with ranked as (
+        select
+          s.symbol as symbol,
+          b.t as t,
+          b.h as h,
+          b.l as l,
+          b.c as c,
+          b.v as v,
+          row_number() over (partition by b.series_id order by b.t desc) as rn
+        from ${marketBarSeries} s
+        inner join ${marketBars} b on b.series_id = s.id
+        where s.timeframe = ${timeframe}
+      )
+      select
+        symbol,
+        count(*)::int as bar_count,
+        max(t)::double precision as as_of_t,
+        max(c) filter (where rn = 1) as close,
+        max(h) as high52,
+        min(l) as low52,
+        max(v) filter (where rn = 1) as latest_volume,
+        avg(v) filter (where rn <= ${volumeWindow}) as avg_volume_20
+      from ranked
+      where rn <= ${window}
+      group by symbol
+      order by symbol asc
+    `);
+    return (
+      result.rows as {
+        as_of_t: number | string;
+        avg_volume_20: number | string | null;
+        bar_count: number | string;
+        close: number | string;
+        high52: number | string;
+        latest_volume: number | string | null;
+        low52: number | string;
+        symbol: string;
+      }[]
+    ).map((row) => ({
+      asOfT: Number(row.as_of_t),
+      avgVolume20:
+        row.avg_volume_20 === null ? null : Number(row.avg_volume_20),
+      barCount: Number(row.bar_count),
+      close: Number(row.close),
+      high52: Number(row.high52),
+      latestVolume:
+        row.latest_volume === null ? null : Number(row.latest_volume),
+      low52: Number(row.low52),
+      symbol: row.symbol,
+    }));
   },
 });

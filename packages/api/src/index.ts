@@ -393,3 +393,4 @@ export * from "./signal-alerts.ts";
 export * from "./strategy-deployment-eligibility.ts";
 export * from "./strategy-dsl.ts";
 export * from "./strategy-study-tags.ts";
+export * from "./tight-base-scanner.ts";

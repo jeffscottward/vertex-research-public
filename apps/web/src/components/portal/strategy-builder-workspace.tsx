@@ -95,6 +95,7 @@ const LABEL = "font-medium text-xs text-muted-foreground";
 const TEMPLATE_LABELS: Record<StrategyTemplateId, string> = {
   atrExpansion: "ATR expansion",
   donchianBreakout: "Donchian breakout",
+  holyGrail: "Holy Grail (options)",
   rsiReversion: "RSI reversion",
   smaCross: "SMA cross",
 };

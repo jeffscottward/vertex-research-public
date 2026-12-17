@@ -1,3 +1,4 @@
+import { summarizeAnchoredVwap } from "./anchored-vwap.ts";
 import {
   adx,
   atr,
@@ -21,6 +22,7 @@ import { TREND_STUDIES } from "./trend-studies.ts";
 export const VERTEX_STUDY_IDS = [
   "boll",
   "vwap",
+  "avwapYtd",
   "sar",
   "smma",
   "lwma",
@@ -145,6 +147,27 @@ export const VERTEX_STUDIES: Readonly<Record<VertexStudyId, VertexStudy>> = {
     name: "VX_ATR",
     placement: "pane",
     shortName: "ATR",
+  },
+  avwapYtd: {
+    calc: (bars) =>
+      zipRows(bars.length, {
+        avwap: summarizeAnchoredVwap(bars, { kind: "ytd" }).line,
+      }),
+    calcParams: [],
+    figures: [line("avwap", "YTD AVWAP: ")],
+    id: "avwapYtd",
+    label: "Anchored VWAP (YTD)",
+    lineStyles: (palette) => [
+      {
+        color: palette.warning ?? palette.accent,
+        dashedValue: [4, 3],
+        size: 1.75,
+        style: "dashed",
+      },
+    ],
+    name: "VX_AVWAPYTD",
+    placement: "candle",
+    shortName: "AVWAP",
   },
   boll: {
     calc: (bars, params) =>

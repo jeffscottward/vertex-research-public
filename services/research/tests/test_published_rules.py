@@ -8,8 +8,16 @@ from strategies import published_rules as pr
 from strategies.published_rules import Bar
 
 
-def bar(i: int, o: float, h: float, low: float, c: float, div: float = 0.0) -> Bar:
-    return Bar(f"2026-01-{i + 1:02d}", o, h, low, c, div)
+def bar(
+    i: int,
+    o: float,
+    h: float,
+    low: float,
+    c: float,
+    div: float = 0.0,
+    volume: float | None = None,
+) -> Bar:
+    return Bar(f"2026-01-{i + 1:02d}", o, h, low, c, div, volume)
 
 
 def flat(closes: list[float]) -> list[Bar]:
@@ -174,3 +182,72 @@ class TestZScore:
         trades = pr.time_exit_trades(bars, [0, 3, 5], hold=2)
         assert [(t.entry, t.exit) for t in trades] == [(101, 102.5), (104, 105.5)]  # second trade cut at the end
         assert trades[0].gross_return == pytest.approx(1.5 / 101)
+
+
+class TestTightBaseVolumeDryup:
+    def _contraction_bars(self, count: int = 55) -> list[Bar]:
+        bars: list[Bar] = []
+        for i in range(count):
+            close = 100.0 + i * 0.4
+            is_base = i >= count - 5
+            half = 0.5 if is_base else 2.0
+            vol = 400.0 if is_base else 1200.0
+            bars.append(Bar(f"day-{i:03d}", close, close + half, close - half, close, 0.0, vol))
+        return bars
+
+    def test_detects_tight_base_and_matches_ts_ratios(self):
+        bars = self._contraction_bars(55)
+        signals = pr.tight_base_volume_dryup(bars)
+        assert len(signals) == 55
+        assert all(s.reason == "insufficient_bars" and not s.detected for s in signals[:19])
+        last = signals[-1]
+        assert last.detected is True
+        assert last.reason == "detected"
+        assert last.above_trend_ma is True
+        assert last.range_ratio == pytest.approx(1.0 / 3.25)
+        assert last.volume_ratio == pytest.approx(400.0 / 1000.0)
+        assert last.base_width_pct is not None and last.base_width_pct < 0.08
+
+    def test_require_uptrend_blocks_downtrending_base(self):
+        bars: list[Bar] = []
+        for i in range(55):
+            close = 200.0 - i * 0.5
+            is_base = i >= 50
+            half = 0.5 if is_base else 2.0
+            vol = 300.0 if is_base else 1200.0
+            bars.append(Bar(f"day-{i:03d}", close, close + half, close - half, close, 0.0, vol))
+        last = pr.tight_base_volume_dryup(bars, require_uptrend=True)[-1]
+        assert last.above_trend_ma is False
+        assert last.detected is False
+        assert last.reason == "thresholds_not_met"
+
+    def test_edge_cases_and_precedence(self):
+        bars = self._contraction_bars(25)
+        # invalid OHLC beats missing volume
+        bad_ohlc = [*bars[:-1], Bar("day-024", 100, 101, 99, 105, 0.0, None)]
+        assert pr.tight_base_volume_dryup(bad_ohlc)[-1].reason == "invalid_ohlc"
+
+        # missing or zero volume
+        no_vol = [*bars[:-1], Bar("day-024", 100, 101, 99, 100, 0.0, None)]
+        assert pr.tight_base_volume_dryup(no_vol)[-1].reason == "missing_volume"
+        zero_vol = [Bar(b.day, b.open, b.high, b.low, b.close, 0.0, 0.0) for b in bars]
+        assert pr.tight_base_volume_dryup(zero_vol)[-1].reason == "missing_volume"
+
+        # flat range with positive volume
+        flat_bars = [Bar(f"day-{i:03d}", 100, 100, 100, 100, 0.0, 500.0) for i in range(25)]
+        assert pr.tight_base_volume_dryup(flat_bars)[-1].reason == "flat_range"
+
+    def test_invalid_parameters_raise(self):
+        bars = self._contraction_bars(25)
+        for kwargs in [
+            {"base_bars": 2},
+            {"base_bars": 5, "lookback": 5},
+            {"max_range_ratio": 0.0},
+            {"max_range_ratio": 1.1},
+            {"max_base_width_pct": 0.0},
+            {"max_volume_ratio": 0.0},
+            {"max_volume_ratio": 1.2},
+            {"trend_period": 0},
+        ]:
+            with pytest.raises(ValueError):
+                pr.tight_base_volume_dryup(bars, **kwargs)

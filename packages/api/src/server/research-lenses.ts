@@ -3,6 +3,7 @@ import {
   evaluateDeepValueHorizonAlignment,
   rotationMatrixHorizonAlignment,
 } from "@darkfactory/shared/horizon-drivers";
+import { screenWeek52WindowStats } from "@darkfactory/shared/indicators";
 import { implement } from "@orpc/server";
 import type { z } from "zod";
 import { appContract } from "../contract.ts";
@@ -632,7 +633,8 @@ const reportLensFailure = async (
     | "rotationMatrix"
     | "deepValue"
     | "deepValueScore"
-    | "valuationScreen",
+    | "valuationScreen"
+    | "week52Screen",
   error: unknown,
   attributes: Readonly<Record<string, string>> = {}
 ): Promise<void> => {
@@ -730,9 +732,54 @@ const valuationScreen = api.researchLenses.valuationScreen
     }
   });
 
+const week52Screen = api.researchLenses.week52Screen
+  .use(requireOperator)
+  .handler(async ({ context, input, errors }) => {
+    try {
+      const marketBars = context.repositories.marketBars;
+      if (marketBars?.trailingWindowStats === undefined) {
+        throw new ResearchLensError(
+          "NOT_CONFIGURED",
+          "Market bars repository not configured for 52-week proximity screen"
+        );
+      }
+      const stats = await marketBars.trailingWindowStats("1d", 252, 20);
+      const screened = screenWeek52WindowStats(
+        stats.map((row) => ({
+          asOf: new Date(row.asOfT).toISOString().slice(0, 10),
+          avgVolume20: row.avgVolume20,
+          barCount: row.barCount,
+          close: row.close,
+          high52: row.high52,
+          latestVolume: row.latestVolume,
+          low52: row.low52,
+          symbol: row.symbol,
+        })),
+        {
+          limit: input.limit,
+          ...(input.maxPctBelowHigh === undefined
+            ? {}
+            : { maxPctBelowHigh: input.maxPctBelowHigh }),
+          minPctAboveLow: input.minPctAboveLow,
+          sortBy: input.sortBy,
+        }
+      );
+      return {
+        ...screened,
+        generatedAt: (
+          researchLensOptions.now ?? (() => new Date())
+        )().toISOString(),
+      };
+    } catch (error) {
+      await reportLensFailure(context, "week52Screen", error);
+      throw mapFailure(errors, error, "52-week proximity screen failed");
+    }
+  });
+
 export const researchLensesRouter = {
   deepValue,
   deepValueScore,
   rotationMatrix,
   valuationScreen,
+  week52Screen,
 };

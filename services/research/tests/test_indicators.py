@@ -11,6 +11,7 @@ import pytest
 from indicators import (
     MAX_PERIOD,
     adx,
+    anchored_vwap,
     atr,
     bollinger_bands,
     ema,
@@ -368,3 +369,33 @@ def test_zscore_and_realized_volatility_match_the_gs_quant_fixture():
     for window in (5, 20):
         close_to(zscore(closes, window), gs[f"zscore_{window}"])
         close_to(realized_volatility(closes, window), gs[f"realized_vol_{window}"])
+
+
+def test_anchored_vwap_hand_computed_and_zero_volume():
+    highs = [12.0, 15.0, 21.0, 24.0]
+    lows = [6.0, 9.0, 15.0, 18.0]
+    closes = [9.0, 12.0, 18.0, 21.0]
+    # Typical prices: 9.0, 12.0, 18.0, 21.0
+    volumes = [100.0, 0.0, 200.0, 100.0]
+    result = anchored_vwap(highs, lows, closes, volumes, anchor_index=1)
+    assert result[0] is None
+    assert result[1] is None  # cumulative volume from anchor is 0
+    assert math.isclose(result[2], 18.0, rel_tol=1e-12)
+    assert math.isclose(result[3], (18.0 * 200.0 + 21.0 * 100.0) / 300.0, rel_tol=1e-12)
+    assert anchored_vwap([], [], [], [], anchor_index=0) == []
+
+
+@pytest.mark.parametrize(
+    ("call", "error"),
+    [
+        (lambda: anchored_vwap([10.0], [9.0], [9.5], [100.0], -1), ValueError),
+        (lambda: anchored_vwap([10.0], [9.0], [9.5], [100.0], 1), ValueError),
+        (lambda: anchored_vwap([10.0], [9.0], [9.5], [100.0], True), TypeError),
+        (lambda: anchored_vwap([10.0], [9.0], [9.5], [-1.0], 0), ValueError),
+        (lambda: anchored_vwap([10.0], [9.0], [9.5], [100.0, 50.0], 0), ValueError),
+        (lambda: anchored_vwap([], [], [], [], 1), ValueError),
+    ],
+)
+def test_anchored_vwap_guards(call, error):
+    with pytest.raises(error):
+        call()

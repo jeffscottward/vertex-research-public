@@ -54,6 +54,7 @@ import {
   type RotationMatrixSettings,
   URL_DEFAULTS,
 } from "./rotation-matrix-params.ts";
+import { Week52ScreenPanel } from "./week52-screen-panel.tsx";
 
 // Rotation matrix (port of the vertex-research ?view=rotation lens): sector -> industry -> cap bucket
 // median returns for 1D/1M/3M/6M, standouts and our names in leading/lagging industries. Read only.
@@ -778,6 +779,8 @@ export const RotationMatrixWorkspace = ({
           </p>
         )}
       </Panel>
+
+      <Week52ScreenPanel gateway={gateway} />
     </div>
   );
 };

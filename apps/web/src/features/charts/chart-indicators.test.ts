@@ -17,6 +17,7 @@ describe("chart indicators", () => {
       "EMA",
       "boll",
       "vwap",
+      "avwapYtd",
       "sar",
       "smma",
       "lwma",
