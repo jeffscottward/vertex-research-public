@@ -1,45 +1,389 @@
 "use client";
 
-// What: Reusable Wave 3 terminal UI primitives (segmented pill bars, themed toggle switches,
-// slide-over form drawers, pagination bar, risk-cap gauge bars, and master-detail split panes)
-// built strictly over MASTER.md and Vertex semantic tokens with 44px minimum touch targets.
-// Used by: Wave 3 portal workspaces (/dashboard, /portfolio, /drafts, /watchlist, /price-alerts,
-// /pick-lists, /papers, /deep-value, /smart-money, /markets, /library, /semantic-terms).
+// What: Reusable accessible terminal controls (custom combobox select, styled toggle pill
+// checkbox, and segmented pill strip) that eliminate raw native <select> elements and visible
+// bright-blue browser checkboxes while preserving keyboard accessibility, ARIA roles,
+// light/dark/system tokens, and Playwright/unit-test compatibility.
+// Used by: Wave 1 P0 portal workspaces (/charts, /stock/[symbol], /flow, /plays, /academy).
 
-import { Button, cn } from "@darkfactory/ui";
-import { ChevronLeft, ChevronRight, X } from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef } from "react";
+import { cn } from "@darkfactory/ui";
+import { Check, ChevronDown } from "lucide-react";
+import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 
-export interface SegmentedOption<T extends string = string> {
-  readonly count?: number | undefined;
-  readonly label: string;
-  readonly value: T;
-}
+export type TerminalSelectOption = Readonly<{
+  value: string;
+  label: string;
+  disabled?: boolean;
+}>;
 
-export interface SegmentedPillsProps<T extends string = string> {
-  readonly ariaLabel: string;
-  readonly className?: string;
-  readonly onChange: (value: T) => void;
-  readonly options: readonly SegmentedOption<T>[];
-  readonly value: T;
-}
+export type TerminalSelectProps = Readonly<{
+  id?: string;
+  ariaDescribedBy?: string | undefined;
+  ariaLabel?: string;
+  ariaLabelledBy?: string;
+  value: string;
+  options: readonly TerminalSelectOption[];
+  onChange: (value: string) => void;
+  placeholder?: string;
+  prefix?: string;
+  disabled?: boolean;
+  size?: "compact" | "default";
+  className?: string;
+  menuClassName?: string;
+  triggerDataAttrs?: Readonly<Record<string, string>>;
+}>;
 
-/** Accessible segmented pill bar replacing native <select> and stacked filter controls. */
-export const SegmentedPills = <T extends string>({
+const enabledIndices = (options: readonly TerminalSelectOption[]): number[] => {
+  const result: number[] = [];
+  for (let i = 0; i < options.length; i += 1) {
+    if (options[i]?.disabled !== true) result.push(i);
+  }
+  return result;
+};
+
+/**
+ * Accessible custom combobox replacing raw native <select>.
+ * Supports mouse click, Escape, ArrowUp/ArrowDown, Home/End, Enter/Space, and click-outside close.
+ */
+export const TerminalSelect = ({
+  id,
+  ariaDescribedBy,
   ariaLabel,
-  className,
+  ariaLabelledBy,
+  value,
+  options,
   onChange,
+  placeholder = "Select…",
+  prefix,
+  disabled = false,
+  size = "default",
+  className,
+  menuClassName,
+  triggerDataAttrs,
+}: TerminalSelectProps) => {
+  const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const generatedId = useId();
+  const triggerId = id ?? generatedId;
+  const listboxId = `${triggerId}-listbox`;
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
+  const selectedIndex = options.findIndex((option) => option.value === value);
+  const selectedOption =
+    selectedIndex >= 0 ? options[selectedIndex] : undefined;
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [open]);
+
+  const openMenu = () => {
+    const enabled = enabledIndices(options);
+    const initial =
+      selectedIndex >= 0 && options[selectedIndex]?.disabled !== true
+        ? selectedIndex
+        : (enabled[0] ?? -1);
+    setActiveIndex(initial);
+    setOpen(true);
+  };
+
+  const closeMenu = (restoreFocus: boolean) => {
+    setOpen(false);
+    setActiveIndex(-1);
+    if (restoreFocus) triggerRef.current?.focus();
+  };
+
+  const commit = (option: TerminalSelectOption) => {
+    if (option.disabled === true) return;
+    onChange(option.value);
+    closeMenu(true);
+  };
+
+  const stepActive = (direction: 1 | -1) => {
+    const enabled = enabledIndices(options);
+    if (enabled.length === 0) return;
+    const pos = enabled.indexOf(activeIndex);
+    const nextIndex = enabled[
+      (pos + direction + enabled.length) % enabled.length
+    ] as number;
+    setActiveIndex(nextIndex);
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (disabled) return;
+    if (!open) {
+      if (
+        event.key === "ArrowDown" ||
+        event.key === "ArrowUp" ||
+        event.key === "Enter" ||
+        event.key === " "
+      ) {
+        event.preventDefault();
+        openMenu();
+      }
+      return;
+    }
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeMenu(true);
+      return;
+    }
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      stepActive(1);
+      return;
+    }
+    if (event.key === "ArrowUp") {
+      event.preventDefault();
+      stepActive(-1);
+      return;
+    }
+    if (event.key === "Home") {
+      event.preventDefault();
+      const first = enabledIndices(options)[0];
+      if (first !== undefined) setActiveIndex(first);
+      return;
+    }
+    if (event.key === "End") {
+      event.preventDefault();
+      const enabled = enabledIndices(options);
+      const last = enabled.at(-1);
+      if (last !== undefined) setActiveIndex(last);
+      return;
+    }
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      const option = options[activeIndex];
+      if (option !== undefined) commit(option);
+      return;
+    }
+    if (event.key === "Tab") setOpen(false);
+  };
+
+  const activeOptionId =
+    open && activeIndex >= 0 ? `${triggerId}-opt-${activeIndex}` : undefined;
+
+  return (
+    <div className={cn("relative inline-block", className)} ref={rootRef}>
+      <button
+        aria-activedescendant={activeOptionId}
+        aria-controls={listboxId}
+        aria-describedby={ariaDescribedBy}
+        aria-expanded={open}
+        aria-haspopup="listbox"
+        aria-label={ariaLabel}
+        aria-labelledby={ariaLabelledBy}
+        className={cn(
+          "inline-flex w-full items-center justify-between gap-2 rounded-md border border-border-strong bg-card text-left text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-1 disabled:cursor-not-allowed disabled:opacity-50",
+          size === "compact" ? "h-8 px-2.5 text-xs" : "min-h-11 px-3 text-sm",
+          open &&
+            "border-[var(--vx-viz-gold-accent)] ring-1 ring-[var(--vx-viz-gold-accent)]/40"
+        )}
+        data-terminal-select=""
+        data-value={value}
+        disabled={disabled}
+        id={triggerId}
+        onClick={() => (open ? closeMenu(false) : openMenu())}
+        onKeyDown={onKeyDown}
+        ref={triggerRef}
+        role="combobox"
+        type="button"
+        {...triggerDataAttrs}
+      >
+        <span className="min-w-0 truncate">
+          {prefix === undefined ? null : (
+            <span className="mr-1 text-muted-foreground">{prefix}:</span>
+          )}
+          <span
+            className={
+              selectedOption === undefined
+                ? "text-muted-foreground"
+                : "font-medium"
+            }
+          >
+            {selectedOption?.label ?? placeholder}
+          </span>
+        </span>
+        <ChevronDown
+          aria-hidden="true"
+          className={cn(
+            "size-3.5 shrink-0 text-muted-foreground transition-transform",
+            open && "rotate-180"
+          )}
+        />
+      </button>
+      {open ? (
+        <div
+          aria-label={ariaLabel}
+          aria-labelledby={ariaLabelledBy}
+          className={cn(
+            "absolute top-full left-0 z-30 mt-1 max-h-64 min-w-full overflow-y-auto rounded-md border border-border-strong bg-popover p-1 text-popover-foreground shadow-md",
+            menuClassName
+          )}
+          id={listboxId}
+          role="listbox"
+        >
+          {options.map((option, index) => {
+            const selected = option.value === value;
+            const highlighted = index === activeIndex;
+            return (
+              <button
+                aria-disabled={option.disabled === true ? true : undefined}
+                aria-selected={selected}
+                className={cn(
+                  "flex w-full cursor-pointer select-none items-center justify-between gap-2 rounded-sm px-2.5 text-left text-xs transition-colors",
+                  size === "compact"
+                    ? "min-h-8 py-1"
+                    : "min-h-10 py-1.5 text-sm",
+                  option.disabled === true &&
+                    "pointer-events-none text-muted-foreground opacity-50",
+                  selected &&
+                    "bg-[var(--vx-viz-gold-accent)]/15 font-medium text-foreground",
+                  highlighted && !selected && "bg-muted text-foreground",
+                  !(selected || highlighted) && "hover:bg-muted"
+                )}
+                data-option-value={option.value}
+                id={`${triggerId}-opt-${index}`}
+                key={option.value}
+                onClick={() => commit(option)}
+                onMouseDown={(event) => event.preventDefault()}
+                role="option"
+                tabIndex={-1}
+                type="button"
+              >
+                <span className="truncate">{option.label}</span>
+                {selected ? (
+                  <Check
+                    aria-hidden="true"
+                    className="size-3.5 shrink-0 text-[var(--vx-viz-gold)]"
+                  />
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+    </div>
+  );
+};
+
+export type TerminalToggleChipProps = Readonly<{
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  label: string;
+  disabled?: boolean;
+  ariaDescribedBy?: string | undefined;
+  size?: "compact" | "default";
+  className?: string;
+  inputDataAttrs?: Readonly<Record<string, string>>;
+}>;
+
+/**
+ * Styled checkbox pill that overlays a full-box transparent native <input type="checkbox">
+ * so Playwright .check()/.uncheck(), keyboard Space, aria-describedby, and role="checkbox"
+ * stay native while zero bright-blue browser checkboxes appear visually.
+ */
+export const TerminalToggleChip = ({
+  checked,
+  onChange,
+  label,
+  disabled = false,
+  ariaDescribedBy,
+  size = "compact",
+  className,
+  inputDataAttrs,
+}: TerminalToggleChipProps) => (
+  <label
+    className={cn(
+      "relative inline-flex select-none items-center gap-1.5 rounded-md border font-medium transition-colors focus-within:outline-2 focus-within:outline-ring focus-within:outline-offset-1",
+      size === "compact" ? "h-7 px-2 text-xs" : "min-h-11 px-3 text-sm",
+      disabled
+        ? "cursor-not-allowed border-border bg-muted/40 text-muted-foreground opacity-60"
+        : checked
+          ? "cursor-pointer border-[var(--vx-viz-gold-accent)]/70 bg-[var(--vx-viz-gold-accent)]/15 text-foreground"
+          : "cursor-pointer border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
+      className
+    )}
+    data-toggle-active={checked ? "true" : "false"}
+  >
+    <input
+      aria-describedby={ariaDescribedBy}
+      checked={checked}
+      className="absolute inset-0 z-10 m-0 size-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
+      disabled={disabled}
+      onChange={(event) => onChange(event.target.checked)}
+      type="checkbox"
+      {...inputDataAttrs}
+    />
+    <span
+      aria-hidden="true"
+      className={cn(
+        "inline-flex size-3.5 shrink-0 items-center justify-center rounded-xs border transition-colors",
+        checked
+          ? "border-[var(--vx-viz-gold-accent)] bg-[var(--vx-viz-gold-accent)] text-black"
+          : "border-border-strong bg-background"
+      )}
+    >
+      {checked ? <Check className="size-2.5 stroke-[3]" /> : null}
+    </span>
+    <span>{label}</span>
+  </label>
+);
+
+export type SegmentedPillOption<Value extends string> = Readonly<{
+  value: Value;
+  label: string;
+  count?: number;
+  badge?: string;
+}>;
+
+export type SegmentedPillsProps<Value extends string> = Readonly<{
+  ariaLabel: string;
+  options: readonly SegmentedPillOption<Value>[];
+  value: Value;
+  onChange: (value: Value) => void;
+  size?: "compact" | "default";
+  className?: string;
+  groupDataAttrs?: Readonly<Record<string, string>>;
+}>;
+
+/** Next tab index for WAI-ARIA horizontal tablist navigation, or null for unhandled keys. */
+export const tablistNextIndex = (
+  current: number,
+  count: number,
+  key: string
+): number | null => {
+  if (count <= 0) return null;
+  if (key === "ArrowRight") return (current + 1) % count;
+  if (key === "ArrowLeft") return (current - 1 + count) % count;
+  if (key === "Home") return 0;
+  if (key === "End") return count - 1;
+  return null;
+};
+
+/** Compact segmented pill selector with gold/primary active terminal highlight. */
+export const SegmentedPills = <Value extends string>({
+  ariaLabel,
   options,
   value,
-}: SegmentedPillsProps<T>) => (
+  onChange,
+  size = "compact",
+  className,
+  groupDataAttrs,
+}: SegmentedPillsProps<Value>) => (
   <div
     aria-label={ariaLabel}
     className={cn(
-      "inline-flex flex-wrap items-center gap-1 rounded-lg border border-border bg-card p-1",
+      "inline-flex flex-wrap items-center gap-0.5 rounded-md border border-border bg-muted/40 p-0.5",
       className
     )}
-    data-slot="segmented-pills"
     role="group"
+    {...groupDataAttrs}
   >
     {options.map((option) => {
       const active = option.value === value;
@@ -47,332 +391,28 @@ export const SegmentedPills = <T extends string>({
         <button
           aria-pressed={active}
           className={cn(
-            "inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-md border px-3 py-1.5 font-medium text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+            "inline-flex items-center justify-center gap-1.5 rounded-sm font-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-1",
+            size === "compact" ? "h-7 px-2 text-xs" : "min-h-10 px-3 text-sm",
             active
-              ? "border-primary bg-primary text-primary-foreground shadow-xs"
-              : "border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+              ? "bg-[var(--vx-viz-gold-accent)]/15 text-foreground shadow-xs ring-1 ring-[var(--vx-viz-gold-accent)]/60"
+              : "text-muted-foreground hover:text-foreground"
           )}
-          data-value={option.value}
+          data-pill-value={option.value}
           key={option.value}
           onClick={() => onChange(option.value)}
           type="button"
         >
           <span>{option.label}</span>
           {option.count === undefined ? null : (
-            <span className="font-mono text-[11px] tabular-nums">
-              ({option.count})
+            <span className="text-[11px] opacity-75">({option.count})</span>
+          )}
+          {option.badge === undefined ? null : (
+            <span className="rounded bg-destructive/20 px-1 text-[10px] text-destructive">
+              {option.badge}
             </span>
           )}
         </button>
       );
     })}
-  </div>
-);
-
-export interface TerminalSwitchProps {
-  readonly checked: boolean;
-  readonly className?: string;
-  readonly disabled?: boolean;
-  readonly id?: string;
-  readonly label: string;
-  readonly onCheckedChange: (checked: boolean) => void;
-}
-
-/** Accessible themed switch replacing native blue browser checkboxes. */
-export const TerminalSwitch = ({
-  checked,
-  className,
-  disabled = false,
-  id,
-  label,
-  onCheckedChange,
-}: TerminalSwitchProps) => {
-  const fallbackId = useId();
-  const controlId = id ?? fallbackId;
-  return (
-    <button
-      aria-checked={checked}
-      aria-label={label}
-      className={cn(
-        "inline-flex min-h-11 items-center gap-2.5 rounded-lg border px-3 py-1.5 font-medium text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
-        checked
-          ? "border-[var(--vx-viz-gold-accent)]/60 bg-[var(--vx-viz-gold-accent)]/10 text-foreground"
-          : "border-border bg-card text-muted-foreground hover:text-foreground",
-        className
-      )}
-      data-slot="terminal-switch"
-      disabled={disabled}
-      id={controlId}
-      onClick={() => onCheckedChange(!checked)}
-      role="switch"
-      type="button"
-    >
-      <span
-        aria-hidden="true"
-        className={cn(
-          "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors",
-          checked
-            ? "border-[var(--vx-viz-gold)] bg-[var(--vx-viz-gold)]"
-            : "border-border-strong bg-muted"
-        )}
-      >
-        <span
-          className={cn(
-            "block size-3.5 rounded-full shadow-xs transition-transform",
-            checked
-              ? "translate-x-4 bg-background"
-              : "translate-x-0.5 bg-muted-foreground"
-          )}
-        />
-      </span>
-      <span>{label}</span>
-    </button>
-  );
-};
-
-export interface TerminalDrawerProps {
-  readonly children: ReactNode;
-  readonly description?: string;
-  readonly onClose: () => void;
-  readonly open: boolean;
-  readonly title: string;
-}
-
-/** Slide-over drawer for secondary creation/import forms so primary data sits above the fold. */
-const FOCUSABLE_SELECTOR =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-export const TerminalDrawer = ({
-  children,
-  description,
-  onClose,
-  open,
-  title,
-}: TerminalDrawerProps) => {
-  const titleId = useId();
-  const panelRef = useRef<HTMLDivElement>(null);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-  useEffect(() => {
-    if (!open) return;
-    const panel = panelRef.current;
-    const previous = document.activeElement;
-    panel?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        onCloseRef.current();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const focusables = [
-        ...document.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
-      ].filter((el) => panel?.contains(el));
-      const first = focusables[0];
-      const last = focusables.at(-1);
-      if (
-        event.shiftKey &&
-        (document.activeElement === first || document.activeElement === panel)
-      ) {
-        event.preventDefault();
-        last?.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first?.focus();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      if (previous instanceof HTMLElement) previous.focus();
-    };
-  }, [open]);
-
-  if (!open) return null;
-
-  return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      <button
-        aria-label={`Dismiss ${title}`}
-        className="fixed inset-0 bg-black/60"
-        data-slot="terminal-drawer-backdrop"
-        onClick={onClose}
-        tabIndex={-1}
-        type="button"
-      />
-      <div
-        aria-labelledby={titleId}
-        aria-modal="true"
-        className="relative z-10 flex h-full w-full max-w-lg flex-col border-border border-l bg-background shadow-lg outline-none"
-        data-slot="terminal-drawer"
-        ref={panelRef}
-        role="dialog"
-        tabIndex={-1}
-      >
-        <div className="flex items-start justify-between gap-3 border-border border-b px-5 py-4">
-          <div className="min-w-0">
-            <h2
-              className="font-semibold text-base text-foreground"
-              id={titleId}
-            >
-              {title}
-            </h2>
-            {description ? (
-              <p className="mt-0.5 text-muted-foreground text-xs">
-                {description}
-              </p>
-            ) : null}
-          </div>
-          <Button
-            aria-label={`Close ${title}`}
-            onClick={onClose}
-            size="icon"
-            type="button"
-            variant="ghost"
-          >
-            <X aria-hidden="true" className="size-4" />
-          </Button>
-        </div>
-        <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
-      </div>
-    </div>
-  );
-};
-
-export interface TerminalPaginationProps {
-  readonly onPageChange: (page: number) => void;
-  readonly page: number;
-  readonly pageSize: number;
-  readonly totalItems: number;
-}
-
-/** Compact Koyfin-style pagination strip for long tables. */
-export const TerminalPagination = ({
-  onPageChange,
-  page,
-  pageSize,
-  totalItems,
-}: TerminalPaginationProps) => {
-  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
-  const clampedPage = Math.min(Math.max(1, page), totalPages);
-  const start = totalItems === 0 ? 0 : (clampedPage - 1) * pageSize + 1;
-  const end = Math.min(totalItems, clampedPage * pageSize);
-
-  return (
-    <nav
-      aria-label="Table pagination"
-      className="flex flex-wrap items-center justify-between gap-2 border-border border-t px-4 py-2.5 text-muted-foreground text-xs"
-      data-slot="terminal-pagination"
-    >
-      <span className="font-mono tabular-nums">
-        {totalItems === 0
-          ? "0 rows"
-          : `Showing ${start}–${end} of ${totalItems} · Page ${clampedPage} of ${totalPages}`}
-      </span>
-      <div className="flex items-center gap-1.5">
-        <Button
-          disabled={clampedPage <= 1}
-          onClick={() => onPageChange(clampedPage - 1)}
-          size="sm"
-          type="button"
-          variant="outline"
-        >
-          <ChevronLeft aria-hidden="true" className="size-4" />
-          Prev
-        </Button>
-        <Button
-          disabled={clampedPage >= totalPages}
-          onClick={() => onPageChange(clampedPage + 1)}
-          size="sm"
-          type="button"
-          variant="outline"
-        >
-          Next
-          <ChevronRight aria-hidden="true" className="size-4" />
-        </Button>
-      </div>
-    </nav>
-  );
-};
-
-export interface RiskCapBarProps {
-  readonly currentPct: number;
-  readonly label: string;
-  readonly limitPct: number;
-  readonly tone?: "auto" | "gold" | "info";
-}
-
-const riskBarColor = (
-  ratio: number,
-  tone: "auto" | "gold" | "info"
-): string => {
-  if (tone === "gold") return "bg-[var(--vx-viz-gold)]";
-  if (tone === "info") return "bg-[var(--vx-viz-cyan)]";
-  if (ratio >= 0.9) return "bg-destructive";
-  if (ratio >= 0.65) return "bg-[var(--vx-viz-gold)]";
-  return "bg-[var(--vx-viz-bull)]";
-};
-
-/** Visual 2% / 6% NLV or budget utilization gauge bar. */
-export const RiskCapBar = ({
-  currentPct,
-  label,
-  limitPct,
-  tone = "auto",
-}: RiskCapBarProps) => {
-  const safeLimit = limitPct > 0 ? limitPct : 1;
-  const ratio = Math.max(0, Math.min(1, currentPct / safeLimit));
-  const widthPct = `${Math.round(ratio * 100)}%`;
-
-  return (
-    <div className="space-y-1.5" data-slot="risk-cap-bar">
-      <div className="flex items-baseline justify-between gap-2 text-xs">
-        <span className="text-muted-foreground">{label}</span>
-        <span className="font-medium font-mono text-foreground tabular-nums">
-          {currentPct.toFixed(2)}% / {limitPct.toFixed(2)}%
-        </span>
-      </div>
-      <div
-        aria-label={`${label}: ${currentPct.toFixed(2)}% of ${limitPct.toFixed(2)}%`}
-        aria-valuemax={limitPct}
-        aria-valuemin={0}
-        aria-valuenow={currentPct}
-        className="h-2 w-full overflow-hidden rounded-full border border-border-strong bg-background"
-        role="progressbar"
-      >
-        <div
-          className={cn(
-            "h-full rounded-full transition-all",
-            riskBarColor(ratio, tone)
-          )}
-          style={{ width: widthPct }}
-        />
-      </div>
-    </div>
-  );
-};
-
-export interface TerminalSplitPaneProps {
-  readonly className?: string;
-  readonly detail: ReactNode;
-  readonly main: ReactNode;
-}
-
-/** Full-bleed responsive master-detail 2-pane workspace with 1px hairline border. */
-export const TerminalSplitPane = ({
-  className,
-  detail,
-  main,
-}: TerminalSplitPaneProps) => (
-  <div
-    className={cn(
-      "grid min-w-0 grid-cols-1 overflow-x-clip rounded-xl border border-border bg-card xl:grid-cols-[minmax(0,1fr)_380px]",
-      className
-    )}
-    data-slot="terminal-split-pane"
-  >
-    <div className="min-w-0 overflow-x-clip">{main}</div>
-    <aside className="min-w-0 border-border border-t bg-background/40 p-4 xl:border-t-0 xl:border-l">
-      {detail}
-    </aside>
   </div>
 );

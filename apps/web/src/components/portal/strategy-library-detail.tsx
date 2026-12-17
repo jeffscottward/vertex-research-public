@@ -64,7 +64,7 @@ import {
 } from "./strategy-library-model.ts";
 import { ParamField } from "./strategy-param-field.tsx";
 import { StrategyReelStudy } from "./strategy-reel-study.tsx";
-import { SegmentedPills } from "./terminal-controls.tsx";
+import { SegmentedPills } from "./portal-controls.tsx";
 
 // External links from a strategy description (source dashboard, code), opened in a new tab.
 export const StrategyLinks = ({

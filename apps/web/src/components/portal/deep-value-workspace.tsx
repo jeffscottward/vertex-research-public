@@ -50,7 +50,7 @@ import {
   TerminalPagination,
   TerminalSplitPane,
   TerminalSwitch,
-} from "./terminal-controls.tsx";
+} from "./portal-controls.tsx";
 
 // Deep value screen (port of the vertex-research ?view=deep-value lens): TRUE SLAP scorecard from IG reel
 // Dew5OAejyOH (@willbchou). 8 criteria, 0-2 points each, with written evidence. Every proxy and cutoff is

@@ -36,12 +36,17 @@ describe("charts lab entry", () => {
     window.history.replaceState(null, "", "/lab/charts");
     const [entry] = CHARTS_LAB_ENTRIES;
     const host = await mountLab(entry?.render(new URLSearchParams()));
-    const pick = host.querySelector<HTMLSelectElement>(
-      'select[aria-label="Quick pick"]'
+    const pick = host.querySelector<HTMLButtonElement>(
+      '[role="combobox"][aria-label="Quick pick"]'
     );
     await act(async () => {
-      if (pick !== null) pick.value = "ES (E-mini S&P)";
-      pick?.dispatchEvent(new Event("change", { bubbles: true }));
+      pick?.click();
+    });
+    const esOpt = host.querySelector<HTMLElement>(
+      '[data-option-value="ES (E-mini S&P)"]'
+    );
+    await act(async () => {
+      esOpt?.click();
     });
     const open = [...host.querySelectorAll("button")].find(
       (node) => node.textContent?.trim() === "Open"

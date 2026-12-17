@@ -64,13 +64,16 @@ describe("IvSkewChart", () => {
     expect(el.textContent).toContain("puts");
     expect(el.textContent).toContain("calls");
 
-    const select = el.querySelector<HTMLSelectElement>("[data-iv-skew-expiry]");
+    const select = el.querySelector<HTMLButtonElement>("[data-iv-skew-expiry]");
     expect(select?.className).toContain("min-h-11");
     act(() => {
-      if (select !== null) {
-        select.value = "2027-01-15";
-        select.dispatchEvent(new Event("change", { bubbles: true }));
-      }
+      select?.click();
+    });
+    const option = el.querySelector<HTMLElement>(
+      '[data-option-value="2027-01-15"]'
+    );
+    act(() => {
+      option?.click();
     });
     expect(
       el.querySelector('[data-iv-skew-chart="2027-01-15"]')

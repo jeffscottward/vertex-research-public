@@ -13,7 +13,7 @@ import {
 } from "@darkfactory/ui";
 import { Upload } from "lucide-react";
 import { useId, useState } from "react";
-import { SegmentedPills } from "../terminal-controls.tsx";
+import { SegmentedPills } from "../portal-controls.tsx";
 import {
   MANUAL_IMPORT_SOURCES,
   type PickListImportParse,

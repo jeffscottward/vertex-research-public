@@ -39,7 +39,7 @@ import {
   TASK_KIND_LABELS,
 } from "./agent-ops-client.tsx";
 import { SectorRotationChanges } from "./sector-rotation/sector-rotation-changes.tsx";
-import { SegmentedPills } from "./terminal-controls.tsx";
+import { SegmentedPills } from "./portal-controls.tsx";
 
 type ActivityTab = "running" | "recent" | "events";
 

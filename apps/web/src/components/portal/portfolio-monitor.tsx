@@ -62,7 +62,7 @@ import {
   RiskCapBar,
   SegmentedPills,
   TerminalSplitPane,
-} from "./terminal-controls.tsx";
+} from "./portal-controls.tsx";
 import type { VertexOrdersGateway } from "./vertex-orders-client.ts";
 
 export const INTERVAL_STORAGE_KEY = "vertex.monitor.interval.v1";

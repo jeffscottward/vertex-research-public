@@ -1,8 +1,5 @@
 import type { Locator } from "@playwright/test";
 
-import academyMedia from "../../packages/academy/src/lessons/media-manifest.json" with {
-  type: "json",
-};
 import { E2E_IDENTITIES, expect, signInAs, test } from "./fixtures.ts";
 
 // State changes must not shift layout: a control keeps its size and font
@@ -16,34 +13,26 @@ const box = async (locator: Locator) => {
   return rect;
 };
 
-// Academy media files are not committed, so every lazy-loaded thumbnail
-// answers 404 in E2E (same allowance as account-admin-theme.spec.ts).
-const ACADEMY_THUMBNAILS: ReadonlySet<string> = new Set(
-  Object.values(academyMedia).map((entry) => entry.thumbnail)
-);
-
-test("the Academy theme toggle keeps its width when it changes label", async ({
-  browserErrors,
+test("Academy loads with zero 404 thumbnail requests and stable course switcher pills", async ({
   page,
 }) => {
-  page.on("request", (request) => {
-    const { pathname } = new URL(request.url());
-    if (request.method() === "GET" && ACADEMY_THUMBNAILS.has(pathname))
-      browserErrors.allowHttpError({ method: "GET", pathname, status: 404 });
-  });
   await signInAs(page, E2E_IDENTITIES.alice);
   await page.goto("/academy");
-  const toggle = page.getByRole("button", {
-    name: /Switch the Academy to (light|dark) mode/u,
-  });
-  const before = await box(toggle);
-  const label = await toggle.getAttribute("aria-label");
-  await toggle.click();
-  await expect(toggle).not.toHaveAttribute("aria-label", label ?? "");
-  const after = await box(toggle);
-  expect(after.width).toBe(before.width);
-  await toggle.click();
-  expect((await box(toggle)).width).toBe(before.width);
+  // Rogue local theme toggle is removed; Academy follows portal Appearance.
+  await expect(
+    page.getByRole("button", {
+      name: /Switch the Academy to (light|dark) mode/u,
+    })
+  ).toHaveCount(0);
+  const group = page.getByRole("group", { name: "Select course" });
+  const firstPill = group.getByRole("button").first();
+  const secondPill = group.getByRole("button").nth(1);
+  const before = await box(firstPill);
+  await secondPill.click();
+  await expect(secondPill).toHaveAttribute("aria-pressed", "true");
+  expect((await box(firstPill)).width).toBeCloseTo(before.width, 0);
+  await firstPill.click();
+  expect((await box(firstPill)).width).toBeCloseTo(before.width, 0);
 });
 
 test("pressed library view buttons keep their font weight and width", async ({

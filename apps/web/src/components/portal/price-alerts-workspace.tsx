@@ -20,7 +20,7 @@ import {
   describePriceAlertFailure,
   type PriceAlertsGateway,
 } from "./price-alerts-client.ts";
-import { SegmentedPills, TerminalDrawer } from "./terminal-controls.tsx";
+import { SegmentedPills, TerminalDrawer } from "./portal-controls.tsx";
 
 // Price alerts page: a rule watches one watchlist symbol for a price at or above / at or below a
 // level. Check now evaluates the active rules; a trigger is shown here with the price that reached

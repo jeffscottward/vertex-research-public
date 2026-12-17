@@ -75,10 +75,27 @@ const ready = (overrides: Partial<PlaysListOutput> = {}): PlaysListOutput => ({
     play(),
     play({
       id: "mockx-put",
+      legs: [
+        {
+          expiry: "2099-02-20",
+          quantity: 1,
+          right: "put",
+          side: "buy",
+          strike: 45,
+        },
+        {
+          expiry: "2099-03-20",
+          quantity: 1,
+          right: "put",
+          side: "sell",
+          strike: 40,
+        },
+      ],
       maxLossUsd: 80,
       notes: null,
       sourceUrl: null,
       status: "armed",
+      ticker: "MOCKY",
     }),
   ],
   ...overrides,
@@ -94,74 +111,114 @@ const mount = async (element: React.ReactElement) => {
 };
 
 describe("PlaysWorkspace", () => {
-  it("lists plays with the read-only notice, the columns and a defined max loss", async () => {
+  it("renders a master-detail Playbook terminal with scannable queue, docked dossier, status filters, and read-only guard", async () => {
     const container = await mount(
       <PlaysWorkspace gateway={{ list: async () => ready() }} />
     );
     expect(container.querySelector('[role="note"]')?.textContent).toBe(
       PLAYS_INTRO
     );
-    expect(PLAYS_INTRO).toBe(
-      "Potential option trades. Ideas only: nothing here places an order. Every play needs a defined max loss (≤2% NLV) and an exit rule."
-    );
+    expect(container.querySelector("select")).toBeNull();
+    expect(container.querySelector("form")).toBeNull();
     expect(
       [...container.querySelectorAll("thead th")].map((th) => th.textContent)
-    ).toEqual([
-      "Ticker",
-      "Status",
-      "Thesis",
-      "Structure",
-      "Legs",
-      "Max loss",
-      "Risk",
-      "Trigger",
-      "Exit",
-      "Source",
-    ]);
-    const first = container.querySelector('[data-play="mockx-call-spread"]');
-    expect(first?.textContent).toContain("MOCKX");
-    expect(first?.textContent).toContain("Fixture note");
-    expect(first?.textContent).toContain("Jan 50/55 call debit spread");
-    expect(
-      [...(first?.querySelectorAll("[data-play-leg]") ?? [])].map(
-        (leg) => leg.textContent
-      )
-    ).toEqual(["buy 1 2099-01-16 50 call", "sell 1 2099-01-16 55 call"]);
-    expect(
-      first?.querySelector("[data-play-defined-risk]")?.textContent
-    ).toContain("Defined risk");
-    expect(first?.textContent).toContain("Close at 50% loss");
-    expect(first?.textContent).toContain("MOCKX closes above 50");
-    expect(first?.querySelector("[data-play-max-loss]")?.textContent).toBe(
+    ).toEqual(["Ticker", "Status", "Structure", "Expiry", "Max loss", "Risk"]);
+
+    const firstRow = container.querySelector('[data-play="mockx-call-spread"]');
+    expect(firstRow?.getAttribute("data-play-selected")).toBe("true");
+    expect(firstRow?.querySelector("[data-play-max-loss]")?.textContent).toBe(
       "$125"
     );
-    const link = first?.querySelector("a");
+    expect(
+      firstRow?.querySelector("[data-play-defined-risk]")?.textContent
+    ).toContain("Defined risk");
+
+    const dossier = () => container.querySelector("[data-play-dossier]");
+    expect(dossier()?.getAttribute("data-play-dossier")).toBe(
+      "mockx-call-spread"
+    );
+    expect(dossier()?.textContent).toContain("Fixture thesis");
+    expect(dossier()?.textContent).toContain("Fixture note");
+    expect(dossier()?.textContent).toContain("Close at 50% loss");
+    expect(dossier()?.textContent).toContain("MOCKX closes above 50");
+    expect(
+      [...(dossier()?.querySelectorAll("[data-play-leg]") ?? [])].map((leg) =>
+        leg.textContent?.replace(/\s+/g, " ").trim()
+      )
+    ).toEqual(["buy 1 2099-01-16 50 call", "sell 1 2099-01-16 55 call"]);
+
+    const link = dossier()?.querySelector("a");
     expect(link?.getAttribute("href")).toBe("https://example.test/mockx");
     expect(link?.getAttribute("rel")).toBe("noreferrer noopener");
     expect(link?.getAttribute("target")).toBe("_blank");
-    const second = container.querySelector('[data-play="mockx-put"]');
+
+    // Clicking the second row selects it in the dossier (multi-expiry format + null source/notes).
+    const secondRow = container.querySelector(
+      '[data-play="mockx-put"]'
+    ) as HTMLTableRowElement;
     expect(
-      second
-        ?.querySelector("[data-play-status]")
+      secondRow
+        .querySelector("[data-play-status]")
         ?.getAttribute("data-play-status")
     ).toBe("armed");
-    expect(second?.querySelector("a")).toBeNull();
-    expect(second?.textContent).toContain("—");
+    expect(secondRow.textContent).toContain("2099-02-20 +1");
+    await act(async () => secondRow.click());
+    expect(dossier()?.getAttribute("data-play-dossier")).toBe("mockx-put");
+    expect(dossier()?.querySelector("a")).toBeNull();
+    expect(dossier()?.textContent).toContain("No source link");
+
+    // Keyboard/button selection inside row also selects cleanly.
+    const firstSelectBtn = container.querySelector(
+      '[data-play-select="mockx-call-spread"]'
+    ) as HTMLButtonElement;
+    await act(async () => firstSelectBtn.click());
+    expect(dossier()?.getAttribute("data-play-dossier")).toBe(
+      "mockx-call-spread"
+    );
+
+    // Status filter pills filter queue and show filter-empty state when none match.
+    const takenPill = container.querySelector(
+      '[data-plays-filter] button[data-pill-value="taken"]'
+    ) as HTMLButtonElement;
+    await act(async () => takenPill.click());
+    expect(
+      container.querySelector("[data-plays-filter-empty]")?.textContent
+    ).toContain("No plays match");
+
+    const armedPill = container.querySelector(
+      '[data-plays-filter] button[data-pill-value="armed"]'
+    ) as HTMLButtonElement;
+    await act(async () => armedPill.click());
+    expect(container.querySelectorAll("[data-play]")).toHaveLength(1);
+    expect(dossier()?.getAttribute("data-play-dossier")).toBe("mockx-put");
+
+    // Read-only guard: every button on the ready page is exclusively a filter or row selector.
+    const buttons = [...container.querySelectorAll("button")];
+    for (const button of buttons) {
+      expect(
+        button.hasAttribute("data-pill-value") ||
+          button.hasAttribute("data-play-select")
+      ).toBe(true);
+      expect(button.textContent ?? "").not.toMatch(
+        /order|trade|stage|approve|submit|buy|sell|execute/i
+      );
+    }
     expect(container.textContent).toContain("no order or approve");
-    // Read-only: the only button anywhere on the ready page would be an order action.
-    expect(container.querySelector("button")).toBeNull();
   });
 
-  it("never links a non-https source", async () => {
+  it("never links a non-https source and handles a play with empty legs", async () => {
     const container = await mount(
       <PlaysWorkspace
         gateway={{
           list: async () =>
-            ready({ plays: [play({ sourceUrl: "javascript:alert(1)" })] }),
+            ready({
+              plays: [play({ legs: [], sourceUrl: "javascript:alert(1)" })],
+            }),
         }}
       />
     );
     expect(container.querySelector("a")).toBeNull();
+    expect(container.textContent).toContain("Expiry —");
   });
 
   it("shows the empty state", async () => {

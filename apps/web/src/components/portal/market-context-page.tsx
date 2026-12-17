@@ -28,7 +28,7 @@ import {
   type MarketSourceStatus,
   summarizeMarketStatus,
 } from "./market-source-status.ts";
-import { SegmentedPills } from "./terminal-controls.tsx";
+import { SegmentedPills } from "./portal-controls.tsx";
 
 type MarketTab = "health" | "volatility" | "macro" | "news";
 

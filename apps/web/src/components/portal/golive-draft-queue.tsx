@@ -101,7 +101,7 @@ import {
   RiskCapBar,
   SegmentedPills,
   TerminalSwitch,
-} from "./terminal-controls.tsx";
+} from "./portal-controls.tsx";
 
 // Go-live order draft queue (/drafts): the allocation plan in force, the state of the account,
 // node and generator, and the order drafts of the order session day. The owner approves or

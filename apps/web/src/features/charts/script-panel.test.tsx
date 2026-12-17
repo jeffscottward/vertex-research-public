@@ -259,9 +259,14 @@ describe("script panel", () => {
     );
     await flush();
     expect(fake.calls.at(-1)?.inputs).toEqual({ length: 7, show: false });
-    const source = field<HTMLSelectElement>("select");
-    expect([...source.options].map((option) => option.value)).toContain("hl2");
-    await act(async () => setValue(source, "hl2", "change"));
+    expect(host.querySelector("select")).toBeNull();
+    const source = field<HTMLButtonElement>('[role="combobox"]');
+    await act(async () => source.click());
+    const hl2 = host.querySelector<HTMLElement>('[data-option-value="hl2"]');
+    expect(hl2).not.toBeNull();
+    await act(async () => {
+      hl2?.click();
+    });
     await flush();
     expect(fake.calls.at(-1)?.inputs).toMatchObject({ src: "hl2" });
     const text = field<HTMLInputElement>("input[type=text]");
@@ -405,20 +410,28 @@ describe("script panel", () => {
   it("loads library templates grouped by category", async () => {
     const fake = fakeRunner();
     const { host, storage } = await mount({ runner: fake.runner });
-    const select = host.querySelector<HTMLSelectElement>(
+    const select = host.querySelector<HTMLButtonElement>(
       "[data-script-template]"
     );
     if (select === null) throw new Error("no picker");
-    const groups = [...select.querySelectorAll("optgroup")].map(
-      (group) => group.label
+    await act(async () => select.click());
+    const optionTexts = [
+      ...host.querySelectorAll<HTMLElement>('[role="option"]'),
+    ].map((node) => node.textContent ?? "");
+    expect(optionTexts[0]).toContain("Trend ·");
+    expect(optionTexts.some((t) => t.includes("Strategy signals ·"))).toBe(
+      true
     );
-    expect(groups[0]).toBe("Trend");
-    expect(groups).toContain("Strategy signals");
     const template = SCRIPT_TEMPLATES.find(
       (entry) => entry.category === "momentum"
     );
     if (template === undefined) throw new Error("no template");
-    await act(async () => setValue(select, template.id, "change"));
+    const templateOpt = host.querySelector<HTMLElement>(
+      `[data-option-value="${template.id}"]`
+    );
+    await act(async () => {
+      templateOpt?.click();
+    });
     expect(host.querySelector("[data-script-library]")?.textContent).toContain(
       template.description
     );

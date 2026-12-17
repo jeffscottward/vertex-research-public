@@ -11,7 +11,7 @@ import {
   createBrowserAcademyGateway,
 } from "./academy-client.ts";
 import type { AcademyMediaEntry } from "./academy-gallery.tsx";
-import { AcademyThemeScope, AcademyThemeToggle } from "./academy-theme.tsx";
+import { AcademyThemeScope } from "./academy-theme.tsx";
 import { labelOf } from "./labels.ts";
 import { LessonBacktest } from "./lesson-backtest.tsx";
 import { LessonDeploy } from "./lesson-deploy.tsx";
@@ -82,7 +82,6 @@ export const AcademyLesson = ({
       >
         <div className="flex flex-col gap-3">
           <PageHeader
-            actions={<AcademyThemeToggle />}
             breadcrumb={
               <nav aria-label="Breadcrumb">
                 <Link

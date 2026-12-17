@@ -53,11 +53,14 @@ const panel = (
   />
 );
 
-const select = async (element: Element | null, value: string) => {
-  if (!(element instanceof HTMLSelectElement)) throw new Error("no select");
+const selectPill = async (group: Element | null, value: string) => {
+  const pill = group?.querySelector<HTMLButtonElement>(
+    `[data-pill-value="${value}"]`
+  );
+  if (pill === null || pill === undefined)
+    throw new Error(`no pill for ${value}`);
   await act(async () => {
-    element.value = value;
-    element.dispatchEvent(new Event("change", { bubbles: true }));
+    pill.click();
   });
 };
 
@@ -210,25 +213,32 @@ describe("FlowControlPanel", () => {
     ).toBe("Data is 10 min old, refreshing");
   });
 
-  it("shows the study line and the cross-check line", async () => {
+  it("shows the study line and the cross-check line inside collapsible methodology details with zero native selects", async () => {
     const { container } = await mount(panel());
+    expect(container.querySelector("select")).toBeNull();
+    const details = container.querySelector<HTMLDetailsElement>(
+      "details[data-flow-control-methodology]"
+    );
+    expect(details).not.toBeNull();
+    expect(details?.open).toBe(false);
     expect(
-      container.querySelector("[data-flow-control-study]")?.textContent
+      details?.querySelector("[data-flow-control-study]")?.textContent
     ).toBe("Options-side continuation rule (modelled fills): not tested yet");
     expect(
-      container.querySelector("[data-flow-control-cross]")?.textContent
+      details?.querySelector("[data-flow-control-cross]")?.textContent
     ).toContain("point the same way");
     expect(container.querySelector("[data-flow-control-age]")).toBeNull();
   });
 
   it("starts on the primary ticker and all expiries and switches both", async () => {
     const { container } = await mount(panel());
+    expect(container.querySelector("select")).toBeNull();
     expect(
       container
         .querySelector("[data-flow-net-drift]")
         ?.getAttribute("data-flow-net-drift")
     ).toBe("SPX");
-    await select(
+    await selectPill(
       container.querySelector("[data-flow-net-drift-ticker]"),
       "SPY"
     );
@@ -237,32 +247,29 @@ describe("FlowControlPanel", () => {
         .querySelector("[data-flow-net-drift]")
         ?.getAttribute("data-flow-net-drift")
     ).toBe("SPY");
-    await select(
+    await selectPill(
       container.querySelector("[data-flow-net-drift-view]"),
       "zero_dte"
     );
     expect(container.textContent).not.toContain("Slope per minute");
-    await select(
+    await selectPill(
       container.querySelector("[data-flow-net-drift-view]"),
       "longer"
     );
-    await select(container.querySelector("[data-flow-net-drift-view]"), "bad");
     expect(
-      (
-        container.querySelector(
-          "[data-flow-net-drift-view]"
-        ) as HTMLSelectElement
-      ).value
+      container
+        .querySelector("[data-flow-net-drift-view]")
+        ?.getAttribute("data-flow-net-drift-view")
     ).toBe("longer");
   });
 
   it("goes back to the defaults when the group changes", async () => {
     const { container, rerender } = await mount(panel());
-    await select(
+    await selectPill(
       container.querySelector("[data-flow-net-drift-ticker]"),
       "SPY"
     );
-    await select(
+    await selectPill(
       container.querySelector("[data-flow-net-drift-view]"),
       "zero_dte"
     );
@@ -273,11 +280,9 @@ describe("FlowControlPanel", () => {
         ?.getAttribute("data-flow-net-drift")
     ).toBe("QQQ");
     expect(
-      (
-        container.querySelector(
-          "[data-flow-net-drift-view]"
-        ) as HTMLSelectElement
-      ).value
+      container
+        .querySelector("[data-flow-net-drift-view]")
+        ?.getAttribute("data-flow-net-drift-view")
     ).toBe("total");
   });
 
@@ -314,7 +319,7 @@ describe("FlowControlPanel", () => {
         .querySelector("[data-flow-net-drift-chart]")
         ?.getAttribute("aria-label")
     ).toBe("Net drift of SPX: call, put and call minus put, no bucket yet");
-    await select(
+    await selectPill(
       second.container.querySelector("[data-flow-net-drift-view]"),
       "zero_dte"
     );

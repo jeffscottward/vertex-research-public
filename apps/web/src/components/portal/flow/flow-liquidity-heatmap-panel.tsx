@@ -84,7 +84,7 @@ import {
 } from "../../../features/flow/persistent-liquidity-view-model.ts";
 import type { FlowSymbol } from "../../../features/flow/view-model.ts";
 import { loadFailedLabel } from "../../status-time.ts";
-import { FLOW_SELECT_CLASS } from "./flow-control-panel.tsx";
+import { TerminalSelect } from "../terminal-controls.tsx";
 
 /** A failed flow.liquidityHeatmap call: error code, message, and timestamp. */
 export type FlowLiquidityHeatmapFailure = FlowControlFailure &
@@ -867,117 +867,123 @@ const ViewControls = ({
       >
         {showIcebergs ? "Icebergs: On" : "Icebergs: Off"}
       </Button>
-      <label className="space-y-1" htmlFor={bubbleSizeId}>
-        <span className="block text-muted-foreground text-xs">Bubble size</span>
-        <select
-          className={FLOW_SELECT_CLASS}
-          data-flow-heatmap-bubble-size=""
+      <div className="space-y-1">
+        <label
+          className="block text-muted-foreground text-xs"
+          htmlFor={bubbleSizeId}
+        >
+          Bubble size
+        </label>
+        <TerminalSelect
+          ariaLabel="Bubble size"
           id={bubbleSizeId}
-          onChange={(event) =>
-            onBubbleSizeChange(event.target.value as BubbleSizeScale)
-          }
+          onChange={(next) => onBubbleSizeChange(next as BubbleSizeScale)}
+          options={BUBBLE_SIZE_OPTIONS.map((option) => ({
+            label: option.label,
+            value: option.value,
+          }))}
+          size="compact"
+          triggerDataAttrs={{ "data-flow-heatmap-bubble-size": "" }}
           value={bubbleSize}
+        />
+      </div>
+      <div className="space-y-1">
+        <label
+          className="block text-muted-foreground text-xs"
+          htmlFor={paletteId}
         >
-          {BUBBLE_SIZE_OPTIONS.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="space-y-1" htmlFor={paletteId}>
-        <span className="block text-muted-foreground text-xs">Palette</span>
-        <select
-          className={FLOW_SELECT_CLASS}
-          data-flow-heatmap-palette=""
+          Palette
+        </label>
+        <TerminalSelect
+          ariaLabel="Palette"
           id={paletteId}
-          onChange={(event) =>
-            onPaletteChange(event.target.value as HeatmapPalette)
-          }
+          onChange={(next) => onPaletteChange(next as HeatmapPalette)}
+          options={HEATMAP_PALETTE_OPTIONS.map((option) => ({
+            label: option.label,
+            value: option.value,
+          }))}
+          size="compact"
+          triggerDataAttrs={{ "data-flow-heatmap-palette": "" }}
           value={palette}
-        >
-          {HEATMAP_PALETTE_OPTIONS.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-      </label>
+        />
+      </div>
       {view === "persistent" ? (
         <>
-          <label className="space-y-1" htmlFor={horizonId}>
-            <span className="block text-muted-foreground text-xs">
+          <div className="space-y-1">
+            <label
+              className="block text-muted-foreground text-xs"
+              htmlFor={horizonId}
+            >
               Full heat after
-            </span>
-            <select
-              className={FLOW_SELECT_CLASS}
-              data-flow-heatmap-horizon=""
+            </label>
+            <TerminalSelect
+              ariaLabel="Full heat after"
               id={horizonId}
-              onChange={(event) =>
+              onChange={(next) =>
                 onSettingsChange({
                   ...settings,
-                  horizonMinutes: Number(
-                    event.target.value
-                  ) as PersistenceHorizonMinutes,
+                  horizonMinutes: Number(next) as PersistenceHorizonMinutes,
                 })
               }
-              value={settings.horizonMinutes}
+              options={PERSISTENCE_HORIZON_OPTIONS.map((option) => ({
+                label: option.label,
+                value: String(option.minutes),
+              }))}
+              size="compact"
+              triggerDataAttrs={{ "data-flow-heatmap-horizon": "" }}
+              value={String(settings.horizonMinutes)}
+            />
+          </div>
+          <div className="space-y-1">
+            <label
+              className="block text-muted-foreground text-xs"
+              htmlFor={binId}
             >
-              {PERSISTENCE_HORIZON_OPTIONS.map((option) => (
-                <option key={option.minutes} value={option.minutes}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="space-y-1" htmlFor={binId}>
-            <span className="block text-muted-foreground text-xs">
               Price bin
-            </span>
-            <select
-              className={FLOW_SELECT_CLASS}
-              data-flow-heatmap-bin=""
+            </label>
+            <TerminalSelect
+              ariaLabel="Price bin"
               id={binId}
-              onChange={(event) =>
+              onChange={(next) =>
                 onSettingsChange({
                   ...settings,
-                  binPoints: Number(event.target.value) as PersistenceBinPoints,
+                  binPoints: Number(next) as PersistenceBinPoints,
                 })
               }
-              value={settings.binPoints}
+              options={PERSISTENCE_BIN_OPTIONS.map((option) => ({
+                label: persistenceBinLabel(option, priceStep),
+                value: String(option.points),
+              }))}
+              size="compact"
+              triggerDataAttrs={{ "data-flow-heatmap-bin": "" }}
+              value={String(settings.binPoints)}
+            />
+          </div>
+          <div className="space-y-1">
+            <label
+              className="block text-muted-foreground text-xs"
+              htmlFor={thresholdId}
             >
-              {PERSISTENCE_BIN_OPTIONS.map((option) => (
-                <option key={option.points} value={option.points}>
-                  {persistenceBinLabel(option, priceStep)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="space-y-1" htmlFor={thresholdId}>
-            <span className="block text-muted-foreground text-xs">
               Show bins
-            </span>
-            <select
-              className={FLOW_SELECT_CLASS}
-              data-flow-heatmap-threshold=""
+            </label>
+            <TerminalSelect
+              ariaLabel="Show bins"
               id={thresholdId}
-              onChange={(event) =>
+              onChange={(next) =>
                 onSettingsChange({
                   ...settings,
-                  thresholdRatio: Number(
-                    event.target.value
-                  ) as PersistenceThresholdRatio,
+                  thresholdRatio: Number(next) as PersistenceThresholdRatio,
                 })
               }
-              value={settings.thresholdRatio}
-            >
-              {PERSISTENCE_THRESHOLD_OPTIONS.map((option) => (
-                <option key={option.ratio} value={option.ratio}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
+              options={PERSISTENCE_THRESHOLD_OPTIONS.map((option) => ({
+                label: option.label,
+                value: String(option.ratio),
+              }))}
+              size="compact"
+              triggerDataAttrs={{ "data-flow-heatmap-threshold": "" }}
+              value={String(settings.thresholdRatio)}
+            />
+          </div>
         </>
       ) : null}
     </div>

@@ -55,6 +55,7 @@ import {
 } from "../../features/order-flow/time-and-sales.ts";
 import type { TpoProfile, TpoSession } from "../../features/order-flow/tpo.ts";
 import { DepthCurveChart } from "./depth-curve-chart.tsx";
+import { TerminalSelect } from "./terminal-controls.tsx";
 
 // Missing values name their cause; a dash would read as zero or "nothing happened".
 const NOT_REPORTED_BY_FEED = "not reported by feed";
@@ -1038,18 +1039,17 @@ export const TpoView = ({
               <label className="block text-muted-foreground" htmlFor={selectId}>
                 Session
               </label>
-              <select
-                className="h-11 rounded-md border border-border bg-background px-2 text-sm"
+              <TerminalSelect
+                ariaLabel="Session"
+                className="min-w-36"
                 id={selectId}
-                onChange={(event) => setChosen(event.target.value)}
+                onChange={setChosen}
+                options={[...sessions].reverse().map((item) => ({
+                  label: item.date,
+                  value: item.date,
+                }))}
                 value={session.date}
-              >
-                {[...sessions].reverse().map((item) => (
-                  <option key={item.date} value={item.date}>
-                    {item.date}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
             <p className="text-muted-foreground text-xs">
               Row step {formatPrice(step, digits)} · {session.periods.length}{" "}

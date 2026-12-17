@@ -40,7 +40,7 @@ import {
   SegmentedPills,
   TerminalDrawer,
   TerminalSplitPane,
-} from "./terminal-controls.tsx";
+} from "./portal-controls.tsx";
 import {
   createBrowserJournalLoader,
   type JournalSource,

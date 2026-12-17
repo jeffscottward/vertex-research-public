@@ -10,8 +10,9 @@ import {
 } from "@darkfactory/api";
 import { type Dispatch, useEffect, useId, useMemo, useReducer } from "react";
 
-import { CHART_FIELD } from "./chart-ui.ts";
+import { TerminalSelect } from "../../components/portal/terminal-controls.tsx";
 import type { ChartMarker, DisplayCandle } from "./types.ts";
+
 // Bar-by-bar replay for the charts page: hides bars after the cursor and reveals them one by one.
 // One tick per second at 1x; speed multiplies the rate.
 const BASE_TICK_MS = 1000;
@@ -130,7 +131,7 @@ export const BarReplayControls = ({
         Replay position
       </label>
       <input
-        className="h-7 min-w-36 flex-1 focus-visible:outline-2 focus-visible:outline-foreground focus-visible:outline-offset-1"
+        className="h-7 min-w-36 flex-1 accent-[var(--vx-viz-gold-accent)] focus-visible:outline-2 focus-visible:outline-foreground focus-visible:outline-offset-1"
         id={sliderId}
         max={state.total - 1}
         min={0}
@@ -140,26 +141,28 @@ export const BarReplayControls = ({
         type="range"
         value={state.index}
       />
-      <label className="flex items-center gap-1.5 text-xs" htmlFor={speedId}>
-        Speed
-        <select
-          className={CHART_FIELD}
+      <div className="flex items-center gap-1.5 text-xs">
+        <label className="text-muted-foreground" htmlFor={speedId}>
+          Speed
+        </label>
+        <TerminalSelect
+          ariaLabel="Speed"
+          className="min-w-20"
           id={speedId}
-          onChange={(event) =>
+          onChange={(value) =>
             dispatch({
-              speed: Number(event.target.value) as ReplaySpeed,
+              speed: Number(value) as ReplaySpeed,
               type: "speed",
             })
           }
-          value={state.speed}
-        >
-          {REPLAY_SPEEDS.map((speed) => (
-            <option key={speed} value={speed}>
-              {speed}x
-            </option>
-          ))}
-        </select>
-      </label>
+          options={REPLAY_SPEEDS.map((speed) => ({
+            label: `${speed}x`,
+            value: String(speed),
+          }))}
+          size="compact"
+          value={String(state.speed)}
+        />
+      </div>
       <button
         className={BUTTON}
         onClick={() => dispatch({ type: "stop" })}

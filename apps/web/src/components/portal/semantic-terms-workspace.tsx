@@ -34,7 +34,7 @@ import {
   OperatorAccessRequired,
 } from "./agent-ops-client.tsx";
 import { utcTime } from "./owner-market-notes-model.ts";
-import { SegmentedPills } from "./terminal-controls.tsx";
+import { SegmentedPills } from "./portal-controls.tsx";
 
 // Semantic terms (docs/vertex-rebuild/agent-semantic-layer.md): the operator reads the catalog of
 // business terms the assistant may answer, edits a term, its SQL attribute or a relationship

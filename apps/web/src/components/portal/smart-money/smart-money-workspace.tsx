@@ -47,7 +47,7 @@ import { writeQuery } from "../backtest-lab-query.ts";
 import { FlowSentimentGauge } from "../flow/flow-sentiment-gauge.tsx";
 import { PremiumTreemapChart } from "../premium-treemap-chart.tsx";
 import { describeResearchLensFailure } from "../research-lenses-client.ts";
-import { SegmentedPills } from "../terminal-controls.tsx";
+import { SegmentedPills } from "../portal-controls.tsx";
 import { UnusualActivityScreener } from "../unusual-activity-screener.tsx";
 import {
   createBrowserSmartMoneyGateway,

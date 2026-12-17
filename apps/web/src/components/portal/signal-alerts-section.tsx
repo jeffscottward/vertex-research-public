@@ -24,7 +24,7 @@ import {
   describeBackfill,
   type SignalAlertsGateway,
 } from "./signal-alerts-client.ts";
-import { SegmentedPills } from "./terminal-controls.tsx";
+import { SegmentedPills } from "./portal-controls.tsx";
 
 /** " 2 series failed: NQ 15m (no bars), ES 1h (HTTP 503)." after a manual check, or "" without a failure. */
 const seriesErrorsText = (

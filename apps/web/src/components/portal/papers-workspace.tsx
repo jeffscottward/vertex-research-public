@@ -45,7 +45,7 @@ import {
   SegmentedPills,
   TerminalDrawer,
   TerminalSplitPane,
-} from "./terminal-controls.tsx";
+} from "./portal-controls.tsx";
 
 export interface PapersWorkspaceProps {
   readonly gateway?: PapersGateway;

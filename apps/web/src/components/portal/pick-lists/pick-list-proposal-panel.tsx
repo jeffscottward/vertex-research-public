@@ -32,7 +32,7 @@ import {
   RiskCapBar,
   SegmentedPills,
   TerminalSplitPane,
-} from "../terminal-controls.tsx";
+} from "../portal-controls.tsx";
 import {
   describePickListFailure,
   type PickListGateway,
