@@ -164,6 +164,8 @@ worktree so bulk worktree cleanup leaves it intact, and syncs the venv with `uv 
 | `sec-fundamentals` | SEC EDGAR CompanyFacts XBRL 10-K/10-Q normalized GAAP facts (`sec_guard`) | `company_fundamentals` | 7, 12 h, any time, 350 s | 5 years |
 | `yahoo-dividends` | Yahoo Finance v8 chart `events=div,splits` (Core 7 ETFs + stocks) | `corporate_actions` | 2, 12 h, any time, 330 s | 10 years |
 | `cross-asset-prices` | Yahoo Finance v8 chart daily bars + keyless FRED `DGS2` (22 cross-asset series) | `daily_series` | 2, 1 h, `daily@00:30-06:00`, 330 s | 10 days (backfill: 2011-12-01) |
+| `macro-sentiment` | Keyless FRED `fredgraph.csv` for Buffett Indicator (`NCBEILQ027S`, `GDP`) and consumer stress (`UMCSENT`, `UNRATE`, `DRCCLACBS`, `REVOLSL`, `DPSACBW027SBOG`) | `macro_points` | 2, 24 h, any time, 330 s | Buffett `1950-01-01`; consumer 550 days (backfill: `--since`) |
+| `naaim-exposure` | Public weekly NAAIM Exposure Index HTML table (`index.naaim.org/embeddable/table`; 3-month public delay, 2 MB cap) | `macro_points` | 2, 24 h, any time, 330 s | full public table (backfill: `--since`) |
 | `ais-vessels` | Fintraffic Digitraffic Marine AIS live locations + vessel metadata (CC BY 4.0, Baltic/Nordic regional scope, 500-vessel cap) | `ais_vessels` | 2, 1 h, any time, 330 s | live snapshot |
 
 `flow.control` reads the `openbb_event_calendar` rows of kind `fomc_meeting` and source `federal_reserve` for the session date to set `session.event`; when the job has not run there is no FOMC mark, and the document says "not read" only when the read itself failed.
@@ -203,6 +205,11 @@ Macro series ids (`macro_points.seriesId`, unit in brackets):
 - oecd-cli: `OECD_CLI_USA` [index].
 - fred-keyless: `HY_OAS` (BAMLH0A0HYM2), `IG_OAS` (BAMLC0A0CM), `T10Y3M`, `T10Y2Y`, `RRP` (RRPONTSYD),
   `WALCL`, `DTWEXBGS`, `ICSA`, `STLFSI4` [as FRED reports them].
+- macro-sentiment: `NCBEILQ027S` [millions of usd, quarterly], `GDP` [billions of usd, quarterly],
+  `UMCSENT` [index, monthly], `UNRATE` [percent, monthly], `DRCCLACBS` [percent, quarterly],
+  `REVOLSL` [millions of usd, monthly], `DPSACBW027SBOG` [billions of usd, weekly].
+- naaim-exposure: `NAAIM_EXPOSURE`, `NAAIM_BEARISH`, `NAAIM_BULLISH`, `NAAIM_STDDEV` [percent, weekly;
+  3-month public delay].
 - cme-futures-oi: `CME_ES_OI`, `CME_NQ_OI` [contracts; preliminary open interest of the future, all contract months,
   one point per CME trade date].
 
