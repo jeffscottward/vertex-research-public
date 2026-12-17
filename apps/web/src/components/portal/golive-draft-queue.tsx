@@ -373,7 +373,7 @@ const PlanBlock = ({ plan }: Readonly<{ plan: GoLivePlanOutput | null }>) => (
                     {sleeve.budget}
                   </span>
                 </div>
-                <p className="font-mono text-[var(--vx-viz-cyan)] text-xs">
+                <p className="font-mono text-info-foreground text-xs">
                   {sleeve.structure}
                 </p>
                 <RiskCapBar

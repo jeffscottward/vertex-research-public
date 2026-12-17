@@ -811,7 +811,7 @@ export const SemanticTermsWorkspace = ({
                         aria-current={selected ? "true" : undefined}
                         className={
                           selected
-                            ? "flex min-h-11 w-full items-center justify-between gap-2 bg-[var(--vx-viz-gold-accent)]/12 px-4 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            ? "flex min-h-11 w-full items-center justify-between gap-2 bg-muted px-4 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             : "flex min-h-11 w-full items-center justify-between gap-2 px-4 py-2.5 text-left outline-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
                         }
                         data-term-index={term.id}
@@ -822,7 +822,7 @@ export const SemanticTermsWorkspace = ({
                           <p
                             className={
                               selected
-                                ? "truncate font-mono font-semibold text-[var(--vx-viz-gold)] text-xs"
+                                ? "truncate font-mono font-semibold text-foreground text-xs"
                                 : "truncate font-medium font-mono text-foreground text-xs"
                             }
                           >
@@ -837,7 +837,7 @@ export const SemanticTermsWorkspace = ({
                           className={
                             term.certified
                               ? "shrink-0 rounded-full border border-success-border/40 bg-success-subtle px-2 py-0.5 font-medium text-[11px] text-success-foreground"
-                              : "shrink-0 rounded-full border border-destructive-border/40 bg-destructive-subtle px-2 py-0.5 font-medium text-[11px] text-destructive"
+                              : "shrink-0 rounded-full border border-destructive-border bg-destructive px-2 py-0.5 font-medium text-[11px] text-destructive-foreground"
                           }
                         >
                           {term.certified ? "Certified" : "Uncertified"}

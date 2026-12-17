@@ -112,7 +112,7 @@ export const TerminalSwitch = ({
         className={cn(
           "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors",
           checked
-            ? "border-[var(--vx-viz-gold-accent)] bg-[var(--vx-viz-gold-accent)]"
+            ? "border-[var(--vx-viz-gold)] bg-[var(--vx-viz-gold)]"
             : "border-border bg-muted"
         )}
       >
@@ -303,10 +303,10 @@ const riskBarColor = (
   ratio: number,
   tone: "auto" | "gold" | "info"
 ): string => {
-  if (tone === "gold") return "bg-[var(--vx-viz-gold-accent)]";
+  if (tone === "gold") return "bg-[var(--vx-viz-gold)]";
   if (tone === "info") return "bg-[var(--vx-viz-cyan)]";
   if (ratio >= 0.9) return "bg-[var(--vx-viz-bear)]";
-  if (ratio >= 0.65) return "bg-[var(--vx-viz-gold-accent)]";
+  if (ratio >= 0.65) return "bg-[var(--vx-viz-gold)]";
   return "bg-[var(--vx-viz-bull)]";
 };
 
