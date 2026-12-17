@@ -1,5 +1,6 @@
 import {
   AGENT_OPS_API_ERRORS,
+  GOLIVE_CALENDAR_STRUCTURES,
   type GOLIVE_DRAFT_STATE_VALUES,
   type GOLIVE_EXIT_REASON_VALUES,
   type GOLIVE_NODE_BADGE_VALUES,
@@ -166,10 +167,14 @@ export const LIVE_QUOTE_MAX_AGE_SECONDS = 120;
 
 export const STRUCTURE_WORDS: Readonly<Record<GoLiveStructure, string>> =
   Object.freeze({
+    callCalendar:
+      "Long call calendar spread (near short / far long, max loss = debit)",
     callCreditVertical: "Call credit vertical (bear call spread)",
     callDebitVertical: "Call debit vertical (bull call spread)",
     longCall: "Long call (single option, max loss = premium)",
     longPut: "Long put (single option, max loss = premium)",
+    putCalendar:
+      "Long put calendar spread (near short / far long, max loss = debit)",
     putCreditVertical: "Put credit vertical (bull put spread)",
     putDebitVertical: "Put debit vertical (bear put spread)",
   });
@@ -441,6 +446,14 @@ export const etDayClock = (value: Date): string =>
 /** An option expiry "YYYYMMDD" as "YYYY-MM-DD". Any other text is shown unchanged. */
 export const expiryDate = (expiry: string): string =>
   expiry.replace(/^(\d{4})(\d{2})(\d{2})$/u, "$1-$2-$3");
+
+/** Single expiry for verticals/single legs; near and far expiries for calendar spreads. */
+export const expiryText = (
+  draft: Pick<GoLiveDraftOutput, "expiry" | "farExpiry">
+): string =>
+  draft.farExpiry === null
+    ? expiryDate(draft.expiry)
+    : `near ${expiryDate(draft.expiry)} / far ${expiryDate(draft.farExpiry)}`;
 
 /** The page has no polling: the line says so and when the queue on screen was loaded. */
 export const loadedText = (loadedAt: Date): string =>
@@ -1490,8 +1503,14 @@ export const exitScheduleText = (
 ): string | null => {
   if (schedule === null) return null;
   const { closeOrder } = schedule;
+  const multiExpiry =
+    new Set(closeOrder.legs.map((leg) => leg.expiry)).size > 1;
   const legs = closeOrder.legs
-    .map((leg) => `${leg.side} ${leg.strike}${leg.right}`)
+    .map((leg) =>
+      multiExpiry
+        ? `${leg.side} ${expiryDate(leg.expiry)} ${leg.strike}${leg.right}`
+        : `${leg.side} ${leg.strike}${leg.right}`
+    )
     .join(" / ");
   return `Loser closes ${schedule.loserCloseDay} (3 trading days before expiry); open winner closes ${etDayClock(schedule.winnerCloseAt)}. Close: ${closeOrder.quantity}x ${closeOrder.symbol} ${legs}, limit from the live quote at exit.`;
 };
@@ -1643,13 +1662,17 @@ export const SEND_APPROVED_SENTENCE =
  * owner only; the server checks every rule again at send and refuses a ref already sent.
  */
 export const canSendApproved = (
-  draft: Pick<GoLiveDraftOutput, "approvedOrder" | "kind" | "send" | "state">
+  draft: Pick<
+    GoLiveDraftOutput,
+    "approvedOrder" | "kind" | "send" | "state" | "structure"
+  >
 ): boolean =>
   draft.kind === "entry" &&
   draft.state === "approved" &&
   draft.approvedOrder !== null &&
-  // A single long option is approved and recorded; the combo send path sends verticals only.
+  // A single long option or calendar spread is approved and recorded; the combo send path sends verticals only.
   draft.approvedOrder.legs.length >= 2 &&
+  !GOLIVE_CALENDAR_STRUCTURES.has(draft.structure) &&
   GOLIVE_SENDABLE_STATES.some((state) => state === draft.send);
 
 /** The rows of the send dialog: the stored order and the room its approval holds. */
