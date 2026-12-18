@@ -277,6 +277,7 @@ describe("agent API key scope", () => {
       "pickLists.list",
       "pickLists.proposal",
       "pickLists.screen",
+      "pickLists.syncBucket",
       "flow.collect",
       "flow.snapshot",
       "flow.control",
@@ -325,6 +326,10 @@ describe("agent API key scope", () => {
     expect(isAgentApiKeyProcedurePath(["flow", "optionPrints"])).toBe(true);
     expect(isAgentApiKeyProcedurePath(["autopilot", "campaigns", "tick"])).toBe(
       true
+    );
+    expect(isAgentApiKeyProcedurePath(["pickLists", "syncBucket"])).toBe(true);
+    expect(AGENT_API_KEY_READ_PROCEDURES.has("pickLists.syncBucket")).toBe(
+      false
     );
     expect(isAgentApiKeyProcedurePath(["jevVerdict", "refresh"])).toBe(true);
     expect(isAgentApiKeyProcedurePath(["jevVerdict", "get"])).toBe(false);

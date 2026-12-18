@@ -116,6 +116,7 @@ describe("agent viewer read-only gate", () => {
             path === "agentModelRuns.list" ||
             path === "agentModelRuns.search" ||
             path === "masterRules.search" ||
+            path === "pickLists.screen" ||
             path === "semanticTerms.query"
         ).toBe(true);
       } else {
@@ -362,6 +363,7 @@ const REVIEWED_READS: readonly string[] = [
   "papers.list",
   "pickLists.list",
   "pickLists.proposal",
+  "pickLists.screen",
   "plays.list",
   "portfolioMonitor.snapshot",
   "preferences.get",

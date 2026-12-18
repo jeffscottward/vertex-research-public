@@ -8,42 +8,50 @@ import {
 } from "./import.ts";
 
 const LISTS_DOCUMENT = JSON.stringify({
-  source: "newsletter",
-  sourceLabel: "Monthly newsletter",
   lists: [
     {
-      slug: "core",
-      name: "Core picks",
       asOf: "2026-11-01",
-      members: [{ symbol: "aapl", rank: 1 }],
+      members: [{ rank: 1, symbol: "aapl" }],
+      name: "Core picks",
+      slug: "core",
     },
-    { slug: "growth", name: "Growth", members: [{ symbol: "MSFT" }] },
+    { members: [{ symbol: "MSFT" }], name: "Growth", slug: "growth" },
   ],
+  source: "newsletter",
+  sourceLabel: "Monthly newsletter",
 });
 
 const WISHLIST = {
   symbol: [
-    { symbol: "META", enabled: true, budget_usd: 5000, note: "dip" },
-    { symbol: "LRCX", enabled: false },
+    { budget_usd: 5000, enabled: true, note: "dip", symbol: "META" },
+    { enabled: false, symbol: "LRCX" },
   ],
 };
 
 const stored = (source: string, slug: string, asOf: string) => ({
   json: {
-    id: slug,
-    source,
-    sourceLabel: "label",
-    slug,
-    name: slug,
     bucketSymbol: null,
-    snapshotCount: 3,
+    id: `list-${slug}`,
     latest: {
-      id: "snap",
       asOf,
-      method: "manual",
+      id: "snap",
       importedAt: "2026-11-05T00:00:00.000Z",
       members: [{ symbol: "AAA" }],
+      method: "manual",
     },
+    name: slug,
+    slug,
+    snapshotCount: 3,
+    source,
+    sourceLabel: "label",
+  },
+});
+
+const synced = (memberCount = 1, omitted: string[] = []) => ({
+  json: {
+    basketId: "basket-1",
+    memberCount,
+    omitted,
   },
 });
 
@@ -57,21 +65,39 @@ const harnessFor = (
   options: Readonly<{
     env?: Record<string, string | undefined>;
     file?: string;
-    respond?: (body: {
-      json: { source: string; list: { slug: string }; asOf: string };
-    }) => Response;
+    respond?: (
+      body: {
+        json: {
+          source?: string;
+          list?: { slug: string };
+          asOf?: string;
+          id?: string;
+          bucketSymbol?: string;
+        };
+      },
+      url: string
+    ) => Response;
   }> = {}
 ) => {
   const out: string[] = [];
   const err: string[] = [];
-  const post = vi.fn(async (_url: string, init: RequestInit) => {
+  const post = vi.fn(async (url: string, init: RequestInit) => {
     const body = JSON.parse(String(init.body)) as {
-      json: { source: string; list: { slug: string }; asOf: string };
+      json: {
+        source?: string;
+        list?: { slug: string };
+        asOf?: string;
+        id?: string;
+        bucketSymbol?: string;
+      };
     };
-    return (
-      options.respond?.(body) ??
-      Response.json(
-        stored(body.json.source, body.json.list.slug, body.json.asOf)
+    if (options.respond !== undefined) return options.respond(body, url);
+    if (url.endsWith("/pickLists/syncBucket")) return Response.json(synced());
+    return Response.json(
+      stored(
+        body.json.source ?? "",
+        body.json.list?.slug ?? "",
+        body.json.asOf ?? ""
       )
     );
   });
@@ -83,12 +109,12 @@ const harnessFor = (
   const io: PickListImportIo = {
     argv,
     env: options.env ?? env,
+    parseToml,
     post,
     readText,
-    parseToml,
-    today: () => "2026-11-05",
     stderr: { write: (text: string) => err.push(text) },
     stdout: { write: (text: string) => out.push(text) },
+    today: () => "2026-11-05",
   };
   return { err, io, out, parseToml, post, readText };
 };
@@ -111,6 +137,7 @@ describe("runPickListImport", () => {
     const [url, init] = harness.post.mock.calls[0] ?? [];
     expect(url).toBe("https://vertex.test/api/orpc/pickLists/import");
     expect(init?.method).toBe("POST");
+    expect(init?.redirect).toBe("error");
     expect(init?.headers).toEqual({
       "content-type": "application/json",
       origin: "https://vertex.test",
@@ -118,12 +145,12 @@ describe("runPickListImport", () => {
     });
     expect(JSON.parse(String(init?.body))).toEqual({
       json: {
+        asOf: "2026-11-01",
+        list: { name: "Core picks", slug: "core" },
+        members: [{ rank: 1, symbol: "AAPL" }],
+        method: "manual",
         source: "newsletter",
         sourceLabel: "Monthly newsletter",
-        list: { slug: "core", name: "Core picks" },
-        asOf: "2026-11-01",
-        method: "manual",
-        members: [{ symbol: "AAPL", rank: 1 }],
       },
     });
     expect(harness.out).toEqual([
@@ -131,6 +158,72 @@ describe("runPickListImport", () => {
       "imported newsletter/growth as of 2026-11-04: 1 members (3 snapshots)\n",
     ]);
     expect(harness.err.join("")).not.toContain("test-key");
+  });
+
+  it("supports --method adapter and syncs requested buckets after all imports succeed", async () => {
+    const harness = harnessFor(
+      [
+        "import",
+        "--adapter",
+        "json",
+        "--file",
+        "lists.json",
+        "--as-of",
+        "2026-11-04",
+        "--method",
+        "adapter",
+        "--sync-bucket",
+        "core=tcore",
+        "--sync-bucket",
+        "growth=TGROW",
+      ],
+      {
+        respond: (body, url) => {
+          if (url.endsWith("/pickLists/syncBucket"))
+            return Response.json(
+              synced(
+                body.json.bucketSymbol === "TCORE" ? 25 : 50,
+                body.json.bucketSymbol === "TCORE" ? [] : ["ZZZ"]
+              )
+            );
+          return Response.json(
+            stored(
+              body.json.source ?? "",
+              body.json.list?.slug ?? "",
+              body.json.asOf ?? ""
+            )
+          );
+        },
+      }
+    );
+    await expect(runPickListImport(harness.io)).resolves.toBe(0);
+    expect(harness.post).toHaveBeenCalledTimes(4);
+    expect(harness.post.mock.calls.map(([url]) => url)).toEqual([
+      "https://vertex.test/api/orpc/pickLists/import",
+      "https://vertex.test/api/orpc/pickLists/import",
+      "https://vertex.test/api/orpc/pickLists/syncBucket",
+      "https://vertex.test/api/orpc/pickLists/syncBucket",
+    ]);
+    expect(JSON.parse(String(harness.post.mock.calls[0]?.[1].body))).toEqual({
+      json: {
+        asOf: "2026-11-01",
+        list: { name: "Core picks", slug: "core" },
+        members: [{ rank: 1, symbol: "AAPL" }],
+        method: "adapter",
+        source: "newsletter",
+        sourceLabel: "Monthly newsletter",
+      },
+    });
+    expect(JSON.parse(String(harness.post.mock.calls[2]?.[1].body))).toEqual({
+      json: { bucketSymbol: "TCORE", id: "list-core" },
+    });
+    expect(harness.post.mock.calls[2]?.[1].redirect).toBe("error");
+    expect(harness.out).toEqual([
+      "imported newsletter/core as of 2026-11-01: 1 members (3 snapshots)\n",
+      "imported newsletter/growth as of 2026-11-04: 1 members (3 snapshots)\n",
+      "synced bucket TCORE from newsletter/core: 25 members (0 omitted)\n",
+      "synced bucket TGROW from newsletter/growth: 50 members (1 omitted)\n",
+    ]);
   });
 
   it("imports the wish list dated today unless --as-of is given", async () => {
@@ -147,12 +240,12 @@ describe("runPickListImport", () => {
       json: unknown;
     };
     expect(body.json).toEqual({
+      asOf: "2026-11-05",
+      list: { name: "Wish list", slug: "wishlist" },
+      members: [{ symbol: "META", thesis: "dip" }],
+      method: "manual",
       source: "wishlist",
       sourceLabel: "Owner wish list",
-      list: { slug: "wishlist", name: "Wish list" },
-      asOf: "2026-11-05",
-      method: "manual",
-      members: [{ symbol: "META", thesis: "dip" }],
     });
     const dated = harnessFor([
       "import",
@@ -176,6 +269,10 @@ describe("runPickListImport", () => {
         "lists.json",
         "--as-of",
         "2026-11-04",
+        "--method",
+        "adapter",
+        "--sync-bucket",
+        "core=TCORE",
         "--dry-run",
       ],
       { env: {} }
@@ -187,6 +284,7 @@ describe("runPickListImport", () => {
     expect(printed[1]).toMatchObject({
       asOf: "2026-11-04",
       list: { slug: "growth" },
+      method: "adapter",
     });
   });
 
@@ -202,6 +300,78 @@ describe("runPickListImport", () => {
         ["import", "--adapter", "csv", "--file", "x"],
         "--adapter must be one of: json, wishlist",
       ],
+      [
+        ["import", "--adapter", "json", "--file", "x", "--method", "scraped"],
+        "--method must be one of: manual, adapter",
+      ],
+      [
+        [
+          "import",
+          "--adapter",
+          "wishlist",
+          "--file",
+          "x",
+          "--method",
+          "adapter",
+        ],
+        "--adapter wishlist only supports --method manual",
+      ],
+      [
+        ["import", "--adapter", "json", "--file", "x", "--sync-bucket", "bad"],
+        "--sync-bucket must have the form <slug>=<SYMBOL>: bad",
+      ],
+      [
+        [
+          "import",
+          "--adapter",
+          "json",
+          "--file",
+          "x",
+          "--sync-bucket",
+          "BAD_SLUG=TMOBY",
+        ],
+        "--sync-bucket has an invalid list slug: BAD_SLUG",
+      ],
+      [
+        [
+          "import",
+          "--adapter",
+          "json",
+          "--file",
+          "x",
+          "--sync-bucket",
+          "core=1BAD",
+        ],
+        "--sync-bucket has an invalid bucket symbol: 1BAD",
+      ],
+      [
+        [
+          "import",
+          "--adapter",
+          "json",
+          "--file",
+          "x",
+          "--sync-bucket",
+          "core=AAA",
+          "--sync-bucket",
+          "core=BBB",
+        ],
+        "duplicate --sync-bucket slug: core",
+      ],
+      [
+        [
+          "import",
+          "--adapter",
+          "json",
+          "--file",
+          "x",
+          "--sync-bucket",
+          "core=AAA",
+          "--sync-bucket",
+          "growth=aaa",
+        ],
+        "duplicate --sync-bucket symbol: AAA",
+      ],
     ];
     for (const [argv, message] of cases) {
       const harness = harnessFor(argv);
@@ -211,14 +381,14 @@ describe("runPickListImport", () => {
     }
   });
 
-  it("fails with exit code 1 on bad files, missing settings and server errors", async () => {
+  it("fails with exit code 1 on bad files, sync-bucket mismatches, missing settings and server errors", async () => {
     const run = async (
       argv: readonly string[],
       options: Parameters<typeof harnessFor>[1] = {}
     ) => {
       const harness = harnessFor(argv, options);
       const code = await runPickListImport(harness.io);
-      return { code, err: harness.err.join("") };
+      return { code, err: harness.err.join(""), post: harness.post };
     };
     const json = [
       "import",
@@ -231,7 +401,7 @@ describe("runPickListImport", () => {
     ];
     await expect(
       run(["import", "--adapter", "json", "--file", "missing.json"])
-    ).resolves.toEqual({
+    ).resolves.toMatchObject({
       code: 1,
       err: "pick list import failed: ENOENT: missing.json\n",
     });
@@ -239,28 +409,68 @@ describe("runPickListImport", () => {
       run(json, {
         file: '{"source": "x", "sourceLabel": "X", "lists": []}',
       })
-    ).resolves.toEqual({
+    ).resolves.toMatchObject({
       code: 1,
       err: "pick list import failed: the file holds no pick lists\n",
     });
+    const missingSlug = await run([...json, "--sync-bucket", "other=TOTH"]);
+    expect(missingSlug.code).toBe(1);
+    expect(missingSlug.err).toBe(
+      "pick list import failed: --sync-bucket slug other was not found in the loaded pick lists\n"
+    );
+    expect(missingSlug.post).not.toHaveBeenCalled();
+
+    const duplicateSlug = await run([...json, "--sync-bucket", "core=TCORE"], {
+      file: JSON.stringify({
+        lists: [
+          { members: [{ symbol: "AAPL" }], name: "Core 1", slug: "core" },
+          { members: [{ symbol: "MSFT" }], name: "Core 2", slug: "core" },
+        ],
+        source: "newsletter",
+        sourceLabel: "Monthly newsletter",
+      }),
+    });
+    expect(duplicateSlug.code).toBe(1);
+    expect(duplicateSlug.err).toBe(
+      "pick list import failed: duplicate list slug core cannot be used with --sync-bucket\n"
+    );
+    expect(duplicateSlug.post).not.toHaveBeenCalled();
+
     await expect(
       run(json, { env: { VERTEX_ORIGIN: "https://vertex.test" } })
-    ).resolves.toEqual({
+    ).resolves.toMatchObject({
       code: 1,
       err: "pick list import failed: VERTEX_AGENT_API_KEY is required\n",
     });
     await expect(
       run(json, { env: { VERTEX_AGENT_API_KEY: "k", VERTEX_ORIGIN: " " } })
-    ).resolves.toEqual({
+    ).resolves.toMatchObject({
       code: 1,
       err: "pick list import failed: VERTEX_ORIGIN is required\n",
     });
     const refused = await run(json, {
       respond: () => new Response("forbidden", { status: 403 }),
     });
-    expect(refused).toEqual({
+    expect(refused).toMatchObject({
       code: 1,
       err: "pick list import failed: pickLists.import returned HTTP 403 for newsletter/core: forbidden\n",
+    });
+    const syncConflict = await run([...json, "--sync-bucket", "core=TCORE"], {
+      respond: (body, url) => {
+        if (url.endsWith("/pickLists/syncBucket"))
+          return new Response("conflict", { status: 409 });
+        return Response.json(
+          stored(
+            body.json.source ?? "",
+            body.json.list?.slug ?? "",
+            body.json.asOf ?? ""
+          )
+        );
+      },
+    });
+    expect(syncConflict).toMatchObject({
+      code: 1,
+      err: "pick list import failed: pickLists.syncBucket returned HTTP 409 for newsletter/core (TCORE): conflict\n",
     });
     const odd = await run(json, { respond: () => Response.json({ json: {} }) });
     expect(odd.code).toBe(1);

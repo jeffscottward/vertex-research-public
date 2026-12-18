@@ -20,6 +20,7 @@ const READ_POST_PROCEDURES: ReadonlySet<string> = new Set([
   "agentModelRuns.list",
   "agentModelRuns.search",
   "masterRules.search",
+  "pickLists.screen",
   "semanticTerms.query",
 ]);
 
@@ -112,14 +113,14 @@ export const agentViewerReadOnlyInterceptor = async (
       throw error;
     if (!(error instanceof AuthAuthorizationError))
       throw new ORPCError("FORBIDDEN", {
-        status: 403,
         message: AGENT_VIEWER_READ_ONLY_MESSAGE,
+        status: 403,
       });
   }
   if (email !== null && isAgentViewerEmail(email, viewers))
     throw new ORPCError("FORBIDDEN", {
-      status: 403,
       message: AGENT_VIEWER_READ_ONLY_MESSAGE,
+      status: 403,
     });
   return await options.next();
 };
