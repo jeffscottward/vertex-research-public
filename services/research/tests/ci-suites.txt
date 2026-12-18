@@ -207,3 +207,4 @@ tests/test_bearish_options_sleeve.py
 tests/test_bearish_options_sleeve_nautilus.py
 tests/test_step_checkpoints_reaper.py
 tests/test_gate_profiles.py
+tests/test_gate_profiles_v2_wiring.py

@@ -9,7 +9,9 @@ import {
   MAX_EFFECTIVE_TRIALS_MATRIX,
   multipleTesting,
   pairwiseCorrelation,
+  perFamilyEffectiveTrials,
   scaleEffectiveTrials,
+  scopeTrialsToFamily,
   symmetricEigenvalues,
   type TrialReturns,
   usableTrial,
@@ -445,6 +447,153 @@ describe("multipleTesting", () => {
     expect(invalid.deflatedSharpe?.effectiveTrials).toBeUndefined();
     return expect(invalid.deflatedSharpe?.expectedMaxSharpe).toBe(
       raw.deflatedSharpe?.expectedMaxSharpe
+    );
+  });
+
+  it("scopes N_eff and Sharpe variance strictly per strategyFamily while keeping untagged trials fail-closed", () => {
+    const baseReturns = Array.from({ length: 60 }, (_, i) =>
+      i % 2 === 0 ? 0.004 : -0.001
+    );
+    const peerReturns = Array.from({ length: 60 }, (_, i) =>
+      i % 3 === 0 ? 0.003 : -0.0015
+    );
+    const brokenOther = Array.from({ length: 60 }, (_, i) =>
+      i % 2 === 0 ? -0.012 : 0.001
+    );
+
+    const entries = [
+      {
+        annualSharpe: 0.545,
+        id: "lib/long-calendar-spread-c",
+        returns: baseReturns,
+        strategyFamily: "swing-options-short-medium",
+      },
+      {
+        annualSharpe: 0.337,
+        id: "lib/long-calendar-spread-b",
+        returns: peerReturns,
+        strategyFamily: "swing-options-short-medium",
+      },
+      {
+        annualSharpe: 0.42,
+        id: "untagged-legacy-peer",
+        returns: baseReturns.map((v, i) => v + (i % 5 === 0 ? 0.001 : 0)),
+      },
+      {
+        annualSharpe: -3.14,
+        id: "broken-0dte-form",
+        returns: brokenOther,
+        strategyFamily: "daily-0dte-options",
+      },
+      {
+        annualSharpe: -2.23,
+        id: "broken-intraday-form",
+        returns: brokenOther,
+        strategyFamily: "intraday-non-0dte",
+      },
+    ];
+
+    const entriesWithLegacy = [
+      ...entries,
+      {
+        annualSharpe: 0.48,
+        id: "legacy-swing-options-alias",
+        returns: peerReturns,
+        strategyFamily: "swing-options",
+      },
+    ];
+    const scoped = scopeTrialsToFamily(entriesWithLegacy, "swing-options");
+    expect(scoped.excluded).toBe(2);
+    expect(scoped.matched.map((e) => e.id)).toEqual([
+      "lib/long-calendar-spread-c",
+      "lib/long-calendar-spread-b",
+      "untagged-legacy-peer",
+      "legacy-swing-options-alias",
+    ]);
+    const aliasEff = perFamilyEffectiveTrials(
+      entriesWithLegacy,
+      "swing-options",
+      { minOverlap: 10 }
+    );
+    expect(aliasEff.family).toBe("swing-options-short-medium");
+    expect(aliasEff.rawTrials).toBe(4);
+
+    const familyEff = perFamilyEffectiveTrials(
+      entries,
+      "swing-options-short-medium",
+      { minOverlap: 10 }
+    );
+    expect(familyEff.family).toBe("swing-options-short-medium");
+    expect(familyEff.rawTrials).toBe(3);
+    expect(familyEff.excludedTrials).toBe(2);
+    expect(familyEff.effectiveTrials).toBeGreaterThanOrEqual(1);
+    expect(familyEff.effectiveTrials).toBeLessThanOrEqual(3);
+    expect(Math.sqrt(familyEff.sharpeVariance)).toBeLessThan(0.15);
+
+    // Single-entry family (all tagged) computes zero Sharpe variance cleanly
+    const singleEff = perFamilyEffectiveTrials(
+      entries.filter((e) => e.strategyFamily !== undefined),
+      "daily-0dte-options",
+      { totalFamilyTrials: 2 }
+    );
+    expect(singleEff.sharpeVariance).toBe(0);
+    expect(singleEff.excludedTrials).toBe(3);
+
+    // Empty family computes zero variance and zero trials cleanly
+    const emptyEff = perFamilyEffectiveTrials(
+      entries.filter((e) => e.strategyFamily !== undefined),
+      "leaps-options"
+    );
+    expect(emptyEff.rawTrials).toBe(0);
+    expect(emptyEff.sharpeVariance).toBe(0);
+
+    // multipleTesting excludes unrelated broken families and discards stale pooled effectiveTrials
+    const others: TrialReturns[] = [
+      {
+        ...trial("same-family", 0.001, 0.01),
+        strategyFamily: "swing-options-short-medium",
+      },
+      {
+        ...trial("untagged-legacy", 0.0009, 0.01),
+      },
+      {
+        ...trial("broken-other-family-1", -0.018, 0.01),
+        strategyFamily: "daily-0dte-options",
+      },
+      {
+        ...trial("broken-other-family-2", -0.015, 0.01),
+        strategyFamily: "intraday-non-0dte",
+      },
+    ];
+    const pooled = multipleTesting(
+      {
+        effectiveTrials: 4,
+        key: "global",
+        others,
+        scope: "strategy",
+        total: 5,
+      },
+      current(0.0014)
+    );
+    const familyScoped = multipleTesting(
+      {
+        effectiveTrials: 4,
+        key: "global",
+        others,
+        scope: "strategy",
+        strategyFamily: "swing-options-short-medium",
+        total: 5,
+      },
+      current(0.0014)
+    );
+    expect(familyScoped.ledger.strategyFamily).toBe(
+      "swing-options-short-medium"
+    );
+    expect(familyScoped.ledger.excludedOtherFamilyTrials).toBe(2);
+    expect(familyScoped.ledger.trials).toBe(3);
+    expect(familyScoped.deflatedSharpe?.effectiveTrials).toBeUndefined();
+    expect(familyScoped.deflatedSharpe!.probability).toBeGreaterThan(
+      pooled.deflatedSharpe!.probability
     );
   });
 });

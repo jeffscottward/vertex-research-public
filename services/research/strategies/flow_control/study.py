@@ -16,6 +16,12 @@ from datetime import date
 from pathlib import Path
 
 from backtesting.optimizer import deflated_sharpe_ratio
+from strategies.gate_profiles import (
+    DateClusteredEventObservation,
+    StrategyFamilyGateReport,
+    cluster_event_returns_by_date,
+    evaluate_strategy_family_gate,
+)
 from strategies.imom.data import local_times, ms_at
 from strategies.noise_band_futures_run import max_drawdown_usd
 from strategies.qc_ports.data import Market
@@ -189,6 +195,32 @@ def deflated_sharpe(series: Mapping[str, Sequence[float]], primary: str = PRIMAR
     return {"probability": result.probability, "sharpe": result.sharpe, "expectedMax": result.expected_max_sharpe,
             "variance": result.sharpe_variance, "observations": result.n_observations, "skew": skew,
             "kurtosis": kurtosis, "trials": n_trials, "rows": len(sharpes)}
+
+
+STRATEGY_FAMILY = "intraday-non-0dte"
+
+
+def evaluate_family_gate(
+    *,
+    family: str = STRATEGY_FAMILY,
+    event_observations: Sequence[DateClusteredEventObservation] | None = None,
+    **kwargs,
+) -> StrategyFamilyGateReport:
+    """Evaluates a flow-control study under `vertex-gate-profiles-v2` (default `intraday-non-0dte`;
+    supports `event-calendar-non-0dte` with date-clustered multi-instrument observations)."""
+    if event_observations is not None and family != "event-calendar-non-0dte":
+        clustered = cluster_event_returns_by_date(
+            event_observations,
+            resamples=kwargs.get("bootstrap_resamples", 1000),
+            seed=f"{kwargs.get('seed', 'event-date-cluster')}:event-cluster",
+        )
+        kwargs["oos_returns"] = clustered.clustered_returns
+        kwargs["trades_total"] = clustered.unique_event_dates
+    return evaluate_strategy_family_gate(
+        family=family,
+        event_observations=event_observations,
+        **kwargs,
+    )
 
 
 def verdict_of(oos_trades: int, oos_net: float, dsr: Mapping) -> tuple[str, str]:

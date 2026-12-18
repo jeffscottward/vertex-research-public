@@ -731,6 +731,8 @@ export const BacktestAnalyticsSchema = z.object({
         trials: z.number().int(),
         usableTrials: z.number().int(),
         sampled: z.number().int(),
+        strategyFamily: z.string().optional(),
+        excludedOtherFamilyTrials: z.number().int().optional(),
       }),
       deflatedSharpe: z
         .object({

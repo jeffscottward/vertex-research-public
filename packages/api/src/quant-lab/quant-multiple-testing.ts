@@ -1,6 +1,7 @@
 // Multiple-testing corrections for a set of backtests of one strategy (or one ledger task):
 // the deflated Sharpe ratio (Bailey and Lopez de Prado 2014) and Benjamini-Hochberg q-values.
 
+import { LEGACY_STRATEGY_FAMILY_ALIASES } from "../contracts/gate-profiles.ts";
 import { at, hasSpread, mean, timeMs } from "./quant-arrays.ts";
 import {
   normalCdfPrecise,
@@ -317,6 +318,8 @@ export type TrialReturns = Readonly<{
   stdReturn: number | null;
   firstT: string | null;
   lastT: string | null;
+  /** Optional strategy family tag for per-family DSR scoping (untagged trials stay included fail-closed). */
+  strategyFamily?: string;
 }>;
 
 // Ledger scopes: one strategy or task of the agent ledger, or one Autopilot series (every
@@ -328,11 +331,99 @@ export type TrialLedger<Scope extends LedgerScope = "strategy" | "task"> =
     scope: Scope;
     key: string;
     total: number;
+    /** Optional strategy family for per-family DSR scoping (excludes trials tagged with other families). */
+    strategyFamily?: string;
     // Correlation-calibrated effective independent trials in [1, total]; omitted uses raw total.
     effectiveTrials?: number | null;
     // Other trials in the scope, newest first; at most a bounded number.
     others: readonly TrialReturns[];
   }>;
+
+export type FamilyTrialSeriesEntry = Readonly<{
+  id: string;
+  strategyFamily?: string;
+  returns: readonly number[];
+  annualSharpe: number;
+}>;
+
+export type PerFamilyEffectiveTrialsResult = Readonly<{
+  family: string;
+  rawTrials: number;
+  effectiveTrials: number;
+  sharpeVariance: number;
+  averageCorrelation: number;
+  averagePositiveCorrelation: number;
+  excludedTrials: number;
+}>;
+
+/**
+ * Filters a trial list to a target strategy family. Untagged trials (`strategyFamily === undefined`)
+ * are kept fail-closed so callers cannot collapse N_eff by omitting tags on legacy rows.
+ */
+const normalizeFamilyTag = (family: string): string =>
+  LEGACY_STRATEGY_FAMILY_ALIASES[family] ?? family;
+
+export const scopeTrialsToFamily = <
+  T extends Readonly<{ strategyFamily?: string }>,
+>(
+  trials: readonly T[],
+  family: string
+): Readonly<{ matched: readonly T[]; excluded: number }> => {
+  const target = normalizeFamilyTag(family);
+  const matched: T[] = [];
+  let excluded = 0;
+  for (const trial of trials) {
+    if (
+      trial.strategyFamily === undefined ||
+      normalizeFamilyTag(trial.strategyFamily) === target
+    ) {
+      matched.push(trial);
+    } else {
+      excluded += 1;
+    }
+  }
+  return { excluded, matched };
+};
+
+/**
+ * Computes correlation-calibrated effective trials (`N_eff`) and cross-trial annualized Sharpe
+ * variance strictly within `targetFamily` so broken strategies from unrelated families never
+ * inflate the DSR null hurdle. Untagged entries stay included fail-closed.
+ */
+export const perFamilyEffectiveTrials = (
+  entries: readonly FamilyTrialSeriesEntry[],
+  targetFamily: string,
+  options?: Readonly<{ totalFamilyTrials?: number; minOverlap?: number }>
+): PerFamilyEffectiveTrialsResult => {
+  const canonicalFamily = normalizeFamilyTag(targetFamily);
+  const { excluded, matched } = scopeTrialsToFamily(entries, canonicalFamily);
+  const series = matched.map((entry) => entry.returns);
+  const rawTrials = options?.totalFamilyTrials ?? matched.length;
+  const eff = effectiveTrialsFromSeries(series, {
+    ...(options?.minOverlap === undefined
+      ? {}
+      : { minOverlap: options.minOverlap }),
+    totalTrials: rawTrials,
+  });
+  const sharpes = matched
+    .map((entry) => entry.annualSharpe)
+    .filter((value) => Number.isFinite(value));
+  const avg = sharpes.length > 0 ? mean(sharpes) : 0;
+  const sharpeVariance =
+    sharpes.length < 2
+      ? 0
+      : sharpes.reduce((sum, value) => sum + (value - avg) ** 2, 0) /
+        (sharpes.length - 1);
+  return {
+    averageCorrelation: eff.averageCorrelation,
+    averagePositiveCorrelation: eff.averagePositiveCorrelation,
+    effectiveTrials: eff.effectiveTrials,
+    excludedTrials: excluded,
+    family: canonicalFamily,
+    rawTrials,
+    sharpeVariance,
+  };
+};
 
 type UsableTrial = Readonly<{
   id: string;
@@ -371,6 +462,8 @@ export type MultipleTesting<Scope extends LedgerScope = "strategy" | "task"> =
       trials: number;
       usableTrials: number;
       sampled: number;
+      strategyFamily?: string;
+      excludedOtherFamilyTrials?: number;
     }>;
     deflatedSharpe: DeflatedSharpe | null;
     deflatedSharpeReason: string | null;
@@ -396,16 +489,30 @@ export const multipleTesting = <Scope extends LedgerScope>(
   current: CurrentTrial | null
 ): MultipleTesting<Scope> => {
   const self = current === null ? null : usableTrial(current.returns);
-  const usable = ledger.others.flatMap((trial) => {
+  const scoped =
+    ledger.strategyFamily === undefined
+      ? { excluded: 0, matched: ledger.others }
+      : scopeTrialsToFamily(ledger.others, ledger.strategyFamily);
+  const scopedTotal = Math.max(
+    scoped.matched.length + 1,
+    ledger.total - scoped.excluded
+  );
+  const usable = scoped.matched.flatMap((trial) => {
     const result = usableTrial(trial);
     return result === null ? [] : [result];
   });
   const all = self === null ? usable : [self, ...usable];
   const summary = {
+    ...(ledger.strategyFamily === undefined
+      ? {}
+      : {
+          excludedOtherFamilyTrials: scoped.excluded,
+          strategyFamily: ledger.strategyFamily,
+        }),
     key: ledger.key,
-    sampled: ledger.others.length + 1,
+    sampled: scoped.matched.length + 1,
     scope: ledger.scope,
-    trials: ledger.total,
+    trials: scopedTotal,
     usableTrials: all.length,
   };
   if (current === null || self === null) {
@@ -426,13 +533,16 @@ export const multipleTesting = <Scope extends LedgerScope>(
       ? 0
       : annual.reduce((total, value) => total + (value - average) ** 2, 0) /
         (annual.length - 1);
-  const varianceKnown = ledger.total === 1 || annual.length >= 2;
+  const varianceKnown = scopedTotal === 1 || annual.length >= 2;
+  // Discard unscoped effectiveTrials when cross-family trials were excluded so stale pooled N_eff
+  // never mixes with family-scoped Sharpe variance.
   const calibratedTrials =
+    scoped.excluded === 0 &&
     ledger.effectiveTrials !== undefined &&
     ledger.effectiveTrials !== null &&
     Number.isFinite(ledger.effectiveTrials) &&
     ledger.effectiveTrials >= 1 &&
-    ledger.effectiveTrials <= ledger.total
+    ledger.effectiveTrials <= scopedTotal
       ? ledger.effectiveTrials
       : undefined;
   const dsr = varianceKnown
@@ -445,11 +555,11 @@ export const multipleTesting = <Scope extends LedgerScope>(
         sharpe: self.annualSharpe / Math.sqrt(current.periodsPerYear),
         sharpeVariance: variance / current.periodsPerYear,
         skew: current.skew,
-        trials: ledger.total,
+        trials: scopedTotal,
       })
     : null;
   // Results outside the sampled set count as tests with p = 1, which keeps q conservative.
-  const unseen = Math.max(0, ledger.total - summary.sampled);
+  const unseen = Math.max(0, scopedTotal - summary.sampled);
   const qValues = benjaminiHochberg([
     ...all.map((trial) => trial.pValue),
     ...new Array<number>(unseen).fill(1),

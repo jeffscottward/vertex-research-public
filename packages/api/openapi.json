@@ -27998,6 +27998,11 @@
                                 },
                                 "ledger": {
                                   "properties": {
+                                    "excludedOtherFamilyTrials": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
                                     "key": {
                                       "type": "string"
                                     },
@@ -28011,6 +28016,9 @@
                                         "strategy",
                                         "task"
                                       ],
+                                      "type": "string"
+                                    },
+                                    "strategyFamily": {
                                       "type": "string"
                                     },
                                     "trials": {
@@ -32062,6 +32070,11 @@
                                     },
                                     "ledger": {
                                       "properties": {
+                                        "excludedOtherFamilyTrials": {
+                                          "maximum": 9007199254740991,
+                                          "minimum": -9007199254740991,
+                                          "type": "integer"
+                                        },
                                         "key": {
                                           "type": "string"
                                         },
@@ -32075,6 +32088,9 @@
                                             "strategy",
                                             "task"
                                           ],
+                                          "type": "string"
+                                        },
+                                        "strategyFamily": {
                                           "type": "string"
                                         },
                                         "trials": {
@@ -72249,6 +72265,21 @@
                                 "maximum": 2147483647,
                                 "minimum": 0,
                                 "type": "integer"
+                              },
+                              "strategyFamily": {
+                                "enum": [
+                                  "macro-regime",
+                                  "trend-following",
+                                  "swing-mean-reversion",
+                                  "intraday-non-0dte",
+                                  "swing-options-short-medium",
+                                  "leaps-options",
+                                  "bearish-hedge-sleeve",
+                                  "event-calendar-non-0dte",
+                                  "daily-0dte-options",
+                                  "rare-event-0dte-options"
+                                ],
+                                "type": "string"
                               }
                             },
                             "required": [
@@ -73265,6 +73296,21 @@
                     "minimum": 0,
                     "type": "integer"
                   },
+                  "strategyFamily": {
+                    "enum": [
+                      "macro-regime",
+                      "trend-following",
+                      "swing-mean-reversion",
+                      "intraday-non-0dte",
+                      "swing-options-short-medium",
+                      "leaps-options",
+                      "bearish-hedge-sleeve",
+                      "event-calendar-non-0dte",
+                      "daily-0dte-options",
+                      "rare-event-0dte-options"
+                    ],
+                    "type": "string"
+                  },
                   "symbol": {
                     "maxLength": 64,
                     "minLength": 1,
@@ -73667,6 +73713,21 @@
                           "maximum": 2147483647,
                           "minimum": 0,
                           "type": "integer"
+                        },
+                        "strategyFamily": {
+                          "enum": [
+                            "macro-regime",
+                            "trend-following",
+                            "swing-mean-reversion",
+                            "intraday-non-0dte",
+                            "swing-options-short-medium",
+                            "leaps-options",
+                            "bearish-hedge-sleeve",
+                            "event-calendar-non-0dte",
+                            "daily-0dte-options",
+                            "rare-event-0dte-options"
+                          ],
+                          "type": "string"
                         }
                       },
                       "required": [
@@ -74710,6 +74771,21 @@
                               "maximum": 2147483647,
                               "minimum": 0,
                               "type": "integer"
+                            },
+                            "strategyFamily": {
+                              "enum": [
+                                "macro-regime",
+                                "trend-following",
+                                "swing-mean-reversion",
+                                "intraday-non-0dte",
+                                "swing-options-short-medium",
+                                "leaps-options",
+                                "bearish-hedge-sleeve",
+                                "event-calendar-non-0dte",
+                                "daily-0dte-options",
+                                "rare-event-0dte-options"
+                              ],
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -75146,14 +75222,26 @@
                                   "splitT": {
                                     "type": "string"
                                   },
+                                  "stage2OptionTwinStatus": {
+                                    "enum": [
+                                      "passed",
+                                      "failed",
+                                      "not-evaluated"
+                                    ],
+                                    "type": "string"
+                                  },
                                   "strategyFamily": {
                                     "enum": [
                                       "macro-regime",
                                       "trend-following",
-                                      "swing-options",
-                                      "intraday-momentum",
+                                      "swing-mean-reversion",
+                                      "intraday-non-0dte",
+                                      "swing-options-short-medium",
+                                      "leaps-options",
+                                      "bearish-hedge-sleeve",
+                                      "event-calendar-non-0dte",
                                       "daily-0dte-options",
-                                      "rare-event-options"
+                                      "rare-event-0dte-options"
                                     ],
                                     "type": "string"
                                   },
@@ -75621,14 +75709,26 @@
                                   "splitT": {
                                     "type": "string"
                                   },
+                                  "stage2OptionTwinStatus": {
+                                    "enum": [
+                                      "passed",
+                                      "failed",
+                                      "not-evaluated"
+                                    ],
+                                    "type": "string"
+                                  },
                                   "strategyFamily": {
                                     "enum": [
                                       "macro-regime",
                                       "trend-following",
-                                      "swing-options",
-                                      "intraday-momentum",
+                                      "swing-mean-reversion",
+                                      "intraday-non-0dte",
+                                      "swing-options-short-medium",
+                                      "leaps-options",
+                                      "bearish-hedge-sleeve",
+                                      "event-calendar-non-0dte",
                                       "daily-0dte-options",
-                                      "rare-event-options"
+                                      "rare-event-0dte-options"
                                     ],
                                     "type": "string"
                                   },
@@ -76738,6 +76838,21 @@
                           "maximum": 2147483647,
                           "minimum": 0,
                           "type": "integer"
+                        },
+                        "strategyFamily": {
+                          "enum": [
+                            "macro-regime",
+                            "trend-following",
+                            "swing-mean-reversion",
+                            "intraday-non-0dte",
+                            "swing-options-short-medium",
+                            "leaps-options",
+                            "bearish-hedge-sleeve",
+                            "event-calendar-non-0dte",
+                            "daily-0dte-options",
+                            "rare-event-0dte-options"
+                          ],
+                          "type": "string"
                         }
                       },
                       "required": [
@@ -77710,14 +77825,26 @@
                                 "splitT": {
                                   "type": "string"
                                 },
+                                "stage2OptionTwinStatus": {
+                                  "enum": [
+                                    "passed",
+                                    "failed",
+                                    "not-evaluated"
+                                  ],
+                                  "type": "string"
+                                },
                                 "strategyFamily": {
                                   "enum": [
                                     "macro-regime",
                                     "trend-following",
-                                    "swing-options",
-                                    "intraday-momentum",
+                                    "swing-mean-reversion",
+                                    "intraday-non-0dte",
+                                    "swing-options-short-medium",
+                                    "leaps-options",
+                                    "bearish-hedge-sleeve",
+                                    "event-calendar-non-0dte",
                                     "daily-0dte-options",
-                                    "rare-event-options"
+                                    "rare-event-0dte-options"
                                   ],
                                   "type": "string"
                                 },
@@ -78183,14 +78310,26 @@
                                   "splitT": {
                                     "type": "string"
                                   },
+                                  "stage2OptionTwinStatus": {
+                                    "enum": [
+                                      "passed",
+                                      "failed",
+                                      "not-evaluated"
+                                    ],
+                                    "type": "string"
+                                  },
                                   "strategyFamily": {
                                     "enum": [
                                       "macro-regime",
                                       "trend-following",
-                                      "swing-options",
-                                      "intraday-momentum",
+                                      "swing-mean-reversion",
+                                      "intraday-non-0dte",
+                                      "swing-options-short-medium",
+                                      "leaps-options",
+                                      "bearish-hedge-sleeve",
+                                      "event-calendar-non-0dte",
                                       "daily-0dte-options",
-                                      "rare-event-options"
+                                      "rare-event-0dte-options"
                                     ],
                                     "type": "string"
                                   },
@@ -83669,14 +83808,26 @@
                                   "splitT": {
                                     "type": "string"
                                   },
+                                  "stage2OptionTwinStatus": {
+                                    "enum": [
+                                      "passed",
+                                      "failed",
+                                      "not-evaluated"
+                                    ],
+                                    "type": "string"
+                                  },
                                   "strategyFamily": {
                                     "enum": [
                                       "macro-regime",
                                       "trend-following",
-                                      "swing-options",
-                                      "intraday-momentum",
+                                      "swing-mean-reversion",
+                                      "intraday-non-0dte",
+                                      "swing-options-short-medium",
+                                      "leaps-options",
+                                      "bearish-hedge-sleeve",
+                                      "event-calendar-non-0dte",
                                       "daily-0dte-options",
-                                      "rare-event-options"
+                                      "rare-event-0dte-options"
                                     ],
                                     "type": "string"
                                   },
@@ -84738,14 +84889,26 @@
                                 "splitT": {
                                   "type": "string"
                                 },
+                                "stage2OptionTwinStatus": {
+                                  "enum": [
+                                    "passed",
+                                    "failed",
+                                    "not-evaluated"
+                                  ],
+                                  "type": "string"
+                                },
                                 "strategyFamily": {
                                   "enum": [
                                     "macro-regime",
                                     "trend-following",
-                                    "swing-options",
-                                    "intraday-momentum",
+                                    "swing-mean-reversion",
+                                    "intraday-non-0dte",
+                                    "swing-options-short-medium",
+                                    "leaps-options",
+                                    "bearish-hedge-sleeve",
+                                    "event-calendar-non-0dte",
                                     "daily-0dte-options",
-                                    "rare-event-options"
+                                    "rare-event-0dte-options"
                                   ],
                                   "type": "string"
                                 },

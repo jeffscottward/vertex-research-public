@@ -15,6 +15,7 @@ from strategies.flow_control import options as booking
 from strategies.flow_control.study import deflated_sharpe, row_stats
 from strategies.imom.data import ms_at
 from strategies.noise_band import Session
+from strategies.gate_profiles import StrategyFamilyGateReport, evaluate_strategy_family_gate
 from strategies.qc_ports.data import Market
 
 from . import options, rules
@@ -22,6 +23,12 @@ from .data import FlowMinute
 from .rules import BAR_MINUTES, FULL_BARS, RULES, TIME_EXIT, Trade
 
 SCHEMA = "order-flow-amt-auction-study-v1"
+STRATEGY_FAMILY = "intraday-non-0dte"
+
+
+def evaluate_family_gate(**kwargs) -> StrategyFamilyGateReport:
+    """Evaluates an order-flow / AMT study under `vertex-gate-profiles-v2` (`intraday-non-0dte`)."""
+    return evaluate_strategy_family_gate(family=STRATEGY_FAMILY, **kwargs)
 NOTIONAL = 100_000.0
 CAPITAL = 100_000.0
 COST_BPS = 1.0  # per side

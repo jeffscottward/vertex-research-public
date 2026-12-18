@@ -7,7 +7,7 @@ import {
 } from "../strategy-dsl.ts";
 import { AGENT_OPS_API_ERRORS } from "./agent-ops.ts";
 import { DeploymentLimitsSchema } from "./deployment-requests.ts";
-import { StrategyFamilySchema } from "./gate-profiles.ts";
+import { StrategyFamilyInputSchema } from "./gate-profiles.ts";
 import { INSTANT_BACKTEST_TIMEFRAMES } from "./instant-backtest.ts";
 
 // Autopilot (research only): campaigns breed strategy-definition candidates on one stored bar
@@ -78,6 +78,7 @@ export const AutopilotCampaignConfigSchema = z
     filters: StrategyFiltersSchema.optional(),
     gateVersion: z.string().max(40),
     seed: z.number().int().min(0).max(2_147_483_647),
+    strategyFamily: StrategyFamilyInputSchema.optional(),
   })
   .strict();
 
@@ -94,6 +95,7 @@ export const AutopilotCampaignCreateInputSchema = z
     filters: StrategyFiltersSchema.optional(),
     name: z.string().trim().min(1).max(120),
     seed: z.number().int().min(0).max(2_147_483_647).optional(),
+    strategyFamily: StrategyFamilyInputSchema.optional(),
     symbol: z.string().trim().min(1).max(64),
     timeframe: z.enum(INSTANT_BACKTEST_TIMEFRAMES),
   })
@@ -181,7 +183,10 @@ export const AutopilotGateSchema = z.object({
   }),
   passed: z.boolean(),
   splitT: z.string(),
-  strategyFamily: StrategyFamilySchema.optional(),
+  stage2OptionTwinStatus: z
+    .enum(["passed", "failed", "not-evaluated"])
+    .optional(),
+  strategyFamily: StrategyFamilyInputSchema.optional(),
   tradesTotal: z.number().int(),
   version: z.string(),
 });

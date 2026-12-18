@@ -34,6 +34,8 @@ from .metrics import (
     trade_stats,
     walk_forward,
 )
+from strategies.gate_profiles import StrategyFamilyGateReport, evaluate_strategy_family_gate
+
 from .runner import CAPITAL, run_job
 
 REEL_URL = "https://www.instagram.com/reel/DffCOSDBMoC/"
@@ -41,6 +43,12 @@ SLUG = "ld34-nested-donchian-breakout"
 SPEC_PATH = f"docs/specs/strategies/{SLUG}.md"
 REEL_RESULTS = ("USDJPY", "GBPJPY", "AUDJPY", "CHFJPY", "EURJPY", "XAUUSD")
 IS_FRACTION = 0.6
+STRATEGY_FAMILY = "trend-following"
+
+
+def evaluate_family_gate(**kwargs) -> StrategyFamilyGateReport:
+    """Evaluates an LD34 Donchian breakout study under `vertex-gate-profiles-v2` (`trend-following`)."""
+    return evaluate_strategy_family_gate(family=STRATEGY_FAMILY, **kwargs)
 # Gate thresholds (packages/api/src/autopilot-gate.ts defaults).
 GATE = {"oosSharpeMin": 0.5, "deflatedSharpeMin": 0.95, "monteCarloDrawdownP5Min": -0.35,
         "neighbourShareMin": 0.75, "costStressMultiple": 2}
@@ -521,4 +529,4 @@ def main_study(ran: str, workers: int, out_dir: str | None) -> int:
     return 0
 
 
-__all__ = ["OPTIONS_BLOCK", "SLUG", "main_study", "run_study"]
+__all__ = ["OPTIONS_BLOCK", "SLUG", "STRATEGY_FAMILY", "evaluate_family_gate", "main_study", "run_study"]

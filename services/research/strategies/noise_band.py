@@ -21,6 +21,15 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Literal, Sequence
 
+from strategies.gate_profiles import StrategyFamilyGateReport, evaluate_strategy_family_gate
+
+STRATEGY_FAMILY = "intraday-non-0dte"
+
+
+def evaluate_family_gate(**kwargs) -> StrategyFamilyGateReport:
+    """Evaluates a noise-band session-open momentum study under `vertex-gate-profiles-v2` (`intraday-non-0dte`)."""
+    return evaluate_strategy_family_gate(family=STRATEGY_FAMILY, **kwargs)
+
 Stop = Literal["band_vwap", "opposite_band"]
 Sizing = Literal["vol_target", "full"]
 

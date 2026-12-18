@@ -45,14 +45,23 @@ from nautilus_backtest import signals as sig
 from . import portfolio as pf
 from . import ideas as qi
 from . import options as om
+from backtesting.optimizer import deflated_sharpe_ratio
+from backtesting.optimizer import effective_trials as optimizer_effective_trials
+from strategies.gate_profiles import (
+    StrategyFamilyGateReport,
+    evaluate_strategy_family_gate,
+    get_gate_profile,
+    resolve_strategy_family,
+)
+
 from .book import MAX_LOSS_PCT_CAP, STRUCTURES, PricedTrade, SignalEvent, build_book, worst_exit_cost
 from .ledger import LedgerResult
 
 __all__ = [
     "GATE", "HOSTS", "IN_SAMPLE_FRACTION", "MONTE_CARLO_PATHS", "OVERLAY_IDEAS", "OWNER_LOSER_EXIT_DTE", "SLEEVES",
-    "TRADING_DAYS", "Caps", "Combined", "combine", "correlation", "daily_returns", "equal_risk", "expiry_close_fee",
-    "gate_checks", "hold_options", "inverse_volatility", "monte_carlo", "out_of_sample_sharpe", "owner_exit",
-    "owner_rule_trades",
+    "SLEEVE_STRATEGY_FAMILIES", "STRATEGY_FAMILY", "TRADING_DAYS", "Caps", "Combined", "combine", "correlation",
+    "daily_returns", "equal_risk", "evaluate_family_gate", "expiry_close_fee", "gate_checks", "hold_options",
+    "inverse_volatility", "monte_carlo", "out_of_sample_sharpe", "owner_exit", "owner_rule_trades", "per_family_dsr",
     "qc_candidates", "sharpe", "shrunk_sharpe", "trade_pnl", "window_metrics",
 ]
 
@@ -251,6 +260,20 @@ def combine(books: Mapping[str, Sequence[PricedTrade]], risk_pct: Mapping[str, f
 
 # --------------------------------------------------------------------------- gate
 
+STRATEGY_FAMILY = "swing-options-short-medium"
+
+# Sleeve-to-v2 StrategyFamily map for multi-sleeve qc_ports allocation studies.
+SLEEVE_STRATEGY_FAMILIES: dict[str, str] = {
+    "bearish": "bearish-hedge-sleeve",
+    "intraday": "intraday-non-0dte",
+    "leaps": "leaps-options",
+    "macro": "macro-regime",
+    "rotation": "macro-regime",
+    "seasonality": "event-calendar-non-0dte",
+    "trend": "trend-following",
+    "vol premium": "swing-options-short-medium",
+}
+
 # The eligibility gate of the allocation study. Every threshold is an existing repository constant.
 GATE = {
     "minTrades": 30,                   # AUTOPILOT_GATE (packages/api/src/autopilot-gate.ts)
@@ -267,14 +290,159 @@ def _at_least(value: float | None, floor: float) -> bool:
     return value is not None and math.isfinite(value) and value >= floor
 
 
-def gate_checks(stats: Mapping, baseline_sharpe: float | None) -> list[dict]:
+def per_family_dsr(
+    target_key: str,
+    target_family: str,
+    entries: Mapping[str, Mapping],
+    *,
+    periods_per_year: float = TRADING_DAYS,
+    min_overlap: int = 20,
+) -> dict:
+    """Computes per-family N_eff and Deflated Sharpe Ratio strictly within `target_family`.
+
+    Entries explicitly tagged with a different strategyFamily are excluded so unrelated broken
+    families never inflate cross-trial Sharpe variance or effective trials. Untagged entries
+    (`strategyFamily is None`) stay included fail-closed.
+    """
+    canonical_family = resolve_strategy_family(target_family)
+    if target_key not in entries:
+        raise KeyError(f"Unknown target_key: {target_key!r}")
+    target_raw_family = entries[target_key].get("strategyFamily")
+    if (
+        target_raw_family is not None
+        and resolve_strategy_family(str(target_raw_family)) != canonical_family
+    ):
+        raise ValueError(
+            f"Target {target_key!r} belongs to family {target_raw_family!r}, not {canonical_family!r}"
+        )
+
+    matched: list[tuple[str, Mapping]] = []
+    excluded = 0
+    for key, entry in entries.items():
+        raw_family = entry.get("strategyFamily")
+        if raw_family is None or resolve_strategy_family(str(raw_family)) == canonical_family:
+            matched.append((key, entry))
+        else:
+            excluded += 1
+
+    target = entries[target_key]
+    target_returns: Sequence[float] = target["returns"]
+    n_obs = len(target_returns)
+    if n_obs < 3:
+        return {
+            "family": canonical_family,
+            "rawTrials": len(matched),
+            "effectiveTrials": float(len(matched)),
+            "excludedOtherFamilyTrials": excluded,
+            "sharpeVariance": None,
+            "deflatedSharpe": None,
+            "expectedMaxSharpe": None,
+        }
+
+    streams = [entry["returns"] for _, entry in matched if len(entry.get("returns", ())) >= 3]
+    eff = optimizer_effective_trials(streams, total_trials=len(matched), min_overlap=min_overlap)
+
+    def _per_period_stats(values: Sequence[float]) -> tuple[float, float, float]:
+        n = len(values)
+        mu = sum(values) / n
+        m2 = sum((x - mu) ** 2 for x in values) / n
+        if m2 <= 0.0:
+            return 0.0, 0.0, 3.0
+        std = math.sqrt(m2 * n / (n - 1))
+        m3 = sum((x - mu) ** 3 for x in values) / n
+        m4 = sum((x - mu) ** 4 for x in values) / n
+        return mu / std, m3 / (m2 ** 1.5), m4 / (m2 ** 2)
+
+    per_period_sharpes: list[float] = []
+    for _, entry in matched:
+        vals = entry.get("returns", ())
+        if len(vals) >= 3:
+            sr_val, _, _ = _per_period_stats(vals)
+            per_period_sharpes.append(sr_val)
+
+    target_sr, skew, kurt = _per_period_stats(target_returns)
+    if len(per_period_sharpes) >= 2:
+        sr_mean = sum(per_period_sharpes) / len(per_period_sharpes)
+        sr_var = sum((s - sr_mean) ** 2 for s in per_period_sharpes) / (len(per_period_sharpes) - 1)
+    else:
+        sr_var = 0.0
+
+    dsr_res = deflated_sharpe_ratio(
+        target_sr,
+        len(matched),
+        sr_var,
+        n_obs,
+        skew,
+        kurt,
+        effective_trials=eff.effective_trials,
+    )
+    return {
+        "family": canonical_family,
+        "rawTrials": len(matched),
+        "effectiveTrials": eff.effective_trials,
+        "excludedOtherFamilyTrials": excluded,
+        "sharpeVariance": sr_var,
+        "annualizedSharpeStd": math.sqrt(sr_var * periods_per_year),
+        "deflatedSharpe": dsr_res.probability,
+        "expectedMaxSharpe": dsr_res.expected_max_sharpe,
+        "annualizedExpectedMaxSharpe": dsr_res.expected_max_sharpe * math.sqrt(periods_per_year),
+    }
+
+
+def evaluate_family_gate(
+    *,
+    family: str | None = None,
+    sleeve: str | None = None,
+    **kwargs,
+) -> StrategyFamilyGateReport:
+    """Evaluates a qc_ports allocation strategy via `vertex-gate-profiles-v2`."""
+    resolved = family or (SLEEVE_STRATEGY_FAMILIES[sleeve] if sleeve in SLEEVE_STRATEGY_FAMILIES else STRATEGY_FAMILY)
+    return evaluate_strategy_family_gate(family=resolved, **kwargs)
+
+
+def gate_checks(
+    stats: Mapping,
+    baseline_sharpe: float | None,
+    *,
+    strategy_family: str | None = None,
+) -> list[dict]:
     """The checks G3 to G7 of one run: [{check, pass, value}]. A missing value fails its check.
 
-    `stats`: trades, sharpe, oosSharpe, deflatedSharpe, maxDrawdown and monteCarlo (monte_carlo's
-    result or None). `baseline_sharpe`: the Sharpe of the always-on baseline under the same exit
-    rule, or None for a run that is itself a baseline (the check is then left out).
+    When `strategy_family` is omitted, uses legacy `GATE` constants for backward compatibility.
+    When `strategy_family` is supplied, pulls thresholds from `vertex-gate-profiles-v2`
+    (`gate_profiles.get_gate_profile`).
     """
     carlo = stats.get("monteCarlo") or {}
+    if strategy_family is not None:
+        profile = get_gate_profile(strategy_family)
+        min_trades = profile.sample.min_trades_total
+        min_oos_sharpe = profile.metrics.oos_sharpe_min
+        min_dsr = profile.multiple_testing.deflated_sharpe_min
+        min_mc_prob = profile.bootstrap_and_stress.probability_of_profit_min
+        min_mc_dd = profile.bootstrap_and_stress.drawdown_p5_min
+        max_dd = profile.metrics.max_oos_drawdown_min
+        checks: list[tuple[str, bool, object]] = [
+            (f"G3 trades >= {min_trades}", _at_least(stats.get("trades"), min_trades), stats.get("trades")),
+        ]
+        if min_oos_sharpe is not None:
+            checks.append((f"G4 out-of-sample Sharpe >= {min_oos_sharpe}",
+                           _at_least(stats.get("oosSharpe"), min_oos_sharpe), stats.get("oosSharpe")))
+        if min_dsr is not None and profile.multiple_testing.dsr_mode == "per-family-neff":
+            checks.append((f"G5 per-family N_eff DSR >= {min_dsr}",
+                           _at_least(stats.get("deflatedSharpe"), min_dsr), stats.get("deflatedSharpe")))
+        checks.append((f"G6 block-bootstrap P(profit) >= {min_mc_prob:.2f}",
+                       _at_least(carlo.get("probabilityOfProfit"), min_mc_prob), carlo.get("probabilityOfProfit")))
+        if min_mc_dd is not None:
+            checks.append((f"G6 block-bootstrap drawdown p5 >= {min_mc_dd * 100:.0f}%",
+                           _at_least(carlo.get("drawdownP5"), min_mc_dd), carlo.get("drawdownP5")))
+        checks.append((f"G7 max drawdown >= {max_dd * 100:.0f}%",
+                       _at_least(stats.get("maxDrawdown"), max_dd), stats.get("maxDrawdown")))
+        if baseline_sharpe is not None:
+            sharpe_value = stats.get("sharpe")
+            checks.append(("G7 Sharpe above its always-on baseline",
+                           sharpe_value is not None and sharpe_value > baseline_sharpe, baseline_sharpe))
+        return [{"check": name, "pass": bool(ok), "value": value} for name, ok, value in checks]
+
     checks = [
         ("G3 trades >= 30", _at_least(stats.get("trades"), GATE["minTrades"]), stats.get("trades")),
         ("G4 Sharpe >= 0.5", _at_least(stats.get("sharpe"), GATE["minSharpe"]), stats.get("sharpe")),

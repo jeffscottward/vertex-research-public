@@ -1693,6 +1693,92 @@ describe("autopilot procedures", () => {
     ).results;
     expect(result?.status).toBe("running");
   });
+
+  it("persists bar-based strategyFamily, rejects options-native families on create, and blocks sendToPaper when Stage-2 Option-Twin is not passed", async () => {
+    const memory = memoryAutopilot();
+    const handoff = handoffRepositories();
+    const client = clientFor({ autopilot: memory.repository, handoff });
+
+    // Options-native families are rejected on bar-breeding campaign create
+    await expectCode(
+      client.autopilot.campaigns.create({
+        budget,
+        name: "Bad options campaign",
+        strategyFamily: "swing-options-short-medium",
+        symbol: "TEST",
+        timeframe: "1d",
+      }),
+      "VALIDATION_ERROR",
+      "underlying-bar strategies only"
+    );
+
+    // Underlying-signal-only v2 family persists and ticks through evaluateGate with strategyFamily
+    const campaign = await client.autopilot.campaigns.create({
+      budget,
+      name: "Trend v2",
+      seed: 11,
+      strategyFamily: "trend-following",
+      symbol: "TEST",
+      timeframe: "1d",
+    });
+    expect(campaign.config.strategyFamily).toBe("trend-following");
+    control.forcePass = true;
+    try {
+      const [tick] = (
+        await client.autopilot.campaigns.tick({ id: campaign.id })
+      ).results;
+      expect(tick?.gated).toBeGreaterThan(0);
+    } finally {
+      control.forcePass = false;
+    }
+
+    const verified = memory.candidates.find((c) => c.status === "verified");
+    expect(verified).toBeDefined();
+    expect(verified?.gate?.["strategyFamily"]).toBe("trend-following");
+    expect(verified?.gate?.["stage2OptionTwinStatus"]).toBe("not-evaluated");
+
+    // sendToPaper refuses candidates whose Stage-2 Option-Twin NBBO cost check has not passed
+    const paperLimits = {
+      dailyLossLimit: 500,
+      maxOrderSize: 10,
+      maxOrdersPerMinute: 2,
+      maxPosition: 10,
+    };
+    await expectCode(
+      client.autopilot.candidates.sendToPaper({
+        id: verified?.id as string,
+        limits: paperLimits,
+      }),
+      "VALIDATION_ERROR",
+      "Stage-2 Option-Twin"
+    );
+
+    // sendToPaper also refuses legacy v1-tagged candidate missing stage2OptionTwinStatus
+    if (verified !== undefined && verified.gate !== null) {
+      const { stage2OptionTwinStatus: _omit, ...legacyV1Gate } =
+        verified.gate as Record<string, unknown>;
+      verified.gate = { ...legacyV1Gate, strategyFamily: "intraday-momentum" };
+      await expectCode(
+        client.autopilot.candidates.sendToPaper({
+          id: verified.id,
+          limits: paperLimits,
+        }),
+        "VALIDATION_ERROR",
+        "Stage-2 Option-Twin"
+      );
+
+      // And refuses corrupt/unparseable gate records before any hand-off write
+      verified.gate = { broken: true };
+      await expectCode(
+        client.autopilot.candidates.sendToPaper({
+          id: verified.id,
+          limits: paperLimits,
+        }),
+        "VALIDATION_ERROR",
+        "gate record is invalid"
+      );
+    }
+  });
 });
 
 describe("autopilot gate engine comparison", () => {

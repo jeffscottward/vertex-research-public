@@ -21,6 +21,8 @@ from concurrent.futures import ProcessPoolExecutor
 from datetime import date
 from pathlib import Path
 
+from strategies.gate_profiles import StrategyFamilyGateReport, evaluate_strategy_family_gate
+
 from . import metrics as m
 from .data import (
     DEFAULT_SOURCE,
@@ -57,6 +59,12 @@ REEL_URL = "https://www.instagram.com/reel/DffkN31PrN7/"
 SLUG = "market-intraday-momentum"
 SPEC_PATH = f"docs/specs/strategies/{SLUG}.md"
 PRIMARY_STRATEGY = "ghlz"
+STRATEGY_FAMILY = "intraday-non-0dte"
+
+
+def evaluate_family_gate(**kwargs) -> StrategyFamilyGateReport:
+    """Evaluates an intraday momentum study under `vertex-gate-profiles-v2` (`intraday-non-0dte`)."""
+    return evaluate_strategy_family_gate(family=STRATEGY_FAMILY, **kwargs)
 # Gate thresholds (packages/api/src/autopilot-gate.ts defaults), as pre-registered.
 GATE = {"oosSharpeMin": 0.5, "deflatedSharpeMin": 0.95, "monteCarloDrawdownP5Min": -0.35,
         "neighbourShareMin": 0.75, "costStressMultiple": 2.0}
@@ -741,4 +749,4 @@ def main_study(ran: str, workers: int, detail: str | None, source: str = DEFAULT
     return 0
 
 
-__all__ = ["GATE", "SLUG", "checks_of", "main_study", "parse_compare_row", "plan_jobs", "run_study", "verdict_of"]
+__all__ = ["GATE", "SLUG", "STRATEGY_FAMILY", "checks_of", "evaluate_family_gate", "main_study", "parse_compare_row", "plan_jobs", "run_study", "verdict_of"]

@@ -1,6 +1,7 @@
-// Layer 2 strategy-family validation evaluator, block bootstrap, CVaR95, and LOO + 2-shock stress.
-// Pure and deterministic. Reuses `blockResample`, `createRandom`, `seedFrom` from
-// `backtest-analytics.ts` and array/quantile primitives from `quant-lab/quant-arrays.ts`.
+// Layer 2 strategy-family validation evaluator (`vertex-gate-profiles-v2`), block bootstrap,
+// CVaR95, date-clustered event returns, Stage-2 option-twin integration, bearish portfolio-marginal
+// checks, and LOO + 2-shock stress. Pure and deterministic. Reuses `blockResample`, `createRandom`,
+// `seedFrom` from `backtest-analytics.ts` and array/quantile primitives from `quant-arrays.ts`.
 // Research validation only: `executionAuthority` is always `"none"` and `operationalReadiness`
 // never marks `ZERO_DTE_GATES` (`Z01-Z08`) passed.
 
@@ -8,14 +9,17 @@ import { blockResample, createRandom, seedFrom } from "./backtest-analytics.ts";
 import {
   type GateProfile,
   LAYER1_UNIVERSAL_SAFETY_RULES,
+  resolveStrategyFamily,
   STRATEGY_FAMILY_GATE_PROFILES,
   type StrategyFamily,
-  StrategyFamilySchema,
 } from "./contracts/gate-profiles.ts";
 import {
   type ComboSpreadStressInput,
   type ComboSpreadStressReport,
   evaluateComboSpreadStress,
+  type OptionTwinCostInput,
+  type OptionTwinCostReport,
+  requireOptionTwinCostPass,
 } from "./option-combo-stress.ts";
 import { at, mean, quantile, sorted } from "./quant-lab/quant-arrays.ts";
 
@@ -50,6 +54,33 @@ export type LeaveOneOutShockResult = Readonly<{
   shockPassed: boolean;
 }>;
 
+export type DateClusteredEventObservation = Readonly<{
+  eventDate: string;
+  returnValue: number;
+  controlReturnValue?: number;
+}>;
+
+export type DateClusteredEventsResult = Readonly<{
+  rawObservations: number;
+  uniqueEventDates: number;
+  eventDates: readonly string[];
+  clusteredReturns: readonly number[];
+  clusteredAlphaReturns: readonly number[] | null;
+  meanReturn: number | null;
+  alphaCi: BlockBootstrapMeanCi | null;
+}>;
+
+export type BearishHedgeInput = Readonly<{
+  positiveBearRegimes: number;
+  totalBearRegimes: number;
+  portfolioMaxDdReductionRel: number;
+  portfolioCalmarLiftRel: number;
+  alwaysOnPutBaselineSharpeDelta: number;
+  annualBullCarryDragPctNlv: number;
+  antiChaseBounceVerified: boolean;
+  vixSpikeStressPassed: boolean;
+}>;
+
 export type StrategyFamilyCheck = Readonly<{
   id: string;
   label: string;
@@ -70,11 +101,14 @@ export type Layer1AuditInput = Readonly<{
   optionsOnly: boolean;
   definedRiskOnly: boolean;
   usesExcludedShortUnderlying?: boolean;
+  earningsWeekShortOptionUsed?: boolean;
   worstTradeLossPctNlv?: number;
+  /** Separate LEAPS premium outlay fraction of NLV (must be <= 0.06 on leaps-options). */
+  leapsPremiumPctNlv?: number;
 }>;
 
 export type StrategyFamilyGateInput = Readonly<{
-  family: StrategyFamily;
+  family: string;
   seed: string;
   tradesTotal: number;
   tradesOos: number;
@@ -83,36 +117,56 @@ export type StrategyFamilyGateInput = Readonly<{
   oosReturns: readonly number[];
   /** Signed non-positive realized OOS maximum drawdown in [-1, 0]. */
   oosMaxDrawdown: number;
+  /** Calendar years covered by the backtest history (required when profile.sample.minYears != null). */
+  yearsCovered?: number;
   /** Number of bars in underlying daily history when required. */
   barsCount?: number;
   /** Annualized event frequency for rare-event families (guards against family shopping). */
   eventsPerYear?: number;
-  /** Total pre-registered / tested trials in ledger (raw trial count). */
+  /** Total pre-registered / tested trials in the family ledger (raw trial count). */
   trialsTotal: number;
   oosSharpe?: number | null;
   calmar?: number | null;
   /** Set true when maxDrawdown === 0 && cagr > 0 so Calmar = null does not falsely fail. */
   zeroDrawdownPositiveCagr?: boolean;
   profitFactor?: number | null;
+  /** Ratio of average winning trade to average losing trade (required by trend-following). */
+  avgWinToLossRatio?: number | null;
+  /** Net annualized alpha vs underlying after theta/financing/roll (required by leaps-options). */
+  netAlphaOverUnderlying?: number | null;
   oosReturnSkew?: number | null;
   deflatedSharpeProbability?: number | null;
+  binomialBaselinePValue?: number | null;
   pbo?: number | null;
   fdrQValue?: number | null;
   neighbourPassShare?: number | null;
+  parameterPlateauPassed?: boolean;
+  placeboDateTestPassed?: boolean;
   profitableFolds?: number;
   regimeSplitValidated?: boolean;
   matchedControl?: MatchedControlInput;
+  /** Multi-symbol event observations clustered by eventDate for event-calendar-non-0dte. */
+  eventObservations?: readonly DateClusteredEventObservation[];
+  /** Portfolio-marginal metrics for bearish-hedge-sleeve. */
+  bearishHedge?: BearishHedgeInput;
   /** Required for `equity-bps` families; rejected for option families. */
   equityCostStress?: Readonly<{
     costBps: number;
     stressedOosSharpe: number | null;
   }>;
+  /** Mandatory Stage-2 Option-Twin input for underlying-signal-only families in v2. */
+  optionTwin?: Omit<OptionTwinCostInput, "family">;
   /** Required for `option-combo-cents-per-leg` families. */
   comboStress?: ComboSpreadStressInput;
   /** Required for option families to verify Layer 1 invariants. */
   layer1Audit?: Layer1AuditInput;
   pinRiskAudited?: boolean;
+  eventWideningVerified?: boolean;
+  annualRollFrictionIncluded?: boolean;
+  intradayQuoteFreshnessVerified?: boolean;
   settlementType?: "cash" | "physical";
+  /** Optional override for dynamic block lengths (`max-hold-days`, `max-dte-hold`). */
+  blockLengthOverride?: number;
   bootstrapResamples?: number;
 }>;
 
@@ -141,13 +195,15 @@ export type StrategyFamilyGateReport = Readonly<{
   blockDrawdown: BlockBootstrapDrawdownResult | null;
   looShock: LeaveOneOutShockResult | null;
   comboStressReport: ComboSpreadStressReport | null;
+  optionTwinReport: OptionTwinCostReport | null;
+  clusteredEvents: DateClusteredEventsResult | null;
   operationalReadiness: OperationalReadinessStatus;
 }>;
 
-/** Returns the frozen Layer 2 `GateProfile` for `family`. */
-export const getGateProfile = (family: StrategyFamily): GateProfile => {
-  const parsed = StrategyFamilySchema.parse(family);
-  return STRATEGY_FAMILY_GATE_PROFILES[parsed];
+/** Returns the frozen Layer 2 `GateProfile` for a canonical v2 ID or legacy v1 alias. */
+export const getGateProfile = (family: string): GateProfile => {
+  const canonical = resolveStrategyFamily(family);
+  return STRATEGY_FAMILY_GATE_PROFILES[canonical];
 };
 
 const assertFiniteArray = (values: readonly number[], name: string): void => {
@@ -278,6 +334,87 @@ export const blockBootstrapDrawdown = (
   };
 };
 
+/**
+ * Clusters multi-symbol event observations by unique `eventDate` (`N_events`, never
+ * `N_symbols * N_events`), computing equal-weight cross-sectional mean returns per date,
+ * optional paired excess returns vs matched controls, and a date-clustered 95% bootstrap CI
+ * (`blockLength = 1` over unique event dates).
+ */
+export const clusterEventReturnsByDate = (
+  observations: readonly DateClusteredEventObservation[],
+  resamples = DEFAULT_BOOTSTRAP_RESAMPLES,
+  seed = "event-date-cluster"
+): DateClusteredEventsResult => {
+  assertPositiveInt(resamples, "resamples");
+  if (observations.length === 0) {
+    return {
+      alphaCi: null,
+      clusteredAlphaReturns: null,
+      clusteredReturns: [],
+      eventDates: [],
+      meanReturn: null,
+      rawObservations: 0,
+      uniqueEventDates: 0,
+    };
+  }
+  const byDate = new Map<
+    string,
+    { returns: number[]; alphas: number[]; hasControl: boolean }
+  >();
+  let allHaveControl = true;
+  for (const obs of observations) {
+    const trimmed = obs.eventDate.trim();
+    if (trimmed.length === 0) {
+      throw new RangeError("eventDate must be a non-empty string");
+    }
+    if (!Number.isFinite(obs.returnValue)) {
+      throw new RangeError(
+        `returnValue must be finite; got ${obs.returnValue}`
+      );
+    }
+    let entry = byDate.get(trimmed);
+    if (entry === undefined) {
+      entry = { alphas: [], hasControl: true, returns: [] };
+      byDate.set(trimmed, entry);
+    }
+    entry.returns.push(obs.returnValue);
+    if (obs.controlReturnValue === undefined) {
+      allHaveControl = false;
+      entry.hasControl = false;
+    } else {
+      if (!Number.isFinite(obs.controlReturnValue)) {
+        throw new RangeError(
+          `controlReturnValue must be finite; got ${obs.controlReturnValue}`
+        );
+      }
+      entry.alphas.push(obs.returnValue - obs.controlReturnValue);
+    }
+  }
+  const sortedEntries = [...byDate.entries()].sort(([left], [right]) =>
+    left < right ? -1 : 1
+  );
+  const eventDates = sortedEntries.map(([day]) => day);
+  const clusteredReturns = sortedEntries.map(([, entry]) =>
+    mean(entry.returns)
+  );
+  const clusteredAlphaReturns = allHaveControl
+    ? sortedEntries.map(([, entry]) => mean(entry.alphas))
+    : null;
+  const alphaCi =
+    clusteredAlphaReturns === null
+      ? null
+      : blockBootstrapMeanCi(clusteredAlphaReturns, 1, resamples, seed);
+  return {
+    alphaCi,
+    clusteredAlphaReturns,
+    clusteredReturns,
+    eventDates,
+    meanReturn: mean(clusteredReturns),
+    rawObservations: observations.length,
+    uniqueEventDates: eventDates.length,
+  };
+};
+
 const evaluateLooAndShock = (
   returns: readonly number[],
   shockLossPerEvent: number,
@@ -352,6 +489,18 @@ const validateGateInput = (input: StrategyFamilyGateInput): void => {
       `layer1Audit.worstTradeLossPctNlv must be a finite number >= 0; got ${worstLoss}`
     );
   }
+  const leapsPrem = input.layer1Audit?.leapsPremiumPctNlv;
+  if (
+    leapsPrem !== undefined &&
+    (!Number.isFinite(leapsPrem) || leapsPrem < 0)
+  ) {
+    throw new RangeError(
+      `layer1Audit.leapsPremiumPctNlv must be a finite number >= 0; got ${leapsPrem}`
+    );
+  }
+  if (input.blockLengthOverride !== undefined) {
+    assertPositiveInt(input.blockLengthOverride, "blockLengthOverride");
+  }
   assertNonNegativeInt(input.tradesTotal, "tradesTotal");
   assertNonNegativeInt(input.tradesOos, "tradesOos");
   assertNonNegativeInt(input.regimesCovered, "regimesCovered");
@@ -367,12 +516,20 @@ const collectLayer1Violations = (
   if (profile.researchScope === "defined-risk-options") {
     if (audit === undefined) {
       violations.add("missing_layer1_audit");
-      return;
-    }
-    if (!audit.optionsOnly) violations.add("layer1_options_only_violated");
-    if (!audit.definedRiskOnly) violations.add("layer1_defined_risk_violated");
-    if (audit.usesExcludedShortUnderlying === true) {
-      violations.add("layer1_short_option_exclusion_violated");
+    } else {
+      if (!audit.optionsOnly) violations.add("layer1_options_only_violated");
+      if (!audit.definedRiskOnly) {
+        violations.add("layer1_defined_risk_violated");
+      }
+      if (audit.usesExcludedShortUnderlying === true) {
+        violations.add("layer1_short_option_exclusion_violated");
+      }
+      if (
+        profile.operational.blockShortOptionsInEarningsWeek &&
+        audit.earningsWeekShortOptionUsed === true
+      ) {
+        violations.add("layer1_earnings_week_short_option_violated");
+      }
     }
   }
   if (
@@ -381,64 +538,124 @@ const collectLayer1Violations = (
   ) {
     violations.add("layer1_max_loss_exceeds_2pct_nlv");
   }
+  if (profile.operational.leapsPremiumCapPctNlv !== null) {
+    const leapsCap = profile.operational.leapsPremiumCapPctNlv + CAP_EPSILON;
+    if (audit?.leapsPremiumPctNlv === undefined) {
+      violations.add("missing_leaps_premium_cap_audit");
+    } else if (audit.leapsPremiumPctNlv > leapsCap) {
+      violations.add("layer1_leaps_premium_exceeds_6pct_nlv");
+    }
+  }
 };
 
-const evaluateCostCheck = (
+const evaluateCostChecks = (
   profile: GateProfile,
   input: StrategyFamilyGateInput,
   layer1Violations: Set<string>,
   warnings: Set<string>
 ): Readonly<{
-  check: StrategyFamilyCheck;
+  checks: StrategyFamilyCheck[];
   comboStressReport: ComboSpreadStressReport | null;
+  optionTwinReport: OptionTwinCostReport | null;
 }> => {
   if (profile.costModel.kind === "equity-bps") {
+    const checks: StrategyFamilyCheck[] = [];
     if (input.equityCostStress === undefined) {
-      return {
-        check: makeCheck(
+      checks.push(
+        makeCheck(
           "costStress",
-          "Equity bps cost stress",
+          "Stage-1 equity bps cost stress",
           false,
           null,
           `cost >= 1 bps; OOS Sharpe > 0 at ${profile.costModel.passStressMultiple}x`,
           "Missing required equityCostStress input."
-        ),
-        comboStressReport: null,
-      };
+        )
+      );
+    } else {
+      const { costBps, stressedOosSharpe } = input.equityCostStress;
+      const passed =
+        Number.isFinite(costBps) &&
+        costBps >= 1 &&
+        stressedOosSharpe !== null &&
+        Number.isFinite(stressedOosSharpe) &&
+        stressedOosSharpe > 0;
+      checks.push(
+        makeCheck(
+          "costStress",
+          "Stage-1 equity bps cost stress",
+          passed,
+          stressedOosSharpe,
+          `cost >= 1 bps; OOS Sharpe > 0 at ${profile.costModel.passStressMultiple}x`,
+          `Base ${costBps} bps; stressed OOS Sharpe ${stressedOosSharpe === null ? "not computed (no return variance)" : stressedOosSharpe.toFixed(2)}.`
+        )
+      );
     }
-    const { costBps, stressedOosSharpe } = input.equityCostStress;
-    const passed =
-      Number.isFinite(costBps) &&
-      costBps >= 1 &&
-      stressedOosSharpe !== null &&
-      Number.isFinite(stressedOosSharpe) &&
-      stressedOosSharpe > 0;
-    return {
-      check: makeCheck(
-        "costStress",
-        "Equity bps cost stress",
-        passed,
-        stressedOosSharpe,
-        `cost >= 1 bps; OOS Sharpe > 0 at ${profile.costModel.passStressMultiple}x`,
-        `Base ${costBps} bps; stressed OOS Sharpe ${stressedOosSharpe === null ? "not computed (no return variance)" : stressedOosSharpe.toFixed(2)}.`
-      ),
-      comboStressReport: null,
-    };
+
+    // All v2 equity-bps underlying-signal-only profiles enforce Stage-2 Option-Twin NBBO verification.
+    let optionTwinReport: OptionTwinCostReport | null = null;
+    const twinThreshold = `+EV at ${profile.costModel.optionTwinPassStressMultiple}x NBBO${profile.costModel.maxOptionSpreadShareOfGrossEdge === null ? "" : ` and spread <= ${(profile.costModel.maxOptionSpreadShareOfGrossEdge * 100).toFixed(0)}% gross edge`}`;
+    if (input.optionTwin === undefined) {
+      checks.push(
+        makeCheck(
+          "stage2OptionTwin",
+          "Stage-2 Option-Twin NBBO cost gate",
+          false,
+          null,
+          twinThreshold,
+          "Missing required Stage-2 Option-Twin combo stress input (Vertex enforces No Shares Ever)."
+        )
+      );
+    } else {
+      optionTwinReport = requireOptionTwinCostPass({
+        ...input.optionTwin,
+        family: profile.family,
+      });
+      for (const violation of optionTwinReport.layer1Violations) {
+        layer1Violations.add(violation);
+      }
+      for (const warning of optionTwinReport.warnings) {
+        warnings.add(warning);
+      }
+      const romr =
+        optionTwinReport.comboStressReport.tiers === null
+          ? null
+          : optionTwinReport.comboStressReport.tiers.passTier.meanNetRomr;
+      const shareText =
+        optionTwinReport.spreadDragShare === null
+          ? ""
+          : `; spread share ${(optionTwinReport.spreadDragShare * 100).toFixed(1)}%`;
+      checks.push(
+        makeCheck(
+          "stage2OptionTwin",
+          "Stage-2 Option-Twin NBBO cost gate",
+          optionTwinReport.passed,
+          romr,
+          twinThreshold,
+          optionTwinReport.passed && romr !== null
+            ? `Passed Stage-2 Option-Twin at ${profile.costModel.optionTwinPassStressMultiple}x NBBO (mean net ROMR ${(romr * 100).toFixed(2)}%${shareText}).`
+            : `Failed Stage-2 Option-Twin: ${[...optionTwinReport.failureReasons, ...optionTwinReport.layer1Violations].join(", ")}.`
+        )
+      );
+    }
+    return { checks, comboStressReport: null, optionTwinReport };
   }
 
   if (input.comboStress === undefined) {
     return {
-      check: makeCheck(
-        "costStress",
-        "NBBO combo spread stress",
-        false,
-        null,
-        `cents/leg NBBO >= ${profile.costModel.passStressMultiple}x`,
-        input.equityCostStress === undefined
-          ? "Missing required cents/leg NBBO comboStress input."
-          : "Equity bps cost stress is refused for option families; supply cents/leg NBBO comboStress."
-      ),
+      checks: [
+        makeCheck(
+          "costStress",
+          "NBBO combo spread stress",
+          false,
+          null,
+          `cents/leg NBBO >= ${profile.costModel.passStressMultiple}x`,
+          input.equityCostStress === undefined
+            ? "Missing required cents/leg NBBO comboStress input."
+            : "Equity bps cost stress is refused for option families; supply cents/leg NBBO comboStress."
+        ),
+      ],
       comboStressReport: null,
+      optionTwinReport: null,
     };
   }
 
@@ -460,8 +677,8 @@ const evaluateCostCheck = (
     report.passed && romr !== null
       ? `Survived ${profile.costModel.passStressMultiple}x NBBO combo stress (mean net ROMR ${(romr * 100).toFixed(2)}%; 2x diagnostic ${report.diagnosticSurvived ? "positive" : "negative warning"}).`
       : `Failed NBBO combo spread stress: ${[...report.failureReasons, ...report.layer1Violations].join(", ")}.`;
-  return {
-    check: makeCheck(
+  const checks = [
+    makeCheck(
       "costStress",
       "NBBO combo spread stress",
       report.passed,
@@ -469,25 +686,82 @@ const evaluateCostCheck = (
       `+EV at ${profile.costModel.passStressMultiple}x NBBO (${profile.costModel.diagnosticStressMultiple}x diagnostic)`,
       detail
     ),
-    comboStressReport: report,
-  };
+  ];
+  if (profile.costModel.requireEventWidening) {
+    const ok = input.eventWideningVerified === true;
+    checks.push(
+      makeCheck(
+        "eventWidening",
+        "Event-day spread widening stress",
+        ok,
+        ok ? 1 : 0,
+        "eventWideningVerified === true",
+        ok
+          ? "Event-day NBBO spread widening verified."
+          : "Missing required event-day NBBO spread widening check."
+      )
+    );
+  }
+  if (profile.costModel.includeAnnualRollFriction) {
+    const ok = input.annualRollFrictionIncluded === true;
+    checks.push(
+      makeCheck(
+        "annualRollFriction",
+        "LEAPS annual strike/expiry roll friction",
+        ok,
+        ok ? 1 : 0,
+        "annualRollFrictionIncluded === true",
+        ok
+          ? "Annual LEAPS roll friction included in cost model."
+          : "Missing required annual LEAPS strike/expiry roll friction."
+      )
+    );
+  }
+  return { checks, comboStressReport: report, optionTwinReport: null };
 };
 
 const evaluateSampleChecks = (
   profile: GateProfile,
-  input: StrategyFamilyGateInput
+  input: StrategyFamilyGateInput,
+  effectiveTradesTotal: number,
+  clusteredEvents: DateClusteredEventsResult | null
 ): StrategyFamilyCheck[] => {
+  const unitLabel = profile.sample.clusterByEventDate
+    ? "unique event dates (N_events)"
+    : "trades/episodes";
   const checks: StrategyFamilyCheck[] = [
     makeCheck(
       "minTrades",
-      "Minimum sample size",
-      input.tradesTotal >= profile.sample.minTradesTotal &&
+      profile.sample.clusterByEventDate
+        ? "Minimum unique event dates (date-clustered)"
+        : "Minimum sample size",
+      effectiveTradesTotal >= profile.sample.minTradesTotal &&
         input.tradesOos >= profile.sample.minTradesOos,
-      input.tradesTotal,
-      `>= ${profile.sample.minTradesTotal} total, >= ${profile.sample.minTradesOos} OOS`,
-      `${input.tradesTotal} total trades, ${input.tradesOos} OOS trades.`
+      effectiveTradesTotal,
+      `>= ${profile.sample.minTradesTotal} total ${unitLabel}, >= ${profile.sample.minTradesOos} OOS`,
+      clusteredEvents === null
+        ? `${effectiveTradesTotal} total ${unitLabel}, ${input.tradesOos} OOS.`
+        : `${effectiveTradesTotal} unique event dates (clustered from ${clusteredEvents.rawObservations} raw symbol-event observations), ${input.tradesOos} OOS.`
     ),
   ];
+  if (profile.sample.minYears !== null) {
+    const yearsOk =
+      input.yearsCovered !== undefined &&
+      Number.isFinite(input.yearsCovered) &&
+      input.yearsCovered >= profile.sample.minYears;
+    checks.push(
+      makeCheck(
+        "minYears",
+        "Minimum calendar history horizon",
+        yearsOk,
+        input.yearsCovered ?? null,
+        `>= ${profile.sample.minYears} years`,
+        input.yearsCovered === undefined
+          ? "Missing required yearsCovered."
+          : `${input.yearsCovered} years covered.`
+      )
+    );
+  }
   if (profile.sample.minBars !== null) {
     const barsOk =
       input.barsCount !== undefined &&
@@ -539,10 +813,14 @@ const evaluateSampleChecks = (
 
 const evaluateSplitChecks = (
   profile: GateProfile,
-  input: StrategyFamilyGateInput
+  input: StrategyFamilyGateInput,
+  clusteredEvents: DateClusteredEventsResult | null
 ): StrategyFamilyCheck[] => {
   const checks: StrategyFamilyCheck[] = [];
-  if (profile.oosAndWalkForward.forwardFolds > 0) {
+  if (
+    profile.oosAndWalkForward.forwardFolds > 0 &&
+    !profile.oosAndWalkForward.dropStandaloneBullFolds
+  ) {
     const foldsOk =
       input.profitableFolds !== undefined &&
       input.profitableFolds >= profile.oosAndWalkForward.minProfitableFolds;
@@ -561,16 +839,18 @@ const evaluateSplitChecks = (
   }
   if (profile.oosAndWalkForward.requireRegimeSplit) {
     const splitOk = input.regimeSplitValidated === true;
+    const dims = profile.oosAndWalkForward.regimeSplitDimensions;
+    const dimsText = dims.length === 0 ? "" : ` (${dims.join(", ")})`;
     checks.push(
       makeCheck(
         "regimeSplit",
-        "Regime-stratified OOS split",
+        `Regime-stratified OOS split${dimsText}`,
         splitOk,
         splitOk ? 1 : 0,
         "regimeSplitValidated === true",
         splitOk
-          ? "Regime-stratified OOS evaluation supplied."
-          : "Missing required regime-stratified OOS validation."
+          ? `Regime-stratified OOS evaluation supplied${dimsText}.`
+          : `Missing required regime-stratified OOS validation${dimsText}.`
       )
     );
   }
@@ -580,27 +860,140 @@ const evaluateSplitChecks = (
   ) {
     const minControls = profile.sample.minControlSessions;
     const ctrl = input.matchedControl;
-    const ctrlOk =
-      ctrl !== undefined &&
-      ctrl.controlSessionCount >= minControls &&
-      Number.isFinite(ctrl.alphaCiLower) &&
-      Number.isFinite(ctrl.alphaCiUpper) &&
-      ctrl.alphaCiLower <= ctrl.alphaCiUpper &&
-      ctrl.alphaCiLower > 0;
-    checks.push(
-      makeCheck(
-        "matchedControl",
-        "Paired alpha vs matched control",
-        ctrlOk,
-        ctrl?.alphaCiLower ?? null,
-        `control sessions >= ${minControls} and 95% CI lower > 0`,
-        ctrl === undefined
-          ? "Missing required matchedControl comparison."
-          : `${ctrl.controlSessionCount} control sessions; paired alpha 95% CI [${ctrl.alphaCiLower.toFixed(4)}, ${ctrl.alphaCiUpper.toFixed(4)}].`
-      )
-    );
+    if (ctrl === undefined) {
+      checks.push(
+        makeCheck(
+          "matchedControl",
+          "Paired alpha vs matched control",
+          false,
+          null,
+          `control sessions >= ${minControls} and 95% CI lower > 0`,
+          "Missing required matchedControl comparison."
+        )
+      );
+    } else {
+      const effectiveLower =
+        clusteredEvents?.alphaCi?.ciLower ?? ctrl.alphaCiLower;
+      const effectiveUpper =
+        clusteredEvents?.alphaCi?.ciUpper ?? ctrl.alphaCiUpper;
+      const ctrlOk =
+        ctrl.controlSessionCount >= minControls &&
+        Number.isFinite(effectiveLower) &&
+        Number.isFinite(effectiveUpper) &&
+        effectiveLower <= effectiveUpper &&
+        effectiveLower > 0;
+      checks.push(
+        makeCheck(
+          "matchedControl",
+          "Paired alpha vs matched control",
+          ctrlOk,
+          effectiveLower,
+          `control sessions >= ${minControls} and 95% CI lower > 0`,
+          `${ctrl.controlSessionCount} control sessions; paired alpha 95% CI [${effectiveLower.toFixed(4)}, ${effectiveUpper.toFixed(4)}].`
+        )
+      );
+    }
   }
   return checks;
+};
+
+const evaluateBearishHedgeChecks = (
+  profile: GateProfile,
+  hedge: BearishHedgeInput | undefined
+): StrategyFamilyCheck[] => {
+  const minBearPos = profile.oosAndWalkForward.minProfitableFolds;
+  const minBearTotal = profile.sample.minRegimes;
+  const ddRedMin = profile.metrics.portfolioMaxDdReductionRelMin as number;
+  const calmarLiftMin = profile.metrics.portfolioCalmarLiftRelMin as number;
+  const baselineDeltaMin = profile.metrics
+    .beatAlwaysOnPutBaselineSharpeDeltaMin as number;
+  const dragMax = profile.metrics.maxAnnualBullCarryDragPctNlv as number;
+
+  if (hedge === undefined) {
+    return [
+      makeCheck(
+        "bearishPortfolioMarginal",
+        "Bearish hedge portfolio-marginal and crisis-alpha checks",
+        false,
+        null,
+        `>= ${minBearPos}/${minBearTotal} bear regimes positive; DD red >= ${(ddRedMin * 100).toFixed(0)}% OR Calmar >= +${(calmarLiftMin * 100).toFixed(0)}%; beat put >= +${baselineDeltaMin} SR; bull drag <= ${(dragMax * 100).toFixed(1)}%/yr`,
+        "Missing required bearishHedge portfolio-marginal metrics."
+      ),
+    ];
+  }
+
+  const bearRegimesOk =
+    Number.isInteger(hedge.positiveBearRegimes) &&
+    Number.isInteger(hedge.totalBearRegimes) &&
+    hedge.totalBearRegimes >= minBearTotal &&
+    hedge.positiveBearRegimes >= minBearPos;
+  const portfolioDeltaOk =
+    (Number.isFinite(hedge.portfolioMaxDdReductionRel) &&
+      hedge.portfolioMaxDdReductionRel >= ddRedMin - CAP_EPSILON) ||
+    (Number.isFinite(hedge.portfolioCalmarLiftRel) &&
+      hedge.portfolioCalmarLiftRel >= calmarLiftMin - CAP_EPSILON);
+  const beatPutOk =
+    Number.isFinite(hedge.alwaysOnPutBaselineSharpeDelta) &&
+    hedge.alwaysOnPutBaselineSharpeDelta >= baselineDeltaMin - CAP_EPSILON;
+  const carryOk =
+    Number.isFinite(hedge.annualBullCarryDragPctNlv) &&
+    hedge.annualBullCarryDragPctNlv >= 0 &&
+    hedge.annualBullCarryDragPctNlv <= dragMax + CAP_EPSILON;
+
+  return [
+    makeCheck(
+      "bearRegimeConditional",
+      "Bear-regime conditional OOS performance",
+      bearRegimesOk,
+      hedge.positiveBearRegimes,
+      `>= ${minBearPos} of >= ${minBearTotal} bear regimes positive`,
+      `${hedge.positiveBearRegimes} of ${hedge.totalBearRegimes} bear regimes positive (standalone bull folds dropped).`
+    ),
+    makeCheck(
+      "portfolioMarginalDelta",
+      "Portfolio marginal Max DD or Calmar improvement",
+      portfolioDeltaOk,
+      Math.max(hedge.portfolioMaxDdReductionRel, hedge.portfolioCalmarLiftRel),
+      `Max DD reduced >= ${(ddRedMin * 100).toFixed(0)}% rel OR Calmar >= +${(calmarLiftMin * 100).toFixed(0)}% rel`,
+      `Portfolio Max DD reduction ${(hedge.portfolioMaxDdReductionRel * 100).toFixed(1)}%, Calmar lift ${(hedge.portfolioCalmarLiftRel * 100).toFixed(1)}%.`
+    ),
+    makeCheck(
+      "beatAlwaysOnPutBaseline",
+      "Beats always-on put baseline",
+      beatPutOk,
+      hedge.alwaysOnPutBaselineSharpeDelta,
+      `>= +${baselineDeltaMin} Sharpe delta vs always-on put`,
+      `Sharpe delta vs always-on put baseline: ${hedge.alwaysOnPutBaselineSharpeDelta.toFixed(2)}.`
+    ),
+    makeCheck(
+      "bullCarryDrag",
+      "Bull-market annual carry drag cap",
+      carryOk,
+      hedge.annualBullCarryDragPctNlv,
+      `<= ${(dragMax * 100).toFixed(1)}% NLV/yr`,
+      `Annual bull carry drag ${(hedge.annualBullCarryDragPctNlv * 100).toFixed(2)}% NLV/yr.`
+    ),
+    makeCheck(
+      "antiChaseBounceCheck",
+      "Anti-chase relief-bounce entry verification",
+      hedge.antiChaseBounceVerified === true,
+      hedge.antiChaseBounceVerified ? 1 : 0,
+      "antiChaseBounceVerified === true",
+      hedge.antiChaseBounceVerified
+        ? "Entry verified on relief bounce rather than peak-VIX flush."
+        : "Missing required anti-chase relief-bounce entry verification."
+    ),
+    makeCheck(
+      "vixSpikeStress",
+      "VIX-spike gap and widening stress",
+      hedge.vixSpikeStressPassed === true,
+      hedge.vixSpikeStressPassed ? 1 : 0,
+      "vixSpikeStressPassed === true",
+      hedge.vixSpikeStressPassed
+        ? "Survived VIX-spike widening and gap stress."
+        : "Missing or failed VIX-spike widening stress."
+    ),
+  ];
 };
 
 const evaluateReturnMetricChecks = (
@@ -666,6 +1059,41 @@ const evaluateReturnMetricChecks = (
       )
     );
   }
+  if (profile.metrics.avgWinToLossMin !== null) {
+    const ratio = input.avgWinToLossRatio ?? null;
+    checks.push(
+      makeCheck(
+        "avgWinToLoss",
+        "Positive-skew avgWin / avgLoss payoff ratio",
+        ratio !== null &&
+          Number.isFinite(ratio) &&
+          ratio >= profile.metrics.avgWinToLossMin,
+        ratio,
+        `>= ${profile.metrics.avgWinToLossMin}`,
+        ratio === null
+          ? "Missing required avgWinToLossRatio."
+          : `avgWin/avgLoss ratio ${ratio.toFixed(2)}.`
+      )
+    );
+  }
+  if (profile.metrics.requirePositiveAlphaNetOfRoll) {
+    const alpha = input.netAlphaOverUnderlying ?? null;
+    checks.push(
+      makeCheck(
+        "netAlphaOverUnderlying",
+        "Net alpha vs underlying after theta/financing/roll",
+        alpha !== null && Number.isFinite(alpha) && alpha > 0,
+        alpha,
+        "> 0",
+        alpha === null
+          ? "Missing required netAlphaOverUnderlying."
+          : `Net alpha over underlying ${(alpha * 100).toFixed(2)}%.`
+      )
+    );
+  }
+  if (profile.evaluationMode === "portfolio-marginal-and-crisis-alpha") {
+    checks.push(...evaluateBearishHedgeChecks(profile, input.bearishHedge));
+  }
   return checks;
 };
 
@@ -725,14 +1153,18 @@ const evaluateDsrCheck = (
   warnings: Set<string>
 ): StrategyFamilyCheck => {
   const dsr = input.deflatedSharpeProbability ?? null;
-  if (profile.multipleTesting.dsrMode === "exempt") {
+  if (
+    profile.multipleTesting.dsrMode === "exempt" ||
+    profile.multipleTesting.dsrMode === "exempt-low-frequency" ||
+    profile.multipleTesting.dsrMode === "active-regime-or-portfolio-delta"
+  ) {
     return makeCheck(
       "deflatedSharpe",
-      "Deflated Sharpe ratio (rare-event exempt)",
+      `Deflated Sharpe ratio (${profile.multipleTesting.dsrMode})`,
       true,
       dsr,
-      "exempt (diagnostic only)",
-      "DSR >= 0.95 binary gate dropped for rare-event options; governed by hypothesis budget and matched-control CI.",
+      `${profile.multipleTesting.dsrMode} (diagnostic only)`,
+      `Standalone pooled DSR >= 0.95 dropped for ${profile.family} (${profile.multipleTesting.dsrMode}); governed by pre-registered hypothesis budget and family-specific tests.`,
       true
     );
   }
@@ -766,13 +1198,13 @@ const evaluateDsrCheck = (
   }
   return makeCheck(
     "deflatedSharpe",
-    "Deflated Sharpe ratio",
+    "Per-family N_eff Deflated Sharpe ratio",
     isUnitProbability(dsr) && dsr >= dsrMin,
     dsr,
-    `>= ${dsrMin}`,
+    `>= ${dsrMin} (per-family N_eff)`,
     dsr === null
-      ? "Missing required Deflated Sharpe probability."
-      : `DSR ${dsr.toFixed(3)}.`
+      ? "Missing required per-family N_eff Deflated Sharpe probability."
+      : `Per-family N_eff DSR ${dsr.toFixed(3)}.`
   );
 };
 
@@ -790,11 +1222,27 @@ const evaluateMultipleTestingChecks = (
         input.trialsTotal <= profile.multipleTesting.maxPreRegisteredHypotheses,
         input.trialsTotal,
         `<= ${profile.multipleTesting.maxPreRegisteredHypotheses} trials`,
-        `${input.trialsTotal} total trials in ledger.`
+        `${input.trialsTotal} total trials in family ledger.`
       )
     );
   }
   checks.push(evaluateDsrCheck(profile, input, warnings));
+  if (profile.multipleTesting.binomialBaselinePMax !== null) {
+    const pValue = input.binomialBaselinePValue ?? null;
+    checks.push(
+      makeCheck(
+        "binomialBaseline",
+        "Binomial / bootstrap p-value vs baseline",
+        isUnitProbability(pValue) &&
+          pValue <= profile.multipleTesting.binomialBaselinePMax,
+        pValue,
+        `<= ${profile.multipleTesting.binomialBaselinePMax}`,
+        pValue === null
+          ? "Missing required binomialBaselinePValue."
+          : `Baseline p-value ${pValue.toFixed(4)}.`
+      )
+    );
+  }
   if (profile.multipleTesting.pboMax !== null) {
     const pbo = input.pbo ?? null;
     checks.push(
@@ -839,22 +1287,49 @@ const evaluateMultipleTestingChecks = (
       )
     );
   }
+  if (profile.multipleTesting.requireParameterPlateau) {
+    const ok = input.parameterPlateauPassed === true;
+    checks.push(
+      makeCheck(
+        "parameterPlateau",
+        "Parameter plateau stability",
+        ok,
+        ok ? 1 : 0,
+        "parameterPlateauPassed === true",
+        ok
+          ? "Parameter plateau verified across adjacent settings."
+          : "Missing required parameter plateau verification."
+      )
+    );
+  }
+  if (profile.multipleTesting.requirePlaceboDateTest) {
+    const ok = input.placeboDateTestPassed === true;
+    checks.push(
+      makeCheck(
+        "placeboDateTest",
+        "Placebo event-date falsification test",
+        ok,
+        ok ? 1 : 0,
+        "placeboDateTestPassed === true",
+        ok
+          ? "Placebo date falsification test passed."
+          : "Missing required placebo event-date test."
+      )
+    );
+  }
   return checks;
 };
 
 const evaluateBootstrapCheck = (
   profile: GateProfile,
-  input: StrategyFamilyGateInput,
+  returnsForStress: readonly number[],
   blockDrawdown: BlockBootstrapDrawdownResult | null
 ): Readonly<{
   check: StrategyFamilyCheck;
   looShock: LeaveOneOutShockResult | null;
 }> => {
-  if (
-    profile.bootstrapAndStress.bootstrapMethod === "block" &&
-    profile.bootstrapAndStress.drawdownP5Min !== null
-  ) {
-    const ddFloor = profile.bootstrapAndStress.drawdownP5Min;
+  if (profile.bootstrapAndStress.bootstrapMethod !== "leave-one-out-shock") {
+    const ddFloor = profile.bootstrapAndStress.drawdownP5Min as number;
     const passed =
       blockDrawdown !== null &&
       blockDrawdown.probabilityOfProfit >=
@@ -863,7 +1338,7 @@ const evaluateBootstrapCheck = (
     return {
       check: makeCheck(
         "blockBootstrap",
-        "Block-bootstrap drawdown and profit probability",
+        `Block-bootstrap (${profile.bootstrapAndStress.bootstrapMethod}) drawdown and profit probability`,
         passed,
         blockDrawdown?.drawdownP5 ?? null,
         `P(profit) >= ${profile.bootstrapAndStress.probabilityOfProfitMin}, p5 DD >= ${(ddFloor * 100).toFixed(0)}%`,
@@ -877,7 +1352,7 @@ const evaluateBootstrapCheck = (
   const shockCount = profile.bootstrapAndStress
     .consecutiveMaxLossShockCount as number;
   const looShock = evaluateLooAndShock(
-    input.oosReturns,
+    returnsForStress,
     -profile.metrics.maxSingleTradeLossPctNlv,
     shockCount,
     profile.metrics.maxOosDrawdownMin
@@ -905,9 +1380,9 @@ const evaluateBootstrapCheck = (
 };
 
 /**
- * Evaluates a strategy study against its Layer 2 `GateProfile` while enforcing immutable Layer 1
- * hard owner safety rules. Research validation only: returns `executionAuthority: "none"` and
- * separates `researchValidationPassed` from `operationalReadiness`.
+ * Evaluates a strategy study against its Layer 2 `GateProfile` (`vertex-gate-profiles-v2`) while
+ * enforcing immutable Layer 1 hard owner safety rules. Research validation only: returns
+ * `executionAuthority: "none"` and separates `researchValidationPassed` from `operationalReadiness`.
  */
 export const evaluateStrategyFamilyGate = (
   input: StrategyFamilyGateInput
@@ -918,29 +1393,49 @@ export const evaluateStrategyFamilyGate = (
   const layer1Violations = new Set<string>();
   const warnings = new Set<string>();
 
+  const clusteredEvents =
+    profile.sample.clusterByEventDate && input.eventObservations !== undefined
+      ? clusterEventReturnsByDate(
+          input.eventObservations,
+          resamples,
+          `${input.seed}:event-cluster`
+        )
+      : null;
+
+  const effectiveTradesTotal =
+    clusteredEvents === null
+      ? input.tradesTotal
+      : clusteredEvents.uniqueEventDates;
+  const effectiveReturns =
+    clusteredEvents !== null && clusteredEvents.clusteredReturns.length > 0
+      ? clusteredEvents.clusteredReturns
+      : input.oosReturns;
+
   collectLayer1Violations(profile, input.layer1Audit, layer1Violations);
-  const { check: costCheck, comboStressReport } = evaluateCostCheck(
-    profile,
-    input,
-    layer1Violations,
-    warnings
-  );
-  const computedCvar95 = cvar95(input.oosReturns);
+  const {
+    checks: costChecks,
+    comboStressReport,
+    optionTwinReport,
+  } = evaluateCostChecks(profile, input, layer1Violations, warnings);
+
+  const blockLength =
+    input.blockLengthOverride ?? profile.bootstrapAndStress.defaultBlockLength;
+  const computedCvar95 = cvar95(effectiveReturns);
   const expectancyCi = blockBootstrapMeanCi(
-    input.oosReturns,
-    profile.bootstrapAndStress.defaultBlockLength,
+    effectiveReturns,
+    blockLength,
     resamples,
     `${input.seed}:expectancy`
   );
   const blockDrawdown = blockBootstrapDrawdown(
-    input.oosReturns,
-    profile.bootstrapAndStress.defaultBlockLength,
+    effectiveReturns,
+    blockLength,
     resamples,
     `${input.seed}:drawdown`
   );
   const { check: bootstrapCheck, looShock } = evaluateBootstrapCheck(
     profile,
-    input,
+    effectiveReturns,
     blockDrawdown
   );
 
@@ -955,9 +1450,14 @@ export const evaluateStrategyFamilyGate = (
         ? "All Layer 1 safety checks satisfied (executionAuthority: none)."
         : `Layer 1 violations: ${[...layer1Violations].join(", ")}.`
     ),
-    costCheck,
-    ...evaluateSampleChecks(profile, input),
-    ...evaluateSplitChecks(profile, input),
+    ...costChecks,
+    ...evaluateSampleChecks(
+      profile,
+      input,
+      effectiveTradesTotal,
+      clusteredEvents
+    ),
+    ...evaluateSplitChecks(profile, input, clusteredEvents),
     ...evaluateReturnMetricChecks(profile, input),
     ...evaluateTailAndExpectancyChecks(
       profile,
@@ -984,6 +1484,21 @@ export const evaluateStrategyFamilyGate = (
       )
     );
   }
+  if (profile.operational.requireIntradayQuoteFreshness) {
+    const freshOk = input.intradayQuoteFreshnessVerified === true;
+    checks.push(
+      makeCheck(
+        "intradayQuoteFreshness",
+        "Intraday quote freshness verification",
+        freshOk,
+        freshOk ? 1 : 0,
+        "intradayQuoteFreshnessVerified === true",
+        freshOk
+          ? "Intraday quote freshness verified."
+          : "Missing required intraday quote freshness verification."
+      )
+    );
+  }
   if (
     profile.operational.preferCashSettledIndex &&
     input.settlementType === "physical"
@@ -997,7 +1512,7 @@ export const evaluateStrategyFamilyGate = (
   const isLowPowerPilot =
     researchValidationPassed &&
     profile.sample.lowPowerPilotThreshold !== null &&
-    input.tradesTotal < profile.sample.lowPowerPilotThreshold;
+    effectiveTradesTotal < profile.sample.lowPowerPilotThreshold;
   if (isLowPowerPilot) warnings.add("low_power_pilot");
 
   const status: StrategyFamilyGateReport["status"] = researchValidationPassed
@@ -1009,6 +1524,7 @@ export const evaluateStrategyFamilyGate = (
   return {
     blockDrawdown,
     checks,
+    clusteredEvents,
     comboStressReport,
     cvar95: computedCvar95,
     executionAuthority: "none",
@@ -1025,6 +1541,7 @@ export const evaluateStrategyFamilyGate = (
       paperReady: false,
       zeroDteReadinessRequired: profile.operational.zeroDteReadinessRequired,
     },
+    optionTwinReport,
     pilotStatus: isLowPowerPilot ? "low-power-pilot" : "standard",
     profileVersion: profile.version,
     requiresOwnerApproval: true,
