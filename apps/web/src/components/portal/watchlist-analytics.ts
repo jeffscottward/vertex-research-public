@@ -12,8 +12,24 @@ const SECONDS_PER_DAY = 86_400;
 const FULL_TURN = Math.PI * 2;
 
 export type DailyClose = Readonly<{ day: number; close: number }>;
+export type DailyBar = Readonly<{
+  day: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number | null;
+}>;
 export type DailyReturn = Readonly<{ day: number; value: number }>;
 type BarLike = Readonly<{ t: number; c: number }>;
+export type BarOhlcvLike = Readonly<{
+  t: number;
+  o?: number | null;
+  h?: number | null;
+  l?: number | null;
+  c: number;
+  v?: number | null;
+}>;
 
 /** Same symbol form for watchlist rows and positions: trimmed, upper case, BF-B as BF.B. */
 export const normalizeSymbol = (symbol: string): string =>
@@ -39,6 +55,37 @@ export const dailyCloses = (bars: readonly BarLike[]): DailyClose[] => {
   return [...byDay.entries()]
     .sort(([a], [b]) => a - b)
     .map(([day, close]) => ({ close, day }));
+};
+
+const positiveOrFallback = (
+  value: number | null | undefined,
+  fallback: number
+): number =>
+  typeof value === "number" && Number.isFinite(value) && value > 0
+    ? value
+    : fallback;
+
+/**
+ * One OHLCV bar per UTC day (bar time in epoch seconds), oldest first. A later bar of the same
+ * day wins; invalid OHLC components fall back to close and clamp high/low around open/close.
+ */
+export const dailyBars = (bars: readonly BarOhlcvLike[]): DailyBar[] => {
+  const byDay = new Map<number, DailyBar>();
+  for (const bar of bars) {
+    if (!(Number.isFinite(bar.c) && bar.c > 0 && Number.isFinite(bar.t)))
+      continue;
+    const day = Math.floor(bar.t / SECONDS_PER_DAY);
+    const close = bar.c;
+    const open = positiveOrFallback(bar.o, close);
+    const high = Math.max(positiveOrFallback(bar.h, close), open, close);
+    const low = Math.min(positiveOrFallback(bar.l, close), open, close);
+    const volume =
+      typeof bar.v === "number" && Number.isFinite(bar.v) && bar.v >= 0
+        ? bar.v
+        : null;
+    byDay.set(day, { close, day, high, low, open, volume });
+  }
+  return [...byDay.values()].sort((left, right) => left.day - right.day);
 };
 
 /** Close-to-close simple returns, dated by the later close. */

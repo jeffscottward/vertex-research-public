@@ -15,8 +15,9 @@ import {
   type MarketDataGateway,
 } from "./market-data-client.ts";
 import {
+  type DailyBar,
   type DailyClose,
-  dailyCloses,
+  dailyBars,
   runWithConcurrency,
 } from "./watchlist-analytics.ts";
 
@@ -26,7 +27,11 @@ const BARS_CONCURRENCY = 1;
 
 export type SymbolBarsState =
   | Readonly<{ type: "loading" }>
-  | Readonly<{ type: "ready"; closes: readonly DailyClose[] }>
+  | Readonly<{
+      type: "ready";
+      closes: readonly DailyClose[];
+      bars: readonly DailyBar[];
+    }>
   | Readonly<{ type: "error"; code: string; message: string }>;
 
 export type WatchlistBars = Readonly<{
@@ -78,7 +83,8 @@ export const useWatchlistBars = (
         let result: SymbolBarsState;
         try {
           const data = await gateway.bars(watchlistBarsInput(symbol));
-          result = { closes: dailyCloses(data.bars), type: "ready" };
+          const parsed = dailyBars(data.bars);
+          result = { bars: parsed, closes: parsed, type: "ready" };
         } catch (error) {
           result = { ...describeMarketDataFailure(error), type: "error" };
         }

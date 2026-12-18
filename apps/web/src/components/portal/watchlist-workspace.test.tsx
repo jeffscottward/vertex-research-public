@@ -361,7 +361,7 @@ describe("watchlist workspace", () => {
     }
   });
 
-  return it("shows a retryable error state when the list fails", async () => {
+  it("shows a retryable error state when the list fails", async () => {
     const gateway: WatchlistGateway = {
       add: vi.fn(),
       list: vi
@@ -386,5 +386,58 @@ describe("watchlist workspace", () => {
     return expect(
       container.querySelector('tr[data-symbol="AAA"]')
     ).not.toBeNull();
+  });
+
+  it("opens the Technicals tab for operators and reuses daily bar fetches", async () => {
+    const gateway: WatchlistGateway = {
+      add: vi.fn(),
+      list: vi.fn().mockResolvedValue([item("NVDA")]),
+      remove: vi.fn(),
+      update: vi.fn(),
+    };
+    const marketData = {
+      bars: vi.fn().mockResolvedValue({
+        bars: Array.from({ length: 65 }, (_, i) => ({
+          c: 100 + i * 1.2 + i * i * 0.02,
+          h: 102 + i * 1.2 + i * i * 0.02,
+          l: 99 + i * 1.2 + i * i * 0.02,
+          o: 100 + i * 1.2 + i * i * 0.02,
+          t: 1_700_000_000 + i * 86_400,
+          v: 1000,
+        })),
+        contract: { localSymbol: "NVDA", secType: "STK" },
+        request: {
+          barSize: "1 day",
+          duration: "1 Y",
+          secType: "STK",
+          symbol: "NVDA",
+        },
+      }),
+    };
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    roots.push(root);
+    await act(async () => {
+      root.render(
+        <WatchlistWorkspace
+          gateway={gateway}
+          marketData={marketData as never}
+          operator
+        />
+      );
+      await flush();
+    });
+    const tab = [...container.querySelectorAll('[role="tab"]')].find(
+      (el) => el.textContent?.trim() === "Technicals"
+    ) as HTMLElement | undefined;
+    expect(tab).toBeDefined();
+    await act(async () => {
+      tab?.click();
+      await flush();
+    });
+    expect(marketData.bars).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toContain("Technical screener");
+    expect(container.textContent).toContain("Strong bullish");
   });
 });

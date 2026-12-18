@@ -7,6 +7,7 @@ import {
   closesNeededText,
   correlationFill,
   correlationMatrix,
+  dailyBars,
   dailyCloses,
   dailyReturns,
   extentWithZero,
@@ -51,6 +52,21 @@ describe("daily closes and returns", () => {
     ).toEqual([
       { close: 11, day: 1 },
       { close: 12, day: 2 },
+    ]);
+  });
+
+  it("keeps one clamped OHLCV bar per UTC day and preserves null volume", () => {
+    expect(
+      dailyBars([
+        { c: 12, h: 11, l: 13, o: 10, t: 2 * DAY + 3600, v: 500 },
+        { c: 10, o: null, t: DAY, v: null },
+        { c: 11, h: 14, l: 9, o: 10.5, t: DAY + 7200, v: -5 },
+        { c: 0, t: 3 * DAY, v: 100 },
+        { c: 9, t: Number.NaN, v: 100 },
+      ])
+    ).toEqual([
+      { close: 11, day: 1, high: 14, low: 9, open: 10.5, volume: null },
+      { close: 12, day: 2, high: 12, low: 10, open: 10, volume: 500 },
     ]);
   });
 
