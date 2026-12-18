@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # ExecStartPre of vertex-rotation-matrix.service and vertex-deep-value.service on the rig.
-# Exports scripts/research-lenses from vertex-research-public into the runner directory, so the
-# data jobs never run from a working checkout. LENSES_BRANCH (research-lenses.env) overrides the branch.
+# Exports scripts/research-lenses and packages/shared/src/indicators from vertex-research-public
+# into the runner directory, so the data jobs never run from a working checkout. LENSES_BRANCH
+# (research-lenses.env) overrides the branch.
 # Research only: Nasdaq/SEC/Yahoo public data and IBKR daily bars through vertex-history; places nothing.
 set -euo pipefail
 REPO="${LENSES_REPO:-$HOME/Github/trading/vertex-research-public}"
@@ -15,7 +16,8 @@ flock -w 300 9
 export GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="ssh -o BatchMode=yes"
 git -C "$REPO" fetch -q origin "$BRANCH" || echo "fetch of $BRANCH failed; using the last fetched copy" >&2
 git -C "$REPO" cat-file -e "origin/$BRANCH:scripts/research-lenses/collect-rotation-matrix.ts"
+git -C "$REPO" cat-file -e "origin/$BRANCH:packages/shared/src/indicators/index.ts"
 rm -rf "$APP.new" && mkdir -p "$APP.new"
-git -C "$REPO" archive "origin/$BRANCH" scripts/research-lenses | tar -x -C "$APP.new"
+git -C "$REPO" archive "origin/$BRANCH" -- scripts/research-lenses packages/shared/src/indicators | tar -x -C "$APP.new"
 rm -rf "$APP" && mv "$APP.new" "$APP"
 echo "research lenses from origin/$BRANCH $(git -C "$REPO" log -1 --format='%h %cI' "origin/$BRANCH")" >&2

@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -8,8 +9,8 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { IBKR_BUDGET_MINUTES } from "../../../scripts/research-lenses/history-bars.ts";
 
@@ -174,15 +175,29 @@ describe("vertex-research-lenses-fetch", () => {
     }
   };
 
-  const setup = (withCollector: boolean) => {
+  const setup = (
+    options: Readonly<{
+      withCollector?: boolean;
+      withIndicators?: boolean;
+    }> = {}
+  ) => {
+    const { withCollector = true, withIndicators = true } = options;
     const root = mkdtempSync(join(tmpdir(), "vtx-lenses-"));
     dirs.push(root);
     const origin = join(root, "origin");
     mkdirSync(join(origin, "scripts/research-lenses"), { recursive: true });
+    mkdirSync(join(origin, "packages/shared/src/indicators"), {
+      recursive: true,
+    });
     mkdirSync(join(origin, "apps"), { recursive: true });
     const collector = withCollector ? "collect-rotation-matrix.ts" : "other.ts";
+    const indicators = withIndicators ? "index.ts" : "other.ts";
     writeFileSync(
       join(origin, "scripts/research-lenses", collector),
+      "export {};\n"
+    );
+    writeFileSync(
+      join(origin, "packages/shared/src/indicators", indicators),
       "export {};\n"
     );
     writeFileSync(join(origin, "apps/not-exported.txt"), "x\n");
@@ -218,8 +233,8 @@ describe("vertex-research-lenses-fetch", () => {
     return { app, run };
   };
 
-  it("replaces the runner directory with only the research-lens scripts", () => {
-    const { app, run } = setup(true);
+  it("replaces the runner directory with only the research-lens scripts and shared indicators", () => {
+    const { app, run } = setup();
     expect(run.status).toBe(0);
     expect(run.stderr).toContain("research lenses from origin/main");
     expect(
@@ -227,14 +242,114 @@ describe("vertex-research-lenses-fetch", () => {
         join(app, "scripts/research-lenses/collect-rotation-matrix.ts")
       )
     ).toBe(true);
+    expect(
+      existsSync(join(app, "packages/shared/src/indicators/index.ts"))
+    ).toBe(true);
     expect(existsSync(join(app, "apps"))).toBe(false);
     expect(existsSync(join(app, "stale.ts"))).toBe(false);
   });
 
   it("fails and keeps the previous runner directory when the branch has no collector", () => {
-    const { app, run } = setup(false);
+    const { app, run } = setup({ withCollector: false });
     expect(run.status).not.toBe(0);
     expect(run.stderr).toMatch(/collect-rotation-matrix\.ts/u);
     expect(existsSync(join(app, "stale.ts"))).toBe(true);
+  });
+
+  it("fails and keeps the previous runner directory when the branch has no shared indicators", () => {
+    const { app, run } = setup({ withIndicators: false });
+    expect(run.status).not.toBe(0);
+    expect(run.stderr).toMatch(/packages\/shared\/src\/indicators\/index\.ts/u);
+    expect(existsSync(join(app, "stale.ts"))).toBe(true);
+  });
+
+  it("exports every transitive runtime import of both collectors and loads cleanly in Bun", () => {
+    const fetchScript = read("./vertex-research-lenses-fetch");
+    const archiveMatch =
+      /git -C "\$REPO" archive "origin\/\$BRANCH" -- ([^|\n]+)\|/u.exec(
+        fetchScript
+      );
+    expect(archiveMatch?.[1]).toBeDefined();
+    const archivePaths = (archiveMatch?.[1] ?? "")
+      .trim()
+      .split(/\s+/u)
+      .filter(Boolean);
+    expect(archivePaths).toContain("scripts/research-lenses");
+    expect(archivePaths).toContain("packages/shared/src/indicators");
+
+    const moduleSpecifiers = (source: string): string[] => {
+      const cleaned = source
+        .replace(/\/\*[\s\S]*?\*\//gu, "")
+        .replace(/\/\/[^\n]*/gu, "");
+      const specs: string[] = [];
+      for (const pattern of [
+        /\b(?:import|export)\b[^"'`]*?\bfrom\s*["']([^"']+)["']/gu,
+        /\bimport\s*["']([^"']+)["']/gu,
+        /\bimport\s*\(\s*["']([^"']+)["']\s*\)/gu,
+      ]) {
+        for (const match of cleaned.matchAll(pattern)) {
+          const spec = match[1];
+          if (spec !== undefined) specs.push(spec);
+        }
+      }
+      return specs;
+    };
+
+    const entrypoints = [appScript(rotation), appScript(deepValue)];
+    const visited = new Set<string>();
+    const queue = [...entrypoints];
+    while (queue.length > 0) {
+      const current = queue.shift();
+      if (current === undefined || visited.has(current)) continue;
+      visited.add(current);
+      const currentRel = relative(repoRoot, current).replaceAll("\\", "/");
+      expect(
+        archivePaths.some(
+          (prefix) =>
+            currentRel === prefix || currentRel.startsWith(`${prefix}/`)
+        ),
+        `${currentRel} must be included in vertex-research-lenses-fetch archive paths`
+      ).toBe(true);
+
+      for (const spec of moduleSpecifiers(readFileSync(current, "utf8"))) {
+        if (spec.startsWith("node:")) continue;
+        expect(
+          spec.startsWith("./") || spec.startsWith("../"),
+          `${currentRel} imports non-builtin package ${spec}, unavailable in isolated git archive`
+        ).toBe(true);
+        const target = resolve(dirname(current), spec);
+        expect(existsSync(target), `${currentRel} -> ${spec}`).toBe(true);
+        if (!visited.has(target)) queue.push(target);
+      }
+    }
+
+    const exportRoot = mkdtempSync(join(tmpdir(), "vtx-lenses-export-"));
+    dirs.push(exportRoot);
+    for (const relPath of archivePaths) {
+      cpSync(join(repoRoot, relPath), join(exportRoot, relPath), {
+        recursive: true,
+      });
+    }
+    for (const entrypoint of entrypoints) {
+      const relEntry = relative(repoRoot, entrypoint);
+      const exportedEntry = join(exportRoot, relEntry);
+      // Runtime dynamic import inside a fresh Bun process tests module loading from the isolated
+      // export tree while keeping import.meta.main false so runIfMain does not execute the job.
+      const run = spawnSync(
+        "bun",
+        [
+          "--no-env-file",
+          "-e",
+          "await import(process.argv[1]);",
+          pathToFileURL(exportedEntry).href,
+        ],
+        {
+          cwd: exportRoot,
+          encoding: "utf8",
+        }
+      );
+      expect(run.stderr, relEntry).toBe("");
+      expect(run.status, relEntry).toBe(0);
+    }
   });
 });

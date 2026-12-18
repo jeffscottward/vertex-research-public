@@ -1,6 +1,6 @@
 # Research lenses: rotation matrix, deep value screen and valuation screen
 
-Updated: 2026-12-15. Research use only. Nothing in this feature creates, routes or simulates broker orders.
+Updated: 2026-12-17. Research use only. Nothing in this feature creates, routes or simulates broker orders.
 
 ## Purpose
 
@@ -26,7 +26,7 @@ The reel gives no numbers. Every proxy and cutoff is ours, not the reel's, and t
 | Procedures, operator gate, bounded fetch, 60 s cache | `packages/api/src/server/research-lenses.ts` |
 | Setting `VERTEX_RESEARCH_LENSES_URL` (with `VERTEX_DEPLOY_STATUS_TOKEN`) | `packages/config/src/server.ts`, `apps/web/src/app/api/orpc/[...rest]/route.ts` |
 | Pages | `apps/web/src/app/(portal)/rotation-matrix/`, `apps/web/src/app/(portal)/deep-value/`, `apps/web/src/components/portal/{rotation-matrix,deep-value}-workspace.tsx` |
-| Data jobs (rig): rotation matrix, deep value | `scripts/research-lenses/` |
+| Data jobs (rig): rotation matrix, deep value | `scripts/research-lenses/`, `packages/shared/src/indicators/` |
 | Rig units, fetch and push scripts (rig → QuantVPS) | `infra/quant-vps/research-lenses/` |
 | Tailnet Caddy route | `infra/quant-vps/status/Caddyfile.tailnet` (`@lens_caller`) |
 | Browser test | `tests/e2e/research-lenses.spec.ts` |
@@ -37,7 +37,7 @@ All four procedures are operator-only (`requireOperator`). Agent API keys and MC
 
 The data jobs live in this repo (`scripts/research-lenses/`, ported on 2026-11-10 from the archived vertex-research repo) and run on dev-rig. The web app reads their output; it does not recompute the matrix or the ranking.
 
-1. Rig jobs write JSON. Before each run, `vertex-research-lenses-fetch` (ExecStartPre) exports `scripts/research-lenses` from `origin/vertex/rebuild-darkfactory-20260921` of the local vertex-research-public clone into `~/.local/share/vertex-research-lenses/app`, so no job runs from a working checkout (`LENSES_BRANCH` in `~/.config/vertex/research-lenses.env` overrides the branch).
+1. Rig jobs write JSON. Before each run, `vertex-research-lenses-fetch` (ExecStartPre) exports `scripts/research-lenses` and `packages/shared/src/indicators` from `origin/vertex/rebuild-darkfactory-20260921` of the local vertex-research-public clone into `~/.local/share/vertex-research-lenses/app`, so no job runs from a working checkout (`LENSES_BRANCH` in `~/.config/vertex/research-lenses.env` overrides the branch).
    - Rotation matrix: `vertex-rotation-matrix.timer` (weekdays 16:40 and 18:30 New York time, at boot) runs `collect-rotation-matrix.ts` and writes `~/.local/share/vertex-research-lenses/data/rotation-matrix/latest.json` (Nasdaq screener metadata, daily closes from IBKR for our names and Yahoo for the rest, see "IBKR first" below; about 1.8 MB).
    - Deep value: `vertex-deep-value.timer` (weekdays 16:55 and 18:50 New York time, at boot) runs `collect-deep-value.ts` with the rotation matrix document, ordered after the rotation matrix job; the fetch script takes a lock, so the two jobs never replace the runner directory at once and writes `~/.local/share/vertex-research-lenses/data/deep-value/latest.json` (SEC XBRL, daily bars from IBKR for our names and Yahoo for the rest; about 2 MB).
 2. `vertex-research-lenses-push.path` (rig user unit) starts `push-research-lenses.sh` when either file changes. The script checks that each file is valid JSON, copies it with `scp` to QuantVPS and renames it into place, so a reader never sees a partial file.
