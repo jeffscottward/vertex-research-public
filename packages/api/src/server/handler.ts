@@ -33,9 +33,11 @@ export const AGENT_API_KEY_PROCEDURE_ROOTS: readonly string[] = Object.freeze([
 // sector rotation scheduler collects and records chat delivery results with a write key, and research agents read the snapshot with a
 // read key; sectorRotation.map stays session-only. The click-log CLI (scripts/vertex-click-log.ts)
 // reads clicks with an operator key; clickLog.record stays session-only, so a key never writes
-// clicks for a user. The pick-list importer (scripts/vertex-pick-lists.ts) stores snapshots with a
-// write key and research agents read lists, screens and the buy proposal with a read key; pickLists.syncBucket stays
-// session-only, so a key never edits baskets. The flow timer (infra/flow/quant-vps) samples with a write
+// clicks for a user. The pick-list importer (scripts/vertex-pick-lists.ts) stores snapshots and
+// refreshes an owned list bucket (pickLists.syncBucket; owner decision 2026-12-17, owner Discord
+// message (private)) with an operator write key, and research agents read lists, screens and the
+// buy proposal with a read key; read keys cannot call import or syncBucket, and syncBucket updates
+// only a basket owned by that pick list (CONFLICT on any other symbol). The flow timer (infra/flow/quant-vps) samples with a write
 // key (flow.collect) and research agents read flow.snapshot and flow.control with a read key.
 // openbb.* is a root: the OpenBB tick (scripts/openbb/tick.ts) writes ingest and recordRun with a
 // write key, and research agents read the other openbb.* procedures with a read key.
@@ -84,6 +86,7 @@ export const AGENT_API_KEY_PROCEDURE_PATHS: readonly string[] = Object.freeze([
   "pickLists.list",
   "pickLists.proposal",
   "pickLists.screen",
+  "pickLists.syncBucket",
   "flow.collect",
   "flow.snapshot",
   "flow.control",

@@ -175,11 +175,10 @@ export const toDecimalString = (value: number, digits: number): string => {
 const nullableNumber = (value: string | null): number | null =>
   value === null ? null : Number(value);
 
-const toPickListOutput = ({
-  list,
-  latest,
-  snapshotCount,
-}: PickListWithLatest): PickListOutput => ({
+const toPickListOutput = (
+  { list, latest, snapshotCount }: PickListWithLatest,
+  redactThesis = false
+): PickListOutput => ({
   bucketSymbol: list.bucketSymbol,
   id: list.id,
   latest: {
@@ -193,7 +192,7 @@ const toPickListOutput = ({
       sector: member.sector,
       symbol: member.symbol,
       targetPrice: nullableNumber(member.targetPrice),
-      thesis: member.thesis,
+      thesis: redactThesis ? null : member.thesis,
       weight: nullableNumber(member.weight),
     })),
     method: latest.method,
@@ -204,6 +203,31 @@ const toPickListOutput = ({
   source: list.source,
   sourceLabel: list.sourceLabel,
 });
+
+const sameBucketState = (
+  existing: BasketWithMembers,
+  name: string,
+  members: readonly Readonly<{ symbol: string; weight: string }>[]
+): boolean => {
+  if (
+    existing.basket.name !== name ||
+    existing.members.length !== members.length
+  )
+    return false;
+  const current = [...existing.members].sort((left, right) =>
+    left.symbol.localeCompare(right.symbol)
+  );
+  const next = [...members].sort((left, right) =>
+    left.symbol.localeCompare(right.symbol)
+  );
+  return current.every((entry, index) => {
+    const target = next[index] as Readonly<{ symbol: string; weight: string }>;
+    return (
+      entry.symbol === target.symbol &&
+      Number(entry.weight) === Number(target.weight)
+    );
+  });
+};
 
 type ImportMember = PickListImportInput["members"][number];
 
@@ -500,8 +524,16 @@ const listPickLists = api.pickLists.list
     const failures = factories(errors);
     const repository = pickListsFor(context, failures);
     try {
-      const items = await repository.listByUser(context.principal.userId);
-      return { items: items.map(toPickListOutput) };
+      // Read-only agent viewers have no lists of their own; they inspect operator lists with
+      // private member thesis text redacted.
+      const items = context.callerIsAgentViewer
+        ? await repository.listByUserEmails(context.operatorEmails)
+        : await repository.listByUser(context.principal.userId);
+      return {
+        items: items.map((entry) =>
+          toPickListOutput(entry, context.callerIsAgentViewer)
+        ),
+      };
     } catch (error) {
       return mapError(error, failures);
     }
@@ -532,6 +564,19 @@ const syncBucket = api.pickLists.syncBucket
         // Only the basket this list created is its bucket; any other basket keeps the symbol.
         if (existing.basket.id !== found.list.bucketBasketId)
           throw failures.CONFLICT();
+        // Skip basket writes when name and equal-weight members are unchanged so the basket keeps
+        // its fixed baseDate and return history across daily adapter syncs.
+        if (
+          found.list.bucketSymbol === symbol &&
+          sameBucketState(existing, name, members)
+        ) {
+          return {
+            basketId: existing.basket.id,
+            list: toPickListOutput(found),
+            memberCount: kept.length,
+            omitted,
+          };
+        }
         basket = await baskets.update({
           id: existing.basket.id,
           members,
@@ -591,7 +636,9 @@ const screen = api.pickLists.screen
     const repository = pickListsFor(context, failures);
     let found: PickListWithLatest | null;
     try {
-      found = await repository.get(input.id, context.principal.userId);
+      found = context.callerIsAgentViewer
+        ? await repository.getByUserEmails(input.id, context.operatorEmails)
+        : await repository.get(input.id, context.principal.userId);
     } catch (error) {
       return mapError(error, failures);
     }

@@ -134,19 +134,21 @@ describe("ourNames", () => {
 });
 
 describe("deepValueUniverse", () => {
-  it("keeps plain tickers only and sends the job's headers once, without retry", async () => {
+  const screenerBody = (symbols: readonly string[]) => ({
+    data: {
+      rows: Array.from({ length: 1000 }, (_, i) => ({
+        symbol: symbols[i] ?? "1",
+      })),
+    },
+  });
+
+  it("keeps plain tickers only and sends a platform User-Agent with a timeout", async () => {
     const inits: RequestInit[] = [];
     const symbols = ["AAPL", "BRK.B", "TOOLONG", "ABC"];
-    const { io, requests } = testIo({
+    const { io, requests, sleeps } = testIo({
       fetch: async (_url, init) => {
         inits.push(init);
-        return jsonResponse({
-          data: {
-            rows: Array.from({ length: 1000 }, (_, i) => ({
-              symbol: symbols[i] ?? "1",
-            })),
-          },
-        });
+        return jsonResponse(screenerBody(symbols));
       },
     });
     expect((await deepValueUniverse(io)).map((row) => row.symbol)).toEqual([
@@ -158,8 +160,57 @@ describe("deepValueUniverse", () => {
     ]);
     expect(inits[0]?.headers).toEqual({
       accept: "application/json",
-      "user-agent": "Mozilla/5.0 vertex-research/deep-value",
+      "user-agent":
+        "Mozilla/5.0 (X11; Linux x86_64) vertex-research/deep-value",
     });
+    expect(inits[0]?.signal).toBeInstanceOf(AbortSignal);
+    expect(sleeps).toEqual([]);
+  });
+
+  it("retries HTTP 429 (5 s x try) and transient failures (1 s x try)", async () => {
+    let limitedCalls = 0;
+    const limited = testIo({
+      fetch: async () => {
+        limitedCalls += 1;
+        return limitedCalls === 1
+          ? jsonResponse({}, 429)
+          : jsonResponse(screenerBody(["AAPL"]));
+      },
+    });
+    expect(
+      (await deepValueUniverse(limited.io)).map((row) => row.symbol)
+    ).toEqual(["AAPL"]);
+    expect(limited.sleeps).toEqual([5000]);
+
+    let flakyCalls = 0;
+    const flaky = testIo({
+      fetch: async () => {
+        flakyCalls += 1;
+        if (flakyCalls === 1) return jsonResponse({}, 503);
+        if (flakyCalls === 2) throw new Error("The operation timed out.");
+        return jsonResponse(screenerBody(["ABC"]));
+      },
+    });
+    expect(
+      (await deepValueUniverse(flaky.io)).map((row) => row.symbol)
+    ).toEqual(["ABC"]);
+    expect(flaky.sleeps).toEqual([1000, 2000]);
+  });
+
+  it("throws after exhausting 3 retries on HTTP 429 or network errors", async () => {
+    const limited = testIo({ fetch: async () => jsonResponse({}, 429) });
+    await expect(deepValueUniverse(limited.io)).rejects.toThrow("HTTP 429");
+    expect(limited.sleeps).toEqual([5000, 10_000]);
+
+    const down = testIo({
+      fetch: async () => {
+        throw new Error("The operation timed out.");
+      },
+    });
+    await expect(deepValueUniverse(down.io)).rejects.toThrow(
+      "The operation timed out."
+    );
+    expect(down.sleeps).toEqual([1000, 2000]);
   });
 });
 

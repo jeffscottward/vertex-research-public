@@ -1,6 +1,6 @@
 # Pick lists
 
-Updated: 2026-11-05. Research only. A pick list is a dated snapshot of an external stock-pick list (a newsletter's picks, a strategy's holdings, the owner's wish list), stored with provenance on every row. A list can become a bucket (an equal-weight basket), a daily screen reports trend gates and rotation quadrants per member, and a read-only buy proposal suggests one defined-risk option structure per bucket member. No procedure places an order, creates an intent or touches a broker; a pick, a passing gate or a quadrant never authorizes a trade.
+Updated: 2026-12-17. Research only. A pick list is a dated snapshot of an external stock-pick list (a newsletter's picks, a strategy's holdings, the owner's wish list), stored with provenance on every row. A list can become a bucket (an equal-weight basket), a daily screen reports trend gates and rotation quadrants per member, and a read-only buy proposal suggests one defined-risk option structure per bucket member. No procedure places an order, creates an intent or touches a broker; a pick, a passing gate or a quadrant never authorizes a trade.
 
 ## Parts
 
@@ -23,15 +23,15 @@ Updated: 2026-11-05. Research only. A pick list is a dated snapshot of an extern
 
 ## Access
 
-- Every procedure is operator-only and scoped to the caller's user id. One exception: the read-only agent viewer (`VERTEX_AGENT_VIEWER_EMAILS`) has no lists of its own, so `pickLists.proposal` reads the buckets of the active, email-verified operator accounts (`VERTEX_OPERATOR_EMAILS`) for it (owner decision 2026-11-05, card vertex-bucket-buy-proposal). The viewer still cannot call any write procedure, and an API key always reads its owner's buckets.
-- Agent keys: `pickLists.import` needs a write key (the importer); `pickLists.list`, `pickLists.proposal` and `pickLists.screen` accept a read key. `pickLists.syncBucket` is session-only, so a key never edits baskets.
+- Every procedure is operator-only and scoped to the caller's user id. One exception: the read-only agent viewer (`VERTEX_AGENT_VIEWER_EMAILS`) has no lists of its own, so `pickLists.list` (with private member `thesis` redacted to `null`), `pickLists.screen` (via targeted lookup), and `pickLists.proposal` read the active, email-verified operator accounts (`VERTEX_OPERATOR_EMAILS`) for it (owner decisions 2026-11-05 and 2026-12-17, owner Discord message (private)). The viewer still cannot call any write procedure (`pickLists.import`, `pickLists.syncBucket`), and an API key always reads its owner's lists and buckets.
+- Agent keys: `pickLists.import` and `pickLists.syncBucket` require an operator write key (owner decision 2026-12-17, owner Discord message (private); `syncBucket` updates only a basket owned by that pick list and skips writes when unchanged). `pickLists.list`, `pickLists.proposal` and `pickLists.screen` accept a read key.
 
 ## Buckets
 
 `pickLists.syncBucket { id, bucketSymbol }` turns the latest snapshot into a basket:
 
 - Members are ordered by rank (unranked last), then symbol. The first 50 (the basket limit) are kept at equal weights (`equalBasketWeights`); the rest are returned as `omitted`. Source weights are kept on the snapshot but not used.
-- Ownership is by basket id: the list records the symbol and the id of the basket it created (`bucket_basket_id`, cleared when that basket is deleted). An existing basket with the requested symbol is updated only when it is that basket: its members and name are replaced (which clears its fixed base; see [baskets.md](baskets.md)). Any other basket with the symbol is a `CONFLICT`, even when the list once used the symbol (for example after its bucket was deleted and another list took the symbol). A missing bucket is created again.
+- Ownership is by basket id: the list records the symbol and the id of the basket it created (`bucket_basket_id`, cleared when that basket is deleted). An existing basket with the requested symbol is updated only when it is that basket: if its name and equal-weight members are unchanged, the call is a no-op that preserves its fixed `baseDate`; otherwise its members and name are replaced (which clears its fixed base; see [baskets.md](baskets.md)). Any other basket with the symbol is a `CONFLICT`, even when the list once used the symbol (for example after its bucket was deleted and another list took the symbol). A missing bucket is created again.
 - When the list cannot record a basket this call created (storage error, or the list was deleted meanwhile), the new basket is removed again (best effort) and the error is returned, so a retry does not meet its own orphan as a `CONFLICT`.
 - The portal links to `/baskets?symbol=<symbol>`.
 
@@ -70,17 +70,20 @@ The newest bar is dropped while its session is still running, so every gate uses
 
 A source implements the port `PickListSource { id, label, load(): Promise<PickListImportInput[]> }`; `createPickListSourceRegistry` selects one by id and rejects duplicate ids. Adapters take their reader by injection:
 
-- `json` (`jsonFileSource`): a document `{ source, sourceLabel, lists: [{ slug, name, asOf?, members }] }` or one `pickLists.import` body. Every snapshot is validated with the contract schema; the method is always `manual`.
-- `wishlist` (`wishlistTomlSource`): the owner's wish-list TOML (repeated `[[symbol]]` tables with `symbol`, `enabled`, `note`). Enabled symbols only (a missing `enabled` counts as enabled); the note becomes the thesis; budgets are not imported. One list: source `wishlist`, label "Owner wish list", slug `wishlist`, name "Wish list".
+- `json` (`jsonFileSource`): a document `{ source, sourceLabel, lists: [{ slug, name, asOf?, members }] }` or one `pickLists.import` body. Every snapshot is validated with the contract schema; `method` defaults to `manual` and can be set to `adapter` via `--method adapter` (overriding any `method` field in the file).
+- `wishlist` (`wishlistTomlSource`): the owner's wish-list TOML (repeated `[[symbol]]` tables with `symbol`, `enabled`, `note`). Enabled symbols only (a missing `enabled` counts as enabled); the note becomes the thesis; budgets are not imported. One list: source `wishlist`, label "Owner wish list", slug `wishlist`, name "Wish list". Always `manual`.
 
 ```sh
 VERTEX_ORIGIN=https://vertex.example VERTEX_AGENT_API_KEY=... \
-  bun run vertex:pick-lists -- import --adapter json|wishlist --file <path> [--as-of YYYY-MM-DD] [--dry-run]
+  bun run vertex:pick-lists -- import --adapter json|wishlist --file <path> \
+    [--as-of YYYY-MM-DD] [--method manual|adapter] [--sync-bucket <slug>=<SYMBOL> ...] [--dry-run]
 ```
 
 - `--as-of` dates the wish-list snapshot (default: today in New York) and fills JSON lists without a date.
-- Each snapshot is posted to `/api/orpc/pickLists/import` with the operator agent write key in `x-api-key`. The key is never printed.
-- `--dry-run` prints the validated snapshots and sends nothing (no settings needed).
+- `--method manual|adapter` sets the provenance method on JSON snapshots (default `manual`).
+- `--sync-bucket <slug>=<SYMBOL>` (repeatable) refreshes the owned bucket after all snapshots import cleanly.
+- Each request uses `x-api-key` and `redirect: "error"`. The key is never printed.
+- `--dry-run` validates snapshots and `--sync-bucket` mappings, prints the JSON array, and sends nothing (no settings needed).
 - Exit codes: 0 success, 2 usage error, 1 any other failure.
 
 ## Data sources and design
