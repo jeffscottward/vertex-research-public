@@ -1,0 +1,456 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1120 500"
+  role="img"
+  aria-label="Architecture and data flow for OpenBar additions in Vertex Research"
+>
+  <defs>
+    <linearGradient id="archBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0d1117" />
+      <stop offset="100%" stop-color="#131922" />
+    </linearGradient>
+    <marker
+      id="arrGold"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M1 1.5 L8.5 5 L1 8.5 Z" fill="#f2cc60" />
+    </marker>
+    <marker
+      id="arrGreen"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M1 1.5 L8.5 5 L1 8.5 Z" fill="#3fb950" />
+    </marker>
+  </defs>
+
+  <rect width="1120" height="500" rx="16" fill="url(#archBg)" />
+  <rect
+    x="1"
+    y="1"
+    width="1118"
+    height="498"
+    rx="15"
+    fill="none"
+    stroke="#263040"
+    stroke-width="1.5"
+  />
+
+  <text
+    x="36"
+    y="44"
+    fill="#f0f6fc"
+    font-family="system-ui, sans-serif"
+    font-size="21"
+    font-weight="700"
+  >
+    Data Flow &amp; Boundary Architecture
+  </text>
+  <text
+    x="36"
+    y="66"
+    fill="#8b949e"
+    font-family="system-ui, sans-serif"
+    font-size="13"
+  >
+    No new DB tables · no new paid feeds · no order, arming, risk, or share
+    paths touched
+  </text>
+
+  <!-- Column 1: Existing Data Source -->
+  <g transform="translate(36, 118)">
+    <rect
+      width="212"
+      height="236"
+      rx="12"
+      fill="#161b22"
+      stroke="#30363d"
+      stroke-width="1.3"
+    />
+    <text
+      x="18"
+      y="30"
+      fill="#8b949e"
+      font-family="ui-monospace, monospace"
+      font-size="10"
+      font-weight="700"
+    >
+      EXISTING SOURCE
+    </text>
+    <text
+      x="18"
+      y="54"
+      fill="#f0f6fc"
+      font-family="system-ui, sans-serif"
+      font-size="15"
+      font-weight="700"
+    >
+      oRPC marketData.bars
+    </text>
+    <text
+      x="18"
+      y="76"
+      fill="#8b949e"
+      font-family="system-ui, sans-serif"
+      font-size="12"
+    >
+      IBKR read-only OHLCV
+    </text>
+
+    <rect
+      x="18"
+      y="98"
+      width="176"
+      height="44"
+      rx="8"
+      fill="#0d1117"
+      stroke="#263040"
+    />
+    <text
+      x="30"
+      y="117"
+      fill="#c9d1d9"
+      font-family="ui-monospace, monospace"
+      font-size="11"
+    >
+      /charts &amp; /stock/[sym]
+    </text>
+    <text
+      x="30"
+      y="133"
+      fill="#8b949e"
+      font-family="system-ui, sans-serif"
+      font-size="10.5"
+    >
+      Active bar series + replay
+    </text>
+
+    <rect
+      x="18"
+      y="156"
+      width="176"
+      height="58"
+      rx="8"
+      fill="#0d1117"
+      stroke="#263040"
+    />
+    <text
+      x="30"
+      y="175"
+      fill="#c9d1d9"
+      font-family="ui-monospace, monospace"
+      font-size="11"
+    >
+      useWatchlistBars()
+    </text>
+    <text
+      x="30"
+      y="191"
+      fill="#8b949e"
+      font-family="system-ui, sans-serif"
+      font-size="10.5"
+    >
+      1Y daily OHLCV (cap 12)
+    </text>
+    <text
+      x="30"
+      y="206"
+      fill="#3fb950"
+      font-family="system-ui, sans-serif"
+      font-size="10"
+    >
+      Single DailyBar[] shared
+    </text>
+  </g>
+
+  <path
+    d="M248 210 C295 210, 295 170, 336 170"
+    fill="none"
+    stroke="#f2cc60"
+    stroke-width="2"
+    marker-end="url(#arrGold)"
+  />
+  <path
+    d="M248 286 C295 286, 295 362, 336 362"
+    fill="none"
+    stroke="#3fb950"
+    stroke-width="2"
+    marker-end="url(#arrGreen)"
+  />
+
+  <!-- Column 2: Pure TypeScript Compute Layer -->
+  <g transform="translate(340, 96)">
+    <rect
+      width="346"
+      height="196"
+      rx="12"
+      fill="#161b22"
+      stroke="#d4a72c"
+      stroke-width="1.3"
+    />
+    <text
+      x="18"
+      y="28"
+      fill="#f2cc60"
+      font-family="ui-monospace, monospace"
+      font-size="10"
+      font-weight="700"
+    >
+      PURE CHART MODULES (100% UNIT COVERAGE)
+    </text>
+
+    <g
+      transform="translate(16, 42)"
+      font-family="ui-monospace, monospace"
+      font-size="11"
+    >
+      <rect width="152" height="44" rx="6" fill="#0d1117" stroke="#2d3a4b" />
+      <text x="10" y="19" fill="#f0f6fc">indicator-math.ts</text>
+      <text x="10" y="34" fill="#8b949e" font-size="10">LinReg ±2σ + R²</text>
+
+      <rect
+        x="162"
+        width="152"
+        height="44"
+        rx="6"
+        fill="#0d1117"
+        stroke="#2d3a4b"
+      />
+      <text x="172" y="19" fill="#f0f6fc">measure-ruler.ts</text>
+      <text x="172" y="34" fill="#8b949e" font-size="10">
+        ΔP · % · bars · vol
+      </text>
+
+      <rect
+        y="54"
+        width="152"
+        height="44"
+        rx="6"
+        fill="#0d1117"
+        stroke="#2d3a4b"
+      />
+      <text x="10" y="73" fill="#f0f6fc">drawing-history.ts</text>
+      <text x="10" y="88" fill="#8b949e" font-size="10">
+        Undo/Redo stack (50)
+      </text>
+
+      <rect
+        x="162"
+        y="54"
+        width="152"
+        height="44"
+        rx="6"
+        fill="#0d1117"
+        stroke="#2d3a4b"
+      />
+      <text x="172" y="73" fill="#f0f6fc">workstation.ts</text>
+      <text x="172" y="88" fill="#8b949e" font-size="10">
+        8 tools · CSV · names
+      </text>
+
+      <rect
+        y="108"
+        width="314"
+        height="32"
+        rx="6"
+        fill="#0d1117"
+        stroke="#2d3a4b"
+      />
+      <text x="10" y="128" fill="#f0f6fc">chart-navigation.ts</text>
+      <text x="150" y="128" fill="#8b949e" font-size="10">
+        UTC-day nearest-bar jump
+      </text>
+    </g>
+  </g>
+
+  <g transform="translate(340, 310)">
+    <rect
+      width="346"
+      height="128"
+      rx="12"
+      fill="#161b22"
+      stroke="#3fb950"
+      stroke-width="1.3"
+    />
+    <text
+      x="18"
+      y="28"
+      fill="#3fb950"
+      font-family="ui-monospace, monospace"
+      font-size="10"
+      font-weight="700"
+    >
+      PURE SCREENER ENGINE (100% UNIT COVERAGE)
+    </text>
+    <text
+      x="18"
+      y="52"
+      fill="#f0f6fc"
+      font-family="ui-monospace, monospace"
+      font-size="12"
+    >
+      watchlist-technicals-model.ts
+    </text>
+    <text
+      x="18"
+      y="74"
+      fill="#c9d1d9"
+      font-family="system-ui, sans-serif"
+      font-size="11.5"
+    >
+      Reuses shared rsi() + indicator-math ema/macd/boll
+    </text>
+    <text
+      x="18"
+      y="94"
+      fill="#8b949e"
+      font-family="system-ui, sans-serif"
+      font-size="11.5"
+    >
+      Contiguous 20-day RVOL, symmetric -4..+4 score
+    </text>
+    <text
+      x="18"
+      y="114"
+      fill="#8b949e"
+      font-family="system-ui, sans-serif"
+      font-size="11.5"
+    >
+      Feeds @darkfactory/ui DataTable + SegmentedPills
+    </text>
+  </g>
+
+  <line
+    x1="686"
+    y1="194"
+    x2="758"
+    y2="194"
+    stroke="#f2cc60"
+    stroke-width="2"
+    marker-end="url(#arrGold)"
+  />
+  <line
+    x1="686"
+    y1="374"
+    x2="758"
+    y2="374"
+    stroke="#3fb950"
+    stroke-width="2"
+    marker-end="url(#arrGreen)"
+  />
+
+  <!-- Column 3: Upgraded UI Surfaces -->
+  <g transform="translate(764, 96)">
+    <rect
+      width="320"
+      height="196"
+      rx="12"
+      fill="#161b22"
+      stroke="#58a6ff"
+      stroke-width="1.3"
+    />
+    <text
+      x="18"
+      y="28"
+      fill="#58a6ff"
+      font-family="ui-monospace, monospace"
+      font-size="10"
+      font-weight="700"
+    >
+      UPGRADED UI SURFACE
+    </text>
+    <text
+      x="18"
+      y="52"
+      fill="#f0f6fc"
+      font-family="system-ui, sans-serif"
+      font-size="15"
+      font-weight="700"
+    >
+      ChartWorkstation &amp; BarReplay
+    </text>
+    <g
+      transform="translate(18, 68)"
+      font-family="system-ui, sans-serif"
+      font-size="11.5"
+      fill="#c9d1d9"
+    >
+      <text y="14">• Draw menu (8 tools) · Lock · Undo/Redo</text>
+      <text y="34">• Transient ruler readout (reserved slot)</text>
+      <text y="54">• Alt+G Go to date · [ / ] replay step</text>
+      <text y="74">• Shared downloadCsv · LinReg R² in Data</text>
+      <text y="94">• 44×44 px box + compact chrome (MASTER)</text>
+    </g>
+  </g>
+
+  <g transform="translate(764, 310)">
+    <rect
+      width="320"
+      height="128"
+      rx="12"
+      fill="#161b22"
+      stroke="#58a6ff"
+      stroke-width="1.3"
+    />
+    <text
+      x="18"
+      y="28"
+      fill="#58a6ff"
+      font-family="ui-monospace, monospace"
+      font-size="10"
+      font-weight="700"
+    >
+      UPGRADED UI SURFACE
+    </text>
+    <text
+      x="18"
+      y="52"
+      fill="#f0f6fc"
+      font-family="system-ui, sans-serif"
+      font-size="15"
+      font-weight="700"
+    >
+      /watchlist Technicals Tab
+    </text>
+    <g
+      transform="translate(18, 68)"
+      font-family="system-ui, sans-serif"
+      font-size="11.5"
+      fill="#c9d1d9"
+    >
+      <text y="14">• @darkfactory/ui DataTable + filter pills</text>
+      <text y="34">• Definite states: loading / operator / error</text>
+      <text y="54">• Cap disclosure (12) + TickerLink to /charts</text>
+    </g>
+  </g>
+
+  <rect
+    x="36"
+    y="454"
+    width="1048"
+    height="28"
+    rx="6"
+    fill="#21262d"
+    stroke="#30363d"
+  />
+  <text
+    x="560"
+    y="472"
+    text-anchor="middle"
+    fill="#c9d1d9"
+    font-family="ui-monospace, monospace"
+    font-size="11"
+  >
+    NON-NEGOTIABLE BOUNDARY: display &amp; research only · no orders · no arming
+    · no risk edits · no share proposals
+  </text>
+</svg>
