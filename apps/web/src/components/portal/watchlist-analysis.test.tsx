@@ -196,7 +196,13 @@ describe("watchlist tabs", () => {
     expect(tablist?.getAttribute("aria-label")).toBe("Watchlist views");
     expect(
       [...document.querySelectorAll('[role="tab"]')].map((t) => t.textContent)
-    ).toEqual(["Overview", "Relationships", "Research", "Exposure"]);
+    ).toEqual([
+      "Overview",
+      "Technicals",
+      "Relationships",
+      "Research",
+      "Exposure",
+    ]);
     expect(tab("Overview").getAttribute("aria-selected")).toBe("true");
     expect(tab("Overview").tabIndex).toBe(0);
     expect(tab("Research").tabIndex).toBe(-1);

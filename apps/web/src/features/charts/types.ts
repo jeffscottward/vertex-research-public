@@ -10,7 +10,12 @@ import type { ScriptPlot, ScriptSignal } from "@darkfactory/scripting";
 import type { DeepReadonly } from "@darkfactory/shared/vertex";
 import type { BuiltinPaneId } from "./chart-indicators.ts";
 import type { VertexStudyId } from "./vertex-studies.ts";
-import type { ChartType, Drawing, DrawingTool } from "./workstation.ts";
+import type {
+  ChartType,
+  Drawing,
+  DrawingPoint,
+  DrawingTool,
+} from "./workstation.ts";
 
 // Presentation-only ports. These are not wire contracts, broker authority, or a BFF.
 export interface ChartRecords {
@@ -251,7 +256,8 @@ export type CandleRenderer = Readonly<{
   // Replace all user drawings. onChange receives a drawing after a drag edit.
   setDrawings?: (
     drawings: readonly Drawing[],
-    onChange: (drawing: Drawing) => void
+    onChange: (drawing: Drawing) => void,
+    options?: Readonly<{ locked?: boolean }>
   ) => void;
   // Start one interactive drawing; onChange receives it when it is complete.
   startDrawing?: (
@@ -259,6 +265,16 @@ export type CandleRenderer = Readonly<{
     text: string,
     onChange: (drawing: Drawing) => void
   ) => void;
+  // Start a transient two-point measure ruler overlay (not persisted as a drawing).
+  startMeasure?: (
+    onComplete: (start: DrawingPoint, end: DrawingPoint) => void
+  ) => void;
+  // Remove any active transient measure ruler overlay.
+  clearMeasure?: () => void;
+  // Scroll the viewport to a bar timestamp (no animation for reduced-motion compliance).
+  scrollToTimestamp?: (timestamp: number) => void;
+  // Scroll back to the latest bar (no animation for reduced-motion compliance).
+  scrollToLatest?: () => void;
   // Called with the bar timestamp under the crosshair, or null when it leaves.
   onCrosshair?: (listener: (timestamp: number | null) => void) => void;
   // PNG data URL of the chart including drawings.

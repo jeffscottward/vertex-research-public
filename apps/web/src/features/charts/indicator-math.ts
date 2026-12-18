@@ -634,3 +634,79 @@ const fillSessionVwapBands = (
       );
   }
 };
+
+export type LinearRegressionBands = Readonly<{
+  upper: Line;
+  mid: Line;
+  lower: Line;
+  rSquared: Line;
+}>;
+
+// Ordinary least-squares linear regression channel over trailing `length` closes
+// with +/- `deviations` * population residual standard deviation bands and R^2 fit.
+export const linearRegressionChannel = (
+  values: readonly number[],
+  length: number,
+  deviations: number
+): LinearRegressionBands => {
+  if (
+    !Number.isSafeInteger(length) ||
+    length < 2 ||
+    length > MAX_INDICATOR_PERIOD
+  )
+    throw new RangeError(
+      `period must be an integer 2..${MAX_INDICATOR_PERIOD}`
+    );
+  const mult = positive("deviations", deviations);
+  const out: LinearRegressionBands = {
+    lower: empty(values.length),
+    mid: empty(values.length),
+    rSquared: empty(values.length),
+    upper: empty(values.length),
+  };
+  const xBar = (length - 1) / 2;
+  let sxx = 0;
+  for (let i = 0; i < length; i += 1) {
+    const dx = i - xBar;
+    sxx += dx * dx;
+  }
+  for (let end = length - 1; end < values.length; end += 1) {
+    const start = end - length + 1;
+    let sumY = 0;
+    let valid = true;
+    for (let i = 0; i < length; i += 1) {
+      const y = values[start + i];
+      if (y === undefined || !Number.isFinite(y)) {
+        valid = false;
+        break;
+      }
+      sumY += y;
+    }
+    if (!valid) continue;
+    const yBar = sumY / length;
+    let sxy = 0;
+    let syy = 0;
+    for (let i = 0; i < length; i += 1) {
+      const dx = i - xBar;
+      const dy = (values[start + i] as number) - yBar;
+      sxy += dx * dy;
+      syy += dy * dy;
+    }
+    const slope = sxy / sxx;
+    const intercept = yBar - slope * xBar;
+    const fittedEnd = intercept + slope * (length - 1);
+    let sse = 0;
+    for (let i = 0; i < length; i += 1) {
+      const residual = (values[start + i] as number) - (intercept + slope * i);
+      sse += residual * residual;
+    }
+    const sigma = Math.sqrt(Math.max(0, sse / length));
+    const r2 =
+      syy === 0 ? 0 : Math.min(1, Math.max(0, (sxy * sxy) / (sxx * syy)));
+    out.mid[end] = fittedEnd;
+    out.upper[end] = fittedEnd + mult * sigma;
+    out.lower[end] = fittedEnd - mult * sigma;
+    out.rSquared[end] = r2;
+  }
+  return out;
+};

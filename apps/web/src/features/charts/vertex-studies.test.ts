@@ -10,8 +10,8 @@ import {
   zipRows,
 } from "./vertex-studies.ts";
 
-// 40 daily bars with a rise and a fall, so every study has defined values.
-const bars = Array.from({ length: 40 }, (_, index) => {
+// 110 daily bars with a rise and a fall, so every study (including 100-bar LinReg) has defined values.
+const bars = Array.from({ length: 110 }, (_, index) => {
   const close = 100 + 8 * Math.sin(index / 4) + index * 0.2;
   return {
     close,
@@ -23,10 +23,10 @@ const bars = Array.from({ length: 40 }, (_, index) => {
 });
 
 describe("Vertex chart studies", () => {
-  it("lists sixteen studies with unique names and valid ids", () => {
-    expect(VERTEX_STUDY_IDS).toHaveLength(16);
+  it("lists seventeen studies with unique names and valid ids", () => {
+    expect(VERTEX_STUDY_IDS).toHaveLength(17);
     const names = VERTEX_STUDY_IDS.map((id) => VERTEX_STUDIES[id].name);
-    expect(new Set(names).size).toBe(16);
+    expect(new Set(names).size).toBe(17);
     for (const id of VERTEX_STUDY_IDS) {
       expect(VERTEX_STUDIES[id].id).toBe(id);
       expect(isVertexStudyId(id)).toBe(true);
@@ -124,7 +124,7 @@ describe("Vertex chart studies", () => {
       title: "Hist: ",
       type: "bar",
     });
-    expect(template.calc(bars)).toHaveLength(40);
+    expect(template.calc(bars)).toHaveLength(bars.length);
     // Low above high fails bar validation; the study shows nothing.
     const bad = [{ close: 1.5, high: 1, low: 2 }];
     expect(indicatorTemplate(VERTEX_STUDIES.atr, 2).calc(bad)).toEqual([{}]);
@@ -236,5 +236,18 @@ describe("Vertex chart studies", () => {
       foreground: "#ffffff",
     });
     expect(fallback?.[0]?.color).toBe("#feda00");
+  });
+
+  it("styles LinReg 100 (2σ) bands with dashed outer lines and solid midline", () => {
+    const styles = VERTEX_STUDIES.linreg.lineStyles?.({
+      accent: "#feda00",
+      falling: "#777777",
+      foreground: "#ffffff",
+    });
+    expect(styles).toEqual([
+      { color: "#feda00", dashedValue: [4, 4], size: 1.25, style: "dashed" },
+      { color: "#feda00", dashedValue: [0, 0], size: 1.5, style: "solid" },
+      { color: "#feda00", dashedValue: [4, 4], size: 1.25, style: "dashed" },
+    ]);
   });
 });

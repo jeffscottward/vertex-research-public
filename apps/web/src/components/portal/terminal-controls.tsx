@@ -179,8 +179,8 @@ export const TerminalSelect = ({
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}
         className={cn(
-          "inline-flex w-full items-center justify-between gap-2 rounded-md border border-border-strong bg-card text-left text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-1 disabled:cursor-not-allowed disabled:opacity-50",
-          size === "compact" ? "h-8 px-2.5 text-xs" : "min-h-11 px-3 text-sm",
+          "inline-flex min-h-11 w-full min-w-11 items-center justify-between gap-2 rounded-md border border-border-strong bg-card text-left text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-1 disabled:cursor-not-allowed disabled:opacity-50",
+          size === "compact" ? "px-2.5 text-xs" : "px-3 text-sm",
           open &&
             "border-[var(--vx-viz-gold-accent)] ring-1 ring-[var(--vx-viz-gold-accent)]/40"
         )}
@@ -238,8 +238,8 @@ export const TerminalSelect = ({
                 className={cn(
                   "flex w-full cursor-pointer select-none items-center justify-between gap-2 rounded-sm px-2.5 text-left text-xs transition-colors",
                   size === "compact"
-                    ? "min-h-8 py-1"
-                    : "min-h-10 py-1.5 text-sm",
+                    ? "min-h-11 py-1"
+                    : "min-h-11 py-1.5 text-sm",
                   option.disabled === true &&
                     "pointer-events-none text-muted-foreground opacity-50",
                   selected &&
@@ -300,8 +300,8 @@ export const TerminalToggleChip = ({
 }: TerminalToggleChipProps) => (
   <label
     className={cn(
-      "relative inline-flex select-none items-center gap-1.5 rounded-md border font-medium transition-colors focus-within:outline-2 focus-within:outline-ring focus-within:outline-offset-1",
-      size === "compact" ? "h-7 px-2 text-xs" : "min-h-11 px-3 text-sm",
+      "relative inline-flex min-h-11 min-w-11 select-none items-center gap-1.5 rounded-md border font-medium transition-colors focus-within:outline-2 focus-within:outline-ring focus-within:outline-offset-1",
+      size === "compact" ? "px-2.5 text-xs" : "px-3 text-sm",
       disabled
         ? "cursor-not-allowed border-border bg-muted/40 text-muted-foreground opacity-60"
         : checked

@@ -17,6 +17,7 @@ import {
   useState,
 } from "react";
 
+import { isTypingTarget } from "../lib/editable-target.ts";
 import type { NavigationItem } from "../lib/navigation.ts";
 import {
   type PaletteEntry,
@@ -25,14 +26,6 @@ import {
 } from "../lib/palette-commands.ts";
 
 export type { PaletteItem } from "../lib/palette-commands.ts";
-
-const isTypingTarget = (target: EventTarget | null): boolean => {
-  if (!(target instanceof HTMLElement)) return false;
-  return (
-    target.isContentEditable ||
-    ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)
-  );
-};
 
 export const toPaletteItems = (
   groups: readonly Readonly<{

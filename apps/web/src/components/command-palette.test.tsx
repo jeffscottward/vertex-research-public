@@ -299,6 +299,25 @@ describe("CommandPalette search trigger", () => {
       true
     );
   });
+
+  it("navigates via window.location.assign when no navigate handler is passed", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    try {
+      const container = document.createElement("div");
+      document.body.append(container);
+      const root = createRoot(container);
+      roots.push(root);
+      await act(async () => root.render(<CommandPalette items={items} />));
+      await key(window, { key: "/" });
+      const input = comboboxIn(container);
+      await key(input, { key: "ArrowUp" });
+      await key(input, { key: "Enter" });
+      expect(assign).toHaveBeenCalledWith("/audit");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe("toPaletteItems", () =>

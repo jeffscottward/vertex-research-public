@@ -58,6 +58,7 @@ import { type ListState, mapReadyItems } from "./watchlist-list-state.ts";
 import { WatchlistRelationships } from "./watchlist-relationships.tsx";
 import { WatchlistResearch } from "./watchlist-research.tsx";
 import { WatchlistTabs } from "./watchlist-tabs.tsx";
+import { WatchlistTechnicals } from "./watchlist-technicals.tsx";
 
 export interface WatchlistWorkspaceProps {
   readonly gateway?: WatchlistGateway;
@@ -79,6 +80,7 @@ export interface WatchlistWorkspaceProps {
 
 const WATCHLIST_VIEWS = [
   "overview",
+  "technicals",
   "relationships",
   "research",
   "exposure",
@@ -89,6 +91,7 @@ const VIEW_LABELS: Readonly<Record<WatchlistView, string>> = {
   overview: "Overview",
   relationships: "Relationships",
   research: "Research",
+  technicals: "Technicals",
 };
 type ViewState = Readonly<{
   active: WatchlistView;
@@ -265,7 +268,9 @@ export const WatchlistWorkspace = ({
     marketData,
     analysed,
     operator &&
-      (view.opened.has("relationships") || view.opened.has("exposure"))
+      (view.opened.has("technicals") ||
+        view.opened.has("relationships") ||
+        view.opened.has("exposure"))
   );
 
   // The analysis tabs need the list; until it is ready they say why.
@@ -735,6 +740,15 @@ export const WatchlistWorkspace = ({
       ))
     ),
     research: needsList((rows) => <WatchlistResearch items={rows} />),
+    technicals: operatorOnly(() =>
+      needsList((rows) => (
+        <WatchlistTechnicals
+          bars={bars}
+          symbols={analysed}
+          totalSymbols={rows.length}
+        />
+      ))
+    ),
   };
 
   return (
