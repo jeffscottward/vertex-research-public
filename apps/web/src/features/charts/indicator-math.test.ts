@@ -16,6 +16,7 @@ import {
   stochastic,
   trueRange,
   valueAt,
+  linearRegressionChannel,
   vwapBands,
 } from "./indicator-math.ts";
 
@@ -425,5 +426,50 @@ describe("VWAP with 1σ/2σ bands", () => {
         2
       )
     ).toThrow("low <= close <= high");
+  });
+});
+
+describe("linearRegressionChannel", () => {
+  it("computes exact OLS fit, symmetric bands, and R^2 on linear, flat, and noisy series", () => {
+    const perfect = [10, 12, 14, 16, 18];
+    const p = linearRegressionChannel(perfect, 4, 2);
+    expect(p.mid.slice(0, 3)).toEqual([null, null, null]);
+    expect(p.mid[3]).toBeCloseTo(16, 9);
+    expect(p.upper[3]).toBeCloseTo(16, 9);
+    expect(p.lower[3]).toBeCloseTo(16, 9);
+    expect(p.rSquared[3]).toBeCloseTo(1, 9);
+    expect(p.mid[4]).toBeCloseTo(18, 9);
+
+    const flat = [50, 50, 50, 50];
+    const f = linearRegressionChannel(flat, 4, 2);
+    expect(f.mid[3]).toBeCloseTo(50, 9);
+    expect(f.upper[3]).toBeCloseTo(50, 9);
+    expect(f.lower[3]).toBeCloseTo(50, 9);
+    expect(f.rSquared[3]).toBe(0);
+
+    const noisy = [10, 13, 12, 17, 16];
+    const n = linearRegressionChannel(noisy, 5, 2);
+    const mid = n.mid[4] as number;
+    const upper = n.upper[4] as number;
+    const lower = n.lower[4] as number;
+    const r2 = n.rSquared[4] as number;
+    expect(upper - mid).toBeCloseTo(mid - lower, 9);
+    expect(upper).toBeGreaterThan(mid);
+    expect(r2).toBeGreaterThan(0);
+    expect(r2).toBeLessThan(1);
+  });
+
+  it("emits null for windows with non-finite closes and rejects invalid params", () => {
+    const withGap = [10, Number.NaN, 12, 14, 16];
+    const result = linearRegressionChannel(withGap, 3, 2);
+    expect(result.mid[2]).toBeNull();
+    expect(result.mid[3]).toBeNull();
+    expect(result.mid[4]).toBeCloseTo(16, 9);
+
+    expect(() => linearRegressionChannel([1, 2, 3], 1, 2)).toThrow("period");
+    expect(() => linearRegressionChannel([1, 2, 3], 2.5, 2)).toThrow("period");
+    expect(() => linearRegressionChannel([1, 2, 3], 3, 0)).toThrow(
+      "deviations"
+    );
   });
 });

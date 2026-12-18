@@ -4,6 +4,7 @@ import {
   atr,
   bollinger,
   type Line,
+  linearRegressionChannel,
   lwma,
   macd,
   parabolicSar,
@@ -21,6 +22,7 @@ import { TREND_STUDIES } from "./trend-studies.ts";
 
 export const VERTEX_STUDY_IDS = [
   "boll",
+  "linreg",
   "vwap",
   "avwapYtd",
   "sar",
@@ -186,6 +188,51 @@ export const VERTEX_STUDIES: Readonly<Record<VertexStudyId, VertexStudy>> = {
     name: "VX_BOLL",
     placement: "candle",
     shortName: "BB",
+  },
+  linreg: {
+    calc: (bars, params) => {
+      const channel = linearRegressionChannel(
+        closes(bars),
+        param(params, 0),
+        param(params, 1)
+      );
+      return zipRows(bars.length, {
+        lower: channel.lower,
+        mid: channel.mid,
+        upper: channel.upper,
+      });
+    },
+    calcParams: [100, 2],
+    figures: [
+      line("upper", "Upper: "),
+      line("mid", "Mid: "),
+      line("lower", "Lower: "),
+    ],
+    id: "linreg",
+    label: "LinReg 100 (2σ)",
+    lineStyles: (palette) => [
+      {
+        color: palette.accent,
+        dashedValue: [4, 4],
+        size: 1.25,
+        style: "dashed",
+      },
+      {
+        color: palette.accent,
+        dashedValue: [0, 0],
+        size: 1.5,
+        style: "solid",
+      },
+      {
+        color: palette.accent,
+        dashedValue: [4, 4],
+        size: 1.25,
+        style: "dashed",
+      },
+    ],
+    name: "VX_LINREG",
+    placement: "candle",
+    shortName: "LinReg",
   },
   lwma: {
     calc: (bars, params) =>

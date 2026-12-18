@@ -21,7 +21,7 @@ import type {
   OrderflowProfilesSelection,
   SeriesPane,
 } from "./types.ts";
-import type { Drawing } from "./workstation.ts";
+import type { Drawing, DrawingPoint } from "./workstation.ts";
 
 const testGlobal = globalThis as typeof globalThis & {
   IS_REACT_ACT_ENVIRONMENT?: boolean;
@@ -69,13 +69,19 @@ const captions = { error: "error", loading: "loading", ready: "ready" };
 const fakeRenderer = () => {
   let crosshair: ((timestamp: number | null) => void) | undefined;
   let changed: ((drawing: Drawing) => void) | undefined;
+  let measureDone:
+    | ((start: DrawingPoint, end: DrawingPoint) => void)
+    | undefined;
   const renderer = {
+    clearMeasure: vi.fn(),
     dispose: vi.fn(),
     onCrosshair: vi.fn((listener: (timestamp: number | null) => void) => {
       crosshair = listener;
     }),
     replace: vi.fn(),
     resize: vi.fn(),
+    scrollToLatest: vi.fn(),
+    scrollToTimestamp: vi.fn(),
     setChartType: vi.fn(),
     setDrawings: vi.fn(),
     snapshot: vi.fn(() => "data:image/png;base64,AA"),
@@ -84,9 +90,16 @@ const fakeRenderer = () => {
         changed = onChange;
       }
     ),
+    startMeasure: vi.fn(
+      (onComplete: (start: DrawingPoint, end: DrawingPoint) => void) => {
+        measureDone = onComplete;
+      }
+    ),
   };
   return {
     complete: (drawing: Drawing) => changed?.(drawing),
+    completeMeasure: (start: DrawingPoint, end: DrawingPoint) =>
+      measureDone?.(start, end),
     hover: (timestamp: number | null) => crosshair?.(timestamp),
     renderer,
   };
@@ -149,6 +162,9 @@ const memoryStorage = (initial: Record<string, string> = {}) => {
   return {
     data,
     getItem: (key: string) => data.get(key) ?? null,
+    removeItem: (key: string) => {
+      data.delete(key);
+    },
     setItem: (key: string, value: string) => {
       data.set(key, value);
     },
@@ -167,12 +183,18 @@ describe("chart workstation", () => {
       [level],
       expect.any(Function)
     );
-    // A pressed state changes colour only; a font-weight change would shift layout.
+    // Open Draw menu and check every drawing tool button avoids layout-shifting font weight.
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>("[data-draw-menu]")?.click()
+    );
     const toggles = [...host.querySelectorAll("button[data-drawing-tool]")];
-    expect(toggles.length).toBeGreaterThan(0);
+    expect(toggles).toHaveLength(8);
     for (const toggle of toggles) {
       expect(toggle.className).not.toMatch(/font-(semibold|bold|medium)/);
     }
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>("[data-draw-menu]")?.click()
+    );
     const window = host.querySelector("[data-data-window]");
     expect(window?.textContent).toContain("12.00");
     expect(window?.textContent).toContain("+1.00 (+9.09%)");
@@ -260,6 +282,11 @@ describe("chart workstation", () => {
       expect.objectContaining({ close: 11.5, id: "b", open: 10.5 }),
     ]);
     expect(select?.getAttribute("data-value")).toBe("heikin-ashi");
+    const openDraw = async () =>
+      await act(async () =>
+        host.querySelector<HTMLButtonElement>("[data-draw-menu]")?.click()
+      );
+    await openDraw();
     await act(async () =>
       host
         .querySelector<HTMLButtonElement>("[data-drawing-tool='text']")
@@ -271,6 +298,7 @@ describe("chart workstation", () => {
       expect.any(Function)
     );
     expect(host.textContent).toContain("place the text note");
+    await openDraw();
     const input = host.querySelector<HTMLInputElement>("input[maxlength='80']");
     await act(async () => {
       if (input === null) return;
@@ -291,6 +319,7 @@ describe("chart workstation", () => {
       "Breakout",
       expect.any(Function)
     );
+    await openDraw();
     await act(async () =>
       host
         .querySelector<HTMLButtonElement>("[data-drawing-tool='trend']")
@@ -391,9 +420,16 @@ describe("chart workstation", () => {
       if (found === null) throw new Error(`${selector} missing`);
       return found;
     };
-    // A renderer without startDrawing: the tool does nothing and gives no instructions.
+    // A renderer without startDrawing or scrollToTimestamp: Draw tool and Alt+G do nothing.
+    await act(async () => button("[data-draw-menu]").click());
     await act(async () => button("[data-drawing-tool='trend']").click());
     expect(host.textContent).not.toContain("Click on the chart");
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { altKey: true, code: "KeyG", key: "g" })
+      );
+    });
+    expect(host.querySelector("[data-date-jump-bar]")).toBeNull();
     await act(async () => button("[data-chart-screenshot]").click());
     expect(host.textContent).toContain(
       "Screenshot not saved: this chart renderer has no image export"
@@ -422,6 +458,366 @@ describe("chart workstation", () => {
     return expect(
       host.querySelector("[data-object-tree]")?.textContent
     ).toContain("Candles");
+  });
+
+  it("supports undo/redo, keyboard shortcuts, lock drawings, measure ruler, CSV export, Go to date, Latest, and LinReg R²", async () => {
+    const fake = fakeRenderer();
+    const storage = memoryStorage();
+    const datedCandles: DisplayCandle[] = Array.from(
+      { length: 105 },
+      (_, i) => ({
+        close: 100 + i * 2,
+        high: 102 + i * 2,
+        id: `c-${i}`,
+        low: 99 + i * 2,
+        open: 100 + i * 2,
+        timestamp: Date.UTC(2026, 0, 1 + i, 14, 30),
+        volume: 1000 + i * 10,
+      })
+    );
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    roots.push(root);
+    await act(async () =>
+      root.render(
+        <ChartWorkstation
+          candles={datedCandles}
+          captions={captions}
+          factory={async () => fake.renderer}
+          label="NVDA 1D"
+          markers={[]}
+          now={() => new Date("2026-06-01T12:00:00.000Z")}
+          pricePrecision={2}
+          storage={storage}
+          studies={{ ema: [], extra: ["linreg"], sma: [], volume: true }}
+          symbol="NVDA"
+        />
+      )
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    // LinReg R² appears in Data window (1.000 on linear trend; warmup text on bar 0).
+    expect(host.querySelector("[data-data-window]")?.textContent).toContain(
+      "LinReg R²"
+    );
+    expect(host.querySelector("[data-data-window]")?.textContent).toContain(
+      "1.000"
+    );
+    await act(async () => fake.hover(datedCandles[0]?.timestamp ?? null));
+    expect(host.querySelector("[data-data-window]")?.textContent).toContain(
+      "Need 100+ bars"
+    );
+
+    // Draw menu ignores non-Escape keys and inside pointerdowns, closes on Escape, outside pointerdown, and lock.
+    const drawBtn = host.querySelector<HTMLButtonElement>("[data-draw-menu]");
+    await act(async () => drawBtn?.click());
+    expect(host.querySelector("[data-drawing-tool='ray']")).not.toBeNull();
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+      host
+        .querySelector("[data-drawing-tool='ray']")
+        ?.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    });
+    expect(host.querySelector("[data-drawing-tool='ray']")).not.toBeNull();
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    });
+    expect(host.querySelector("[data-drawing-tool='ray']")).toBeNull();
+
+    await act(async () => drawBtn?.click());
+    await act(async () => {
+      document.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    });
+    expect(host.querySelector("[data-drawing-tool='ray']")).toBeNull();
+
+    // Add a drawing, undo via Ctrl+Z, redo via Ctrl+Shift+Z, and lock drawings.
+    await act(async () => drawBtn?.click());
+    await act(async () =>
+      host
+        .querySelector<HTMLButtonElement>("[data-drawing-tool='ray']")
+        ?.click()
+    );
+    const ray: Drawing = {
+      id: "r1",
+      points: [
+        { timestamp: datedCandles[0]?.timestamp ?? 0, value: 100 },
+        { timestamp: datedCandles[10]?.timestamp ?? 0, value: 120 },
+      ],
+      text: "",
+      tool: "ray",
+    };
+    await act(async () => fake.complete(ray));
+    expect(host.querySelector("[data-drawing-id='r1']")).not.toBeNull();
+
+    // Typing inside an input suppresses Ctrl+Z.
+    const dummyInput = document.createElement("input");
+    host.append(dummyInput);
+    await act(async () => {
+      dummyInput.dispatchEvent(
+        new KeyboardEvent("keydown", { bubbles: true, ctrlKey: true, key: "z" })
+      );
+    });
+    expect(host.querySelector("[data-drawing-id='r1']")).not.toBeNull();
+    dummyInput.remove();
+
+    // Ctrl+Z undoes and persists to storage; a second Ctrl+Z at empty past is a no-op.
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { ctrlKey: true, key: "z" })
+      );
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { ctrlKey: true, key: "z" })
+      );
+    });
+    expect(host.querySelector("[data-drawing-id='r1']")).toBeNull();
+    expect(storage.data.get("vx.charts.drawings.NVDA")).toBe("[]");
+
+    // Ctrl+Shift+Z redoes and persists to storage.
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          ctrlKey: true,
+          key: "Z",
+          shiftKey: true,
+        })
+      );
+    });
+    expect(host.querySelector("[data-drawing-id='r1']")).not.toBeNull();
+
+    // Duplicate completion is a no-op; Ctrl+Z / Ctrl+Y while locked are no-ops; locking closes an open Draw menu.
+    await act(async () => fake.complete(ray));
+    await act(async () => drawBtn?.click());
+    const lockBtn = host.querySelector<HTMLButtonElement>(
+      "[data-drawings-lock]"
+    );
+    await act(async () => lockBtn?.click());
+    expect(host.querySelector("[data-drawing-tool='ray']")).toBeNull();
+    expect(fake.renderer.setDrawings).toHaveBeenLastCalledWith(
+      [ray],
+      expect.any(Function),
+      { locked: true }
+    );
+    expect(host.querySelector("[data-object-tree-locked]")).not.toBeNull();
+    expect(drawBtn?.disabled).toBe(true);
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { ctrlKey: true, key: "z" })
+      );
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { ctrlKey: true, key: "y" })
+      );
+    });
+    expect(host.querySelector("[data-drawing-id='r1']")).not.toBeNull();
+    await act(async () => lockBtn?.click());
+    expect(host.querySelector("[data-object-tree-locked]")).toBeNull();
+    // Plain key, Ctrl+Alt+Z, Ctrl+Y at empty future, and unrelated Ctrl+K are no-ops.
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "a" }));
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { altKey: true, ctrlKey: true, key: "z" })
+      );
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { ctrlKey: true, key: "y" })
+      );
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { ctrlKey: true, key: "k" })
+      );
+    });
+
+    // Measure ruler: activate, complete, see readout, clear with Escape and button.
+    const measureBtn = host.querySelector<HTMLButtonElement>(
+      "[data-chart-measure]"
+    );
+    await act(async () => measureBtn?.click());
+    expect(host.querySelector("[data-measure-readout]")?.textContent).toContain(
+      "Measure active"
+    );
+    await act(async () =>
+      fake.completeMeasure(
+        { timestamp: datedCandles[0]?.timestamp ?? 0, value: 100 },
+        { timestamp: datedCandles[5]?.timestamp ?? 0, value: 110 }
+      )
+    );
+    expect(host.querySelector("[data-measure-readout]")?.textContent).toContain(
+      "+10.00 (+10.00%)"
+    );
+    expect(host.querySelector("[data-measure-readout]")?.textContent).toContain(
+      "6 bars"
+    );
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    });
+    expect(host.querySelector("[data-measure-readout]")).toBeNull();
+    expect(fake.renderer.clearMeasure).toHaveBeenCalled();
+
+    // Toggle Measure on then off via button.
+    await act(async () => measureBtn?.click());
+    await act(async () => measureBtn?.click());
+    expect(host.querySelector("[data-measure-readout]")).toBeNull();
+
+    // Negative 1-bar measure with startPrice=0 and missing volume covers all MeasureReadoutBar branches.
+    await act(async () => measureBtn?.click());
+    await act(async () =>
+      fake.completeMeasure(
+        { timestamp: datedCandles[0]?.timestamp ?? 0, value: 0 },
+        { timestamp: datedCandles[0]?.timestamp ?? 0, value: -5 }
+      )
+    );
+    expect(host.querySelector("[data-measure-readout]")?.textContent).toContain(
+      "-5.00"
+    );
+    expect(host.querySelector("[data-measure-readout]")?.textContent).toContain(
+      "1 bar"
+    );
+    // Starting a drawing clears active measure.
+    await act(async () => drawBtn?.click());
+    await act(async () =>
+      host
+        .querySelector<HTMLButtonElement>("[data-drawing-tool='ray']")
+        ?.click()
+    );
+    expect(host.querySelector("[data-measure-readout]")).toBeNull();
+
+    // Missing-volume measure renders "Volume unavailable" and Clear measure button clears it.
+    await act(async () => measureBtn?.click());
+    await act(async () =>
+      fake.completeMeasure(
+        { timestamp: Date.UTC(2030, 0, 1), value: 10 },
+        { timestamp: Date.UTC(2030, 0, 2), value: 8 }
+      )
+    );
+    expect(host.querySelector("[data-measure-readout]")?.textContent).toContain(
+      "Volume unavailable"
+    );
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>("[data-clear-measure]")?.click()
+    );
+    expect(host.querySelector("[data-measure-readout]")).toBeNull();
+
+    // Go to date via Alt+G (KeyG), submit invalid and valid date, close with Escape, and jump to Latest.
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { altKey: true, code: "KeyG", key: "©" })
+      );
+    });
+    expect(host.querySelector("[data-date-jump-bar]")).not.toBeNull();
+    const dateInput = host.querySelector<HTMLInputElement>(
+      "[data-date-jump-bar] input"
+    );
+    const setDate = async (val: string) =>
+      await act(async () => {
+        if (dateInput === null) return;
+        const setter = Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          "value"
+        )?.set;
+        setter?.call(dateInput, val);
+        dateInput.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    await setDate("2025-01-01");
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>("[data-date-jump-submit]")?.click()
+    );
+    expect(host.textContent).toContain("Date precedes loaded range");
+
+    await setDate("2026-01-10");
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>("[data-date-jump-submit]")?.click()
+    );
+    expect(fake.renderer.scrollToTimestamp).toHaveBeenCalledWith(
+      datedCandles[9]?.timestamp
+    );
+    expect(host.querySelector("[data-date-jump-bar]")).toBeNull();
+
+    // Open and close Go to date via Close button and Escape.
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>("[data-chart-goto-date]")?.click()
+    );
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>("[data-date-jump-close]")?.click()
+    );
+    expect(host.querySelector("[data-date-jump-bar]")).toBeNull();
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>("[data-chart-goto-date]")?.click()
+    );
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    });
+    expect(host.querySelector("[data-date-jump-bar]")).not.toBeNull();
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    });
+    expect(host.querySelector("[data-date-jump-bar]")).toBeNull();
+
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>("[data-chart-latest]")?.click()
+    );
+    expect(fake.renderer.scrollToLatest).toHaveBeenCalledTimes(1);
+
+    // Alt+G with empty candles is a no-op.
+    await act(async () =>
+      root.render(
+        <ChartWorkstation
+          candles={[]}
+          captions={captions}
+          factory={async () => fake.renderer}
+          label="NVDA 1D"
+          markers={[]}
+          now={() => new Date("2026-06-01T12:00:00.000Z")}
+          pricePrecision={2}
+          storage={storage}
+          studies={{ ema: [], extra: ["linreg"], sma: [], volume: true }}
+          symbol="NVDA"
+        />
+      )
+    );
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { altKey: true, code: "KeyG", key: "g" })
+      );
+    });
+    expect(host.querySelector("[data-date-jump-bar]")).toBeNull();
+    await act(async () =>
+      root.render(
+        <ChartWorkstation
+          candles={datedCandles}
+          captions={captions}
+          factory={async () => fake.renderer}
+          label="NVDA 1D"
+          markers={[]}
+          now={() => new Date("2026-06-01T12:00:00.000Z")}
+          pricePrecision={2}
+          storage={storage}
+          studies={{ ema: [], extra: ["linreg"], sma: [], volume: true }}
+          symbol="NVDA"
+        />
+      )
+    );
+    // Export CSV success and failure.
+    const createUrl = vi
+      .spyOn(URL, "createObjectURL")
+      .mockReturnValue("blob:nvda");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(
+      () => undefined
+    );
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>("[data-chart-csv]")?.click()
+    );
+    expect(host.textContent).toContain("Exported 105 bars as CSV.");
+    createUrl.mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>("[data-chart-csv]")?.click()
+    );
+    expect(host.textContent).toContain(
+      "CSV export is unavailable in this browser."
+    );
+    vi.restoreAllMocks();
   });
   it("shows No volume and keeps the volume pane and volume studies off for bars without volume", async () => {
     const renderer = {

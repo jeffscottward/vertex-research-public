@@ -262,20 +262,10 @@ export const servedModels = (run: AgentModelRunOutput): string[] => [
   ),
 ];
 
+import { downloadCsv as triggerCsvDownload } from "../../lib/download-csv.ts";
+
 // Saves the CSV through a Blob link; the document is injectable for tests.
 export const downloadCsv = (
   output: Pick<AgentModelRunExportOutput, "csv" | "filename">,
   target: Document = document
-): void => {
-  const url = URL.createObjectURL(
-    new Blob([output.csv], { type: "text/csv;charset=utf-8" })
-  );
-  const link = target.createElement("a");
-  link.href = url;
-  link.download = output.filename;
-  link.rel = "noopener";
-  target.body.append(link);
-  link.click();
-  link.remove();
-  URL.revokeObjectURL(url);
-};
+): void => triggerCsvDownload(output, target, 0);

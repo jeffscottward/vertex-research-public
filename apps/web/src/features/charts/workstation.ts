@@ -1,5 +1,7 @@
-// Chart workstation model: chart types, drawing tools and saved drawings.
+// Chart workstation model: chart types, drawing tools, saved drawings, and OHLCV CSV export.
 // Display only. Nothing here is a trading input.
+
+import type { DisplayCandle } from "./types.ts";
 
 export const CHART_TYPES = Object.freeze([
   { id: "candles", label: "Candles" },
@@ -14,7 +16,10 @@ export const isChartType = (value: unknown): value is ChartType =>
 
 export const DRAWING_TOOLS = Object.freeze([
   { id: "trend", label: "Trend line", steps: 2 },
+  { id: "ray", label: "Ray", steps: 2 },
   { id: "level", label: "Horizontal level", steps: 1 },
+  { id: "vertical", label: "Vertical line", steps: 1 },
+  { id: "channel", label: "Parallel channel", steps: 3 },
   { id: "rectangle", label: "Rectangle", steps: 2 },
   { id: "fib", label: "Fibonacci retracement", steps: 2 },
   { id: "text", label: "Text note", steps: 1 },
@@ -98,16 +103,44 @@ export const describeDrawing = (
   drawing: Drawing,
   precision: number
 ): string => {
+  if (drawing.tool === "vertical") {
+    const point = drawing.points[0];
+    const stamp =
+      point === undefined
+        ? ""
+        : `${new Date(point.timestamp).toISOString().slice(0, 16).replace("T", " ")} UTC`;
+    const base = `${drawingToolLabel(drawing.tool)} ${stamp}`.trim();
+    return drawing.text === "" ? base : `${base} “${drawing.text}”`;
+  }
   const prices = drawing.points.map((point) => point.value.toFixed(precision));
   const base = `${drawingToolLabel(drawing.tool)} ${prices.join(" → ")}`;
   return drawing.text === "" ? base : `${base} “${drawing.text}”`;
 };
 
-export const screenshotFileName = (label: string, at: Date): string => {
+const chartFileName = (label: string, at: Date, ext: "png" | "csv"): string => {
   const safe = label
     .replace(/[^A-Za-z0-9]+/g, "-")
     .replace(/^-|-$/g, "")
     .slice(0, 60);
   const stamp = at.toISOString().replace(/[:.]/g, "-");
-  return `vertex-${safe === "" ? "chart" : safe}-${stamp}.png`;
+  return `vertex-${safe === "" ? "chart" : safe}-${stamp}.${ext}`;
+};
+
+export const screenshotFileName = (label: string, at: Date): string =>
+  chartFileName(label, at, "png");
+
+export const csvFileName = (label: string, at: Date): string =>
+  chartFileName(label, at, "csv");
+
+// Format raw display candles as UTF-8 CSV (empty volume cell when volume is absent).
+export const formatCandlesCsv = (candles: readonly DisplayCandle[]): string => {
+  const lines = ["timestamp_utc,open,high,low,close,volume"];
+  for (const bar of candles) {
+    const stamp = new Date(bar.timestamp).toISOString();
+    const volume = bar.volume === undefined ? "" : String(bar.volume);
+    lines.push(
+      `${stamp},${bar.open},${bar.high},${bar.low},${bar.close},${volume}`
+    );
+  }
+  return `${lines.join("\n")}\n`;
 };

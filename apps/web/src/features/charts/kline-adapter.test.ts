@@ -32,6 +32,7 @@ import {
   DRAWING_GROUP_ID,
   drawingFromOverlay,
   MARKER_GROUP_ID,
+  MEASURE_GROUP_ID,
   overlayPoint,
   RECTANGLE_OVERLAY,
   rectangleFigures,
@@ -1421,5 +1422,120 @@ describe("pinned KLine browser adapter (authored, not executed)", () => {
       })
     );
     renderer.dispose();
+  });
+
+  it("supports ray/vertical/channel overlays, locked drawings across redraws, measure ruler, and date navigation", async () => {
+    stubBrowser();
+    const fake = {
+      ...studyChart(),
+      createOverlay: vi.fn(),
+      removeOverlay: vi.fn(),
+      scrollToRealTime: vi.fn(),
+      scrollToTimestamp: vi.fn(),
+    };
+    mocks.init.mockReturnValue(fake);
+    const renderer = await createKLineRenderer(
+      { clientWidth: 800 } as HTMLElement,
+      options(new AbortController().signal)
+    );
+    const b1: DisplayCandle = { ...bar, id: "b1", timestamp: 1000 };
+    const b2: DisplayCandle = { ...bar, id: "b2", timestamp: 2000 };
+    renderer.replace([b1, b2]);
+
+    const onChange = vi.fn();
+    const lockedRay = {
+      id: "r1",
+      points: [
+        { timestamp: 1000, value: 10 },
+        { timestamp: 4000, value: 12 },
+      ],
+      text: "",
+      tool: "ray" as const,
+    };
+    renderer.setDrawings?.([lockedRay], onChange, { locked: true });
+    const created = fake.createOverlay.mock.calls.at(-1)?.[0] as {
+      lock: boolean;
+      name: string;
+      onPressedMoveEnd: (e: unknown) => boolean;
+      onRightClick: () => boolean;
+    }[];
+    expect(created[0]?.name).toBe("rayLine");
+    expect(created[0]?.lock).toBe(true);
+    expect(created[0]?.onRightClick()).toBe(true);
+    // Moving a locked overlay must not emit onChange.
+    expect(
+      created[0]?.onPressedMoveEnd({
+        overlay: {
+          extendData: "",
+          id: "r1",
+          name: "rayLine",
+          points: [
+            { timestamp: 1000, value: 10 },
+            { timestamp: 2000, value: 15 },
+          ],
+        },
+      })
+    ).toBe(false);
+    expect(onChange).not.toHaveBeenCalled();
+
+    // Redrawing after new bars preserves locked: true on future-anchored drawings.
+    fake.createOverlay.mockClear();
+    renderer.replace([b1, b2, { ...bar, id: "b3", timestamp: 3000 }]);
+    const redrawn = fake.createOverlay.mock.calls.at(-1)?.[0] as {
+      lock: boolean;
+    }[];
+    expect(redrawn[0]?.lock).toBe(true);
+
+    // Measure ruler: creates segment in MEASURE_GROUP_ID, resolves dataIndex timestamps, and clears cleanly.
+    const onMeasure = vi.fn();
+    renderer.startMeasure?.(onMeasure);
+    const measureSpec = fake.createOverlay.mock.calls.at(-1)?.[0] as {
+      groupId: string;
+      name: string;
+      onDrawEnd: (e: unknown) => boolean;
+      onRightClick: () => boolean;
+    };
+    expect(measureSpec.groupId).toBe(MEASURE_GROUP_ID);
+    expect(measureSpec.name).toBe("segment");
+    expect(measureSpec.onRightClick()).toBe(true);
+    measureSpec.onDrawEnd({
+      overlay: {
+        extendData: "",
+        id: "m1",
+        name: "segment",
+        points: [
+          { timestamp: 1000, value: 10 },
+          { dataIndex: 3, value: 14 },
+        ],
+      },
+    });
+    expect(onMeasure).toHaveBeenCalledWith(
+      { timestamp: 1000, value: 10 },
+      { timestamp: 4000, value: 14 }
+    );
+    renderer.clearMeasure?.();
+    expect(fake.removeOverlay).toHaveBeenCalledWith({
+      groupId: MEASURE_GROUP_ID,
+    });
+
+    // scrollToTimestamp & scrollToLatest pass animationDuration=0 and no-op after dispose.
+    renderer.scrollToTimestamp?.(2000);
+    renderer.scrollToLatest?.();
+    expect(fake.scrollToTimestamp).toHaveBeenCalledWith(2000, 0);
+    expect(fake.scrollToRealTime).toHaveBeenCalledWith(0);
+
+    renderer.dispose();
+    fake.scrollToTimestamp.mockClear();
+    fake.scrollToRealTime.mockClear();
+    fake.createOverlay.mockClear();
+    fake.removeOverlay.mockClear();
+    renderer.scrollToTimestamp?.(2000);
+    renderer.scrollToLatest?.();
+    renderer.startMeasure?.(onMeasure);
+    renderer.clearMeasure?.();
+    expect(fake.scrollToTimestamp).not.toHaveBeenCalled();
+    expect(fake.scrollToRealTime).not.toHaveBeenCalled();
+    expect(fake.createOverlay).not.toHaveBeenCalled();
+    expect(fake.removeOverlay).not.toHaveBeenCalled();
   });
 });

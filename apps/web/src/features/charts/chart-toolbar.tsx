@@ -90,7 +90,7 @@ const IndicatorMenu = ({ label, options, selected, onToggle }: MenuProps) => {
             return (
               <label
                 className={cn(
-                  "relative flex h-8 cursor-pointer select-none items-center gap-2 rounded-sm px-2 text-xs transition-colors focus-within:bg-muted hover:bg-muted",
+                  "relative flex min-h-11 cursor-pointer select-none items-center gap-2 rounded-sm px-2.5 text-xs transition-colors focus-within:bg-muted hover:bg-muted",
                   active && "bg-[var(--vx-viz-gold-accent)]/10 text-foreground"
                 )}
                 key={option.key}
@@ -175,17 +175,21 @@ export const ChartToolbar = ({
         {CHART_INTERVALS.map((option) => (
           <button
             aria-pressed={option === interval}
-            className={cn(
-              "inline-flex h-6 items-center justify-center rounded-sm px-1.5 font-medium text-xs tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-foreground focus-visible:outline-offset-1 sm:px-2",
-              option === interval
-                ? "bg-[var(--vx-viz-gold-accent)]/15 text-foreground shadow-xs ring-1 ring-[var(--vx-viz-gold-accent)]/60"
-                : "text-muted-foreground hover:text-foreground"
-            )}
+            className="group/interval -my-2 inline-flex min-h-11 min-w-11 items-center justify-center bg-transparent p-0 focus-visible:outline-none"
             key={option}
             onClick={() => onInterval(option)}
             type="button"
           >
-            {option}
+            <span
+              className={cn(
+                "inline-flex h-7 min-w-9 items-center justify-center rounded-sm px-2 font-medium text-xs tabular-nums transition-colors group-focus-visible/interval:outline-2 group-focus-visible/interval:outline-ring group-focus-visible/interval:outline-offset-1",
+                option === interval
+                  ? "bg-[var(--vx-viz-gold-accent)]/15 text-foreground shadow-xs ring-1 ring-[var(--vx-viz-gold-accent)]/60"
+                  : "text-muted-foreground group-hover/interval:text-foreground"
+              )}
+            >
+              {option}
+            </span>
           </button>
         ))}
       </fieldset>
@@ -201,12 +205,7 @@ export const ChartToolbar = ({
             const active = profiles[key];
             return (
               <label
-                className={cn(
-                  "relative inline-flex h-6 cursor-pointer select-none items-center gap-1 rounded-sm px-1.5 font-medium text-xs transition-colors focus-within:outline-2 focus-within:outline-foreground focus-within:outline-offset-1 sm:px-2",
-                  active
-                    ? "bg-[var(--vx-viz-gold-accent)]/15 text-foreground shadow-xs ring-1 ring-[var(--vx-viz-gold-accent)]/60"
-                    : "text-muted-foreground hover:text-foreground"
-                )}
+                className="group/profile relative -my-2 inline-flex min-h-11 min-w-11 cursor-pointer select-none items-center justify-center"
                 data-profile-active={active ? "true" : "false"}
                 data-profile-toggle={key}
                 key={key}
@@ -222,14 +221,23 @@ export const ChartToolbar = ({
                   type="checkbox"
                 />
                 <span
-                  aria-hidden="true"
                   className={cn(
-                    "size-2 shrink-0 rounded-full",
-                    PROFILE_DOT_CLASS[key],
-                    active ? "opacity-100" : "opacity-35"
+                    "inline-flex h-7 items-center gap-1 rounded-sm px-2 font-medium text-xs transition-colors group-focus-within/profile:outline-2 group-focus-within/profile:outline-ring group-focus-within/profile:outline-offset-1",
+                    active
+                      ? "bg-[var(--vx-viz-gold-accent)]/15 text-foreground shadow-xs ring-1 ring-[var(--vx-viz-gold-accent)]/60"
+                      : "text-muted-foreground group-hover/profile:text-foreground"
                   )}
-                />
-                {meta.shortLabel}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "size-2 shrink-0 rounded-full",
+                      PROFILE_DOT_CLASS[key],
+                      active ? "opacity-100" : "opacity-35"
+                    )}
+                  />
+                  {meta.shortLabel}
+                </span>
               </label>
             );
           })}

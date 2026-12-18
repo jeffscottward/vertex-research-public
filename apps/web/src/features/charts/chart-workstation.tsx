@@ -1,7 +1,20 @@
 "use client";
 
+import {
+  ArrowRightToLine,
+  Calendar,
+  Camera,
+  Download,
+  Lock,
+  Redo2,
+  Ruler,
+  Undo2,
+  Unlock,
+} from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TerminalSelect } from "../../components/portal/terminal-controls.tsx";
+import { saveCsvFile } from "../../lib/download-csv.ts";
+import { isTypingTarget } from "../../lib/editable-target.ts";
 import {
   applyDrawingCommand,
   type ChartCommand,
@@ -13,10 +26,25 @@ import {
   sendChartCommand,
   subscribeChartCommands,
 } from "./chart-bus.ts";
-import { CHART_BUTTON as BUTTON, CHART_FIELD } from "./chart-ui.ts";
+import { findBarForDate } from "./chart-navigation.ts";
+import { CHART_BUTTON as BUTTON } from "./chart-ui.ts";
+import {
+  DateJumpBar,
+  DrawToolsMenu,
+  MeasureReadoutBar,
+} from "./chart-workstation-tools.tsx";
+import {
+  createDrawingHistory,
+  type DrawingHistory,
+  pushDrawingHistory,
+  redoDrawingHistory,
+  undoDrawingHistory,
+} from "./drawing-history.ts";
 import { gammaLevelsObjectLabel } from "./gamma-levels-overlay.ts";
+import { linearRegressionChannel } from "./indicator-math.ts";
 import { validScriptLayer } from "./kline-adapter.ts";
 import { dataWindowRows, displayValues } from "./market-bars.ts";
+import { computeMeasurement, type MeasureSummary } from "./measure-ruler.ts";
 import {
   computeOrderflowProfiles,
   orderflowProfilesObjectLabels,
@@ -42,11 +70,14 @@ import { studiesForVolume, VOLUME_NOTES, volumeCoverage } from "./volume.ts";
 import {
   CHART_TYPES,
   type ChartType,
+  csvFileName,
   DRAWING_TOOLS,
   type Drawing,
+  type DrawingPoint,
   type DrawingTool,
   describeDrawing,
   drawingsStorageKey,
+  formatCandlesCsv,
   parseDrawings,
   screenshotFileName,
   upsertDrawing,
@@ -161,9 +192,16 @@ export const ChartWorkstation = ({
 }: ChartWorkstationProps) => {
   const key = drawingsStorageKey(symbol);
   const [chartType, setChartType] = useState<ChartType>("candles");
-  const [drawings, setDrawings] = useState<readonly Drawing[]>(() =>
-    parseDrawings(storage?.getItem(key) ?? null)
+  const [drawingHistory, setDrawingHistory] = useState<DrawingHistory>(() =>
+    createDrawingHistory(parseDrawings(storage?.getItem(key) ?? null))
   );
+  const drawings = drawingHistory.present;
+  const [drawingsLocked, setDrawingsLocked] = useState(false);
+  const [measuring, setMeasuring] = useState(false);
+  const [measurement, setMeasurement] = useState<MeasureSummary | null>(null);
+  const [dateJumpOpen, setDateJumpOpen] = useState(false);
+  const [dateJumpInput, setDateJumpInput] = useState("");
+  const dateJumpTriggerRef = useRef<HTMLButtonElement>(null);
   const [renderer, setRenderer] = useState<CandleRenderer | null>(null);
   const [hover, setHoverState] = useState<Readonly<{
     timestamp: number;
@@ -191,7 +229,9 @@ export const ChartWorkstation = ({
   useEffect(() => {
     if (keyRef.current === key) return;
     keyRef.current = key;
-    setDrawings(parseDrawings(storage?.getItem(key) ?? null));
+    setDrawingHistory(
+      createDrawingHistory(parseDrawings(storage?.getItem(key) ?? null))
+    );
     return;
   }, [key, storage]);
   const save = useCallback(
@@ -207,17 +247,100 @@ export const ChartWorkstation = ({
   );
   const onChange = useCallback(
     (drawing: Drawing) =>
-      setDrawings((current) => save(upsertDrawing(current, drawing))),
+      setDrawingHistory((current) => {
+        const next = upsertDrawing(current.present, drawing);
+        const updated = pushDrawingHistory(current, next);
+        if (updated !== current) save(updated.present);
+        return updated;
+      }),
     [save]
   );
+  const undoDrawings = useCallback(() => {
+    if (drawingsLocked) return;
+    setDrawingHistory((current) => {
+      const next = undoDrawingHistory(current);
+      if (next !== current) {
+        save(next.present);
+        setStatus("Undid last drawing change.");
+      }
+      return next;
+    });
+  }, [drawingsLocked, save]);
+  const redoDrawings = useCallback(() => {
+    if (drawingsLocked) return;
+    setDrawingHistory((current) => {
+      const next = redoDrawingHistory(current);
+      if (next !== current) {
+        save(next.present);
+        setStatus("Redid drawing change.");
+      }
+      return next;
+    });
+  }, [drawingsLocked, save]);
+  const clearMeasure = useCallback(() => {
+    renderer?.clearMeasure?.();
+    setMeasuring(false);
+    setMeasurement(null);
+  }, [renderer]);
+  // Reset any active transient measurement when the displayed bar series changes.
+  useEffect(() => {
+    renderer?.clearMeasure?.();
+    setMeasuring(false);
+    setMeasurement(null);
+  }, [renderer, key, chartType, candles.length]);
   useEffect(() => {
     renderer?.setChartType?.(chartType);
     return;
   }, [renderer, chartType]);
   useEffect(() => {
-    renderer?.setDrawings?.(drawings, onChange);
+    if (drawingsLocked)
+      renderer?.setDrawings?.(drawings, onChange, { locked: true });
+    else renderer?.setDrawings?.(drawings, onChange);
     return;
-  }, [renderer, drawings, onChange]);
+  }, [renderer, drawings, onChange, drawingsLocked]);
+  // Workstation shortcuts: Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z or Ctrl+Y redo, Alt+G Go to date, Escape clears measure.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && (measuring || measurement !== null)) {
+        event.preventDefault();
+        clearMeasure();
+        setStatus("Measurement cleared.");
+        return;
+      }
+      if (isTypingTarget(event.target)) return;
+      if (
+        event.altKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        event.code === "KeyG"
+      ) {
+        if (renderer?.scrollToTimestamp === undefined || candles.length === 0)
+          return;
+        event.preventDefault();
+        setDateJumpOpen((current) => !current);
+        return;
+      }
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+      const lower = event.key.toLowerCase();
+      if (lower === "z" && !event.shiftKey) {
+        event.preventDefault();
+        undoDrawings();
+      } else if ((lower === "z" && event.shiftKey) || lower === "y") {
+        event.preventDefault();
+        redoDrawings();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    candles.length,
+    clearMeasure,
+    measurement,
+    measuring,
+    redoDrawings,
+    renderer,
+    undoDrawings,
+  ]);
   useEffect(() => {
     renderer?.onCrosshair?.(setHover);
     return;
@@ -328,7 +451,9 @@ export const ChartWorkstation = ({
         drawingsStorageKey(command.symbol) !== key
       )
         return;
-      setDrawings((current) => applyDrawingCommand(current, command));
+      setDrawingHistory((current) =>
+        createDrawingHistory(applyDrawingCommand(current.present, command))
+      );
     };
     return commandTarget === undefined
       ? subscribeChartCommands(listener)
@@ -340,7 +465,9 @@ export const ChartWorkstation = ({
       commandTarget === undefined
         ? sendChartCommand(command, storage)
         : sendChartCommand(command, storage, commandTarget);
-    setDrawings((current) => applyDrawingCommand(current, command));
+    setDrawingHistory((current) =>
+      createDrawingHistory(applyDrawingCommand(current.present, command))
+    );
     setStatus(
       stored
         ? "Removed Quant's drawings."
@@ -372,13 +499,40 @@ export const ChartWorkstation = ({
       ? -1
       : values.findIndex((bar) => bar.timestamp === hoverTimestamp);
   const index = hovered < 0 ? values.length - 1 : hovered;
-  const rows = dataWindowRows(
+  const hasLinReg = studies.extra?.includes("linreg") === true;
+  const linRegRSquared = useMemo(
+    () =>
+      hasLinReg
+        ? linearRegressionChannel(
+            values.map((bar) => bar.close),
+            100,
+            2
+          ).rSquared
+        : null,
+    [hasLinReg, values]
+  );
+  const baseRows = dataWindowRows(
     values[index],
     index > 0 ? values[index - 1]?.close : undefined,
     pricePrecision
   );
+  const activeR2 =
+    linRegRSquared !== null && index >= 0
+      ? (linRegRSquared[index] ?? null)
+      : null;
+  const rows =
+    linRegRSquared === null
+      ? baseRows
+      : [
+          ...baseRows,
+          {
+            label: "LinReg R²",
+            value: activeR2 === null ? "Need 100+ bars" : activeR2.toFixed(3),
+          },
+        ];
   const startDrawing = (tool: DrawingTool) => {
     if (renderer?.startDrawing === undefined) return;
+    if (measuring || measurement !== null) clearMeasure();
     renderer.startDrawing(
       tool,
       tool === "text" ? noteText || "Note" : "",
@@ -388,10 +542,39 @@ export const ChartWorkstation = ({
       `Click on the chart to place the ${DRAWING_TOOLS.find((entry) => entry.id === tool)?.label.toLowerCase()}.`
     );
   };
-  const remove = (id: string) =>
-    setDrawings((current) =>
-      save(current.filter((drawing) => drawing.id !== id))
-    );
+  const toggleMeasure = () => {
+    if (measuring) {
+      clearMeasure();
+      setStatus("Measurement cleared.");
+      return;
+    }
+    setMeasuring(true);
+    setMeasurement(null);
+    setStatus("Measure active — click two points on the chart.");
+    renderer?.startMeasure?.((start: DrawingPoint, end: DrawingPoint) => {
+      setMeasuring(false);
+      setMeasurement(computeMeasurement(values, start, end));
+    });
+  };
+  const toggleLock = () => {
+    setDrawingsLocked((locked) => {
+      const next = !locked;
+      setStatus(
+        next
+          ? "Drawings locked — unlock to add, drag, remove, undo, or redo drawings."
+          : "Drawings unlocked."
+      );
+      return next;
+    });
+  };
+  const remove = (id: string) => {
+    setDrawingHistory((current) => {
+      const next = current.present.filter((drawing) => drawing.id !== id);
+      const updated = pushDrawingHistory(current, next);
+      save(updated.present);
+      return updated;
+    });
+  };
   const screenshot = () => {
     const result = takeScreenshot(renderer);
     if (!result.saved) {
@@ -404,6 +587,30 @@ export const ChartWorkstation = ({
     link.click();
     setStatus("Screenshot saved as PNG.");
   };
+  const exportCsv = () => {
+    const result = saveCsvFile({
+      csv: formatCandlesCsv(candles),
+      filename: csvFileName(label, now()),
+    });
+    setStatus(
+      result.saved ? `Exported ${candles.length} bars as CSV.` : result.message
+    );
+  };
+  const jumpToDate = () => {
+    const result = findBarForDate(candles, dateJumpInput);
+    if (!result.ok) {
+      setStatus(result.message);
+      return;
+    }
+    renderer?.scrollToTimestamp?.(result.timestamp);
+    setStatus(result.message);
+    setDateJumpOpen(false);
+    dateJumpTriggerRef.current?.focus();
+  };
+  const jumpToLatest = () => {
+    renderer?.scrollToLatest?.();
+    setStatus("Jumped to latest bar.");
+  };
   return (
     <div className="space-y-2" data-chart-workstation="">
       <div
@@ -411,7 +618,7 @@ export const ChartWorkstation = ({
         className="flex flex-wrap items-center gap-1.5 px-3 sm:px-4"
         role="toolbar"
       >
-        <div className="flex h-7 items-center gap-1.5 text-muted-foreground text-xs">
+        <div className="flex items-center gap-1.5 text-muted-foreground text-xs">
           <span>Chart type</span>
           <TerminalSelect
             ariaLabel="Chart type"
@@ -426,27 +633,96 @@ export const ChartWorkstation = ({
             value={chartType}
           />
         </div>
-        {DRAWING_TOOLS.map((tool) => (
-          <button
-            className={BUTTON}
-            data-drawing-tool={tool.id}
-            disabled={renderer === null}
-            key={tool.id}
-            onClick={() => startDrawing(tool.id)}
-            type="button"
-          >
-            {tool.label}
-          </button>
-        ))}
-        <label className="flex h-7 items-center gap-1.5 text-muted-foreground text-xs">
-          Note text
-          <input
-            className={`${CHART_FIELD} w-28`}
-            maxLength={80}
-            onChange={(event) => setNoteText(event.target.value)}
-            value={noteText}
-          />
-        </label>
+        <DrawToolsMenu
+          disabled={renderer === null || drawingsLocked}
+          noteText={noteText}
+          onNoteText={setNoteText}
+          onSelect={startDrawing}
+        />
+        <button
+          aria-label="Undo drawing"
+          className={BUTTON}
+          data-drawing-undo=""
+          disabled={drawingsLocked || drawingHistory.past.length === 0}
+          onClick={undoDrawings}
+          type="button"
+        >
+          <Undo2 aria-hidden="true" className="size-3.5 shrink-0" />
+          <span>Undo</span>
+        </button>
+        <button
+          aria-label="Redo drawing"
+          className={BUTTON}
+          data-drawing-redo=""
+          disabled={drawingsLocked || drawingHistory.future.length === 0}
+          onClick={redoDrawings}
+          type="button"
+        >
+          <Redo2 aria-hidden="true" className="size-3.5 shrink-0" />
+          <span>Redo</span>
+        </button>
+        <button
+          aria-pressed={drawingsLocked}
+          className={BUTTON}
+          data-drawings-lock=""
+          disabled={renderer === null}
+          onClick={toggleLock}
+          type="button"
+        >
+          {drawingsLocked ? (
+            <Lock aria-hidden="true" className="size-3.5 shrink-0" />
+          ) : (
+            <Unlock aria-hidden="true" className="size-3.5 shrink-0" />
+          )}
+          <span>{drawingsLocked ? "Unlock drawings" : "Lock drawings"}</span>
+        </button>
+        <button
+          aria-pressed={measuring}
+          className={BUTTON}
+          data-chart-measure=""
+          disabled={renderer?.startMeasure === undefined}
+          onClick={toggleMeasure}
+          type="button"
+        >
+          <Ruler aria-hidden="true" className="size-3.5 shrink-0" />
+          <span>Measure</span>
+        </button>
+        <button
+          aria-expanded={dateJumpOpen}
+          className={BUTTON}
+          data-chart-goto-date=""
+          disabled={
+            renderer?.scrollToTimestamp === undefined || candles.length === 0
+          }
+          onClick={() => setDateJumpOpen((current) => !current)}
+          ref={dateJumpTriggerRef}
+          type="button"
+        >
+          <Calendar aria-hidden="true" className="size-3.5 shrink-0" />
+          <span>Go to date</span>
+        </button>
+        <button
+          className={BUTTON}
+          data-chart-latest=""
+          disabled={
+            renderer?.scrollToLatest === undefined || candles.length === 0
+          }
+          onClick={jumpToLatest}
+          type="button"
+        >
+          <ArrowRightToLine aria-hidden="true" className="size-3.5 shrink-0" />
+          <span>Latest</span>
+        </button>
+        <button
+          className={BUTTON}
+          data-chart-csv=""
+          disabled={candles.length === 0}
+          onClick={exportCsv}
+          type="button"
+        >
+          <Download aria-hidden="true" className="size-3.5 shrink-0" />
+          <span>Export CSV</span>
+        </button>
         <button
           className={BUTTON}
           data-chart-screenshot=""
@@ -454,12 +730,14 @@ export const ChartWorkstation = ({
           onClick={screenshot}
           type="button"
         >
-          Screenshot (PNG)
+          <Camera aria-hidden="true" className="size-3.5 shrink-0" />
+          <span>Screenshot (PNG)</span>
         </button>
         {drawings.some(isQuantDrawing) ? (
           <button
             className={BUTTON}
             data-clear-quant=""
+            disabled={drawingsLocked}
             onClick={clearQuantDrawings}
             type="button"
           >
@@ -467,13 +745,29 @@ export const ChartWorkstation = ({
           </button>
         ) : null}
       </div>
+      {dateJumpOpen ? (
+        <DateJumpBar
+          onChange={setDateJumpInput}
+          onClose={() => {
+            setDateJumpOpen(false);
+            dateJumpTriggerRef.current?.focus();
+          }}
+          onJump={jumpToDate}
+          value={dateJumpInput}
+        />
+      ) : null}
+      <MeasureReadoutBar
+        measuring={measuring}
+        onClear={() => {
+          clearMeasure();
+          setStatus("Measurement cleared.");
+        }}
+        pricePrecision={pricePrecision}
+        summary={measurement}
+      />
       <p
         aria-live="polite"
-        className={
-          status === ""
-            ? "sr-only"
-            : "px-3 text-muted-foreground text-xs sm:px-4"
-        }
+        className="min-h-5 px-3 text-muted-foreground text-xs sm:px-4"
       >
         {status}
       </p>
@@ -528,9 +822,19 @@ export const ChartWorkstation = ({
             )}
           </section>
           <section aria-labelledby="vx-object-tree" data-object-tree="">
-            <h3 className="font-semibold" id="vx-object-tree">
-              Object tree
-            </h3>
+            <div className="flex items-center gap-2">
+              <h3 className="font-semibold" id="vx-object-tree">
+                Object tree
+              </h3>
+              {drawingsLocked ? (
+                <span
+                  className="rounded border border-border px-1.5 py-0.5 text-muted-foreground text-xs"
+                  data-object-tree-locked=""
+                >
+                  Locked
+                </span>
+              ) : null}
+            </div>
             <ul className="mt-2 space-y-1">
               <li>
                 {CHART_TYPES.find((type) => type.id === chartType)?.label}
@@ -596,6 +900,7 @@ export const ChartWorkstation = ({
                     <button
                       aria-label={`Remove ${quant ? "Quant " : ""}${description}`}
                       className={BUTTON}
+                      disabled={drawingsLocked}
                       onClick={() => remove(drawing.id)}
                       type="button"
                     >

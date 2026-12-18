@@ -11,6 +11,8 @@ import {
 import { type Dispatch, useEffect, useId, useMemo, useReducer } from "react";
 
 import { TerminalSelect } from "../../components/portal/terminal-controls.tsx";
+import { isTypingTarget } from "../../lib/editable-target.ts";
+import { CHART_BUTTON } from "./chart-ui.ts";
 import type { ChartMarker, DisplayCandle } from "./types.ts";
 
 // Bar-by-bar replay for the charts page: hides bars after the cursor and reveals them one by one.
@@ -59,9 +61,6 @@ export const useBarReplayView = (
   return { candles: shown, dispatch, label, markers: shownMarkers, state };
 };
 
-const BUTTON =
-  "inline-flex h-7 items-center justify-center rounded-md border border-border bg-surface px-2 font-medium text-xs hover:bg-muted focus-visible:outline-2 focus-visible:outline-foreground focus-visible:outline-offset-1 disabled:opacity-50";
-
 export const BarReplayControls = ({
   dispatch,
   label,
@@ -75,11 +74,37 @@ export const BarReplayControls = ({
 }>) => {
   const sliderId = useId();
   const speedId = useId();
+
+  // Non-colliding [ / ] stepping shortcuts while replay is active (preserves KLineCharts Shift+Arrow scroll).
+  useEffect(() => {
+    if (!state.active) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        isTypingTarget(event.target)
+      )
+        return;
+      if (event.key === "[" && state.index > 0) {
+        event.preventDefault();
+        if (state.playing) dispatch({ type: "pause" });
+        dispatch({ by: -1, type: "step" });
+      } else if (event.key === "]" && state.index < state.total - 1) {
+        event.preventDefault();
+        if (state.playing) dispatch({ type: "pause" });
+        dispatch({ by: 1, type: "step" });
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [dispatch, state.active, state.index, state.playing, state.total]);
+
   if (!state.active)
     return (
       <section aria-label="Bar replay" className="flex items-center gap-3">
         <button
-          className={BUTTON}
+          className={CHART_BUTTON}
           disabled={total < 2}
           onClick={() => dispatch({ total, type: "start" })}
           type="button"
@@ -94,7 +119,7 @@ export const BarReplayControls = ({
       className="flex flex-wrap items-center gap-1.5 rounded-md border border-border bg-muted/30 p-1.5"
     >
       <button
-        className={BUTTON}
+        className={CHART_BUTTON}
         disabled={state.index <= 0}
         onClick={() => dispatch({ by: -1, type: "step" })}
         type="button"
@@ -103,7 +128,7 @@ export const BarReplayControls = ({
       </button>
       {state.playing ? (
         <button
-          className={BUTTON}
+          className={CHART_BUTTON}
           onClick={() => dispatch({ type: "pause" })}
           type="button"
         >
@@ -111,7 +136,7 @@ export const BarReplayControls = ({
         </button>
       ) : (
         <button
-          className={BUTTON}
+          className={CHART_BUTTON}
           disabled={state.index >= state.total - 1}
           onClick={() => dispatch({ type: "play" })}
           type="button"
@@ -120,7 +145,7 @@ export const BarReplayControls = ({
         </button>
       )}
       <button
-        className={BUTTON}
+        className={CHART_BUTTON}
         disabled={state.index >= state.total - 1}
         onClick={() => dispatch({ by: 1, type: "step" })}
         type="button"
@@ -131,7 +156,7 @@ export const BarReplayControls = ({
         Replay position
       </label>
       <input
-        className="h-7 min-w-36 flex-1 accent-[var(--vx-viz-gold-accent)] focus-visible:outline-2 focus-visible:outline-foreground focus-visible:outline-offset-1"
+        className="min-h-11 min-w-36 flex-1 accent-[var(--vx-viz-gold-accent)] focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-1"
         id={sliderId}
         max={state.total - 1}
         min={0}
@@ -164,7 +189,7 @@ export const BarReplayControls = ({
         />
       </div>
       <button
-        className={BUTTON}
+        className={CHART_BUTTON}
         onClick={() => dispatch({ type: "stop" })}
         type="button"
       >
@@ -172,6 +197,9 @@ export const BarReplayControls = ({
       </button>
       <span aria-live="polite" className="text-muted-foreground text-sm">
         Bar {state.index + 1} of {state.total}: {label}
+      </span>
+      <span className="font-mono text-muted-foreground text-xs">
+        [ / ] to step
       </span>
     </section>
   );

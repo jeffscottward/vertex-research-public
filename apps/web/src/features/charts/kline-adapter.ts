@@ -118,13 +118,17 @@ export const VOLUME_PANE_ID = "vx_volume_pane" as const;
 export const MARKER_GROUP_ID = "vx_markers" as const;
 export const STYLED_MARKER_OVERLAY = "vxStyledMarker" as const;
 export const DRAWING_GROUP_ID = "vx_drawings" as const;
+export const MEASURE_GROUP_ID = "vx_measure" as const;
 export const RECTANGLE_OVERLAY = "vxRectangle" as const;
 const DRAWING_OVERLAYS: Readonly<Record<DrawingTool, string>> = Object.freeze({
+  channel: "parallelStraightLine",
   fib: "fibonacciLine",
   level: "horizontalStraightLine",
+  ray: "rayLine",
   rectangle: RECTANGLE_OVERLAY,
   text: "simpleAnnotation",
   trend: "segment",
+  vertical: "verticalStraightLine",
 });
 type Coordinate = Readonly<{ x: number; y: number }>;
 export const rectangleFigures = (
@@ -890,9 +894,10 @@ export const createKLineRenderer: CandleRendererFactory = async (
     dispose();
     throw error;
   }
-  // Current drawings, kept so points after the last bar can be placed again when bars change.
+  // Current drawings and lock flag, kept so points after the last bar can be placed again when bars change.
   let drawn: Readonly<{
     drawings: readonly Drawing[];
+    locked: boolean;
     onChange: (drawing: Drawing) => void;
   }> | null = null;
   // Places the drawings again when one of them has a point after `time`.
@@ -902,7 +907,7 @@ export const createKLineRenderer: CandleRendererFactory = async (
         drawing.points.some((point) => point.timestamp > time)
       )
     )
-      setDrawings(drawn.drawings, drawn.onChange);
+      setDrawings(drawn.drawings, drawn.onChange, { locked: drawn.locked });
   };
   // Keeps the shown bars. Drawing points after the last bar are data indexes counted from
   // the first bar, so they are placed again when the bar count or the last bar changes.
@@ -1355,7 +1360,10 @@ export const createKLineRenderer: CandleRendererFactory = async (
     syncPaneGaps();
     return;
   };
-  const overlayEvents = (onChange: (drawing: Drawing) => void) => {
+  const overlayEvents = (
+    onChange: (drawing: Drawing) => void,
+    locked = false
+  ) => {
     const emit = (event: { overlay: OverlayLike }): boolean => {
       const drawing = drawingFromOverlay(
         event.overlay,
@@ -1365,19 +1373,27 @@ export const createKLineRenderer: CandleRendererFactory = async (
       // A drawing that cannot be stored must not stay on the chart as if it were saved:
       // a saved one goes back to its stored place, a new one is removed.
       else if (drawn?.drawings.some((saved) => saved.id === event.overlay.id))
-        setDrawings(drawn.drawings, drawn.onChange);
+        setDrawings(drawn.drawings, drawn.onChange, { locked: drawn.locked });
       else chart.removeOverlay({ id: event.overlay.id });
       return false;
     };
-    return { onDrawEnd: emit, onPressedMoveEnd: emit };
+    // Prevent KLineCharts' built-in right-click delete from desyncing React/localStorage.
+    const preventRightClickDelete = () => true;
+    return {
+      onDrawEnd: emit,
+      onPressedMoveEnd: locked ? () => false : emit,
+      onRightClick: preventRightClickDelete,
+    };
   };
   const setDrawings = (
     drawings: readonly Drawing[],
-    onChange: (drawing: Drawing) => void
+    onChange: (drawing: Drawing) => void,
+    drawingOptions?: Readonly<{ locked?: boolean }>
   ) => {
     if (!drawings.every(validDrawing)) throw new TypeError("Invalid drawings");
     if (disposed) return;
-    drawn = { drawings, onChange };
+    const locked = drawingOptions?.locked === true;
+    drawn = { drawings, locked, onChange };
     chart.removeOverlay({ groupId: DRAWING_GROUP_ID });
     if (drawings.length === 0) return;
     const times = previous.map((bar) => bar.timestamp);
@@ -1386,9 +1402,10 @@ export const createKLineRenderer: CandleRendererFactory = async (
         extendData: drawing.text,
         groupId: DRAWING_GROUP_ID,
         id: drawing.id,
+        lock: locked,
         name: DRAWING_OVERLAYS[drawing.tool],
         points: drawing.points.map((point) => overlayPoint(point, times)),
-        ...overlayEvents(onChange),
+        ...overlayEvents(onChange, locked),
       }))
     );
     return;
@@ -1403,8 +1420,64 @@ export const createKLineRenderer: CandleRendererFactory = async (
       extendData: text.slice(0, 80),
       groupId: DRAWING_GROUP_ID,
       name: DRAWING_OVERLAYS[tool],
-      ...overlayEvents(onChange),
+      ...overlayEvents(onChange, false),
     });
+    return;
+  };
+  const clearMeasure = () => {
+    if (disposed) return;
+    chart.removeOverlay({ groupId: MEASURE_GROUP_ID });
+    return;
+  };
+  const startMeasure = (
+    onComplete: (start: DrawingPoint, end: DrawingPoint) => void
+  ) => {
+    if (disposed) return;
+    chart.removeOverlay({ groupId: MEASURE_GROUP_ID });
+    const emitMeasure = (event: { overlay: OverlayLike }): boolean => {
+      const times = previous.map((bar) => bar.timestamp);
+      const pts = event.overlay.points.map((point) => ({
+        timestamp:
+          point.timestamp ??
+          (point.dataIndex === undefined
+            ? undefined
+            : timestampAtIndex(times, point.dataIndex)),
+        value: point.value,
+      }));
+      const first = pts[0];
+      const second = pts[1];
+      if (
+        first !== undefined &&
+        second !== undefined &&
+        typeof first.timestamp === "number" &&
+        typeof first.value === "number" &&
+        typeof second.timestamp === "number" &&
+        typeof second.value === "number"
+      ) {
+        onComplete(
+          { timestamp: first.timestamp, value: first.value },
+          { timestamp: second.timestamp, value: second.value }
+        );
+      }
+      return false;
+    };
+    chart.createOverlay({
+      groupId: MEASURE_GROUP_ID,
+      name: "segment",
+      onDrawEnd: emitMeasure,
+      onPressedMoveEnd: emitMeasure,
+      onRightClick: () => true,
+    });
+    return;
+  };
+  const scrollToTimestamp = (timestamp: number) => {
+    if (disposed) return;
+    chart.scrollToTimestamp(timestamp, 0);
+    return;
+  };
+  const scrollToLatest = () => {
+    if (disposed) return;
+    chart.scrollToRealTime(0);
     return;
   };
   const setExpectedMove = (cone: ExpectedMoveCone | null) => {
@@ -1477,6 +1550,7 @@ export const createKLineRenderer: CandleRendererFactory = async (
   const snapshot = (): string =>
     disposed ? "" : chart.getConvertPictureUrl(true, "png", palette.background);
   return {
+    clearMeasure,
     dispose,
     onCrosshair,
     replace,
@@ -1499,6 +1573,8 @@ export const createKLineRenderer: CandleRendererFactory = async (
       }
       return chart.resize();
     },
+    scrollToLatest,
+    scrollToTimestamp,
     setChartType,
     setDrawings,
     setExpectedMove,
@@ -1510,5 +1586,6 @@ export const createKLineRenderer: CandleRendererFactory = async (
     setStudies,
     snapshot,
     startDrawing,
+    startMeasure,
   };
 };
