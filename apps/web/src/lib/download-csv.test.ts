@@ -59,7 +59,7 @@ describe("downloadCsv", () => {
       throw new Error("blocked");
     });
     expect(saveCsvFile({ csv: "a\n1\n", filename: "bad.csv" })).toEqual({
-      message: "CSV export is unavailable in this browser.",
+      message: "CSV export failed: this browser blocked Blob download.",
       saved: false,
     });
   });

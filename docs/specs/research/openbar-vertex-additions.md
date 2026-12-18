@@ -132,7 +132,7 @@ Requirement classification: **Capability** (adds a new read-only technical scree
          macdHistogram: number | null;
          macdCross: MacdCrossState;
          rvol20: number | null;
-         rvolReason: string | null; // "Volume unavailable" | "Need 21 bars with volume" | "Prior 20-day volume is zero" | null
+         rvolReason: string | null; // "No volume in bar feed" | "Need 21 bars with volume" | "Prior 20-day volume is zero" | null
          bollingerPctB: number | null;
          score: number | null; // integer -4..+4, null when fewer than 2 indicator votes exist
          regime: TechnicalRegime;
@@ -145,7 +145,7 @@ Requirement classification: **Capability** (adds a new read-only technical scree
      - **Wilder RSI(14)**: requires `>= 15` bars (`rsi` output at last index; if `Number.isNaN` on a flat 15+ bar window, yields `50`). `rsiFlag` is `"oversold"` when `< 30`, `"overbought"` when `> 70`, else `null`.
      - **EMA 20/50 trend**: requires finite `ema20` and `ema50` (`>= 50` bars). `close > ema20 && ema20 > ema50` -> `"uptrend"`; `close < ema20 && ema20 < ema50` -> `"downtrend"`; else `"mixed"`.
      - **MACD(12, 26, 9) histogram and crossover**: takes the last 3 finite histogram values `[h0, h1, h2]` (or 2 `[h1, h2]`). Evaluates the most recent adjacent pair `(h1 -> h2)` first (`h1 <= 0 && h2 > 0` -> `"bullish"`, `h1 >= 0 && h2 < 0` -> `"bearish"`). If the latest pair did not cross and 3 finite values exist, evaluates `(h0 -> h1)`. Otherwise `"none"` (or `"insufficient"` when fewer than 2 finite histogram values exist).
-     - **Contiguous RVOL(20)**: checks the latest bar (`bars.at(-1)`) and the immediately preceding 20 contiguous bars (`bars.slice(-21, -1)`). If `bars.length < 21`, returns `rvol20: null, rvolReason: "Need 21 bars with volume"`. If `latest.volume === null` or any of the 20 prior bars has `volume === null`, returns `rvol20: null, rvolReason: "Volume unavailable"`. If the 20-day mean is `0`, returns `rvol20: null, rvolReason: "Prior 20-day volume is zero"`. Otherwise `latest.volume / mean20`.
+     - **Contiguous RVOL(20)**: checks the latest bar (`bars.at(-1)`) and the immediately preceding 20 contiguous bars (`bars.slice(-21, -1)`). If `bars.length < 21`, returns `rvol20: null, rvolReason: "Need 21 bars with volume"`. If `latest.volume === null` or any of the 20 prior bars has `volume === null`, returns `rvol20: null, rvolReason: "No volume in bar feed"`. If the 20-day mean is `0`, returns `rvol20: null, rvolReason: "Prior 20-day volume is zero"`. Otherwise `latest.volume / mean20`.
      - **Bollinger(20, 2) %B**: `(close - lower) / (upper - lower)` when `upper > lower`; `null` otherwise.
      - **Symmetric Momentum Regime Score (`-4..+4`)**: 4 equal-weight indicator votes (explicitly documented as a trend/momentum regime score, not mean-reversion advice; RVOL and MACD cross are reported in their own columns without double-weighting MACD):
        - **RSI(14)**: `>= 55` -> `+1`, `<= 45` -> `-1`, `45 < rsi < 55` -> `0`.
@@ -226,9 +226,9 @@ Requirement classification: **Capability** (extends `apps/web/src/features/chart
    - State machine in `ChartWorkstation`:
      - Clicking `"Measure"` toggles measuring on (cancels any active drawing tool); clicking `"Measure"` again or pressing `Escape` cancels and calls `clearMeasure()`.
      - Starting any drawing tool or switching `symbol`/`chartType`/candle length clears the active measurement.
-     - Reserves a fixed single-line status/measurement slot (`min-h-8`) below the toolbar so toggling measurements causes zero vertical layout shift (`MASTER.md` §3.6 rule 8). Displays Price Δ, % Change, Bars, Duration, and Cumulative Volume (or `"Volume unavailable"` when `null`), plus a `"Clear measure"` button.
+     - Reserves a constant-height status and measurement slot (`min-h-11`) above `<CandleCanvas>` so toggling measurements causes zero vertical layout shift (`MASTER.md` §3.6 rule 8). Displays Price Δ, % Change, Bars, Duration, and Cumulative Volume (or `"No volume in selected bars"` when `null`), plus a `"Clear measure"` button.
 4. **One-Click OHLCV CSV Export**:
-   - Extract shared `downloadCsv({ csv, filename }, target?)` into `apps/web/src/lib/download-csv.ts` (reused by both `agent-model-runs-client.ts` and `chart-workstation.tsx`), deferring `URL.revokeObjectURL` by `1000 ms` so Safari/Firefox complete the download safely, and returning `{ saved: true }` or `{ saved: false; message: string }` if Blob URL creation fails.
+   - Extract shared `downloadCsv({ csv, filename }, target?)` into `apps/web/src/lib/download-csv.ts` (reused by both `agent-model-runs-client.ts` and `chart-workstation.tsx`), deferring `URL.revokeObjectURL` by `1000 ms` so Safari/Firefox complete the download safely, and returning `{ saved: true }` or `{ saved: false; message: string }` if Blob URL creation fails (`"CSV export failed: this browser blocked Blob download."`).
    - `"Export CSV"` button in `ChartWorkstation` exports raw loaded/replayed `candles` (never Heikin Ashi synthetic OHLC values), disables when `candles.length === 0`, and announces `"Exported N bars as CSV."` or the definite failure message via `aria-live="polite"`.
 5. **Go to Date (`Alt+G`) & Jump to Latest (`apps/web/src/features/charts/chart-navigation.ts`, pure, 100% coverage)**:
    - Export `DateJumpResult`:
@@ -264,11 +264,11 @@ Requirement classification: **Convention** (enforces [`design-system/darkfactory
 
 | Failure Mode | System Behavior | Mitigation / Recovery |
 | --- | --- | --- |
-| Watchlist symbol has `< 50` daily bars or missing volume | Indicators lacking warmup or volume return `null` instead of fabricated numbers | Cell renders per-indicator copy (`"Need 15+ bars"` for RSI, `"Need 50+ bars"` for EMA 20/50, `"Need 21 bars with volume"` / `"Volume unavailable"` for RVOL). Composite regime scores remaining indicators when at least 2 exist; otherwise renders `"Insufficient history"`. |
+| Watchlist symbol has `< 50` daily bars or missing volume | Indicators lacking warmup or volume return `null` instead of fabricated numbers | Cell renders per-indicator copy (`"Need 15+ bars"` for RSI, `"Need 50+ bars"` for EMA 20/50, `"Need 21 bars with volume"` / `"No volume in bar feed"` for RVOL). Composite regime scores remaining indicators when at least 2 exist; otherwise renders `"Insufficient history"`. |
 | Watchlist IBKR bar fetch fails for one ticker | Other tickers continue loading sequentially | `BarsStatusList` displays the exact error code and a `44×44 px` per-symbol `Retry` button; symbol enters the table once `"ready"`. |
 | User enters invalid or out-of-range date in `Go to date` | Chart does not jump to an arbitrary bar | `findBarForDate` returns a definite reason (`"Date precedes loaded range (earliest bar YYYY-MM-DD)"`) announced via `aria-live="polite"`. |
-| Empty candle list or `URL.createObjectURL` failure on CSV export | No empty or corrupted file is written | `"Export CSV"` disables when `candles.length === 0`; `downloadCsv` wraps `URL.createObjectURL` in `try/catch` and surfaces `"CSV export is unavailable in this browser."` via `aria-live="polite"`. |
-| Measure ruler placed on bars with missing volume or past last bar | Cumulative volume must never coerce missing volume to `0` | `computeMeasurement` returns `cumulativeVolume: null`; UI renders `"Volume unavailable"`. |
+| Empty candle list or `URL.createObjectURL` failure on CSV export | No empty or corrupted file is written | `"Export CSV"` disables when `candles.length === 0`; `saveCsvFile` wraps `URL.createObjectURL` in `try/catch` and surfaces `"CSV export failed: this browser blocked Blob download."` via `aria-live="polite"`. |
+| Measure ruler placed on bars with missing volume or past last bar | Cumulative volume must never coerce missing volume to `0` | `computeMeasurement` returns `cumulativeVolume: null`; UI renders `"No volume in selected bars"`. |
 | Locked drawings dragged, right-clicked, or edited during live bar updates | KLineCharts `lock: true` alone does not stop right-click delete or `onPressedMoveEnd`, and `redrawAfter` drops `lock` unless cached | Adapter stores `locked` in `drawn`, attaches `onRightClick: () => true`, no-ops `onPressedMoveEnd` when locked, and disables add/remove/undo/redo/clear-quant in UI with definite status `"Drawings locked — unlock to add, drag, remove, undo, or redo drawings."` |
 | Keyboard shortcuts (`Ctrl/Cmd+Z`, `Alt+G`, `[` / `]`) pressed inside an input | Must not hijack form editing | Shared `isTypingTarget(event.target)` exits immediately on `INPUT`, `TEXTAREA`, `SELECT`, or `contentEditable`. |
 | Legacy persisted drawings in `localStorage` | Must remain compatible | Existing 5 tool IDs are unchanged; `ray`, `vertical`, and `channel` are additive in `DRAWING_TOOLS` and `validDrawing`. |

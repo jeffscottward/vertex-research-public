@@ -111,7 +111,8 @@ describe("WatchlistTechnicals", () => {
     expect(container.textContent).toContain("Insufficient history");
     expect(container.textContent).toContain("Overbought (>70)");
     expect(container.textContent).toContain("Oversold (<30)");
-    expect(container.textContent).toContain("Volume unavailable");
+    expect(container.textContent).toContain("No volume in bar feed");
+    expect(container.textContent).toContain("Flat range");
     expect(container.textContent).toContain("Need 15+ bars");
     expect(container.textContent).toContain("Need 50+ bars");
     expect(container.textContent).toContain("Need 35+ bars");

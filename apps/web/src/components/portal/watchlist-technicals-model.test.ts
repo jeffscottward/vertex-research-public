@@ -114,7 +114,7 @@ describe("computeTechnicalRow", () => {
       )
     );
     expect(missingVol.rvol20).toBeNull();
-    expect(missingVol.rvolReason).toBe("Volume unavailable");
+    expect(missingVol.rvolReason).toBe("No volume in bar feed");
   });
 
   it("detects bullish and bearish MACD crossovers and classifies mild bullish/bearish regimes", () => {

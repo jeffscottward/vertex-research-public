@@ -587,6 +587,23 @@ describe("chart workstation", () => {
     });
     expect(host.querySelector("[data-drawing-id='r1']")).not.toBeNull();
 
+    // When storage refuses a write on undo, the storage error status is preserved (not overwritten).
+    const origSetItem = storage.setItem;
+    storage.setItem = () => {
+      throw new Error("quota");
+    };
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>("[data-drawing-undo]")?.click()
+    );
+    expect(host.textContent).toContain(
+      "Drawings could not be saved in this browser."
+    );
+    storage.setItem = origSetItem;
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>("[data-drawing-redo]")?.click()
+    );
+    expect(host.textContent).toContain("Redid drawing change.");
+
     // Duplicate completion is a no-op; Ctrl+Z / Ctrl+Y while locked are no-ops; locking closes an open Draw menu.
     await act(async () => fake.complete(ray));
     await act(async () => drawBtn?.click());
@@ -690,7 +707,7 @@ describe("chart workstation", () => {
       )
     );
     expect(host.querySelector("[data-measure-readout]")?.textContent).toContain(
-      "Volume unavailable"
+      "No volume in selected bars"
     );
     await act(async () =>
       host.querySelector<HTMLButtonElement>("[data-clear-measure]")?.click()
@@ -815,7 +832,7 @@ describe("chart workstation", () => {
       host.querySelector<HTMLButtonElement>("[data-chart-csv]")?.click()
     );
     expect(host.textContent).toContain(
-      "CSV export is unavailable in this browser."
+      "CSV export failed: this browser blocked Blob download."
     );
     vi.restoreAllMocks();
   });

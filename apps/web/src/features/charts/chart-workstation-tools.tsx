@@ -72,7 +72,7 @@ export const DrawToolsMenu = ({
       {open ? (
         <div
           aria-label="Drawing tools"
-          className="absolute top-full left-0 z-30 mt-1 w-60 space-y-1 rounded-md border border-border-strong bg-popover p-2 text-popover-foreground shadow-md"
+          className="absolute top-full right-0 z-30 mt-1 w-60 max-w-[calc(100vw-1.5rem)] space-y-1 rounded-md border border-border-strong bg-popover p-2 text-popover-foreground shadow-md sm:right-auto sm:left-0"
           id={menuId}
           role="dialog"
         >
@@ -84,6 +84,7 @@ export const DrawToolsMenu = ({
                 key={tool.id}
                 onClick={() => {
                   setOpen(false);
+                  triggerRef.current?.focus();
                   onSelect(tool.id);
                 }}
                 type="button"
@@ -196,20 +197,32 @@ export type MeasureReadoutBarProps = Readonly<{
   measuring: boolean;
   summary: MeasureSummary | null;
   pricePrecision: number;
+  status: string;
   onClear: () => void;
 }>;
 
+// Constant-height status and transient measure slot (min-h-11) so toggling Measure
+// causes zero vertical layout shift above the chart canvas (MASTER.md §3.6 rule 8).
 export const MeasureReadoutBar = ({
   measuring,
   summary,
   pricePrecision,
+  status,
   onClear,
 }: MeasureReadoutBarProps) => {
-  if (!measuring && summary === null) return null;
+  if (!measuring && summary === null) {
+    return (
+      <div className="flex min-h-11 items-center px-3 sm:px-4">
+        <p aria-live="polite" className="text-muted-foreground text-xs">
+          {status}
+        </p>
+      </div>
+    );
+  }
   return (
     <div
       aria-live="polite"
-      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-card px-3 py-1.5 text-xs sm:mx-4"
+      className="flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-card px-3 text-xs sm:mx-4"
       data-measure-readout=""
       role="status"
     >
@@ -243,7 +256,7 @@ export const MeasureReadoutBar = ({
           <span className="text-muted-foreground">{summary.durationLabel}</span>
           <span className="text-muted-foreground">
             {summary.cumulativeVolume === null
-              ? "Volume unavailable"
+              ? "No volume in selected bars"
               : `Vol ${formatBigNumber(summary.cumulativeVolume)}`}
           </span>
         </div>

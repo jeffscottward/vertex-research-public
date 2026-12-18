@@ -135,6 +135,7 @@ export const WatchlistTechnicals = ({
                       <Link
                         aria-label={`Open ${row.symbol} chart`}
                         href={`/charts?symbol=${encodeURIComponent(row.symbol)}`}
+                        prefetch={false}
                       >
                         <ExternalLink aria-hidden="true" className="size-3.5" />
                         Chart
@@ -272,7 +273,7 @@ export const WatchlistTechnicals = ({
                 cell: (row) =>
                   row.bollingerPctB === null ? (
                     <span className="text-muted-foreground text-xs">
-                      Need 20+ bars
+                      {row.barCount < 20 ? "Need 20+ bars" : "Flat range"}
                     </span>
                   ) : (
                     <span className="font-mono tabular-nums">

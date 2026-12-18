@@ -47,7 +47,7 @@ export const saveCsvFile = (
     return { saved: true };
   } catch {
     return {
-      message: "CSV export is unavailable in this browser.",
+      message: "CSV export failed: this browser blocked Blob download.",
       saved: false,
     };
   }

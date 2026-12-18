@@ -214,7 +214,7 @@ export const ChartToolbar = ({
                 <input
                   aria-label={`${meta.shortLabel} — ${meta.label} (${meta.axisTag})`}
                   checked={active}
-                  className="sr-only"
+                  className="absolute inset-0 z-10 m-0 size-full cursor-pointer opacity-0"
                   onChange={() =>
                     onProfiles(toggleOrderflowProfile(profiles, key))
                   }

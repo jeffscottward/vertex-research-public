@@ -144,7 +144,7 @@ const computeContiguousRvol = (
   const latest = bars.at(-1) as DailyBar;
   const prior = bars.slice(-(RVOL_LOOKBACK + 1), -1);
   if (latest.volume === null || prior.some((bar) => bar.volume === null))
-    return { reason: "Volume unavailable", value: null };
+    return { reason: "No volume in bar feed", value: null };
   const sum = prior.reduce((total, bar) => total + (bar.volume as number), 0);
   const mean = sum / RVOL_LOOKBACK;
   if (mean <= 0) return { reason: "Prior 20-day volume is zero", value: null };

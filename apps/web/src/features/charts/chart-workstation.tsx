@@ -195,6 +195,8 @@ export const ChartWorkstation = ({
   const [drawingHistory, setDrawingHistory] = useState<DrawingHistory>(() =>
     createDrawingHistory(parseDrawings(storage?.getItem(key) ?? null))
   );
+  const historyRef = useRef(drawingHistory);
+  historyRef.current = drawingHistory;
   const drawings = drawingHistory.present;
   const [drawingsLocked, setDrawingsLocked] = useState(false);
   const [measuring, setMeasuring] = useState(false);
@@ -229,65 +231,67 @@ export const ChartWorkstation = ({
   useEffect(() => {
     if (keyRef.current === key) return;
     keyRef.current = key;
-    setDrawingHistory(
-      createDrawingHistory(parseDrawings(storage?.getItem(key) ?? null))
+    const loaded = createDrawingHistory(
+      parseDrawings(storage?.getItem(key) ?? null)
     );
+    historyRef.current = loaded;
+    setDrawingHistory(loaded);
     return;
   }, [key, storage]);
   const save = useCallback(
-    (next: readonly Drawing[]) => {
+    (next: readonly Drawing[]): boolean => {
       try {
         storage?.setItem(key, JSON.stringify(next));
+        return true;
       } catch {
         setStatus("Drawings could not be saved in this browser.");
+        return false;
       }
-      return next;
     },
     [key, storage]
   );
   const onChange = useCallback(
-    (drawing: Drawing) =>
-      setDrawingHistory((current) => {
-        const next = upsertDrawing(current.present, drawing);
-        const updated = pushDrawingHistory(current, next);
-        if (updated !== current) save(updated.present);
-        return updated;
-      }),
+    (drawing: Drawing) => {
+      const current = historyRef.current;
+      const next = upsertDrawing(current.present, drawing);
+      const updated = pushDrawingHistory(current, next);
+      if (updated === current) return;
+      historyRef.current = updated;
+      setDrawingHistory(updated);
+      save(updated.present);
+    },
     [save]
   );
-  const undoDrawings = useCallback(() => {
-    if (drawingsLocked) return;
-    setDrawingHistory((current) => {
-      const next = undoDrawingHistory(current);
-      if (next !== current) {
-        save(next.present);
-        setStatus("Undid last drawing change.");
-      }
-      return next;
-    });
-  }, [drawingsLocked, save]);
-  const redoDrawings = useCallback(() => {
-    if (drawingsLocked) return;
-    setDrawingHistory((current) => {
-      const next = redoDrawingHistory(current);
-      if (next !== current) {
-        save(next.present);
-        setStatus("Redid drawing change.");
-      }
-      return next;
-    });
-  }, [drawingsLocked, save]);
+  const applyHistoryStep = useCallback(
+    (direction: "undo" | "redo") => {
+      const next =
+        direction === "undo"
+          ? undoDrawingHistory(historyRef.current)
+          : redoDrawingHistory(historyRef.current);
+      historyRef.current = next;
+      setDrawingHistory(next);
+      if (save(next.present))
+        setStatus(
+          direction === "undo"
+            ? "Undid last drawing change."
+            : "Redid drawing change."
+        );
+    },
+    [save]
+  );
   const clearMeasure = useCallback(() => {
     renderer?.clearMeasure?.();
     setMeasuring(false);
     setMeasurement(null);
   }, [renderer]);
-  // Reset any active transient measurement when the displayed bar series changes.
+  const firstCandleTs = candles[0]?.timestamp;
+  const lastCandleTs = candles.at(-1)?.timestamp;
+  // Reset any active transient measurement when the displayed symbol, chart type, or time range changes.
   useEffect(() => {
     renderer?.clearMeasure?.();
     setMeasuring(false);
     setMeasurement(null);
-  }, [renderer, key, chartType, candles.length]);
+  }, [renderer, key, chartType, candles.length, firstCandleTs, lastCandleTs]);
   useEffect(() => {
     renderer?.setChartType?.(chartType);
     return;
@@ -322,24 +326,31 @@ export const ChartWorkstation = ({
       }
       if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
       const lower = event.key.toLowerCase();
+      const canUndo = !drawingsLocked && historyRef.current.past.length > 0;
+      const canRedo = !drawingsLocked && historyRef.current.future.length > 0;
       if (lower === "z" && !event.shiftKey) {
+        if (!canUndo) return;
         event.preventDefault();
-        undoDrawings();
-      } else if ((lower === "z" && event.shiftKey) || lower === "y") {
+        applyHistoryStep("undo");
+      } else if (
+        (lower === "z" && event.shiftKey) ||
+        (lower === "y" && event.ctrlKey && !event.metaKey && !event.shiftKey)
+      ) {
+        if (!canRedo) return;
         event.preventDefault();
-        redoDrawings();
+        applyHistoryStep("redo");
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
+    applyHistoryStep,
     candles.length,
     clearMeasure,
+    drawingsLocked,
     measurement,
     measuring,
-    redoDrawings,
     renderer,
-    undoDrawings,
   ]);
   useEffect(() => {
     renderer?.onCrosshair?.(setHover);
@@ -451,9 +462,11 @@ export const ChartWorkstation = ({
         drawingsStorageKey(command.symbol) !== key
       )
         return;
-      setDrawingHistory((current) =>
-        createDrawingHistory(applyDrawingCommand(current.present, command))
+      const next = createDrawingHistory(
+        applyDrawingCommand(historyRef.current.present, command)
       );
+      historyRef.current = next;
+      setDrawingHistory(next);
     };
     return commandTarget === undefined
       ? subscribeChartCommands(listener)
@@ -465,9 +478,11 @@ export const ChartWorkstation = ({
       commandTarget === undefined
         ? sendChartCommand(command, storage)
         : sendChartCommand(command, storage, commandTarget);
-    setDrawingHistory((current) =>
-      createDrawingHistory(applyDrawingCommand(current.present, command))
+    const next = createDrawingHistory(
+      applyDrawingCommand(historyRef.current.present, command)
     );
+    historyRef.current = next;
+    setDrawingHistory(next);
     setStatus(
       stored
         ? "Removed Quant's drawings."
@@ -553,27 +568,25 @@ export const ChartWorkstation = ({
     setStatus("Measure active — click two points on the chart.");
     renderer?.startMeasure?.((start: DrawingPoint, end: DrawingPoint) => {
       setMeasuring(false);
-      setMeasurement(computeMeasurement(values, start, end));
+      setMeasurement(computeMeasurement(series.current.values, start, end));
     });
   };
   const toggleLock = () => {
-    setDrawingsLocked((locked) => {
-      const next = !locked;
-      setStatus(
-        next
-          ? "Drawings locked — unlock to add, drag, remove, undo, or redo drawings."
-          : "Drawings unlocked."
-      );
-      return next;
-    });
+    const next = !drawingsLocked;
+    setDrawingsLocked(next);
+    setStatus(
+      next
+        ? "Drawings locked — unlock to add, drag, remove, undo, or redo drawings."
+        : "Drawings unlocked."
+    );
   };
   const remove = (id: string) => {
-    setDrawingHistory((current) => {
-      const next = current.present.filter((drawing) => drawing.id !== id);
-      const updated = pushDrawingHistory(current, next);
-      save(updated.present);
-      return updated;
-    });
+    const current = historyRef.current;
+    const next = current.present.filter((drawing) => drawing.id !== id);
+    const updated = pushDrawingHistory(current, next);
+    historyRef.current = updated;
+    setDrawingHistory(updated);
+    save(updated.present);
   };
   const screenshot = () => {
     const result = takeScreenshot(renderer);
@@ -644,7 +657,7 @@ export const ChartWorkstation = ({
           className={BUTTON}
           data-drawing-undo=""
           disabled={drawingsLocked || drawingHistory.past.length === 0}
-          onClick={undoDrawings}
+          onClick={() => applyHistoryStep("undo")}
           type="button"
         >
           <Undo2 aria-hidden="true" className="size-3.5 shrink-0" />
@@ -655,7 +668,7 @@ export const ChartWorkstation = ({
           className={BUTTON}
           data-drawing-redo=""
           disabled={drawingsLocked || drawingHistory.future.length === 0}
-          onClick={redoDrawings}
+          onClick={() => applyHistoryStep("redo")}
           type="button"
         >
           <Redo2 aria-hidden="true" className="size-3.5 shrink-0" />
@@ -763,14 +776,9 @@ export const ChartWorkstation = ({
           setStatus("Measurement cleared.");
         }}
         pricePrecision={pricePrecision}
+        status={status}
         summary={measurement}
       />
-      <p
-        aria-live="polite"
-        className="min-h-5 px-3 text-muted-foreground text-xs sm:px-4"
-      >
-        {status}
-      </p>
       <div className="space-y-3" data-chart-layout="full-bleed">
         {/* KLineCharts sends no crosshair event on leave: reset the data window here (mouse and pen). */}
         <div
