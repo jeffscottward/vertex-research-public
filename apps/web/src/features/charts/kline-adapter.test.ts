@@ -1513,6 +1513,17 @@ describe("pinned KLine browser adapter (authored, not executed)", () => {
       { timestamp: 1000, value: 10 },
       { timestamp: 4000, value: 14 }
     );
+    // Incomplete measure points (no timestamp and no dataIndex) are ignored cleanly.
+    onMeasure.mockClear();
+    measureSpec.onDrawEnd({
+      overlay: {
+        extendData: "",
+        id: "m2",
+        name: "segment",
+        points: [{ value: 10 }],
+      },
+    });
+    expect(onMeasure).not.toHaveBeenCalled();
     renderer.clearMeasure?.();
     expect(fake.removeOverlay).toHaveBeenCalledWith({
       groupId: MEASURE_GROUP_ID,
