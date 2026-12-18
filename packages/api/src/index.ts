@@ -23,6 +23,12 @@ export {
 export { redactClickRoute, redactClickText } from "./click-log-redaction.ts";
 export * from "./gate-profiles.ts";
 export * from "./option-combo-stress.ts";
+export {
+  type FamilyTrialSeriesEntry,
+  type PerFamilyEffectiveTrialsResult,
+  perFamilyEffectiveTrials,
+  scopeTrialsToFamily,
+} from "./quant-lab/quant-multiple-testing.ts";
 export type { ApiClient, ApiClientOptions } from "./client.ts";
 export { createApiClient } from "./client.ts";
 export {

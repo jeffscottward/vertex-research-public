@@ -376,6 +376,9 @@ const gateCandidate = async (
       sectorQuadrants: context.sectorQuadrants,
       seed: candidate.id,
       series: context.series,
+      ...(context.config.strategyFamily === undefined
+        ? {}
+        : { strategyFamily: context.config.strategyFamily }),
     });
   let report = await run();
   let neighbours: Neighbour[] = [];
@@ -390,7 +393,8 @@ const gateCandidate = async (
     report = await run();
     neighbourResult = neighbourCheck(
       report.oos.sharpe,
-      neighbours.map((neighbour) => neighbour.oosSharpe)
+      neighbours.map((neighbour) => neighbour.oosSharpe),
+      context.config.strategyFamily
     );
   }
   const checks = [...report.checks, neighbourResult];

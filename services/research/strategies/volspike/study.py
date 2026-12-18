@@ -25,6 +25,8 @@ from typing import Any
 
 import numpy as np
 
+from strategies.gate_profiles import StrategyFamilyGateReport, evaluate_strategy_family_gate
+
 from . import data, diagnostics, rules, runner
 from . import metrics as mx
 from . import options as opt
@@ -53,6 +55,12 @@ WINDOWS: tuple[tuple[str, str, str, str], ...] = (
     ("after", "After the dashboard date", "2026-09-12", "2026-11-06"),
 )
 STOP_POINTS = 15.0
+STRATEGY_FAMILY = "trend-following"
+
+
+def evaluate_family_gate(**kwargs) -> StrategyFamilyGateReport:
+    """Evaluates a volatility-spike breakout study under `vertex-gate-profiles-v2` (`trend-following`)."""
+    return evaluate_strategy_family_gate(family=STRATEGY_FAMILY, **kwargs)
 # Gate thresholds (packages/api/src/autopilot-gate.ts defaults), as pre-registered.
 GATE = {"oosSharpeMin": 0.5, "deflatedSharpeMin": 0.95, "monteCarloDrawdownP5Min": -0.35,
         "neighbourShareMin": 0.75, "costStressMultiple": 2.0}
@@ -1653,7 +1661,7 @@ def main_report(ran: str, out: Path, workers: int = DEFAULT_WORKERS) -> int:
     return 0
 
 
-__all__ = ["CONTROL_RUNS", "DEFAULT_WORKERS", "GATE", "MIN_TRADES", "SLUG", "SPEC_PATH", "WINDOWS", "assemble",
+__all__ = ["CONTROL_RUNS", "DEFAULT_WORKERS", "GATE", "MIN_TRADES", "SLUG", "SPEC_PATH", "STRATEGY_FAMILY", "WINDOWS", "assemble", "evaluate_family_gate",
            "checks_of", "claim_table", "config_id", "control_runs", "control_summary", "document", "etf_twin_rows",
            "etf_twins_text", "finite", "main_report", "main_study", "part_of", "robustness_of", "run_row", "run_study",
            "stop_fill_raw", "stop_fill_view", "validate_document", "verdict_of", "verdict_rule"]

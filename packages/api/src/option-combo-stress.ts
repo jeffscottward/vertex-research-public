@@ -5,6 +5,9 @@ import {
   LAYER1_UNIVERSAL_SAFETY_RULES,
   type OptionComboCostModel,
   type OptionComboTrade,
+  resolveStrategyFamily,
+  STRATEGY_FAMILY_GATE_PROFILES,
+  type StrategyFamily,
 } from "./contracts/gate-profiles.ts";
 import { mean } from "./quant-lab/quant-arrays.ts";
 
@@ -384,6 +387,104 @@ export const evaluateComboSpreadStress = (
       gross0x,
       passTier,
     },
+    warnings: [...warnings],
+  };
+};
+
+export type OptionTwinCostInput = Readonly<{
+  family: string;
+  comboStress: ComboSpreadStressInput;
+  /** Optional gross underlying edge ($) used as denominator for maxOptionSpreadShareOfGrossEdge; defaults to gross0x.totalNetPnlDollars. */
+  grossUnderlyingEdgeDollars?: number;
+  /** Required when profile.costModel.requireLiquidityGateV2 is true (swing-mean-reversion). */
+  liquidityGateV2Passed?: boolean;
+  /** Required when profile.costModel.requireTradeThroughLimitFill is true (intraday-non-0dte). */
+  tradeThroughLimitFillsVerified?: boolean;
+}>;
+
+export type OptionTwinCostReport = Readonly<{
+  executionAuthority: "none";
+  family: StrategyFamily;
+  passed: boolean;
+  spreadDragShare: number | null;
+  maxSpreadShareAllowed: number | null;
+  comboStressReport: ComboSpreadStressReport;
+  failureReasons: readonly string[];
+  layer1Violations: readonly string[];
+  warnings: readonly string[];
+}>;
+
+/**
+ * Shared Stage-2 Option-Twin NBBO cost gate for underlying-signal-only families
+ * (`macro-regime`, `trend-following`, `swing-mean-reversion`, `intraday-non-0dte`).
+ * Enforces 1.5x NBBO combo stress pass (2x diagnostic), Layer 1 <= 2% NLV cap, optional
+ * intraday spread-share cap (base1x.totalCostDollars / grossEdgeDollars <= 0.50), GATE_V2
+ * liquidity, and trade-through limit-fill verification.
+ */
+export const requireOptionTwinCostPass = (
+  input: OptionTwinCostInput
+): OptionTwinCostReport => {
+  const family = resolveStrategyFamily(input.family);
+  const profile = STRATEGY_FAMILY_GATE_PROFILES[family];
+  const passMultiple =
+    profile.costModel.optionTwinPassStressMultiple ??
+    profile.costModel.passStressMultiple;
+  const diagMultiple =
+    profile.costModel.optionTwinDiagnosticStressMultiple ??
+    profile.costModel.diagnosticStressMultiple;
+
+  const comboStressReport = evaluateComboSpreadStress({
+    ...input.comboStress,
+    diagnosticStressMultiple: diagMultiple,
+    passStressMultiple: passMultiple,
+    requireNlvCheck: true,
+  });
+
+  const failureReasons = new Set<string>(comboStressReport.failureReasons);
+  const layer1Violations = new Set<string>(comboStressReport.layer1Violations);
+  const warnings = new Set<string>(comboStressReport.warnings);
+
+  let spreadDragShare: number | null = null;
+  const maxShare = profile.costModel.maxOptionSpreadShareOfGrossEdge;
+  if (comboStressReport.tiers !== null) {
+    const grossEdge =
+      input.grossUnderlyingEdgeDollars ??
+      comboStressReport.tiers.gross0x.totalNetPnlDollars;
+    if (!Number.isFinite(grossEdge) || grossEdge <= 0) {
+      if (maxShare !== null) {
+        failureReasons.add("non_positive_gross_edge");
+      }
+    } else {
+      spreadDragShare =
+        comboStressReport.tiers.base1x.totalCostDollars / grossEdge;
+      if (maxShare !== null && spreadDragShare > maxShare + CAP_EPSILON) {
+        failureReasons.add("option_spread_exceeds_gross_edge_cap");
+      }
+    }
+  }
+
+  if (
+    profile.costModel.requireLiquidityGateV2 &&
+    input.liquidityGateV2Passed !== true
+  ) {
+    failureReasons.add("liquidity_gate_v2_required");
+  }
+  if (
+    profile.costModel.requireTradeThroughLimitFill &&
+    input.tradeThroughLimitFillsVerified !== true
+  ) {
+    failureReasons.add("trade_through_limit_fill_required");
+  }
+
+  return {
+    comboStressReport,
+    executionAuthority: "none",
+    failureReasons: [...failureReasons],
+    family,
+    layer1Violations: [...layer1Violations],
+    maxSpreadShareAllowed: maxShare,
+    passed: failureReasons.size === 0 && layer1Violations.size === 0,
+    spreadDragShare,
     warnings: [...warnings],
   };
 };

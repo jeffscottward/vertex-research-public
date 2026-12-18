@@ -8,6 +8,7 @@ import {
 import {
   comboSpreadCostDollars,
   evaluateComboSpreadStress,
+  requireOptionTwinCostPass,
 } from "./option-combo-stress.ts";
 
 const SPX_IC_MODEL: OptionComboCostModel = OptionComboCostModelSchema.parse({
@@ -322,5 +323,96 @@ describe("option combo spread stress (cents/leg NBBO)", () => {
         ],
       })
     ).toThrow(RangeError);
+  });
+
+  it("enforces Stage-2 Option-Twin NBBO cost gate, intraday spread cap, GATE_V2, and trade-through fills", () => {
+    const verticalModel: OptionComboCostModel = {
+      commissionPerContract: 0.65,
+      exchangeAndOccFeePerContract: 0.0253,
+      exitWideningCentsPerLeg: 0,
+      multiplier: 100,
+      nbboHalfSpreadCentsPerLeg: 2.0,
+      roundTripSides: 2,
+    };
+    const trades = (gross: number): OptionComboTrade[] =>
+      Array.from({ length: 10 }, () => ({
+        contracts: 1,
+        grossPnlDollars: gross,
+        legs: 2,
+        maxRiskDollars: 1000,
+        model: verticalModel,
+      }));
+
+    // Intraday non-0DTE: passes when 1.5x NBBO positive, spread share <= 50%, trade-through verified
+    const intradayPass = requireOptionTwinCostPass({
+      comboStress: { accountNlvDollars: 100_000, trades: trades(100) },
+      family: "intraday-non-0dte",
+      tradeThroughLimitFillsVerified: true,
+    });
+    expect(intradayPass.passed).toBe(true);
+    expect(intradayPass.family).toBe("intraday-non-0dte");
+    expect(intradayPass.maxSpreadShareAllowed).toBe(0.5);
+    expect(intradayPass.spreadDragShare).toBeLessThan(0.5);
+
+    // Intraday non-0DTE fails when spread share > 50% of gross edge or trade-through missing
+    const intradayFail = requireOptionTwinCostPass({
+      comboStress: { accountNlvDollars: 100_000, trades: trades(25) },
+      family: "intraday-momentum",
+      grossUnderlyingEdgeDollars: 150,
+      tradeThroughLimitFillsVerified: false,
+    });
+    expect(intradayFail.passed).toBe(false);
+    expect(intradayFail.family).toBe("intraday-non-0dte");
+    expect(intradayFail.failureReasons).toContain(
+      "option_spread_exceeds_gross_edge_cap"
+    );
+    expect(intradayFail.failureReasons).toContain(
+      "trade_through_limit_fill_required"
+    );
+
+    // Non-positive gross edge fails closed on intraday-non-0dte
+    const nonPosGross = requireOptionTwinCostPass({
+      comboStress: { accountNlvDollars: 100_000, trades: trades(100) },
+      family: "intraday-non-0dte",
+      grossUnderlyingEdgeDollars: 0,
+      tradeThroughLimitFillsVerified: true,
+    });
+    expect(nonPosGross.passed).toBe(false);
+    expect(nonPosGross.spreadDragShare).toBeNull();
+    expect(nonPosGross.failureReasons).toContain("non_positive_gross_edge");
+
+    // Non-positive gross edge on macro-regime (no maxShare) still fails 1.5x stress without non_positive_gross_edge
+    const macroNeg = requireOptionTwinCostPass({
+      comboStress: { accountNlvDollars: 100_000, trades: trades(-10) },
+      family: "macro-regime",
+    });
+    expect(macroNeg.passed).toBe(false);
+    expect(macroNeg.spreadDragShare).toBeNull();
+    expect(macroNeg.failureReasons).not.toContain("non_positive_gross_edge");
+
+    // Swing mean-reversion requires GATE_V2 liquidity pass
+    const mrFail = requireOptionTwinCostPass({
+      comboStress: { accountNlvDollars: 100_000, trades: trades(100) },
+      family: "swing-mean-reversion",
+      liquidityGateV2Passed: false,
+    });
+    expect(mrFail.passed).toBe(false);
+    expect(mrFail.failureReasons).toContain("liquidity_gate_v2_required");
+
+    const mrPass = requireOptionTwinCostPass({
+      comboStress: { accountNlvDollars: 100_000, trades: trades(100) },
+      family: "swing-mean-reversion",
+      liquidityGateV2Passed: true,
+    });
+    expect(mrPass.passed).toBe(true);
+
+    // Empty trades fail closed with null spreadDragShare, and option-native fallback uses passStressMultiple
+    const emptyOpt = requireOptionTwinCostPass({
+      comboStress: { accountNlvDollars: 100_000, trades: [] },
+      family: "swing-options-short-medium",
+    });
+    expect(emptyOpt.passed).toBe(false);
+    expect(emptyOpt.spreadDragShare).toBeNull();
+    expect(emptyOpt.failureReasons).toContain("empty_trades");
   });
 });

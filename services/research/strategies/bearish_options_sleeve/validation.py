@@ -12,6 +12,14 @@ from collections.abc import Mapping, Sequence
 from statistics import NormalDist
 
 from backtesting.optimizer import EULER_GAMMA, deflated_sharpe_ratio
+from strategies.gate_profiles import (
+    BearishHedgeInput,
+    Layer1AuditInput,
+    OptionComboCostModel,
+    OptionComboTrade,
+    StrategyFamilyGateReport,
+    evaluate_strategy_family_gate,
+)
 from strategies.qc_ports import allocation as al
 from strategies.qc_ports import ledger as lg
 from strategies.qc_ports import metrics as qm
@@ -28,7 +36,9 @@ __all__ = [
     "bear_call_inversion_attribution",
     "date_clustered_ror_monte_carlo",
     "effective_trial_count",
+    "STRATEGY_FAMILY",
     "evaluate_gates",
+    "evaluate_v2_gates",
     "holdout_breakdown",
     "neff_deflated_sharpe",
     "regime_breakdown",
@@ -373,6 +383,52 @@ def bear_call_inversion_attribution(
         }
 
     return {"threshold": threshold, "inverted": _agg(inverted), "belowThreshold": _agg(normal)}
+
+
+STRATEGY_FAMILY = "bearish-hedge-sleeve"
+
+
+def evaluate_v2_gates(
+    *,
+    seed: str,
+    trades_total: int,
+    trades_oos: int,
+    oos_returns: Sequence[float],
+    oos_max_drawdown: float,
+    trials_total: int,
+    years_covered: float,
+    bearish_hedge: BearishHedgeInput,
+    combo_trades: Sequence[OptionComboTrade],
+    combo_default_model: OptionComboCostModel | None = None,
+    combo_account_nlv_dollars: float | None = None,
+    layer1_audit: Layer1AuditInput | None = None,
+    regime_split_validated: bool = True,
+    bootstrap_resamples: int = 1000,
+) -> StrategyFamilyGateReport:
+    """Evaluates a bearish options hedge sleeve via `vertex-gate-profiles-v2` (`bearish-hedge-sleeve`).
+
+    Drops standalone bull-market Sharpe >= 0.50 and evaluates portfolio-marginal Max DD / Calmar
+    improvement, bear-regime conditional alpha, always-on put baseline lift, bull carry drag cap,
+    anti-chase relief-bounce entry, and VIX-spike widened NBBO combo stress.
+    """
+    return evaluate_strategy_family_gate(
+        family=STRATEGY_FAMILY,
+        seed=seed,
+        trades_total=trades_total,
+        trades_oos=trades_oos,
+        regimes_covered=bearish_hedge.total_bear_regimes,
+        oos_returns=oos_returns,
+        oos_max_drawdown=oos_max_drawdown,
+        trials_total=trials_total,
+        years_covered=years_covered,
+        regime_split_validated=regime_split_validated,
+        bearish_hedge=bearish_hedge,
+        combo_trades=combo_trades,
+        combo_default_model=combo_default_model,
+        combo_account_nlv_dollars=combo_account_nlv_dollars,
+        layer1_audit=layer1_audit,
+        bootstrap_resamples=bootstrap_resamples,
+    )
 
 
 def evaluate_gates(

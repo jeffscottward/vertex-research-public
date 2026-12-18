@@ -268,64 +268,247 @@ describe("autopilot gate", () => {
     expect(trendNeighbour.threshold).toBe(
       "not required for this strategy family"
     );
-    // Macro-regime keeps >= 75% neighbourhood requirement
-    expect(neighbourCheck(1, [0.9, 0.8, 0.6, 0.2], "macro-regime").passed).toBe(
-      true
+    // Macro-regime v2 drops continuous neighbourhood gate (diagnostic only)
+    const macroNeighbour = neighbourCheck(
+      1,
+      [0.9, 0.8, 0.6, 0.2],
+      "macro-regime"
     );
+    expect(macroNeighbour.passed).toBe(true);
+    expect(macroNeighbour.detail).toContain("of 4 neighbours hold up");
+    // Swing mean-reversion keeps >= 75% neighbourhood requirement
+    expect(
+      neighbourCheck(1, [0.9, 0.8, 0.6, 0.2], "swing-mean-reversion").passed
+    ).toBe(true);
   });
 
-  it("applies Layer 2 bar-based profiles and refuses option families in equity-bps evaluateGate", () => {
+  it("applies v2 bar-based profiles, Stage-2 Option-Twin, and dispatches option families to evaluateStrategyFamilyGate", () => {
     const inSample = evaluateInSample(bars, momentum, 2);
+    const twinModel = {
+      commissionPerContract: 0.65,
+      exchangeAndOccFeePerContract: 0.0253,
+      exitWideningCentsPerLeg: 0,
+      multiplier: 100,
+      nbboHalfSpreadCentsPerLeg: 2.0,
+      roundTripSides: 2 as const,
+    };
+    const twinTrades = (gross: number) =>
+      Array.from({ length: 10 }, () => ({
+        contracts: 1,
+        grossPnlDollars: gross,
+        legs: 2,
+        maxRiskDollars: 1000,
+        model: twinModel,
+      }));
+
+    // Options-native families dispatch cleanly to evaluateStrategyFamilyGate and fail closed without comboStress/layer1Audit
     for (const optionFamily of [
       "swing-options",
+      "swing-options-short-medium",
       "daily-0dte-options",
       "rare-event-options",
+      "leaps-options",
+      "bearish-hedge-sleeve",
+      "event-calendar-non-0dte",
     ] as const) {
-      expect(() =>
-        evaluateGate({
-          bars,
-          costBps: 2,
-          definition: momentum,
-          inSample,
-          ledger: ledger(1),
-          seed: "opt-refuse",
-          strategyFamily: optionFamily,
-        })
-      ).toThrow(InstantBacktestInputError);
+      const optReport = evaluateGate({
+        bars,
+        costBps: 2,
+        definition: momentum,
+        inSample,
+        ledger: ledger(1),
+        seed: "opt-dispatch",
+        strategyFamily: optionFamily,
+      });
+      expect(optReport.passed).toBe(false);
+      expect(optReport.strategyFamilyReport?.executionAuthority).toBe("none");
+      expect(optReport.checks).toHaveLength(7);
+      expect(optReport.checks.find((c) => c.id === "costs")?.passed).toBe(
+        false
+      );
     }
 
-    const macro = evaluateGate({
+    // Options-native family passes when full optionGateInput is supplied (including effectiveTrials)
+    const optionPass = evaluateGate({
+      bars,
+      costBps: 2,
+      definition: momentum,
+      inSample,
+      ledger: { ...ledger(1), effectiveTrials: 1 },
+      optionGateInput: {
+        comboStress: {
+          accountNlvDollars: 100_000,
+          defaultModel: twinModel,
+          trades: twinTrades(120),
+        },
+        deflatedSharpeProbability: 0.98,
+        fdrQValue: 0.01,
+        layer1Audit: { definedRiskOnly: true, optionsOnly: true },
+        neighbourPassShare: 0.9,
+        oosMaxDrawdown: -0.08,
+        oosReturns: Array.from({ length: 25 }, () => 0.01),
+        oosSharpe: 1.1,
+        profitableFolds: 3,
+        regimeSplitValidated: true,
+        regimesCovered: 3,
+        tradesOos: 25,
+        tradesTotal: 70,
+        trialsTotal: 3,
+        yearsCovered: 6,
+      },
+      seed: "opt-pass",
+      strategyFamily: "swing-options-short-medium",
+    });
+    expect(optionPass.passed).toBe(true);
+    expect(optionPass.strategyFamily).toBe("swing-options-short-medium");
+    expect(optionPass.strategyFamilyReport?.status).toBe("pass");
+
+    // Failing neighbourPassShare on swing-options-short-medium surfaces in report.checks
+    const optionBadNeighbours = evaluateGate({
       bars,
       costBps: 2,
       definition: momentum,
       inSample,
       ledger: ledger(1),
+      optionGateInput: {
+        comboStress: {
+          accountNlvDollars: 100_000,
+          defaultModel: twinModel,
+          trades: twinTrades(120),
+        },
+        deflatedSharpeProbability: 0.98,
+        fdrQValue: 0.01,
+        layer1Audit: { definedRiskOnly: true, optionsOnly: true },
+        neighbourPassShare: 0.2,
+        oosMaxDrawdown: -0.08,
+        oosReturns: Array.from({ length: 25 }, () => 0.01),
+        oosSharpe: 1.1,
+        profitableFolds: 3,
+        regimeSplitValidated: true,
+        regimesCovered: 3,
+        tradesOos: 25,
+        tradesTotal: 70,
+        trialsTotal: 3,
+        yearsCovered: 6,
+      },
+      seed: "opt-bad-nbr",
+      strategyFamily: "swing-options-short-medium",
+    });
+    expect(optionBadNeighbours.passed).toBe(false);
+    expect(
+      optionBadNeighbours.checks.find((c) => c.id === "deflatedSharpe")?.passed
+    ).toBe(false);
+
+    // Options-native family with empty OOS returns yields null blockDrawdown -> null monteCarlo
+    const optionEmpty = evaluateGate({
+      bars,
+      costBps: 2,
+      definition: never,
+      inSample: evaluateInSample(bars, never, 2),
+      ledger: ledger(1),
+      optionGateInput: {
+        oosReturns: [],
+        regimesCovered: 1,
+      },
+      seed: "opt-empty",
+      strategyFamily: "event-calendar-non-0dte",
+    });
+    expect(optionEmpty.passed).toBe(false);
+    expect(optionEmpty.monteCarlo).toBeNull();
+    expect(optionEmpty.deflatedSharpe).toBeNull();
+    expect(optionEmpty.fdr).toBeNull();
+
+    // Macro-regime v2: exempt-low-frequency enforces hypothesis budget <= 5 and records stage2OptionTwinStatus
+    const macro = evaluateGate({
+      bars,
+      costBps: 2,
+      definition: momentum,
+      inSample,
+      ledger: ledger(3),
+      optionTwin: {
+        comboStress: { accountNlvDollars: 100_000, trades: twinTrades(100) },
+      },
       seed: "macro-ap",
       strategyFamily: "macro-regime",
     });
     expect(macro.strategyFamily).toBe("macro-regime");
+    expect(macro.stage2OptionTwinStatus).toBe("passed");
     expect(macro.passed).toBe(true);
     expect(macro.checks.find((c) => c.id === "forwardFolds")?.threshold).toBe(
       ">= 2 of 3"
     );
-    expect(macro.checks.find((c) => c.id === "deflatedSharpe")?.threshold).toBe(
-      ">= 0.9"
-    );
+    expect(
+      macro.checks.find((c) => c.id === "deflatedSharpe")?.threshold
+    ).toContain("<= 5");
+    expect(macro.checks.find((c) => c.id === "fdr")?.passed).toBe(true);
 
+    // Macro-regime fails closed when ledger.total > 5 (prevents 2000-trial DSR bypass) and handles null FDR
+    const macroOverBudget = evaluateGate({
+      bars,
+      costBps: 2,
+      definition: momentum,
+      inSample,
+      ledger: ledger(20),
+      seed: "macro-over",
+      strategyFamily: "macro-regime",
+    });
+    expect(macroOverBudget.stage2OptionTwinStatus).toBe("not-evaluated");
+    expect(
+      macroOverBudget.checks.find((c) => c.id === "deflatedSharpe")?.passed
+    ).toBe(false);
+    const macroIdle = evaluateGate({
+      bars,
+      costBps: 2,
+      definition: never,
+      inSample: evaluateInSample(bars, never, 2),
+      ledger: ledger(1),
+      seed: "macro-idle",
+      strategyFamily: "macro-regime",
+    });
+    expect(macroIdle.fdr).toBeNull();
+    expect(macroIdle.checks.find((c) => c.id === "fdr")?.passed).toBe(true);
+
+    // Trend-following includes PF >= 1.25 and Win/Loss >= 1.5
     const trend = evaluateGate({
       bars,
       costBps: 2,
       definition: momentum,
       inSample,
       ledger: ledger(1),
+      optionTwin: {
+        comboStress: { accountNlvDollars: 100_000, trades: twinTrades(1) },
+      },
       seed: "trend-ap",
       strategyFamily: "trend-following",
     });
     expect(trend.strategyFamily).toBe("trend-following");
+    expect(trend.stage2OptionTwinStatus).toBe("failed");
+    expect(trend.checks.find((c) => c.id === "costs")?.passed).toBe(false);
     expect(trend.checks.find((c) => c.id === "oosSharpe")?.threshold).toContain(
-      "PF >= 1.25"
+      "Win/Loss >= 1.5"
     );
 
+    // Swing mean-reversion v2 profile
+    const mr = evaluateGate({
+      bars,
+      costBps: 2,
+      definition: momentum,
+      inSample,
+      ledger: ledger(1),
+      optionTwin: {
+        comboStress: { accountNlvDollars: 100_000, trades: twinTrades(100) },
+        liquidityGateV2Passed: true,
+      },
+      seed: "mr-ap",
+      strategyFamily: "swing-mean-reversion",
+    });
+    expect(mr.strategyFamily).toBe("swing-mean-reversion");
+    expect(mr.stage2OptionTwinStatus).toBe("passed");
+    expect(mr.checks.find((c) => c.id === "oosSharpe")?.threshold).toBe(
+      ">= 0.6 (DD >= -15%, PF >= 1.25)"
+    );
+
+    // Intraday non-0DTE (resolved from legacy alias "intraday-momentum")
     const intraday = evaluateGate({
       bars,
       costBps: 2,
@@ -335,7 +518,7 @@ describe("autopilot gate", () => {
       seed: "intraday-ap",
       strategyFamily: "intraday-momentum",
     });
-    expect(intraday.strategyFamily).toBe("intraday-momentum");
+    expect(intraday.strategyFamily).toBe("intraday-non-0dte");
     expect(intraday.checks.find((c) => c.id === "oosSharpe")?.threshold).toBe(
       ">= 0.75 (DD >= -15%, PF >= 1.2)"
     );

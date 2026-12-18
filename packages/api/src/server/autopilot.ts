@@ -16,6 +16,7 @@ import {
 import { implement } from "@orpc/server";
 
 import { AUTOPILOT_GATE } from "../autopilot-gate.ts";
+import { getGateProfile } from "../gate-profiles.ts";
 import {
   autopilotDefinitionId,
   autopilotLibraryStrategy,
@@ -134,6 +135,14 @@ const create = api.autopilot.campaigns.create
       throw failures.STORAGE_ERROR({
         message: storageNotConfiguredMessage("Market bar"),
       });
+    if (input.strategyFamily !== undefined) {
+      const profile = getGateProfile(input.strategyFamily);
+      if (profile.researchScope !== "underlying-signal-only") {
+        throw failures.VALIDATION_ERROR({
+          message: `Autopilot breeds underlying-bar strategies only; options-native family "${profile.family}" must be validated with NBBO combo spread stress via evaluateStrategyFamilyGate.`,
+        });
+      }
+    }
     const series = await marketBars.getSeries(input.symbol, input.timeframe);
     if (series === null || series.barCount < AUTOPILOT_GATE.minBars)
       throw failures.VALIDATION_ERROR({
@@ -148,6 +157,9 @@ const create = api.autopilot.campaigns.create
         ...(input.filters === undefined ? {} : { filters: input.filters }),
         gateVersion: AUTOPILOT_GATE.version,
         seed,
+        ...(input.strategyFamily === undefined
+          ? {}
+          : { strategyFamily: input.strategyFamily }),
       },
       createdBy: context.principal.userId,
       name: input.name,
@@ -340,6 +352,28 @@ const sendToPaper = api.autopilot.candidates.sendToPaper
       throw failures.CONFLICT({
         message: `This candidate already has paper request ${row.deploymentRequestId}.`,
       });
+    const parsedGate = AutopilotGateSchema.safeParse(row.gate);
+    if (!parsedGate.success) {
+      throw failures.VALIDATION_ERROR({
+        message:
+          "Candidate gate record is invalid and cannot be handed off to paper.",
+      });
+    }
+    const requiresOptionTwin =
+      parsedGate.data.strategyFamily !== undefined &&
+      getGateProfile(parsedGate.data.strategyFamily).costModel
+        .stage2OptionTwinRequired;
+    if (
+      (requiresOptionTwin &&
+        parsedGate.data.stage2OptionTwinStatus !== "passed") ||
+      parsedGate.data.stage2OptionTwinStatus === "not-evaluated" ||
+      parsedGate.data.stage2OptionTwinStatus === "failed"
+    ) {
+      throw failures.VALIDATION_ERROR({
+        message:
+          "Stage-2 Option-Twin NBBO cost verification must pass before paper hand-off (Vertex enforces No Shares Ever).",
+      });
+    }
     const campaign = await repository.getCampaign(row.campaignId);
     if (campaign === null)
       throw failures.NOT_FOUND({ message: "Campaign not found" });

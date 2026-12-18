@@ -1,0 +1,693 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1200 620"
+  width="1200"
+  height="620"
+  role="img"
+  aria-label="Before vs After: vertex-gate-profiles-v1 to vertex-gate-profiles-v2"
+>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b0f17" />
+      <stop offset="100%" stop-color="#111827" />
+    </linearGradient>
+    <marker
+      id="arrowGold"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#f5b942" />
+    </marker>
+    <marker
+      id="arrowRed"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#f87171" />
+    </marker>
+    <marker
+      id="arrowGreen"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+    </marker>
+  </defs>
+  <rect width="1200" height="620" fill="url(#bg)" />
+  <!-- Header -->
+  <text
+    x="44"
+    y="48"
+    fill="#f8fafc"
+    font-family="Manrope, Public Sans, sans-serif"
+    font-size="24"
+    font-weight="700"
+  >
+    Vertex Validation Gates: v1 Unwired (6 Profiles) → v2 Wired (9 Families / 10
+    Profiles)
+  </text>
+  <text
+    x="44"
+    y="74"
+    fill="#94a3b8"
+    font-family="Public Sans, sans-serif"
+    font-size="14"
+  >
+    Layer 1 Universal Hard Owner Safety Floor stays immutable (Options Only,
+    Defined Risk, &lt;=2% NLV Max Loss, Human Approval)
+  </text>
+
+  <!-- Left panel: BEFORE -->
+  <rect
+    x="36"
+    y="96"
+    width="540"
+    height="492"
+    rx="14"
+    fill="#141b29"
+    stroke="#ef4444"
+    stroke-opacity="0.45"
+    stroke-width="1.5"
+  />
+  <rect x="36" y="96" width="540" height="40" rx="14" fill="#2a151b" />
+  <text
+    x="58"
+    y="122"
+    fill="#fca5a5"
+    font-family="Manrope, sans-serif"
+    font-size="15"
+    font-weight="700"
+  >
+    BEFORE (v1 Registry Unused by Runners)
+  </text>
+
+  <!-- Runners column (Before) -->
+  <rect
+    x="62"
+    y="160"
+    width="175"
+    height="58"
+    rx="8"
+    fill="#1e293b"
+    stroke="#475569"
+  />
+  <text
+    x="150"
+    y="185"
+    text-anchor="middle"
+    fill="#e2e8f0"
+    font-family="Public Sans, sans-serif"
+    font-size="13"
+    font-weight="600"
+  >
+    Autopilot Runner
+  </text>
+  <text
+    x="150"
+    y="204"
+    text-anchor="middle"
+    fill="#94a3b8"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+  >
+    no strategyFamily
+  </text>
+
+  <rect
+    x="62"
+    y="240"
+    width="175"
+    height="58"
+    rx="8"
+    fill="#1e293b"
+    stroke="#475569"
+  />
+  <text
+    x="150"
+    y="265"
+    text-anchor="middle"
+    fill="#e2e8f0"
+    font-family="Public Sans, sans-serif"
+    font-size="13"
+    font-weight="600"
+  >
+    8 Python Runners
+  </text>
+  <text
+    x="150"
+    y="284"
+    text-anchor="middle"
+    fill="#94a3b8"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+  >
+    bespoke / copied GATE
+  </text>
+
+  <rect
+    x="62"
+    y="320"
+    width="175"
+    height="58"
+    rx="8"
+    fill="#1e293b"
+    stroke="#475569"
+  />
+  <text
+    x="150"
+    y="345"
+    text-anchor="middle"
+    fill="#e2e8f0"
+    font-family="Public Sans, sans-serif"
+    font-size="13"
+    font-weight="600"
+  >
+    Options Profiles
+  </text>
+  <text
+    x="150"
+    y="364"
+    text-anchor="middle"
+    fill="#fca5a5"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+  >
+    throw in evaluateGate
+  </text>
+
+  <!-- Arrows Before -->
+  <line
+    x1="237"
+    y1="189"
+    x2="310"
+    y2="215"
+    stroke="#f87171"
+    stroke-width="2"
+    marker-end="url(#arrowRed)"
+  />
+  <line
+    x1="237"
+    y1="269"
+    x2="310"
+    y2="255"
+    stroke="#f87171"
+    stroke-width="2"
+    marker-end="url(#arrowRed)"
+  />
+  <line
+    x1="237"
+    y1="349"
+    x2="310"
+    y2="349"
+    stroke="#f87171"
+    stroke-width="2"
+    stroke-dasharray="5,4"
+    marker-end="url(#arrowRed)"
+  />
+
+  <!-- Bottleneck box Before -->
+  <rect
+    x="318"
+    y="160"
+    width="232"
+    height="142"
+    rx="10"
+    fill="#271720"
+    stroke="#ef4444"
+    stroke-width="1.5"
+  />
+  <text
+    x="434"
+    y="186"
+    text-anchor="middle"
+    fill="#fecaca"
+    font-family="Manrope, sans-serif"
+    font-size="14"
+    font-weight="700"
+  >
+    Global Pooled Gate
+  </text>
+  <text
+    x="334"
+    y="212"
+    fill="#fca5a5"
+    font-family="Public Sans, sans-serif"
+    font-size="12"
+  >
+    ✕ Pooled DSR (std 0.532 → 0.0037)
+  </text>
+  <text
+    x="334"
+    y="234"
+    fill="#fca5a5"
+    font-family="Public Sans, sans-serif"
+    font-size="12"
+  >
+    ✕ Bull Sharpe on Bear Hedges (0/8)
+  </text>
+  <text
+    x="334"
+    y="256"
+    fill="#fca5a5"
+    font-family="Public Sans, sans-serif"
+    font-size="12"
+  >
+    ✕ Z01–Z08 blocks multi-day events
+  </text>
+  <text
+    x="334"
+    y="278"
+    fill="#fca5a5"
+    font-family="Public Sans, sans-serif"
+    font-size="12"
+  >
+    ✕ No LEAPS / Mean-Rev / Date Cluster
+  </text>
+
+  <rect
+    x="318"
+    y="320"
+    width="232"
+    height="58"
+    rx="10"
+    fill="#271720"
+    stroke="#f87171"
+  />
+  <text
+    x="434"
+    y="346"
+    text-anchor="middle"
+    fill="#fecaca"
+    font-family="Public Sans, sans-serif"
+    font-size="12"
+    font-weight="600"
+  >
+    Equity bps only (1–10 bps)
+  </text>
+  <text
+    x="434"
+    y="365"
+    text-anchor="middle"
+    fill="#fca5a5"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+  >
+    Missing Stage-2 Option-Twin check
+  </text>
+
+  <!-- Visual bar chart of DSR bug at bottom left -->
+  <rect
+    x="62"
+    y="408"
+    width="488"
+    height="156"
+    rx="10"
+    fill="#0f172a"
+    stroke="#334155"
+  />
+  <text
+    x="80"
+    y="432"
+    fill="#cbd5e1"
+    font-family="Manrope, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    DSR Pooling Impact (lib/long-calendar-spread-c, SR +0.545)
+  </text>
+  <text
+    x="80"
+    y="462"
+    fill="#94a3b8"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+  >
+    Raw N=111
+  </text>
+  <rect x="190" y="450" width="6" height="16" rx="3" fill="#ef4444" />
+  <text
+    x="204"
+    y="463"
+    fill="#fca5a5"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+  >
+    0.0002 (BLOCKED)
+  </text>
+  <text
+    x="80"
+    y="494"
+    fill="#94a3b8"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+  >
+    Pooled N_eff=40.7
+  </text>
+  <rect x="190" y="482" width="10" height="16" rx="3" fill="#f97316" />
+  <text
+    x="208"
+    y="495"
+    fill="#fdba74"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+  >
+    0.0037 (BLOCKED)
+  </text>
+  <text
+    x="80"
+    y="526"
+    fill="#cbd5e1"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+    font-weight="600"
+  >
+    Family N_eff=3
+  </text>
+  <rect x="190" y="514" width="260" height="16" rx="3" fill="#10b981" />
+  <text
+    x="458"
+    y="527"
+    fill="#6ee7b7"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+    font-weight="700"
+  >
+    0.9634 ✓
+  </text>
+
+  <!-- Center transition arrow -->
+  <line
+    x1="582"
+    y1="340"
+    x2="616"
+    y2="340"
+    stroke="#f5b942"
+    stroke-width="3"
+    marker-end="url(#arrowGold)"
+  />
+
+  <!-- Right panel: AFTER -->
+  <rect
+    x="624"
+    y="96"
+    width="540"
+    height="492"
+    rx="14"
+    fill="#141b29"
+    stroke="#10b981"
+    stroke-opacity="0.55"
+    stroke-width="1.5"
+  />
+  <rect x="624" y="96" width="540" height="40" rx="14" fill="#102924" />
+  <text
+    x="646"
+    y="122"
+    fill="#6ee7b7"
+    font-family="Manrope, sans-serif"
+    font-size="15"
+    font-weight="700"
+  >
+    AFTER (vertex-gate-profiles-v2: 9 Families / 10 Profiles Wired)
+  </text>
+
+  <!-- Layer 1 banner -->
+  <rect
+    x="648"
+    y="150"
+    width="492"
+    height="36"
+    rx="8"
+    fill="#1f2937"
+    stroke="#f5b942"
+    stroke-width="1.5"
+  />
+  <text
+    x="894"
+    y="173"
+    text-anchor="middle"
+    fill="#fde68a"
+    font-family="Manrope, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    LAYER 1 IMMUTABLE FLOOR: Options Only • Defined Risk • &lt;=2% NLV •
+    3d/15:45 Exit • Human Approval
+  </text>
+
+  <!-- Bar-based + Stage 2 group -->
+  <rect
+    x="648"
+    y="200"
+    width="238"
+    height="168"
+    rx="10"
+    fill="#162133"
+    stroke="#38bdf8"
+    stroke-opacity="0.6"
+  />
+  <text
+    x="767"
+    y="222"
+    text-anchor="middle"
+    fill="#7dd3fc"
+    font-family="Manrope, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    4 Underlying + Stage-2 Option-Twin
+  </text>
+  <text
+    x="662"
+    y="244"
+    fill="#e2e8f0"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+  >
+    1. macro-regime (8+ ep, pilot &lt;20)
+  </text>
+  <text
+    x="662"
+    y="266"
+    fill="#e2e8f0"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+  >
+    2. trend-following (win/loss &gt;=1.5)
+  </text>
+  <text
+    x="662"
+    y="288"
+    fill="#e2e8f0"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+  >
+    3. swing-mean-reversion (CVaR, V2)
+  </text>
+  <text
+    x="662"
+    y="310"
+    fill="#e2e8f0"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+  >
+    4. intraday-non-0dte (trade-thru)
+  </text>
+  <rect
+    x="660"
+    y="324"
+    width="214"
+    height="32"
+    rx="6"
+    fill="#0f2f2b"
+    stroke="#10b981"
+  />
+  <text
+    x="767"
+    y="344"
+    text-anchor="middle"
+    fill="#6ee7b7"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+    font-weight="600"
+  >
+    + Stage-2 Option-Twin 1.5x NBBO
+  </text>
+
+  <!-- Options-native group -->
+  <rect
+    x="902"
+    y="200"
+    width="238"
+    height="168"
+    rx="10"
+    fill="#1b1f34"
+    stroke="#a78bfa"
+    stroke-opacity="0.6"
+  />
+  <text
+    x="1021"
+    y="222"
+    text-anchor="middle"
+    fill="#c4b5fd"
+    font-family="Manrope, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    6 Defined-Risk Options Profiles
+  </text>
+  <text
+    x="916"
+    y="244"
+    fill="#e2e8f0"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+  >
+    5. swing-options-short-medium (7–75d)
+  </text>
+  <text
+    x="916"
+    y="266"
+    fill="#e2e8f0"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+  >
+    6. leaps-options (&gt;=365d, 6% cap)
+  </text>
+  <text
+    x="916"
+    y="288"
+    fill="#e2e8f0"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+  >
+    7. bearish-hedge-sleeve (DD/Calmar)
+  </text>
+  <text
+    x="916"
+    y="310"
+    fill="#e2e8f0"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+  >
+    8. event-calendar-non-0dte (N_events)
+  </text>
+  <text
+    x="916"
+    y="332"
+    fill="#e2e8f0"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+  >
+    9a. daily-0dte-options (Z01–Z08)
+  </text>
+  <text
+    x="916"
+    y="354"
+    fill="#e2e8f0"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+  >
+    9b. rare-event-0dte-options (Z01–Z08)
+  </text>
+
+  <!-- Arrows down to wired engine -->
+  <line
+    x1="767"
+    y1="368"
+    x2="767"
+    y2="404"
+    stroke="#34d399"
+    stroke-width="2"
+    marker-end="url(#arrowGreen)"
+  />
+  <line
+    x1="1021"
+    y1="368"
+    x2="1021"
+    y2="404"
+    stroke="#34d399"
+    stroke-width="2"
+    marker-end="url(#arrowGreen)"
+  />
+
+  <!-- Wired services box -->
+  <rect
+    x="648"
+    y="410"
+    width="492"
+    height="154"
+    rx="10"
+    fill="#0f172a"
+    stroke="#10b981"
+    stroke-opacity="0.7"
+  />
+  <text
+    x="894"
+    y="434"
+    text-anchor="middle"
+    fill="#6ee7b7"
+    font-family="Manrope, sans-serif"
+    font-size="13"
+    font-weight="700"
+  >
+    Wired TS + Python Parity Engine (100% Tested)
+  </text>
+  <text
+    x="666"
+    y="460"
+    fill="#e2e8f0"
+    font-family="Public Sans, sans-serif"
+    font-size="12"
+  >
+    ✓ Per-Family N_eff DSR: scopes variance &amp; trials strictly within family
+  </text>
+  <text
+    x="666"
+    y="484"
+    fill="#e2e8f0"
+    font-family="Public Sans, sans-serif"
+    font-size="12"
+  >
+    ✓ Autopilot Runner: passes strategyFamily; dispatches options to v2 gate
+  </text>
+  <text
+    x="666"
+    y="508"
+    fill="#e2e8f0"
+    font-family="Public Sans, sans-serif"
+    font-size="12"
+  >
+    ✓ 8 Python Runners: qc_ports, bearish, imom, ld34, volspike, noise_band,
+    AMT, flow
+  </text>
+  <text
+    x="666"
+    y="532"
+    fill="#e2e8f0"
+    font-family="Public Sans, sans-serif"
+    font-size="12"
+  >
+    ✓ Date-Clustered Event Helper: unique N_events + paired matched-control CI
+  </text>
+  <text
+    x="666"
+    y="554"
+    fill="#94a3b8"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+  >
+    Owner-gated follow-ups untouched: final-order-gate.ts &amp; selector min_dte
+  </text>
+</svg>
