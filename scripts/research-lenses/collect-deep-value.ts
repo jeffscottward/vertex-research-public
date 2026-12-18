@@ -46,6 +46,12 @@ import {
 } from "./lens-io.ts";
 
 const SYMBOL_PATTERN = /^[A-Z]{1,5}$/;
+const SCREENER_TRIES = 3;
+const SCREENER_HEADERS = {
+  accept: "application/json",
+  // Akamai in front of api.nasdaq.com stalls Bun fetch requests whose User-Agent omits a platform token.
+  "user-agent": "Mozilla/5.0 (X11; Linux x86_64) vertex-research/deep-value",
+};
 
 export type DeepValueJobOptions = Readonly<{
   out: string;
@@ -113,18 +119,27 @@ export const ourNames = async (
   return roles;
 };
 
-/** Nasdaq screener rows with plain tickers (no class suffix); one request, no retry, as upstream. */
+/** Nasdaq screener rows with plain tickers (no class suffix); retries up to 3 times on HTTP 429 or transient errors. */
 export const deepValueUniverse = async (io: LensIo): Promise<ScreenerRow[]> => {
-  const response = await io.fetch(NASDAQ_SCREENER_URL, {
-    headers: {
-      accept: "application/json",
-      "user-agent": "Mozilla/5.0 vertex-research/deep-value",
-    },
-    signal: AbortSignal.timeout(30_000),
-  });
-  return screenerRows(await response.json()).filter((row) =>
-    SYMBOL_PATTERN.test(row.symbol)
-  );
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      const response = await io.fetch(NASDAQ_SCREENER_URL, {
+        headers: SCREENER_HEADERS,
+        signal: AbortSignal.timeout(30_000),
+      });
+      if (response.status === 429 && attempt < SCREENER_TRIES) {
+        await io.sleep(5000 * attempt);
+        continue;
+      }
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return screenerRows(await response.json()).filter((row) =>
+        SYMBOL_PATTERN.test(row.symbol)
+      );
+    } catch (error) {
+      if (attempt >= SCREENER_TRIES) throw error;
+      await io.sleep(1000 * attempt);
+    }
+  }
 };
 
 interface Target {
