@@ -261,14 +261,21 @@ export const MeasureReadoutBar = ({
           </span>
         </div>
       )}
-      <button
-        className={BUTTON}
-        data-clear-measure=""
-        onClick={onClear}
-        type="button"
-      >
-        Clear measure
-      </button>
+      <div className="flex flex-wrap items-center gap-2">
+        {status === "" ? null : (
+          <span className="text-muted-foreground" data-measure-status="">
+            {status}
+          </span>
+        )}
+        <button
+          className={BUTTON}
+          data-clear-measure=""
+          onClick={onClear}
+          type="button"
+        >
+          Clear measure
+        </button>
+      </div>
     </div>
   );
 };

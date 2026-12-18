@@ -664,6 +664,12 @@ describe("chart workstation", () => {
     expect(host.querySelector("[data-measure-readout]")?.textContent).toContain(
       "6 bars"
     );
+    // Status/error updates remain visible while a measurement readout is active.
+    await act(async () => lockBtn?.click());
+    expect(host.querySelector("[data-measure-status]")?.textContent).toContain(
+      "Drawings locked"
+    );
+    await act(async () => lockBtn?.click());
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     });

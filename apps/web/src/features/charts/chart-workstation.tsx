@@ -565,7 +565,7 @@ export const ChartWorkstation = ({
     }
     setMeasuring(true);
     setMeasurement(null);
-    setStatus("Measure active — click two points on the chart.");
+    setStatus("");
     renderer?.startMeasure?.((start: DrawingPoint, end: DrawingPoint) => {
       setMeasuring(false);
       setMeasurement(computeMeasurement(series.current.values, start, end));
