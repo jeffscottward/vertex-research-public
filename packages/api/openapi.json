@@ -75146,6 +75146,17 @@
                                   "splitT": {
                                     "type": "string"
                                   },
+                                  "strategyFamily": {
+                                    "enum": [
+                                      "macro-regime",
+                                      "trend-following",
+                                      "swing-options",
+                                      "intraday-momentum",
+                                      "daily-0dte-options",
+                                      "rare-event-options"
+                                    ],
+                                    "type": "string"
+                                  },
                                   "tradesTotal": {
                                     "maximum": 9007199254740991,
                                     "minimum": -9007199254740991,
@@ -75608,6 +75619,17 @@
                                     "type": "boolean"
                                   },
                                   "splitT": {
+                                    "type": "string"
+                                  },
+                                  "strategyFamily": {
+                                    "enum": [
+                                      "macro-regime",
+                                      "trend-following",
+                                      "swing-options",
+                                      "intraday-momentum",
+                                      "daily-0dte-options",
+                                      "rare-event-options"
+                                    ],
                                     "type": "string"
                                   },
                                   "tradesTotal": {
@@ -77688,6 +77710,17 @@
                                 "splitT": {
                                   "type": "string"
                                 },
+                                "strategyFamily": {
+                                  "enum": [
+                                    "macro-regime",
+                                    "trend-following",
+                                    "swing-options",
+                                    "intraday-momentum",
+                                    "daily-0dte-options",
+                                    "rare-event-options"
+                                  ],
+                                  "type": "string"
+                                },
                                 "tradesTotal": {
                                   "maximum": 9007199254740991,
                                   "minimum": -9007199254740991,
@@ -78148,6 +78181,17 @@
                                     "type": "boolean"
                                   },
                                   "splitT": {
+                                    "type": "string"
+                                  },
+                                  "strategyFamily": {
+                                    "enum": [
+                                      "macro-regime",
+                                      "trend-following",
+                                      "swing-options",
+                                      "intraday-momentum",
+                                      "daily-0dte-options",
+                                      "rare-event-options"
+                                    ],
                                     "type": "string"
                                   },
                                   "tradesTotal": {
@@ -83625,6 +83669,17 @@
                                   "splitT": {
                                     "type": "string"
                                   },
+                                  "strategyFamily": {
+                                    "enum": [
+                                      "macro-regime",
+                                      "trend-following",
+                                      "swing-options",
+                                      "intraday-momentum",
+                                      "daily-0dte-options",
+                                      "rare-event-options"
+                                    ],
+                                    "type": "string"
+                                  },
                                   "tradesTotal": {
                                     "maximum": 9007199254740991,
                                     "minimum": -9007199254740991,
@@ -84681,6 +84736,17 @@
                                   "type": "boolean"
                                 },
                                 "splitT": {
+                                  "type": "string"
+                                },
+                                "strategyFamily": {
+                                  "enum": [
+                                    "macro-regime",
+                                    "trend-following",
+                                    "swing-options",
+                                    "intraday-momentum",
+                                    "daily-0dte-options",
+                                    "rare-event-options"
+                                  ],
                                   "type": "string"
                                 },
                                 "tradesTotal": {
