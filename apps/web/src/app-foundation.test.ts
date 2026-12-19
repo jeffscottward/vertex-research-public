@@ -276,6 +276,8 @@ describe("application navigation manifest", () => {
           "/price-alerts",
           "/news",
           "/calendar",
+          "/markets",
+          "/macro",
           "/baskets",
           "/pick-lists",
           "/plays",
@@ -287,8 +289,6 @@ describe("application navigation manifest", () => {
           "/congress-trades",
           "/smart-money",
           "/risk-allocator",
-          "/markets",
-          "/macro",
         ],
       ],
       [

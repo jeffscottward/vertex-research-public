@@ -141,6 +141,8 @@ export const PORTAL_RESEARCH_NAVIGATION: readonly NavigationItem[] =
     { href: "/price-alerts", icon: BellRing, label: "Price alerts" },
     { href: "/news", icon: Newspaper, label: "News monitor" },
     { href: "/calendar", icon: CalendarDays, label: "Calendar" },
+    { href: "/markets", icon: Waves, label: "Market context" },
+    { href: "/macro", icon: Globe, label: "Economic dashboard" },
     { href: "/baskets", icon: ShoppingBasket, label: "Baskets" },
     { href: "/pick-lists", icon: ListOrdered, label: "Pick lists" },
     { href: "/plays", icon: Lightbulb, label: "Plays" },
@@ -152,8 +154,6 @@ export const PORTAL_RESEARCH_NAVIGATION: readonly NavigationItem[] =
     { href: "/congress-trades", icon: Landmark, label: "Congress trades" },
     { href: "/smart-money", icon: Coins, label: "Smart money" },
     { href: "/risk-allocator", icon: Scale, label: "Risk allocator" },
-    { href: "/markets", icon: Waves, label: "Market context" },
-    { href: "/macro", icon: Globe, label: "Economic dashboard" },
   ]);
 
 /** One collapsible sidebar entry that holds adjacent items of one group. */
