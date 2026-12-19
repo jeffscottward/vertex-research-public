@@ -22,13 +22,13 @@ import type {
   DeployStatusFetch,
 } from "./server/deploy-status.ts";
 import { handleApiRequest } from "./server/handler.ts";
-import { resetIbkrPacing } from "./server/merged-bars.ts";
 import {
   HISTORY_CONFIG,
   historyBar,
   historyResponse,
   withHistory,
 } from "./server/merged-bars.test-support.ts";
+import { resetIbkrPacing } from "./server/merged-bars.ts";
 import {
   type PriceAlertsNtfyConfig,
   resolvePriceAlertsNtfyConfig,
@@ -576,11 +576,13 @@ describe("priceAlerts.check", () => {
       Authorization: "Bearer tk_secret-token",
     });
     expect(JSON.parse(String(init?.body))).toEqual({
+      markdown: true,
       message:
         "A price alert rule triggered. Open Vertex to review it. This is not an instruction to trade.",
       title: "Vertex price alert",
       topic: "vertex-secret-topic",
     });
+
     expect(yahoo).toHaveBeenCalledWith(
       "https://query1.finance.yahoo.com/v8/finance/chart/BAC?range=1d&interval=5m",
       expect.objectContaining({ method: "GET", redirect: "manual" })
