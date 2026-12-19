@@ -118228,6 +118228,2972 @@
         ]
       }
     },
+    "/daily-redeployment/ingest": {
+      "post": {
+        "operationId": "dailyRedeployment.ingest",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "buckets": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "currentPct": {
+                          "maximum": 100,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "id": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "name": {
+                          "maxLength": 120,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "status": {
+                          "enum": [
+                            "funded",
+                            "underweight",
+                            "overweight",
+                            "paused"
+                          ],
+                          "type": "string"
+                        },
+                        "targetPct": {
+                          "maximum": 100,
+                          "minimum": 0,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "currentPct",
+                        "id",
+                        "name",
+                        "status",
+                        "targetPct"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 20,
+                    "type": "array"
+                  },
+                  "currentAtRiskPct": {
+                    "maximum": 100,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "generatedAt": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "marketNotes": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "claimCounts": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "cannotCheck": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "contradicted": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "supported": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "unverified": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "cannotCheck",
+                            "contradicted",
+                            "supported",
+                            "unverified"
+                          ],
+                          "type": "object"
+                        },
+                        "confidence": {
+                          "enum": [
+                            "low",
+                            "medium",
+                            "high"
+                          ],
+                          "type": "string"
+                        },
+                        "id": {
+                          "maxLength": 80,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "reviewBy": {
+                          "anyOf": [
+                            {
+                              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "default": null
+                        },
+                        "stance": {
+                          "enum": [
+                            "risk-on",
+                            "risk-off",
+                            "neutral"
+                          ],
+                          "type": "string"
+                        },
+                        "theme": {
+                          "maxLength": 240,
+                          "minLength": 1,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "claimCounts",
+                        "confidence",
+                        "id",
+                        "stance",
+                        "theme"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 40,
+                    "type": "array"
+                  },
+                  "nlvReferenceUsd": {
+                    "exclusiveMinimum": 0,
+                    "maximum": 1000000000000,
+                    "type": "number"
+                  },
+                  "nlvSource": {
+                    "enum": [
+                      "configured_reference",
+                      "model_reference"
+                    ],
+                    "type": "string"
+                  },
+                  "phases": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "durationDays": {
+                          "maximum": 365,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "executionMode": {
+                          "enum": [
+                            "manual_approval",
+                            "auto_eligible_intraday"
+                          ],
+                          "type": "string"
+                        },
+                        "id": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "label": {
+                          "maxLength": 120,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "startDayOffset": {
+                          "maximum": 365,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "triggerCondition": {
+                          "maxLength": 240,
+                          "minLength": 1,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "durationDays",
+                        "executionMode",
+                        "id",
+                        "label",
+                        "startDayOffset",
+                        "triggerCondition"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 12,
+                    "type": "array"
+                  },
+                  "planDate": {
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                    "type": "string"
+                  },
+                  "positions": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "action": {
+                          "enum": [
+                            "open",
+                            "add",
+                            "rebalance",
+                            "roll",
+                            "hold",
+                            "trim"
+                          ],
+                          "type": "string"
+                        },
+                        "bucketId": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "contracts": {
+                          "maximum": 10000,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "currentNlvPct": {
+                          "maximum": 100,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "dte": {
+                          "maximum": 3650,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "executionMode": {
+                          "enum": [
+                            "manual_approval",
+                            "auto_eligible_intraday"
+                          ],
+                          "type": "string"
+                        },
+                        "exitRule": {
+                          "const": "owner_standing_rule_v1"
+                        },
+                        "gateInputs": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "earningsWithin7Days": {
+                              "type": "boolean"
+                            },
+                            "existingOpenPremiumUsd": {
+                              "maximum": 1000000000000,
+                              "minimum": 0,
+                              "type": "number"
+                            },
+                            "qualityHoldPassed": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "earningsWithin7Days",
+                            "existingOpenPremiumUsd",
+                            "qualityHoldPassed"
+                          ],
+                          "type": "object"
+                        },
+                        "legs": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "delta": {
+                                "anyOf": [
+                                  {
+                                    "maximum": 1,
+                                    "minimum": -1,
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null
+                              },
+                              "expiry": {
+                                "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                "type": "string"
+                              },
+                              "gamma": {
+                                "anyOf": [
+                                  {
+                                    "maximum": 10,
+                                    "minimum": -10,
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null
+                              },
+                              "iv": {
+                                "anyOf": [
+                                  {
+                                    "maximum": 10,
+                                    "minimum": 0,
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null
+                              },
+                              "optionType": {
+                                "enum": [
+                                  "call",
+                                  "put"
+                                ],
+                                "type": "string"
+                              },
+                              "premium": {
+                                "exclusiveMinimum": 0,
+                                "maximum": 1000000,
+                                "type": "number"
+                              },
+                              "side": {
+                                "enum": [
+                                  "long",
+                                  "short"
+                                ],
+                                "type": "string"
+                              },
+                              "strike": {
+                                "exclusiveMinimum": 0,
+                                "maximum": 1000000,
+                                "type": "number"
+                              },
+                              "theta": {
+                                "anyOf": [
+                                  {
+                                    "maximum": 1000,
+                                    "minimum": -1000,
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null
+                              },
+                              "vega": {
+                                "anyOf": [
+                                  {
+                                    "maximum": 1000,
+                                    "minimum": -1000,
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null
+                              }
+                            },
+                            "required": [
+                              "expiry",
+                              "optionType",
+                              "premium",
+                              "side",
+                              "strike"
+                            ],
+                            "type": "object"
+                          },
+                          "maxItems": 2,
+                          "minItems": 1,
+                          "type": "array"
+                        },
+                        "phaseId": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "positionKey": {
+                          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+                          "type": "string"
+                        },
+                        "rank": {
+                          "maximum": 50,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "rationale": {
+                          "maxLength": 1000,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "spotPrice": {
+                          "exclusiveMinimum": 0,
+                          "maximum": 1000000,
+                          "type": "number"
+                        },
+                        "structure": {
+                          "enum": [
+                            "callDebitVertical",
+                            "putDebitVertical",
+                            "putCreditVertical",
+                            "callCreditVertical",
+                            "longCall",
+                            "longPut"
+                          ],
+                          "type": "string"
+                        },
+                        "symbol": {
+                          "pattern": "^[A-Z]{1,6}(?:[.-][A-Z])?$",
+                          "type": "string"
+                        },
+                        "targetNlvPct": {
+                          "maximum": 100,
+                          "minimum": 0,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "action",
+                        "bucketId",
+                        "contracts",
+                        "currentNlvPct",
+                        "dte",
+                        "executionMode",
+                        "exitRule",
+                        "gateInputs",
+                        "legs",
+                        "phaseId",
+                        "positionKey",
+                        "rank",
+                        "rationale",
+                        "spotPrice",
+                        "structure",
+                        "symbol",
+                        "targetNlvPct"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 50,
+                    "type": "array"
+                  },
+                  "regimeSummary": {
+                    "enum": [
+                      "risk_on",
+                      "mixed",
+                      "risk_off",
+                      "incomplete"
+                    ],
+                    "type": "string"
+                  },
+                  "reportUrls": {
+                    "additionalProperties": false,
+                    "default": {
+                      "htmlUrl": null,
+                      "pdfFilename": null
+                    },
+                    "properties": {
+                      "htmlUrl": {
+                        "anyOf": [
+                          {
+                            "maxLength": 500,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null
+                      },
+                      "pdfFilename": {
+                        "anyOf": [
+                          {
+                            "maxLength": 200,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "sourceMetadata": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "generatorVersion": {
+                        "maxLength": 64,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "optionChainAsOf": {
+                        "maxLength": 64,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "planId": {
+                        "maxLength": 100,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "planVersion": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "regimeAsOf": {
+                        "maxLength": 64,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "scheduledSlot": {
+                        "maxLength": 64,
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "generatorVersion",
+                      "optionChainAsOf",
+                      "planId",
+                      "planVersion",
+                      "regimeAsOf",
+                      "scheduledSlot"
+                    ],
+                    "type": "object"
+                  },
+                  "summaryHeadline": {
+                    "maxLength": 280,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "targetAtRiskPct": {
+                    "maximum": 100,
+                    "minimum": 0,
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "buckets",
+                  "currentAtRiskPct",
+                  "generatedAt",
+                  "marketNotes",
+                  "nlvReferenceUsd",
+                  "nlvSource",
+                  "phases",
+                  "planDate",
+                  "positions",
+                  "regimeSummary",
+                  "sourceMetadata",
+                  "summaryHeadline",
+                  "targetAtRiskPct"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "allPassedCount": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "blockedCount": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "planDate": {
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                      "type": "string"
+                    },
+                    "positionCount": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "storedAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "allPassedCount",
+                    "blockedCount",
+                    "planDate",
+                    "positionCount",
+                    "storedAt"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "BAD_REQUEST"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Invalid redeployment request",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 400
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "400"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "UNAUTHORIZED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Authentication required",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 401
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "401"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "FORBIDDEN"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Operator access required",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "403"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "NOT_FOUND"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Redeployment position not found",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 404
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "404"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "STORAGE_ERROR"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Daily redeployment storage is not configured",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "503"
+          }
+        },
+        "summary": "Ingest a daily midnight redeployment plan snapshot after server-side safety-gate verification",
+        "tags": [
+          "Daily redeployment"
+        ]
+      }
+    },
+    "/daily-redeployment/latest": {
+      "get": {
+        "operationId": "dailyRedeployment.latest",
+        "parameters": [
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "in": "query",
+            "name": "planDate",
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "liveExecutionEnabled": {
+                      "const": false
+                    },
+                    "plan": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "buckets": {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "currentPct": {
+                                    "maximum": 100,
+                                    "minimum": 0,
+                                    "type": "number"
+                                  },
+                                  "deltaPct": {
+                                    "type": "number"
+                                  },
+                                  "id": {
+                                    "maxLength": 64,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "maxLength": 120,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "status": {
+                                    "enum": [
+                                      "funded",
+                                      "underweight",
+                                      "overweight",
+                                      "paused"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "targetPct": {
+                                    "maximum": 100,
+                                    "minimum": 0,
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "currentPct",
+                                  "id",
+                                  "name",
+                                  "status",
+                                  "targetPct",
+                                  "deltaPct"
+                                ],
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            "cashReservePct": {
+                              "type": "number"
+                            },
+                            "currentAtRiskPct": {
+                              "type": "number"
+                            },
+                            "generatedAt": {
+                              "format": "date-time",
+                              "type": "string"
+                            },
+                            "marketNotes": {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "claimCounts": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "cannotCheck": {
+                                        "maximum": 9007199254740991,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      "contradicted": {
+                                        "maximum": 9007199254740991,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      "supported": {
+                                        "maximum": 9007199254740991,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      "unverified": {
+                                        "maximum": 9007199254740991,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      }
+                                    },
+                                    "required": [
+                                      "cannotCheck",
+                                      "contradicted",
+                                      "supported",
+                                      "unverified"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "confidence": {
+                                    "enum": [
+                                      "low",
+                                      "medium",
+                                      "high"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "id": {
+                                    "maxLength": 80,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "reviewBy": {
+                                    "anyOf": [
+                                      {
+                                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "default": null
+                                  },
+                                  "stance": {
+                                    "enum": [
+                                      "risk-on",
+                                      "risk-off",
+                                      "neutral"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "theme": {
+                                    "maxLength": 240,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "claimCounts",
+                                  "confidence",
+                                  "id",
+                                  "stance",
+                                  "theme"
+                                ],
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            "nlvReferenceUsd": {
+                              "anyOf": [
+                                {
+                                  "exclusiveMinimum": 0,
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "nlvSource": {
+                              "enum": [
+                                "configured_reference",
+                                "model_reference"
+                              ],
+                              "type": "string"
+                            },
+                            "phases": {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "durationDays": {
+                                    "maximum": 365,
+                                    "minimum": 1,
+                                    "type": "integer"
+                                  },
+                                  "executionMode": {
+                                    "enum": [
+                                      "manual_approval",
+                                      "auto_eligible_intraday"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "id": {
+                                    "maxLength": 64,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "label": {
+                                    "maxLength": 120,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "startDayOffset": {
+                                    "maximum": 365,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "triggerCondition": {
+                                    "maxLength": 240,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "durationDays",
+                                  "executionMode",
+                                  "id",
+                                  "label",
+                                  "startDayOffset",
+                                  "triggerCondition"
+                                ],
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            "planDate": {
+                              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                              "type": "string"
+                            },
+                            "positions": {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "action": {
+                                    "enum": [
+                                      "open",
+                                      "add",
+                                      "rebalance",
+                                      "roll",
+                                      "hold",
+                                      "trim"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "allGatesPassed": {
+                                    "type": "boolean"
+                                  },
+                                  "bucketId": {
+                                    "type": "string"
+                                  },
+                                  "bucketName": {
+                                    "type": "string"
+                                  },
+                                  "contracts": {
+                                    "anyOf": [
+                                      {
+                                        "maximum": 9007199254740991,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "currentNlvPct": {
+                                    "type": "number"
+                                  },
+                                  "deltaNlvPct": {
+                                    "type": "number"
+                                  },
+                                  "dte": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "executionMode": {
+                                    "enum": [
+                                      "manual_approval",
+                                      "auto_eligible_intraday"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "exitRule": {
+                                    "const": "owner_standing_rule_v1"
+                                  },
+                                  "gateInputs": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "earningsWithin7Days": {
+                                        "type": "boolean"
+                                      },
+                                      "existingOpenPremiumUsd": {
+                                        "anyOf": [
+                                          {
+                                            "maximum": 1000000000000,
+                                            "minimum": 0,
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "qualityHoldPassed": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "earningsWithin7Days",
+                                      "existingOpenPremiumUsd",
+                                      "qualityHoldPassed"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "gates": {
+                                    "items": {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "detail": {
+                                          "maxLength": 400,
+                                          "minLength": 1,
+                                          "type": "string"
+                                        },
+                                        "id": {
+                                          "enum": [
+                                            "defined_risk_options_only",
+                                            "max_loss_2pct_nlv",
+                                            "premium_cap_per_name",
+                                            "short_option_exclusions",
+                                            "standing_exit_rule"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "label": {
+                                          "maxLength": 120,
+                                          "minLength": 1,
+                                          "type": "string"
+                                        },
+                                        "passed": {
+                                          "type": "boolean"
+                                        }
+                                      },
+                                      "required": [
+                                        "detail",
+                                        "id",
+                                        "label",
+                                        "passed"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    "type": "array"
+                                  },
+                                  "greeks": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "delta": {
+                                        "anyOf": [
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "gamma": {
+                                        "anyOf": [
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "ivAvg": {
+                                        "anyOf": [
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "theta": {
+                                        "anyOf": [
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "vega": {
+                                        "anyOf": [
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "delta",
+                                      "gamma",
+                                      "ivAvg",
+                                      "theta",
+                                      "vega"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "isLeaps": {
+                                    "type": "boolean"
+                                  },
+                                  "legs": {
+                                    "items": {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "delta": {
+                                          "anyOf": [
+                                            {
+                                              "maximum": 1,
+                                              "minimum": -1,
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ],
+                                          "default": null
+                                        },
+                                        "expiry": {
+                                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                          "type": "string"
+                                        },
+                                        "gamma": {
+                                          "anyOf": [
+                                            {
+                                              "maximum": 10,
+                                              "minimum": -10,
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ],
+                                          "default": null
+                                        },
+                                        "iv": {
+                                          "anyOf": [
+                                            {
+                                              "maximum": 10,
+                                              "minimum": 0,
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ],
+                                          "default": null
+                                        },
+                                        "optionType": {
+                                          "enum": [
+                                            "call",
+                                            "put"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "premium": {
+                                          "exclusiveMinimum": 0,
+                                          "maximum": 1000000,
+                                          "type": "number"
+                                        },
+                                        "side": {
+                                          "enum": [
+                                            "long",
+                                            "short"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "strike": {
+                                          "exclusiveMinimum": 0,
+                                          "maximum": 1000000,
+                                          "type": "number"
+                                        },
+                                        "theta": {
+                                          "anyOf": [
+                                            {
+                                              "maximum": 1000,
+                                              "minimum": -1000,
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ],
+                                          "default": null
+                                        },
+                                        "vega": {
+                                          "anyOf": [
+                                            {
+                                              "maximum": 1000,
+                                              "minimum": -1000,
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ],
+                                          "default": null
+                                        }
+                                      },
+                                      "required": [
+                                        "expiry",
+                                        "optionType",
+                                        "premium",
+                                        "side",
+                                        "strike"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    "type": "array"
+                                  },
+                                  "maxLossNlvPct": {
+                                    "type": "number"
+                                  },
+                                  "maxLossUsd": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "maxProfitUsd": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "netDebitOrCreditUsd": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "operatorNote": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "operatorPreference": {
+                                    "enum": [
+                                      "manual_pending",
+                                      "approved_proposal",
+                                      "auto_rebalance_eligible",
+                                      "skipped"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "phaseId": {
+                                    "type": "string"
+                                  },
+                                  "phaseWindowLabel": {
+                                    "type": "string"
+                                  },
+                                  "planDate": {
+                                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                    "type": "string"
+                                  },
+                                  "positionKey": {
+                                    "type": "string"
+                                  },
+                                  "preferenceUpdatedAt": {
+                                    "anyOf": [
+                                      {
+                                        "format": "date-time",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "preferenceUpdatedBy": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "rank": {
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 9007199254740991,
+                                    "minimum": -9007199254740991,
+                                    "type": "integer"
+                                  },
+                                  "rationale": {
+                                    "type": "string"
+                                  },
+                                  "spotPrice": {
+                                    "exclusiveMinimum": 0,
+                                    "type": "number"
+                                  },
+                                  "structure": {
+                                    "enum": [
+                                      "callDebitVertical",
+                                      "putDebitVertical",
+                                      "putCreditVertical",
+                                      "callCreditVertical",
+                                      "longCall",
+                                      "longPut"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "symbol": {
+                                    "type": "string"
+                                  },
+                                  "targetNlvPct": {
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "action",
+                                  "allGatesPassed",
+                                  "bucketId",
+                                  "bucketName",
+                                  "contracts",
+                                  "currentNlvPct",
+                                  "deltaNlvPct",
+                                  "dte",
+                                  "executionMode",
+                                  "exitRule",
+                                  "gateInputs",
+                                  "gates",
+                                  "greeks",
+                                  "isLeaps",
+                                  "legs",
+                                  "maxLossNlvPct",
+                                  "maxLossUsd",
+                                  "maxProfitUsd",
+                                  "netDebitOrCreditUsd",
+                                  "operatorNote",
+                                  "operatorPreference",
+                                  "phaseId",
+                                  "phaseWindowLabel",
+                                  "planDate",
+                                  "positionKey",
+                                  "preferenceUpdatedAt",
+                                  "preferenceUpdatedBy",
+                                  "rank",
+                                  "rationale",
+                                  "spotPrice",
+                                  "structure",
+                                  "symbol",
+                                  "targetNlvPct"
+                                ],
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            "regimeSummary": {
+                              "enum": [
+                                "risk_on",
+                                "mixed",
+                                "risk_off",
+                                "incomplete"
+                              ],
+                              "type": "string"
+                            },
+                            "reportUrls": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "htmlUrl": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "pdfFilename": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "htmlUrl",
+                                "pdfFilename"
+                              ],
+                              "type": "object"
+                            },
+                            "sourceMetadata": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "generatorVersion": {
+                                  "type": "string"
+                                },
+                                "optionChainAsOf": {
+                                  "type": "string"
+                                },
+                                "planId": {
+                                  "type": "string"
+                                },
+                                "planVersion": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "regimeAsOf": {
+                                  "type": "string"
+                                },
+                                "scheduledSlot": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "generatorVersion",
+                                "optionChainAsOf",
+                                "planId",
+                                "planVersion",
+                                "regimeAsOf",
+                                "scheduledSlot"
+                              ],
+                              "type": "object"
+                            },
+                            "summaryHeadline": {
+                              "type": "string"
+                            },
+                            "targetAtRiskPct": {
+                              "type": "number"
+                            },
+                            "updatedAt": {
+                              "format": "date-time",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "buckets",
+                            "cashReservePct",
+                            "currentAtRiskPct",
+                            "generatedAt",
+                            "marketNotes",
+                            "nlvReferenceUsd",
+                            "nlvSource",
+                            "phases",
+                            "planDate",
+                            "positions",
+                            "regimeSummary",
+                            "reportUrls",
+                            "sourceMetadata",
+                            "summaryHeadline",
+                            "targetAtRiskPct",
+                            "updatedAt"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "proposalOnly": {
+                      "const": true
+                    },
+                    "recentDates": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "approvedCount": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "autoEligibleCount": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "generatedAt": {
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "passedGateCount": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "planDate": {
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                            "type": "string"
+                          },
+                          "positionCount": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "regimeSummary": {
+                            "enum": [
+                              "risk_on",
+                              "mixed",
+                              "risk_off",
+                              "incomplete"
+                            ],
+                            "type": "string"
+                          },
+                          "targetAtRiskPct": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "approvedCount",
+                          "autoEligibleCount",
+                          "generatedAt",
+                          "passedGateCount",
+                          "planDate",
+                          "positionCount",
+                          "regimeSummary",
+                          "targetAtRiskPct"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "viewerReadOnly": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "liveExecutionEnabled",
+                    "plan",
+                    "proposalOnly",
+                    "recentDates",
+                    "viewerReadOnly"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "BAD_REQUEST"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Invalid redeployment request",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 400
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "400"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "UNAUTHORIZED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Authentication required",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 401
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "401"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "FORBIDDEN"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Operator access required",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "403"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "NOT_FOUND"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Redeployment position not found",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 404
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "404"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "STORAGE_ERROR"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Daily redeployment storage is not configured",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "503"
+          }
+        },
+        "summary": "Read the latest (or requested date) daily midnight redeployment plan and operator preferences (proposal only)",
+        "tags": [
+          "Daily redeployment"
+        ]
+      }
+    },
+    "/daily-redeployment/preference": {
+      "post": {
+        "operationId": "dailyRedeployment.setPreference",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "note": {
+                    "anyOf": [
+                      {
+                        "maxLength": 500,
+                        "minLength": 0,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "planDate": {
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                    "type": "string"
+                  },
+                  "positionKey": {
+                    "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+                    "type": "string"
+                  },
+                  "preference": {
+                    "enum": [
+                      "manual_pending",
+                      "approved_proposal",
+                      "auto_rebalance_eligible",
+                      "skipped"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "planDate",
+                  "positionKey",
+                  "preference"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "liveExecutionEnabled": {
+                      "const": false
+                    },
+                    "position": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "action": {
+                          "enum": [
+                            "open",
+                            "add",
+                            "rebalance",
+                            "roll",
+                            "hold",
+                            "trim"
+                          ],
+                          "type": "string"
+                        },
+                        "allGatesPassed": {
+                          "type": "boolean"
+                        },
+                        "bucketId": {
+                          "type": "string"
+                        },
+                        "bucketName": {
+                          "type": "string"
+                        },
+                        "contracts": {
+                          "anyOf": [
+                            {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "currentNlvPct": {
+                          "type": "number"
+                        },
+                        "deltaNlvPct": {
+                          "type": "number"
+                        },
+                        "dte": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "executionMode": {
+                          "enum": [
+                            "manual_approval",
+                            "auto_eligible_intraday"
+                          ],
+                          "type": "string"
+                        },
+                        "exitRule": {
+                          "const": "owner_standing_rule_v1"
+                        },
+                        "gateInputs": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "earningsWithin7Days": {
+                              "type": "boolean"
+                            },
+                            "existingOpenPremiumUsd": {
+                              "anyOf": [
+                                {
+                                  "maximum": 1000000000000,
+                                  "minimum": 0,
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "qualityHoldPassed": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "earningsWithin7Days",
+                            "existingOpenPremiumUsd",
+                            "qualityHoldPassed"
+                          ],
+                          "type": "object"
+                        },
+                        "gates": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "detail": {
+                                "maxLength": 400,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "id": {
+                                "enum": [
+                                  "defined_risk_options_only",
+                                  "max_loss_2pct_nlv",
+                                  "premium_cap_per_name",
+                                  "short_option_exclusions",
+                                  "standing_exit_rule"
+                                ],
+                                "type": "string"
+                              },
+                              "label": {
+                                "maxLength": 120,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "passed": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "detail",
+                              "id",
+                              "label",
+                              "passed"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "greeks": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "delta": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "gamma": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "ivAvg": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "theta": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "vega": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "delta",
+                            "gamma",
+                            "ivAvg",
+                            "theta",
+                            "vega"
+                          ],
+                          "type": "object"
+                        },
+                        "isLeaps": {
+                          "type": "boolean"
+                        },
+                        "legs": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "delta": {
+                                "anyOf": [
+                                  {
+                                    "maximum": 1,
+                                    "minimum": -1,
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null
+                              },
+                              "expiry": {
+                                "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                "type": "string"
+                              },
+                              "gamma": {
+                                "anyOf": [
+                                  {
+                                    "maximum": 10,
+                                    "minimum": -10,
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null
+                              },
+                              "iv": {
+                                "anyOf": [
+                                  {
+                                    "maximum": 10,
+                                    "minimum": 0,
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null
+                              },
+                              "optionType": {
+                                "enum": [
+                                  "call",
+                                  "put"
+                                ],
+                                "type": "string"
+                              },
+                              "premium": {
+                                "exclusiveMinimum": 0,
+                                "maximum": 1000000,
+                                "type": "number"
+                              },
+                              "side": {
+                                "enum": [
+                                  "long",
+                                  "short"
+                                ],
+                                "type": "string"
+                              },
+                              "strike": {
+                                "exclusiveMinimum": 0,
+                                "maximum": 1000000,
+                                "type": "number"
+                              },
+                              "theta": {
+                                "anyOf": [
+                                  {
+                                    "maximum": 1000,
+                                    "minimum": -1000,
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null
+                              },
+                              "vega": {
+                                "anyOf": [
+                                  {
+                                    "maximum": 1000,
+                                    "minimum": -1000,
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null
+                              }
+                            },
+                            "required": [
+                              "expiry",
+                              "optionType",
+                              "premium",
+                              "side",
+                              "strike"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "maxLossNlvPct": {
+                          "type": "number"
+                        },
+                        "maxLossUsd": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "maxProfitUsd": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "netDebitOrCreditUsd": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "operatorNote": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "operatorPreference": {
+                          "enum": [
+                            "manual_pending",
+                            "approved_proposal",
+                            "auto_rebalance_eligible",
+                            "skipped"
+                          ],
+                          "type": "string"
+                        },
+                        "phaseId": {
+                          "type": "string"
+                        },
+                        "phaseWindowLabel": {
+                          "type": "string"
+                        },
+                        "planDate": {
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                          "type": "string"
+                        },
+                        "positionKey": {
+                          "type": "string"
+                        },
+                        "preferenceUpdatedAt": {
+                          "anyOf": [
+                            {
+                              "format": "date-time",
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "preferenceUpdatedBy": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "rank": {
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991,
+                          "minimum": -9007199254740991,
+                          "type": "integer"
+                        },
+                        "rationale": {
+                          "type": "string"
+                        },
+                        "spotPrice": {
+                          "exclusiveMinimum": 0,
+                          "type": "number"
+                        },
+                        "structure": {
+                          "enum": [
+                            "callDebitVertical",
+                            "putDebitVertical",
+                            "putCreditVertical",
+                            "callCreditVertical",
+                            "longCall",
+                            "longPut"
+                          ],
+                          "type": "string"
+                        },
+                        "symbol": {
+                          "type": "string"
+                        },
+                        "targetNlvPct": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "action",
+                        "allGatesPassed",
+                        "bucketId",
+                        "bucketName",
+                        "contracts",
+                        "currentNlvPct",
+                        "deltaNlvPct",
+                        "dte",
+                        "executionMode",
+                        "exitRule",
+                        "gateInputs",
+                        "gates",
+                        "greeks",
+                        "isLeaps",
+                        "legs",
+                        "maxLossNlvPct",
+                        "maxLossUsd",
+                        "maxProfitUsd",
+                        "netDebitOrCreditUsd",
+                        "operatorNote",
+                        "operatorPreference",
+                        "phaseId",
+                        "phaseWindowLabel",
+                        "planDate",
+                        "positionKey",
+                        "preferenceUpdatedAt",
+                        "preferenceUpdatedBy",
+                        "rank",
+                        "rationale",
+                        "spotPrice",
+                        "structure",
+                        "symbol",
+                        "targetNlvPct"
+                      ],
+                      "type": "object"
+                    },
+                    "proposalOnly": {
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "liveExecutionEnabled",
+                    "position",
+                    "proposalOnly"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "BAD_REQUEST"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Invalid redeployment request",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 400
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "400"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "UNAUTHORIZED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Authentication required",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 401
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "401"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "FORBIDDEN"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Operator access required",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "403"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "NOT_FOUND"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Redeployment position not found",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 404
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "404"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "STORAGE_ERROR"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Daily redeployment storage is not configured",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "503"
+          }
+        },
+        "summary": "Record proposal-only operator preference (Approve proposal, Auto-rebalance eligible, Skip, or Pending); never places orders or arms trading",
+        "tags": [
+          "Daily redeployment"
+        ]
+      }
+    },
     "/dashboard/summary": {
       "get": {
         "operationId": "dashboard.summary",

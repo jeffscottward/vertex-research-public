@@ -128,6 +128,8 @@ export const AGENT_API_KEY_PROCEDURE_PATHS: readonly string[] = Object.freeze([
   "agentProduction.steering.supersede",
   "agentProduction.memory.list",
   "agentProduction.memory.upsert",
+  "dailyRedeployment.latest",
+  "dailyRedeployment.ingest",
 ]);
 
 export const isAgentApiKeyProcedurePath = (
@@ -200,16 +202,17 @@ export const researchChatResponse = (
     .map(decodePathSegment)
     .join("/")
     .split("/");
+  const isPrivateVertexPath =
+    path[3] === "vertex" &&
+    ["researchChat", "research-chat", "viewerGrants", "viewer-grants"].includes(
+      path[4] ?? ""
+    );
+  const isPrivateDailyRedeploymentPath =
+    path[3] === "dailyRedeployment" || path[3] === "daily-redeployment";
   if (
     path[1] !== "api" ||
     !["orpc", "openapi"].includes(path[2] ?? "") ||
-    path[3] !== "vertex" ||
-    ![
-      "researchChat",
-      "research-chat",
-      "viewerGrants",
-      "viewer-grants",
-    ].includes(path[4] ?? "")
+    !(isPrivateVertexPath || isPrivateDailyRedeploymentPath)
   ) {
     return response;
   }

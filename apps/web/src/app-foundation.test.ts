@@ -264,7 +264,7 @@ describe("application navigation manifest", () => {
       ])
     ).toEqual([
       ["Overview", ["/dashboard", "/today", "/todos"]],
-      ["Portfolio", ["/portfolio", "/drafts", "/journal"]],
+      ["Portfolio", ["/portfolio", "/redeployment", "/drafts", "/journal"]],
       [
         "Markets & Research",
         [
@@ -859,6 +859,7 @@ describe("root metadata and theme contract", () => {
       "/flow",
       "/day-trading",
       "/deployments",
+      "/redeployment",
       "/drafts",
       "/engines",
       "/semantic-terms",

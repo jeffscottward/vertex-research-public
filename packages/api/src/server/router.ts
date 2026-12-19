@@ -67,12 +67,13 @@ import {
 } from "./contact-service.ts";
 import type { ApiContext } from "./context.ts";
 import { crossAssetRouter } from "./cross-asset.ts";
-import { dayTradingRouter } from "./day-trading.ts";
+import { dailyRedeploymentRouter } from "./daily-redeployment.ts";
 import {
   createDashboardService,
   DashboardServiceError,
   type DashboardServiceErrorCode,
 } from "./dashboard-service.ts";
+import { dayTradingRouter } from "./day-trading.ts";
 import { deploymentRequestsRouter } from "./deployment-requests.ts";
 import { engineComparisonsRouter } from "./engine-comparison.ts";
 import { enginesRouter } from "./engines.ts";
@@ -1800,8 +1801,9 @@ export const appRouter = api.router({
   connectivity: connectivityRouter,
   contact: { submit: contactSubmit },
   crossAsset: crossAssetRouter,
-  dayTrading: dayTradingRouter,
+  dailyRedeployment: dailyRedeploymentRouter,
   dashboard: { summary: dashboardSummary },
+  dayTrading: dayTradingRouter,
   deploymentRequests: deploymentRequestsRouter,
   engines: enginesRouter,
   flow: flowRouter,
