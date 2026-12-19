@@ -1,0 +1,859 @@
+<svg
+  font-family="ui-sans-serif, system-ui, -apple-system, sans-serif"
+  height="720"
+  viewBox="0 0 1200 720"
+  width="1200"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <title>
+    Vertex Options Selector: Calls vs Call Spreads and 5-Factor Conviction Gate
+  </title>
+  <defs>
+    <linearGradient id="bg" x1="0" x2="1" y1="0" y2="1">
+      <stop offset="0%" stop-color="#0b101b" />
+      <stop offset="100%" stop-color="#111827" />
+    </linearGradient>
+    <linearGradient id="goldGrad" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0%" stop-color="#f59e0b" />
+      <stop offset="100%" stop-color="#fbbf24" />
+    </linearGradient>
+    <linearGradient id="greenGrad" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0%" stop-color="#10b981" />
+      <stop offset="100%" stop-color="#34d399" />
+    </linearGradient>
+    <linearGradient id="blueGrad" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0%" stop-color="#3b82f6" />
+      <stop offset="100%" stop-color="#60a5fa" />
+    </linearGradient>
+    <marker
+      id="arrowGold"
+      markerHeight="7"
+      markerWidth="7"
+      orient="auto-start-reverse"
+      refX="8"
+      refY="5"
+      viewBox="0 0 10 10"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b" />
+    </marker>
+    <marker
+      id="arrowGreen"
+      markerHeight="7"
+      markerWidth="7"
+      orient="auto-start-reverse"
+      refX="8"
+      refY="5"
+      viewBox="0 0 10 10"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+    </marker>
+    <marker
+      id="arrowBlue"
+      markerHeight="7"
+      markerWidth="7"
+      orient="auto-start-reverse"
+      refX="8"
+      refY="5"
+      viewBox="0 0 10 10"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#60a5fa" />
+    </marker>
+    <marker
+      id="arrowRed"
+      markerHeight="7"
+      markerWidth="7"
+      orient="auto-start-reverse"
+      refX="8"
+      refY="5"
+      viewBox="0 0 10 10"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#f87171" />
+    </marker>
+    <marker
+      id="arrowSlate"
+      markerHeight="7"
+      markerWidth="7"
+      orient="auto-start-reverse"
+      refX="8"
+      refY="5"
+      viewBox="0 0 10 10"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#94a3b8" />
+    </marker>
+  </defs>
+
+  <rect fill="url(#bg)" height="720" width="1200" />
+
+  <!-- Header -->
+  <text fill="#f8fafc" font-size="24" font-weight="700" x="40" y="48">
+    Vertex Options Selector: Calls vs Call Spreads + 5-Factor Conviction Gate
+  </text>
+  <text fill="#94a3b8" font-size="13" x="40" y="72">
+    Source: IG Reel Dg-hNqug0ZF (@derivativesguy) + @iamarjunk26 conviction
+    comment • Research-only (no live order or risk-cap changes)
+  </text>
+  <line stroke="#1e293b" stroke-width="1.5" x1="40" x2="1160" y1="88" y2="88" />
+
+  <!-- TOP BAND: BEFORE vs AFTER -->
+  <g transform="translate(40, 108)">
+    <!-- BEFORE -->
+    <rect
+      fill="#171f2e"
+      height="142"
+      rx="12"
+      stroke="#ef4444"
+      stroke-opacity="0.45"
+      stroke-width="1.5"
+      width="530"
+      x="0"
+      y="0"
+    />
+    <rect
+      fill="#ef4444"
+      fill-opacity="0.18"
+      height="22"
+      rx="11"
+      width="78"
+      x="16"
+      y="14"
+    />
+    <text
+      fill="#fca5a5"
+      font-size="11"
+      font-weight="700"
+      text-anchor="middle"
+      x="55"
+      y="29"
+    >
+      BEFORE
+    </text>
+    <text fill="#f1f5f9" font-size="14" font-weight="600" x="106" y="30">
+      Single IVR >= 60% switch only
+    </text>
+
+    <!-- Before Flow -->
+    <rect
+      fill="#0f172a"
+      height="44"
+      rx="8"
+      stroke="#334155"
+      width="110"
+      x="20"
+      y="54"
+    />
+    <text
+      fill="#cbd5e1"
+      font-size="11"
+      font-weight="600"
+      text-anchor="middle"
+      x="75"
+      y="73"
+    >
+      Bullish Setup
+    </text>
+    <text fill="#64748b" font-size="10" text-anchor="middle" x="75" y="89">
+      IVR only
+    </text>
+
+    <line
+      marker-end="url(#arrowSlate)"
+      stroke="#94a3b8"
+      stroke-width="2"
+      x1="130"
+      x2="176"
+      y1="76"
+      y2="76"
+    />
+
+    <polygon
+      fill="#0f172a"
+      points="228,46 280,76 228,106 176,76"
+      stroke="#f59e0b"
+      stroke-width="1.5"
+    />
+    <text
+      fill="#fbbf24"
+      font-size="10"
+      font-weight="700"
+      text-anchor="middle"
+      x="228"
+      y="74"
+    >
+      IVR &gt;= 60?
+    </text>
+    <text fill="#64748b" font-size="9" text-anchor="middle" x="228" y="87">
+      binary only
+    </text>
+
+    <line
+      marker-end="url(#arrowSlate)"
+      stroke="#94a3b8"
+      stroke-width="1.5"
+      x1="280"
+      x2="340"
+      y1="64"
+      y2="54"
+    />
+    <line
+      marker-end="url(#arrowSlate)"
+      stroke="#94a3b8"
+      stroke-width="1.5"
+      x1="280"
+      x2="340"
+      y1="88"
+      y2="98"
+    />
+
+    <rect
+      fill="#0f172a"
+      height="32"
+      rx="6"
+      stroke="#334155"
+      width="166"
+      x="344"
+      y="38"
+    />
+    <text fill="#e2e8f0" font-size="11" text-anchor="middle" x="427" y="58">
+      Call Spread (any debit &lt; 100%)
+    </text>
+
+    <rect
+      fill="#0f172a"
+      height="32"
+      rx="6"
+      stroke="#334155"
+      width="166"
+      x="344"
+      y="82"
+    />
+    <text fill="#e2e8f0" font-size="11" text-anchor="middle" x="427" y="102">
+      Long Call (0.45Δ ± 0.25)
+    </text>
+
+    <text fill="#fca5a5" font-size="10.5" x="20" y="128">
+      Missing: RV vs IV • Move pace • Resistance cap • Call skew • 50% debit cap
+      • 95Δ stock replace • Conviction gate
+    </text>
+
+    <!-- Arrow between Before & After -->
+    <line
+      marker-end="url(#arrowGold)"
+      stroke="#f59e0b"
+      stroke-width="2.5"
+      x1="540"
+      x2="580"
+      y1="71"
+      y2="71"
+    />
+
+    <!-- AFTER -->
+    <rect
+      fill="#131f24"
+      height="142"
+      rx="12"
+      stroke="#10b981"
+      stroke-opacity="0.55"
+      stroke-width="1.5"
+      width="530"
+      x="590"
+      y="0"
+    />
+    <rect
+      fill="#10b981"
+      fill-opacity="0.18"
+      height="22"
+      rx="11"
+      width="68"
+      x="606"
+      y="14"
+    />
+    <text
+      fill="#6ee7b7"
+      font-size="11"
+      font-weight="700"
+      text-anchor="middle"
+      x="640"
+      y="29"
+    >
+      AFTER
+    </text>
+    <text fill="#f1f5f9" font-size="14" font-weight="600" x="686" y="30">
+      Multi-Signal Selector + Conviction &amp; Owner Gates
+    </text>
+
+    <!-- 4 mini pipeline pills -->
+    <rect
+      fill="#0f172a"
+      height="52"
+      rx="8"
+      stroke="#ef4444"
+      stroke-opacity="0.8"
+      width="114"
+      x="608"
+      y="52"
+    />
+    <text
+      fill="#fca5a5"
+      font-size="10.5"
+      font-weight="700"
+      text-anchor="middle"
+      x="665"
+      y="72"
+    >
+      1. Owner Gates
+    </text>
+    <text fill="#94a3b8" font-size="9" text-anchor="middle" x="665" y="87">
+      No shares • 2% loss
+    </text>
+    <text fill="#94a3b8" font-size="9" text-anchor="middle" x="665" y="98">
+      No 3x/earn shorts
+    </text>
+
+    <line
+      marker-end="url(#arrowGreen)"
+      stroke="#34d399"
+      stroke-width="1.8"
+      x1="722"
+      x2="736"
+      y1="78"
+      y2="78"
+    />
+
+    <rect
+      fill="#0f172a"
+      height="52"
+      rx="8"
+      stroke="#f59e0b"
+      width="116"
+      x="740"
+      y="52"
+    />
+    <text
+      fill="#fbbf24"
+      font-size="10.5"
+      font-weight="700"
+      text-anchor="middle"
+      x="798"
+      y="72"
+    >
+      2. Structure
+    </text>
+    <text fill="#94a3b8" font-size="9" text-anchor="middle" x="798" y="87">
+      IVR • RV/IV • Pace
+    </text>
+    <text fill="#94a3b8" font-size="9" text-anchor="middle" x="798" y="98">
+      Skew • Resistance
+    </text>
+
+    <line
+      marker-end="url(#arrowGreen)"
+      stroke="#34d399"
+      stroke-width="1.8"
+      x1="856"
+      x2="870"
+      y1="78"
+      y2="78"
+    />
+
+    <rect
+      fill="#0f172a"
+      height="52"
+      rx="8"
+      stroke="#3b82f6"
+      width="112"
+      x="874"
+      y="52"
+    />
+    <text
+      fill="#93c5fd"
+      font-size="10.5"
+      font-weight="700"
+      text-anchor="middle"
+      x="930"
+      y="72"
+    >
+      3. Debit Cap
+    </text>
+    <text fill="#94a3b8" font-size="9" text-anchor="middle" x="930" y="87">
+      Spread &lt; 50% width
+    </text>
+    <text fill="#94a3b8" font-size="9" text-anchor="middle" x="930" y="98">
+      95Δ Stock Replace
+    </text>
+
+    <line
+      marker-end="url(#arrowGreen)"
+      stroke="#34d399"
+      stroke-width="1.8"
+      x1="986"
+      x2="1000"
+      y1="78"
+      y2="78"
+    />
+
+    <rect
+      fill="#0f172a"
+      height="52"
+      rx="8"
+      stroke="#10b981"
+      width="102"
+      x="1004"
+      y="52"
+    />
+    <text
+      fill="#6ee7b7"
+      font-size="10.5"
+      font-weight="700"
+      text-anchor="middle"
+      x="1055"
+      y="72"
+    >
+      4. Conviction
+    </text>
+    <text fill="#94a3b8" font-size="9" text-anchor="middle" x="1055" y="87">
+      IVR • EM • Δ
+    </text>
+    <text fill="#94a3b8" font-size="9" text-anchor="middle" x="1055" y="98">
+      Θ drag • BE σ
+    </text>
+
+    <text fill="#6ee7b7" font-size="10.5" x="608" y="128">
+      Python Gamma OptionsStrategySelector + calls_vs_spreads engine (opt-in
+      config, full pytest coverage)
+    </text>
+  </g>
+
+  <!-- MIDDLE BAND: 3-WAY DECISION TREE -->
+  <g transform="translate(40, 272)">
+    <text fill="#f8fafc" font-size="15" font-weight="700" x="0" y="16">
+      Structure Selection Tree (Reel Dg-hNqug0ZF + Owner Exclusions)
+    </text>
+
+    <!-- Root node -->
+    <rect
+      fill="#172033"
+      height="176"
+      rx="12"
+      stroke="#f59e0b"
+      stroke-width="1.5"
+      width="210"
+      x="0"
+      y="34"
+    />
+    <text
+      fill="#fbbf24"
+      font-size="13"
+      font-weight="700"
+      text-anchor="middle"
+      x="105"
+      y="60"
+    >
+      Bullish Candidate
+    </text>
+    <line stroke="#334155" x1="18" x2="192" y1="72" y2="72" />
+    <text fill="#e2e8f0" font-size="11" x="20" y="92">
+      • Options-only (no shares)
+    </text>
+    <text fill="#e2e8f0" font-size="11" x="20" y="112">
+      • Defined risk &lt;= 2% NLV
+    </text>
+    <text fill="#e2e8f0" font-size="11" x="20" y="132">
+      • Cap: 2% short / 6% LEAPS
+    </text>
+    <text fill="#fca5a5" font-size="10.5" font-weight="600" x="20" y="154">
+      Short-leg Exclusion Gate:
+    </text>
+    <text fill="#fca5a5" font-size="10" x="20" y="170">
+      No 3x ETFs (SOXL/TQQQ)
+    </text>
+    <text fill="#fca5a5" font-size="10" x="20" y="185">
+      No earnings week (&lt;= 7d)
+    </text>
+    <text fill="#fca5a5" font-size="10" x="20" y="200">
+      No non-holdable names
+    </text>
+
+    <!-- Branch Arrows -->
+    <path
+      d="M 210 72 C 260 72, 260 58, 310 58"
+      fill="none"
+      marker-end="url(#arrowBlue)"
+      stroke="#60a5fa"
+      stroke-width="2.2"
+    />
+    <path
+      d="M 210 122 L 310 122"
+      fill="none"
+      marker-end="url(#arrowGreen)"
+      stroke="#34d399"
+      stroke-width="2.2"
+    />
+    <path
+      d="M 210 172 C 260 172, 260 186, 310 186"
+      fill="none"
+      marker-end="url(#arrowGold)"
+      stroke="#fbbf24"
+      stroke-width="2.2"
+    />
+
+    <!-- Branch 1: Long Call -->
+    <rect
+      fill="#131c31"
+      height="58"
+      rx="10"
+      stroke="#3b82f6"
+      stroke-width="1.5"
+      width="380"
+      x="314"
+      y="28"
+    />
+    <circle cx="338" cy="57" fill="#3b82f6" fill-opacity="0.22" r="13" />
+    <text
+      fill="#60a5fa"
+      font-size="13"
+      font-weight="700"
+      text-anchor="middle"
+      x="338"
+      y="61"
+    >
+      C
+    </text>
+    <text fill="#93c5fd" font-size="12.5" font-weight="700" x="362" y="49">
+      Long Call (Unlimited Upside)
+    </text>
+    <text fill="#cbd5e1" font-size="11" x="362" y="69">
+      IVR &lt; 50 &amp; no spread trigger (RV &gt; IV / Fast confirms) — or
+      short excluded
+    </text>
+
+    <!-- Branch 2: Call Debit Spread -->
+    <rect
+      fill="#10221f"
+      height="60"
+      rx="10"
+      stroke="#10b981"
+      stroke-width="1.5"
+      width="380"
+      x="314"
+      y="94"
+    />
+    <circle cx="338" cy="124" fill="#10b981" fill-opacity="0.22" r="13" />
+    <text
+      fill="#34d399"
+      font-size="12"
+      font-weight="700"
+      text-anchor="middle"
+      x="338"
+      y="128"
+    >
+      CS
+    </text>
+    <text fill="#6ee7b7" font-size="12.5" font-weight="700" x="362" y="114">
+      Call Debit Spread (Debit &lt; 50% Width)
+    </text>
+    <text fill="#cbd5e1" font-size="11" x="362" y="133">
+      IVR &gt;= 50 • Slow Move • Resistance Strike • Rich OTM Skew
+    </text>
+    <text fill="#94a3b8" font-size="10" x="362" y="147">
+      Short call anchored at overhead resistance; rejects debit &gt;= 50% width
+    </text>
+
+    <!-- Branch 3: Deep ITM Stock Replacement -->
+    <rect
+      fill="#231c12"
+      height="52"
+      rx="10"
+      stroke="#f59e0b"
+      stroke-width="1.5"
+      width="380"
+      x="314"
+      y="162"
+    />
+    <circle cx="338" cy="188" fill="#f59e0b" fill-opacity="0.22" r="13" />
+    <text
+      fill="#fbbf24"
+      font-size="11"
+      font-weight="700"
+      text-anchor="middle"
+      x="338"
+      y="192"
+    >
+      95Δ
+    </text>
+    <text fill="#fcd34d" font-size="12.5" font-weight="700" x="362" y="182">
+      Deep ITM Call Stock Replacement
+    </text>
+    <text fill="#cbd5e1" font-size="11" x="362" y="201">
+      Target 0.95Δ [0.85–0.99], DTE &gt;= 90 (LEAPS &gt;= 365), no shares ever
+    </text>
+
+    <!-- Right side: Payoff / Debit-to-Width Mini Visual -->
+    <rect
+      fill="#141b29"
+      height="186"
+      rx="12"
+      stroke="#334155"
+      stroke-width="1.5"
+      width="400"
+      x="720"
+      y="28"
+    />
+    <text fill="#f8fafc" font-size="13" font-weight="700" x="740" y="52">
+      Debit-to-Width Asymmetry Check (Reel Rule)
+    </text>
+
+    <!-- Bar 1: Good 36% -->
+    <text fill="#6ee7b7" font-size="11" font-weight="600" x="740" y="80">
+      PASS: 36% debit (1.78 : 1 R/R)
+    </text>
+    <rect
+      fill="#ef4444"
+      fill-opacity="0.75"
+      height="22"
+      rx="4"
+      width="130"
+      x="740"
+      y="88"
+    />
+    <text
+      fill="#ffffff"
+      font-size="10"
+      font-weight="700"
+      text-anchor="middle"
+      x="805"
+      y="103"
+    >
+      Risk 36%
+    </text>
+    <rect
+      fill="#10b981"
+      fill-opacity="0.8"
+      height="22"
+      rx="4"
+      width="228"
+      x="872"
+      y="88"
+    />
+    <text
+      fill="#052e16"
+      font-size="10"
+      font-weight="700"
+      text-anchor="middle"
+      x="986"
+      y="103"
+    >
+      Max Gain 64%
+    </text>
+
+    <!-- 50% threshold line -->
+    <line
+      stroke="#fbbf24"
+      stroke-dasharray="4 3"
+      stroke-width="2"
+      x1="920"
+      x2="920"
+      y1="82"
+      y2="178"
+    />
+    <text
+      fill="#fbbf24"
+      font-size="10.5"
+      font-weight="700"
+      text-anchor="middle"
+      x="920"
+      y="196"
+    >
+      50% Hard Ceiling (&lt; 0.50)
+    </text>
+
+    <!-- Bar 2: Reject 55% -->
+    <text fill="#fca5a5" font-size="11" font-weight="600" x="740" y="138">
+      REJECT: &gt;= 50% debit ("rethink it")
+    </text>
+    <rect
+      fill="#ef4444"
+      fill-opacity="0.85"
+      height="22"
+      rx="4"
+      width="198"
+      x="740"
+      y="146"
+    />
+    <text
+      fill="#ffffff"
+      font-size="10"
+      font-weight="700"
+      text-anchor="middle"
+      x="839"
+      y="161"
+    >
+      Risk 55% (&gt;= 50%)
+    </text>
+    <rect fill="#475569" height="22" rx="4" width="160" x="940" y="146" />
+    <text fill="#e2e8f0" font-size="10" text-anchor="middle" x="1020" y="161">
+      Gain 45% (&lt; 1:1)
+    </text>
+  </g>
+
+  <!-- BOTTOM BAND: 5-FACTOR CONVICTION GATE (@iamarjunk26) -->
+  <g transform="translate(40, 514)">
+    <text fill="#f8fafc" font-size="15" font-weight="700" x="0" y="16">
+      5-Factor Stronger-Conviction Gate (@iamarjunk26 comment + KB thresholds)
+    </text>
+
+    <!-- 5 Pillars -->
+    <!-- 1. IV Rank -->
+    <rect
+      fill="#141c2c"
+      height="136"
+      rx="10"
+      stroke="#3b82f6"
+      stroke-opacity="0.7"
+      width="212"
+      x="0"
+      y="30"
+    />
+    <text fill="#60a5fa" font-size="12.5" font-weight="700" x="14" y="54">
+      1. IV Rank &amp; RV/IV
+    </text>
+    <text fill="#cbd5e1" font-size="11" x="14" y="76">
+      • IVR &lt; 35: Strong Buy
+    </text>
+    <text fill="#cbd5e1" font-size="11" x="14" y="94">
+      • IVR 35–49: Neutral
+    </text>
+    <text fill="#cbd5e1" font-size="11" x="14" y="112">
+      • IVR &gt;= 50: Spread Only
+    </text>
+    <text fill="#94a3b8" font-size="10" x="14" y="132">
+      • RV/IV &gt; 1.0 confirms
+    </text>
+    <text fill="#94a3b8" font-size="10" x="14" y="146">
+      underpriced volatility
+    </text>
+
+    <!-- 2. Expected Move -->
+    <rect
+      fill="#141c2c"
+      height="136"
+      rx="10"
+      stroke="#10b981"
+      stroke-opacity="0.7"
+      width="212"
+      x="227"
+      y="30"
+    />
+    <text fill="#34d399" font-size="12.5" font-weight="700" x="241" y="54">
+      2. Expected Move (1σ)
+    </text>
+    <text fill="#cbd5e1" font-size="11" x="241" y="76">
+      • ATM Straddle × 1.253
+    </text>
+    <text fill="#cbd5e1" font-size="11" x="241" y="94">
+      (fallback: S · IV · √T)
+    </text>
+    <text fill="#6ee7b7" font-size="11" x="241" y="114">
+      • Strong: BE &lt;= 0.75σ
+    </text>
+    <text fill="#fbbf24" font-size="11" x="241" y="132">
+      • Pass max: BE &lt;= 1.00σ
+    </text>
+    <text fill="#fca5a5" font-size="10" x="241" y="148">
+      • Reject if BE &gt; 1.00σ
+    </text>
+
+    <!-- 3. Delta & POP -->
+    <rect
+      fill="#141c2c"
+      height="136"
+      rx="10"
+      stroke="#f59e0b"
+      stroke-opacity="0.7"
+      width="212"
+      x="454"
+      y="30"
+    />
+    <text fill="#fbbf24" font-size="12.5" font-weight="700" x="468" y="54">
+      3. Delta &amp; BE POP
+    </text>
+    <text fill="#cbd5e1" font-size="11" x="468" y="76">
+      • Call: Δ &gt;= 0.40
+    </text>
+    <text fill="#cbd5e1" font-size="11" x="468" y="94">
+      • Spread: long Δ &gt;= 0.40, net &gt; 0
+    </text>
+    <text fill="#cbd5e1" font-size="11" x="468" y="112">
+      • Replace: 0.85–0.99Δ
+    </text>
+    <text fill="#94a3b8" font-size="10" x="468" y="132">
+      • POP proxy = N(d2) at BE
+    </text>
+    <text fill="#94a3b8" font-size="10" x="468" y="148">
+      • Reject POP &lt; 0.30
+    </text>
+
+    <!-- 4. Theta Drag -->
+    <rect
+      fill="#141c2c"
+      height="136"
+      rx="10"
+      stroke="#a855f7"
+      stroke-opacity="0.7"
+      width="212"
+      x="681"
+      y="30"
+    />
+    <text fill="#c084fc" font-size="12.5" font-weight="700" x="695" y="54">
+      4. Theta Drag Cap
+    </text>
+    <text fill="#cbd5e1" font-size="11" x="695" y="76">
+      • Daily |Θ| / debit
+    </text>
+    <text fill="#6ee7b7" font-size="11" x="695" y="94">
+      • Strong: &lt;= 1.5% / day
+    </text>
+    <text fill="#fbbf24" font-size="11" x="695" y="112">
+      • Pass max: &lt;= 2.5% / day
+    </text>
+    <text fill="#fca5a5" font-size="10" x="695" y="132">
+      • Flag/reject &gt; 2.5%/day
+    </text>
+    <text fill="#94a3b8" font-size="10" x="695" y="148">
+      • Spread cuts Θ decay
+    </text>
+
+    <!-- 5. Breakeven -->
+    <rect
+      fill="#141c2c"
+      height="136"
+      rx="10"
+      stroke="#ec4899"
+      stroke-opacity="0.7"
+      width="212"
+      x="908"
+      y="30"
+    />
+    <text fill="#f472b6" font-size="12.5" font-weight="700" x="922" y="54">
+      5. Breakeven Check
+    </text>
+    <text fill="#cbd5e1" font-size="11" x="922" y="76">• Call: K + ask</text>
+    <text fill="#cbd5e1" font-size="11" x="922" y="94">
+      • Spread: K_long + debit
+    </text>
+    <text fill="#6ee7b7" font-size="11" x="922" y="112">
+      • Spread BE &lt; Call BE
+    </text>
+    <text fill="#94a3b8" font-size="10" x="922" y="132">
+      • Tracks % move needed
+    </text>
+    <text fill="#94a3b8" font-size="10" x="922" y="148">
+      • Debit &lt; 50% width / % move cap
+    </text>
+  </g>
+
+  <!-- Footer -->
+  <text fill="#64748b" font-size="11" x="40" y="704">
+    Vertex Research • Card vertex-ig-reel-dg-hnqug0zf • Research selection &amp;
+    conviction analysis only; never authorizes a live order.
+  </text>
+</svg>
