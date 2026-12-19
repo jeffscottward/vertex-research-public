@@ -256,11 +256,21 @@ describe("formatFreshnessAlertMessage and formatFreshnessRecoveryMessage", () =>
     expect(Buffer.byteLength(datedAlert.body, "utf8")).toBeLessThanOrEqual(
       1000
     );
-    expect(datedAlert.body).toContain("EY_TNX_RATIO (27d, last 2026-10-14)");
-    expect(/^[ -~]+$/u.test(datedAlert.body)).toBe(true);
+    expect(datedAlert.body).toContain("- EY_TNX_RATIO (27d, last 2026-10-14)");
+    expect(datedAlert.body).toContain("\n\n---\n\n");
+    expect(/^[\n -~]+$/u.test(datedAlert.body)).toBe(true);
     expect(alert.body).toContain("Total stale: 45/45; expected 2026-11-20");
     expect(/^[\x20-\x7e]+$/u.test(alert.title)).toBe(true);
-    expect(/^[\x20-\x7e]+$/u.test(alert.body)).toBe(true);
+    expect(/^[\n\x20-\x7e]+$/u.test(alert.body)).toBe(true);
+
+    // Oversized single item falls back to overflow-only bullet while staying <= 1000 B
+    const hugeItem = {
+      ...datedStale[0]!,
+      id: "X".repeat(950),
+    };
+    const fallback = formatFreshnessAlertMessage([hugeItem], 1, "2026-11-20");
+    expect(fallback.body).toContain("- +1 more\n\n---\n\n");
+    expect(Buffer.byteLength(fallback.body, "utf8")).toBeLessThanOrEqual(1000);
 
     const recovery = formatFreshnessRecoveryMessage(45, "2026-11-20");
     expect(Buffer.byteLength(recovery.title, "utf8")).toBeLessThanOrEqual(120);

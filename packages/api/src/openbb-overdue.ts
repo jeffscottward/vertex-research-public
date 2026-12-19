@@ -691,14 +691,25 @@ export type OpenbbOverdueDiff =
       nextActiveKeys: string[];
     }>;
 
+const OVERDUE_BODY_MAX_BYTES = 1000;
+
+const sanitizeAlertInline = (raw: string): string =>
+  raw
+    .replace(/[\r\n\t]+/gu, " ")
+    .replace(/[*`~]/gu, "")
+    .replace(/^\s*(?:#{1,6}\s+|>\s*|---+)/gu, "")
+    .replace(/\s+/gu, " ")
+    .trim();
+
 const formatOverdueItem = (item: OpenbbSourceStatus): string => {
   if (item.overdueSince !== null)
     return `${item.source} (since ${item.overdueSince.toISOString().slice(0, 16)}Z)`;
   if (item.lastOkAt === null) return `${item.source} (no usable run)`;
-  return `${item.source} (${item.reason ?? "overdue"})`;
+  const reason = sanitizeAlertInline(item.reason ?? "overdue") || "overdue";
+  return `${item.source} (${reason})`;
 };
 
-/** Formats one consolidated ASCII-only alert message (title <= 120 B, body <= 1000 B). */
+/** Formats one consolidated printable-ASCII Dual-Clean alert message (title <= 120 B, body <= 1000 B). */
 export const formatOverdueAlertMessage = (
   newlyOverdue: readonly OpenbbSourceStatus[],
   totalOverdue: number,
@@ -707,13 +718,22 @@ export const formatOverdueAlertMessage = (
   const count = newlyOverdue.length;
   const noun = count === 1 ? "source" : "sources";
   const title = `Vertex: ${count} data ${noun} overdue`;
-  const listed = newlyOverdue
-    .slice(0, OPENBB_OVERDUE_MAX_LISTED_ITEMS)
-    .map(formatOverdueItem);
-  const overflow = count - listed.length;
-  if (overflow > 0) listed.push(`+${overflow} more`);
-  const body = `${listed.join(", ")}. Total overdue: ${totalOverdue}/${monitoredCount}. Check openbb_status or /smart-money.`;
-  return { body, title };
+  const footer = `Total overdue: ${totalOverdue}/${monitoredCount}\nCheck: openbb_status or /smart-money`;
+  const allItems = newlyOverdue.map(formatOverdueItem);
+  const maxShow = Math.min(allItems.length, OPENBB_OVERDUE_MAX_LISTED_ITEMS);
+  for (let keep = maxShow; keep > 0; keep -= 1) {
+    const bullets = allItems.slice(0, keep).map((item) => `- ${item}`);
+    const overflow = allItems.length - keep;
+    if (overflow > 0) bullets.push(`- +${overflow} more`);
+    const body = `${bullets.join("\n")}\n\n---\n\n${footer}`;
+    if (new TextEncoder().encode(body).byteLength <= OVERDUE_BODY_MAX_BYTES) {
+      return { body, title };
+    }
+  }
+  return {
+    body: `- +${count} more\n\n---\n\n${footer}`,
+    title,
+  };
 };
 
 /** Formats one ASCII-only full-recovery message (title <= 120 B, body <= 400 B). */

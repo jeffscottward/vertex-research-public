@@ -346,6 +346,20 @@ describe("formatConnectivityAlert & diffConnectivityAlerts", () => {
     expect(feedAlert.body).toContain("/connections");
 
     expect(formatConnectivityRecovery().kind).toBe("recovery");
+
+    const huge = Array.from({ length: 8 }, (_, index) =>
+      makeIssue({
+        key: `flow:H${index}:auth_failed`,
+        message: `### **fail** \`code\` ${"z".repeat(800)}`,
+        source: `H${index} feed`,
+      })
+    );
+    const capped = formatConnectivityAlert(huge);
+    expect(Buffer.byteLength(capped.body, "utf8")).toBeLessThanOrEqual(3800);
+    expect(capped.body).toContain("\n\n---\n\n");
+    expect(capped.body).toContain("Needs-you owner ask");
+    expect(capped.body).not.toContain("**");
+    expect(capped.body).not.toContain("`");
   });
 
   it("handles all state-machine transitions: noop, alert, in-flight, retry, prune, recovery, clear-pending", () => {
