@@ -28,6 +28,10 @@ import {
   createAgentProductionRepository,
 } from "./agent-production-repository.ts";
 import {
+  createDailyRedeploymentRepository,
+  type DailyRedeploymentRepository,
+} from "./daily-redeployment-repository.ts";
+import {
   type AssistantCheckpointsRepository,
   createAssistantCheckpointsRepository,
 } from "./assistant-checkpoints.ts";
@@ -4623,6 +4627,7 @@ export type Repositories = Readonly<{
   orderConfirmNonces?: OrderConfirmNonceRepository;
   agentProduction?: AgentProductionRepository;
   agentDurableOutcomes?: AgentDurableOutcomesRepository;
+  dailyRedeployment?: DailyRedeploymentRepository;
 }>;
 
 export const createRepositories = (
@@ -4766,5 +4771,9 @@ export const createRepositories = (
   agentDurableOutcomes: createAgentDurableOutcomesRepository(
     database,
     resolveDependencies(dependencies)
+  ),
+  dailyRedeployment: createDailyRedeploymentRepository(
+    database,
+    resolveDependencies(dependencies).now
   ),
 });

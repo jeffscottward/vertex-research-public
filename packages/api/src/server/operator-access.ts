@@ -131,6 +131,7 @@ export const AGENT_API_KEY_READ_PROCEDURES: ReadonlySet<string> = new Set([
   "agentProduction.rollouts.compare",
   "agentProduction.steering.list",
   "agentProduction.memory.list",
+  "dailyRedeployment.latest",
 ]);
 
 type OperatorErrorFactories = Readonly<{

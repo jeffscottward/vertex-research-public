@@ -1,0 +1,502 @@
+<svg
+  aria-label="Before vs After: Daily Midnight 24/7 Vertex Redeployment Plan"
+  height="460"
+  role="img"
+  viewBox="0 0 1120 460"
+  width="1120"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <defs>
+    <linearGradient id="bg" x1="0" x2="1" y1="0" y2="1">
+      <stop offset="0%" stop-color="#0b0f17" />
+      <stop offset="100%" stop-color="#111827" />
+    </linearGradient>
+    <linearGradient id="gold" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0%" stop-color="#d4a74b" />
+      <stop offset="100%" stop-color="#f0c869" />
+    </linearGradient>
+    <marker
+      id="arrMuted"
+      markerHeight="7"
+      markerWidth="7"
+      orient="auto"
+      refX="8"
+      refY="5"
+      viewBox="0 0 10 10"
+    >
+      <path d="M0,1 L9,5 L0,9 z" fill="#64748b" />
+    </marker>
+    <marker
+      id="arrGold"
+      markerHeight="7"
+      markerWidth="7"
+      orient="auto"
+      refX="8"
+      refY="5"
+      viewBox="0 0 10 10"
+    >
+      <path d="M0,1 L9,5 L0,9 z" fill="#e5b857" />
+    </marker>
+    <marker
+      id="arrGreen"
+      markerHeight="7"
+      markerWidth="7"
+      orient="auto"
+      refX="8"
+      refY="5"
+      viewBox="0 0 10 10"
+    >
+      <path d="M0,1 L9,5 L0,9 z" fill="#34d399" />
+    </marker>
+  </defs>
+
+  <rect fill="url(#bg)" height="460" rx="16" width="1120" />
+  <text
+    fill="#f8fafc"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="20"
+    font-weight="700"
+    x="36"
+    y="42"
+  >
+    Daily Midnight 24/7 Vertex Redeployment Plan — Before vs After
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="13"
+    x="36"
+    y="64"
+  >
+    Proposal-only daily options rebalancing across PDF, interactive HTML, Vertex
+    Dashboard, FIRSTMATE, ntfy, and email
+  </text>
+
+  <!-- LEFT: BEFORE -->
+  <rect
+    fill="#131a26"
+    height="340"
+    rx="14"
+    stroke="#334155"
+    stroke-width="1.5"
+    width="468"
+    x="32"
+    y="88"
+  />
+  <rect fill="#1e293b" height="36" rx="14" width="468" x="32" y="88" />
+  <text
+    fill="#f87171"
+    font-family="system-ui, sans-serif"
+    font-size="13"
+    font-weight="700"
+    x="52"
+    y="111"
+  >
+    BEFORE — AD-HOC STATIC SNAPSHOTS
+  </text>
+
+  <!-- Broken clock icon -->
+  <circle
+    cx="88"
+    cy="176"
+    fill="#1e293b"
+    r="24"
+    stroke="#f87171"
+    stroke-dasharray="4 3"
+    stroke-width="2"
+  />
+  <line
+    stroke="#f87171"
+    stroke-linecap="round"
+    stroke-width="2.5"
+    x1="88"
+    x2="88"
+    y1="176"
+    y2="162"
+  />
+  <line
+    stroke="#f87171"
+    stroke-linecap="round"
+    stroke-width="2"
+    x1="88"
+    x2="100"
+    y1="176"
+    y2="181"
+  />
+  <text
+    fill="#e2e8f0"
+    font-family="system-ui, sans-serif"
+    font-size="14"
+    font-weight="600"
+    x="128"
+    y="170"
+  >
+    No 24/7 midnight cadence
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    x="128"
+    y="190"
+  >
+    Ad-hoc allocation PDFs go stale
+  </text>
+
+  <!-- Scattered icons -->
+  <rect
+    fill="#1e293b"
+    height="34"
+    rx="6"
+    stroke="#64748b"
+    stroke-width="1.5"
+    width="48"
+    x="64"
+    y="232"
+  />
+  <path
+    d="M74 256 L82 246 L90 251 L102 239"
+    fill="none"
+    stroke="#94a3b8"
+    stroke-width="2"
+  />
+  <line
+    stroke="#64748b"
+    stroke-dasharray="3 3"
+    stroke-width="1.5"
+    x1="114"
+    x2="126"
+    y1="249"
+    y2="249"
+  />
+  <text
+    fill="#e2e8f0"
+    font-family="system-ui, sans-serif"
+    font-size="14"
+    font-weight="600"
+    x="132"
+    y="245"
+  >
+    No payoff curves or phased Gantt
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    x="132"
+    y="265"
+  >
+    No clickable both-sides option payoff screen
+  </text>
+
+  <!-- Missing dashboard icon -->
+  <rect
+    fill="#1e293b"
+    height="34"
+    rx="6"
+    stroke="#64748b"
+    stroke-width="1.5"
+    width="48"
+    x="64"
+    y="298"
+  />
+  <line stroke="#f87171" stroke-width="2" x1="74" x2="102" y1="308" y2="322" />
+  <line stroke="#f87171" stroke-width="2" x1="102" x2="74" y1="308" y2="322" />
+  <text
+    fill="#e2e8f0"
+    font-family="system-ui, sans-serif"
+    font-size="14"
+    font-weight="600"
+    x="132"
+    y="311"
+  >
+    No /redeployment portal view
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    x="132"
+    y="331"
+  >
+    No Manual vs Auto-Rebalance intent tracking
+  </text>
+
+  <!-- Static pie fragment -->
+  <g transform="translate(88,384)">
+    <circle
+      fill="none"
+      r="18"
+      stroke="#475569"
+      stroke-dasharray="28 85"
+      stroke-width="6"
+    />
+    <circle
+      fill="none"
+      r="18"
+      stroke="#94a3b8"
+      stroke-dasharray="18 95"
+      stroke-dashoffset="-35"
+      stroke-width="6"
+    />
+  </g>
+  <text
+    fill="#e2e8f0"
+    font-family="system-ui, sans-serif"
+    font-size="14"
+    font-weight="600"
+    x="132"
+    y="379"
+  >
+    Manual pulls across separate pages
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    x="132"
+    y="399"
+  >
+    Regime, market notes, chains, and mix split apart
+  </text>
+
+  <!-- CENTER TRANSITION ARROW -->
+  <line
+    marker-end="url(#arrGold)"
+    stroke="url(#gold)"
+    stroke-width="4"
+    x1="510"
+    x2="574"
+    y1="258"
+    y2="258"
+  />
+  <text
+    fill="#f0c869"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    font-weight="700"
+    text-anchor="middle"
+    x="542"
+    y="244"
+  >
+    00:00 ET
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    text-anchor="middle"
+    x="542"
+    y="278"
+  >
+    24/7
+  </text>
+
+  <!-- RIGHT: AFTER -->
+  <rect
+    fill="#131a26"
+    height="340"
+    rx="14"
+    stroke="#d4a74b"
+    stroke-width="1.75"
+    width="500"
+    x="588"
+    y="88"
+  />
+  <rect fill="#1f2419" height="36" rx="14" width="500" x="588" y="88" />
+  <text
+    fill="#f0c869"
+    font-family="system-ui, sans-serif"
+    font-size="13"
+    font-weight="700"
+    x="608"
+    y="111"
+  >
+    AFTER — AUTOMATED 24/7 MIDNIGHT REDEPLOYMENT
+  </text>
+
+  <!-- Mini donut pictogram -->
+  <g transform="translate(642,174)">
+    <circle fill="none" r="21" stroke="#1e293b" stroke-width="8" />
+    <circle
+      fill="none"
+      r="21"
+      stroke="#f0c869"
+      stroke-dasharray="52 80"
+      stroke-width="8"
+      transform="rotate(-90)"
+    />
+    <circle
+      fill="none"
+      r="21"
+      stroke="#34d399"
+      stroke-dasharray="32 100"
+      stroke-dashoffset="-54"
+      stroke-width="8"
+      transform="rotate(-90)"
+    />
+    <circle
+      fill="none"
+      r="21"
+      stroke="#60a5fa"
+      stroke-dasharray="22 110"
+      stroke-dashoffset="-88"
+      stroke-width="8"
+      transform="rotate(-90)"
+    />
+  </g>
+  <text
+    fill="#f8fafc"
+    font-family="system-ui, sans-serif"
+    font-size="14"
+    font-weight="600"
+    x="684"
+    y="168"
+  >
+    Terse Visual PDF (md2pdf) + Initial Email
+  </text>
+  <text
+    fill="#cbd5e1"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    x="684"
+    y="188"
+  >
+    Allocation pies, phased Gantt, NLV/max-loss table
+  </text>
+
+  <!-- Mini both-sides payoff curve pictogram -->
+  <g transform="translate(616,222)">
+    <rect fill="#0f172a" height="38" rx="6" stroke="#334155" width="54" />
+    <line stroke="#475569" stroke-width="1" x1="6" x2="48" y1="22" y2="22" />
+    <!-- long leg dashed -->
+    <polyline
+      fill="none"
+      points="6,28 24,28 48,10"
+      stroke="#60a5fa"
+      stroke-dasharray="3 2"
+      stroke-width="1.5"
+    />
+    <!-- short leg dashed -->
+    <polyline
+      fill="none"
+      points="6,16 32,16 48,30"
+      stroke="#f472b6"
+      stroke-dasharray="3 2"
+      stroke-width="1.5"
+    />
+    <!-- combined defined-risk solid -->
+    <polyline
+      fill="none"
+      points="6,27 24,27 36,12 48,12"
+      stroke="#34d399"
+      stroke-width="2.2"
+    />
+  </g>
+  <text
+    fill="#f8fafc"
+    font-family="system-ui, sans-serif"
+    font-size="14"
+    font-weight="600"
+    x="684"
+    y="236"
+  >
+    HTML (Static PNGs) &amp; /redeployment (SVGs)
+  </text>
+  <text
+    fill="#cbd5e1"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    x="684"
+    y="256"
+  >
+    Clickable both-sides option payoffs, Greeks &amp; gates
+  </text>
+
+  <!-- Mini Gantt pictogram -->
+  <g transform="translate(616,284)">
+    <rect fill="#0f172a" height="38" rx="6" stroke="#334155" width="54" />
+    <rect fill="#f0c869" height="6" rx="3" width="18" x="6" y="7" />
+    <rect fill="#34d399" height="6" rx="3" width="24" x="16" y="16" />
+    <rect fill="#60a5fa" height="6" rx="3" width="20" x="28" y="25" />
+  </g>
+  <text
+    fill="#f8fafc"
+    font-family="system-ui, sans-serif"
+    font-size="14"
+    font-weight="600"
+    x="684"
+    y="298"
+  >
+    Manual Approval vs Auto-Eligible Intent
+  </text>
+  <text
+    fill="#cbd5e1"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    x="684"
+    y="318"
+  >
+    Postgres preferences (0DTE auto vs manual); zero live orders
+  </text>
+
+  <!-- Shield + bell pictogram -->
+  <g transform="translate(616,348)">
+    <path
+      d="M27,4 L45,10 L45,23 C45,33 37,39 27,43 C17,39 9,33 9,23 L9,10 Z"
+      fill="#064e3b"
+      stroke="#34d399"
+      stroke-width="1.8"
+    />
+    <path
+      d="M19,23 L25,29 L36,17"
+      fill="none"
+      stroke="#34d399"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      stroke-width="2.4"
+    />
+  </g>
+  <text
+    fill="#f8fafc"
+    font-family="system-ui, sans-serif"
+    font-size="14"
+    font-weight="600"
+    x="684"
+    y="366"
+  >
+    Hard Safety Barrier + Midnight Push
+  </text>
+  <text
+    fill="#cbd5e1"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    x="684"
+    y="386"
+  >
+    Defined-risk options only, &lt;=2% max loss, FIRSTMATE + ntfy
+  </text>
+
+  <!-- Safety pill -->
+  <rect
+    fill="#1e293b"
+    height="20"
+    rx="10"
+    stroke="#34d399"
+    stroke-width="1"
+    width="380"
+    x="684"
+    y="398"
+  />
+  <text
+    fill="#6ee7b7"
+    font-family="system-ui, sans-serif"
+    font-size="10.5"
+    font-weight="600"
+    text-anchor="middle"
+    x="874"
+    y="412"
+  >
+    ZERO SHARES · ZERO LIVE ORDERS · ZERO ARMING CHANGES
+  </text>
+</svg>

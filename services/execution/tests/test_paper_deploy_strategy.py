@@ -1,5 +1,5 @@
 """Paper request, paper strategy and order-policy adapter. Offline: no broker, no network."""
-from datetime import UTC, date, datetime
+from datetime import date, datetime, timezone
 from decimal import Decimal, localcontext
 import importlib.util
 import json
@@ -666,8 +666,9 @@ class EnginePolicyTests(unittest.TestCase):
         folder = tempfile.TemporaryDirectory(prefix="paper-deploy-policy-")
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
-        # Pin clock to SIGNAL so the fixed EXPIRY = 2026-12-18 fixture never expires on wall-clock dates.
-        self.now = datetime(SIGNAL.year, SIGNAL.month, SIGNAL.day, 16, 0, tzinfo=UTC).timestamp()
+        self.now = datetime(
+            SIGNAL.year, SIGNAL.month, SIGNAL.day, 15, 0, tzinfo=timezone.utc
+        ).timestamp()
         # Every path the policy can read stays inside the temp folder.
         self.env = {"NAUTILUS_ACCOUNT_SNAPSHOT_DIR": str(self.folder)}
         for name in ("RESERVATIONS_ENV", "OPEN_RISK_ENV"):
