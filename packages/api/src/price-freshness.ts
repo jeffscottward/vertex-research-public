@@ -216,8 +216,10 @@ const formatStaleItem = (item: OpenbbStaleSeries): string => {
     : `${label} (${item.sessionsBehind}d, last ${item.lastDate})`;
 };
 
+const FRESHNESS_BODY_MAX_BYTES = 1000;
+
 /**
- * Formats one consolidated ASCII-only alert message (title <= 120 B, body <= 1,000 B).
+ * Formats one consolidated printable-ASCII Dual-Clean alert message (title <= 120 B, body <= 1,000 B).
  * `<N>` in the title is `newlyStale.length`.
  */
 export const formatFreshnessAlertMessage = (
@@ -226,13 +228,22 @@ export const formatFreshnessAlertMessage = (
   expectedSession: string
 ): Readonly<{ body: string; title: string }> => {
   const title = `Vertex: ${newlyStale.length} daily price/bar series stale (${expectedSession})`;
-  const listed = newlyStale
-    .slice(0, OPENBB_FRESHNESS_MAX_LISTED_ITEMS)
-    .map(formatStaleItem);
-  const overflow = newlyStale.length - listed.length;
-  if (overflow > 0) listed.push(`+${overflow} more`);
-  const body = `${listed.join(", ")}. Total stale: ${totalStale}/${TOTAL_MONITORED}; expected ${expectedSession}. Repair: vertex:series:import or vertex:bars:import`;
-  return { body, title };
+  const footer = `Total stale: ${totalStale}/${TOTAL_MONITORED}; expected ${expectedSession}\nRepair: vertex:series:import or vertex:bars:import`;
+  const allItems = newlyStale.map(formatStaleItem);
+  const maxShow = Math.min(allItems.length, OPENBB_FRESHNESS_MAX_LISTED_ITEMS);
+  for (let keep = maxShow; keep >= 0; keep -= 1) {
+    const bullets = allItems.slice(0, keep).map((item) => `- ${item}`);
+    const overflow = allItems.length - keep;
+    if (overflow > 0) bullets.push(`- +${overflow} more`);
+    const body = `${bullets.join("\n")}\n\n---\n\n${footer}`;
+    if (new TextEncoder().encode(body).byteLength <= FRESHNESS_BODY_MAX_BYTES) {
+      return { body, title };
+    }
+  }
+  return {
+    body: `- +${allItems.length} stale series\n\n---\n\n${footer}`,
+    title,
+  };
 };
 
 /** Formats one ASCII-only full-recovery message (title <= 120 B, body <= 400 B). */

@@ -256,11 +256,12 @@ describe("formatFreshnessAlertMessage and formatFreshnessRecoveryMessage", () =>
     expect(Buffer.byteLength(datedAlert.body, "utf8")).toBeLessThanOrEqual(
       1000
     );
-    expect(datedAlert.body).toContain("EY_TNX_RATIO (27d, last 2026-10-14)");
-    expect(/^[ -~]+$/u.test(datedAlert.body)).toBe(true);
+    expect(datedAlert.body).toContain("- EY_TNX_RATIO (27d, last 2026-10-14)");
+    expect(datedAlert.body).toContain("\n\n---\n\n");
+    expect(/^[\n -~]+$/u.test(datedAlert.body)).toBe(true);
     expect(alert.body).toContain("Total stale: 45/45; expected 2026-11-20");
     expect(/^[\x20-\x7e]+$/u.test(alert.title)).toBe(true);
-    expect(/^[\x20-\x7e]+$/u.test(alert.body)).toBe(true);
+    expect(/^[\n\x20-\x7e]+$/u.test(alert.body)).toBe(true);
 
     const recovery = formatFreshnessRecoveryMessage(45, "2026-11-20");
     expect(Buffer.byteLength(recovery.title, "utf8")).toBeLessThanOrEqual(120);

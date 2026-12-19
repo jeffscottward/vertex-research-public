@@ -112,6 +112,7 @@ describe("opt-in ntfy phone boundary", () => {
     return expect(
       JSON.parse(h.fetcher.mock.calls[0]![1].body as string)
     ).toEqual({
+      markdown: true,
       message: message.body,
       title: message.title,
       topic: config.topic,

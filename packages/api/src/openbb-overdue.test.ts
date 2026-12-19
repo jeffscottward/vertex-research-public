@@ -742,6 +742,20 @@ describe("diffOverdueIncident and message formatting", () => {
     expect(rec.body).toContain("2 recovered");
   });
 
+  it("enforces <= 1000 B UTF-8 overflow cap, Dual-Clean divider, and Markdown-char sanitization", () => {
+    const noisy = Array.from({ length: 8 }, (_, idx) => ({
+      ...makeOverdue(`job-${idx}`, null),
+      lastOkAt: now,
+      reason: `### **boom** \`err\` ${"x".repeat(250)}`,
+    }));
+    const alert = formatOverdueAlertMessage(noisy, 8, 23);
+    expect(Buffer.byteLength(alert.body, "utf8")).toBeLessThanOrEqual(1000);
+    expect(alert.body).toContain("\n\n---\n\n");
+    expect(alert.body).not.toContain("**");
+    expect(alert.body).not.toContain("`");
+    expect(alert.body).toContain("more");
+  });
+
   it("covers all 6 diffOverdueIncident actions and anchors idempotencySource on lastTransitionAt", () => {
     const monitored = ["openbb:congress-house", "openbb:congress-senate"];
     const house = makeOverdue("congress-house");

@@ -196,10 +196,31 @@ describe("channels", () => {
     const [url, init] = vi.mocked(fake.fetch).mock.calls[0] ?? [];
     expect(url).toBe("https://ntfy.sh");
     expect(JSON.parse(String(init?.body))).toMatchObject({
+      markdown: true,
       priority: 3,
       tags: ["test_tube"],
       topic: "omp-secret",
     });
+    expect(alert.body).toContain("\n\n---\n\n");
+    expect(alert.body).not.toMatch(/[^\n]\n---/);
+  });
+
+  it("discord pins the Research only footer even when body exceeds 1900 chars", async () => {
+    const longAlert = {
+      ...alert,
+      body: `${"x".repeat(2500)}\n\n---\n\nResearch only: no orders are placed.`,
+    };
+    const fetchMock = vi.fn(
+      async (_url: string, _init?: RequestInit) =>
+        new Response(JSON.stringify({ ok: true }), { status: 200 })
+    );
+    const fake = io({ fetch: fetchMock });
+    const res = await sendDiscord(fake, longAlert);
+    expect(res.ok).toBe(true);
+    const [, init] = fetchMock.mock.calls[0] ?? [];
+    const sent = JSON.parse(String(init?.body)) as { text: string };
+    expect(sent.text.length).toBeLessThanOrEqual(1900);
+    expect(sent.text).toContain("Research only: no orders are placed.");
   });
 
   it("ntfy fails closed on missing, invalid or disabled config and on a reply without id", async () => {

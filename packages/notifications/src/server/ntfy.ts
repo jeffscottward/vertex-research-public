@@ -84,12 +84,12 @@ const snapshotConfiguration = (
     return undefined;
   }
   return Object.freeze({
-    enabled,
-    tenantKey,
-    recipientKey,
-    origin,
-    topic,
     bearerToken,
+    enabled,
+    origin,
+    recipientKey,
+    tenantKey,
+    topic,
   });
 };
 
@@ -109,20 +109,20 @@ const snapshotMessage = (
     return undefined;
   }
   const request = snapshotNotificationRequest({
-    recipientRef: "internal",
-    channel: "phone",
-    purpose: "operational-alert",
-    idempotencyKey: "internal",
-    expiresAt: 1,
-    title: record["title"],
     body: record["body"],
+    channel: "phone",
     dryRun: false,
+    expiresAt: 1,
+    idempotencyKey: "internal",
+    purpose: "operational-alert",
+    recipientRef: "internal",
+    title: record["title"],
   });
   if (!request) return undefined;
   return Object.freeze({
-    title: request.title,
     body: request.body,
     providerIdempotencyKey: record["providerIdempotencyKey"],
+    title: request.title,
   });
 };
 
@@ -166,7 +166,6 @@ export const createNtfyNotificationAdapter = (
       }
       if (!config.enabled) return { status: "disabled" };
       return Object.freeze({
-        status: "ready",
         send: async (
           input: NotificationMessage,
           parent: AbortSignal
@@ -176,24 +175,25 @@ export const createNtfyNotificationAdapter = (
           const result = await boundedCall(
             async (requestSignal): Promise<NotificationProviderOutcome> => {
               const response = await fetcher(`${config.origin}/`, {
-                method: "POST",
-                // workerd rejects redirect "error"; "manual" returns a 3xx as-is and the 2xx
-                // check below reads it as "unknown", so a redirect is never followed.
-                redirect: "manual",
-                credentials: "omit",
+                body: JSON.stringify({
+                  markdown: true,
+                  message: message.body,
+                  title: message.title,
+                  topic: config.topic,
+                }),
                 cache: "no-store",
-                signal: requestSignal,
+                credentials: "omit",
                 headers: {
                   "Content-Type": "application/json",
                   ...(config.bearerToken === null
                     ? {}
                     : { Authorization: `Bearer ${config.bearerToken}` }),
                 },
-                body: JSON.stringify({
-                  topic: config.topic,
-                  title: message.title,
-                  message: message.body,
-                }),
+                method: "POST",
+                // workerd rejects redirect "error"; "manual" returns a 3xx as-is and the 2xx
+                // check below reads it as "unknown", so a redirect is never followed.
+                redirect: "manual",
+                signal: requestSignal,
               });
               // No reliance on ntfy supporting idempotency: durable admission owns it.
               // A 5xx/redirect/timeout can follow a publish; never turn it into retry.
@@ -230,6 +230,7 @@ export const createNtfyNotificationAdapter = (
           );
           return result.ok ? result.value : { acceptance: "unknown" };
         },
+        status: "ready",
       });
     },
   });

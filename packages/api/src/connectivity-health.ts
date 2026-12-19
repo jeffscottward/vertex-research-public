@@ -391,14 +391,16 @@ export const formatConnectivityAlert = (
   const envVars = [
     ...new Set(authIssues.flatMap((issue) => issue.envVars)),
   ].sort();
-  const lines = issues
-    .slice(0, 8)
-    .map(
-      (issue) =>
-        `- ${issue.source} (${issue.provider}): ${issue.message}${issue.consecutiveFailures > 1 ? ` [${issue.consecutiveFailures}x]` : ""}`
-    );
-  const more =
-    issues.length > 8 ? [`- ... and ${issues.length - 8} more feed(s)`] : [];
+  const allLines = issues.map((issue) => {
+    const cleanMessage = issue.message
+      .replace(/[\r\n\t]+/gu, " ")
+      .replace(/[*`~]/gu, "")
+      .replace(/^\s*(?:#{1,6}\s+|>\s*|---+)/gu, "")
+      .replace(/\s+/gu, " ")
+      .trim();
+    return `- ${issue.source} (${issue.provider}): ${cleanMessage}${issue.consecutiveFailures > 1 ? ` [${issue.consecutiveFailures}x]` : ""}`;
+  });
+
   const footer = needsOwnerAsk
     ? [
         envVars.length > 0
@@ -407,8 +409,21 @@ export const formatConnectivityAlert = (
         "Escalation: Needs-you owner ask (never auto-rotated).",
       ]
     : ["Check /connections or /flow for full feed diagnostics."];
+  const footerBlock = footer.join("\n");
+  const maxShow = Math.min(allLines.length, 8);
+  let body = `- ... and ${allLines.length} more feed(s)\n\n---\n\n${footerBlock}`;
+  for (let keep = maxShow; keep >= 0; keep -= 1) {
+    const shown = allLines.slice(0, keep);
+    const hidden = allLines.length - keep;
+    if (hidden > 0) shown.push(`- ... and ${hidden} more feed(s)`);
+    const candidate = `${shown.join("\n")}\n\n---\n\n${footerBlock}`;
+    if (new TextEncoder().encode(candidate).byteLength <= 3800) {
+      body = candidate;
+      break;
+    }
+  }
   return {
-    body: [...lines, ...more, ...footer].join("\n"),
+    body,
     kind: "alert",
     needsOwnerAsk,
     title,
