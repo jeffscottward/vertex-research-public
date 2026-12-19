@@ -184,7 +184,7 @@ export const PAID_SOURCE_KBS = new Set([
 ]);
 // Explicit fail-closed KB allowlist: rebuilds from ~/Github/knowledge-bases/trading/_master-rules
 // never silently ingest retired or unlisted KBs unless explicitly added here.
-export const ALLOWED_KBS = new Set([
+const ALLOWED_KBS = new Set([
   "andrea-cimitan",
   "argus-media",
   "brandon-kioseff",
