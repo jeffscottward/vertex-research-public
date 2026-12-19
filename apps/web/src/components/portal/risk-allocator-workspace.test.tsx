@@ -134,7 +134,7 @@ const baseForm: RiskAllocatorForm = {
   asOf: "2026-10-22",
   copyNameExposure: "",
   copyTotalExposure: "",
-  crownCopy: false,
+  copyTrading: false,
   expiry: "2027-12-17",
   kind: "option",
   nlv: "1,000,000",
@@ -146,7 +146,9 @@ const baseForm: RiskAllocatorForm = {
 describe("toAllocatorInput", () => {
   it("maps the form and adds open premium and copy exposure as positions", () => {
     expect(toAllocatorInput(baseForm)).toMatchObject({
-      candidates: [{ crownCopy: false, expiry: "2027-12-17", symbol: "MSFT" }],
+      candidates: [
+        { copyTrading: false, expiry: "2027-12-17", symbol: "MSFT" },
+      ],
       nlv: 1_000_000,
       positions: [],
     });
@@ -154,15 +156,15 @@ describe("toAllocatorInput", () => {
       ...baseForm,
       copyNameExposure: "40000",
       copyTotalExposure: "100000",
-      crownCopy: true,
+      copyTrading: true,
       kind: "share",
       openPremium: "",
       symbol: "OTHER",
     });
     expect(copy.candidates[0]?.expiry).toBeNull();
     expect(copy.positions).toEqual([
-      { crownCopy: true, kind: "share", symbol: "OTHER", value: 40_000 },
-      { crownCopy: true, kind: "share", symbol: "OTHRS", value: 60_000 },
+      { copyTrading: true, kind: "share", symbol: "OTHER", value: 40_000 },
+      { copyTrading: true, kind: "share", symbol: "OTHRS", value: 60_000 },
     ]);
     expect(
       toAllocatorInput({ ...baseForm, expiry: "", openPremium: "3000" })
@@ -202,7 +204,7 @@ describe("amount validation", () => {
       "Net liquidation value (USD)",
       "Option premium already open in this name",
     ]);
-    expect(invalidAmountFields({ ...bad, crownCopy: true })).toHaveLength(5);
+    expect(invalidAmountFields({ ...bad, copyTrading: true })).toHaveLength(5);
     expect(invalidAmountFields(baseForm)).toEqual([]);
   });
 
@@ -244,7 +246,7 @@ describe("RiskAllocatorWorkspace", () => {
     expect(container.textContent).toContain("(binding)");
   });
 
-  it("never sizes shares for a non-Crown name", async () => {
+  it("never sizes shares for an options-only candidate", async () => {
     const container = await render(localGateway());
     await setValue(container, "risk-kind", "share");
     expect(container.querySelector("#risk-expiry")).toBeNull();
@@ -259,11 +261,11 @@ describe("RiskAllocatorWorkspace", () => {
     expect(container.querySelector("table")).toBeNull();
   });
 
-  it("uses the copy-book caps for a Crown copy leg", async () => {
+  it("uses the copy-book caps for a copy trading leg", async () => {
     const container = await render(localGateway());
     await setValue(container, "risk-kind", "share");
     await act(async () =>
-      container.querySelector<HTMLInputElement>("#risk-crownCopy")?.click()
+      container.querySelector<HTMLInputElement>("#risk-copyTrading")?.click()
     );
     await setValue(container, "risk-symbol", "XOM");
     await setValue(container, "risk-unitCost", "100");
@@ -272,7 +274,7 @@ describe("RiskAllocatorWorkspace", () => {
     await setValue(container, "risk-copyTotalExposure", "100000");
     await submit(container);
     expect(container.querySelector("[data-rule-set]")?.textContent).toContain(
-      "Crown copy book"
+      "Copy trading book"
     );
     expect(container.textContent).toContain("Options only:");
     await setValue(container, "risk-kind", "option");
@@ -376,7 +378,7 @@ describe("RiskAllocatorWorkspace", () => {
       asOf: "2026-10-22",
       candidates: [
         {
-          crownCopy: false,
+          copyTrading: false,
           expiry: null,
           kind: "option",
           symbol: "NVDA",

@@ -35,7 +35,7 @@ export const OWNER_RISK_CAPS: OwnerRiskCaps = Object.freeze({
       { date: "2026-10-16", rule: "Options only; premium per name <= 2% NLV" },
       {
         date: "2026-10-21",
-        rule: "Crown copy book: 10% NLV per name, 50% total",
+        rule: "Copy trading book: 10% NLV per name, 50% total",
       },
       {
         date: "2026-10-22",
@@ -96,8 +96,8 @@ const allocateCandidate = (
   caps: OwnerRiskCaps = OWNER_RISK_CAPS
 ): RiskAllocatorRow => {
   const { nlv, positions } = input;
-  const ruleSet: RiskRuleSet = candidate.crownCopy
-    ? "crown-copy"
+  const ruleSet: RiskRuleSet = candidate.copyTrading
+    ? "copy-trading"
     : "options-only";
   const sameName = positions.filter((p) => p.symbol === candidate.symbol);
   const candidateDte =
@@ -135,8 +135,8 @@ const allocateCandidate = (
     blocked = true;
   }
 
-  if (ruleSet === "crown-copy") {
-    const copyLegs = positions.filter((p) => p.crownCopy);
+  if (ruleSet === "copy-trading") {
+    const copyLegs = positions.filter((p) => p.copyTrading);
     limits.push(
       limit(
         "copy-name",

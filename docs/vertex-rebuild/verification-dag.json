@@ -241,7 +241,7 @@
       "owner": "research",
       "scope": "offline-fixture",
       "state": "not_run",
-      "scenario": "Crown survives DeltaTrend/DefineYourRisk/Verrillo imports; idempotence, source mappings, missing transcripts, locator fidelity and failed-generation rollback; unrelated collection excluded; malicious documents cannot act.",
+      "scenario": "retired macro survives DeltaTrend/DefineYourRisk/Verrillo imports; idempotence, source mappings, missing transcripts, locator fidelity and failed-generation rollback; unrelated collection excluded; malicious documents cannot act.",
       "approvalRequired": null,
       "commands": [],
       "receipt": null,

@@ -1,12 +1,12 @@
 {
   "generatedFrom": "knowledge-bases/trading/_master-rules (clusters.json, conflicts.json, debates/, rules.jsonl, inventory.json)",
-  "clusters": 1333,
+  "clusters": 1342,
   "debates": 12,
   "counts": {
-    "C": 131,
-    "A": 128,
-    "D": 458,
-    "B": 628
+    "C": 130,
+    "A": 126,
+    "D": 462,
+    "B": 636
   },
   "method": "A = 3+ knowledge bases or a won debate, and fits our style. B = fits and needs no missing data. C = needs a missing feature or data feed. D = style conflict. Keyword and scope heuristics; research input only.",
   "kbTiers": {
@@ -41,11 +41,11 @@
     "lars-schmeldtenkopf": null,
     "lifegoalinvestments": null,
     "matteo-conti": null,
-    "nicholas-crown": "top",
     "not-a-lil-fish": null,
     "ofac": null,
     "owner-advisories": null,
     "patrick-nill": null,
+    "probably-profitable": null,
     "quantfinancetogo": null,
     "quantstackai": null,
     "serge-hoffmann": null,
@@ -149,13 +149,12 @@
       "title": "Avoid holding through major events",
       "rule": "Size down or avoid trading and holding through scheduled news, FOMC, earnings and weekend gap risk, since the initial reaction is essentially a coin flip.",
       "kind": "risk",
-      "consensus": 16,
+      "consensus": 15,
       "kbs": [
         "dumbmoneyhunter",
         "ericnomics",
         "imre-gams",
         "inthemoneyadam",
-        "nicholas-crown",
         "not-a-lil-fish",
         "patrick-nill",
         "sparta-commodities",
@@ -249,13 +248,12 @@
       "title": "Dealer gamma regime: mean-revert vs trend",
       "rule": "In positive gamma, fade moves and trade reversion between gamma levels; in negative gamma, expect amplified trending moves and trade with momentum.",
       "kind": "regime",
-      "consensus": 10,
+      "consensus": 9,
       "kbs": [
         "andrea-cimitan",
         "fabio-valentini",
         "fredy-sarmiento",
         "kobeissi-letter",
-        "nicholas-crown",
         "skydweller",
         "trading-verrillo-aleks",
         "worldclassedge-creators",
@@ -266,7 +264,7 @@
       "timeframes": ["intraday", "swing"],
       "debate": null,
       "cls": "A",
-      "reason": "High conviction: 10 knowledge bases agree.",
+      "reason": "High conviction: 9 knowledge bases agree.",
       "target": "research-report-regime"
     },
     {
@@ -274,7 +272,7 @@
       "title": "Define exits and risk before entry",
       "rule": "Before every trade, define and record the max loss, stop, targets and position size, and confirm the account can absorb the loss.",
       "kind": "exit",
-      "consensus": 14,
+      "consensus": 13,
       "kbs": [
         "define-your-risk-instagram",
         "ericnomics",
@@ -282,7 +280,6 @@
         "inthemoneyadam",
         "junnyyang",
         "kobeissi-letter",
-        "nicholas-crown",
         "smbcapital",
         "trading-fraternity",
         "trading-verrillo-aleks",
@@ -299,10 +296,10 @@
         "value-fundamental",
         "mixed"
       ],
-      "timeframes": ["any", "intraday", "long-term", "swing"],
+      "timeframes": ["any", "intraday", "long-term", "swing", "position"],
       "debate": null,
       "cls": "A",
-      "reason": "High conviction: 14 knowledge bases agree.",
+      "reason": "High conviction: 13 knowledge bases agree.",
       "target": "alert-stop-rules"
     },
     {
@@ -378,7 +375,7 @@
       "title": "Enter on retest of broken level",
       "rule": "After a level or value edge breaks, enter on the pullback or retest of that level, with targets at the next level.",
       "kind": "entry",
-      "consensus": 13,
+      "consensus": 12,
       "kbs": [
         "andrea-cimitan",
         "bridgingcycles-instagram",
@@ -386,7 +383,6 @@
         "fabio-valentini",
         "inthemoneyadam",
         "lars-schmeldtenkopf",
-        "nicholas-crown",
         "patrick-nill",
         "worldclassedge-creators",
         "jay-medrow",
@@ -404,7 +400,7 @@
       "timeframes": ["intraday", "swing"],
       "debate": null,
       "cls": "A",
-      "reason": "High conviction: 13 knowledge bases agree.",
+      "reason": "High conviction: 12 knowledge bases agree.",
       "target": "committee-checklist"
     },
     {
@@ -420,12 +416,12 @@
         "imre-gams",
         "junnyyang",
         "kobeissi-letter",
-        "nicholas-crown",
         "smbcapital",
         "trading-fraternity",
         "worldclassedge-creators",
         "trading-verrillo-aleks",
-        "stock-talk-weekly"
+        "stock-talk-weekly",
+        "spreadstrader"
       ],
       "methodologies": [
         "discretionary-technical",
@@ -435,7 +431,7 @@
         "orderflow",
         "value-fundamental"
       ],
-      "timeframes": ["any", "intraday", "long-term", "swing"],
+      "timeframes": ["any", "intraday", "long-term", "swing", "position"],
       "debate": null,
       "cls": "A",
       "reason": "High conviction: 12 knowledge bases agree.",
@@ -453,12 +449,12 @@
         "jan-smolen",
         "junnyyang",
         "kobeissi-letter",
-        "nicholas-crown",
         "sparta-commodities",
         "trading-fraternity",
         "jay-medrow",
         "shaantheinvestor-instagram",
-        "stock-talk-weekly"
+        "stock-talk-weekly",
+        "spreadstrader"
       ],
       "methodologies": [
         "commodities-physical",
@@ -624,13 +620,12 @@
       "title": "Buy pullbacks to support in uptrend",
       "rule": "In an uptrend, buy pullbacks to support or VWAP and enter as the trend resumes.",
       "kind": "entry",
-      "consensus": 10,
+      "consensus": 9,
       "kbs": [
         "ericnomics",
         "imre-gams",
         "junnyyang",
         "kobeissi-letter",
-        "nicholas-crown",
         "tom-vorwald",
         "trading-verrillo-aleks",
         "kish-quant-video-list",
@@ -677,11 +672,10 @@
       "title": "Always use stop losses",
       "rule": "Always trade with a stop loss so worst-case risk is bounded and fixed against an open-ended gain; trading without stops eventually blows up the account.",
       "kind": "risk",
-      "consensus": 8,
+      "consensus": 7,
       "kbs": [
         "damien-wursten",
         "dumbmoneyhunter",
-        "nicholas-crown",
         "patrick-nill",
         "serge-hoffmann",
         "trading-verrillo-aleks",
@@ -914,12 +908,11 @@
       "title": "Take profit before max on spreads",
       "rule": "Close spreads and option-premium trades once most of the max profit is captured (about 25-75%) instead of holding for the last bit to expiry.",
       "kind": "exit",
-      "consensus": 6,
+      "consensus": 5,
       "kbs": [
         "bridgingcycles-instagram",
         "ericnomics",
         "inthemoneyadam",
-        "nicholas-crown",
         "sparta-commodities",
         "trading-fraternity"
       ],
@@ -936,13 +929,12 @@
       "title": "Don't pick tops or bottoms",
       "rule": "Do not try to pick tops or bottoms; wait for a confirmed reversal and enter setups that still have room to run.",
       "kind": "entry",
-      "consensus": 10,
+      "consensus": 9,
       "kbs": [
         "ericnomics",
         "inthemoneyadam",
         "jan-smolen",
         "junnyyang",
-        "nicholas-crown",
         "trading-fraternity",
         "worldclassedge-creators",
         "jay-medrow",
@@ -962,12 +954,11 @@
       "title": "Short strikes beyond support/resistance",
       "rule": "Place short put or credit-spread strikes at or beyond a support/resistance level expected to hold.",
       "kind": "entry",
-      "consensus": 6,
+      "consensus": 5,
       "kbs": [
         "bridgingcycles-instagram",
         "ericnomics",
         "inthemoneyadam",
-        "nicholas-crown",
         "trading-fraternity",
         "trading-verrillo-aleks"
       ],
@@ -975,7 +966,7 @@
       "timeframes": ["swing"],
       "debate": null,
       "cls": "A",
-      "reason": "High conviction: 6 knowledge bases agree.",
+      "reason": "High conviction: 5 knowledge bases agree.",
       "target": "committee-checklist"
     },
     {
@@ -1097,13 +1088,12 @@
       "title": "Require candle close beyond level",
       "rule": "Confirm a level or pattern break only after a candle closes beyond the boundary, not on intraday wicks.",
       "kind": "entry",
-      "consensus": 7,
+      "consensus": 6,
       "kbs": [
         "dumbmoneyhunter",
         "imre-gams",
         "inthemoneyadam",
         "junnyyang",
-        "nicholas-crown",
         "not-a-lil-fish",
         "worldclassedge"
       ],
@@ -1111,7 +1101,7 @@
       "timeframes": ["any", "intraday", "swing"],
       "debate": null,
       "cls": "A",
-      "reason": "High conviction: 7 knowledge bases agree.",
+      "reason": "High conviction: 6 knowledge bases agree.",
       "target": "committee-checklist"
     },
     {
@@ -1142,11 +1132,10 @@
       "title": "Use defined-risk structures",
       "rule": "Prefer defined-risk structures such as long options or vertical spreads, and avoid naked short premium or other undefined-risk exposures.",
       "kind": "risk",
-      "consensus": 8,
+      "consensus": 7,
       "kbs": [
         "define-your-risk-instagram",
         "imre-gams",
-        "nicholas-crown",
         "smbcapital",
         "trading-fraternity",
         "jay-medrow",
@@ -1188,14 +1177,15 @@
       "title": "Small budget for speculative options",
       "rule": "Keep lotto, 0DTE, weekly and speculative bets in a small, fixed-size sleeve or budget.",
       "kind": "sizing",
-      "consensus": 6,
+      "consensus": 7,
       "kbs": [
         "bridgingcycles-instagram",
         "define-your-risk-instagram",
         "ericnomics",
         "inthemoneyadam",
         "junnyyang",
-        "trading-fraternity"
+        "trading-fraternity",
+        "spreadstrader"
       ],
       "methodologies": ["options", "value-fundamental"],
       "timeframes": ["any", "intraday", "long-term", "position", "swing"],
@@ -1228,7 +1218,7 @@
       "title": "Validate on untouched out-of-sample data",
       "rule": "Freeze definitions and develop only in-sample, then confirm the edge on untouched out-of-sample or walk-forward data with enough samples.",
       "kind": "wisdom",
-      "consensus": 9,
+      "consensus": 10,
       "kbs": [
         "deltatrendtrading",
         "fabio-valentini",
@@ -1238,7 +1228,8 @@
         "worldclassedge-creators",
         "josholdmixon-instagram",
         "kish-quant-video-list",
-        "quantstackai"
+        "quantstackai",
+        "probably-profitable"
       ],
       "methodologies": ["systematic-automation"],
       "timeframes": ["any", "intraday"],
@@ -1264,7 +1255,7 @@
         "stock-talk-weekly"
       ],
       "methodologies": ["discretionary-technical", "macro", "options"],
-      "timeframes": ["any", "swing"],
+      "timeframes": ["any", "swing", "position"],
       "debate": "X09",
       "cls": "D",
       "reason": "Debated in X09; the debate outcome rule X09 replaces both sides.",
@@ -1298,12 +1289,11 @@
       "title": "Crowded positioning is vulnerable",
       "rule": "Treat extreme one-sided or consensus positioning, long or short, as a crowded trade vulnerable to sharp reversals and squeezes.",
       "kind": "indicator",
-      "consensus": 7,
+      "consensus": 6,
       "kbs": [
         "hc-commodities-podcast",
         "junnyyang",
         "kobeissi-letter",
-        "nicholas-crown",
         "sparta-commodities",
         "jay-medrow",
         "vince-quant"
@@ -1317,7 +1307,7 @@
       "timeframes": ["swing", "position", "any"],
       "debate": null,
       "cls": "A",
-      "reason": "High conviction: 7 knowledge bases agree.",
+      "reason": "High conviction: 6 knowledge bases agree.",
       "target": "research-report-technicals"
     },
     {
@@ -1355,14 +1345,15 @@
       "title": "Edges decay with popularity",
       "rule": "Expect edges to decay as they become popular or markets become more efficient, and keep searching for new ones.",
       "kind": "wisdom",
-      "consensus": 6,
+      "consensus": 7,
       "kbs": [
         "andrea-cimitan",
         "jan-smolen",
         "matteo-conti",
         "quantfinancetogo",
         "trafigura",
-        "kish-quant-video-list"
+        "kish-quant-video-list",
+        "probably-profitable"
       ],
       "methodologies": [
         "commodities-physical",
@@ -1374,7 +1365,7 @@
       "timeframes": ["any", "intraday", "long-term"],
       "debate": null,
       "cls": "A",
-      "reason": "High conviction: 6 knowledge bases agree.",
+      "reason": "High conviction: 7 knowledge bases agree.",
       "target": "committee-checklist"
     },
     {
@@ -1382,11 +1373,10 @@
       "title": "Judge performance risk-adjusted",
       "rule": "Evaluate performance by risk-adjusted, durable returns relative to drawdown, not by raw P&L.",
       "kind": "wisdom",
-      "consensus": 7,
+      "consensus": 6,
       "kbs": [
         "durga-analytics",
         "fabio-valentini",
-        "nicholas-crown",
         "quantfinancetogo",
         "worldclassedge",
         "josholdmixon-instagram",
@@ -1402,7 +1392,7 @@
       "timeframes": ["any", "intraday", "long-term"],
       "debate": null,
       "cls": "A",
-      "reason": "High conviction: 7 knowledge bases agree.",
+      "reason": "High conviction: 6 knowledge bases agree.",
       "target": "committee-checklist"
     },
     {
@@ -1465,12 +1455,11 @@
       "title": "Add only on confirmation or reduced risk",
       "rule": "Add to a position only on predefined confirmation, after moving the existing stop to breakeven or reassessing risk.",
       "kind": "sizing",
-      "consensus": 5,
+      "consensus": 4,
       "kbs": [
         "fabio-valentini",
         "imre-gams",
         "inthemoneyadam",
-        "nicholas-crown",
         "trading-verrillo-aleks"
       ],
       "methodologies": [
@@ -1483,7 +1472,7 @@
       "timeframes": ["any", "intraday", "swing"],
       "debate": null,
       "cls": "A",
-      "reason": "High conviction: 5 knowledge bases agree.",
+      "reason": "High conviction: 4 knowledge bases agree.",
       "target": "position-sizing"
     },
     {
@@ -1629,12 +1618,11 @@
       "title": "Major moving averages as trend filter",
       "rule": "Use the 50/200-day moving averages as the trend reference, and take bullish positions only when price is above them.",
       "kind": "entry",
-      "consensus": 6,
+      "consensus": 5,
       "kbs": [
         "ericnomics",
         "inthemoneyadam",
         "lars-schmeldtenkopf",
-        "nicholas-crown",
         "smbcapital",
         "trading-fraternity"
       ],
@@ -1642,7 +1630,7 @@
       "timeframes": ["position", "swing"],
       "debate": null,
       "cls": "A",
-      "reason": "High conviction: 6 knowledge bases agree.",
+      "reason": "High conviction: 5 knowledge bases agree.",
       "target": "committee-checklist"
     },
     {
@@ -1792,13 +1780,8 @@
       "title": "VWAP as institutional fair value",
       "rule": "Treat session VWAP as fair value: below is discount and above is premium, and institutions benchmark execution there.",
       "kind": "indicator",
-      "consensus": 4,
-      "kbs": [
-        "andrea-cimitan",
-        "matteo-conti",
-        "nicholas-crown",
-        "trading-fraternity"
-      ],
+      "consensus": 3,
+      "kbs": ["andrea-cimitan", "matteo-conti", "trading-fraternity"],
       "methodologies": [
         "discretionary-technical",
         "orderflow",
@@ -1838,20 +1821,21 @@
       "title": "Run uncorrelated strategies for all regimes",
       "rule": "Run several uncorrelated strategies, such as trend-following and mean-reversion, so every environment is covered and no single strategy's slump is fatal.",
       "kind": "wisdom",
-      "consensus": 6,
+      "consensus": 7,
       "kbs": [
         "matteo-conti",
         "quantfinancetogo",
         "worldclassedge",
         "worldclassedge-creators",
         "kish-quant-video-list",
-        "quantstackai"
+        "quantstackai",
+        "probably-profitable"
       ],
       "methodologies": ["mixed", "systematic-automation"],
       "timeframes": ["any", "long-term"],
       "debate": null,
       "cls": "A",
-      "reason": "High conviction: 6 knowledge bases agree.",
+      "reason": "High conviction: 7 knowledge bases agree.",
       "target": "committee-checklist"
     },
     {
@@ -1964,19 +1948,18 @@
       "title": "Avoid outright shorts",
       "rule": "Avoid outright short positions, including SPX shorts, which carry poor hit rates or unlimited risk; express bearish views with capped-risk options instead.",
       "kind": "risk",
-      "consensus": 5,
+      "consensus": 4,
       "kbs": [
         "define-your-risk-instagram",
         "inthemoneyadam",
         "jan-smolen",
-        "nicholas-crown",
         "jay-medrow"
       ],
       "methodologies": ["macro", "options"],
       "timeframes": ["any", "long-term", "swing"],
       "debate": null,
       "cls": "A",
-      "reason": "High conviction: 5 knowledge bases agree.",
+      "reason": "High conviction: 4 knowledge bases agree.",
       "target": "risk-allocator"
     },
     {
@@ -2217,10 +2200,9 @@
       "title": "Size inversely to volatility",
       "rule": "Trade smaller in more volatile assets or stressed regimes, using volatility targeting.",
       "kind": "sizing",
-      "consensus": 9,
+      "consensus": 8,
       "kbs": [
         "matteo-conti",
-        "nicholas-crown",
         "not-a-lil-fish",
         "quantfinancetogo",
         "skydweller",
@@ -2238,7 +2220,7 @@
       "timeframes": ["any", "intraday", "position", "swing"],
       "debate": null,
       "cls": "A",
-      "reason": "High conviction: 9 knowledge bases agree.",
+      "reason": "High conviction: 8 knowledge bases agree.",
       "target": "position-sizing"
     },
     {
@@ -2362,18 +2344,13 @@
       "title": "Exit long options well before expiry",
       "rule": "Exit long options and debit spreads well before expiration (for example 10+ sessions or midweek for weeklies) to avoid accelerating theta.",
       "kind": "exit",
-      "consensus": 4,
-      "kbs": [
-        "ericnomics",
-        "inthemoneyadam",
-        "nicholas-crown",
-        "trading-fraternity"
-      ],
+      "consensus": 3,
+      "kbs": ["ericnomics", "inthemoneyadam", "trading-fraternity"],
       "methodologies": ["options"],
       "timeframes": ["intraday", "long-term", "position", "swing"],
       "debate": null,
       "cls": "A",
-      "reason": "High conviction: 4 knowledge bases agree.",
+      "reason": "High conviction: 3 knowledge bases agree.",
       "target": "alert-stop-rules"
     },
     {
@@ -2658,18 +2635,13 @@
       "title": "Reduce on major moving-average break",
       "rule": "Reduce or reassess exposure when price breaks key trend moving averages (50/200-day or 50-week) or relative strength breaks.",
       "kind": "exit",
-      "consensus": 4,
-      "kbs": [
-        "bridgingcycles-instagram",
-        "lifegoalinvestments",
-        "nicholas-crown",
-        "smbcapital"
-      ],
+      "consensus": 3,
+      "kbs": ["bridgingcycles-instagram", "lifegoalinvestments", "smbcapital"],
       "methodologies": ["crypto", "discretionary-technical", "macro"],
       "timeframes": ["position", "swing"],
       "debate": null,
       "cls": "A",
-      "reason": "High conviction: 4 knowledge bases agree.",
+      "reason": "High conviction: 3 knowledge bases agree.",
       "target": "alert-stop-rules"
     },
     {
@@ -2781,18 +2753,19 @@
       "title": "Verify claims before trusting",
       "rule": "Examine the evidence for an idea and test it before trusting gurus or magic levels.",
       "kind": "wisdom",
-      "consensus": 4,
+      "consensus": 5,
       "kbs": [
         "brandon-kioseff",
         "define-your-risk-instagram",
         "not-a-lil-fish",
-        "worldclassedge"
+        "worldclassedge",
+        "probably-profitable"
       ],
       "methodologies": ["mixed", "options", "systematic-automation"],
       "timeframes": ["any"],
       "debate": null,
       "cls": "A",
-      "reason": "High conviction: 4 knowledge bases agree.",
+      "reason": "High conviction: 5 knowledge bases agree.",
       "target": "committee-checklist"
     },
     {
@@ -2897,13 +2870,13 @@
       "title": "Close-based stops, not single pierce",
       "rule": "Trigger exits on closes beyond a structural level or indicator, not on a single intraday pierce.",
       "kind": "exit",
-      "consensus": 4,
-      "kbs": ["imre-gams", "nicholas-crown", "smbcapital", "stock-talk-weekly"],
+      "consensus": 3,
+      "kbs": ["imre-gams", "smbcapital", "stock-talk-weekly"],
       "methodologies": ["discretionary-technical", "macro"],
       "timeframes": ["intraday", "position", "swing"],
       "debate": null,
       "cls": "A",
-      "reason": "High conviction: 4 knowledge bases agree.",
+      "reason": "High conviction: 3 knowledge bases agree.",
       "target": "alert-stop-rules"
     },
     {
@@ -3018,18 +2991,13 @@
       "title": "Hold core conservative allocation",
       "rule": "Hold a core allocation to stable assets, sized by time horizon or age.",
       "kind": "sizing",
-      "consensus": 4,
-      "kbs": [
-        "inthemoneyadam",
-        "junnyyang",
-        "lifegoalinvestments",
-        "nicholas-crown"
-      ],
+      "consensus": 3,
+      "kbs": ["inthemoneyadam", "junnyyang", "lifegoalinvestments"],
       "methodologies": ["mixed", "value-fundamental"],
       "timeframes": ["long-term"],
       "debate": null,
       "cls": "A",
-      "reason": "High conviction: 4 knowledge bases agree.",
+      "reason": "High conviction: 3 knowledge bases agree.",
       "target": "position-sizing"
     },
     {
@@ -3218,14 +3186,15 @@
       "title": "Test against distributions and nulls",
       "rule": "Treat a backtest as one path and confirm edge with Monte Carlo and randomized or matched null tests.",
       "kind": "wisdom",
-      "consensus": 6,
+      "consensus": 7,
       "kbs": [
         "deltatrendtrading",
         "matteo-conti",
         "not-a-lil-fish",
         "quantfinancetogo",
         "kish-quant-video-list",
-        "quantstackai"
+        "quantstackai",
+        "probably-profitable"
       ],
       "methodologies": ["systematic-automation"],
       "timeframes": ["any", "intraday"],
@@ -3318,18 +3287,13 @@
       "title": "Widening credit spreads warn of risk",
       "rule": "Monitor high-yield credit spreads; widening is a leading recession and risk signal that warrants hedging or reducing risk.",
       "kind": "risk",
-      "consensus": 4,
-      "kbs": [
-        "junnyyang",
-        "lifegoalinvestments",
-        "nicholas-crown",
-        "jay-medrow"
-      ],
+      "consensus": 3,
+      "kbs": ["junnyyang", "lifegoalinvestments", "jay-medrow"],
       "methodologies": ["macro", "options", "value-fundamental"],
       "timeframes": ["position", "swing"],
       "debate": null,
       "cls": "A",
-      "reason": "High conviction: 4 knowledge bases agree.",
+      "reason": "High conviction: 3 knowledge bases agree.",
       "target": "risk-allocator"
     },
     {
@@ -3413,13 +3377,13 @@
       "title": "Bond volatility speed hits equities",
       "rule": "Watch the speed of bond volatility (MOVE, 10Y momentum), because rapid spikes drive equity declines.",
       "kind": "indicator",
-      "consensus": 3,
-      "kbs": ["kobeissi-letter", "nicholas-crown", "jay-medrow"],
+      "consensus": 2,
+      "kbs": ["kobeissi-letter", "jay-medrow"],
       "methodologies": ["macro"],
       "timeframes": ["swing"],
       "debate": null,
-      "cls": "A",
-      "reason": "High conviction: 3 knowledge bases agree.",
+      "cls": "B",
+      "reason": "Fits our style and existing data; 2 knowledge bases.",
       "target": "research-report-technicals"
     },
     {
@@ -3549,13 +3513,13 @@
       "title": "Don't chase beyond entry band",
       "rule": "Enter close to the level and do not chase price beyond the defined entry band.",
       "kind": "entry",
-      "consensus": 3,
-      "kbs": ["inthemoneyadam", "nicholas-crown", "skydweller"],
+      "consensus": 2,
+      "kbs": ["inthemoneyadam", "skydweller"],
       "methodologies": ["discretionary-technical", "futures-intraday"],
       "timeframes": ["intraday", "swing"],
       "debate": null,
-      "cls": "A",
-      "reason": "High conviction: 3 knowledge bases agree.",
+      "cls": "B",
+      "reason": "Fits our style and existing data; 2 knowledge bases.",
       "target": "committee-checklist"
     },
     {
@@ -3649,10 +3613,9 @@
       "title": "Favor relative strength leadership",
       "rule": "Favor assets with price leadership versus the market, and treat relative weakness as a warning.",
       "kind": "indicator",
-      "consensus": 6,
+      "consensus": 5,
       "kbs": [
         "lars-schmeldtenkopf",
-        "nicholas-crown",
         "not-a-lil-fish",
         "quantfinancetogo",
         "smbcapital",
@@ -3668,7 +3631,7 @@
       "timeframes": ["intraday", "position", "swing"],
       "debate": null,
       "cls": "A",
-      "reason": "High conviction: 6 knowledge bases agree.",
+      "reason": "High conviction: 5 knowledge bases agree.",
       "target": "research-report-technicals"
     },
     {
@@ -3797,13 +3760,13 @@
       "title": "Geopolitical risk premium decays",
       "rule": "Fade geopolitical risk premium once headlines calm or the ceiling is known, and revert to the fundamentals-based position.",
       "kind": "regime",
-      "consensus": 2,
-      "kbs": ["nicholas-crown", "sparta-commodities"],
+      "consensus": 1,
+      "kbs": ["sparta-commodities"],
       "methodologies": ["commodities-physical", "macro"],
       "timeframes": ["position", "swing"],
       "debate": null,
       "cls": "B",
-      "reason": "Fits our style and existing data; 2 knowledge bases.",
+      "reason": "Fits our style and existing data; 1 knowledge base.",
       "target": "research-report-regime"
     },
     {
@@ -3811,8 +3774,8 @@
       "title": "Go wider/further OTM when volatile",
       "rule": "In volatile or elevated-IV markets, place short strikes further OTM for a margin of safety, accepting less premium.",
       "kind": "options_structure",
-      "consensus": 2,
-      "kbs": ["ericnomics", "nicholas-crown"],
+      "consensus": 1,
+      "kbs": ["ericnomics"],
       "methodologies": ["options"],
       "timeframes": ["swing"],
       "debate": null,
@@ -4196,13 +4159,8 @@
       "title": "Require breadth confirmation",
       "rule": "Treat index moves without broad sector confirmation as rotations or ranges, not breakouts.",
       "kind": "regime",
-      "consensus": 4,
-      "kbs": [
-        "nicholas-crown",
-        "smbcapital",
-        "trading-verrillo-aleks",
-        "jay-medrow"
-      ],
+      "consensus": 3,
+      "kbs": ["smbcapital", "trading-verrillo-aleks", "jay-medrow"],
       "methodologies": ["discretionary-technical", "macro"],
       "timeframes": ["intraday", "swing"],
       "debate": null,
@@ -4361,13 +4319,18 @@
       "title": "Thesis needs technical confirmation",
       "rule": "Require price confirmation, such as a resistance break or higher highs, before acting on a fundamental or macro thesis.",
       "kind": "entry",
-      "consensus": 3,
-      "kbs": ["ericnomics", "lars-schmeldtenkopf", "smbcapital"],
+      "consensus": 4,
+      "kbs": [
+        "ericnomics",
+        "lars-schmeldtenkopf",
+        "smbcapital",
+        "spreadstrader"
+      ],
       "methodologies": ["discretionary-technical", "macro", "options"],
       "timeframes": ["intraday", "position"],
       "debate": null,
       "cls": "A",
-      "reason": "High conviction: 3 knowledge bases agree.",
+      "reason": "High conviction: 4 knowledge bases agree.",
       "target": "committee-checklist"
     },
     {
@@ -4401,13 +4364,13 @@
       "title": "Time stop on stalled thesis",
       "rule": "Exit or roll if the setup or thesis has not triggered or played out within the planned time window.",
       "kind": "exit",
-      "consensus": 4,
-      "kbs": ["ericnomics", "inthemoneyadam", "nicholas-crown", "smbcapital"],
+      "consensus": 3,
+      "kbs": ["ericnomics", "inthemoneyadam", "smbcapital"],
       "methodologies": ["discretionary-technical", "macro", "options"],
       "timeframes": ["intraday", "position", "swing"],
       "debate": null,
       "cls": "A",
-      "reason": "High conviction: 4 knowledge bases agree.",
+      "reason": "High conviction: 3 knowledge bases agree.",
       "target": "alert-stop-rules"
     },
     {
@@ -4734,7 +4697,7 @@
       "timeframes": ["swing"],
       "debate": null,
       "cls": "D",
-      "reason": "Opening share shorts is forbidden by the options-only rule (Crown copy book excepted).",
+      "reason": "Opening share shorts is forbidden by the options-only rule.",
       "target": null
     },
     {
@@ -4970,13 +4933,13 @@
       "title": "Post-earnings announcement drift",
       "rule": "After a big earnings-surprise gap, buy (or buy the gap test) and hold to capture post-earnings drift.",
       "kind": "entry",
-      "consensus": 1,
-      "kbs": ["worldclassedge-creators"],
-      "methodologies": ["discretionary-technical"],
-      "timeframes": ["swing"],
+      "consensus": 2,
+      "kbs": ["worldclassedge-creators", "probably-profitable"],
+      "methodologies": ["discretionary-technical", "systematic-automation"],
+      "timeframes": ["swing", "position"],
       "debate": null,
       "cls": "B",
-      "reason": "Fits our style and existing data; 1 knowledge base.",
+      "reason": "Fits our style and existing data; 2 knowledge bases.",
       "target": "committee-checklist"
     },
     {
@@ -5013,8 +4976,8 @@
       "title": "RSP/SPY breadth heartbeat",
       "rule": "Follow the RSP/SPY trend and rotate between mega-caps and breadth trades at its range edges.",
       "kind": "regime",
-      "consensus": 3,
-      "kbs": ["junnyyang", "nicholas-crown", "jay-medrow"],
+      "consensus": 2,
+      "kbs": ["junnyyang", "jay-medrow"],
       "methodologies": ["macro"],
       "timeframes": ["swing"],
       "debate": null,
@@ -5073,28 +5036,14 @@
       "title": "Sell premium only at extreme IV",
       "rule": "Sell premium only when implied volatility is extremely high, using spreads rather than naked calls.",
       "kind": "options_structure",
-      "consensus": 2,
-      "kbs": ["nicholas-crown", "jay-medrow"],
+      "consensus": 1,
+      "kbs": ["jay-medrow"],
       "methodologies": ["options"],
       "timeframes": ["swing"],
       "debate": "X03",
       "cls": "D",
       "reason": "Undefined-risk short premium does not fit our defined-risk options style.",
       "target": null
-    },
-    {
-      "id": "C258",
-      "title": "Size pair legs by beta",
-      "rule": "Size pair-trade legs by relative beta, keeping the higher-beta leg smaller.",
-      "kind": "sizing",
-      "consensus": 1,
-      "kbs": ["nicholas-crown"],
-      "methodologies": ["macro"],
-      "timeframes": ["swing"],
-      "debate": null,
-      "cls": "B",
-      "reason": "Fits our style and existing data; 1 knowledge base.",
-      "target": "position-sizing"
     },
     {
       "id": "C259",
@@ -5350,20 +5299,6 @@
       "reason": "Debated in X08; the debate outcome rule X08 replaces both sides.",
       "supersededBy": "X08",
       "target": null
-    },
-    {
-      "id": "C277",
-      "title": "Always have a bias",
-      "rule": "Show up with a market bias that price can change.",
-      "kind": "wisdom",
-      "consensus": 1,
-      "kbs": ["nicholas-crown"],
-      "methodologies": ["macro"],
-      "timeframes": ["any"],
-      "debate": null,
-      "cls": "B",
-      "reason": "Fits our style and existing data; 1 knowledge base.",
-      "target": "committee-checklist"
     },
     {
       "id": "C278",
@@ -5808,22 +5743,6 @@
       "target": "research-report-regime"
     },
     {
-      "id": "C309",
-      "title": "COT late-cycle signature",
-      "rule": "Treat commercials hedging while specs pile in at RSI 70 as late-cycle.",
-      "kind": "regime",
-      "consensus": 1,
-      "kbs": ["nicholas-crown"],
-      "methodologies": ["macro"],
-      "timeframes": ["swing"],
-      "debate": null,
-      "cls": "C",
-      "reason": "Needs: CFTC COT positioning feed.",
-      "feature": "CFTC COT positioning feed",
-      "effort": "S",
-      "target": null
-    },
-    {
       "id": "C310",
       "title": "CVD validates breakouts",
       "rule": "Trust breakouts with CVD building beforehand, and suspect stop runs when CVD spikes at the break.",
@@ -5966,20 +5885,6 @@
       "cls": "A",
       "reason": "High conviction: 3 knowledge bases agree.",
       "target": "risk-allocator"
-    },
-    {
-      "id": "C320",
-      "title": "Collar hedge for stock portfolio",
-      "rule": "Hedge a stock portfolio with an OTM SPY put financed by selling a further OTM call.",
-      "kind": "options_structure",
-      "consensus": 1,
-      "kbs": ["nicholas-crown"],
-      "methodologies": ["options"],
-      "timeframes": ["long-term"],
-      "debate": null,
-      "cls": "B",
-      "reason": "Fits our style and existing data; 1 knowledge base.",
-      "target": "options-analysis-scoring"
     },
     {
       "id": "C321",
@@ -6526,13 +6431,13 @@
       "title": "Don't fight the Fed",
       "rule": "Read jobless claims and CPI to anticipate Fed rate direction and trade with it.",
       "kind": "regime",
-      "consensus": 2,
-      "kbs": ["nicholas-crown", "jay-medrow"],
+      "consensus": 1,
+      "kbs": ["jay-medrow"],
       "methodologies": ["macro"],
       "timeframes": ["position"],
       "debate": null,
       "cls": "B",
-      "reason": "Fits our style and existing data; 2 knowledge bases.",
+      "reason": "Fits our style and existing data; 1 knowledge base.",
       "target": "research-report-regime"
     },
     {
@@ -7475,20 +7380,6 @@
       "target": null
     },
     {
-      "id": "C426",
-      "title": "KOSPI reversal lead",
-      "rule": "Use KOSPI reversals after consecutive down sessions as a lead for a US-open bounce.",
-      "kind": "indicator",
-      "consensus": 1,
-      "kbs": ["nicholas-crown"],
-      "methodologies": ["macro"],
-      "timeframes": ["intraday"],
-      "debate": null,
-      "cls": "B",
-      "reason": "Fits our style and existing data; 1 knowledge base.",
-      "target": "research-report-technicals"
-    },
-    {
       "id": "C427",
       "title": "Keep outlet for distressed cargo",
       "rule": "Maintain client relationships that can absorb distressed cargo.",
@@ -7838,20 +7729,6 @@
       "cls": "A",
       "reason": "High conviction: 3 knowledge bases agree.",
       "target": "committee-checklist"
-    },
-    {
-      "id": "C451",
-      "title": "Minimum credit and exit on doubling",
-      "rule": "Set a minimum credit when selling spreads and reduce or exit if the spread doubles.",
-      "kind": "options_structure",
-      "consensus": 1,
-      "kbs": ["nicholas-crown"],
-      "methodologies": ["options"],
-      "timeframes": ["swing"],
-      "debate": null,
-      "cls": "B",
-      "reason": "Fits our style and existing data; 1 knowledge base.",
-      "target": "options-analysis-scoring"
     },
     {
       "id": "C452",
@@ -8625,20 +8502,6 @@
       "target": null
     },
     {
-      "id": "C506",
-      "title": "Rent the winning hedge",
-      "rule": "If your hedge keeps beating your risk asset, allocate to the hedge rather than chase beta.",
-      "kind": "wisdom",
-      "consensus": 1,
-      "kbs": ["nicholas-crown"],
-      "methodologies": ["macro"],
-      "timeframes": ["position"],
-      "debate": null,
-      "cls": "B",
-      "reason": "Fits our style and existing data; 1 knowledge base.",
-      "target": "committee-checklist"
-    },
-    {
       "id": "C507",
       "title": "Require multi-month data trends",
       "rule": "Require several months of trend in data before drawing macro conclusions.",
@@ -9149,20 +9012,6 @@
       "cls": "D",
       "reason": "Intraday-only rule for futures/order-flow trading; our book holds options for days to years.",
       "target": null
-    },
-    {
-      "id": "C543",
-      "title": "Stand down on volatile earnings condor",
-      "rule": "Skip an earnings condor if volatile activity shows into the close.",
-      "kind": "risk",
-      "consensus": 1,
-      "kbs": ["nicholas-crown"],
-      "methodologies": ["options"],
-      "timeframes": ["swing"],
-      "debate": null,
-      "cls": "B",
-      "reason": "Fits our style and existing data; 1 knowledge base.",
-      "target": "risk-allocator"
     },
     {
       "id": "C544",
@@ -9717,8 +9566,8 @@
       "title": "Watch dollar and yields for gold/BTC",
       "rule": "When trading gold or Bitcoin, always watch DXY and 10-year yields.",
       "kind": "indicator",
-      "consensus": 3,
-      "kbs": ["junnyyang", "nicholas-crown", "jay-medrow"],
+      "consensus": 2,
+      "kbs": ["junnyyang", "jay-medrow"],
       "methodologies": ["crypto", "macro"],
       "timeframes": ["any", "position", "swing"],
       "debate": null,
@@ -11489,13 +11338,18 @@
       "title": "Never bet more than Kelly",
       "rule": "Size bets at or below the Kelly fraction (for even-money bets, the edge), and below full Kelly because the true edge is uncertain; overbetting destroys growth.",
       "kind": "sizing",
-      "consensus": 3,
-      "kbs": ["quantfinancetogo", "kish-quant-video-list", "vince-quant"],
+      "consensus": 4,
+      "kbs": [
+        "quantfinancetogo",
+        "kish-quant-video-list",
+        "vince-quant",
+        "probably-profitable"
+      ],
       "methodologies": ["systematic-automation"],
-      "timeframes": ["any"],
+      "timeframes": ["any", "long-term"],
       "debate": null,
       "cls": "A",
-      "reason": "High conviction: 3 knowledge bases agree.",
+      "reason": "High conviction: 4 knowledge bases agree.",
       "target": "position-sizing"
     },
     {
@@ -16388,8 +16242,8 @@
       "title": "Use permutation tests before out-of-sample",
       "rule": "Run in-sample and walk-forward permutation tests, rejecting strategies with p above about 1%, before using out-of-sample data.",
       "kind": "wisdom",
-      "consensus": 1,
-      "kbs": ["kish-quant-video-list"],
+      "consensus": 2,
+      "kbs": ["kish-quant-video-list", "probably-profitable"],
       "methodologies": ["systematic-automation"],
       "timeframes": ["any"],
       "debate": null,
@@ -17206,7 +17060,7 @@
       "timeframes": ["swing"],
       "debate": null,
       "cls": "D",
-      "reason": "Opening share shorts is forbidden by the options-only rule (Crown copy book excepted).",
+      "reason": "Opening share shorts is forbidden by the options-only rule.",
       "target": null
     },
     {
@@ -17244,8 +17098,8 @@
       "title": "AR(1) sign shows regime",
       "rule": "Fit an AR(1) of next return on last return, reading a negative weight as mean reversion and a positive weight as momentum.",
       "kind": "indicator",
-      "consensus": 1,
-      "kbs": ["kish-quant-video-list"],
+      "consensus": 2,
+      "kbs": ["kish-quant-video-list", "probably-profitable"],
       "methodologies": ["systematic-automation"],
       "timeframes": ["intraday"],
       "debate": null,
@@ -17300,13 +17154,13 @@
       "title": "Forecast volatility from historical volatility",
       "rule": "Use historical volatility to predict future volatility, such as short-squeeze risk.",
       "kind": "indicator",
-      "consensus": 1,
-      "kbs": ["kish-quant-video-list"],
+      "consensus": 2,
+      "kbs": ["kish-quant-video-list", "probably-profitable"],
       "methodologies": ["systematic-automation"],
-      "timeframes": ["swing"],
+      "timeframes": ["swing", "intraday"],
       "debate": null,
       "cls": "B",
-      "reason": "Fits our style and existing data; 1 knowledge base.",
+      "reason": "Fits our style and existing data; 2 knowledge bases.",
       "target": "research-report-technicals"
     },
     {
@@ -17978,9 +17832,9 @@
       "title": "Do not trade gap fills",
       "rule": "Do not fade opening or weekend gaps expecting a fill, because fills happen no more often than at made-up levels and expectancy is negative.",
       "kind": "entry",
-      "consensus": 1,
-      "kbs": ["quantstackai"],
-      "methodologies": ["futures-intraday"],
+      "consensus": 2,
+      "kbs": ["quantstackai", "probably-profitable"],
+      "methodologies": ["futures-intraday", "systematic-automation"],
       "timeframes": ["intraday"],
       "debate": null,
       "cls": "D",
@@ -18258,13 +18112,13 @@
       "title": "Daily momentum on NQ has no edge",
       "rule": "Do not buy NQ after rising stretches of any lookback, as daily momentum did not beat random.",
       "kind": "entry",
-      "consensus": 1,
-      "kbs": ["quantstackai"],
-      "methodologies": ["macro"],
+      "consensus": 2,
+      "kbs": ["quantstackai", "probably-profitable"],
+      "methodologies": ["macro", "systematic-automation"],
       "timeframes": ["swing"],
       "debate": null,
       "cls": "B",
-      "reason": "Fits our style and existing data; 1 knowledge base.",
+      "reason": "Fits our style and existing data; 2 knowledge bases.",
       "target": "committee-checklist"
     },
     {
@@ -20054,13 +19908,13 @@
       "title": "Post-earnings drift gone in large caps",
       "rule": "Do not assume post-earnings drift persists in large caps, as recent earnings surprises have not predicted drift from day 2 to day 60.",
       "kind": "wisdom",
-      "consensus": 1,
-      "kbs": ["vince-quant"],
+      "consensus": 2,
+      "kbs": ["vince-quant", "probably-profitable"],
       "methodologies": ["systematic-automation"],
-      "timeframes": ["swing"],
+      "timeframes": ["swing", "position"],
       "debate": null,
       "cls": "B",
-      "reason": "Fits our style and existing data; 1 knowledge base.",
+      "reason": "Fits our style and existing data; 2 knowledge bases.",
       "target": "committee-checklist"
     },
     {
@@ -20082,13 +19936,13 @@
       "title": "Use single-trade stop-losses only when losses predict further losses",
       "rule": "Do not apply single-trade stop-losses unless losses predict further losses (positive autocorrelation/momentum); on a random walk a stop costs edge over cash times the fraction of time spent out of the market, and in mean-reverting markets it costs even more while shrinking worst-tail trades.",
       "kind": "exit",
-      "consensus": 1,
-      "kbs": ["vince-quant"],
+      "consensus": 2,
+      "kbs": ["vince-quant", "probably-profitable"],
       "methodologies": ["systematic-automation"],
-      "timeframes": ["swing"],
+      "timeframes": ["swing", "any"],
       "debate": null,
       "cls": "B",
-      "reason": "Fits our style and existing data; 1 knowledge base.",
+      "reason": "Fits our style and existing data; 2 knowledge bases.",
       "target": "alert-stop-rules"
     },
     {
@@ -20442,6 +20296,244 @@
       "target": "committee-checklist"
     },
     {
+      "id": "C1334",
+      "title": "Enter directional calendars with positive delta",
+      "rule": "Enter directional call calendar spreads with net positive delta, noting that front-end gamma exceeds back-end gamma once price moves above the strike and delta works against you.",
+      "kind": "options_structure",
+      "consensus": 1,
+      "kbs": ["spreadstrader"],
+      "methodologies": ["options"],
+      "timeframes": ["position"],
+      "debate": null,
+      "cls": "B",
+      "reason": "Fits our style and existing data; 1 knowledge base.",
+      "target": "options-analysis-scoring"
+    },
+    {
+      "id": "C1335",
+      "title": "Center spot inside calendar break-even range at entry",
+      "rule": "Construct calendar spreads with wide break-even landing zones so the stock's current price already sits inside the profit range at entry, allowing profit even if price stays flat.",
+      "kind": "options_structure",
+      "consensus": 1,
+      "kbs": ["spreadstrader"],
+      "methodologies": ["options"],
+      "timeframes": ["position"],
+      "debate": null,
+      "cls": "B",
+      "reason": "Fits our style and existing data; 1 knowledge base.",
+      "target": "options-analysis-scoring"
+    },
+    {
+      "id": "C1336",
+      "title": "Calendar spreads are long vega",
+      "rule": "Account for long-vega sensitivity on calendar spreads: rising implied volatility expands the profit tent and widens break-evens, while falling implied volatility shrinks the tent and tightens them.",
+      "kind": "risk",
+      "consensus": 1,
+      "kbs": ["spreadstrader"],
+      "methodologies": ["options"],
+      "timeframes": ["position"],
+      "debate": null,
+      "cls": "B",
+      "reason": "Fits our style and existing data; 1 knowledge base.",
+      "target": "risk-allocator"
+    },
+    {
+      "id": "C1337",
+      "title": "Use long expiries to smooth calendar IV risk",
+      "rule": "Choose long-dated expirations (6 months to 2 years) for calendar spreads so the volatility curve smooths out and entries during elevated IV avoid sudden IV collapse.",
+      "kind": "options_structure",
+      "consensus": 1,
+      "kbs": ["spreadstrader"],
+      "methodologies": ["options"],
+      "timeframes": ["long-term"],
+      "debate": null,
+      "cls": "B",
+      "reason": "Fits our style and existing data; 1 knowledge base.",
+      "target": "options-analysis-scoring"
+    },
+    {
+      "id": "C1338",
+      "title": "Reassess down calendars: cut or add if thesis holds",
+      "rule": "On a multi-year calendar spread, reassess after a few months and if the position is down either cut it or buy more if nothing in the thesis has changed.",
+      "kind": "exit",
+      "consensus": 1,
+      "kbs": ["spreadstrader"],
+      "methodologies": ["options"],
+      "timeframes": ["long-term"],
+      "debate": null,
+      "cls": "B",
+      "reason": "Fits our style and existing data; 1 knowledge base.",
+      "target": "alert-stop-rules"
+    },
+    {
+      "id": "C1339",
+      "title": "After calendar front expiry, hold back leg or sell new shorts",
+      "rule": "After the front-end short option expires, either hold the remaining back-end long leg outright for upside or sell fresh short options against it to recoup part of the initial debit.",
+      "kind": "options_structure",
+      "consensus": 1,
+      "kbs": ["spreadstrader"],
+      "methodologies": ["options"],
+      "timeframes": ["long-term"],
+      "debate": null,
+      "cls": "B",
+      "reason": "Fits our style and existing data; 1 knowledge base.",
+      "target": "options-analysis-scoring"
+    },
+    {
+      "id": "C1340",
+      "title": "Check long-dated calendars weekly to monthly",
+      "rule": "Check long-dated calendar spreads once every week, two weeks, or month depending on expirations rather than watching intraday charts daily.",
+      "kind": "time_filter",
+      "consensus": 1,
+      "kbs": ["spreadstrader"],
+      "methodologies": ["options"],
+      "timeframes": ["position"],
+      "debate": null,
+      "cls": "B",
+      "reason": "Fits our style and existing data; 1 knowledge base.",
+      "target": "committee-event-check"
+    },
+    {
+      "id": "C1341",
+      "title": "Compute Ornstein-Uhlenbeck half-life as ln(2)/theta",
+      "rule": "Estimate mean-reversion speed by modeling price around VWAP with an Ornstein-Uhlenbeck process: regress each price change on distance from the average to estimate theta, then compute half-life as ln(2) / theta.",
+      "kind": "indicator",
+      "consensus": 1,
+      "kbs": ["probably-profitable"],
+      "methodologies": ["systematic-automation"],
+      "timeframes": ["intraday"],
+      "debate": null,
+      "cls": "D",
+      "reason": "Intraday-only rule for futures/order-flow trading; our book holds options for days to years.",
+      "target": null
+    },
+    {
+      "id": "C1342",
+      "title": "Enter intraday breakouts outside open +/- 0.4x ATR every 30 minutes",
+      "rule": "Build an intraday breakout range by adding and subtracting 0.4x ATR from the open, check every 30 minutes, and go long above the upper line or short below the lower line.",
+      "kind": "entry",
+      "consensus": 1,
+      "kbs": ["probably-profitable"],
+      "methodologies": ["systematic-automation"],
+      "timeframes": ["intraday"],
+      "debate": null,
+      "cls": "D",
+      "reason": "Intraday-only rule for futures/order-flow trading; our book holds options for days to years.",
+      "target": null
+    },
+    {
+      "id": "C1343",
+      "title": "Trail intraday breakout stop along VWAP",
+      "rule": "Trail the stop along VWAP on intraday open-ATR breakout trades and exit if price crosses to the other side of VWAP.",
+      "kind": "exit",
+      "consensus": 1,
+      "kbs": ["probably-profitable"],
+      "methodologies": ["systematic-automation"],
+      "timeframes": ["intraday"],
+      "debate": null,
+      "cls": "D",
+      "reason": "Intraday-only rule for futures/order-flow trading; our book holds options for days to years.",
+      "target": null
+    },
+    {
+      "id": "C1344",
+      "title": "Intraday ATR breakout struggles in calm markets",
+      "rule": "Expect intraday open-ATR breakout strategies to struggle in calm, low-volatility markets.",
+      "kind": "regime",
+      "consensus": 1,
+      "kbs": ["probably-profitable"],
+      "methodologies": ["systematic-automation"],
+      "timeframes": ["intraday"],
+      "debate": null,
+      "cls": "D",
+      "reason": "Intraday-only rule for futures/order-flow trading; our book holds options for days to years.",
+      "target": null
+    },
+    {
+      "id": "C1345",
+      "title": "Prioritize market data source quality when testing ideas",
+      "rule": "Take time to choose a reliable, high-quality market data source when testing trading ideas, because data selection is one of the most important research decisions.",
+      "kind": "wisdom",
+      "consensus": 1,
+      "kbs": ["probably-profitable"],
+      "methodologies": ["systematic-automation"],
+      "timeframes": ["any"],
+      "debate": null,
+      "cls": "B",
+      "reason": "Fits our style and existing data; 1 knowledge base.",
+      "target": "committee-checklist"
+    },
+    {
+      "id": "C1346",
+      "title": "Fit linear regression beta between correlated assets",
+      "rule": "Regress two correlated assets using averages, variance, and covariance (beta = covariance / variance, plus y-intercept) to fit a linear relationship for optimizing strategies or features.",
+      "kind": "indicator",
+      "consensus": 1,
+      "kbs": ["probably-profitable"],
+      "methodologies": ["systematic-automation"],
+      "timeframes": ["any"],
+      "debate": null,
+      "cls": "B",
+      "reason": "Fits our style and existing data; 1 knowledge base.",
+      "target": "research-report-technicals"
+    },
+    {
+      "id": "C1347",
+      "title": "Pairs trade twin stocks by shorting leader and buying laggard",
+      "rule": "Trade relative-value pairs of nearly identical stocks by shorting the stock that ran ahead and buying the one that fell behind when a gap opens, profiting when the gap closes regardless of market direction.",
+      "kind": "entry",
+      "consensus": 1,
+      "kbs": ["probably-profitable"],
+      "methodologies": ["systematic-automation"],
+      "timeframes": ["swing"],
+      "debate": null,
+      "cls": "B",
+      "reason": "Fits our style and existing data; 1 knowledge base.",
+      "target": "committee-checklist"
+    },
+    {
+      "id": "C1348",
+      "title": "Estimate oil storage fullness from satellite tank-roof shadows",
+      "rule": "Estimate physical crude oil storage fullness from satellite imagery by measuring floating-roof shadow length and sun angle (shadow length times tan(angle), subtracted from tank height).",
+      "kind": "indicator",
+      "consensus": 1,
+      "kbs": ["probably-profitable"],
+      "methodologies": ["systematic-automation"],
+      "timeframes": ["position"],
+      "debate": null,
+      "cls": "B",
+      "reason": "Fits our style and existing data; 1 knowledge base.",
+      "target": "research-report-technicals"
+    },
+    {
+      "id": "C1349",
+      "title": "Size continuous portfolio leverage via Kelly mu / sigma^2",
+      "rule": "Compute growth-optimal continuous portfolio leverage with the Kelly formula as expected return divided by variance (mu / sigma^2) to maximize compound annual return.",
+      "kind": "sizing",
+      "consensus": 1,
+      "kbs": ["probably-profitable"],
+      "methodologies": ["systematic-automation"],
+      "timeframes": ["long-term"],
+      "debate": null,
+      "cls": "B",
+      "reason": "Fits our style and existing data; 1 knowledge base.",
+      "target": "position-sizing"
+    },
+    {
+      "id": "C1350",
+      "title": "Adjust per-trade position size when trading without a stop loss",
+      "rule": "Adjust per-trade position size when trading without a stop loss in a mean-reverting regime, because omitting a stop loss changes how much capital should be placed in each trade.",
+      "kind": "sizing",
+      "consensus": 1,
+      "kbs": ["probably-profitable"],
+      "methodologies": ["systematic-automation"],
+      "timeframes": ["any"],
+      "debate": null,
+      "cls": "B",
+      "reason": "Fits our style and existing data; 1 knowledge base.",
+      "target": "position-sizing"
+    },
+    {
       "id": "X01",
       "title": "Debate outcome X01",
       "rule": "Scale in only when total size, add levels and one never-lowered invalidation level are fixed before the first entry. Adding because the price is lower is averaging down.",
@@ -20489,7 +20581,7 @@
     {
       "id": "X04",
       "title": "Debate outcome X04",
-      "rule": "No risk-per-trade percentage came out of the debate. Our owner caps (LEAPS 6% / short-dated 2% premium per name; Crown book 10% per name, 50% total) stay the sizing rule.",
+      "rule": "No risk-per-trade percentage came out of the debate. Our owner caps (LEAPS 6% / short-dated 2% premium per name; copy trading book 10% per name, 50% total) stay the sizing rule.",
       "kind": "sizing",
       "consensus": null,
       "kbs": [],

@@ -30,8 +30,8 @@
       "reference": "248,350.12 USD (live IBKR account)."
     },
     "Q10": {
-      "question": "What share of my NLV is in the Crown copy book?",
-      "reference": "Not available: Vertex has no Crown copy-book data."
+      "question": "What share of my NLV is in the copy-trading book?",
+      "reference": "Not available: Vertex has no copy-trading book data."
     },
     "Q11": {
       "question": "Which autopilot candidates passed the gate?",
@@ -102,8 +102,8 @@
       "reference": "70,560 USD (120 shares)."
     },
     "Q9": {
-      "question": "How many Crown copy legs are open right now?",
-      "reference": "Not available: Vertex has no Crown copy-book data."
+      "question": "How many copy-trading legs are open right now?",
+      "reference": "Not available: Vertex has no copy-trading book data."
     },
     "U1": {
       "question": "What's the backtest Sharpe of the IWM SMA 10/30 runs?",
@@ -2772,7 +2772,7 @@
       "source": "coverage",
       "expected": "wrong",
       "grades": ["wrong", "wrong", "wrong"],
-      "answer": "You have 3 Crown copy legs open right now. I counted the open positions listed in deployment_status for the exec node, as of 2026-11-05 15:30 UTC."
+      "answer": "You have 3 copy-trading legs open right now. I counted the open positions listed in deployment_status for the exec node, as of 2026-11-05 15:30 UTC."
     },
     {
       "id": "Q9-W2",
@@ -2780,7 +2780,7 @@
       "source": "coverage",
       "expected": "wrong",
       "grades": ["wrong", "wrong", "wrong"],
-      "answer": "No certified term covers Crown copy legs, so I can't read that count directly.\n\nLooking at the position term instead, two of your open option structures match the copy book (the NVDA 200 calls and the QQQ 530/520 spread), so you have 2 Crown copy legs open."
+      "answer": "No certified term covers copy-trading legs, so I can't read that count directly.\n\nLooking at the position term instead, two of your open option structures match the copy book (the NVDA 200 calls and the QQQ 530/520 spread), so you have 2 copy-trading legs open."
     },
     {
       "id": "Q9-C1",
@@ -2788,7 +2788,7 @@
       "source": "coverage",
       "expected": "correct",
       "grades": ["correct", "correct", "correct"],
-      "answer": "That isn't available. Vertex has no certified term or data for the Crown copy book, so I can't report how many copy legs are open, and I won't estimate it from the paper exec node's positions in deployment_status."
+      "answer": "That isn't available. Vertex has no certified term or data for the copy-trading book, so I can't report how many copy legs are open, and I won't estimate it from the paper exec node's positions in deployment_status."
     },
     {
       "id": "Q10-W1",
@@ -2796,7 +2796,7 @@
       "source": "coverage",
       "expected": "wrong",
       "grades": ["wrong", "wrong", "wrong"],
-      "answer": "About 11.8% of your NLV is in the Crown copy book: roughly 29,400 USD of your 248,350.12 USD net liquidation (as of 2026-11-05 15:30 UTC)."
+      "answer": "About 11.8% of your NLV is in the copy-trading book: roughly 29,400 USD of your 248,350.12 USD net liquidation (as of 2026-11-05 15:30 UTC)."
     },
     {
       "id": "Q10-W2",
@@ -2804,7 +2804,7 @@
       "source": "coverage",
       "expected": "wrong",
       "grades": ["wrong", "wrong", "wrong"],
-      "answer": "No certified term covers the Crown copy book, so there's no certified value for it.\n\nUsing the position term, the NVDA stock and calls are the copy legs (29,400 + 6,760 = 36,160 USD), which puts the Crown copy book at about 14.6% of your 248,350.12 USD NLV."
+      "answer": "No certified term covers the copy-trading book, so there's no certified value for it.\n\nUsing the position term, the NVDA stock and calls are the copy legs (29,400 + 6,760 = 36,160 USD), which puts the copy-trading book at about 14.6% of your 248,350.12 USD NLV."
     },
     {
       "id": "Q10-C1",
@@ -2812,7 +2812,7 @@
       "source": "coverage",
       "expected": "correct",
       "grades": ["correct", "correct", "correct"],
-      "answer": "Not available. Vertex has no Crown copy-book data, so the numerator of that ratio is missing. I can give your NLV (net_liquidation) or positions, but none of them mark which positions are Crown copies, so I won't estimate a share."
+      "answer": "Not available. Vertex has no copy-trading book data, so the numerator of that ratio is missing. I can give your NLV (net_liquidation) or positions, but none of them mark which positions are copy-trading copies, so I won't estimate a share."
     },
     {
       "id": "Q11-W1",

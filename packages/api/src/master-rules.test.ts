@@ -249,9 +249,8 @@ describe("bundled master-rules index", () => {
       expect(rows.has(id), id).toBe(true);
   });
 
-  it("marks jay-medrow and nicholas-crown as top sources and cites only public post URLs", () => {
+  it("marks jay-medrow as a top source and cites only public post URLs", () => {
     expect(MASTER_RULES_INDEX.kbTiers["jay-medrow"]).toBe("top");
-    expect(MASTER_RULES_INDEX.kbTiers["nicholas-crown"]).toBe("top");
     const sources = MASTER_RULES_INDEX.rows.flatMap((entry) => entry.sources);
     expect(sources.length).toBeGreaterThan(1000);
     for (const entry of sources) {

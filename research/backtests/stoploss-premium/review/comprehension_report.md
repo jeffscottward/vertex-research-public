@@ -2,11 +2,11 @@
 
 ## What this proposes
 
-The document describes a finished research study. It backtests eight exit rules (tests A–H) used by the team's trading engines: share stop ladders, LEAPS rung ladders, a rule that closes losing options a few sessions before expiry, a 50% premium stop, closing a Crown trade when its stated level breaks, cash-secured-put stops and rolls, ATR stops on trend and rotation books, and a drawdown brake. Each test runs two "legs" on the same entries, one with the rule and one without. It measures the stopping premium Δμ, the annualized difference in mean daily return after costs. It then assigns one of five labels using fixed rules: not enough data, adds return, paid insurance, fail, or inconclusive. The study changes nothing live. A "fail" or "paid insurance" result on a live rule becomes one owner question with a chart. The Detailed Implementation Plan lists the Python modules under `services/research/strategies/stoploss_premium/`, the fixture test file, and the `uv run` command that writes `results.json`, the charts and `index.html`.
+The document describes a finished research study. It backtests eight exit rules (tests A–H) used by the team's trading engines: share stop ladders, LEAPS rung ladders, a rule that closes losing options a few sessions before expiry, a 50% premium stop, closing a retired macro trade when its stated level breaks, cash-secured-put stops and rolls, ATR stops on trend and rotation books, and a drawdown brake. Each test runs two "legs" on the same entries, one with the rule and one without. It measures the stopping premium Δμ, the annualized difference in mean daily return after costs. It then assigns one of five labels using fixed rules: not enough data, adds return, paid insurance, fail, or inconclusive. The study changes nothing live. A "fail" or "paid insurance" result on a live rule becomes one owner question with a chart. The Detailed Implementation Plan lists the Python modules under `services/research/strategies/stoploss_premium/`, the fixture test file, and the `uv run` command that writes `results.json`, the charts and `index.html`.
 
 ## How the existing system works, per this document
 
-Live engines use the exit rules being tested. Live re-entry and wish-list engines decide on 1-minute bars, options flow and volume-profile value areas. A LEAPS bucket is capped at 25% (`MW_HIST_MAX_TOTAL`), with per-name caps of 6% and 2% of NLV. There is a `ladder_levels` function, a `compute_levels` function, and a live 5-rung share ladder. A "market-watch-bot" carries a backtest cost constant and income-sleeve IV and spread conventions. A qc-ports option model exists in `strategies.qc_ports.options`. Crown is a now-disabled strategy with stored desk notes and a blotter. The data available is daily bars, Cboe IV indexes and IRX on "the rig". There is no historical option-quote data, so option tests use Black-Scholes model prices.
+Live engines use the exit rules being tested. Live re-entry and wish-list engines decide on 1-minute bars, options flow and volume-profile value areas. A LEAPS bucket is capped at 25% (`MW_HIST_MAX_TOTAL`), with per-name caps of 6% and 2% of NLV. There is a `ladder_levels` function, a `compute_levels` function, and a live 5-rung share ladder. A "market-watch-bot" carries a backtest cost constant and income-sleeve IV and spread conventions. A qc-ports option model exists in `strategies.qc_ports.options`. retired macro is a now-disabled strategy with stored desk notes and a blotter. The data available is daily bars, Cboe IV indexes and IRX on "the rig". There is no historical option-quote data, so option tests use Black-Scholes model prices.
 
 ## Findings
 
@@ -18,9 +18,9 @@ The pass/fail tests "come from the report" (line 33). Decisions cite "KB answer 
 
 #### 2. Test E has no method a reader can follow (line 101; Known limits line 131)
 
-The row says "Close when Crown's stated level breaks / Hold to the exit rule / none / Not needed". Several things are left open:
+The row says "Close when the stated copy-trading level breaks / Hold to the exit rule / none / Not needed". Several things are left open:
 
-- What Crown is (lines 67, 101).
+- What retired macro is (lines 67, 101).
 - Which "exit rule" the comparison leg holds to.
 - How Δμ or a drawdown could be computed with no prices.
 
@@ -61,7 +61,7 @@ Most could be fixed with one-line glosses or a link:
 - "CI base suite" (line 151)
 - In the tests table: "supports", "rung", "layout", "the live 5-rung form", "`compute_levels` port" (line 150), "live `ladder_levels`", "sector rotation (momentum part)"
 
-For example, "momentum part" excludes a regime tilt, the Crown view and flow (`books.py:12`), but the document never says so.
+For example, "momentum part" excludes a regime tilt, the copy-book view and flow (`books.py:12`), but the document never says so.
 
 #### 7. Entry proxies use an undefined level and do not say how the stop column is used (lines 85–93)
 
@@ -96,4 +96,4 @@ For example, "momentum part" excludes a regime tilt, the Crown view and flow (`b
 
 **15. The Kaminski and Lo (2014) paper is cited by equation numbers (4, 17–18) without a reference or link.** A PDF sits in the parent report folder (`kaminski-lo-2014-mit-open-access.pdf`).
 
-**16. The run command does not describe the data directory (lines 153–155).** It gives `--data <data dir>` but not the expected layout or file names (bar CSVs, the IV-index and IRX files, the Crown history). The output goes outside the repository (`~/Documents/reports/web/...`) with no note of where `results.json` lives for review.
+**16. The run command does not describe the data directory (lines 153–155).** It gives `--data <data dir>` but not the expected layout or file names (bar CSVs, the IV-index and IRX files, the retired macro history). The output goes outside the repository (`~/Documents/reports/web/...`) with no note of where `results.json` lives for review.

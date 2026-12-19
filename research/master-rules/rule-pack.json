@@ -1,12 +1,12 @@
 {
   "generatedFrom": "knowledge-bases/trading/_master-rules (clusters.json, conflicts.json, debates/, rules.jsonl, inventory.json)",
-  "clusters": 1333,
+  "clusters": 1342,
   "debates": 12,
   "counts": {
-    "C": 131,
-    "A": 128,
-    "D": 458,
-    "B": 628
+    "C": 130,
+    "A": 126,
+    "D": 462,
+    "B": 636
   },
   "method": "A = 3+ knowledge bases or a won debate, and fits our style. B = fits and needs no missing data. C = needs a missing feature or data feed. D = style conflict. Keyword and scope heuristics; research input only.",
   "kbTiers": {
@@ -41,11 +41,11 @@
     "lars-schmeldtenkopf": null,
     "lifegoalinvestments": null,
     "matteo-conti": null,
-    "nicholas-crown": "top",
     "not-a-lil-fish": null,
     "ofac": null,
     "owner-advisories": null,
     "patrick-nill": null,
+    "probably-profitable": null,
     "quantfinancetogo": null,
     "quantstackai": null,
     "serge-hoffmann": null,
@@ -136,18 +136,12 @@
       "title": "Dealer gamma regime: mean-revert vs trend",
       "rule": "In positive gamma, fade moves and trade reversion between gamma levels; in negative gamma, expect amplified trending moves and trade with momentum.",
       "kind": "regime",
-      "consensus": 10,
+      "consensus": 9,
       "target": "research-report-regime",
       "debate": null,
       "candidateHardGate": false,
       "mode": "advisory",
       "sources": [
-        {
-          "kb": "nicholas-crown",
-          "recordId": "nicholas-crown:regime:8",
-          "statement": "Paid source: statement withheld.",
-          "url": null
-        },
         {
           "kb": "jay-medrow",
           "recordId": "jay-medrow:regime:23",
@@ -189,6 +183,12 @@
           "recordId": "breadth-gamma-iv:regime:3",
           "statement": "Expect intraday mean reversion when dealer gamma is positive and intraday momentum with fragile returns when it is negative.",
           "url": null
+        },
+        {
+          "kb": "fredy-sarmiento",
+          "recordId": "fredy-sarmiento:regime:4",
+          "statement": "In a negative-gamma environment dealers hedge by selling futures into declines, amplifying moves; read the regime from net 0DTE gamma.",
+          "url": "https://www.youtube.com/watch?v=DPiJEyJOFaU"
         }
       ]
     },
@@ -198,18 +198,12 @@
       "title": "Define exits and risk before entry",
       "rule": "Before every trade, define and record the max loss, stop, targets and position size, and confirm the account can absorb the loss.",
       "kind": "exit",
-      "consensus": 14,
+      "consensus": 13,
       "target": "alert-stop-rules",
       "debate": null,
       "candidateHardGate": false,
       "mode": "advisory",
       "sources": [
-        {
-          "kb": "nicholas-crown",
-          "recordId": "nicholas-crown:exit:2",
-          "statement": "Pre-define and label exit points — stop loss and targets — for every trade; the rest of a trading system is noise.",
-          "url": "https://www.tiktok.com/@nicholas_crown/video/7679157850664357134"
-        },
         {
           "kb": "jay-medrow",
           "recordId": "jay-medrow:entry:1",
@@ -251,6 +245,12 @@
           "recordId": "trading-verrillo-aleks:exit:4",
           "statement": "Plan targets and quantities per exit before entry; keep stop quantity synchronized with the remaining position as targets fill.",
           "url": null
+        },
+        {
+          "kb": "worldclassedge-creators",
+          "recordId": "worldclassedge-creators:exit:6",
+          "statement": "[Tom Vorwald] Predefine target and stop before entry, place the stop where the opposite of your expectation would be proven, and never delete the predefined target mid-trade.",
+          "url": "https://www.youtube.com/watch?v=Nc1XJcImrw0"
         }
       ]
     },
@@ -260,18 +260,12 @@
       "title": "Enter on retest of broken level",
       "rule": "After a level or value edge breaks, enter on the pullback or retest of that level, with targets at the next level.",
       "kind": "entry",
-      "consensus": 13,
+      "consensus": 12,
       "target": "committee-checklist",
       "debate": null,
       "candidateHardGate": false,
       "mode": "advisory",
       "sources": [
-        {
-          "kb": "nicholas-crown",
-          "recordId": "nicholas-crown:entry:1",
-          "statement": "Enter longs on the first pullback to VWAP after a qualified break above it.",
-          "url": "https://www.tiktok.com/@nicholas_crown/video/7663202759444860173"
-        },
         {
           "kb": "jay-medrow",
           "recordId": "jay-medrow:entry:11",
@@ -313,6 +307,12 @@
           "recordId": "worldclassedge-creators:entry:18",
           "statement": "[Fabio Valentini] After an initial-balance breakout, look to enter on the retrace into the zone between the breakout value area edge and the POC, where buyers are expected to reload.",
           "url": "https://www.youtube.com/watch?v=cUTsoU-15Tc"
+        },
+        {
+          "kb": "inthemoneyadam",
+          "recordId": "inthemoneyadam:entry:11",
+          "statement": "Day-trade long when price breaks above the 9 EMA and VWAP, retests them and bounces.",
+          "url": "https://www.youtube.com/watch?v=yihNig2MOGA"
         }
       ]
     },
@@ -328,12 +328,6 @@
       "candidateHardGate": false,
       "mode": "advisory",
       "sources": [
-        {
-          "kb": "nicholas-crown",
-          "recordId": "nicholas-crown:exit:3",
-          "statement": "Paid source: statement withheld.",
-          "url": null
-        },
         {
           "kb": "andrea-cimitan",
           "recordId": "andrea-cimitan:exit:1",
@@ -375,6 +369,12 @@
           "recordId": "junnyyang:exit:1",
           "statement": "When a long-term holding rallies hard, sell about half to take your initial capital out and let the rest ride risk-free.",
           "url": "https://www.youtube.com/watch?v=XpGcnwC11G0"
+        },
+        {
+          "kb": "stock-talk-weekly",
+          "recordId": "stock-talk-weekly:exit:10",
+          "statement": "At the first target, trim about 40-50% of a swing; in very hot markets trim less (about 20%) and ride the rest.",
+          "url": null
         }
       ]
     },
@@ -880,18 +880,12 @@
       "title": "Short strikes beyond support/resistance",
       "rule": "Place short put or credit-spread strikes at or beyond a support/resistance level expected to hold.",
       "kind": "entry",
-      "consensus": 6,
+      "consensus": 5,
       "target": "committee-checklist",
       "debate": null,
       "candidateHardGate": false,
       "mode": "advisory",
       "sources": [
-        {
-          "kb": "nicholas-crown",
-          "recordId": "nicholas-crown:options_structure:2",
-          "statement": "Place short call-spread strikes at resistance points and make sure you are paid a fair price.",
-          "url": "https://www.tiktok.com/@nicholas_crown/video/7647361889399344398"
-        },
         {
           "kb": "ericnomics",
           "recordId": "ericnomics:options_structure:2",
@@ -1116,18 +1110,12 @@
       "title": "Require candle close beyond level",
       "rule": "Confirm a level or pattern break only after a candle closes beyond the boundary, not on intraday wicks.",
       "kind": "entry",
-      "consensus": 7,
+      "consensus": 6,
       "target": "committee-checklist",
       "debate": null,
       "candidateHardGate": false,
       "mode": "advisory",
       "sources": [
-        {
-          "kb": "nicholas-crown",
-          "recordId": "nicholas-crown:entry:2",
-          "statement": "Paid source: statement withheld.",
-          "url": null
-        },
         {
           "kb": "dumbmoneyhunter",
           "recordId": "dumbmoneyhunter:entry:2",
@@ -1165,9 +1153,15 @@
           "url": "https://www.youtube.com/watch?v=4D_VGQ-Iuko"
         },
         {
-          "kb": "nicholas-crown",
-          "recordId": "nicholas-crown:entry:7",
-          "statement": "Paid source: statement withheld.",
+          "kb": "dumbmoneyhunter",
+          "recordId": "dumbmoneyhunter:entry:6",
+          "statement": "Wait for the hourly (or 15-minute) candle to close to see whether a level was gained or lost before the next trade.",
+          "url": "https://www.youtube.com/watch?v=t9Bssop4uqo"
+        },
+        {
+          "kb": "imre-gams",
+          "recordId": "imre-gams:entry:2",
+          "statement": "After a failed breakout, wait for a fresh breakout above the channel's upper line before turning bullish again.",
           "url": null
         }
       ]
@@ -1240,18 +1234,12 @@
       "title": "Crowded positioning is vulnerable",
       "rule": "Treat extreme one-sided or consensus positioning, long or short, as a crowded trade vulnerable to sharp reversals and squeezes.",
       "kind": "indicator",
-      "consensus": 7,
+      "consensus": 6,
       "target": "research-report-technicals",
       "debate": null,
       "candidateHardGate": false,
       "mode": "advisory",
       "sources": [
-        {
-          "kb": "nicholas-crown",
-          "recordId": "nicholas-crown:regime:9",
-          "statement": "Paid source: statement withheld.",
-          "url": null
-        },
         {
           "kb": "jay-medrow",
           "recordId": "jay-medrow:indicator:24",
@@ -1293,6 +1281,12 @@
           "recordId": "jay-medrow:regime:18",
           "statement": "When all participants are long, expect exhausted buying and a painful reversal; when your trade becomes the consensus, look for a new exposure.",
           "url": "https://www.instagram.com/p/CvwknHRID9s/"
+        },
+        {
+          "kb": "junnyyang",
+          "recordId": "junnyyang:regime:7",
+          "statement": "Watch for record leverage, crowded one-sided positioning and money rotating out as signs a trade is topping.",
+          "url": "https://www.youtube.com/watch?v=j1TRME8mkJ0"
         }
       ]
     },
@@ -1302,7 +1296,7 @@
       "title": "Edges decay with popularity",
       "rule": "Expect edges to decay as they become popular or markets become more efficient, and keep searching for new ones.",
       "kind": "wisdom",
-      "consensus": 6,
+      "consensus": 7,
       "target": "committee-checklist",
       "debate": null,
       "candidateHardGate": false,
@@ -1339,6 +1333,12 @@
           "url": "https://www.instagram.com/p/DemrBpwCemC/"
         },
         {
+          "kb": "probably-profitable",
+          "recordId": "probably-profitable:wisdom:1",
+          "statement": "Expect an already-published trading strategy to perform worse live than in its backtest because public edges decay.",
+          "url": "https://www.instagram.com/p/Df9Owl8Ruik/"
+        },
+        {
           "kb": "kish-quant-video-list",
           "recordId": "kish-quant-video-list:wisdom:15",
           "statement": "Haircut published anomaly returns: expect ~26% lower returns out of sample and roughly 58–60% lower after publication.",
@@ -1349,12 +1349,6 @@
           "recordId": "jan-smolen:wisdom:8",
           "statement": "Simple support/resistance trading no longer works as before; market whipsaws levels until it stops you out.",
           "url": "https://www.youtube.com/watch?v=TNtsEHik2_4"
-        },
-        {
-          "kb": "kish-quant-video-list",
-          "recordId": "kish-quant-video-list:regime:8",
-          "statement": "Expect a strategy edge to last a few years at most; re-optimize regularly and retire it as the inefficiency gets arbitraged away.",
-          "url": "https://www.youtube.com/watch?v=VLT6ZNUONLU"
         }
       ]
     },
@@ -1364,18 +1358,12 @@
       "title": "Judge performance risk-adjusted",
       "rule": "Evaluate performance by risk-adjusted, durable returns relative to drawdown, not by raw P&L.",
       "kind": "wisdom",
-      "consensus": 7,
+      "consensus": 6,
       "target": "committee-checklist",
       "debate": null,
       "candidateHardGate": false,
       "mode": "advisory",
       "sources": [
-        {
-          "kb": "nicholas-crown",
-          "recordId": "nicholas-crown:wisdom:3",
-          "statement": "Judge skill by return per unit of risk, not by beating the S&P.",
-          "url": "https://www.tiktok.com/@nicholas_crown/video/7598649807661501751"
-        },
         {
           "kb": "durga-analytics",
           "recordId": "durga-analytics:wisdom:15",
@@ -1426,18 +1414,12 @@
       "title": "Add only on confirmation or reduced risk",
       "rule": "Add to a position only on predefined confirmation, after moving the existing stop to breakeven or reassessing risk.",
       "kind": "sizing",
-      "consensus": 5,
+      "consensus": 4,
       "target": "position-sizing",
       "debate": null,
       "candidateHardGate": false,
       "mode": "advisory",
       "sources": [
-        {
-          "kb": "nicholas-crown",
-          "recordId": "nicholas-crown:sizing:5",
-          "statement": "Paid source: statement withheld.",
-          "url": null
-        },
         {
           "kb": "imre-gams",
           "recordId": "imre-gams:sizing:2",
@@ -1608,18 +1590,12 @@
       "title": "Major moving averages as trend filter",
       "rule": "Use the 50/200-day moving averages as the trend reference, and take bullish positions only when price is above them.",
       "kind": "entry",
-      "consensus": 6,
+      "consensus": 5,
       "target": "committee-checklist",
       "debate": null,
       "candidateHardGate": false,
       "mode": "advisory",
       "sources": [
-        {
-          "kb": "nicholas-crown",
-          "recordId": "nicholas-crown:entry:4",
-          "statement": "Paid source: statement withheld.",
-          "url": null
-        },
         {
           "kb": "ericnomics",
           "recordId": "ericnomics:entry:6",
@@ -1852,7 +1828,7 @@
       "title": "Run uncorrelated strategies for all regimes",
       "rule": "Run several uncorrelated strategies, such as trend-following and mean-reversion, so every environment is covered and no single strategy's slump is fatal.",
       "kind": "wisdom",
-      "consensus": 6,
+      "consensus": 7,
       "target": "committee-checklist",
       "debate": null,
       "candidateHardGate": false,
@@ -1883,6 +1859,12 @@
           "url": "https://www.youtube.com/watch?v=DW9zQ8Hz6gQ"
         },
         {
+          "kb": "probably-profitable",
+          "recordId": "probably-profitable:sizing:1",
+          "statement": "Combine uncorrelated trading strategies and account for correlation when selecting portfolio weights, because correlated drawdowns increase portfolio swings and erode compounding.",
+          "url": "https://www.instagram.com/p/DfbiKeGRMwK/"
+        },
+        {
           "kb": "quantfinancetogo",
           "recordId": "quantfinancetogo:sizing:7",
           "statement": "Hold value and momentum together, since the two have tended to move in opposite directions and the mix is smoother than either alone.",
@@ -1899,12 +1881,6 @@
           "recordId": "matteo-conti:regime:2",
           "statement": "Instead of modeling the regime, hold strategies for uptrend, downtrend, low-vol and high-vol environments.",
           "url": "https://www.youtube.com/watch?v=s0EnK1a_pjQ"
-        },
-        {
-          "kb": "worldclassedge-creators",
-          "recordId": "worldclassedge-creators:wisdom:7",
-          "statement": "[Matteo Conti] Hold at least three strategy families: trend-following, mean-reverting, and tail protection for sudden crashes.",
-          "url": "https://www.youtube.com/watch?v=ET1tDMd5YoY"
         }
       ]
     },
@@ -2032,18 +2008,12 @@
       "title": "Avoid outright shorts",
       "rule": "Avoid outright short positions, including SPX shorts, which carry poor hit rates or unlimited risk; express bearish views with capped-risk options instead.",
       "kind": "risk",
-      "consensus": 5,
+      "consensus": 4,
       "target": "risk-allocator",
       "debate": null,
       "candidateHardGate": false,
       "mode": "advisory",
       "sources": [
-        {
-          "kb": "nicholas-crown",
-          "recordId": "nicholas-crown:regime:1",
-          "statement": "Don't short the S&P outright; express bearish views with options because upward drift works against outright shorts.",
-          "url": "https://www.tiktok.com/@nicholas_crown/video/7640628216486497549"
-        },
         {
           "kb": "jay-medrow",
           "recordId": "jay-medrow:options_structure:8",
@@ -2067,12 +2037,6 @@
           "recordId": "inthemoneyadam:risk:9",
           "statement": "Do not buy puts or short the index as a strategy, since the market rises over the long run.",
           "url": "https://www.youtube.com/watch?v=zNgInam7Rlk"
-        },
-        {
-          "kb": "nicholas-crown",
-          "recordId": "nicholas-crown:wisdom:1",
-          "statement": "Outright SPX shorts had only a 31-35% hit rate in uptrends and ~42% in downtrends; buying won ~60% regardless of regime.",
-          "url": "https://www.tiktok.com/@nicholas_crown/video/7640628216486497549"
         }
       ]
     },
@@ -2176,18 +2140,12 @@
       "title": "Size inversely to volatility",
       "rule": "Trade smaller in more volatile assets or stressed regimes, using volatility targeting.",
       "kind": "sizing",
-      "consensus": 9,
+      "consensus": 8,
       "target": "position-sizing",
       "debate": null,
       "candidateHardGate": false,
       "mode": "advisory",
       "sources": [
-        {
-          "kb": "nicholas-crown",
-          "recordId": "nicholas-crown:sizing:1",
-          "statement": "A trade without position sizing isn't a trade; convert conviction and asset volatility into size (trade less of more volatile assets).",
-          "url": "https://www.tiktok.com/@nicholas_crown/video/7655537529583652109"
-        },
         {
           "kb": "jay-medrow",
           "recordId": "jay-medrow:sizing:5",
@@ -2229,6 +2187,12 @@
           "recordId": "kish-quant-video-list:sizing:2",
           "statement": "Size orders inversely to a lagged 10-day ATR so risk per position is consistent across instruments and time; cap maximum position to stop repeated entries.",
           "url": "https://www.youtube.com/watch?v=61_F2fcvrsw"
+        },
+        {
+          "kb": "vince-quant",
+          "recordId": "vince-quant:sizing:3",
+          "statement": "Scale positions inversely to forecast volatility: doubling the volatility forecast halves the position.",
+          "url": "https://www.instagram.com/p/DdFmUN2IbWE/"
         }
       ]
     },
@@ -2358,18 +2322,12 @@
       "title": "Exit long options well before expiry",
       "rule": "Exit long options and debit spreads well before expiration (for example 10+ sessions or midweek for weeklies) to avoid accelerating theta.",
       "kind": "exit",
-      "consensus": 4,
+      "consensus": 3,
       "target": "alert-stop-rules",
       "debate": null,
       "candidateHardGate": false,
       "mode": "advisory",
       "sources": [
-        {
-          "kb": "nicholas-crown",
-          "recordId": "nicholas-crown:exit:7",
-          "statement": "Paid source: statement withheld.",
-          "url": null
-        },
         {
           "kb": "ericnomics",
           "recordId": "ericnomics:exit:3",
@@ -2716,18 +2674,12 @@
       "title": "Reduce on major moving-average break",
       "rule": "Reduce or reassess exposure when price breaks key trend moving averages (50/200-day or 50-week) or relative strength breaks.",
       "kind": "exit",
-      "consensus": 4,
+      "consensus": 3,
       "target": "alert-stop-rules",
       "debate": null,
       "candidateHardGate": false,
       "mode": "advisory",
       "sources": [
-        {
-          "kb": "nicholas-crown",
-          "recordId": "nicholas-crown:exit:5",
-          "statement": "Paid source: statement withheld.",
-          "url": null
-        },
         {
           "kb": "smbcapital",
           "recordId": "smbcapital:regime:2",
@@ -2786,7 +2738,7 @@
       "title": "Verify claims before trusting",
       "rule": "Examine the evidence for an idea and test it before trusting gurus or magic levels.",
       "kind": "wisdom",
-      "consensus": 4,
+      "consensus": 5,
       "target": "committee-checklist",
       "debate": null,
       "candidateHardGate": false,
@@ -2809,6 +2761,12 @@
           "recordId": "not-a-lil-fish:wisdom:60",
           "statement": "Do not trust advertised win rates; check whether break-even trades were discarded from the count.",
           "url": "https://www.youtube.com/watch?v=0tgCrm-kGtE"
+        },
+        {
+          "kb": "probably-profitable",
+          "recordId": "probably-profitable:wisdom:4",
+          "statement": "Test claimed trading patterns empirically against statistical baselines (including 95% confidence intervals) rather than taking a guru's word.",
+          "url": "https://www.instagram.com/p/DfT8uvMxBFt/"
         },
         {
           "kb": "brandon-kioseff",
@@ -2918,18 +2876,12 @@
       "title": "Close-based stops, not single pierce",
       "rule": "Trigger exits on closes beyond a structural level or indicator, not on a single intraday pierce.",
       "kind": "exit",
-      "consensus": 4,
+      "consensus": 3,
       "target": "alert-stop-rules",
       "debate": null,
       "candidateHardGate": false,
       "mode": "advisory",
       "sources": [
-        {
-          "kb": "nicholas-crown",
-          "recordId": "nicholas-crown:exit:1",
-          "statement": "On a 5-minute chart, three consecutive closes below VWAP plus a retest that holds means control has shifted; adjust the position. One stab through means nothing.",
-          "url": "https://www.tiktok.com/@nicholas_crown/video/7663202759444860173"
-        },
         {
           "kb": "imre-gams",
           "recordId": "imre-gams:exit:2",
@@ -2946,12 +2898,6 @@
           "kb": "stock-talk-weekly",
           "recordId": "stock-talk-weekly:exit:5",
           "statement": "Do not set a hard stop right at the 21 EMA; exit on a daily close under the 21 EMA.",
-          "url": null
-        },
-        {
-          "kb": "nicholas-crown",
-          "recordId": "nicholas-crown:exit:8",
-          "statement": "Paid source: statement withheld.",
           "url": null
         }
       ]
@@ -3132,18 +3078,12 @@
       "title": "Hold core conservative allocation",
       "rule": "Hold a core allocation to stable assets, sized by time horizon or age.",
       "kind": "sizing",
-      "consensus": 4,
+      "consensus": 3,
       "target": "position-sizing",
       "debate": null,
       "candidateHardGate": false,
       "mode": "advisory",
       "sources": [
-        {
-          "kb": "nicholas-crown",
-          "recordId": "nicholas-crown:risk:2",
-          "statement": "Always hold a core allocation to stability (cash, bonds to maturity, etc.).",
-          "url": "https://www.tiktok.com/@nicholas_crown/video/7526341681982049591"
-        },
         {
           "kb": "lifegoalinvestments",
           "recordId": "lifegoalinvestments:sizing:2",
@@ -3488,18 +3428,12 @@
       "title": "Widening credit spreads warn of risk",
       "rule": "Monitor high-yield credit spreads; widening is a leading recession and risk signal that warrants hedging or reducing risk.",
       "kind": "risk",
-      "consensus": 4,
+      "consensus": 3,
       "target": "risk-allocator",
       "debate": null,
       "candidateHardGate": false,
       "mode": "advisory",
       "sources": [
-        {
-          "kb": "nicholas-crown",
-          "recordId": "nicholas-crown:risk:3",
-          "statement": "Paid source: statement withheld.",
-          "url": null
-        },
         {
           "kb": "jay-medrow",
           "recordId": "jay-medrow:indicator:8",
@@ -3519,12 +3453,6 @@
           "url": "https://www.youtube.com/watch?v=oHwBnX4NlGI"
         },
         {
-          "kb": "nicholas-crown",
-          "recordId": "nicholas-crown:risk:6",
-          "statement": "Check high-yield spreads and whether credit stress is spilling into equities before shorting or buying risk.",
-          "url": "https://www.instagram.com/p/DereARRnPNS/"
-        },
-        {
           "kb": "jay-medrow",
           "recordId": "jay-medrow:indicator:9",
           "statement": "On a red stock day, check credit: if credit stays calm treat the drop as drama, if credit panics take it seriously.",
@@ -3541,6 +3469,12 @@
           "recordId": "jay-medrow:indicator:10",
           "statement": "Read high-yield spreads by level, direction and speed; treat a fast jump as a red light.",
           "url": "https://www.instagram.com/p/DZ_ZH3Jsz7x/"
+        },
+        {
+          "kb": "jay-medrow",
+          "recordId": "jay-medrow:indicator:11",
+          "statement": "Treat a falling HYG/LQD ratio as stress spreading beyond rates into credit.",
+          "url": "https://www.instagram.com/p/DflSECEJ_Y_/"
         }
       ]
     },
@@ -3596,22 +3530,16 @@
     },
     {
       "id": "C151",
-      "cls": "A",
+      "cls": "B",
       "title": "Bond volatility speed hits equities",
       "rule": "Watch the speed of bond volatility (MOVE, 10Y momentum), because rapid spikes drive equity declines.",
       "kind": "indicator",
-      "consensus": 3,
+      "consensus": 2,
       "target": "research-report-technicals",
       "debate": null,
       "candidateHardGate": false,
       "mode": "advisory",
       "sources": [
-        {
-          "kb": "nicholas-crown",
-          "recordId": "nicholas-crown:indicator:4",
-          "statement": "Watch the speed of the 10-year move (MOVE index or momentum), not its level; rate of change matters more.",
-          "url": "https://www.instagram.com/p/DereARRnPNS/"
-        },
         {
           "kb": "jay-medrow",
           "recordId": "jay-medrow:indicator:5",
@@ -3756,22 +3684,16 @@
     },
     {
       "id": "C160",
-      "cls": "A",
+      "cls": "B",
       "title": "Don't chase beyond entry band",
       "rule": "Enter close to the level and do not chase price beyond the defined entry band.",
       "kind": "entry",
-      "consensus": 3,
+      "consensus": 2,
       "target": "committee-checklist",
       "debate": null,
       "candidateHardGate": false,
       "mode": "advisory",
       "sources": [
-        {
-          "kb": "nicholas-crown",
-          "recordId": "nicholas-crown:entry:3",
-          "statement": "Paid source: statement withheld.",
-          "url": null
-        },
         {
           "kb": "skydweller",
           "recordId": "skydweller:entry:4",
@@ -3888,18 +3810,12 @@
       "title": "Favor relative strength leadership",
       "rule": "Favor assets with price leadership versus the market, and treat relative weakness as a warning.",
       "kind": "indicator",
-      "consensus": 6,
+      "consensus": 5,
       "target": "research-report-technicals",
       "debate": null,
       "candidateHardGate": false,
       "mode": "advisory",
       "sources": [
-        {
-          "kb": "nicholas-crown",
-          "recordId": "nicholas-crown:indicator:3",
-          "statement": "Paid source: statement withheld.",
-          "url": null
-        },
         {
           "kb": "lars-schmeldtenkopf",
           "recordId": "lars-schmeldtenkopf:indicator:7",
@@ -4046,18 +3962,12 @@
       "title": "Geopolitical risk premium decays",
       "rule": "Fade geopolitical risk premium once headlines calm or the ceiling is known, and revert to the fundamentals-based position.",
       "kind": "regime",
-      "consensus": 2,
+      "consensus": 1,
       "target": "research-report-regime",
       "debate": null,
       "candidateHardGate": false,
       "mode": "advisory",
       "sources": [
-        {
-          "kb": "nicholas-crown",
-          "recordId": "nicholas-crown:regime:6",
-          "statement": "Paid source: statement withheld.",
-          "url": null
-        },
         {
           "kb": "sparta-commodities",
           "recordId": "sparta-commodities:regime:9",
@@ -4690,7 +4600,7 @@
       "title": "Thesis needs technical confirmation",
       "rule": "Require price confirmation, such as a resistance break or higher highs, before acting on a fundamental or macro thesis.",
       "kind": "entry",
-      "consensus": 3,
+      "consensus": 4,
       "target": "committee-checklist",
       "debate": null,
       "candidateHardGate": false,
@@ -4713,6 +4623,12 @@
           "recordId": "ericnomics:entry:2",
           "statement": "Fundamentals alone are not enough; confirm price action has broken key resistance and is making higher highs before entering a LEAP.",
           "url": "https://www.youtube.com/watch?v=CcXTsLIyLU0"
+        },
+        {
+          "kb": "spreadstrader",
+          "recordId": "spreadstrader:entry:8",
+          "statement": "Build each calendar spread around a high-conviction idea supported by both fundamental analysis and simple technical analysis such as a trend-line break and long-term trend-line bounce.",
+          "url": "https://www.youtube.com/watch?v=t8RRqxTnfpk"
         }
       ]
     },
@@ -4772,18 +4688,12 @@
       "title": "Time stop on stalled thesis",
       "rule": "Exit or roll if the setup or thesis has not triggered or played out within the planned time window.",
       "kind": "exit",
-      "consensus": 4,
+      "consensus": 3,
       "target": "alert-stop-rules",
       "debate": null,
       "candidateHardGate": false,
       "mode": "advisory",
       "sources": [
-        {
-          "kb": "nicholas-crown",
-          "recordId": "nicholas-crown:exit:4",
-          "statement": "Paid source: statement withheld.",
-          "url": null
-        },
         {
           "kb": "ericnomics",
           "recordId": "ericnomics:exit:4",
@@ -5532,7 +5442,7 @@
       "title": "Post-earnings announcement drift",
       "rule": "After a big earnings-surprise gap, buy (or buy the gap test) and hold to capture post-earnings drift.",
       "kind": "entry",
-      "consensus": 1,
+      "consensus": 2,
       "target": "committee-checklist",
       "debate": null,
       "candidateHardGate": false,
@@ -5543,6 +5453,12 @@
           "recordId": "worldclassedge-creators:entry:22",
           "statement": "[Andrea Cimitan] Post-earnings announcement drift: after a positive earnings-surprise gap, buy and hold about 60 days to capture the persistent trend.",
           "url": "https://www.youtube.com/watch?v=3Zs52kfCwiU"
+        },
+        {
+          "kb": "probably-profitable",
+          "recordId": "probably-profitable:entry:3",
+          "statement": "Trade Post-Earnings Announcement Drift (PEAD) by measuring earnings surprise (actual minus analyst expectation), buying the biggest beats and shorting the biggest misses, and holding for 60 trading days.",
+          "url": "https://www.instagram.com/p/DfrdCOfxD5g/"
         },
         {
           "kb": "worldclassedge-creators",
@@ -5632,32 +5548,6 @@
           "kb": "imre-gams",
           "recordId": "imre-gams:entry:9",
           "statement": "Do not trade reversals on overbought readings alone; require multiple aligned signals (resistance zone, channel boundary, RSI>70).",
-          "url": null
-        }
-      ]
-    },
-    {
-      "id": "C258",
-      "cls": "B",
-      "title": "Size pair legs by beta",
-      "rule": "Size pair-trade legs by relative beta, keeping the higher-beta leg smaller.",
-      "kind": "sizing",
-      "consensus": 1,
-      "target": "position-sizing",
-      "debate": null,
-      "candidateHardGate": false,
-      "mode": "advisory",
-      "sources": [
-        {
-          "kb": "nicholas-crown",
-          "recordId": "nicholas-crown:sizing:4",
-          "statement": "Paid source: statement withheld.",
-          "url": null
-        },
-        {
-          "kb": "nicholas-crown",
-          "recordId": "nicholas-crown:sizing:6",
-          "statement": "Paid source: statement withheld.",
           "url": null
         }
       ]
@@ -5859,26 +5749,6 @@
           "recordId": "jay-medrow:entry:5",
           "statement": "After a data release, enter in the direction the data signal on a retracement rather than chasing the first move.",
           "url": "https://www.instagram.com/p/C85n5fpo8ik/"
-        }
-      ]
-    },
-    {
-      "id": "C277",
-      "cls": "B",
-      "title": "Always have a bias",
-      "rule": "Show up with a market bias that price can change.",
-      "kind": "wisdom",
-      "consensus": 1,
-      "target": "committee-checklist",
-      "debate": null,
-      "candidateHardGate": false,
-      "mode": "advisory",
-      "sources": [
-        {
-          "kb": "nicholas-crown",
-          "recordId": "nicholas-crown:wisdom:2",
-          "statement": "Always show up with a market bias; price can change your mind but trading without one gives a sub-50% hit rate.",
-          "url": "https://www.tiktok.com/@nicholas_crown/video/7653622798148996365"
         }
       ]
     },
@@ -6431,26 +6301,6 @@
       ]
     },
     {
-      "id": "C320",
-      "cls": "B",
-      "title": "Collar hedge for stock portfolio",
-      "rule": "Hedge a stock portfolio with an OTM SPY put financed by selling a further OTM call.",
-      "kind": "options_structure",
-      "consensus": 1,
-      "target": "options-analysis-scoring",
-      "debate": null,
-      "candidateHardGate": false,
-      "mode": "advisory",
-      "sources": [
-        {
-          "kb": "nicholas-crown",
-          "recordId": "nicholas-crown:options_structure:3",
-          "statement": "Hedge a stock portfolio with a collar: buy a 5% OTM 12-month SPY put and finance it by selling a ~10% OTM call.",
-          "url": "https://www.tiktok.com/@nicholas_crown/video/7518919941484072206"
-        }
-      ]
-    },
-    {
       "id": "C321",
       "cls": "B",
       "title": "Combine FA, TA and risk management",
@@ -6878,18 +6728,12 @@
       "title": "Don't fight the Fed",
       "rule": "Read jobless claims and CPI to anticipate Fed rate direction and trade with it.",
       "kind": "regime",
-      "consensus": 2,
+      "consensus": 1,
       "target": "research-report-regime",
       "debate": null,
       "candidateHardGate": false,
       "mode": "advisory",
       "sources": [
-        {
-          "kb": "nicholas-crown",
-          "recordId": "nicholas-crown:regime:4",
-          "statement": "Don't fight the Fed: read labor (initial jobless claims) and inflation (CPI) to anticipate rate direction.",
-          "url": "https://www.tiktok.com/@nicholas_crown/video/7607926895371357453"
-        },
         {
           "kb": "jay-medrow",
           "recordId": "jay-medrow:regime:29",
@@ -7473,26 +7317,6 @@
       ]
     },
     {
-      "id": "C426",
-      "cls": "B",
-      "title": "KOSPI reversal lead",
-      "rule": "Use KOSPI reversals after consecutive down sessions as a lead for a US-open bounce.",
-      "kind": "indicator",
-      "consensus": 1,
-      "target": "research-report-technicals",
-      "debate": null,
-      "candidateHardGate": false,
-      "mode": "advisory",
-      "sources": [
-        {
-          "kb": "nicholas-crown",
-          "recordId": "nicholas-crown:indicator:5",
-          "statement": "Use KOSPI reversals after consecutive down sessions as a lead for a bounce at the US open.",
-          "url": "https://www.instagram.com/p/DereARRnPNS/"
-        }
-      ]
-    },
-    {
       "id": "C430",
       "cls": "B",
       "title": "LEAP target at pre-crash high",
@@ -7829,26 +7653,6 @@
           "recordId": "kish-quant-video-list:wisdom:65",
           "statement": "Treat published/academic strategies as inspiration only; modify and re-test them for overfitting and costs.",
           "url": "https://www.youtube.com/watch?v=DW9zQ8Hz6gQ"
-        }
-      ]
-    },
-    {
-      "id": "C451",
-      "cls": "B",
-      "title": "Minimum credit and exit on doubling",
-      "rule": "Set a minimum credit when selling spreads and reduce or exit if the spread doubles.",
-      "kind": "options_structure",
-      "consensus": 1,
-      "target": "options-analysis-scoring",
-      "debate": null,
-      "candidateHardGate": false,
-      "mode": "advisory",
-      "sources": [
-        {
-          "kb": "nicholas-crown",
-          "recordId": "nicholas-crown:options_structure:6",
-          "statement": "Paid source: statement withheld.",
-          "url": null
         }
       ]
     },
@@ -8357,26 +8161,6 @@
       ]
     },
     {
-      "id": "C506",
-      "cls": "B",
-      "title": "Rent the winning hedge",
-      "rule": "If your hedge keeps beating your risk asset, allocate to the hedge rather than chase beta.",
-      "kind": "wisdom",
-      "consensus": 1,
-      "target": "committee-checklist",
-      "debate": null,
-      "candidateHardGate": false,
-      "mode": "advisory",
-      "sources": [
-        {
-          "kb": "nicholas-crown",
-          "recordId": "nicholas-crown:wisdom:4",
-          "statement": "Paid source: statement withheld.",
-          "url": null
-        }
-      ]
-    },
-    {
       "id": "C507",
       "cls": "B",
       "title": "Require multi-month data trends",
@@ -8769,26 +8553,6 @@
           "recordId": "ericnomics:regime:1",
           "statement": "Sector-wide crashes can drag even high-quality names down 50% or more, so sold puts are exposed to broad market risk.",
           "url": "https://www.youtube.com/watch?v=W-iU8_JH39I"
-        }
-      ]
-    },
-    {
-      "id": "C543",
-      "cls": "B",
-      "title": "Stand down on volatile earnings condor",
-      "rule": "Skip an earnings condor if volatile activity shows into the close.",
-      "kind": "risk",
-      "consensus": 1,
-      "target": "risk-allocator",
-      "debate": null,
-      "candidateHardGate": false,
-      "mode": "advisory",
-      "sources": [
-        {
-          "kb": "nicholas-crown",
-          "recordId": "nicholas-crown:risk:5",
-          "statement": "Paid source: statement withheld.",
-          "url": null
         }
       ]
     },
@@ -11050,7 +10814,7 @@
       "title": "Never bet more than Kelly",
       "rule": "Size bets at or below the Kelly fraction (for even-money bets, the edge), and below full Kelly because the true edge is uncertain; overbetting destroys growth.",
       "kind": "sizing",
-      "consensus": 3,
+      "consensus": 4,
       "target": "position-sizing",
       "debate": null,
       "candidateHardGate": false,
@@ -11073,6 +10837,12 @@
           "recordId": "vince-quant:sizing:1",
           "statement": "Size bets with fractional Kelly (about 0.25 to 0.5 of the Kelly fraction) because your edge is estimated, not known.",
           "url": "https://www.instagram.com/p/DV4clzMDF8d/"
+        },
+        {
+          "kb": "probably-profitable",
+          "recordId": "probably-profitable:risk:2",
+          "statement": "Avoid excessive leverage past the Kelly optimum, because volatility drag grows with the square of leverage and can turn a positive-return asset into negative compound growth.",
+          "url": "https://www.instagram.com/p/DgM1VHaRLiC/"
         },
         {
           "kb": "quantfinancetogo",
@@ -16590,12 +16360,18 @@
       "title": "Forecast volatility from historical volatility",
       "rule": "Use historical volatility to predict future volatility, such as short-squeeze risk.",
       "kind": "indicator",
-      "consensus": 1,
+      "consensus": 2,
       "target": "research-report-technicals",
       "debate": null,
       "candidateHardGate": false,
       "mode": "advisory",
       "sources": [
+        {
+          "kb": "probably-profitable",
+          "recordId": "probably-profitable:indicator:3",
+          "statement": "Regress daily range on the prior day's range to forecast tomorrow's expected range magnitude via volatility clustering (~0.7 correlation on NQ), recognizing it predicts magnitude rather than direction.",
+          "url": "https://www.instagram.com/p/Dfm9qXMxwM9/"
+        },
         {
           "kb": "kish-quant-video-list",
           "recordId": "kish-quant-video-list:indicator:11",
@@ -17160,12 +16936,18 @@
       "title": "Daily momentum on NQ has no edge",
       "rule": "Do not buy NQ after rising stretches of any lookback, as daily momentum did not beat random.",
       "kind": "entry",
-      "consensus": 1,
+      "consensus": 2,
       "target": "committee-checklist",
       "debate": null,
       "candidateHardGate": false,
       "mode": "advisory",
       "sources": [
+        {
+          "kb": "probably-profitable",
+          "recordId": "probably-profitable:regime:2",
+          "statement": "Do not use yesterday's directional return to predict today's direction on NQ, because lag-1 daily return autocorrelation is nearly zero.",
+          "url": "https://www.instagram.com/p/Dfm9qXMxwM9/"
+        },
         {
           "kb": "quantstackai",
           "recordId": "quantstackai:entry:19",
@@ -17504,6 +17286,12 @@
       "candidateHardGate": false,
       "mode": "advisory",
       "sources": [
+        {
+          "kb": "spreadstrader",
+          "recordId": "spreadstrader:risk:12",
+          "statement": "Calendar spreads only earn positive theta inside the break-even range; if the stock moves outside that range, the spread can lose money over time.",
+          "url": "https://www.youtube.com/watch?v=t8RRqxTnfpk"
+        },
         {
           "kb": "spreadstrader",
           "recordId": "spreadstrader:exit:2",
@@ -19070,12 +18858,18 @@
       "title": "Post-earnings drift gone in large caps",
       "rule": "Do not assume post-earnings drift persists in large caps, as recent earnings surprises have not predicted drift from day 2 to day 60.",
       "kind": "wisdom",
-      "consensus": 1,
+      "consensus": 2,
       "target": "committee-checklist",
       "debate": null,
       "candidateHardGate": false,
       "mode": "advisory",
       "sources": [
+        {
+          "kb": "probably-profitable",
+          "recordId": "probably-profitable:regime:3",
+          "statement": "Focus Post-Earnings Announcement Drift (PEAD) strategies on small-cap stocks, because today the anomaly mostly survives only in small stocks.",
+          "url": "https://www.instagram.com/p/DfrdCOfxD5g/"
+        },
         {
           "kb": "vince-quant",
           "recordId": "vince-quant:wisdom:8",
@@ -19110,7 +18904,7 @@
       "title": "Use single-trade stop-losses only when losses predict further losses",
       "rule": "Do not apply single-trade stop-losses unless losses predict further losses (positive autocorrelation/momentum); on a random walk a stop costs edge over cash times the fraction of time spent out of the market, and in mean-reverting markets it costs even more while shrinking worst-tail trades.",
       "kind": "exit",
-      "consensus": 1,
+      "consensus": 2,
       "target": "alert-stop-rules",
       "debate": null,
       "candidateHardGate": false,
@@ -19121,6 +18915,12 @@
           "recordId": "vince-quant:exit:2",
           "statement": "Do not apply single-trade stop-losses unless losses predict further losses (positive autocorrelation/momentum); on a random walk a stop costs edge over cash times the fraction of time spent out of the market, and in mean-reverting markets it costs even more while shrinking worst-tail trades.",
           "url": "https://www.instagram.com/p/DgOfANyozkY/"
+        },
+        {
+          "kb": "probably-profitable",
+          "recordId": "probably-profitable:exit:2",
+          "statement": "Omit stop losses in mean-reverting regimes (where moves away from the average tend to snap back so stops sell the bottom and cut returns), and use stops in trending regimes where losses tend to continue.",
+          "url": "https://www.instagram.com/p/DgR86HfRRYy/"
         }
       ]
     },
@@ -19401,6 +19201,266 @@
           "recordId": "kwaant:entry:1",
           "statement": "Run a random-entry (monkey) test keeping stops, targets, filters, and trade count fixed to verify that entry timing actually adds edge.",
           "url": "https://www.instagram.com/p/DgbBQ1EvwiX/"
+        }
+      ]
+    },
+    {
+      "id": "C1334",
+      "cls": "B",
+      "title": "Enter directional calendars with positive delta",
+      "rule": "Enter directional call calendar spreads with net positive delta, noting that front-end gamma exceeds back-end gamma once price moves above the strike and delta works against you.",
+      "kind": "options_structure",
+      "consensus": 1,
+      "target": "options-analysis-scoring",
+      "debate": null,
+      "candidateHardGate": false,
+      "mode": "advisory",
+      "sources": [
+        {
+          "kb": "spreadstrader",
+          "recordId": "spreadstrader:options_structure:10",
+          "statement": "Enter directional call calendar spreads with net positive delta, noting that front-end gamma exceeds back-end gamma once price moves above the strike and delta works against you.",
+          "url": "https://www.youtube.com/watch?v=t8RRqxTnfpk"
+        }
+      ]
+    },
+    {
+      "id": "C1335",
+      "cls": "B",
+      "title": "Center spot inside calendar break-even range at entry",
+      "rule": "Construct calendar spreads with wide break-even landing zones so the stock's current price already sits inside the profit range at entry, allowing profit even if price stays flat.",
+      "kind": "options_structure",
+      "consensus": 1,
+      "target": "options-analysis-scoring",
+      "debate": null,
+      "candidateHardGate": false,
+      "mode": "advisory",
+      "sources": [
+        {
+          "kb": "spreadstrader",
+          "recordId": "spreadstrader:options_structure:11",
+          "statement": "Construct calendar spreads with wide break-even landing zones so the stock's current price already sits inside the profit range at entry, allowing profit even if price stays flat.",
+          "url": "https://www.youtube.com/watch?v=t8RRqxTnfpk"
+        }
+      ]
+    },
+    {
+      "id": "C1336",
+      "cls": "B",
+      "title": "Calendar spreads are long vega",
+      "rule": "Account for long-vega sensitivity on calendar spreads: rising implied volatility expands the profit tent and widens break-evens, while falling implied volatility shrinks the tent and tightens them.",
+      "kind": "risk",
+      "consensus": 1,
+      "target": "risk-allocator",
+      "debate": null,
+      "candidateHardGate": false,
+      "mode": "advisory",
+      "sources": [
+        {
+          "kb": "spreadstrader",
+          "recordId": "spreadstrader:risk:11",
+          "statement": "Account for long-vega sensitivity on calendar spreads: rising implied volatility expands the profit tent and widens break-evens, while falling implied volatility shrinks the tent and tightens them.",
+          "url": "https://www.youtube.com/watch?v=t8RRqxTnfpk"
+        }
+      ]
+    },
+    {
+      "id": "C1337",
+      "cls": "B",
+      "title": "Use long expiries to smooth calendar IV risk",
+      "rule": "Choose long-dated expirations (6 months to 2 years) for calendar spreads so the volatility curve smooths out and entries during elevated IV avoid sudden IV collapse.",
+      "kind": "options_structure",
+      "consensus": 1,
+      "target": "options-analysis-scoring",
+      "debate": null,
+      "candidateHardGate": false,
+      "mode": "advisory",
+      "sources": [
+        {
+          "kb": "spreadstrader",
+          "recordId": "spreadstrader:options_structure:12",
+          "statement": "Choose long-dated expirations (6 months to 2 years) for calendar spreads so the volatility curve smooths out and entries during elevated IV avoid sudden IV collapse.",
+          "url": "https://www.youtube.com/watch?v=t8RRqxTnfpk"
+        }
+      ]
+    },
+    {
+      "id": "C1338",
+      "cls": "B",
+      "title": "Reassess down calendars: cut or add if thesis holds",
+      "rule": "On a multi-year calendar spread, reassess after a few months and if the position is down either cut it or buy more if nothing in the thesis has changed.",
+      "kind": "exit",
+      "consensus": 1,
+      "target": "alert-stop-rules",
+      "debate": null,
+      "candidateHardGate": false,
+      "mode": "advisory",
+      "sources": [
+        {
+          "kb": "spreadstrader",
+          "recordId": "spreadstrader:exit:5",
+          "statement": "On a multi-year calendar spread, reassess after a few months and if the position is down either cut it or buy more if nothing in the thesis has changed.",
+          "url": "https://www.youtube.com/watch?v=t8RRqxTnfpk"
+        }
+      ]
+    },
+    {
+      "id": "C1339",
+      "cls": "B",
+      "title": "After calendar front expiry, hold back leg or sell new shorts",
+      "rule": "After the front-end short option expires, either hold the remaining back-end long leg outright for upside or sell fresh short options against it to recoup part of the initial debit.",
+      "kind": "options_structure",
+      "consensus": 1,
+      "target": "options-analysis-scoring",
+      "debate": null,
+      "candidateHardGate": false,
+      "mode": "advisory",
+      "sources": [
+        {
+          "kb": "spreadstrader",
+          "recordId": "spreadstrader:options_structure:13",
+          "statement": "After the front-end short option expires, either hold the remaining back-end long leg outright for upside or sell fresh short options against it to recoup part of the initial debit.",
+          "url": "https://www.youtube.com/watch?v=t8RRqxTnfpk"
+        }
+      ]
+    },
+    {
+      "id": "C1340",
+      "cls": "B",
+      "title": "Check long-dated calendars weekly to monthly",
+      "rule": "Check long-dated calendar spreads once every week, two weeks, or month depending on expirations rather than watching intraday charts daily.",
+      "kind": "time_filter",
+      "consensus": 1,
+      "target": "committee-event-check",
+      "debate": null,
+      "candidateHardGate": false,
+      "mode": "advisory",
+      "sources": [
+        {
+          "kb": "spreadstrader",
+          "recordId": "spreadstrader:time_filter:3",
+          "statement": "Check long-dated calendar spreads once every week, two weeks, or month depending on expirations rather than watching intraday charts daily.",
+          "url": "https://www.youtube.com/watch?v=t8RRqxTnfpk"
+        }
+      ]
+    },
+    {
+      "id": "C1345",
+      "cls": "B",
+      "title": "Prioritize market data source quality when testing ideas",
+      "rule": "Take time to choose a reliable, high-quality market data source when testing trading ideas, because data selection is one of the most important research decisions.",
+      "kind": "wisdom",
+      "consensus": 1,
+      "target": "committee-checklist",
+      "debate": null,
+      "candidateHardGate": false,
+      "mode": "advisory",
+      "sources": [
+        {
+          "kb": "probably-profitable",
+          "recordId": "probably-profitable:wisdom:3",
+          "statement": "Take time to choose a reliable, high-quality market data source when testing trading ideas, because data selection is one of the most important research decisions.",
+          "url": "https://www.instagram.com/p/DfPzYOcxFOG/"
+        }
+      ]
+    },
+    {
+      "id": "C1346",
+      "cls": "B",
+      "title": "Fit linear regression beta between correlated assets",
+      "rule": "Regress two correlated assets using averages, variance, and covariance (beta = covariance / variance, plus y-intercept) to fit a linear relationship for optimizing strategies or features.",
+      "kind": "indicator",
+      "consensus": 1,
+      "target": "research-report-technicals",
+      "debate": null,
+      "candidateHardGate": false,
+      "mode": "advisory",
+      "sources": [
+        {
+          "kb": "probably-profitable",
+          "recordId": "probably-profitable:indicator:2",
+          "statement": "Regress two correlated assets using averages, variance, and covariance (beta = covariance / variance, plus y-intercept) to fit a linear relationship for optimizing strategies or features.",
+          "url": "https://www.instagram.com/p/DfXm0TrRUSE/"
+        }
+      ]
+    },
+    {
+      "id": "C1347",
+      "cls": "B",
+      "title": "Pairs trade twin stocks by shorting leader and buying laggard",
+      "rule": "Trade relative-value pairs of nearly identical stocks by shorting the stock that ran ahead and buying the one that fell behind when a gap opens, profiting when the gap closes regardless of market direction.",
+      "kind": "entry",
+      "consensus": 1,
+      "target": "committee-checklist",
+      "debate": null,
+      "candidateHardGate": false,
+      "mode": "advisory",
+      "sources": [
+        {
+          "kb": "probably-profitable",
+          "recordId": "probably-profitable:entry:4",
+          "statement": "Trade relative-value pairs of nearly identical stocks by shorting the stock that ran ahead and buying the one that fell behind when a gap opens, profiting when the gap closes regardless of market direction.",
+          "url": "https://www.instagram.com/p/DfwLN4eRQSW/"
+        }
+      ]
+    },
+    {
+      "id": "C1348",
+      "cls": "B",
+      "title": "Estimate oil storage fullness from satellite tank-roof shadows",
+      "rule": "Estimate physical crude oil storage fullness from satellite imagery by measuring floating-roof shadow length and sun angle (shadow length times tan(angle), subtracted from tank height).",
+      "kind": "indicator",
+      "consensus": 1,
+      "target": "research-report-technicals",
+      "debate": null,
+      "candidateHardGate": false,
+      "mode": "advisory",
+      "sources": [
+        {
+          "kb": "probably-profitable",
+          "recordId": "probably-profitable:indicator:5",
+          "statement": "Estimate physical crude oil storage fullness from satellite imagery by measuring floating-roof shadow length and sun angle (shadow length times tan(angle), subtracted from tank height).",
+          "url": "https://www.instagram.com/p/DgIeQN0xiMG/"
+        }
+      ]
+    },
+    {
+      "id": "C1349",
+      "cls": "B",
+      "title": "Size continuous portfolio leverage via Kelly mu / sigma^2",
+      "rule": "Compute growth-optimal continuous portfolio leverage with the Kelly formula as expected return divided by variance (mu / sigma^2) to maximize compound annual return.",
+      "kind": "sizing",
+      "consensus": 1,
+      "target": "position-sizing",
+      "debate": null,
+      "candidateHardGate": false,
+      "mode": "advisory",
+      "sources": [
+        {
+          "kb": "probably-profitable",
+          "recordId": "probably-profitable:sizing:2",
+          "statement": "Compute growth-optimal continuous portfolio leverage with the Kelly formula as expected return divided by variance (mu / sigma^2) to maximize compound annual return.",
+          "url": "https://www.instagram.com/p/DgM1VHaRLiC/"
+        }
+      ]
+    },
+    {
+      "id": "C1350",
+      "cls": "B",
+      "title": "Adjust per-trade position size when trading without a stop loss",
+      "rule": "Adjust per-trade position size when trading without a stop loss in a mean-reverting regime, because omitting a stop loss changes how much capital should be placed in each trade.",
+      "kind": "sizing",
+      "consensus": 1,
+      "target": "position-sizing",
+      "debate": null,
+      "candidateHardGate": false,
+      "mode": "advisory",
+      "sources": [
+        {
+          "kb": "probably-profitable",
+          "recordId": "probably-profitable:sizing:3",
+          "statement": "Adjust per-trade position size when trading without a stop loss in a mean-reverting regime, because omitting a stop loss changes how much capital should be placed in each trade.",
+          "url": "https://www.instagram.com/p/DgR86HfRRYy/"
         }
       ]
     },

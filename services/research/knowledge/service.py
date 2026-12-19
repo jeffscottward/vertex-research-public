@@ -14,9 +14,6 @@ _UNAVAILABLE = {"not-found", "rights-denied", "provider-unavailable", "unsupport
 # Only known collection-adapter rejections map to the public v1 categories.
 # The original code is retained in immutable membership, never as evidence.
 _ADAPTER_UNAVAILABLE = {
-    ("nicholas-crown", "raw-transcript-unavailable"): "not-found",
-    ("nicholas-crown", "transcript-hash-contract-unavailable"): "unsupported-format",
-    ("nicholas-crown", "transcript-digest-mismatch"): "unknown",
     ("define-your-risk", "raw-transcript-unavailable"): "not-found",
     ("define-your-risk", "non-video-source"): "unsupported-format",
     ("define-your-risk", "transcript-section-unavailable"): "unsupported-format",

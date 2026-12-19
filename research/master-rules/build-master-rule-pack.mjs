@@ -180,9 +180,14 @@ const statementText = (statement) => {
 export const PAID_SOURCE_KBS = new Set([
   "argus-media",
   "kobeissi-letter",
-  "nicholas-crown",
   "sp-global-platts",
 ]);
+const EXCLUDED_KBS = new Set(
+  (process.env.MASTER_RULES_EXCLUDE_KBS ?? "")
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter((entry) => entry !== "")
+);
 export const PAID_STATEMENT = "Paid source: statement withheld.";
 
 export function pickSources(memberIds, records, kbTiers, urlOf) {
@@ -248,7 +253,7 @@ export const TARGETS = {
 };
 
 const NEGATED = /^(never|do not|don't|avoid|no |not |stop |skip |refuse)/i;
-// Style conflicts with our book: options only (except Crown copy), no 0DTE/intraday scalping, no physical desk.
+// Style conflicts with our book: options only, no 0DTE/intraday scalping, no physical desk.
 const STYLE = [
   [
     /\b0\s?dte\b|same-day (option|expir)|same-day [a-z -]{0,20}options?\b/i,
@@ -261,11 +266,11 @@ const STYLE = [
   [/\b(forex|fx pair|currency pair)s?\b/i, "We do not trade spot FX."],
   [
     /short (the )?(stock|shares|equity)|short[- ]sell/i,
-    "Opening share shorts is forbidden by the options-only rule (Crown copy book excepted).",
+    "Opening share shorts is forbidden by the options-only rule.",
   ],
   [
     /\bbuy (the )?shares\b|accumulate shares|share (buy|purchase)/i,
-    "Opening share positions is forbidden by the options-only rule (Crown copy book excepted).",
+    "Opening share positions is forbidden by the options-only rule.",
   ],
   [
     /short strangle|naked (call|put)|sell(ing)? naked|undefined[- ]risk short/i,
@@ -408,7 +413,7 @@ const OVERRIDES = {
   C751: { cls: "D", reason: "Prop-account payout buffer rule." },
   C758: { cls: "D", reason: "Prop-account stacking rule." },
   C759: { cls: "D", reason: "Prop-firm evaluation budget rule." },
-  // Hand review 2026-11-11 (Jay Medrow merge, knowledge-bases master rules; owner ranks the source top tier with Crown).
+  // Hand review 2026-11-11 (Jay Medrow merge, knowledge-bases master rules; owner ranks the source top tier).
   // Holding physical metal is outside the options-only book.
   C811: { cls: "D", reason: "Physical-metal holding; options-only book." },
   // Underlying choice: options on bullion-backed ETFs (GLD/SLV), not miners. GLD and SLV are in the OpenBB symbol set.
@@ -545,7 +550,7 @@ export const DEBATE_RULES = [
     id: "X04",
     kind: "sizing",
     cls: "D",
-    rule: "No risk-per-trade percentage came out of the debate. Our owner caps (LEAPS 6% / short-dated 2% premium per name; Crown book 10% per name, 50% total) stay the sizing rule.",
+    rule: "No risk-per-trade percentage came out of the debate. Our owner caps (LEAPS 6% / short-dated 2% premium per name; copy trading book 10% per name, 50% total) stay the sizing rule.",
     reason: "No rule produced; existing owner caps already cover this.",
   },
   {
@@ -654,8 +659,11 @@ function build() {
       record,
     ])
   );
-  const kbTiers = kbTiersOf(
+  const rawKbTiers = kbTiersOf(
     JSON.parse(readFileSync(resolve(src, "inventory.json"), "utf8"))
+  );
+  const kbTiers = Object.fromEntries(
+    Object.entries(rawKbTiers).filter(([kb]) => !EXCLUDED_KBS.has(kb))
   );
   const kbRoot = resolve(src, "../..");
   const urlOf = (record) => sourceUrl(record, kbRoot);
@@ -669,7 +677,17 @@ function build() {
     if (debatedIds.has(x.conflict_id))
       for (const id of [...(x.clusters?.a ?? []), ...(x.clusters?.b ?? [])])
         debated.set(id, x.conflict_id);
-  const rows = clusters.map((c) => {
+  const filteredClusters = clusters
+    .map((c) => {
+      if (EXCLUDED_KBS.size === 0) return c;
+      const kbs = c.kbs.filter((kb) => !EXCLUDED_KBS.has(kb));
+      const member_ids = c.member_ids.filter(
+        (memberId) => !EXCLUDED_KBS.has(records.get(memberId)?.kb ?? "")
+      );
+      return { ...c, kbs, consensus_count: kbs.length, member_ids };
+    })
+    .filter((c) => c.kbs.length > 0);
+  const rows = filteredClusters.map((c) => {
     const k = classifyCluster(c, debated);
     return {
       id: c.cluster_id,
@@ -715,7 +733,7 @@ function build() {
   const meta = {
     generatedFrom:
       "knowledge-bases/trading/_master-rules (clusters.json, conflicts.json, debates/, rules.jsonl, inventory.json)",
-    clusters: clusters.length,
+    clusters: filteredClusters.length,
     debates: DEBATE_RULES.length,
     counts,
     method:

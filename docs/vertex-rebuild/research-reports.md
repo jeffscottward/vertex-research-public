@@ -65,4 +65,4 @@ Both pages load through the operator-only API; other users see "Research reports
 
 ## Remaining P1 work
 
-The research refresh scheduler, market health and the Crown checklist and knowledge search are later P1 slices. See the merge plan at `~/Documents/reports/web/vertex-merge-plan/` on the rig.
+The research refresh scheduler, market health and the retired macro checklist and knowledge search are later P1 slices. See the merge plan at `~/Documents/reports/web/vertex-merge-plan/` on the rig.

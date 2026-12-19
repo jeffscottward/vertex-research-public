@@ -632,7 +632,6 @@ const baseServerEnvSchema = z.object({
   CHART_RUNTIME_STATE: pendingRuntimeState,
   CONTACT_EMAIL_TO: optionalContactRecipient,
   CONTACT_THROTTLE_SECRET: secretSchema("CONTACT_THROTTLE_SECRET"),
-  CROWN_CORPUS_PATH: optionalString,
   DATABASE_ALLOWED_HOSTS: databaseAllowedHostsSchema,
   DATABASE_PRIVILEGED_ROLES: databasePrivilegedRolesSchema,
   DATABASE_PROVIDER: z.enum(DATABASE_PROVIDERS).default("postgres"),

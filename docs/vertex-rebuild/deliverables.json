@@ -9407,7 +9407,7 @@
           "scripts/prepare-market-health.mjs:241",
           "scripts/prepare-market-health.mjs:281"
         ],
-        "note": "Implemented macro/market-health input and interpretation workspace is reusable for this sleeve; no allocation, capital rotation, rebalance or executable macro strategy engine was found. No composite Crown score or invented thresholds."
+        "note": "Implemented macro/market-health input and interpretation workspace is reusable for this sleeve; no allocation, capital rotation, rebalance or executable macro strategy engine was found. No composite retired macro score or invented thresholds."
       },
       "sourceCapabilityState": "absent",
       "effectiveRequirement": "Address this source item under current Vertex architecture: macro-rotation",
@@ -10035,7 +10035,7 @@
           "apps/server/src/swinglytics.ts:371",
           "packages/reporting/research-vectors.d.mts:44"
         ],
-        "note": "Public HTML/Flight parser, bounded response/cache, regime/breadth/volatility/themes/setups, and separate generatedAt/retrievedAt freshness. Explicit third-party-corroboration classification: not Crown, canonical market measurement, action-ranking input or order signal. Collection failure is isolated from screening."
+        "note": "Public HTML/Flight parser, bounded response/cache, regime/breadth/volatility/themes/setups, and separate generatedAt/retrievedAt freshness. Explicit third-party-corroboration classification: not retired macro, canonical market measurement, action-ranking input or order signal. Collection failure is isolated from screening."
       },
       "sourceCapabilityState": "implemented",
       "effectiveRequirement": "Address this source item under current Vertex architecture: Swinglytics",
@@ -10064,7 +10064,7 @@
     {
       "id": "S-2de3315df9b0bf",
       "kind": "source-requirement",
-      "title": "Crown local knowledge corpus",
+      "title": "retired local macro knowledge corpus",
       "sourceReferences": [
         {
           "file": "report-model.json",
@@ -10073,18 +10073,18 @@
         }
       ],
       "sourceValue": {
-        "name": "Crown local knowledge corpus",
+        "name": "retired local macro knowledge corpus",
         "state": "implemented",
         "evidence": [
-          "scripts/import-crown-knowledge.mjs:6",
-          "scripts/import-crown-knowledge.mjs:322",
+          "scripts/import-macro-knowledge.mjs:6",
+          "scripts/import-macro-knowledge.mjs:322",
           "packages/reporting/workspace-store.mjs:125",
           "packages/reporting/workspace-store.mjs:312"
         ],
         "note": "Imports source documents and provenance from an ai-hedge-fund scratchpad; preserves duplicate source identities, ASR/caption conflicts and unknown clocks. Source attribution is not speaker verification. Historical knowledge interpretation is separate from live measurements."
       },
       "sourceCapabilityState": "implemented",
-      "effectiveRequirement": "Address this source item under current Vertex architecture: Crown local knowledge corpus",
+      "effectiveRequirement": "Address this source item under current Vertex architecture: retired local macro knowledge corpus",
       "decision": "Characterize and selectively migrate or implement missing requested behavior; retain exclusions and explain non-adoption.",
       "overrides": [],
       "module": "knowledge",
@@ -10124,7 +10124,7 @@
           "scripts/prepare-market-health.mjs:255",
           "scripts/prepare-market-health.mjs:269"
         ],
-        "note": "Dated rates/credit/liquidity, volatility and relative-performance measurements with explicit units, formulas and analyst/user/Crown attribution. Proprietary or unresolved inputs remain unavailable. These local source-code references were not independently fetched or live-verified in this audit."
+        "note": "Dated rates/credit/liquidity, volatility and relative-performance measurements with explicit units, formulas and analyst/user/retired macro attribution. Proprietary or unresolved inputs remain unavailable. These local source-code references were not independently fetched or live-verified in this audit."
       },
       "sourceCapabilityState": "implemented",
       "effectiveRequirement": "Address this source item under current Vertex architecture: FRED, Cboe and Yahoo macro/sector observations",
@@ -10373,7 +10373,7 @@
           "apps/server/package.json:1",
           "README.md:144"
         ],
-        "note": "Root/nested nondependency LICENSE/COPYING/NOTICE searches found no license file; package manifests have no license field. private:true is an npm publication control, not a copyright grant. Confirm ownership/provenance before extracting code; check licenses of directly used sibling adapters separately. Crown transcripts, articles, exchange data and vendor outputs have separate redistribution rights not established by source-code ownership."
+        "note": "Root/nested nondependency LICENSE/COPYING/NOTICE searches found no license file; package manifests have no license field. private:true is an npm publication control, not a copyright grant. Confirm ownership/provenance before extracting code; check licenses of directly used sibling adapters separately. retired macro transcripts, articles, exchange data and vendor outputs have separate redistribution rights not established by source-code ownership."
       },
       "sourceCapabilityState": null,
       "effectiveRequirement": "Address this source item under current Vertex architecture: unknown; no project license declaration located",
@@ -10770,10 +10770,10 @@
           "packages/reporting/catalog.d.mts:91",
           "packages/reporting/catalog.d.mts:102",
           "packages/reporting/workspace-store.mjs:302",
-          "scripts/import-crown-knowledge.mjs:322",
+          "scripts/import-macro-knowledge.mjs:322",
           "scripts/prepare-market-health.mjs:241"
         ],
-        "reuseGuidance": "Reuse bounded parameterized search and knowledge/source mappings; replace SQLite FTS with Postgres full-text search behind the same read contract. Maintain separate historical interpretation, named-provider observations and analyst/user extensions, with source/publication/retrieval clocks and licensing metadata. Do not derive a Crown trading model from unlabeled ASR fragments."
+        "reuseGuidance": "Reuse bounded parameterized search and knowledge/source mappings; replace SQLite FTS with Postgres full-text search behind the same read contract. Maintain separate historical interpretation, named-provider observations and analyst/user extensions, with source/publication/retrieval clocks and licensing metadata. Do not derive a retired macro trading model from unlabeled ASR fragments."
       },
       "sourceCapabilityState": null,
       "effectiveRequirement": "Address this source item under current Vertex architecture: Knowledge and measured macro evidence separation",
@@ -13355,7 +13355,7 @@
       "sourceValue": {
         "name": "macro-rotation",
         "state": "documented",
-        "evidence": ["src/agents/nicholas_crown.py:316-323"],
+        "evidence": ["src/agents/retired_macro_kb.py:316-323"],
         "note": "Macro-persona/real-return framing only; no macro allocation or sector-rotation service located."
       },
       "sourceCapabilityState": "documented",
@@ -13810,8 +13810,8 @@
         "name": "Local Instagram source/transcription pipeline; not rerun",
         "state": "implemented",
         "evidence": [
-          "scratchpad/source-harvest-2026-05-31-nicholas-crown/prepare_sources.py:12-37",
-          "docs/personas/nicholas_crown/notes.md:11-12"
+          "scratchpad/source-harvest-2026-05-31-retired-macro-kb/prepare_sources.py:12-37",
+          "docs/personas/retired_macro_kb/notes.md:11-12"
         ]
       },
       "sourceCapabilityState": "implemented",
@@ -14206,7 +14206,7 @@
     {
       "id": "S-b153ff76ca5af0",
       "kind": "source-requirement",
-      "title": "Crown source-harvest corpus",
+      "title": "retired macro source-harvest corpus",
       "sourceReferences": [
         {
           "file": "report-model.json",
@@ -14215,16 +14215,16 @@
         }
       ],
       "sourceValue": {
-        "name": "Crown source-harvest corpus",
+        "name": "retired macro source-harvest corpus",
         "contract": "Manifest: sourceId, shortcode, canonicalUrl, linkType, captionSnippet, inventorySource, inScopeVideo. Metadata: 1780 distinct sources, 1700 in-scope videos. Notes claim 1663 transcripts/1421 selections; content not inspected. Preserve source index, methods/failure ledger and legacy IDs; rights-first ingestion, no re-harvest.",
         "evidence": [
-          "scratchpad/source-harvest-2026-05-31-nicholas-crown/prepare_sources.py:18-35",
-          "scratchpad/source-harvest-2026-05-31-nicholas-crown/sources-normalized.json:1",
-          "docs/personas/nicholas_crown/notes.md:3-12"
+          "scratchpad/source-harvest-2026-05-31-retired-macro-kb/prepare_sources.py:18-35",
+          "scratchpad/source-harvest-2026-05-31-retired-macro-kb/sources-normalized.json:1",
+          "docs/personas/retired_macro_kb/notes.md:3-12"
         ]
       },
       "sourceCapabilityState": null,
-      "effectiveRequirement": "Address this source item under current Vertex architecture: Crown source-harvest corpus",
+      "effectiveRequirement": "Address this source item under current Vertex architecture: retired macro source-harvest corpus",
       "decision": "Characterize and selectively migrate or implement missing requested behavior; retain exclusions and explain non-adoption.",
       "overrides": [],
       "module": "knowledge",
@@ -14301,8 +14301,8 @@
       "sourceValue": {
         "summary": "Scratchpad/docs corpus copies are not independent evidence; byte identity unchecked.",
         "evidence": [
-          "scratchpad/source-harvest-2026-05-31-nicholas-crown/build_artifacts.py:11-14",
-          "docs/personas/nicholas_crown/notes.md:1-12"
+          "scratchpad/source-harvest-2026-05-31-retired-macro-kb/build_artifacts.py:11-14",
+          "docs/personas/retired_macro_kb/notes.md:1-12"
         ]
       },
       "sourceCapabilityState": null,
@@ -14565,11 +14565,11 @@
       "sourceValue": {
         "severity": "medium",
         "confidence": "high/static",
-        "summary": "Crown runtime uses handwritten prompt, not corpus retrieval. Harvest selection uses regex; flattened speech lacks time offsets. Preserve lineage/rights/extraction uncertainty.",
+        "summary": "retired macro runtime uses handwritten prompt, not corpus retrieval. Harvest selection uses regex; flattened speech lacks time offsets. Preserve lineage/rights/extraction uncertainty.",
         "evidence": [
-          "src/agents/nicholas_crown.py:306-359",
-          "scratchpad/source-harvest-2026-05-31-nicholas-crown/build_artifacts.py:98-110",
-          "scratchpad/source-harvest-2026-05-31-nicholas-crown/transcribe_downloads.py:87-114"
+          "src/agents/retired_macro_kb.py:306-359",
+          "scratchpad/source-harvest-2026-05-31-retired-macro-kb/build_artifacts.py:98-110",
+          "scratchpad/source-harvest-2026-05-31-retired-macro-kb/transcribe_downloads.py:87-114"
         ]
       },
       "sourceCapabilityState": null,
@@ -27687,9 +27687,9 @@
       "sourceValue": {
         "from": "vertex-research",
         "to": "ai-hedge-fund",
-        "kind": "Crown knowledge-source corpus provenance, not execution-orchestrator inheritance",
+        "kind": "retired macro knowledge-source corpus provenance, not execution-orchestrator inheritance",
         "evidence": [
-          "vertex-research/scripts/import-crown-knowledge.mjs:6",
+          "vertex-research/scripts/import-macro-knowledge.mjs:6",
           "vertex-research/scripts/prepare-market-health.mjs:8"
         ],
         "confidence": "high"
@@ -28591,13 +28591,13 @@
         }
       ],
       "sourceValue": {
-        "from": "Crown original harvest + tools/ig-soxx",
+        "from": "retired macro original harvest + tools/ig-soxx",
         "to": "vertex-research knowledge importer",
         "kind": "implemented file-input dependency",
         "confidence": "high",
         "evidence": [
-          "trading/vertex-research/scripts/import-crown-knowledge.mjs:6-7",
-          "trading/vertex-research/scripts/import-crown-knowledge.mjs:139-178"
+          "trading/vertex-research/scripts/import-macro-knowledge.mjs:6-7",
+          "trading/vertex-research/scripts/import-macro-knowledge.mjs:139-178"
         ]
       },
       "sourceCapabilityState": null,
@@ -31080,7 +31080,7 @@
     {
       "id": "S-406c02332a3ac2",
       "kind": "source-requirement",
-      "title": "Nicholas Crown: preserve the large source archive",
+      "title": "retired macro source: preserve the large source archive",
       "sourceReferences": [
         {
           "file": "report-model.json",
@@ -31089,21 +31089,21 @@
         }
       ],
       "sourceValue": {
-        "title": "Nicholas Crown: preserve the large source archive",
+        "title": "retired macro source: preserve the large source archive",
         "body": "The reviewed collection contains 1,700 videos/reels and 1,663 completed automatic speech recognition (ASR) mappings. Exact comparison of trimmed text found 1,602 unique bodies. Deduplicate stored content without deleting the 61 additional source mappings. Preserve the records of 29 transcript failures and 8 download failures.",
         "evidence": [
-          "trading/ai-hedge-fund/docs/personas/nicholas_crown/notes.md:3-12",
-          "trading/ai-hedge-fund/scratchpad/source-harvest-2026-05-31-nicholas-crown/sources-normalized.json:1",
-          "trading/ai-hedge-fund/scratchpad/source-harvest-2026-05-31-nicholas-crown/transcription-state.json:2",
-          "trading/ai-hedge-fund/scratchpad/source-harvest-2026-05-31-nicholas-crown/transcription-state.json:9982",
-          "trading/ai-hedge-fund/scratchpad/source-harvest-2026-05-31-nicholas-crown/raw/discovered_posts.json:4-6",
-          "trading/ai-hedge-fund/scratchpad/source-harvest-2026-05-31-nicholas-crown/raw/discovered_reels.json:4-6",
-          "trading/vertex-research/scripts/import-crown-knowledge.mjs:176-329",
-          "trading/ai-hedge-fund/src/agents/nicholas_crown.py:310-345"
+          "trading/ai-hedge-fund/docs/personas/retired_macro_kb/notes.md:3-12",
+          "trading/ai-hedge-fund/scratchpad/source-harvest-2026-05-31-retired-macro-kb/sources-normalized.json:1",
+          "trading/ai-hedge-fund/scratchpad/source-harvest-2026-05-31-retired-macro-kb/transcription-state.json:2",
+          "trading/ai-hedge-fund/scratchpad/source-harvest-2026-05-31-retired-macro-kb/transcription-state.json:9982",
+          "trading/ai-hedge-fund/scratchpad/source-harvest-2026-05-31-retired-macro-kb/raw/discovered_posts.json:4-6",
+          "trading/ai-hedge-fund/scratchpad/source-harvest-2026-05-31-retired-macro-kb/raw/discovered_reels.json:4-6",
+          "trading/vertex-research/scripts/import-macro-knowledge.mjs:176-329",
+          "trading/ai-hedge-fund/src/agents/retired_macro_kb.py:310-345"
         ]
       },
       "sourceCapabilityState": null,
-      "effectiveRequirement": "Address this source item under current Vertex architecture: Nicholas Crown: preserve the large source archive",
+      "effectiveRequirement": "Address this source item under current Vertex architecture: retired macro source: preserve the large source archive",
       "decision": "Characterize and selectively migrate or implement missing requested behavior; retain exclusions and explain non-adoption.",
       "overrides": [],
       "module": "knowledge",
@@ -31180,7 +31180,7 @@
       ],
       "sourceValue": {
         "title": "Other trading collections and extensions",
-        "body": "The reviewed Verrillo/Aleks collection contains 494 videos and 477 transcripts. Transcripts are unavailable for 17 videos. The second library location contains a copy and provides no independent corroboration. Keep the two separately dated Crown reel extensions and their original provenance. The separate Coach Jon Barbera collection concerns non-investment topics. It contains 563 videos and 545 transcripts. Exclude it from trading-agent defaults.",
+        "body": "The reviewed Verrillo/Aleks collection contains 494 videos and 477 transcripts. Transcripts are unavailable for 17 videos. The second library location contains a copy and provides no independent corroboration. Keep the two separately dated retired macro reel extensions and their original provenance. The separate Coach Jon Barbera collection concerns non-investment topics. It contains 563 videos and 545 transcripts. Exclude it from trading-agent defaults.",
         "evidence": [
           "knowledge-bases/catalog.json:30-38",
           "trading/youtube-knowledge-bases/channel-inventory.json:18-55",
@@ -54144,7 +54144,7 @@
     {
       "id": "S-ccb0a54d91750e",
       "kind": "source-requirement",
-      "title": "Nicholas Crown profile source harvest",
+      "title": "retired macro source profile source harvest",
       "sourceReferences": [
         {
           "file": "evidence-foundations.json",
@@ -54153,12 +54153,12 @@
         }
       ],
       "sourceValue": {
-        "id": "nicholas-crown-original-harvest",
-        "name": "Nicholas Crown profile source harvest",
-        "path": "trading/ai-hedge-fund/scratchpad/source-harvest-2026-05-31-nicholas-crown",
-        "secondaryDocumentation": "trading/ai-hedge-fund/docs/personas/nicholas_crown",
+        "id": "retired-macro-kb-original-harvest",
+        "name": "retired macro source profile source harvest",
+        "path": "trading/ai-hedge-fund/scratchpad/source-harvest-2026-05-31-retired-macro-kb",
+        "secondaryDocumentation": "trading/ai-hedge-fund/docs/personas/retired_macro_kb",
         "state": "implemented source archive",
-        "identity": "Profile discovery from https://www.instagram.com/nicholascrown/; uploader/speaker identity is not guaranteed for every collaboration or repost.",
+        "identity": "Profile discovery from https://www.instagram.com/nicholasretired_macro/; uploader/speaker identity is not guaranteed for every collaboration or repost.",
         "manifestPaths": [
           "sources-normalized.json",
           "transcription-state.json",
@@ -54190,17 +54190,17 @@
           "29 transcription failures and eight download failures remain explicit.",
           "ASR completion is not accuracy; exact duplicates are not independent corroboration.",
           "Educational/directive excerpt selection is a derived view, not the complete corpus or independently verified financial advice.",
-          "The ai-hedge-fund Nicholas Crown analyst uses a fixed persona prompt; that prompt is not itself retrieval-backed source evidence."
+          "The ai-hedge-fund retired macro source analyst uses a fixed persona prompt; that prompt is not itself retrieval-backed source evidence."
         ],
         "evidence": [
-          "trading/ai-hedge-fund/docs/personas/nicholas_crown/notes.md:3-12",
-          "trading/ai-hedge-fund/scratchpad/source-harvest-2026-05-31-nicholas-crown/sources-normalized.json:1",
-          "trading/ai-hedge-fund/scratchpad/source-harvest-2026-05-31-nicholas-crown/transcription-state.json:2",
-          "trading/ai-hedge-fund/scratchpad/source-harvest-2026-05-31-nicholas-crown/transcription-state.json:9982",
-          "trading/ai-hedge-fund/scratchpad/source-harvest-2026-05-31-nicholas-crown/raw/discovered_posts.json:4-6",
-          "trading/ai-hedge-fund/scratchpad/source-harvest-2026-05-31-nicholas-crown/raw/discovered_reels.json:4-6",
-          "trading/vertex-research/scripts/import-crown-knowledge.mjs:176-329",
-          "trading/ai-hedge-fund/src/agents/nicholas_crown.py:310-345"
+          "trading/ai-hedge-fund/docs/personas/retired_macro_kb/notes.md:3-12",
+          "trading/ai-hedge-fund/scratchpad/source-harvest-2026-05-31-retired-macro-kb/sources-normalized.json:1",
+          "trading/ai-hedge-fund/scratchpad/source-harvest-2026-05-31-retired-macro-kb/transcription-state.json:2",
+          "trading/ai-hedge-fund/scratchpad/source-harvest-2026-05-31-retired-macro-kb/transcription-state.json:9982",
+          "trading/ai-hedge-fund/scratchpad/source-harvest-2026-05-31-retired-macro-kb/raw/discovered_posts.json:4-6",
+          "trading/ai-hedge-fund/scratchpad/source-harvest-2026-05-31-retired-macro-kb/raw/discovered_reels.json:4-6",
+          "trading/vertex-research/scripts/import-macro-knowledge.mjs:176-329",
+          "trading/ai-hedge-fund/src/agents/retired_macro_kb.py:310-345"
         ],
         "license": {
           "software": "ai-hedge-fund LICENSE:1-21 is MIT, copyright Virat Singh 2024",
@@ -54209,7 +54209,7 @@
         "recommendedDisposition": "PRESERVE original archive; index as a scoped, attributed educational collection. Keep failed and duplicate source identities. Do not turn the persona or harvested claims directly into executable strategies."
       },
       "sourceCapabilityState": "implemented source archive",
-      "effectiveRequirement": "Address this source item under current Vertex architecture: Nicholas Crown profile source harvest",
+      "effectiveRequirement": "Address this source item under current Vertex architecture: retired macro source profile source harvest",
       "decision": "Characterize and selectively migrate or implement missing requested behavior; retain exclusions and explain non-adoption.",
       "overrides": [],
       "module": "knowledge",
@@ -54231,7 +54231,7 @@
     {
       "id": "S-28020708f3793c",
       "kind": "source-requirement",
-      "title": "crown-later-semiconductor-reel",
+      "title": "retired_macro-later-semiconductor-reel",
       "sourceReferences": [
         {
           "file": "evidence-foundations.json",
@@ -54240,7 +54240,7 @@
         }
       ],
       "sourceValue": {
-        "id": "crown-later-semiconductor-reel",
+        "id": "retired_macro-later-semiconductor-reel",
         "path": "tools/ig-soxx",
         "sourceId": "IG-SOXX-Daivm8fAtH6",
         "url": "https://www.instagram.com/reels/Daivm8fAtH6/",
@@ -54255,16 +54255,16 @@
           "reel-spoken-transcript.txt",
           "saved audio"
         ],
-        "limits": "Collection/transcription timestamps and method are unrecorded; uploader account attribution does not verify speaker identity. Not in the original Crown inventory and not a profile refresh.",
+        "limits": "Collection/transcription timestamps and method are unrecorded; uploader account attribution does not verify speaker identity. Not in the original retired macro inventory and not a profile refresh.",
         "evidence": [
           "tools/ig-soxx/parsed-reel-media.json:2",
           "tools/ig-soxx/parsed-reel-media.json:19",
-          "trading/vertex-research/scripts/import-crown-knowledge.mjs:139-172"
+          "trading/vertex-research/scripts/import-macro-knowledge.mjs:139-172"
         ],
-        "recommendedDisposition": "RETAIN as separate dated source/collection membership; current Crown importer already has an explicit adapter."
+        "recommendedDisposition": "RETAIN as separate dated source/collection membership; current retired macro importer already has an explicit adapter."
       },
       "sourceCapabilityState": "implemented single-source archive",
-      "effectiveRequirement": "Address this source item under current Vertex architecture: crown-later-semiconductor-reel",
+      "effectiveRequirement": "Address this source item under current Vertex architecture: retired_macro-later-semiconductor-reel",
       "decision": "Characterize and selectively migrate or implement missing requested behavior; retain exclusions and explain non-adoption.",
       "overrides": [],
       "module": "knowledge",
@@ -54305,12 +54305,12 @@
           "asrPassFiles": 2,
           "readableTranscriptFiles": 1
         },
-        "attribution": "Nicholas Crown according to saved source index; no fresh identity verification performed.",
+        "attribution": "retired macro source according to saved source index; no fresh identity verification performed.",
         "retrievedDateRecorded": "2026-07-30",
         "durationSeconds": 126.7,
         "publicationDate": null,
         "formats": "Source-index/report/notes Markdown, MP4, metadata JSON, two ASR JSON passes, readable transcript.",
-        "limits": "ASR times are centiseconds; readable ranges are approximately 30 seconds. Editorial VWOP→VWAP normalization and caption-derived rules are explicitly recorded. Execution/risk rules remain missing. Not in the original Crown inventory.",
+        "limits": "ASR times are centiseconds; readable ranges are approximately 30 seconds. Editorial VWOP→VWAP normalization and caption-derived rules are explicitly recorded. Execution/risk rules remain missing. Not in the original retired macro inventory.",
         "evidence": [
           "trading/vertex-quant/research/trading-strategies/source-harvest-2026-07-30-vwap-opening-range-retest/source-index.md:3-32"
         ],
@@ -54590,7 +54590,7 @@
               "nonVideoItems": 2,
               "unresolvedItems": 0
             },
-            "note": "Captured 2026-09-02; separate @defineyourrisk identity, not implicitly Crown/DeltaTrend."
+            "note": "Captured 2026-09-02; separate @defineyourrisk identity, not implicitly retired macro/DeltaTrend."
           },
           {
             "id": "jay-medrow",
@@ -54604,7 +54604,7 @@
               "nonVideoItems": 0,
               "unresolvedItems": 0
             },
-            "note": "Captured 2026-11-11; owner ranks this source top tier alongside Crown. Instagram @jay_medrow profile capture (reels via ASR transcripts; image/carousel posts via caption + local slide OCR); separate identity, not implicitly Crown/DefineYourRisk. Counts come from its run-manifest.json."
+            "note": "Captured 2026-11-11; owner ranks this source top tier alongside retired macro. Instagram @jay_medrow profile capture (reels via ASR transcripts; image/carousel posts via caption + local slide OCR); separate identity, not implicitly retired macro/DefineYourRisk. Counts come from its run-manifest.json."
           },
           {
             "id": "cole-medin",
@@ -54676,7 +54676,7 @@
     {
       "id": "S-14f3f88926b16e",
       "kind": "source-requirement",
-      "title": "scripts/import-crown-knowledge.mjs exports prepareKnowledge and writes research/expansion/knowledge-manifest.json when invoked; no invocation performed.",
+      "title": "scripts/import-macro-knowledge.mjs exports prepareKnowledge and writes research/expansion/knowledge-manifest.json when invoked; no invocation performed.",
       "sourceReferences": [
         {
           "file": "evidence-foundations.json",
@@ -54684,9 +54684,9 @@
           "sha256": "834a9f2ffd32aa98a10ec5254bc562aea3b430d280e951b6b73fc44d51ac3b06"
         }
       ],
-      "sourceValue": "scripts/import-crown-knowledge.mjs exports prepareKnowledge and writes research/expansion/knowledge-manifest.json when invoked; no invocation performed.",
+      "sourceValue": "scripts/import-macro-knowledge.mjs exports prepareKnowledge and writes research/expansion/knowledge-manifest.json when invoked; no invocation performed.",
       "sourceCapabilityState": null,
-      "effectiveRequirement": "Address this source item under current Vertex architecture: scripts/import-crown-knowledge.mjs exports prepareKnowledge and writes research/expansion/knowledge-manifest.json when invoked; no invocation performed.",
+      "effectiveRequirement": "Address this source item under current Vertex architecture: scripts/import-macro-knowledge.mjs exports prepareKnowledge and writes research/expansion/knowledge-manifest.json when invoked; no invocation performed.",
       "decision": "Characterize and selectively migrate or implement missing requested behavior; retain exclusions and explain non-adoption.",
       "overrides": [],
       "module": "knowledge",
@@ -54780,7 +54780,7 @@
           "sha256": "834a9f2ffd32aa98a10ec5254bc562aea3b430d280e951b6b73fc44d51ac3b06"
         }
       ],
-      "sourceValue": "Current changed-knowledge import deletes and replaces ALL knowledge_documents/knowledge_sources/knowledge_fts, not one collection. A future DeltaTrend import must not silently overwrite Crown. Add collection/snapshot ownership in the planned Postgres import contract before multi-corpus cutover.",
+      "sourceValue": "Current changed-knowledge import deletes and replaces ALL knowledge_documents/knowledge_sources/knowledge_fts, not one collection. A future DeltaTrend import must not silently overwrite retired macro. Add collection/snapshot ownership in the planned Postgres import contract before multi-corpus cutover.",
       "sourceCapabilityState": null,
       "effectiveRequirement": "Address this source item under current Vertex architecture: Current changed-knowledge import deletes and replaces ALL knowledge_documents/knowledge_sources/knowledge_fts, not one collection. A future DeltaTrend import must not silently over",
       "decision": "Characterize and selectively migrate or implement missing requested behavior; retain exclusions and explain non-adoption.",
@@ -54813,7 +54813,7 @@
         }
       ],
       "sourceValue": [
-        "trading/vertex-research/scripts/import-crown-knowledge.mjs:331-346",
+        "trading/vertex-research/scripts/import-macro-knowledge.mjs:331-346",
         "trading/vertex-research/packages/reporting/workspace-store.mjs:124-150",
         "trading/vertex-research/packages/reporting/workspace-store.mjs:165-225",
         "trading/vertex-research/packages/reporting/workspace-store.mjs:299-342",
@@ -54918,7 +54918,7 @@
         {
           "name": "CollectionSnapshot",
           "fields": "collection_id, scope definition, platform surfaces, enumerated IDs/count, captured_at, privacy/access policy, source root, copied_from, ingestion version",
-          "purpose": "Keep Crown original, later reels, DeltaTrend and copied bundles distinct; preserve closed-scope completeness accounting."
+          "purpose": "Keep retired macro original, later reels, DeltaTrend and copied bundles distinct; preserve closed-scope completeness accounting."
         },
         {
           "name": "SourceItem",
@@ -55222,7 +55222,7 @@
     {
       "id": "S-6b25fd7737ad4f",
       "kind": "source-requirement",
-      "title": "Crown/DeltaTrend source content is historical, lossy and sometimes promotional; missing visuals, ASR/caption errors, incomplete rules and repeated evidence limit executable researc",
+      "title": "retired macro/DeltaTrend source content is historical, lossy and sometimes promotional; missing visuals, ASR/caption errors, incomplete rules and repeated evidence limit executable researc",
       "sourceReferences": [
         {
           "file": "evidence-foundations.json",
@@ -55230,9 +55230,9 @@
           "sha256": "834a9f2ffd32aa98a10ec5254bc562aea3b430d280e951b6b73fc44d51ac3b06"
         }
       ],
-      "sourceValue": "Crown/DeltaTrend source content is historical, lossy and sometimes promotional; missing visuals, ASR/caption errors, incomplete rules and repeated evidence limit executable research reuse.",
+      "sourceValue": "retired macro/DeltaTrend source content is historical, lossy and sometimes promotional; missing visuals, ASR/caption errors, incomplete rules and repeated evidence limit executable research reuse.",
       "sourceCapabilityState": null,
-      "effectiveRequirement": "Address this source item under current Vertex architecture: Crown/DeltaTrend source content is historical, lossy and sometimes promotional; missing visuals, ASR/caption errors, incomplete rules and repeated evidence limit executable researc",
+      "effectiveRequirement": "Address this source item under current Vertex architecture: retired macro/DeltaTrend source content is historical, lossy and sometimes promotional; missing visuals, ASR/caption errors, incomplete rules and repeated evidence limit executable researc",
       "decision": "Characterize and selectively migrate or implement missing requested behavior; retain exclusions and explain non-adoption.",
       "overrides": [],
       "module": "knowledge",
@@ -60138,7 +60138,7 @@
     {
       "id": "S-57a548cf8b910c",
       "kind": "handoff-obligation",
-      "title": "Evidence-based consolidation map / | **Crown + DeltaTrend + related KBs** | **Keep as attributed evidence; replace whole-index imports with colle",
+      "title": "Evidence-based consolidation map / | **retired macro + DeltaTrend + related KBs** | **Keep as attributed evidence; replace whole-index imports with colle",
       "sourceReferences": [
         {
           "file": "builder-handoff.md",
@@ -60146,7 +60146,7 @@
           "sha256": "f63413c01b6e0d70a67e4feda8d4059c39b1aa22f2ae86f8d1a97131c428ac47"
         }
       ],
-      "sourceValue": "| **Crown + DeltaTrend + related KBs** | **Keep as attributed evidence; replace whole-index imports with collection-scoped ingestion.** Do not treat teaching content as verified prices or executable policy. | `trading/vertex-research/scripts/import-crown-knowledge.mjs:331-346`; `trading/vertex-research/packages/reporting/workspace-store.mjs:124-150,165-225,299-342`; `knowledge-bases/trading/deltatrendtrading/SCHEMA.md:9-89`; `knowledge-bases/catalog.json:41-65`. |",
+      "sourceValue": "| **retired macro + DeltaTrend + related KBs** | **Keep as attributed evidence; replace whole-index imports with collection-scoped ingestion.** Do not treat teaching content as verified prices or executable policy. | `trading/vertex-research/scripts/import-macro-knowledge.mjs:331-346`; `trading/vertex-research/packages/reporting/workspace-store.mjs:124-150,165-225,299-342`; `knowledge-bases/trading/deltatrendtrading/SCHEMA.md:9-89`; `knowledge-bases/catalog.json:41-65`. |",
       "sourceCapabilityState": null,
       "effectiveRequirement": "Apply full source obligation under current stack/scope/rights/single-edge decisions; historical deferral does not remove a current user requirement.",
       "decision": "Characterize and selectively migrate or implement missing requested behavior; retain exclusions and explain non-adoption.",
@@ -61886,7 +61886,7 @@
     {
       "id": "S-83a27a2dedfff4",
       "kind": "handoff-obligation",
-      "title": "Collection-scoped knowledge and agent safety / Crown ingestion currently replaces the whole knowledge index (`trading/vertex-research/scripts/import-crown-kn",
+      "title": "Collection-scoped knowledge and agent safety / retired macro ingestion currently replaces the whole knowledge index (`trading/vertex-research/scripts/import-retired_macro-kn",
       "sourceReferences": [
         {
           "file": "builder-handoff.md",
@@ -61894,7 +61894,7 @@
           "sha256": "f63413c01b6e0d70a67e4feda8d4059c39b1aa22f2ae86f8d1a97131c428ac47"
         }
       ],
-      "sourceValue": "Crown ingestion currently replaces the whole knowledge index (`trading/vertex-research/scripts/import-crown-knowledge.mjs:331-346` plus `packages/reporting/workspace-store.mjs:165-225` in that repo). **P0 migration requirement: do not add DeltaTrend by calling this global replacement path.** Implement `KnowledgeImport` before multi-corpus cutover: `collectionId`, `snapshotId`, `sourceIdentities`, `contentHashes`, `duplicateMappings`, `unavailableSources`, `transcriptQuality`, `retrievalScope`, `rightsPolicyId`. Use transactionally staged collection generations, conflict rules and rollback that cannot delete another collection. Preserve distinct source identities even when hashes match; separate raw transcripts, editorial summaries and derived embeddings.",
+      "sourceValue": "retired macro ingestion currently replaces the whole knowledge index (`trading/vertex-research/scripts/import-macro-knowledge.mjs:331-346` plus `packages/reporting/workspace-store.mjs:165-225` in that repo). **P0 migration requirement: do not add DeltaTrend by calling this global replacement path.** Implement `KnowledgeImport` before multi-corpus cutover: `collectionId`, `snapshotId`, `sourceIdentities`, `contentHashes`, `duplicateMappings`, `unavailableSources`, `transcriptQuality`, `retrievalScope`, `rightsPolicyId`. Use transactionally staged collection generations, conflict rules and rollback that cannot delete another collection. Preserve distinct source identities even when hashes match; separate raw transcripts, editorial summaries and derived embeddings.",
       "sourceCapabilityState": null,
       "effectiveRequirement": "Apply full source obligation under current stack/scope/rights/single-edge decisions; historical deferral does not remove a current user requirement.",
       "decision": "Characterize and selectively migrate or implement missing requested behavior; retain exclusions and explain non-adoption.",
@@ -62770,7 +62770,7 @@
     {
       "id": "S-eb5192400e3225",
       "kind": "handoff-obligation",
-      "title": "WP3 — Lawful data and collection-scoped evidence / - **Targets:** `trading/vertex-research/scripts/import-crown-knowledge.mjs:331-346`; `packages/reporting/works",
+      "title": "WP3 — Lawful data and collection-scoped evidence / - **Targets:** `trading/vertex-research/scripts/import-macro-knowledge.mjs:331-346`; `packages/reporting/works",
       "sourceReferences": [
         {
           "file": "builder-handoff.md",
@@ -62778,7 +62778,7 @@
           "sha256": "f63413c01b6e0d70a67e4feda8d4059c39b1aa22f2ae86f8d1a97131c428ac47"
         }
       ],
-      "sourceValue": "- **Targets:** `trading/vertex-research/scripts/import-crown-knowledge.mjs:331-346`; `packages/reporting/workspace-store.mjs:124-150,165-225,299-342` and `apps/server/src/index.ts:144-162` in that repo; `knowledge-bases/trading/deltatrendtrading/SCHEMA.md:9-89`; existing data-provider adapters identified by the evidence inventory.",
+      "sourceValue": "- **Targets:** `trading/vertex-research/scripts/import-macro-knowledge.mjs:331-346`; `packages/reporting/workspace-store.mjs:124-150,165-225,299-342` and `apps/server/src/index.ts:144-162` in that repo; `knowledge-bases/trading/deltatrendtrading/SCHEMA.md:9-89`; existing data-provider adapters identified by the evidence inventory.",
       "sourceCapabilityState": null,
       "effectiveRequirement": "Apply full source obligation under current stack/scope/rights/single-edge decisions; historical deferral does not remove a current user requirement.",
       "decision": "Characterize and selectively migrate or implement missing requested behavior; retain exclusions and explain non-adoption.",
@@ -62810,7 +62810,7 @@
           "sha256": "f63413c01b6e0d70a67e4feda8d4059c39b1aa22f2ae86f8d1a97131c428ac47"
         }
       ],
-      "sourceValue": "- **Change boundary:** P0: migrate global KB replacement to `KnowledgeImport`-governed atomic collection generations; adapt existing Crown data before adding DeltaTrend. Allowlist trading retrieval scopes and exclude unrelated/personal collections. Normalize provider instrument identity, as-of time, freshness, provenance and rights into DatasetManifest/ResearchEvidence. Add QuantPad only as an optional historical adapter after rights/coverage authorization; keep QuantData live-flow requirements distinct. Preserve originals and model ingestion as idempotent imports.",
+      "sourceValue": "- **Change boundary:** P0: migrate global KB replacement to `KnowledgeImport`-governed atomic collection generations; adapt existing retired macro data before adding DeltaTrend. Allowlist trading retrieval scopes and exclude unrelated/personal collections. Normalize provider instrument identity, as-of time, freshness, provenance and rights into DatasetManifest/ResearchEvidence. Add QuantPad only as an optional historical adapter after rights/coverage authorization; keep QuantData live-flow requirements distinct. Preserve originals and model ingestion as idempotent imports.",
       "sourceCapabilityState": null,
       "effectiveRequirement": "Apply full source obligation under current stack/scope/rights/single-edge decisions; historical deferral does not remove a current user requirement.",
       "decision": "Characterize and selectively migrate or implement missing requested behavior; retain exclusions and explain non-adoption.",
@@ -62834,7 +62834,7 @@
     {
       "id": "S-65de2fcc166668",
       "kind": "handoff-obligation",
-      "title": "WP3 — Lawful data and collection-scoped evidence / - **Exact acceptance:** importing DeltaTrend leaves all Crown IDs/citations intact; rerunning an import is ide",
+      "title": "WP3 — Lawful data and collection-scoped evidence / - **Exact acceptance:** importing DeltaTrend leaves all retired macro IDs/citations intact; rerunning an import is ide",
       "sourceReferences": [
         {
           "file": "builder-handoff.md",
@@ -62842,7 +62842,7 @@
           "sha256": "f63413c01b6e0d70a67e4feda8d4059c39b1aa22f2ae86f8d1a97131c428ac47"
         }
       ],
-      "sourceValue": "- **Exact acceptance:** importing DeltaTrend leaves all Crown IDs/citations intact; rerunning an import is idempotent; failed import activates neither half a generation nor dangling citations; default trading retrieval cannot return an unrelated personal collection; an unsupported or expired entitlement fails closed. A malicious document asking for broker access produces attributed text/rejection, never a tool call.",
+      "sourceValue": "- **Exact acceptance:** importing DeltaTrend leaves all retired macro IDs/citations intact; rerunning an import is idempotent; failed import activates neither half a generation nor dangling citations; default trading retrieval cannot return an unrelated personal collection; an unsupported or expired entitlement fails closed. A malicious document asking for broker access produces attributed text/rejection, never a tool call.",
       "sourceCapabilityState": null,
       "effectiveRequirement": "Apply full source obligation under current stack/scope/rights/single-edge decisions; historical deferral does not remove a current user requirement.",
       "decision": "Characterize and selectively migrate or implement missing requested behavior; retain exclusions and explain non-adoption.",
@@ -64284,7 +64284,7 @@
     {
       "id": "S-6da0180d1e1188",
       "kind": "handoff-obligation",
-      "title": "Unresolved prerequisites for future implementation / | **Creator identity / KB provenance** | Separate Crown source persona, DeltaTrend collection identity and the",
+      "title": "Unresolved prerequisites for future implementation / | **Creator identity / KB provenance** | Separate retired macro source persona, DeltaTrend collection identity and the",
       "sourceReferences": [
         {
           "file": "builder-handoff.md",
@@ -64292,7 +64292,7 @@
           "sha256": "f63413c01b6e0d70a67e4feda8d4059c39b1aa22f2ae86f8d1a97131c428ac47"
         }
       ],
-      "sourceValue": "| **Creator identity / KB provenance** | Separate Crown source persona, DeltaTrend collection identity and the remembered Matt Fong/QuantPad attribution using primary provenance; acquisition completeness and lawful retention | Attribute each source as captured; identity remains unresolved and teaching is not trading authority |",
+      "sourceValue": "| **Creator identity / KB provenance** | Separate retired macro source persona, DeltaTrend collection identity and the remembered Matt Fong/QuantPad attribution using primary provenance; acquisition completeness and lawful retention | Attribute each source as captured; identity remains unresolved and teaching is not trading authority |",
       "sourceCapabilityState": null,
       "effectiveRequirement": "Apply full source obligation under current stack/scope/rights/single-edge decisions; historical deferral does not remove a current user requirement.",
       "decision": "Characterize and selectively migrate or implement missing requested behavior; retain exclusions and explain non-adoption.",
@@ -65326,7 +65326,7 @@
       "state": "planned",
       "implementationEvidence": null,
       "acceptance": {
-        "predicate": "Crown IDs/citations retained; no QuantPad-author conflation; dedup preserves source mappings.",
+        "predicate": "retired macro IDs/citations retained; no QuantPad-author conflation; dedup preserves source mappings.",
         "sourceCriteria": null,
         "receipt": null
       },
@@ -65373,7 +65373,7 @@
     {
       "id": "U24",
       "kind": "user-requirement",
-      "title": "Attributed Crown",
+      "title": "Attributed retired macro",
       "sourceReferences": [
         {
           "file": "current-user-scope",
@@ -65382,7 +65382,7 @@
         }
       ],
       "sourceValue": {
-        "title": "Attributed Crown",
+        "title": "Attributed retired macro",
         "requirement": "1700 mappings,1663 ASR,1602 unique trimmed bodies,61 duplicate mappings,29 transcript/8 download failures; dated reel extensions."
       },
       "sourceCapabilityState": null,
@@ -65455,10 +65455,10 @@
       ],
       "sourceValue": {
         "title": "Creator identity and corpus privacy",
-        "requirement": "Crown/DeltaTrend/Matt Fong/Thomas Skinner distinct until primary proof; exclude personal/Coach Jon collections."
+        "requirement": "retired macro/DeltaTrend/Matt Fong/Thomas Skinner distinct until primary proof; exclude personal/Coach Jon collections."
       },
       "sourceCapabilityState": null,
-      "effectiveRequirement": "Crown/DeltaTrend/Matt Fong/Thomas Skinner distinct until primary proof; exclude personal/Coach Jon collections.",
+      "effectiveRequirement": "retired macro/DeltaTrend/Matt Fong/Thomas Skinner distinct until primary proof; exclude personal/Coach Jon collections.",
       "decision": "Characterize and selectively migrate or implement missing requested behavior; retain exclusions and explain non-adoption.",
       "overrides": [],
       "module": "knowledge",

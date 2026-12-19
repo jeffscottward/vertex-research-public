@@ -463,12 +463,17 @@ describe("runtime native recipes (source-only regressions)", () => {
   it("builds actual knowledge profile and preserves collection/rights bindings", async () => {
     const configuration = {
       profile: "vertex-knowledge-import-v1",
-      collection_id: "nicholas-crown",
+      collection_id: "verrillo-aleks",
       snapshot_id: "selected-snapshot",
       expected_snapshot_id: null,
       rights_policy_id: "policy-licensing-rights",
       captured_at: now,
-      input: { bundle: { artifactId: "selected-bundle", sha256: digest } },
+      input: {
+        manifest: { artifactId: "selected-manifest", sha256: digest },
+        transcripts: {
+          "video-1": { artifactId: "selected-transcript", sha256: digest },
+        },
+      },
     };
     const event = await eventFor({ ...run, agentRole: "knowledge-import" });
     const selection = await seal({
@@ -489,7 +494,7 @@ describe("runtime native recipes (source-only regressions)", () => {
       command: { kind: "queued-agent" as const, event },
       scope,
       eventId: event.eventId,
-      collectionId: "nicholas-crown",
+      collectionId: "verrillo-aleks",
       selection,
       now,
       configuration,

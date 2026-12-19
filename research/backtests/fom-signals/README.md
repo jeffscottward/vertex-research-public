@@ -24,7 +24,7 @@ python3 research/backtests/fom-signals/run.py --data ~/Documents/reports/vertex-
   (seasonal claims: a permutation over all years, or a normal approximation of the window mean), then a
   Holm correction over all claims of the run. Evidence grade: **strong** = direction supported, at least
   20 events and Holm p below 0.05; **weak** = direction supported otherwise; **descriptive** = no test.
-- Method source: three kb-chat answers of 2026-12-14 (Nicholas Crown, Probably Profitable, QuantStackAI)
+- Method source: three kb-chat answers of 2026-12-14 (retired macro source, Probably Profitable, QuantStackAI)
   agreed on an event study against a random baseline, a multiple-testing correction and about 20 to 30
   independent events. The answers are saved in `~/Documents/reports/vertex-fom-signals/kb/` on the rig.
 

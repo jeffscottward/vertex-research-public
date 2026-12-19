@@ -12,12 +12,12 @@ class CollectTest(unittest.TestCase):
     def test_picks_only_engine_timers(self):
         listing = (
             "market-watch-gex.timer loaded active waiting GEX\n"
-            "crown-sync-full.timer loaded active waiting x\n"
+            "market-watch-news.timer loaded active waiting News\n"
             "omarchy-other.timer loaded active waiting y\n"
             "bad name.timer loaded\n"
         )
         self.assertEqual(
-            collect.engine_timers(listing), ["crown-sync-full", "market-watch-gex"]
+            collect.engine_timers(listing), ["market-watch-gex", "market-watch-news"]
         )
 
     def test_builds_unit_state_only(self):

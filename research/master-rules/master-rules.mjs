@@ -55,7 +55,7 @@ export function checkStrategy(
     add(
       "options-only",
       "conflict",
-      "Opening a share position conflicts with the owner options-only rule (Crown copy book excepted)."
+      "Opening a share position conflicts with the owner options-only rule."
     );
     return flags;
   }

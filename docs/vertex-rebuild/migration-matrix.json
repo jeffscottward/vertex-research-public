@@ -418,10 +418,10 @@
             "packages/reporting/catalog.d.mts:91",
             "packages/reporting/catalog.d.mts:102",
             "packages/reporting/workspace-store.mjs:302",
-            "scripts/import-crown-knowledge.mjs:322",
+            "scripts/import-macro-knowledge.mjs:322",
             "scripts/prepare-market-health.mjs:241"
           ],
-          "reuseGuidance": "Reuse bounded parameterized search and knowledge/source mappings; replace SQLite FTS with Postgres full-text search behind the same read contract. Maintain separate historical interpretation, named-provider observations and analyst/user extensions, with source/publication/retrieval clocks and licensing metadata. Do not derive a Crown trading model from unlabeled ASR fragments."
+          "reuseGuidance": "Reuse bounded parameterized search and knowledge/source mappings; replace SQLite FTS with Postgres full-text search behind the same read contract. Maintain separate historical interpretation, named-provider observations and analyst/user extensions, with source/publication/retrieval clocks and licensing metadata. Do not derive a retired macro trading model from unlabeled ASR fragments."
         },
         {
           "name": "Swinglytics corroboration adapter",
@@ -442,7 +442,7 @@
           "apps/server/package.json:1",
           "README.md:144"
         ],
-        "note": "Root/nested nondependency LICENSE/COPYING/NOTICE searches found no license file; package manifests have no license field. private:true is an npm publication control, not a copyright grant. Confirm ownership/provenance before extracting code; check licenses of directly used sibling adapters separately. Crown transcripts, articles, exchange data and vendor outputs have separate redistribution rights not established by source-code ownership."
+        "note": "Root/nested nondependency LICENSE/COPYING/NOTICE searches found no license file; package manifests have no license field. private:true is an npm publication control, not a copyright grant. Confirm ownership/provenance before extracting code; check licenses of directly used sibling adapters separately. retired macro transcripts, articles, exchange data and vendor outputs have separate redistribution rights not established by source-code ownership."
       },
       "rightsState": "blocked-pending-scope-clearance",
       "zeroDte": {
@@ -551,7 +551,7 @@
       "name": "AI Hedge Fund",
       "sourcePath": "trading/ai-hedge-fund",
       "sourceDisposition": "Selectively absorb research/data/statistics/numeric modules into Vertex workers. Adapt UI primitives to Next.js, not whole Vite flow-editor navigation. Preserve corpus/history. Retire duplicates only after parity, reconciliation, provenance/license retention and rollback approval.",
-      "effectiveDecision": "Reuse rights-cleared numeric/event-study/provider and cited research modules; Crown metadata remains attributed. No agent execution authority or flow-editor transplant.",
+      "effectiveDecision": "Reuse rights-cleared numeric/event-study/provider and cited research modules; retired macro metadata remains attributed. No agent execution authority or flow-editor transplant.",
       "targetModules": [
         "services/research/agents",
         "services/research/providers"
@@ -584,12 +584,12 @@
           ]
         },
         {
-          "name": "Crown source-harvest corpus",
+          "name": "retired macro source-harvest corpus",
           "contract": "Manifest: sourceId, shortcode, canonicalUrl, linkType, captionSnippet, inventorySource, inScopeVideo. Metadata: 1780 distinct sources, 1700 in-scope videos. Notes claim 1663 transcripts/1421 selections; content not inspected. Preserve source index, methods/failure ledger and legacy IDs; rights-first ingestion, no re-harvest.",
           "evidence": [
-            "scratchpad/source-harvest-2026-05-31-nicholas-crown/prepare_sources.py:18-35",
-            "scratchpad/source-harvest-2026-05-31-nicholas-crown/sources-normalized.json:1",
-            "docs/personas/nicholas_crown/notes.md:3-12"
+            "scratchpad/source-harvest-2026-05-31-retired-macro-kb/prepare_sources.py:18-35",
+            "scratchpad/source-harvest-2026-05-31-retired-macro-kb/sources-normalized.json:1",
+            "docs/personas/retired_macro_kb/notes.md:3-12"
           ]
         }
       ],
@@ -1161,7 +1161,7 @@
       "head": "b431dddcee0d857da2d7a94193448a2e4f6324aa",
       "branch": "main",
       "sourcePath": "/home/jeffscottward/Github/trading/ai-hedge-fund",
-      "decision": "Reuse rights-cleared numeric/event-study/provider and cited research modules; Crown metadata remains attributed. No agent execution authority or flow-editor transplant.",
+      "decision": "Reuse rights-cleared numeric/event-study/provider and cited research modules; retired macro metadata remains attributed. No agent execution authority or flow-editor transplant.",
       "targetModules": [
         "services/research/agents",
         "services/research/providers"

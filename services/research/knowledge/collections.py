@@ -8,7 +8,6 @@ from urllib.parse import urlsplit, parse_qs
 
 from providers.boundary import Boundary, BoundaryError, authorize, identifier, parse_json, raw_sha256
 from providers.ports import Clock, RightRequest, RightsPort, Unavailable
-from .crown_preparation import parse_crown_chunks
 from .models import Segment, SourceInput
 
 
@@ -69,7 +68,7 @@ def _segments(content: bytes, method: str, maximum: int = 64, *, timed: bool = T
                 return tuple(segments)
             segments.append(Segment("timestamp:" + timestamp + ":part:" + str(ordinal), chunk, method))
     if not segments and text.strip():
-        # Crown ASR and caption/OCR text can be untimed. Character locators do not invent a video timestamp.
+        # ASR and caption/OCR text can be untimed. Character locators do not invent a video timestamp.
         clean = " ".join(text.split())
         for index in range(0, min(len(clean), maximum * 1800), 1800):
             segments.append(Segment("normalized-char:" + str(index), clean[index:index + 1800], method + "; no timestamp available"))
@@ -175,107 +174,6 @@ class CollectionAdapters:
             return tuple(result)
         except Exception:
             return Unavailable("verrillo-input-unavailable", "verrillo-aleks", "Combined acquisition identity or supplied inputs could not be bound without ambiguity.")
-
-    def crown(self, bundle_bytes: bytes, *, captured_at: str, rights_policy_id: str) -> tuple[SourceInput, ...] | Unavailable:
-        try:
-            self._authorize_collection("nicholas-crown", rights_policy_id)
-            bundle = parse_json(bundle_bytes, maximum_bytes=self.maximum_ledger_bytes, maximum_nodes=500_000)
-            # Prepared envelopes must use the complete-group entry point, even
-            # when a caller tries to submit one chunk as a legacy single bundle.
-            if not isinstance(bundle, dict) or "preparation" in bundle:
-                raise BoundaryError("crown-prepared-group-required")
-        except Exception:
-            return Unavailable("crown-input-unavailable", "nicholas-crown", "Invalid original Crown bundle; prepared chunks require a complete group.")
-        return self._crown_bundle(bundle_bytes, bundle, captured_at=captured_at, rights_policy_id=rights_policy_id)
-
-    def crown_chunks(self, bundle_bytes: tuple[bytes, ...], *, captured_at: str, rights_policy_id: str) -> tuple[SourceInput, ...] | Unavailable:
-        try:
-            self._authorize_collection("nicholas-crown", rights_policy_id)
-            if any(len(chunk) > self.maximum_ledger_bytes for chunk in bundle_bytes):
-                raise BoundaryError("crown-chunk-byte-budget")
-            bundles = parse_crown_chunks(bundle_bytes)
-            result = []
-            for content, bundle in zip(bundle_bytes, bundles):
-                sources = self._crown_bundle(content, bundle, captured_at=captured_at, rights_policy_id=rights_policy_id)
-                if isinstance(sources, Unavailable):
-                    return sources
-                result.extend(sources)
-            return tuple(result)
-        except Exception:
-            return Unavailable("crown-input-unavailable", "nicholas-crown", "Incomplete, unordered or conflicting Crown chunks; no collection publication occurred.")
-
-    def _crown_bundle(self, bundle_bytes: bytes, bundle: dict[str, Any], *, captured_at: str, rights_policy_id: str) -> tuple[SourceInput, ...] | Unavailable:
-        try:
-            documents = bundle.get("documents")
-            if not isinstance(documents, list) or not 1 <= len(documents) <= 10_000:
-                raise BoundaryError("invalid-crown-bundle")
-            bundle_digest = raw_sha256(bundle_bytes)
-            source_metadata_digest = (raw_sha256(self.boundary.encode(bundle["sourceMetadata"]))
-                                      if "preparation" in bundle else None)
-            result = []
-            seen = set()
-            for row in documents:
-                source_id = identifier(row["sourceId"])
-                if source_id in seen:
-                    raise BoundaryError("duplicate-crown-source")
-                seen.add(source_id)
-                url = urlsplit(row["sourceUrl"])
-                if url.scheme != "https" or url.username or url.password or url.hostname not in ("instagram.com", "www.instagram.com") or url.query or url.fragment:
-                    raise BoundaryError("crown-public-source-url-required")
-                metadata = row.get("metadata") or {}
-                status = metadata.get("status")
-                body = row.get("body")
-                if not isinstance(body, str):
-                    raise BoundaryError("crown-body-type")
-                transcript = metadata.get("transcript")
-                allowed = self._allowed("nicholas-crown", rights_policy_id, source_id)
-                content = None
-                reason = "rights-denied" if not allowed else "raw-transcript-unavailable"
-                if allowed and status == "transcribed" and isinstance(transcript, str) and transcript.strip():
-                    # Legacy body is a search composite: transcript + caption + description.
-                    # Its dedicated ASR field has a separately declared hash contract.
-                    if metadata.get("hashBasis") != "exact trimmed transcript UTF-8":
-                        reason = "transcript-hash-contract-unavailable"
-                    elif raw_sha256(transcript.encode("utf-8")) != metadata.get("bodySha256"):
-                        reason = "transcript-digest-mismatch"
-                    else:
-                        content, reason = transcript.encode("utf-8"), None
-                original = {"title": row["title"], "shortcode": row.get("shortcode"), "sourceIds": row.get("sourceIds"),
-                            "authorship": metadata.get("authorship"), "status": status, "publicationDate": metadata.get("publicationDate"),
-                            "collectedAt": row.get("collectedAt"), "downloadedAt": metadata.get("downloadedAt"), "transcribedAt": metadata.get("transcribedAt"),
-                            "duplicateSourceIds": metadata.get("duplicateSourceIds"), "originalBodyDigest": raw_sha256(body.encode("utf-8")),
-                            "trimmedBodyDigest": raw_sha256(body.strip().encode("utf-8")), "bundleDigest": bundle_digest,
-                            "transcriptDigest": raw_sha256(content) if content is not None else None,
-                            "declaredTranscriptDigest": metadata.get("bodySha256"), "transcriptHashBasis": metadata.get("hashBasis"),
-                            "caption": metadata.get("caption"), "captionSnippet": metadata.get("captionSnippet"), "description": metadata.get("description"),
-                            "provenanceFiles": metadata.get("provenanceFiles"), "inventorySource": metadata.get("inventorySource"),
-                            "originalCollection": metadata.get("collection"), "failureReason": metadata.get("failureReason"),
-                            "publicationDatePrecision": metadata.get("publicationDatePrecision"), "publicationEvidence": metadata.get("publicationEvidence"),
-                            "discoveryCaptures": metadata.get("discoveryCaptures"), "collectedAtBasis": metadata.get("collectedAtBasis"),
-                            "durationSeconds": metadata.get("durationSeconds"), "warnings": metadata.get("warnings")}
-                if "preparation" in bundle:
-                    original["preparation"] = bundle["preparation"]
-                    # Root metadata remains intact in the pinned chunk. Repeating
-                    # the acquisition-wide header per source would consume the
-                    # collection's unchanged aggregate metadata budget.
-                    original["sourceBundleMetadataDigest"] = source_metadata_digest
-                    original["sourceBundleMetadataLocation"] = "sourceMetadata in preparedArtifactDigest"
-                    original["preparedArtifactDigest"] = bundle_digest
-                    original["preparationBasis"] = (
-                        "Transformed exact-source JSON; decimal scalars normalized to exact decimal strings. "
-                        "sourceBundleDigest is an original-acquisition provenance claim, not revalidated from chunk bytes."
-                    )
-                result.append(SourceInput(source_id, row["sourceUrl"], str(row.get("author") or "Nicholas Crown (uploader not speaker proof)"),
-                    captured_at, _published(row.get("publishedAt")), content, _segments(content, str(row.get("method") or "Automatic speech recognition")) if content else (),
-                    rights_policy_id, "raw-transcript", "machine-generated" if content else "unavailable", "transcript", reason,
-                    ("ASR body, uploader, captions and collaboration metadata may conflict; do not infer corrected attribution.",
-                     "Only the dedicated prepared ASR body is cited; original Markdown file bytes are not supplied by this bundle.",
-                     "Composite-body and transcript digests are distinct; hash reuse never merges source identities.",
-                     "At most 64 bounded citations; full supplied ASR bytes retained."), self.boundary.encode(original),
-                    metadata.get("bodySha256") if content is not None else None))
-            return tuple(result)
-        except Exception:
-            return Unavailable("crown-input-unavailable", "nicholas-crown", "Crown source mappings or clocks could not be bound; no global knowledge replacement occurred.")
 
     def define_your_risk(self, manifest_bytes: bytes, load_transcript: TranscriptLoader, *, captured_at: str, rights_policy_id: str) -> tuple[SourceInput, ...] | Unavailable:
         return self._instagram_profile(_DEFINE_YOUR_RISK, manifest_bytes, load_transcript, captured_at=captured_at, rights_policy_id=rights_policy_id)

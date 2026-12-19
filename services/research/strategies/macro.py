@@ -1,7 +1,7 @@
 """Measured vintage-aware macro research; news/knowledge prose is not a signal.
 
 Original user macro strategy links are unavailable in the supplied authority.
-This implements an explicit caller-authored policy, not a recovered Crown model
+This implements an explicit caller-authored policy, not a recovered external macro model
 or a calibrated/approved allocator. No cash is reserved and no units are sized.
 """
 from __future__ import annotations

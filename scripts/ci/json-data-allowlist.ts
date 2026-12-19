@@ -161,7 +161,6 @@ export const PENDING_JSON_DATA: readonly string[] = [
   "packages/academy/src/lessons/specs/win-four-of-five-scenarios.json",
   "packages/academy/src/lessons/specs/worst-case-each-position.json",
   "packages/academy/src/lessons/specs/would-you-buy-it-today.json",
-  "research/macro/crown-desk-checklist-2026-10-16.json",
 ];
 
 /** JSON files that are not app data, with the reason. Keep each reason specific. */
@@ -230,8 +229,6 @@ export const KEPT_JSON_DATA: Readonly<Record<string, string>> = {
     "fixture: Frozen closes used by tests (outside fixtures dir)",
   "research/backtests/sma30-timing/results.json":
     "generated: Generated backtest evidence from research scripts; not read by app",
-  "research/macro/market-health-extract-health-d2b267514f5df389.json":
-    "fixture: Market-health extract fixture",
   "research/master-rules/classification.json":
     "generated: Generated research output; not read by app",
   "research/master-rules/rule-pack.json":

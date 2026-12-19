@@ -1,7 +1,7 @@
 """Runs tests A-H of the stopping-premium plan on a daily-bar data directory and returns one result per test.
 
 The data directory is a qc-ports / options-forms directory (see bars.py): SP100 stocks, ETFs and the index
-files VIX, VXN, RVX, VXD, GVZ, OVX, VXSLV and IRX. Test E (Crown) takes counts of the stored Crown history
+files VIX, VXN, RVX, VXD, GVZ, OVX, VXSLV and IRX. Test E (copy trading) takes counts of the stored copy-trading history
 from the caller; it needs no prices.
 """
 from __future__ import annotations
@@ -514,9 +514,9 @@ def test_h(data: Data, start: str = "1999-12-31", progress: Progress = None) -> 
 
 def test_e(closed_trades: int, level_exits: int, notes: int, first: str, last: str) -> dict:
     s = {"stopEvents": level_exits}
-    return {"id": "E", "title": "Crown spread copies", "prices": "none", "live": False, "variants": [{
-        "name": "close when Crown's stated level breaks, against holding to the exit rule",
-        "note": (f"stored Crown history: {notes} desk notes from {first} to {last}, {closed_trades} closed "
-                 f"trades, {level_exits} notes with a 'close below' level; Crown is switched off"),
+    return {"id": "E", "title": "Copy-trading spread copies", "prices": "none", "live": False, "variants": [{
+        "name": "close when the stated level breaks, against holding to the exit rule",
+        "note": (f"stored copy-trading history: {notes} desk notes from {first} to {last}, {closed_trades} closed "
+                 f"trades, {level_exits} notes with a 'close below' level; copy-trading sleeve is inactive"),
         "summary": s, "thresholds": [], "verdict": premium.NOT_ENOUGH, "insuranceCost": None,
-        "drawdownCut": None, "curve": None}], "universe": "Crown desk notes (stored, read only)"}
+        "drawdownCut": None, "curve": None}], "universe": "Copy-trading desk notes (stored, read only)"}

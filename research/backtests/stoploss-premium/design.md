@@ -64,7 +64,7 @@ Non-goals:
   candidates, dry-run rules or switched-off rules.
 - **market-watch-bot**: the private repository of the owner that holds the live rules; the study
   ports them (see "Ported rules").
-- **Crown**: an external trade-letter service whose trades the copier engine copied; it is switched off.
+- **retired macro**: an external trade-letter service whose trades the copier engine copied; it is switched off.
 - **KB**: the trading knowledge bases on the rig (the owner's research machine). The parent report's KB answers are in
   `~/Documents/reports/web/stoploss-kaminski-lo/src/kb-answers.md` (q1-q5; q5 is from the KB of the options educator
   "In The Money Adam").
@@ -77,7 +77,7 @@ Non-goals:
 | B | yes | 📅 LEAPS exit ladder: delta-0.75 call, first monthly expiry ≥ 365 days; 5 rungs (10/15/20/25/30% of the contracts) on the underlying from the live `ladder_levels`; a rung sells when the day's low touches it | Time exit only, 2 sessions before the expiry session | Stop distance and ATR × 0.75 / × 1.25 | Stock entries 2005-01-03 to 400 days before the data end; rows per entry family, per kind, a random-entry control and an IV-index ETF row | model |
 | C | yes | Loser close at T−3: a position whose model mid is below its entry debit closes; also T−1 and T−5 as comparison rows; T−3 at half the model spread; T−3 on IV-index ETFs | Hold to the expiry session | T−2 / T−4 (whole sessions) | Same entries as B; 45-day call (delta 0.50) and 45-day call debit spread (0.50 / 0.30 delta) | model |
 | D | no (candidate) | Premium stop: close when the mid falls to 50% of the entry debit, checked on each close | No stop (45-day structures: held to the expiry session; 📅 LEAPS: held to the time exit at T−2) | Stop at a 37.5% / 62.5% loss | Same entries; 📅 LEAPS call, 45-day call, 45-day debit spread; stocks and IV-index ETFs | model |
-| E | no (Crown off) | Close when Crown's stated level breaks | Hold to the copier's exit rule | none | Stored Crown desk notes and blotter: a data count only, no simulation | none |
+| E | no (retired macro off) | Close when the stated copy-trading level breaks | Hold to the copier's exit rule | none | Stored copy-trading desk notes and blotter: a data count only, no simulation | none |
 | F | no (not armed) | Today's CSP design plus a stop at 2 × credit; separately, a roll down and out for a net credit instead of the loss close | Today's CSP design | Stop at 1.75 × / 2.25 ×; roll at T−2 / T−4 | 13 names of the income list present in the data (CSX and KR missing), from 2011-01-03 | model |
 | G | no (dry run) | Trend book with its 2 × ATR stop; rotation book with its 2 × ATR stop; the 10-month rule | No stop; no stop; buy and hold | 1.5 × / 2.5 × ATR; 8 / 12 months | Trend: 15 ETFs; rotation: 16 ETFs (no SOXX in the data); 10-month rule: one equal-weight book of the 15 trend ETFs; decisions from 1999-12-31 | real |
 | H | no (dry run) | Drawdown brake on the G trend and rotation books | No brake | Brake levels × 0.75 / × 1.25 | As G | real |
@@ -134,10 +134,10 @@ decision.
   `*.splits.csv`. A name is a stock unless it is in the study's ETF list. The calendar is SPY's dates (1993-01-29
   on). `SPY.csv` is required.
 - Historical option prices with bid and ask: none exist in our data (the option-chain store starts on 2026-11-11).
-- Test E: `~/.local/share/crown-cli/desk-notes.json` and the last line of `blotter.jsonl` (read only). Its "stop
+- Test E: `~/.local/share/copy-trading-archive/desk-notes.json` and the last line of `blotter.jsonl` (read only). Its "stop
   events" are the desk notes that state a "close below/under" level (regex `close[sd]? (?:below|under)`), shown next
-  to the closed-trade count; the result is fixed to "not enough data" (8 closed trades, Crown switched off). A
-  missing Crown folder gives zero counts.
+  to the closed-trade count; the result is fixed to "not enough data" (8 closed trades, retired macro switched off). A
+  missing retired macro folder gives zero counts.
 
 ## Shared simulation rules
 
@@ -216,7 +216,7 @@ D do not use the stop column.
   ETFs; weight = 1% / (2 × ATR / close), at most 15%, all scaled to at most 100%; names no longer wanted are sold; the
   exit stop (close − k × ATR) is checked on each close; a stopped name stays flat to the next decision; a held name
   keeps the higher of its old and new stop. Trend: month-end close above the 10-month average of month-end closes,
-  ATR20. Rotation (momentum part only; the regime tilt, Crown view, flow and news inputs have no history): not
+  ATR20. Rotation (momentum part only; the regime tilt, copy-book view, flow and news inputs have no history): not
   eligible below a falling 200-day average (lower than 10 sessions ago); score = mean percentile rank of the 3- and
   6-month return relative to SPY; top 8; ATR14. Brake: at a month-end drawdown of the book of at least 10% from its
   peak the risk per trade halves (1% → 0.5%: weights recomputed at half risk, cap and scaling included; a held name
@@ -237,7 +237,7 @@ D do not use the stop column.
 | Book size | 25% premium, results also at 6% and 100% | 100% premium only: drawdowns near −100% in both legs leave no room for a 10% relative cut. 6% only: the live per-name cap, not a book share. |
 | Book aggregation | Value weighted, no rebalancing | Equal-weight mean of per-trade changes: wrong compounding (an earlier version gave impossible means below −100% a year). |
 | Option model rate | The day's IRX yield | A rate of 0 (income-sleeve convention for 30-45-day puts): misprices one-year calls, and only the stopped leg exits at a model price. |
-| Test E | A data count of the stored Crown history | Dropping the Crown reads: the count is the evidence that the sample is too small; the reads are read only. |
+| Test E | A data count of the stored copy-trading history | Dropping the retired macro reads: the count is the evidence that the sample is too small; the reads are read only. |
 | Entries | Daily proxies plus a random-entry control | Engine entry logs: the re-entry log holds 22 buys (17 dry run, 5 submitted) from 2026-10-09 to 2026-11-27, far below 100 stop events. |
 | Test F | Rebuilt in `csp.py` on the income-sleeve rules | Reuse `market_watch/income/backtest.py`: in another repository (no import across repositories) and it re-enters on the next session, so the legs would not share entries. |
 | Test H data | The G books | Engine equity curves: no live engine has a long history. Pooling many single-ETF curves to pass 100 events: their brake starts fall in the same crises (2000-02, 2008, 2020), so the events are not independent. |
@@ -312,8 +312,8 @@ uv run --no-project --python 3.12 --with pydantic==2.13.4 --with matplotlib==3.1
     --out ~/Documents/reports/web/stoploss-premium-backtests
 ```sh
 
-Options: `--tests` (default `B,A,C,D,G,H,F,E`, the plan's order), `--crown-dir` (default
-`~/.local/share/crown-cli`), `--allow-dirty` (diagnostic). Watched code: the study package, `strategies/qc_ports`,
+Options: `--tests` (default `B,A,C,D,G,H,F,E`, the plan's order), `--copy-dir` (default
+`~/.local/share/copy-trading-archive`), `--allow-dirty` (diagnostic). Watched code: the study package, `strategies/qc_ports`,
 `indicators` and this folder. Exit 2 when the watched code is uncommitted (without
 `--allow-dirty`) or `--out` is inside the repository. Output in `--out`: `results.json` (`generatedAt`, `code
 {commit, dirty}`, `dataDir`, `dataEnd`, `portedFrom`, `inputs {file: sha256}`, `seconds`, `tests {id: result}`),

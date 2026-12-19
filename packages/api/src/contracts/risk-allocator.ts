@@ -33,8 +33,8 @@ export const OwnerRiskCapsSchema = z.object({
 const money = z.number().finite().nonnegative().max(1e12);
 
 export const RiskAllocatorPositionSchema = z.object({
-  // True for a Crown copy-book leg; only those legs count toward the copy-book caps.
-  crownCopy: z.boolean().default(false),
+  // True for a copy-trading book leg; only those legs count toward the copy-book caps.
+  copyTrading: z.boolean().default(false),
   expiry: z.string().regex(ISO_DATE_PATTERN).nullable().default(null),
   kind: z.enum(["option", "share"]),
   symbol: z.string().regex(RISK_ALLOCATOR_SYMBOL_PATTERN),
@@ -43,9 +43,9 @@ export const RiskAllocatorPositionSchema = z.object({
 });
 
 export const RiskAllocatorCandidateSchema = z.object({
-  // True only for a Crown copy-book leg (10%/50% caps, shares allowed). Every other
+  // True only for a copy-trading book leg (10%/50% caps). Every other
   // candidate uses the options-only rule set.
-  crownCopy: z.boolean().default(false),
+  copyTrading: z.boolean().default(false),
   expiry: z.string().regex(ISO_DATE_PATTERN).nullable().default(null),
   kind: z.enum(["option", "share"]),
   symbol: z.string().regex(RISK_ALLOCATOR_SYMBOL_PATTERN),
@@ -77,7 +77,7 @@ export const RiskAllocatorLimitSchema = z.object({
   usedUsd: z.number(),
 });
 
-export const RISK_RULE_SETS = ["options-only", "crown-copy"] as const;
+export const RISK_RULE_SETS = ["options-only", "copy-trading"] as const;
 
 export const RiskAllocatorRowSchema = z.object({
   bindingLimit: RiskAllocatorLimitSchema.shape.id.nullable(),

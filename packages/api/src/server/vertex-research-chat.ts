@@ -121,11 +121,6 @@ const configuredExperts: readonly (readonly [string, string, string])[] = [
     "Verrillo-Aleks",
     "Configured corpus-based research perspective",
   ],
-  [
-    "nicholas-crown",
-    "Nicholas Crown",
-    "Configured corpus-based research perspective",
-  ],
   ["jay-medrow", "Jay Medrow", "Configured corpus-based research perspective"],
   [
     "defineyourrisk",

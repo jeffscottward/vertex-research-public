@@ -259,9 +259,9 @@ test("source URLs: only public Instagram, YouTube, TikTok and X posts, in canoni
   );
   assert.equal(
     canonicalPostUrl(
-      "https://www.tiktok.com/@nicholas_crown/video/7640628216486497549"
+      "https://www.tiktok.com/@trader_example/video/7640628216486497549"
     ),
-    "https://www.tiktok.com/@nicholas_crown/video/7640628216486497549"
+    "https://www.tiktok.com/@trader_example/video/7640628216486497549"
   );
   assert.equal(
     canonicalPostUrl(
@@ -270,7 +270,7 @@ test("source URLs: only public Instagram, YouTube, TikTok and X posts, in canoni
     "https://x.com/KobeissiLetter/status/2102086193751925233"
   );
   for (const rejected of [
-    "https://letter.nicholascrown.com/p/when-good-news-stops-working",
+    "https://newsletter.example.test/p/when-good-news-stops-working",
     "https://drive.google.com/file/d/abc/view",
     "file:///home/someone/trading/x.md",
     "https://www.youtube.com/watch?v=short",
@@ -363,27 +363,27 @@ test("cited sources: top-tier KBs first, one KB at a time, at most MAX_SOURCES, 
 test("paid-source KBs keep a statement only for public social posts", () => {
   const records = new Map([
     [
-      "nicholas-crown:risk:1",
+      "kobeissi-letter:risk:1",
       {
-        id: "nicholas-crown:risk:1",
-        kb: "nicholas-crown",
+        id: "kobeissi-letter:risk:1",
+        kb: "kobeissi-letter",
         statement: "Letter rule.",
         confidence: "high",
       },
     ],
     [
-      "nicholas-crown:risk:2",
+      "kobeissi-letter:risk:2",
       {
-        id: "nicholas-crown:risk:2",
-        kb: "nicholas-crown",
-        statement: "TikTok rule.",
+        id: "kobeissi-letter:risk:2",
+        kb: "kobeissi-letter",
+        statement: "Social post rule.",
         confidence: "high",
       },
     ],
   ]);
   const urls = {
-    "nicholas-crown:risk:2":
-      "https://www.tiktok.com/@nicholas_crown/video/7640628216486497549",
+    "kobeissi-letter:risk:2":
+      "https://x.com/KobeissiLetter/status/2102086193751925233",
   };
   const picked = pickSources(
     [...records.keys()],
@@ -392,19 +392,14 @@ test("paid-source KBs keep a statement only for public social posts", () => {
     (r) => urls[r.id] ?? null
   );
   const byId = Object.fromEntries(picked.map((s) => [s.recordId, s]));
-  assert.deepEqual(byId["nicholas-crown:risk:1"], {
-    kb: "nicholas-crown",
-    recordId: "nicholas-crown:risk:1",
+  assert.deepEqual(byId["kobeissi-letter:risk:1"], {
+    kb: "kobeissi-letter",
+    recordId: "kobeissi-letter:risk:1",
     statement: PAID_STATEMENT,
     url: null,
   });
-  assert.equal(byId["nicholas-crown:risk:2"].statement, "TikTok rule.");
-  for (const kb of [
-    "argus-media",
-    "kobeissi-letter",
-    "nicholas-crown",
-    "sp-global-platts",
-  ])
+  assert.equal(byId["kobeissi-letter:risk:2"].statement, "Social post rule.");
+  for (const kb of ["argus-media", "kobeissi-letter", "sp-global-platts"])
     assert.ok(PAID_SOURCE_KBS.has(kb));
 });
 
@@ -416,7 +411,6 @@ test("pack rules and the generated sources module carry cited sources; the class
     "../../packages/api/src/server/master-rules-index.generated.ts"
   );
   assert.equal(pack.kbTiers["jay-medrow"], "top");
-  assert.equal(pack.kbTiers["nicholas-crown"], "top");
   assert.deepEqual(classification.kbTiers, pack.kbTiers);
   assert.deepEqual(MASTER_RULES_INDEX_BASE.kbTiers, pack.kbTiers);
   // Sources would push the classification past Biome's 1 MiB limit; they live in the pack and the module.

@@ -266638,7 +266638,7 @@
                   "candidates": {
                     "items": {
                       "properties": {
-                        "crownCopy": {
+                        "copyTrading": {
                           "default": false,
                           "type": "boolean"
                         },
@@ -266691,7 +266691,7 @@
                     "default": [],
                     "items": {
                       "properties": {
-                        "crownCopy": {
+                        "copyTrading": {
                           "default": false,
                           "type": "boolean"
                         },
@@ -266852,7 +266852,7 @@
                           "ruleSet": {
                             "enum": [
                               "options-only",
-                              "crown-copy"
+                              "copy-trading"
                             ],
                             "type": "string"
                           },

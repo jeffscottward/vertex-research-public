@@ -433,7 +433,7 @@ def test_report_page_has_one_table_per_test():
     s = premium.summary(legs([0.001, -0.002] * 30, [0.001, -0.001] * 30, events=150), 2)
     v = {"name": "x", "note": "n", "summary": s, "thresholds": [-0.1, -0.2], "verdict": premium.FAIL,
          "insuranceCost": None}
-    e = {"name": "crown", "summary": {"stopEvents": 2}, "thresholds": [], "verdict": premium.NOT_ENOUGH}
+    e = {"name": "copy-trading", "summary": {"stopEvents": 2}, "thresholds": [], "verdict": premium.NOT_ENOUGH}
     html = report.page("T", "<p>i</p>", [{"id": "A", "title": "a", "prices": "real", "variants": [v]},
                                           {"id": "E", "title": "e", "prices": "none", "variants": [e]}],
                        {"A": ["a.png"]}, "")
@@ -445,7 +445,7 @@ def test_report_overview_lists_every_variant():
     s = premium.summary(legs([0.001] * 30, [0.002] * 30, events=150), 2)
     tests = [{"id": "A", "title": "a", "prices": "real", "variants": [{"name": "x", "summary": s, "verdict": premium.FAIL}]},
              {"id": "E", "title": "e", "prices": "none",
-              "variants": [{"name": "crown", "summary": {"stopEvents": 2}, "verdict": premium.NOT_ENOUGH}]}]
+              "variants": [{"name": "copy-trading", "summary": {"stopEvents": 2}, "verdict": premium.NOT_ENOUGH}]}]
     html = report.overview(tests, "summary.png")
     assert html.count("<tr>") == 3 and "summary.png" in html and "href='#test-E'" in html
     assert "not enough data" in html and report.overview([], None).count("<img") == 0

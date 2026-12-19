@@ -92,7 +92,7 @@ No trading knowledge base holds direct rules on leveraged-ETF intraday option qu
 | `inthemoneyadam` | A | A | A | `raw/6sAgqRWTQyQ.md`, `raw/Z52QYuPkWa8.md`; sole A vote on Q3 citing zero readers and Core-7 shared-IP risk |
 | `josholdmixon-instagram` | A | A | B | `raw/ig-DcmnIeauWgw.md`; urged hard end-date cutoff and Yahoo rate-limit guard |
 | `kobeissi-letter` | A | A | B | `website/sample-mpw-2026-04-04.md` (own reasoning for Q1–Q3) |
-| `nicholas-crown` | A | A | B | `website/emails/2026-06-08-19ea6afb60918a52.md`, FOMC letter `2026-04-27` (fixed-expiry bounded run analogy) |
+| `retired-macro-kb` | A | A | B | `website/emails/2026-06-08-19ea6afb60918a52.md`, FOMC letter `2026-04-27` (fixed-expiry bounded run analogy) |
 | `quantfinancetogo` | A | A | B | Instagram `DeCw2yPRF6M` (sample-size variance reduction supports median over single worst draw) |
 | `quantstackai` | A | A | B | Instagram `DdupKB0R4kb`, `DestZf5xeyF` (time-window bias lesson; stop immediately on any Yahoo 429 affecting Core-7) |
 

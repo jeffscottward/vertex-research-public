@@ -9,7 +9,7 @@ for (const viewport of [
   { height: 844, width: 390 },
   { height: 900, width: 1440 },
 ]) {
-  test(`the risk allocator shows the caps, a default suggestion and refuses non-Crown shares at ${viewport.width}px`, async ({
+  test(`the risk allocator shows the caps, a default suggestion and refuses shares at ${viewport.width}px`, async ({
     page,
   }) => {
     await page.setViewportSize(viewport);

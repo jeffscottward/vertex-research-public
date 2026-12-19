@@ -4,8 +4,7 @@ Owner rule: research model calls use Claude through the local OMP login only. No
 Codex, no OpenRouter and no per-token ``ANTHROPIC_API_KEY``. This module never reads,
 copies or changes the OMP login.
 
-Each call runs one lean, tool-less ``omp`` process (pattern of market-watch-bot
-``ops/crowncopy_reader_server.py``):
+Each call runs one lean, tool-less ``omp`` process:
 
 - ``-p --mode json --no-session`` and every ``--no-*`` flag: no tools, extensions, skills,
   rules, context files, LSP, title or session file;

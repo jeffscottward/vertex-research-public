@@ -68,7 +68,7 @@
 
 ## ADR-V08 — Collection-scoped evidence and reproducible research, not personas as policy
 
-**Decision:** required DeltaTrend, Verrillo/Aleks, Crown and DefineYourRisk corpora remain independently attributed, rights-aware and versioned. Import atomic collection generations; preserve duplicate source mappings and missing-source records; never call the old global KB replacement. Raw transcript, editorial summary, embedding, market fact, hypothesis and approved strategy are different types of evidence.
+**Decision:** required DeltaTrend, Verrillo/Aleks, retired macro and DefineYourRisk corpora remain independently attributed, rights-aware and versioned. Import atomic collection generations; preserve duplicate source mappings and missing-source records; never call the old global KB replacement. Raw transcript, editorial summary, embedding, market fact, hypothesis and approved strategy are different types of evidence.
 
 **Trade-off:** flattening creators into a persona prompt loses attribution, rights and retrieval isolation and can turn educational prose into spurious trade authority. Remembered creator identities and DefineYourRisk canonical location are unresolved. A copied transcript location is not corroboration. Personal/nontrading collections remain out of default trading retrieval.
 

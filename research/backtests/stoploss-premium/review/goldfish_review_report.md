@@ -27,9 +27,9 @@ DECLINE 5.
 
 * **Finding:** incomplete file list (no `__init__.py`, `run.py`, `ci-suites.txt`, outputs), no test plan, decisions
     only in code (D/F parameters, ladder details, G/H constants, sample starts), output list wrong, `results.json`
-    schema missing, Crown inputs not hashed.
+    schema missing, retired macro inputs not hashed.
 * ***AI Suggestion:*** PROPOSE FIX. Phased plan with files and named tests, test details section, types, CLI,
-    output schema; Crown inputs and `intro.html` now hashed (code).
+    output schema; retired macro inputs and `intro.html` now hashed (code).
 
 ### [Issue 4] [`egm-codebase-details`] - Severity: Blocker
 
@@ -95,7 +95,7 @@ DECLINE 5.
 ### [Issue 15] [`egm-comprehension`, `egm-style`] - Severity: Major
 
 * **Finding:** Δμ, p₀, the sufficient condition, "±25%", fills per test, undefined terms (ATR14, IV, NLV, CSP,
-    Crown, KB, L, T−n, the rig), parent report and KB answers without paths, rates 0 and raw prices unstated.
+    retired macro, KB, L, T−n, the rig), parent report and KB answers without paths, rates 0 and raw prices unstated.
 * ***AI Suggestion:*** PROPOSE FIX. All defined or located in the document.
 
 ### [Issue 16] [`egm-implementation-readiness`, `egm-codebase-details`] - Severity: Major
@@ -148,7 +148,7 @@ DECLINE 5.
 
 * Data-flow overview, the deciding premium share, the row count, the third method copy: PROPOSE FIX (applied;
     `report.METHOD_HTML` is now a short pointer to this document).
-* Remove the Crown reads for test E: DECLINE; the count is the evidence that the sample is too small.
+* Remove the retired macro reads for test E: DECLINE; the count is the evidence that the sample is too small.
 
 ### Nits
 

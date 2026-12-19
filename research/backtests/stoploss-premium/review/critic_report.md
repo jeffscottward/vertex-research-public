@@ -38,7 +38,7 @@ I checked the document against the code it names (`services/research/strategies/
 ### 2. Tests E and H can only end as "not enough data", and E is not a backtest (lines 102, 105, 129)
 
 - **Test E:** line 102 presents E as a two-leg test with "Prices: Not needed", and line 129 notes "8 closed trades".
-  - In the code, `study.test_e` simulates nothing. It counts Crown desk notes and hard-codes `verdict: NOT_ENOUGH`.
+  - In the code, `study.test_e` simulates nothing. It counts copy-trading desk notes and hard-codes `verdict: NOT_ENOUGH`.
   - The "stop event" count is the number of notes containing a "close below" level, not stop events.
   - The parent plan lists option prices as data E needs.
 - **Test H:** about a dozen brake starts, against the fixed 100-event floor (line 33). Its verdict is therefore known before the run.
@@ -151,7 +151,7 @@ I checked the document against the code it names (`services/research/strategies/
  7. **Line 101:** "−37.5% and −62.5%" are loss levels relative to the 50% stop. Write them as "stop at 37.5% / 62.5% loss of debit" to avoid a sign misreading.
  8. **Lines 8, 117:** give the path to the parent report (`~/Documents/reports/web/stoploss-kaminski-lo/src/report.md`, `kb-answers.md`). Neither is in the repository.
  9. **Test H, Δμ inputs:** p₀ for H is the share of days the brake is active (`brake_flags`), not a share of capital as defined at line 25. Note this definitional difference.
-10. **Security:** no security section. Risk is low (Crown data is read-only and counts only; raw price data is not committed). Still, add one line saying what the published `results.json` and charts expose, since the report directory is served.
+10. **Security:** no security section. Risk is low (retired macro data is read-only and counts only; raw price data is not committed). Still, add one line saying what the published `results.json` and charts expose, since the report directory is served.
 
 ## egm-structural
 
@@ -248,7 +248,7 @@ How these map to the standard's required sections:
 
 - **Scope:** lines 30–93 against line 95.
 - **Discrepancy:** the eight tests are defined in "The tests" at line 95. Earlier sections already rely on the letters:
-  - "Data" (55–57) assigns model prices to tests B, C, D and F, and Crown history to test E.
+  - "Data" (55–57) assigns model prices to tests B, C, D and F, and retired macro history to test E.
   - "Shared simulation rules" (70–77) assigns books to tests A, B, C, D, F, G and H.
   - "Entries for tests B, C and D" (80) defines inputs for tests not yet introduced.
 - **Effect:** a fresh reader meets "test E" and "test G 10-month rule" with no definition. The Core Principle asks for understanding without prior context.
@@ -275,7 +275,7 @@ How these map to the standard's required sections:
   - T−n session notation (102; defined only inline in a table cell)
   - SP100 (50)
   - CSP (116; spelled out only in test F at 104)
-  - Crown (56, 103)
+  - retired macro (56, 103)
   - L (87; defined inside a table cell)
 
 ### 🟢 Nit 2: unheaded subtopics in "Fixed pass/fail tests"
@@ -367,7 +367,7 @@ The document is mostly dry, factual and short, with very little marketing langua
 #### M6. The test E comparison is ambiguous (line 104, row E)
 
 - The comparison column reads "Hold to the exit rule".
-- It does not say which exit rule: Crown's own planned exit, expiry, or something else.
+- It does not say which exit rule: retired macro's own planned exit, expiry, or something else.
 - The same table says each leg is defined "without" the rule, so this wording reads as self-contradictory.
 - Action: **CALIBRATE**. Name the comparison exit explicitly.
 
@@ -400,7 +400,7 @@ The document is mostly dry, factual and short, with very little marketing langua
 
 - "the rig" (line 49)
 - "qc-ports / options-forms" (line 49)
-- "Crown" (lines 55, 104)
+- "retired macro" (lines 55, 104)
 - "NLV" (line 72)
 - "In The Money Adam" (line 121)
 - "the trading research rule" (line 125)
