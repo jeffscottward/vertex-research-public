@@ -1,6 +1,6 @@
 # Autopilot
 
-Updated: 2026-12-16. Research and paper hand-off only. Nothing in this feature creates, routes, arms or submits broker orders, and nothing requests live trading.
+Updated: 2026-12-19. Research and paper hand-off only. Nothing in this feature creates, routes, arms or submits broker orders, and nothing requests live trading.
 
 ## Purpose
 
@@ -105,7 +105,7 @@ Other `autopilot.*` procedures are outside the agent-key scope list (`AGENT_API_
 
 Install the timer (every minute on `:00`, `OnCalendar=*-*-* *:*:00` with `AccuracySec=1s`) on the research host that runs the Vertex web app. Sharing the `:00` boundary with `infra/flow/quant-vps/vertex-flow.timer` prevents phase drift from splitting the minute into `<35 s` gaps and blocking `infra/quant-vps/web/restart-when-idle.sh`. A tick works for each running campaign's slice and never runs in a trading tick loop.
 
-On HTTP 429 (`TOO_MANY_REQUESTS`), `scripts/autopilot/tick.ts` (via `scripts/lib/http-429-backoff.ts`) retries up to 3 times with equal-jittered exponential backoff (`500`, `1000`, `2000 ms` base steps) capped at a `4 s` total wait budget so backoff plus a default `20 s` campaign slice still preserves the `>= 35 s` quiet window for `restart-when-idle.sh`. Valid `Retry-After` headers are honored when they fit within the remaining budget and fail fast with zero sleep when they exceed it. Non-429 `4xx`, `5xx`, and transport errors fail immediately without retrying.
+On HTTP 429 (`TOO_MANY_REQUESTS`), HTTP `5xx` (`500`–`599`, including `503 DATABASE_CAPACITY`, `502`, and `504`), and transient transport/network errors, `scripts/autopilot/tick.ts` (via `scripts/lib/http-429-backoff.ts`) retries up to 3 times with equal-jittered exponential backoff (`500`, `1000`, `2000 ms` base steps) capped at a `4 s` total wait budget so backoff plus a default `20 s` campaign slice still preserves the `>= 35 s` quiet window for `restart-when-idle.sh`. Valid `Retry-After` headers are honored when they fit within the remaining budget and skip sleeping when they exceed it. When a transient `429`, `5xx`, or network error persists past the tick budget, the client logs a secret-redacted `autopilot tick deferred (will retry next tick)` warning to `stderr` and exits `0` so the next minute's timer tick retries automatically without leaving the systemd oneshot unit in a `failed` state. Non-429 `4xx` responses, missing configuration, and malformed JSON fail immediately with exit code `1` and zero retries.
 
 ```sh
 install -m 0600 /dev/null ~/.config/vertex/autopilot.env   # then add VERTEX_ORIGIN and VERTEX_AGENT_API_KEY (operator write key)

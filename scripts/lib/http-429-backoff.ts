@@ -1,6 +1,7 @@
-// Bounded exponential backoff helper for HTTP 429 (TOO_MANY_REQUESTS) responses in scheduled
-// Vertex tick clients. Retries only HTTP 429; non-429 4xx, 5xx, and transport errors fail
-// immediately. Oversized Retry-After headers fail fast instead of sleeping into a premature retry.
+// Bounded exponential backoff helper for transient HTTP 429, opt-in 5xx (such as 503
+// DATABASE_CAPACITY, 502, 504), and opt-in transport/network errors in scheduled Vertex tick
+// clients. Non-429 4xx responses always fail immediately. Oversized Retry-After headers fail fast
+// within the tick instead of sleeping into a premature retry or starving restart-when-idle.sh.
 
 export type BackoffPolicy = Readonly<{
   baseDelayMs: number;
@@ -22,6 +23,8 @@ export type BackoffRetryEvent = Readonly<{
   maxAttempts: number;
   remainingBudgetMs: number;
   source: BackoffDelaySource;
+  /** HTTP status that triggered the retry, or null for a transport/network error. */
+  status?: number | null | undefined;
 }>;
 
 export type PostWith429BackoffOptions = Readonly<{
@@ -30,8 +33,45 @@ export type PostWith429BackoffOptions = Readonly<{
   now?: (() => number) | undefined;
   onRetry?: ((event: BackoffRetryEvent) => void) | undefined;
   random?: (() => number) | undefined;
+  /** When true, also retry HTTP 5xx responses (500-599, including 503 DATABASE_CAPACITY). */
+  retry5xx?: boolean | undefined;
+  /** When true, also retry thrown transport/network errors from post(). */
+  retryNetworkErrors?: boolean | undefined;
   sleep?: ((ms: number) => Promise<void>) | undefined;
 }>;
+
+/** Typed error thrown when retries or backoff budget exhaust on transient network errors. */
+export class TransientNetworkError extends Error {
+  readonly attempts: number;
+  readonly exhaustedReason: BackoffExhaustedReason;
+  readonly totalWaitMs: number;
+
+  constructor(
+    cause: unknown,
+    attempts: number,
+    exhaustedReason: BackoffExhaustedReason,
+    totalWaitMs: number
+  ) {
+    const raw = cause instanceof Error ? cause.message : String(cause);
+    const attemptsWord = attempts === 1 ? "attempt" : "attempts";
+    const detail =
+      exhaustedReason === "retries"
+        ? "retries exhausted"
+        : "backoff budget exhausted";
+    super(
+      `network error after ${attempts} ${attemptsWord} (${detail}): ${raw}`,
+      { cause }
+    );
+    this.name = "TransientNetworkError";
+    this.attempts = attempts;
+    this.exhaustedReason = exhaustedReason;
+    this.totalWaitMs = totalWaitMs;
+  }
+}
+
+/** Returns true for transient HTTP status codes (429 Too Many Requests and 5xx server errors). */
+export const isTransientHttpStatus = (status: number): boolean =>
+  status === 429 || (status >= 500 && status <= 599);
 
 export type PostWith429BackoffResult = Readonly<{
   attempts: number;
@@ -121,10 +161,24 @@ const chooseBackoffDelay = (
   return { delayMs: jittered, source: "exponential" };
 };
 
+const emitAndSleep = async (
+  event: BackoffRetryEvent,
+  options: PostWith429BackoffOptions | undefined,
+  sleep: (ms: number) => Promise<void>
+): Promise<number> => {
+  options?.onRetry?.(event);
+  if (event.delayMs > 0) {
+    await sleep(event.delayMs);
+    return event.delayMs;
+  }
+  return 0;
+};
+
 /**
  * Executes a POST request with bounded equal-jittered exponential backoff and Retry-After handling
- * strictly for HTTP 429 responses. Reads response.text() only on the final returned response and
- * cancels intermediate 429 bodies before retrying.
+ * for HTTP 429 responses, and optionally for HTTP 5xx responses and transient transport/network
+ * errors. Reads response.text() only on the final returned response and cancels intermediate
+ * retryable response bodies before retrying.
  */
 export const postWith429Backoff = async (
   post: (url: string, init: RequestInit) => Promise<Response>,
@@ -139,6 +193,8 @@ export const postWith429Backoff = async (
   const monotonicNow = options?.monotonicNow ?? (() => performance.now());
   const now = options?.now ?? Date.now;
   const random = options?.random ?? Math.random;
+  const retry5xx = options?.retry5xx ?? false;
+  const retryNetworkErrors = options?.retryNetworkErrors ?? false;
   const sleep = options?.sleep ?? defaultSleep;
   const maxAttempts = policy.maxRetries + 1;
   const startedAt = monotonicNow();
@@ -146,7 +202,48 @@ export const postWith429Backoff = async (
   let attempt = 1;
 
   for (;;) {
-    const response = await post(url, init);
+    let response: Response;
+    try {
+      response = await post(url, init);
+    } catch (error) {
+      if (!retryNetworkErrors) {
+        throw error;
+      }
+      const remainingBudgetMs = computeRemainingBudget(
+        policy,
+        startedAt,
+        monotonicNow,
+        waitedMs
+      );
+      if (attempt > policy.maxRetries) {
+        throw new TransientNetworkError(error, attempt, "retries", waitedMs);
+      }
+      if (remainingBudgetMs === 0) {
+        throw new TransientNetworkError(error, attempt, "budget", waitedMs);
+      }
+      const { delayMs, source } = chooseBackoffDelay(
+        policy,
+        attempt,
+        remainingBudgetMs,
+        null,
+        random
+      );
+      waitedMs += await emitAndSleep(
+        {
+          attempt,
+          delayMs,
+          maxAttempts,
+          remainingBudgetMs: Math.max(0, remainingBudgetMs - delayMs),
+          source,
+          status: null,
+        },
+        options,
+        sleep
+      );
+      attempt += 1;
+      continue;
+    }
+
     const remainingBudgetMs = computeRemainingBudget(
       policy,
       startedAt,
@@ -154,7 +251,10 @@ export const postWith429Backoff = async (
       waitedMs
     );
 
-    if (response.status !== 429) {
+    const retryable =
+      response.status === 429 ||
+      (retry5xx && response.status >= 500 && response.status <= 599);
+    if (!retryable) {
       const text = await response.text();
       return {
         attempts: attempt,
@@ -219,17 +319,18 @@ export const postWith429Backoff = async (
     );
 
     await response.body?.cancel();
-    options?.onRetry?.({
-      attempt,
-      delayMs,
-      maxAttempts,
-      remainingBudgetMs: Math.max(0, remainingBudgetMs - delayMs),
-      source,
-    });
-    if (delayMs > 0) {
-      await sleep(delayMs);
-      waitedMs += delayMs;
-    }
+    waitedMs += await emitAndSleep(
+      {
+        attempt,
+        delayMs,
+        maxAttempts,
+        remainingBudgetMs: Math.max(0, remainingBudgetMs - delayMs),
+        source,
+        status: response.status,
+      },
+      options,
+      sleep
+    );
     attempt += 1;
   }
 };
@@ -238,10 +339,19 @@ export const postWith429Backoff = async (
 export const format429RetryLog = (
   label: string,
   event: BackoffRetryEvent
-): string =>
-  `${label} rate-limited (HTTP 429, attempt ${event.attempt}/${event.maxAttempts}); waiting ${event.delayMs}ms (source=${event.source}, remaining_budget=${event.remainingBudgetMs}ms)`;
+): string => {
+  const { status } = event;
+  const prefix =
+    status === null
+      ? `${label} transient network error (attempt ${event.attempt}/${event.maxAttempts})`
+      : status === undefined || status === 429
+        ? `${label} rate-limited (HTTP 429, attempt ${event.attempt}/${event.maxAttempts})`
+        : `${label} transient error (HTTP ${status}, attempt ${event.attempt}/${event.maxAttempts})`;
+  return `${prefix}; waiting ${event.delayMs}ms (source=${event.source}, remaining_budget=${event.remainingBudgetMs}ms)`;
+};
 
-const sanitizeSnippet = (text: string, redact?: string): string => {
+/** Redacts an optional secret before truncating to 300 chars and collapsing control characters. */
+export const sanitizeErrorText = (text: string, redact?: string): string => {
   const redacted =
     redact !== undefined && redact !== ""
       ? text.replaceAll(redact, "[REDACTED]")
@@ -264,24 +374,24 @@ const sanitizeSnippet = (text: string, redact?: string): string => {
   return cleaned;
 };
 
-/** Formats an HTTP failure message with attempt count on 429 exhaustion and key redaction. */
+/** Formats an HTTP failure message with attempt count on retry exhaustion and key redaction. */
 export const formatHttpError = (
   label: string,
   result: PostWith429BackoffResult,
   redact?: string
 ): string => {
-  const snippet = sanitizeSnippet(result.text, redact);
+  const snippet = sanitizeErrorText(result.text, redact);
   if (result.exhaustedReason === null) {
     return `${label} returned HTTP ${result.response.status}: ${snippet}`;
   }
   const attemptsWord = result.attempts === 1 ? "attempt" : "attempts";
   if (result.exhaustedReason === "retries") {
-    return `${label} returned HTTP 429 after ${result.attempts} ${attemptsWord} (retries exhausted): ${snippet}`;
+    return `${label} returned HTTP ${result.response.status} after ${result.attempts} ${attemptsWord} (retries exhausted): ${snippet}`;
   }
   const detail =
     result.retryAfterMs !== null &&
     result.retryAfterMs > result.remainingBudgetMs
       ? `backoff budget exhausted: retry-after ${result.retryAfterMs}ms > remaining budget ${result.remainingBudgetMs}ms`
       : "backoff budget exhausted";
-  return `${label} returned HTTP 429 after ${result.attempts} ${attemptsWord} (${detail}): ${snippet}`;
+  return `${label} returned HTTP ${result.response.status} after ${result.attempts} ${attemptsWord} (${detail}): ${snippet}`;
 };
