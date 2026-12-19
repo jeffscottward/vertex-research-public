@@ -1,0 +1,322 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1200 540"
+  role="img"
+  aria-label="Architecture and Data Flow for Vertex Economic Dashboard"
+>
+  <defs>
+    <style>
+    .bg {
+      fill: #0d1117;
+    }
+    .box {
+      fill: #161b22;
+      stroke: #30363d;
+      stroke-width: 1.5;
+      rx: 10;
+    }
+    .box-gold {
+      fill: #161b22;
+      stroke: #d4a72c;
+      stroke-width: 1.8;
+      rx: 10;
+    }
+    .box-blue {
+      fill: #161b22;
+      stroke: #58a6ff;
+      stroke-width: 1.6;
+      rx: 10;
+    }
+    .box-green {
+      fill: #161b22;
+      stroke: #3fb950;
+      stroke-width: 1.6;
+      rx: 10;
+    }
+    .h1 {
+      fill: #f0f6fc;
+      font:
+        700 22px -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        sans-serif;
+    }
+    .h2 {
+      fill: #f0f6fc;
+      font:
+        700 14px -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        sans-serif;
+    }
+    .lbl {
+      fill: #8b949e;
+      font:
+        600 10.5px -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        sans-serif;
+      letter-spacing: 1.1px;
+    }
+    .txt {
+      fill: #c9d1d9;
+      font:
+        500 12px -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        sans-serif;
+    }
+    .mono {
+      fill: #58a6ff;
+      font:
+        600 11.5px ui-monospace,
+        SFMono-Regular,
+        Menlo,
+        monospace;
+    }
+    .warn {
+      fill: #f85149;
+      font:
+        700 12px -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        sans-serif;
+    }
+    </style>
+    <marker
+      id="arr"
+      viewBox="0 0 10 10"
+      refX="9"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#d4a72c" />
+    </marker>
+    <marker
+      id="arrb"
+      viewBox="0 0 10 10"
+      refX="9"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#58a6ff" />
+    </marker>
+  </defs>
+
+  <rect width="1200" height="540" class="bg" />
+  <rect x="36" y="24" width="1128" height="4" fill="#d4a72c" rx="2" />
+  <text x="36" y="56" class="h1">
+    Economic Dashboard — Clean-Room Data Flow &amp; Brick Boundaries
+  </text>
+  <text x="36" y="76" class="lbl">
+    ZERO NEW PAID SOURCES · ZERO NEW POSTGRES MIGRATIONS · ZERO EXECUTION /
+    ORDER COUPLING
+  </text>
+
+  <!-- Column 1: Free Public Sources -->
+  <text x="40" y="108" class="lbl">1. FREE PUBLIC FEEDS (OPENBB PYTHON)</text>
+  <rect x="36" y="118" width="248" height="92" class="box" />
+  <text x="52" y="142" class="h2">Keyless FRED CSV</text>
+  <text x="52" y="162" class="mono">macro_dashboard.py</text>
+  <text x="52" y="182" class="txt">55 net-new FRED series (Growth, Infl,</text>
+  <text x="52" y="198" class="txt">Labor, Housing, Liquidity, Sentiment)</text>
+
+  <rect x="36" y="222" width="248" height="82" class="box" />
+  <text x="52" y="246" class="h2">Daily Market ETFs &amp; Vol</text>
+  <text x="52" y="266" class="mono">cross-asset-prices + cboe.py</text>
+  <text x="52" y="286" class="txt">SPY, VIX/VIX3M, XLY/XLP, HYG/IEF,</text>
+  <text x="52" y="299" class="txt">CPER/GLD, ITB, XRT, ARKK, SPHB/SPLV</text>
+
+  <rect x="36" y="316" width="248" height="72" class="box" />
+  <text x="52" y="340" class="h2">CFTC COT Positioning</text>
+  <text x="52" y="360" class="mono">cftc.py (existing)</text>
+  <text x="52" y="376" class="txt">ES Asset Manager net long %</text>
+
+  <rect x="36" y="400" width="248" height="72" class="box" />
+  <text x="52" y="424" class="h2">Fed / Treasury + Rig Calendar</text>
+  <text x="52" y="444" class="mono">fed.py + marketContext (existing)</text>
+  <text x="52" y="460" class="txt">FOMC, H.15/G.17, BLS/BEA/Census</text>
+
+  <!-- Arrows Col 1 -> Col 2 -->
+  <line
+    x1="284"
+    y1="164"
+    x2="328"
+    y2="190"
+    stroke="#58a6ff"
+    stroke-width="1.8"
+    marker-end="url(#arrb)"
+  />
+  <line
+    x1="284"
+    y1="263"
+    x2="328"
+    y2="263"
+    stroke="#58a6ff"
+    stroke-width="1.8"
+    marker-end="url(#arrb)"
+  />
+  <line
+    x1="284"
+    y1="352"
+    x2="328"
+    y2="335"
+    stroke="#58a6ff"
+    stroke-width="1.8"
+    marker-end="url(#arrb)"
+  />
+  <line
+    x1="284"
+    y1="436"
+    x2="328"
+    y2="412"
+    stroke="#58a6ff"
+    stroke-width="1.8"
+    marker-end="url(#arrb)"
+  />
+
+  <!-- Column 2: PostgreSQL Existing Tables -->
+  <text x="336" y="108" class="lbl">2. POSTGRESQL (EXISTING DRIZZLE)</text>
+  <rect x="332" y="118" width="232" height="354" class="box-blue" />
+  <text x="348" y="146" class="h2">packages/db Repositories</text>
+  <text x="348" y="166" class="txt">No JSON files · No new tables</text>
+
+  <rect
+    x="348"
+    y="182"
+    width="200"
+    height="58"
+    rx="6"
+    fill="#0f141b"
+    stroke="#262c36"
+  />
+  <text x="360" y="204" class="mono">openbb_macro_series</text>
+  <text x="360" y="222" class="mono">openbb_macro_points</text>
+
+  <rect
+    x="348"
+    y="252"
+    width="200"
+    height="58"
+    rx="6"
+    fill="#0f141b"
+    stroke="#262c36"
+  />
+  <text x="360" y="274" class="mono">market_daily_series</text>
+  <text x="360" y="292" class="mono">market_daily_points</text>
+
+  <rect
+    x="348"
+    y="322"
+    width="200"
+    height="48"
+    rx="6"
+    fill="#0f141b"
+    stroke="#262c36"
+  />
+  <text x="360" y="351" class="mono">openbb_cot_positions</text>
+
+  <rect
+    x="348"
+    y="382"
+    width="200"
+    height="48"
+    rx="6"
+    fill="#0f141b"
+    stroke="#262c36"
+  />
+  <text x="360" y="411" class="mono">openbb_event_calendar</text>
+
+  <text x="348" y="454" class="txt" fill="#3fb950">
+    Split-horizon O(N) Map reads
+  </text>
+
+  <!-- Arrow Col 2 -> Col 3 -->
+  <line
+    x1="564"
+    y1="295"
+    x2="608"
+    y2="295"
+    stroke="#d4a72c"
+    stroke-width="2.4"
+    marker-end="url(#arr)"
+  />
+
+  <!-- Column 3: Pure Computation + oRPC -->
+  <text x="616" y="108" class="lbl">3. PURE ENGINE + oRPC CONTRACT</text>
+  <rect x="612" y="118" width="268" height="354" class="box-gold" />
+  <text x="628" y="146" class="h2">packages/api</text>
+  <text x="628" y="166" class="mono">economicDashboard.get</text>
+
+  <text x="628" y="198" class="txt">
+    • 5-Pillar Diffusion (0–100, 50=neutral)
+  </text>
+  <text x="628" y="220" class="txt">• 60% Market / 40% Data (Leading 2×)</text>
+  <text x="628" y="242" class="txt">• Regime (Goldilocks / Reflation /</text>
+  <text x="638" y="258" class="txt">Stagflation / Disinflation)</text>
+  <text x="628" y="282" class="txt">• Data vs Market Aligned / Divergent</text>
+  <text x="628" y="304" class="txt">• Base Effects Ahead + Sahm Rule</text>
+  <text x="628" y="326" class="txt">• 4-Cohort Sentiment + K-Gap +</text>
+  <text x="638" y="342" class="txt">Smart-Money Gap (10Y pctiles)</text>
+  <text x="628" y="366" class="txt">
+    • Policy Strip (SPY / Risk / Fed / Gov)
+  </text>
+  <text x="628" y="388" class="txt">• Calendar (ET, Pillars, Last/Prior,</text>
+  <text x="638" y="404" class="txt">3M Trend Tone, Why Context)</text>
+  <text x="628" y="438" class="mono" fill="#3fb950">
+    100% Pure TS Unit Coverage
+  </text>
+  <text x="628" y="456" class="txt">Operator-only · Read-only</text>
+
+  <!-- Arrow Col 3 -> Col 4 -->
+  <line
+    x1="880"
+    y1="295"
+    x2="924"
+    y2="295"
+    stroke="#d4a72c"
+    stroke-width="2.4"
+    marker-end="url(#arr)"
+  />
+
+  <!-- Column 4: Portal UI -->
+  <text x="932" y="108" class="lbl">4. PORTAL UI (SHADCN + MASTER.MD)</text>
+  <rect x="928" y="118" width="236" height="270" class="box-green" />
+  <text x="944" y="146" class="h2">/macro Workspace</text>
+  <text x="944" y="168" class="txt">• Sticky Jump Nav + Hero</text>
+  <text x="944" y="190" class="txt">• Ex 1: Index vs SPY SVG</text>
+  <text x="944" y="212" class="txt">• Ex 2: Scorecard + Drawers</text>
+  <text x="944" y="234" class="txt">• Ex 3: Sentiment + Drawer</text>
+  <text x="944" y="256" class="txt">• Ex 4: U.S. Econ Calendar</text>
+  <text x="944" y="286" class="mono" fill="#3fb950">
+    44×44 px · 375–1440 px
+  </text>
+  <text x="944" y="306" class="mono" fill="#3fb950">Light + Dark + Themes</text>
+  <text x="944" y="336" class="txt">Cross-linked from:</text>
+  <text x="944" y="356" class="mono">/markets · /calendar</text>
+
+  <!-- Safety Boundary Box -->
+  <rect
+    x="928"
+    y="402"
+    width="236"
+    height="70"
+    fill="#1c1215"
+    stroke="#f85149"
+    stroke-width="1.5"
+    rx="10"
+  />
+  <text x="944" y="426" class="warn">HARD BOUNDARY</text>
+  <text x="944" y="444" class="txt">Never touches Nautilus,</text>
+  <text x="944" y="460" class="txt">Order Bridge, arming, or shares.</text>
+
+  <!-- Footer -->
+  <text x="36" y="514" class="lbl">
+    RESEARCH CONTEXT ONLY · NOT A TRADE SIGNAL · VERIFIED AGAINST VERTEX REBUILD
+    BRANCH
+  </text>
+</svg>

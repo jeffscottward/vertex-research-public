@@ -40,6 +40,9 @@ import type { SmartMoneyGateway } from "../../components/portal/smart-money/smar
 import { parseSmartMoneyParams } from "../../components/portal/smart-money/smart-money-params.ts";
 import { SmartMoneyWorkspace } from "../../components/portal/smart-money/smart-money-workspace.tsx";
 import { ValuationScreenWorkspace } from "../../components/portal/valuation-screen-workspace.tsx";
+import type { EconomicDashboardGateway } from "../../features/economic-dashboard/economic-dashboard-gateway.ts";
+import { EconomicDashboardWorkspace } from "../../features/economic-dashboard/economic-dashboard-workspace.tsx";
+import { LAB_ECONOMIC_DASHBOARD } from "../fixtures/economic-dashboard.ts";
 import { LAB_NOW, labDaysAgo } from "../fixtures/core.ts";
 import {
   LAB_MARKET_CONTEXT,
@@ -58,6 +61,10 @@ import {
 } from "../fixtures/lenses.ts";
 import { LAB_WATCHLIST } from "../fixtures/research.ts";
 import type { LabEntry } from "../registry.ts";
+
+const labEconomicDashboardGateway: EconomicDashboardGateway = {
+  get: () => Promise.resolve(LAB_ECONOMIC_DASHBOARD),
+};
 
 export const labResearchLensesGateway: ResearchLensesGateway = {
   deepValue: () => Promise.resolve(labDeepValue()),
@@ -387,5 +394,14 @@ export const LENSES_LAB_ENTRIES: readonly LabEntry[] = [
     ),
     route: "/markets",
     title: "Market context",
+  },
+  {
+    group: GROUP,
+    id: "macro",
+    render: () => (
+      <EconomicDashboardWorkspace gateway={labEconomicDashboardGateway} />
+    ),
+    route: "/macro",
+    title: "Economic dashboard",
   },
 ];

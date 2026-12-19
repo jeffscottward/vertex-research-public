@@ -280,6 +280,7 @@ const REVIEWED_READS: readonly string[] = [
   "dayTrading.snapshot",
   "deploymentRequests.get",
   "deploymentRequests.list",
+  "economicDashboard.get",
   "engines.status",
   "featureItems.get",
   "featureItems.list",

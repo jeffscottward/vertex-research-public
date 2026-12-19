@@ -288,6 +288,7 @@ describe("application navigation manifest", () => {
           "/smart-money",
           "/risk-allocator",
           "/markets",
+          "/macro",
         ],
       ],
       [
@@ -852,6 +853,7 @@ describe("root metadata and theme contract", () => {
       "/risk-allocator",
       "/quant-lab",
       "/markets",
+      "/macro",
       "/knowledge",
       "/optimizations",
       "/autopilot",

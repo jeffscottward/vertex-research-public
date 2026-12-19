@@ -369,6 +369,7 @@ describe("portal route manifests", () =>
       "/risk-allocator",
       "/quant-lab",
       "/markets",
+      "/macro",
       "/knowledge",
       "/optimizations",
       "/autopilot",

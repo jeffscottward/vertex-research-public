@@ -50,6 +50,7 @@ export default function robots() {
         "/risk-allocator",
         "/quant-lab",
         "/markets",
+        "/macro",
         "/knowledge",
         "/optimizations",
         "/autopilot",
