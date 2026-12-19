@@ -71,27 +71,45 @@ const gradeLine = (event: SignalEvent): string =>
 const armLine = (event: SignalEvent): string =>
   `Armed by the 80%+ down day of ${event.armedOn ?? "n/a"}${event.strict ? " (STRICT: a true 90% down day is in the window)" : ""}.`;
 
+const formatDualCleanBody = (
+  lead: string,
+  bullets: readonly string[],
+  basketLines: readonly string[],
+  footerLines: readonly string[]
+): string => {
+  const sections: string[] = [
+    lead,
+    bullets.map((line) => `- ${line}`).join("\n"),
+  ];
+  if (basketLines.length > 0) {
+    sections.push(basketLines.map((line) => `- ${line}`).join("\n"));
+  }
+  sections.push("---", footerLines.join("\n"));
+  return sections.join("\n\n");
+};
+
+const RESEARCH_FOOTER = "Research only: no orders are placed.";
+
 /** Loud copy for one signal event, with the channels the spec gives that kind. */
 export const composeAlert = (
   event: SignalEvent,
   context: AlertContext
 ): Alert => {
-  const footer = [
-    ...context.basket.lines,
-    context.sourceLine,
-    "Research only: no orders are placed.",
-  ];
+  const footer = [context.sourceLine, RESEARCH_FOOTER];
   const key = alertKey(event);
   const trigger = event.trigger ? TRIGGER_COPY[event.trigger] : "";
   if (event.kind === "FIRED") {
     return {
-      body: [
+      body: formatDualCleanBody(
         "🚨🚀💰 BREADTH-90 FIRED at the close: the official close confirms the thrust. BUY THE DIP.",
-        readingLine(event, true),
-        `Trigger: ${trigger}. ${armLine(event)}`,
-        gradeLine(event),
-        ...footer,
-      ].join("\n"),
+        [
+          readingLine(event, true),
+          `Trigger: ${trigger}. ${armLine(event)}`,
+          gradeLine(event),
+        ],
+        context.basket.lines,
+        footer
+      ),
       channels: CHANNELS,
       key,
       priority: 5,
@@ -101,13 +119,16 @@ export const composeAlert = (
   }
   if (event.kind === "FORMING") {
     return {
-      body: [
+      body: formatDualCleanBody(
         "🔥🚨 ARMED and today meets the fire rule intraday. Actionable before the close (not confirmed yet).",
-        readingLine(event, false),
-        `On pace for ${trigger}. ${armLine(event)}`,
-        gradeLine(event),
-        ...footer,
-      ].join("\n"),
+        [
+          readingLine(event, false),
+          `On pace for ${trigger}. ${armLine(event)}`,
+          gradeLine(event),
+        ],
+        context.basket.lines,
+        footer
+      ),
       channels: CHANNELS,
       key,
       priority: 5,
@@ -117,12 +138,12 @@ export const composeAlert = (
   }
   if (event.kind === "THRUST") {
     return {
-      body: [
+      body: formatDualCleanBody(
         "🟢 A 90% up-volume day closed without a recent 80% down day: a breadth thrust notice, not the buy-the-dip signal.",
-        readingLine(event, true),
-        gradeLine(event),
-        ...footer,
-      ].join("\n"),
+        [readingLine(event, true), gradeLine(event)],
+        context.basket.lines,
+        footer
+      ),
       channels: CHANNELS,
       key,
       priority: 4,
@@ -131,13 +152,15 @@ export const composeAlert = (
     };
   }
   return {
-    body: [
+    body: formatDualCleanBody(
       `🔻 ${event.strict ? "A 90%" : "An 80%"} down-volume day closed: breadth-90 is ARMED for 30 sessions.`,
-      readingLine(event, true),
-      "👀 Watching for a 90% up day, or back-to-back 80% up days, to fire BUY THE DIP.",
-      context.sourceLine,
-      "Research only: no orders are placed.",
-    ].join("\n"),
+      [
+        readingLine(event, true),
+        "👀 Watching for a 90% up day, or back-to-back 80% up days, to fire BUY THE DIP.",
+      ],
+      [],
+      footer
+    ),
     channels: ["discord", "ntfy"],
     key,
     priority: 3,
@@ -150,21 +173,45 @@ export const composeTestAlert = (context: AlertContext, at: string): Alert => {
   const { evaluation } = context;
   const latest = evaluation.latest;
   return {
-    body: [
+    body: formatDualCleanBody(
       "🧪 TEST ONLY: checks that breadth-90 alerts reach ntfy, email and Discord. NO SIGNAL FIRED.",
-      latest
-        ? `NYSE ${latest.date}${latest.final ? " close" : " intraday"}: up volume ${pct(latest.upPct)}, advancers ${pct(latest.advPct)}.`
-        : "No session data yet.",
-      `State: ${evaluation.state}${evaluation.armedOn ? ` (armed by ${evaluation.armedOn}${evaluation.strict ? ", strict" : ""}, ${evaluation.sessionsLeft} sessions left)` : ""}.`,
-      ...context.basket.lines,
-      context.sourceLine,
-    ].join("\n"),
+      [
+        latest
+          ? `NYSE ${latest.date}${latest.final ? " close" : " intraday"}: up volume ${pct(latest.upPct)}, advancers ${pct(latest.advPct)}.`
+          : "No session data yet.",
+        `State: ${evaluation.state}${evaluation.armedOn ? ` (armed by ${evaluation.armedOn}${evaluation.strict ? ", strict" : ""}, ${evaluation.sessionsLeft} sessions left)` : ""}.`,
+      ],
+      context.basket.lines,
+      [context.sourceLine]
+    ),
     channels: CHANNELS,
     key: `TEST:${at}`,
     priority: 3,
     tags: ["test_tube"],
     title: `🧪 TEST 🚨🟢 BREADTH-90 alert channel check (state ${evaluation.state})`,
   };
+};
+
+const fitNtfyMessage = (text: string, maxBytes = 3800): string => {
+  const enc = new TextEncoder();
+  if (enc.encode(text).byteLength <= maxBytes) return text;
+  const footerSep = "\n\n---\n\n";
+  const sepIdx = text.lastIndexOf(footerSep);
+  const footer = sepIdx >= 0 ? text.slice(sepIdx) : "";
+  const keepFooter =
+    footer !== "" && enc.encode(footer).byteLength < maxBytes - 64;
+  const suffix = keepFooter ? footer : "";
+  const budget = Math.max(1, maxBytes - enc.encode(`…${suffix}`).byteLength);
+  const chars = Array.from(keepFooter ? text.slice(0, sepIdx) : text);
+  let bytes = 0;
+  let end = 0;
+  for (let i = 0; i < chars.length; i += 1) {
+    const b = enc.encode(chars[i]).byteLength;
+    if (bytes + b > budget) break;
+    bytes += b;
+    end = i + 1;
+  }
+  return `${chars.slice(0, end).join("").trimEnd()}…${suffix}`;
 };
 
 const NtfyConfigSchema = z.object({
@@ -197,12 +244,14 @@ export const sendNtfy = async (
   }
   const response = await io.fetch(config.data.server, {
     body: JSON.stringify({
-      message: alert.body,
+      markdown: true,
+      message: fitNtfyMessage(alert.body, 3800),
       priority: alert.priority,
       tags: alert.tags,
       title: alert.title,
       topic: config.data.topic,
     }),
+
     headers: { "content-type": "application/json" },
     method: "POST",
     signal: AbortSignal.timeout(20_000),
@@ -263,13 +312,23 @@ export const sendEmail = async (
 
 const DiscordReplySchema = z.object({ ok: z.literal(true) }).passthrough();
 
+const fitDiscordText = (title: string, body: string, max = 1900): string => {
+  const full = `**${title}**\n\n${body}`;
+  if (full.length <= max) return full;
+  const suffix = body.includes(RESEARCH_FOOTER)
+    ? `\n\n---\n\n${RESEARCH_FOOTER}`
+    : "";
+  const budget = Math.max(1, max - suffix.length - 1);
+  return `${full.slice(0, budget).trimEnd()}…${suffix}`;
+};
+
 export const sendDiscord = async (
   io: AlertIo,
   alert: Alert
 ): Promise<ChannelResult> => {
   const url = io.env["BREADTH90_DISCORD_URL"] ?? "http://127.0.0.1:47821/post";
   const channel = io.env["BREADTH90_DISCORD_CHANNEL"] ?? "trading-alerts";
-  const text = `**${alert.title}**\n${alert.body}`.slice(0, 1900);
+  const text = fitDiscordText(alert.title, alert.body, 1900);
   const response = await io.fetch(url, {
     body: JSON.stringify({ channel, text, urgent: true }),
     headers: { "content-type": "application/json" },
