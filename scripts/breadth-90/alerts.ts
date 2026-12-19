@@ -77,15 +77,14 @@ const formatDualCleanBody = (
   basketLines: readonly string[],
   footerLines: readonly string[]
 ): string => {
-  const sections: string[] = [lead];
-  if (bullets.length > 0) {
-    sections.push(bullets.map((line) => `- ${line}`).join("\n"));
-  }
+  const sections: string[] = [
+    lead,
+    bullets.map((line) => `- ${line}`).join("\n"),
+  ];
   if (basketLines.length > 0) {
     sections.push(basketLines.map((line) => `- ${line}`).join("\n"));
   }
-  sections.push("---");
-  sections.push(footerLines.join("\n"));
+  sections.push("---", footerLines.join("\n"));
   return sections.join("\n\n");
 };
 
@@ -199,14 +198,11 @@ const fitNtfyMessage = (text: string, maxBytes = 3800): string => {
   const footerSep = "\n\n---\n\n";
   const sepIdx = text.lastIndexOf(footerSep);
   const footer = sepIdx >= 0 ? text.slice(sepIdx) : "";
-  const footerBytes = enc.encode(footer).byteLength;
-  const keepFooter = footer !== "" && footerBytes < maxBytes - 64;
-  const budget = Math.max(
-    1,
-    maxBytes - (keepFooter ? footerBytes : 0) - enc.encode("…").byteLength
-  );
-  const bodyHead = keepFooter ? text.slice(0, sepIdx) : text;
-  const chars = Array.from(bodyHead);
+  const keepFooter =
+    footer !== "" && enc.encode(footer).byteLength < maxBytes - 64;
+  const suffix = keepFooter ? footer : "";
+  const budget = Math.max(1, maxBytes - enc.encode(`…${suffix}`).byteLength);
+  const chars = Array.from(keepFooter ? text.slice(0, sepIdx) : text);
   let bytes = 0;
   let end = 0;
   for (let i = 0; i < chars.length; i += 1) {
@@ -215,8 +211,7 @@ const fitNtfyMessage = (text: string, maxBytes = 3800): string => {
     bytes += b;
     end = i + 1;
   }
-  const cut = chars.slice(0, end).join("").trimEnd();
-  return `${cut}…${keepFooter ? footer : ""}`;
+  return `${chars.slice(0, end).join("").trimEnd()}…${suffix}`;
 };
 
 const NtfyConfigSchema = z.object({

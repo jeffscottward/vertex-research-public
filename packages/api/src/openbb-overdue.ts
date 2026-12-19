@@ -721,7 +721,7 @@ export const formatOverdueAlertMessage = (
   const footer = `Total overdue: ${totalOverdue}/${monitoredCount}\nCheck: openbb_status or /smart-money`;
   const allItems = newlyOverdue.map(formatOverdueItem);
   const maxShow = Math.min(allItems.length, OPENBB_OVERDUE_MAX_LISTED_ITEMS);
-  for (let keep = maxShow; keep >= 0; keep -= 1) {
+  for (let keep = maxShow; keep > 0; keep -= 1) {
     const bullets = allItems.slice(0, keep).map((item) => `- ${item}`);
     const overflow = allItems.length - keep;
     if (overflow > 0) bullets.push(`- +${overflow} more`);
@@ -731,7 +731,7 @@ export const formatOverdueAlertMessage = (
     }
   }
   return {
-    body: `- +${count} overdue ${noun}\n\n---\n\n${footer}`,
+    body: `- +${count} more\n\n---\n\n${footer}`,
     title,
   };
 };

@@ -754,6 +754,29 @@ describe("diffOverdueIncident and message formatting", () => {
     expect(alert.body).not.toContain("**");
     expect(alert.body).not.toContain("`");
     expect(alert.body).toContain("more");
+
+    const emptySanitized = formatOverdueAlertMessage(
+      [{ ...makeOverdue("job-empty", null), lastOkAt: now, reason: "*** ```" }],
+      1,
+      23
+    );
+    expect(emptySanitized.body).toContain("- job-empty (overdue)");
+
+    const hugeSingle = formatOverdueAlertMessage(
+      [
+        {
+          ...makeOverdue("job-huge", null),
+          lastOkAt: now,
+          reason: "y".repeat(980),
+        },
+      ],
+      1,
+      23
+    );
+    expect(hugeSingle.body).toContain("- +1 more\n\n---\n\n");
+    expect(Buffer.byteLength(hugeSingle.body, "utf8")).toBeLessThanOrEqual(
+      1000
+    );
   });
 
   it("covers all 6 diffOverdueIncident actions and anchors idempotencySource on lastTransitionAt", () => {

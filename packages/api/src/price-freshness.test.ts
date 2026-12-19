@@ -263,6 +263,15 @@ describe("formatFreshnessAlertMessage and formatFreshnessRecoveryMessage", () =>
     expect(/^[\x20-\x7e]+$/u.test(alert.title)).toBe(true);
     expect(/^[\n\x20-\x7e]+$/u.test(alert.body)).toBe(true);
 
+    // Oversized single item falls back to overflow-only bullet while staying <= 1000 B
+    const hugeItem = {
+      ...datedStale[0]!,
+      id: "X".repeat(950),
+    };
+    const fallback = formatFreshnessAlertMessage([hugeItem], 1, "2026-11-20");
+    expect(fallback.body).toContain("- +1 more\n\n---\n\n");
+    expect(Buffer.byteLength(fallback.body, "utf8")).toBeLessThanOrEqual(1000);
+
     const recovery = formatFreshnessRecoveryMessage(45, "2026-11-20");
     expect(Buffer.byteLength(recovery.title, "utf8")).toBeLessThanOrEqual(120);
     expect(Buffer.byteLength(recovery.body, "utf8")).toBeLessThanOrEqual(400);

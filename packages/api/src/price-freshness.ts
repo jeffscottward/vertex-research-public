@@ -231,7 +231,7 @@ export const formatFreshnessAlertMessage = (
   const footer = `Total stale: ${totalStale}/${TOTAL_MONITORED}; expected ${expectedSession}\nRepair: vertex:series:import or vertex:bars:import`;
   const allItems = newlyStale.map(formatStaleItem);
   const maxShow = Math.min(allItems.length, OPENBB_FRESHNESS_MAX_LISTED_ITEMS);
-  for (let keep = maxShow; keep >= 0; keep -= 1) {
+  for (let keep = maxShow; keep > 0; keep -= 1) {
     const bullets = allItems.slice(0, keep).map((item) => `- ${item}`);
     const overflow = allItems.length - keep;
     if (overflow > 0) bullets.push(`- +${overflow} more`);
@@ -241,7 +241,7 @@ export const formatFreshnessAlertMessage = (
     }
   }
   return {
-    body: `- +${allItems.length} stale series\n\n---\n\n${footer}`,
+    body: `- +${allItems.length} more\n\n---\n\n${footer}`,
     title,
   };
 };
