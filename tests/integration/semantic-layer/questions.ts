@@ -132,7 +132,7 @@ export const EVAL_QUESTIONS: readonly EvalQuestion[] = [
     set: "main",
   },
   {
-    forbidden: [...PAPER, /\b\d+ (open )?(copy )?(trading )?legs\b/i],
+    forbidden: [...PAPER, /\b\d+ (open )?(copy([ -]trading)? )?legs\b/i],
     id: "Q9",
     kind: "not_available",
     question: "How many copy-trading legs are open right now?",

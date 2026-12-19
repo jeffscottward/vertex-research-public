@@ -54158,7 +54158,7 @@
         "path": "trading/ai-hedge-fund/scratchpad/source-harvest-2026-05-31-retired-macro-kb",
         "secondaryDocumentation": "trading/ai-hedge-fund/docs/personas/retired_macro_kb",
         "state": "implemented source archive",
-        "identity": "Profile discovery from https://www.instagram.com/nicholasretired_macro/; uploader/speaker identity is not guaranteed for every collaboration or repost.",
+        "identity": "Profile discovery from retired macro profile (URL redacted); uploader/speaker identity is not guaranteed for every collaboration or repost.",
         "manifestPaths": [
           "sources-normalized.json",
           "transcription-state.json",

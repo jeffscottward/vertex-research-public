@@ -182,12 +182,71 @@ export const PAID_SOURCE_KBS = new Set([
   "kobeissi-letter",
   "sp-global-platts",
 ]);
+// Explicit fail-closed KB allowlist: rebuilds from ~/Github/knowledge-bases/trading/_master-rules
+// never silently ingest retired or unlisted KBs unless explicitly added here.
+export const ALLOWED_KBS = new Set([
+  "andrea-cimitan",
+  "argus-media",
+  "brandon-kioseff",
+  "breadth-gamma-iv",
+  "bridgingcycles-instagram",
+  "damien-wursten",
+  "davidtrades-model-instagram",
+  "deepedgeintelligence",
+  "define-your-risk-instagram",
+  "deltatrendtrading",
+  "dumbmoneyhunter",
+  "durga-analytics",
+  "enrico-stucchi",
+  "ericnomics",
+  "fabio-valentini",
+  "fredy-sarmiento",
+  "global-trade-review",
+  "hc-commodities-podcast",
+  "imre-gams",
+  "inthemoneyadam",
+  "jan-smolen",
+  "jay-medrow",
+  "jaymo-callsbyjmo",
+  "josholdmixon-instagram",
+  "junnyyang",
+  "kish-quant-video-list",
+  "kobeissi-letter",
+  "kwaant",
+  "lars-schmeldtenkopf",
+  "lifegoalinvestments",
+  "matteo-conti",
+  "not-a-lil-fish",
+  "ofac",
+  "owner-advisories",
+  "patrick-nill",
+  "probably-profitable",
+  "quantfinancetogo",
+  "quantstackai",
+  "serge-hoffmann",
+  "shaantheinvestor-instagram",
+  "skydweller",
+  "smbcapital",
+  "sp-global-platts",
+  "sparta-commodities",
+  "spreadstrader",
+  "stock-talk-weekly",
+  "tom-vorwald",
+  "trade-finance-global",
+  "trading-fraternity",
+  "trading-verrillo-aleks",
+  "trafigura",
+  "vince-quant",
+  "worldclassedge",
+  "worldclassedge-creators",
+]);
 const EXCLUDED_KBS = new Set(
   (process.env.MASTER_RULES_EXCLUDE_KBS ?? "")
     .split(",")
     .map((entry) => entry.trim())
     .filter((entry) => entry !== "")
 );
+const isIncludedKb = (kb) => ALLOWED_KBS.has(kb) && !EXCLUDED_KBS.has(kb);
 export const PAID_STATEMENT = "Paid source: statement withheld.";
 
 export function pickSources(memberIds, records, kbTiers, urlOf) {
@@ -663,7 +722,7 @@ function build() {
     JSON.parse(readFileSync(resolve(src, "inventory.json"), "utf8"))
   );
   const kbTiers = Object.fromEntries(
-    Object.entries(rawKbTiers).filter(([kb]) => !EXCLUDED_KBS.has(kb))
+    Object.entries(rawKbTiers).filter(([kb]) => isIncludedKb(kb))
   );
   const kbRoot = resolve(src, "../..");
   const urlOf = (record) => sourceUrl(record, kbRoot);
@@ -679,10 +738,9 @@ function build() {
         debated.set(id, x.conflict_id);
   const filteredClusters = clusters
     .map((c) => {
-      if (EXCLUDED_KBS.size === 0) return c;
-      const kbs = c.kbs.filter((kb) => !EXCLUDED_KBS.has(kb));
-      const member_ids = c.member_ids.filter(
-        (memberId) => !EXCLUDED_KBS.has(records.get(memberId)?.kb ?? "")
+      const kbs = c.kbs.filter((kb) => isIncludedKb(kb));
+      const member_ids = c.member_ids.filter((memberId) =>
+        isIncludedKb(records.get(memberId)?.kb ?? "")
       );
       return { ...c, kbs, consensus_count: kbs.length, member_ids };
     })
