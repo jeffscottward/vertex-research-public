@@ -1446,10 +1446,13 @@ describe("economicDashboard.get server procedure", () => {
       .find((r) => r.id === "liq_walcl");
     expect(walclRow?.latestDisplay).toMatch(/^\$[6789],?\d{3}B$/);
 
-    // Verify quarterly WFRBST01134 produces a valid non-null sentiment score
+    // Verify quarterly WFRBST01134 produces a valid numeric sentiment score
     const top1Cohort = res.sentiment.cohorts.find((c) => c.id === "top_1_pct");
-    const wealthRow = top1Cohort?.inputs.find((i) => i.id === "sent_wfrbst");
-    expect(wealthRow?.score).not.toBeNull();
+    const wealthRow = top1Cohort?.inputs.find(
+      (i) => i.id === "sent_top1_wealth"
+    );
+    expect(wealthRow).toBeDefined();
+    expect(typeof wealthRow?.score).toBe("number");
 
     // Verify scoreWeeklySeries bounds trailing window to 3650 calendar days
     const twelveYearPoints: DatePoint[] = [
