@@ -6,7 +6,7 @@ import type {
 } from "@darkfactory/api";
 import { cn } from "@darkfactory/ui";
 import { CheckCircle2, ShieldAlert, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { OptionPayoffChart } from "./daily-redeployment-charts.tsx";
 
@@ -68,6 +68,7 @@ export const DailyRedeploymentDetailDrawer = ({
     DailyRedeploymentSetPreferenceInput["preference"]
   >(position.operatorPreference);
   const [note, setNote] = useState<string>(position.operatorNote ?? "");
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     setSelectedPref(position.operatorPreference);
@@ -79,13 +80,21 @@ export const DailyRedeploymentDetailDrawer = ({
   ]);
 
   useEffect(() => {
+    const previousFocus =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    closeButtonRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         onClose();
       }
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      previousFocus?.focus();
+    };
   }, [onClose]);
 
   const isOptionDisabled = (
@@ -129,6 +138,7 @@ export const DailyRedeploymentDetailDrawer = ({
             aria-label="Close position detail"
             className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-border bg-background text-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
             onClick={onClose}
+            ref={closeButtonRef}
             type="button"
           >
             <X className="size-5" />
@@ -241,7 +251,7 @@ export const DailyRedeploymentDetailDrawer = ({
                   {gate.passed ? (
                     <CheckCircle2
                       aria-hidden="true"
-                      className="mt-0.5 size-4 shrink-0 text-emerald-500"
+                      className="mt-0.5 size-4 shrink-0 text-success"
                     />
                   ) : (
                     <ShieldAlert

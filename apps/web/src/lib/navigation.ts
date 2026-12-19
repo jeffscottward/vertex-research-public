@@ -478,6 +478,7 @@ export const OPERATOR_PORTAL_ROUTE_PATHS = Object.freeze([
   "/flow",
   "/day-trading",
   "/deployments",
+  "/redeployment",
   "/drafts",
   "/baskets",
   "/pick-lists",

@@ -195,10 +195,12 @@ describe("computeOptionPayoffProfile", () => {
     });
     expect(credit.scaleMode).toBe("per_contract");
     expect(credit.effectiveContracts).toBe(1);
-    expect(credit.netDebitOrCreditUsd).toBe(250); // ($5 - $2.50) * 100
+    expect(credit.perContractNetDebitOrCreditUsd).toBe(250); // ($5 - $2.50) * 100
+    expect(credit.netDebitOrCreditUsd).toBe(0); // 0 staged contracts
     expect(credit.perContractMaxLossUsd).toBe(1250); // ($15 - $2.50) * 100
     expect(credit.maxLossUsd).toBe(0); // 0 staged contracts
-    expect(credit.maxProfitUsd).toBe(250);
+    expect(credit.perContractMaxProfitUsd).toBe(250);
+    expect(credit.maxProfitUsd).toBe(0);
     expect(credit.breakevens).toEqual([687.5]);
     expect(credit.greeks).toEqual({
       delta: null,
@@ -264,11 +266,27 @@ describe("evaluateRedeploymentGates", () => {
   });
 
   it("enforces LEAPS 6% cap vs <365 DTE 2% cumulative per-name cap and 2% max-loss cap", () => {
-    // Two <365 DTE SPY spreads whose combined debit breaches 2% ($7,200)
+    // Two <365 DTE SPY spreads: inconsistent existingOpenPremiumUsd reconciles via Math.max
     const [first, second] = evaluateRedeploymentGates(
       [
-        basePos({ contracts: 7, positionKey: "spy-1" }), // $4,200 debit
-        basePos({ contracts: 6, positionKey: "spy-2" }), // $3,600 debit -> total $7,800 > $7,200
+        basePos({
+          contracts: 7,
+          gateInputs: {
+            earningsWithin7Days: false,
+            existingOpenPremiumUsd: 2000,
+            qualityHoldPassed: true,
+          },
+          positionKey: "spy-1",
+        }),
+        basePos({
+          contracts: 6,
+          gateInputs: {
+            earningsWithin7Days: false,
+            existingOpenPremiumUsd: 0,
+            qualityHoldPassed: true,
+          },
+          positionKey: "spy-2",
+        }),
       ],
       NLV
     );

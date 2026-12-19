@@ -119474,9 +119474,16 @@
                                         "type": "boolean"
                                       },
                                       "existingOpenPremiumUsd": {
-                                        "maximum": 1000000000000,
-                                        "minimum": 0,
-                                        "type": "number"
+                                        "anyOf": [
+                                          {
+                                            "maximum": 1000000000000,
+                                            "minimum": 0,
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
                                       },
                                       "qualityHoldPassed": {
                                         "type": "boolean"
@@ -120476,9 +120483,16 @@
                               "type": "boolean"
                             },
                             "existingOpenPremiumUsd": {
-                              "maximum": 1000000000000,
-                              "minimum": 0,
-                              "type": "number"
+                              "anyOf": [
+                                {
+                                  "maximum": 1000000000000,
+                                  "minimum": 0,
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             },
                             "qualityHoldPassed": {
                               "type": "boolean"

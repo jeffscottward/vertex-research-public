@@ -14,6 +14,7 @@ import type {
   DailyRedeploymentPlanOutput,
   DailyRedeploymentPositionOutput,
 } from "../contracts/daily-redeployment.ts";
+import { GOLIVE_STANDING_MAX_LOSS_PCT } from "../contracts/golive-drafts.ts";
 import {
   computeOptionPayoffProfile,
   evaluateRedeploymentGates,
@@ -54,11 +55,21 @@ const toPositionOutput = (
   redactAccountFields: boolean
 ): DailyRedeploymentPositionOutput => {
   const profile = computeOptionPayoffProfile({
-    contracts: row.contracts,
+    contracts: redactAccountFields ? 0 : row.contracts,
     legs: row.legsJson,
     spotPrice: row.spotPrice,
     structure: row.structure,
   });
+  const gates = redactAccountFields
+    ? row.gatesJson.map((gate) =>
+        gate.id === "max_loss_2pct_nlv"
+          ? {
+              ...gate,
+              detail: `${row.maxLossNlvPct.toFixed(2)}% NLV vs ${GOLIVE_STANDING_MAX_LOSS_PCT.toFixed(1)}% cap`,
+            }
+          : gate
+      )
+    : [...row.gatesJson];
   return {
     action: row.action,
     allGatesPassed: row.gatesJson.every((gate) => gate.passed),
@@ -70,8 +81,13 @@ const toPositionOutput = (
     dte: row.dte,
     executionMode: row.executionMode,
     exitRule: row.exitRule,
-    gateInputs: row.gateInputsJson,
-    gates: [...row.gatesJson],
+    gateInputs: redactAccountFields
+      ? {
+          ...row.gateInputsJson,
+          existingOpenPremiumUsd: null,
+        }
+      : row.gateInputsJson,
+    gates,
     greeks: profile.greeks,
     isLeaps: row.dte >= OWNER_RISK_CAPS.leapsMinDte,
     legs: [...row.legsJson],

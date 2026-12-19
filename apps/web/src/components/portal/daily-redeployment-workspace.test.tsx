@@ -15,7 +15,10 @@ import {
   createDailyRedeploymentGateway,
   type DailyRedeploymentGateway,
 } from "./daily-redeployment-client.ts";
-import { DailyRedeploymentWorkspace } from "./daily-redeployment-workspace.tsx";
+import {
+  applyUpdatedRedeploymentPosition,
+  DailyRedeploymentWorkspace,
+} from "./daily-redeployment-workspace.tsx";
 
 const testGlobal: typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean } =
   globalThis;
@@ -161,6 +164,14 @@ const samplePlan = (
       name: "Trend & index beta",
       status: "underweight",
       targetPct: 2,
+    },
+    {
+      currentPct: 0,
+      deltaPct: 0,
+      id: "dip",
+      name: "Dip buying",
+      status: "paused",
+      targetPct: 0,
     },
     {
       currentPct: 1,
@@ -534,7 +545,9 @@ describe("DailyRedeploymentWorkspace", () => {
       inspectButtons[2]?.click();
     });
     expect(container.textContent).toContain("Breakeven: None");
-    expect(container.textContent).toContain("0 staged (per-contract preview)");
+    expect(container.textContent).toContain(
+      "Per-contract preview (contracts redacted)"
+    );
     expect(container.textContent).toContain("Not reported");
     expect(container.textContent).toContain("Redacted");
 
@@ -549,10 +562,14 @@ describe("DailyRedeploymentWorkspace", () => {
       container.querySelector('[data-testid="redeployment-detail-drawer"]')
     ).toBeNull();
 
-    // Open drawer on 2nd position (1 contract singular label + auto eligible)
+    // Open drawer on 2nd position with null activeElement (tests non-HTMLElement focus guard)
+    const activeElSpy = vi
+      .spyOn(document, "activeElement", "get")
+      .mockReturnValue(null);
     await act(async () => {
       inspectButtons[1]?.click();
     });
+    activeElSpy.mockRestore();
     expect(container.textContent).toContain("1 contract");
 
     // Change plan date -> closes drawer and calls gateway.latest with new date
@@ -597,13 +614,22 @@ describe("DailyRedeploymentWorkspace", () => {
       "No daily redeployment snapshot stored yet"
     );
 
-    // Default browser gateway prop + longCall Unlimited profit check
+    // Default browser gateway prop + longCall Unlimited profit + contracts===0 preview check
     const longCallPlan = samplePlan({
       positions: [
         samplePosition({
+          contracts: 0,
           legs: [samplePosition().legs[0]!],
           maxProfitUsd: null,
           positionKey: "spy-long-call",
+          structure: "longCall",
+        }),
+        samplePosition({
+          contracts: 1,
+          legs: [samplePosition().legs[0]!],
+          maxProfitUsd: null,
+          positionKey: "spy-long-call-live",
+          rank: 2,
           structure: "longCall",
         }),
       ],
@@ -617,16 +643,171 @@ describe("DailyRedeploymentWorkspace", () => {
     try {
       const defaultContainer = await render(<DailyRedeploymentWorkspace />);
       await flush();
-      const btn = [...defaultContainer.querySelectorAll("button")].find((b) =>
-        b.textContent?.includes("Inspect payoff")
+      const btns = [...defaultContainer.querySelectorAll("button")].filter(
+        (b) => b.textContent?.includes("Inspect payoff")
       );
       await act(async () => {
-        btn?.click();
+        btns[0]?.click();
       });
       expect(defaultContainer.textContent).toContain("Unlimited");
+      expect(defaultContainer.textContent).toContain(
+        "0 staged (per-contract preview)"
+      );
+      const closeBtn = defaultContainer.querySelector(
+        'button[aria-label="Close position detail"]'
+      ) as HTMLButtonElement;
+      await act(async () => {
+        closeBtn.click();
+      });
+      await act(async () => {
+        btns[1]?.click();
+      });
+      expect(defaultContainer.textContent).toContain("Unlimited");
+      expect(defaultContainer.textContent).toContain("1 contract");
     } finally {
       fetchSpy.mockRestore();
     }
+  });
+
+  it("ignores stale out-of-order async date responses and guards applyUpdatedRedeploymentPosition", async () => {
+    // Pure helper guards
+    const pos = samplePosition({ operatorPreference: "approved_proposal" });
+    expect(applyUpdatedRedeploymentPosition(null, pos)).toBeNull();
+    const otherDateResp = sampleResponse(
+      samplePlan({ planDate: "2026-12-17" })
+    );
+    expect(applyUpdatedRedeploymentPosition(otherDateResp, pos)).toBe(
+      otherDateResp
+    );
+    const sameDateResp = sampleResponse(samplePlan({ planDate: "2026-12-18" }));
+    const applied = applyUpdatedRedeploymentPosition(sameDateResp, pos);
+    expect(applied?.plan?.positions[0]?.operatorPreference).toBe(
+      "approved_proposal"
+    );
+
+    // Out-of-order async loadPlan race (first resolves after second; third rejects after fourth)
+    let resolveFirst!: (value: DailyRedeploymentLatestOutput) => void;
+    let rejectThird!: (reason: unknown) => void;
+    const latestMock = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<DailyRedeploymentLatestOutput>((resolve) => {
+            resolveFirst = resolve;
+          })
+      )
+      .mockResolvedValueOnce(
+        sampleResponse(
+          samplePlan({
+            planDate: "2026-12-17",
+            summaryHeadline: "Newer selection wins",
+          })
+        )
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<DailyRedeploymentLatestOutput>((_resolve, reject) => {
+            rejectThird = reject;
+          })
+      )
+      .mockResolvedValueOnce(
+        sampleResponse(
+          samplePlan({
+            planDate: "2026-12-18",
+            summaryHeadline: "Latest survives stale error",
+          })
+        )
+      );
+
+    const raceGw: DailyRedeploymentGateway = {
+      latest: latestMock,
+      setPreference: vi.fn(),
+    };
+    const container = await render(
+      <DailyRedeploymentWorkspace gateway={raceGw} />
+    );
+    // Resolve first cleanly so select renders, then trigger two rapid changes
+    await act(async () => {
+      resolveFirst(
+        sampleResponse(
+          samplePlan({ planDate: "2026-12-18", summaryHeadline: "Initial" })
+        )
+      );
+      await Promise.resolve();
+    });
+    const select = container.querySelector("select") as HTMLSelectElement;
+    // Switch to 2026-12-17 (call 2 resolves immediately), then switch to 2026-12-18 (call 3 pending), then 2026-12-17 (call 4 resolves)
+    await act(async () => {
+      select.value = "2026-12-17";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      await Promise.resolve();
+    });
+    expect(container.textContent).toContain("Newer selection wins");
+
+    await act(async () => {
+      select.value = "2026-12-18";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await act(async () => {
+      select.value = "2026-12-17";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      await Promise.resolve();
+    });
+    await act(async () => {
+      rejectThird(new Error("Stale failure ignored"));
+      await Promise.resolve();
+    });
+    expect(container.textContent).toContain("Latest survives stale error");
+    expect(container.textContent).not.toContain("Stale failure ignored");
+
+    // Also cover stale success resolving after newer request
+    let resolveStaleSuccess!: (value: DailyRedeploymentLatestOutput) => void;
+    const latestMock2 = vi
+      .fn()
+      .mockResolvedValueOnce(sampleResponse(samplePlan()))
+      .mockImplementationOnce(
+        () =>
+          new Promise<DailyRedeploymentLatestOutput>((resolve) => {
+            resolveStaleSuccess = resolve;
+          })
+      )
+      .mockResolvedValueOnce(
+        sampleResponse(
+          samplePlan({
+            planDate: "2026-12-18",
+            summaryHeadline: "Fresh wins over stale success",
+          })
+        )
+      );
+    const container2 = await render(
+      <DailyRedeploymentWorkspace
+        gateway={{ latest: latestMock2, setPreference: vi.fn() }}
+      />
+    );
+    await flush();
+    const sel2 = container2.querySelector("select") as HTMLSelectElement;
+    await act(async () => {
+      sel2.value = "2026-12-17";
+      sel2.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await act(async () => {
+      sel2.value = "2026-12-18";
+      sel2.dispatchEvent(new Event("change", { bubbles: true }));
+      await Promise.resolve();
+    });
+    await act(async () => {
+      resolveStaleSuccess(
+        sampleResponse(
+          samplePlan({
+            planDate: "2026-12-17",
+            summaryHeadline: "Stale should not render",
+          })
+        )
+      );
+      await Promise.resolve();
+    });
+    expect(container2.textContent).toContain("Fresh wins over stale success");
+    expect(container2.textContent).not.toContain("Stale should not render");
 
     const zeroPlan = samplePlan({
       buckets: [],

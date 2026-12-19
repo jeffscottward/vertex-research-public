@@ -83,9 +83,11 @@ export type AggregateGreeks = Readonly<{
 export type OptionPayoffProfile = Readonly<{
   scaleMode: "position" | "per_contract";
   effectiveContracts: number;
+  perContractNetDebitOrCreditUsd: number;
   netDebitOrCreditUsd: number;
   perContractMaxLossUsd: number;
   maxLossUsd: number;
+  perContractMaxProfitUsd: number | null;
   maxProfitUsd: number | null;
   breakevens: readonly number[];
   points: readonly OptionPayoffPoint[];
@@ -317,16 +319,28 @@ export const computeOptionPayoffProfile = (
   const positionMaxLossUsd =
     input.contracts > 0 ? round2(perContractMaxLossUsd * input.contracts) : 0;
 
+  const perContractMaxProfitUsd =
+    input.structure === "longCall"
+      ? null
+      : round2(Math.max(0, ...perContractKnotPnls));
   const maxProfitUsd =
-    input.structure === "longCall" ? null : round2(Math.max(0, ...knotPnls));
+    perContractMaxProfitUsd === null
+      ? null
+      : input.contracts > 0
+        ? round2(perContractMaxProfitUsd * input.contracts)
+        : 0;
 
   let netCashflowPerShare = 0;
   for (const leg of input.legs) {
     netCashflowPerShare += leg.side === "short" ? leg.premium : -leg.premium;
   }
-  const netDebitOrCreditUsd = round2(
-    netCashflowPerShare * CONTRACT_MULTIPLIER * effectiveContracts
+  const perContractNetDebitOrCreditUsd = round2(
+    netCashflowPerShare * CONTRACT_MULTIPLIER
   );
+  const netDebitOrCreditUsd =
+    input.contracts > 0
+      ? round2(perContractNetDebitOrCreditUsd * input.contracts)
+      : 0;
 
   return {
     breakevens,
@@ -336,6 +350,8 @@ export const computeOptionPayoffProfile = (
     maxProfitUsd,
     netDebitOrCreditUsd,
     perContractMaxLossUsd,
+    perContractMaxProfitUsd,
+    perContractNetDebitOrCreditUsd,
     points,
     scaleMode,
   };
@@ -423,6 +439,7 @@ const evaluateSinglePositionGates = (
   pos: GateEvaluationPositionInput,
   profile: OptionPayoffProfile,
   nlvReferenceUsd: number,
+  existingOpenPremiumUsd: number,
   proposedDebitUsd: number,
   symbolAllLeaps: boolean,
   denied3x: ReadonlySet<string>
@@ -453,8 +470,7 @@ const evaluateSinglePositionGates = (
   const capPct = symbolAllLeaps
     ? LEAPS_POLICY_CAP_PCT
     : OWNER_RISK_CAPS.shortPremiumPct;
-  const totalNamePremiumUsd =
-    pos.gateInputs.existingOpenPremiumUsd + proposedDebitUsd;
+  const totalNamePremiumUsd = existingOpenPremiumUsd + proposedDebitUsd;
   const totalNamePremiumPct = round4(
     (totalNamePremiumUsd / nlvReferenceUsd) * 100
   );
@@ -521,10 +537,18 @@ export const evaluateRedeploymentGates = (
     }),
   }));
 
+  const existingOpenBySymbol = new Map<string, number>();
   const proposedDebitBySymbol = new Map<string, number>();
   const allLeapsBySymbol = new Map<string, boolean>();
   for (const { pos, profile } of pairs) {
     const sym = pos.symbol.toUpperCase();
+    existingOpenBySymbol.set(
+      sym,
+      Math.max(
+        existingOpenBySymbol.get(sym) ?? 0,
+        pos.gateInputs.existingOpenPremiumUsd
+      )
+    );
     const debitUsd =
       pos.contracts > 0 ? Math.max(0, -profile.netDebitOrCreditUsd) : 0;
     proposedDebitBySymbol.set(
@@ -541,6 +565,7 @@ export const evaluateRedeploymentGates = (
       pos,
       profile,
       nlvReferenceUsd,
+      existingOpenBySymbol.get(sym) as number,
       proposedDebitBySymbol.get(sym) as number,
       allLeapsBySymbol.get(sym) as boolean,
       denied3x

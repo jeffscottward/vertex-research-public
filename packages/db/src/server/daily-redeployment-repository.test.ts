@@ -269,6 +269,7 @@ describe("daily-redeployment schema & repository", () => {
     );
 
     const sameSideDiffTypeAndStrike = dailyRedeploymentStructuralFingerprint({
+      action: "open",
       contracts: 1,
       legsJson: [
         { ...base.legsJson[0]!, optionType: "put", side: "long", strike: 710 },
@@ -276,8 +277,10 @@ describe("daily-redeployment schema & repository", () => {
         { ...base.legsJson[0]!, optionType: "call", side: "long", strike: 715 },
       ],
       structure: "callDebitVertical",
+      symbol: "SPY",
     });
     const sameSideDiffTypeAndStrikeB = dailyRedeploymentStructuralFingerprint({
+      action: "open",
       contracts: 1,
       legsJson: [
         { ...base.legsJson[0]!, optionType: "call", side: "long", strike: 715 },
@@ -285,10 +288,22 @@ describe("daily-redeployment schema & repository", () => {
         { ...base.legsJson[0]!, optionType: "call", side: "long", strike: 720 },
       ],
       structure: "callDebitVertical",
+      symbol: "spy",
     });
     expect(sameSideDiffTypeAndStrike).toBe(sameSideDiffTypeAndStrikeB);
+    expect(
+      dailyRedeploymentStructuralFingerprint(
+        samplePositionInput({ action: "trim" })
+      )
+    ).not.toBe(dailyRedeploymentStructuralFingerprint(base));
+    expect(
+      dailyRedeploymentStructuralFingerprint(
+        samplePositionInput({ symbol: "QQQ" })
+      )
+    ).not.toBe(dailyRedeploymentStructuralFingerprint(base));
 
     const sameSideDiffExpiry = dailyRedeploymentStructuralFingerprint({
+      action: "open",
       contracts: 1,
       legsJson: [
         {
@@ -307,6 +322,7 @@ describe("daily-redeployment schema & repository", () => {
         },
       ],
       structure: "callDebitVertical",
+      symbol: "SPY",
     });
     expect(sameSideDiffExpiry).toContain("2027-02-01");
   });

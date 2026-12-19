@@ -8,7 +8,7 @@ import type {
 } from "@darkfactory/api";
 import { cn } from "@darkfactory/ui";
 import { ShieldCheck } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   RedeploymentAllocationDonut,
@@ -20,6 +20,16 @@ import {
 } from "./daily-redeployment-client.ts";
 import { DailyRedeploymentDetailDrawer } from "./daily-redeployment-drawer.tsx";
 
+const REGIME_SHORT_LABELS: Record<
+  DailyRedeploymentPlanOutput["regimeSummary"],
+  string
+> = {
+  incomplete: "Incomplete inputs",
+  mixed: "Mixed",
+  risk_off: "Risk-off",
+  risk_on: "Risk-on",
+};
+
 const REGIME_LABELS: Record<
   DailyRedeploymentPlanOutput["regimeSummary"],
   string
@@ -28,6 +38,28 @@ const REGIME_LABELS: Record<
   mixed: "Regime: Mixed",
   risk_off: "Regime: Risk-off",
   risk_on: "Regime: Risk-on",
+};
+
+export const applyUpdatedRedeploymentPosition = (
+  previous: DailyRedeploymentLatestOutput | null,
+  updated: DailyRedeploymentPositionOutput
+): DailyRedeploymentLatestOutput | null => {
+  if (
+    previous === null ||
+    previous.plan === null ||
+    previous.plan.planDate !== updated.planDate
+  ) {
+    return previous;
+  }
+  return {
+    ...previous,
+    plan: {
+      ...previous.plan,
+      positions: previous.plan.positions.map((pos) =>
+        pos.positionKey === updated.positionKey ? updated : pos
+      ),
+    },
+  };
 };
 
 const PREFERENCE_LABELS: Record<
@@ -207,7 +239,7 @@ const PositionsTable = ({
                       className={cn(
                         "inline-block rounded-full border px-2 py-0.5 font-mono text-[11px]",
                         isAuto
-                          ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                          ? "border-success-border bg-success-subtle text-success-foreground"
                           : "border-border bg-muted text-muted-foreground"
                       )}
                     >
@@ -219,7 +251,7 @@ const PositionsTable = ({
                       className={cn(
                         "inline-block rounded-full border px-2 py-0.5 font-mono text-[11px]",
                         pos.allGatesPassed
-                          ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                          ? "border-success-border bg-success-subtle text-success-foreground"
                           : "border-destructive/50 bg-destructive/10 text-destructive"
                       )}
                     >
@@ -267,22 +299,31 @@ export const DailyRedeploymentWorkspace = ({
   );
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const requestSeqRef = useRef(0);
 
   const loadPlan = useCallback(
     async (planDate?: string) => {
+      const seq = requestSeqRef.current + 1;
+      requestSeqRef.current = seq;
       setLoading(true);
       setLoadError(null);
       try {
         const result = await gateway.latest(planDate);
-        setData(result);
+        if (requestSeqRef.current === seq) {
+          setData(result);
+        }
       } catch (error) {
-        setLoadError(
-          error instanceof Error
-            ? error.message
-            : "Failed to load daily redeployment plan"
-        );
+        if (requestSeqRef.current === seq) {
+          setLoadError(
+            error instanceof Error
+              ? error.message
+              : "Failed to load daily redeployment plan"
+          );
+        }
       } finally {
-        setLoading(false);
+        if (requestSeqRef.current === seq) {
+          setLoading(false);
+        }
       }
     },
     [gateway]
@@ -299,8 +340,7 @@ export const DailyRedeploymentWorkspace = ({
   };
 
   const handleSavePreference = async (
-    currentData: DailyRedeploymentLatestOutput,
-    currentPlan: DailyRedeploymentPlanOutput,
+    planDate: string,
     positionKey: string,
     preference: DailyRedeploymentSetPreferenceInput["preference"],
     note: string
@@ -310,21 +350,13 @@ export const DailyRedeploymentWorkspace = ({
     try {
       const updated = await gateway.setPreference({
         note,
-        planDate: currentPlan.planDate,
+        planDate,
         positionKey,
         preference,
       });
-      setData({
-        ...currentData,
-        plan: {
-          ...currentPlan,
-          positions: currentPlan.positions.map((pos) =>
-            pos.positionKey === updated.position.positionKey
-              ? updated.position
-              : pos
-          ),
-        },
-      });
+      setData((previous) =>
+        applyUpdatedRedeploymentPosition(previous, updated.position)
+      );
     } catch (error) {
       setSaveError(
         error instanceof Error ? error.message : "Failed to save preference"
@@ -363,7 +395,7 @@ export const DailyRedeploymentWorkspace = ({
               >
                 {data.recentDates.map((entry) => (
                   <option key={entry.planDate} value={entry.planDate}>
-                    {`${entry.planDate} (${entry.regimeSummary})`}
+                    {`${entry.planDate} (${REGIME_SHORT_LABELS[entry.regimeSummary]})`}
                   </option>
                 ))}
               </select>
@@ -384,7 +416,7 @@ export const DailyRedeploymentWorkspace = ({
       >
         <ShieldCheck
           aria-hidden="true"
-          className="mt-0.5 size-4 shrink-0 text-emerald-500"
+          className="mt-0.5 size-4 shrink-0 text-success"
         />
         <p>
           Proposal and preference view only. Approve and Auto-rebalance save
@@ -464,8 +496,7 @@ export const DailyRedeploymentWorkspace = ({
           }}
           onSavePreference={(pref, note) =>
             void handleSavePreference(
-              data,
-              plan,
+              plan.planDate,
               activePosition.positionKey,
               pref,
               note

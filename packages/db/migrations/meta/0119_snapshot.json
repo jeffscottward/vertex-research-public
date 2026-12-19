@@ -5938,7 +5938,7 @@
         },
         "daily_redeployment_positions_numbers_check": {
           "name": "daily_redeployment_positions_numbers_check",
-          "value": "\"daily_redeployment_positions\".\"current_nlv_pct\" >= 0 and \"daily_redeployment_positions\".\"current_nlv_pct\" <= 100 and \"daily_redeployment_positions\".\"target_nlv_pct\" >= 0 and \"daily_redeployment_positions\".\"target_nlv_pct\" <= 100 and \"daily_redeployment_positions\".\"max_loss_nlv_pct\" >= 0 and \"daily_redeployment_positions\".\"max_loss_nlv_pct\" <= 100 and \"daily_redeployment_positions\".\"max_loss_usd\" >= 0 and (\"daily_redeployment_positions\".\"max_profit_usd\" is null or \"daily_redeployment_positions\".\"max_profit_usd\" >= 0) and \"daily_redeployment_positions\".\"spot_price\" > 0 and \"daily_redeployment_positions\".\"contracts\" >= 0 and \"daily_redeployment_positions\".\"dte\" >= 0"
+          "value": "\"daily_redeployment_positions\".\"current_nlv_pct\" >= 0 and \"daily_redeployment_positions\".\"current_nlv_pct\" <= 100 and \"daily_redeployment_positions\".\"target_nlv_pct\" >= 0 and \"daily_redeployment_positions\".\"target_nlv_pct\" <= 100 and \"daily_redeployment_positions\".\"max_loss_nlv_pct\" >= 0 and \"daily_redeployment_positions\".\"max_loss_usd\" >= 0 and (\"daily_redeployment_positions\".\"max_profit_usd\" is null or \"daily_redeployment_positions\".\"max_profit_usd\" >= 0) and \"daily_redeployment_positions\".\"spot_price\" > 0 and \"daily_redeployment_positions\".\"contracts\" >= 0 and \"daily_redeployment_positions\".\"dte\" >= 0"
         },
         "daily_redeployment_positions_json_check": {
           "name": "daily_redeployment_positions_json_check",

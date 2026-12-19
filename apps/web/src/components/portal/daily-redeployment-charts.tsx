@@ -38,6 +38,9 @@ export const RedeploymentAllocationDonut = ({
   readonly buckets: DailyRedeploymentPlanOutput["buckets"];
   readonly cashReservePct: number;
 }) => {
+  const colorByBucketId = new Map(
+    buckets.map((bucket, index) => [bucket.id, colorAt(index)] as const)
+  );
   const positiveBuckets = buckets.filter((bucket) => bucket.targetPct > 0);
   const totalTarget = positiveBuckets.reduce(
     (sum, bucket) => sum + bucket.targetPct,
@@ -47,7 +50,7 @@ export const RedeploymentAllocationDonut = ({
   let angle = 0;
   const arcs =
     totalTarget > 0
-      ? positiveBuckets.map((bucket, index) => {
+      ? positiveBuckets.map((bucket) => {
           const start = angle;
           angle += (bucket.targetPct / totalTarget) * Math.PI * 2;
           return {
@@ -132,7 +135,9 @@ export const RedeploymentAllocationDonut = ({
                       aria-hidden="true"
                       className={cn(
                         "size-2.5 shrink-0 rounded-full",
-                        color.swatch
+                        bucket.targetPct > 0
+                          ? color.swatch
+                          : "bg-muted-foreground/40"
                       )}
                     />
                     <span>{bucket.name}</span>
@@ -208,7 +213,7 @@ export const RedeploymentPhasedGantt = ({
                     className={cn(
                       "rounded-full border px-2 py-0.5 font-mono text-[11px]",
                       isAuto
-                        ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                        ? "border-success-border bg-success-subtle text-success-foreground"
                         : "border-border bg-muted text-muted-foreground"
                     )}
                   >
@@ -297,9 +302,11 @@ export const OptionPayoffChart = ({
   const zeroY = yOf(0);
   const spotX = xOf(position.spotPrice);
   const scaleLabel =
-    profile.scaleMode === "per_contract"
-      ? "0 staged (per-contract preview)"
-      : `${profile.effectiveContracts} ${profile.effectiveContracts === 1 ? "contract" : "contracts"}`;
+    position.contracts === null
+      ? "Per-contract preview (contracts redacted)"
+      : profile.scaleMode === "per_contract"
+        ? "0 staged (per-contract preview)"
+        : `${profile.effectiveContracts} ${profile.effectiveContracts === 1 ? "contract" : "contracts"}`;
 
   return (
     <div className="space-y-2" data-testid="option-payoff-chart">
@@ -333,29 +340,31 @@ export const OptionPayoffChart = ({
           y1={padT}
           y2={height - padB}
         />
-        {profile.breakevens.map((be) => {
-          const beX = xOf(be);
-          return (
-            <g key={be}>
-              <line
-                className="stroke-muted-foreground"
-                strokeDasharray="2 2"
-                x1={beX}
-                x2={beX}
-                y1={padT}
-                y2={height - padB}
-              />
-              <text
-                className="fill-muted-foreground font-mono text-[9px]"
-                textAnchor="middle"
-                x={beX}
-                y={padT - 4}
-              >
-                {`BE ${be.toFixed(1)}`}
-              </text>
-            </g>
-          );
-        })}
+        {profile.breakevens
+          .filter((be) => be >= minX && be <= maxX)
+          .map((be) => {
+            const beX = xOf(be);
+            return (
+              <g key={be}>
+                <line
+                  className="stroke-muted-foreground"
+                  strokeDasharray="2 2"
+                  x1={beX}
+                  x2={beX}
+                  y1={padT}
+                  y2={height - padB}
+                />
+                <text
+                  className="fill-muted-foreground font-mono text-[9px]"
+                  textAnchor="middle"
+                  x={beX}
+                  y={padT - 4}
+                >
+                  {`BE ${be.toFixed(1)}`}
+                </text>
+              </g>
+            );
+          })}
 
         <polyline
           className="fill-none stroke-sky-500"
@@ -443,7 +452,15 @@ export const OptionPayoffChart = ({
           </span>
         ) : null}
         <span className="font-mono text-foreground">
-          {`Max profit: ${profile.maxProfitUsd === null ? "Unlimited" : formatUsd(profile.maxProfitUsd)}`}
+          {`Max profit: ${
+            profile.scaleMode === "per_contract"
+              ? profile.perContractMaxProfitUsd === null
+                ? "Unlimited"
+                : formatUsd(profile.perContractMaxProfitUsd)
+              : profile.maxProfitUsd === null
+                ? "Unlimited"
+                : formatUsd(profile.maxProfitUsd)
+          }`}
         </span>
         <span className="font-mono text-foreground">
           {`Max loss: ${formatUsd(profile.scaleMode === "per_contract" ? profile.perContractMaxLossUsd : profile.maxLossUsd)}`}

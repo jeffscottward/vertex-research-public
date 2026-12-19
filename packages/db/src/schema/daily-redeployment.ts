@@ -282,7 +282,7 @@ export const dailyRedeploymentPositions = pgTable(
     ),
     check(
       "daily_redeployment_positions_numbers_check",
-      sql`${table.currentNlvPct} >= 0 and ${table.currentNlvPct} <= 100 and ${table.targetNlvPct} >= 0 and ${table.targetNlvPct} <= 100 and ${table.maxLossNlvPct} >= 0 and ${table.maxLossNlvPct} <= 100 and ${table.maxLossUsd} >= 0 and (${table.maxProfitUsd} is null or ${table.maxProfitUsd} >= 0) and ${table.spotPrice} > 0 and ${table.contracts} >= 0 and ${table.dte} >= 0`
+      sql`${table.currentNlvPct} >= 0 and ${table.currentNlvPct} <= 100 and ${table.targetNlvPct} >= 0 and ${table.targetNlvPct} <= 100 and ${table.maxLossNlvPct} >= 0 and ${table.maxLossUsd} >= 0 and (${table.maxProfitUsd} is null or ${table.maxProfitUsd} >= 0) and ${table.spotPrice} > 0 and ${table.contracts} >= 0 and ${table.dte} >= 0`
     ),
     check(
       "daily_redeployment_positions_json_check",

@@ -129,9 +129,11 @@ export type DailyRedeploymentRepository = Readonly<{
  */
 export const dailyRedeploymentStructuralFingerprint = (
   position: Readonly<{
-    structure: DailyRedeploymentStructure;
+    action: DailyRedeploymentAction;
     contracts: number;
     legsJson: readonly DailyRedeploymentLegRecord[];
+    structure: DailyRedeploymentStructure;
+    symbol: string;
   }>
 ): string => {
   const sortedLegs = [...position.legsJson]
@@ -151,9 +153,11 @@ export const dailyRedeploymentStructuralFingerprint = (
       return left.strike - right.strike;
     });
   return JSON.stringify({
+    action: position.action,
     contracts: position.contracts,
     legs: sortedLegs,
     structure: position.structure,
+    symbol: position.symbol.toUpperCase(),
   });
 };
 
@@ -348,10 +352,15 @@ export const createDailyRedeploymentRepository = (
 
       const rowsToInsert = positions.map((position) => {
         const previous = existingByKey.get(position.positionKey);
+        const allGatesPassed = position.gatesJson.every((gate) => gate.passed);
+        const requiresPassingGates =
+          previous?.operatorPreference === "approved_proposal" ||
+          previous?.operatorPreference === "auto_rebalance_eligible";
         const keepPreference =
           previous !== undefined &&
           dailyRedeploymentStructuralFingerprint(previous) ===
             dailyRedeploymentStructuralFingerprint(position) &&
+          (!requiresPassingGates || allGatesPassed) &&
           (previous.operatorPreference !== "auto_rebalance_eligible" ||
             position.executionMode === "auto_eligible_intraday");
 

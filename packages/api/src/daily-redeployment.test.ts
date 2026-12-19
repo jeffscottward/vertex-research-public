@@ -433,7 +433,7 @@ describe("dailyRedeployment procedures, auth boundaries, and redaction", () => {
       positionCount: 3,
     });
 
-    // API key read redacts account/USD/contract/reportUrls/operatorNote fields
+    // API key read redacts account/USD/contract/reportUrls/operatorNote/gateInputs/gate-USD/scaled-Greeks
     const keyRead = await readKeyClient.dailyRedeployment.latest({});
     expect(keyRead.viewerReadOnly).toBe(true);
     expect(keyRead.plan?.nlvReferenceUsd).toBeNull();

@@ -134,6 +134,19 @@ export const DailyRedeploymentGateInputsSchema = z
   })
   .strict();
 
+export const DailyRedeploymentGateInputsOutputSchema = z
+  .object({
+    earningsWithin7Days: z.boolean(),
+    existingOpenPremiumUsd: z
+      .number()
+      .finite()
+      .nonnegative()
+      .max(1e12)
+      .nullable(),
+    qualityHoldPassed: z.boolean(),
+  })
+  .strict();
+
 export const DailyRedeploymentGateVerdictSchema = z
   .object({
     detail: storableString(1, 400),
@@ -267,7 +280,7 @@ export const DailyRedeploymentPositionOutputSchema = z
     dte: z.number().int().nonnegative(),
     executionMode: DailyRedeploymentExecutionModeSchema,
     exitRule: z.literal(GOLIVE_EXIT_RULE),
-    gateInputs: DailyRedeploymentGateInputsSchema,
+    gateInputs: DailyRedeploymentGateInputsOutputSchema,
     gates: z.array(DailyRedeploymentGateVerdictSchema),
     greeks: z
       .object({
