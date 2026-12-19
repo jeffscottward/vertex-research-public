@@ -666,8 +666,9 @@ class EnginePolicyTests(unittest.TestCase):
         folder = tempfile.TemporaryDirectory(prefix="paper-deploy-policy-")
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
-        # Anchor the policy clock to the SIGNAL fixture date so EXPIRY (2026-12-18) never rolls past wall-clock UTC.
-        self.now = datetime(2026, 11, 11, 15, 0, tzinfo=timezone.utc).timestamp()
+        self.now = datetime(
+            SIGNAL.year, SIGNAL.month, SIGNAL.day, 15, 0, tzinfo=timezone.utc
+        ).timestamp()
         # Every path the policy can read stays inside the temp folder.
         self.env = {"NAUTILUS_ACCOUNT_SNAPSHOT_DIR": str(self.folder)}
         for name in ("RESERVATIONS_ENV", "OPEN_RISK_ENV"):

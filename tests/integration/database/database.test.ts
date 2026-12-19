@@ -92,6 +92,8 @@ const VERTEX_PRIMARY_KEYS: Readonly<Record<string, string>> = {
   breadth90_days: "date",
   breadth90_events: "id",
   breadth90_status: "id",
+  daily_redeployment_plans: "plan_date",
+  daily_redeployment_positions: "plan_date,position_key",
   deployment_requests: "id",
   flow_book: "symbol,at",
   flow_book_snapshots: "symbol,captured_at",

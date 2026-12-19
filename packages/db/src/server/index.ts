@@ -350,6 +350,19 @@ export type {
   ContactThrottleResult,
 } from "./contact-throttle-repository.ts";
 export { createContactThrottleRepository } from "./contact-throttle-repository.ts";
+export {
+  createDailyRedeploymentRepository,
+  DAILY_REDEPLOYMENT_RECENT_LIMIT,
+  type DailyRedeploymentPlanSnapshot,
+  type DailyRedeploymentPlanSummaryRecord,
+  type DailyRedeploymentPlanUpsertInput,
+  type DailyRedeploymentPositionUpsertInput,
+  type DailyRedeploymentReadResult,
+  type DailyRedeploymentRepository,
+  type DailyRedeploymentSetPreferenceInput,
+  type DailyRedeploymentUpsertResult,
+  dailyRedeploymentStructuralFingerprint,
+} from "./daily-redeployment-repository.ts";
 export type {
   DashboardFeatureSummary,
   DashboardRepository,

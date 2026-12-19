@@ -65,6 +65,7 @@ const PORTAL_NAVIGATION_HREFS = [
   "/today",
   "/todos",
   "/portfolio",
+  "/redeployment",
   "/drafts",
   "/journal",
   "/research",

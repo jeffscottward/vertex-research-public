@@ -1,0 +1,215 @@
+"use client";
+
+import {
+  type DailyRedeploymentLatestOutput,
+  GOLIVE_EXIT_RULE,
+} from "@darkfactory/api";
+
+import type { DailyRedeploymentGateway } from "../../components/portal/daily-redeployment-client.ts";
+import { DailyRedeploymentWorkspace } from "../../components/portal/daily-redeployment-workspace.tsx";
+import type { LabEntry } from "../registry.ts";
+
+const LAB_PLAN: DailyRedeploymentLatestOutput = {
+  liveExecutionEnabled: false,
+  plan: {
+    buckets: [
+      {
+        currentPct: 0,
+        deltaPct: 1.5,
+        id: "trend",
+        name: "Trend & index beta",
+        status: "underweight",
+        targetPct: 1.5,
+      },
+    ],
+    cashReservePct: 98.5,
+    currentAtRiskPct: 0,
+    generatedAt: "2026-12-18T05:00:00.000Z",
+    marketNotes: [
+      {
+        claimCounts: {
+          cannotCheck: 0,
+          contradicted: 0,
+          supported: 1,
+          unverified: 1,
+        },
+        confidence: "medium",
+        id: "lab-note-1",
+        reviewBy: "2026-12-31",
+        stance: "risk-off",
+        theme: "Demo macro regime note (fake)",
+      },
+    ],
+    nlvReferenceUsd: 360_000,
+    nlvSource: "model_reference",
+    phases: [
+      {
+        durationDays: 2,
+        executionMode: "manual_approval",
+        id: "phase-open",
+        label: "Next open",
+        startDayOffset: 0,
+        triggerCondition: "Regular session open",
+      },
+    ],
+    planDate: "2026-12-18",
+    positions: [
+      {
+        action: "rebalance",
+        allGatesPassed: true,
+        bucketId: "trend",
+        bucketName: "Trend & index beta",
+        contracts: 2,
+        currentNlvPct: 0,
+        deltaNlvPct: 0.75,
+        dte: 45,
+        executionMode: "manual_approval",
+        exitRule: GOLIVE_EXIT_RULE,
+        gateInputs: {
+          earningsWithin7Days: false,
+          existingOpenPremiumUsd: 0,
+          qualityHoldPassed: true,
+        },
+        gates: [
+          {
+            detail: "putDebitVertical (2 defined-risk legs, zero shares)",
+            id: "defined_risk_options_only",
+            label: "Defined-risk options only",
+            passed: true,
+          },
+          {
+            detail: "0.75% NLV vs 2.0% cap",
+            id: "max_loss_2pct_nlv",
+            label: "Max loss <= 2% NLV",
+            passed: true,
+          },
+          {
+            detail: "0.75% NLV in SPY vs 2.0% <365 DTE cap",
+            id: "premium_cap_per_name",
+            label: "Per-name premium cap",
+            passed: true,
+          },
+          {
+            detail: "Long/debit option structure",
+            id: "short_option_exclusions",
+            label: "Options selling exclusions",
+            passed: true,
+          },
+          {
+            detail: "Standing exit rule active",
+            id: "standing_exit_rule",
+            label: "Standing options exit rule",
+            passed: true,
+          },
+        ],
+        greeks: {
+          delta: -0.42,
+          gamma: 0.01,
+          ivAvg: 0.2,
+          theta: 0.05,
+          vega: 0.3,
+        },
+        isLeaps: false,
+        legs: [
+          {
+            delta: -0.5,
+            expiry: "2027-02-19",
+            gamma: 0.015,
+            iv: 0.21,
+            optionType: "put",
+            premium: 13.5,
+            side: "long",
+            strike: 720,
+            theta: -0.1,
+            vega: 0.4,
+          },
+          {
+            delta: -0.29,
+            expiry: "2027-02-19",
+            gamma: 0.01,
+            iv: 0.19,
+            optionType: "put",
+            premium: 9.0,
+            side: "short",
+            strike: 700,
+            theta: -0.07,
+            vega: 0.25,
+          },
+        ],
+        maxLossNlvPct: 0.75,
+        maxLossUsd: 900,
+        maxProfitUsd: 3100,
+        netDebitOrCreditUsd: -900,
+        operatorNote: null,
+        operatorPreference: "manual_pending",
+        phaseId: "phase-open",
+        phaseWindowLabel: "Next open",
+        planDate: "2026-12-18",
+        positionKey: "lab-spy-put-debit",
+        preferenceUpdatedAt: null,
+        preferenceUpdatedBy: null,
+        rank: 1,
+        rationale: "Demo defined-risk put debit spread (fake data)",
+        spotPrice: 719,
+        structure: "putDebitVertical",
+        symbol: "SPY",
+        targetNlvPct: 0.75,
+      },
+    ],
+    regimeSummary: "risk_off",
+    reportUrls: { htmlUrl: null, pdfFilename: null },
+    sourceMetadata: {
+      generatorVersion: "1.0.0",
+      optionChainAsOf: "2026-12-18T20:30:00Z",
+      planId: "funded-lower-bar-pie",
+      planVersion: 1,
+      regimeAsOf: "2026-12-18T00:00:00Z",
+      scheduledSlot: "2026-12-18T00:00:00 America/New_York",
+    },
+    summaryHeadline: "Demo midnight redeployment snapshot (fake data)",
+    targetAtRiskPct: 1.5,
+    updatedAt: "2026-12-18T05:00:00.000Z",
+  },
+  proposalOnly: true,
+  recentDates: [
+    {
+      approvedCount: 0,
+      autoEligibleCount: 0,
+      generatedAt: "2026-12-18T05:00:00.000Z",
+      passedGateCount: 1,
+      planDate: "2026-12-18",
+      positionCount: 1,
+      regimeSummary: "risk_off",
+      targetAtRiskPct: 1.5,
+    },
+  ],
+  viewerReadOnly: false,
+};
+
+export const labDailyRedeploymentGateway: DailyRedeploymentGateway = {
+  latest: async () => LAB_PLAN,
+  setPreference: async (input) => ({
+    liveExecutionEnabled: false,
+    position: {
+      ...(LAB_PLAN.plan?.positions[0] as NonNullable<
+        DailyRedeploymentLatestOutput["plan"]
+      >["positions"][number]),
+      operatorNote: input.note ?? null,
+      operatorPreference: input.preference,
+      preferenceUpdatedAt: "2026-12-18T06:00:00.000Z",
+    },
+    proposalOnly: true,
+  }),
+};
+
+export const REDEPLOYMENT_LAB_ENTRIES: readonly LabEntry[] = [
+  {
+    group: "Portfolio",
+    id: "redeployment",
+    render: () => (
+      <DailyRedeploymentWorkspace gateway={labDailyRedeploymentGateway} />
+    ),
+    route: "/redeployment",
+    title: "Daily redeployment",
+  },
+];

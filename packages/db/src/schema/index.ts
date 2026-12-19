@@ -41,6 +41,7 @@ export * from "./vertex-order-claims.ts";
 export * from "./paper-orders.ts";
 export * from "./sealed-holdout.ts";
 export * from "./agent-durable-outcomes.ts";
+export * from "./daily-redeployment.ts";
 import type {
   SealedHoldoutScope,
   SealedHoldoutStatus,
