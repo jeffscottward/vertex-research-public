@@ -636,23 +636,31 @@ def evaluate_conviction(
         if valid_rv is not None and valid_iv is not None
         else None
     )
+    iv_rich_vs_rv = (
+        valid_rv is not None
+        and valid_iv is not None
+        and (valid_iv / valid_rv) >= config.iv_rich_vs_rv_ratio
+    )
+    rv_above_iv = valid_rv is not None and valid_iv is not None and valid_rv > valid_iv
+    rv_ge_iv = valid_rv is not None and valid_iv is not None and valid_rv >= valid_iv
 
     if "selling_exclusion_earnings_week" in short_leg_exclusions and structure == "long_call":
         warnings.append("earnings_week_iv_crush_risk")
         if enforce:
             failures.append("earnings_week_iv_crush_risk")
 
-    # Factor 1: IV Rank & RV/IV (strictly mutually exclusive bands; Fail beats Strong).
+    # Factor 1: IV Rank & RV/IV (strictly mutually exclusive bands; Fail beats Strong;
+    # unrounded RV/IV comparisons match decide_bullish_call_structure exactly).
     if structure == "long_call":
         iv_mismatch = (
             norm_ivr is not None and norm_ivr >= config.high_iv_rank_threshold
-        ) or (rv_iv_ratio is not None and rv_iv_ratio <= (1.0 / config.iv_rich_vs_rv_ratio))
+        ) or iv_rich_vs_rv
         if iv_mismatch:
             factors["iv_rank_rv_iv"] = "fail"
             failures.append("conviction_iv_mismatch")
         elif (
             norm_ivr is not None and norm_ivr < config.low_iv_rank_strong_threshold
-        ) or (rv_iv_ratio is not None and rv_iv_ratio > 1.0):
+        ) or rv_above_iv:
             factors["iv_rank_rv_iv"] = "strong"
         elif norm_ivr is not None or rv_iv_ratio is not None:
             factors["iv_rank_rv_iv"] = "pass"
@@ -661,11 +669,11 @@ def evaluate_conviction(
     elif structure == "call_debit_spread":
         if (
             norm_ivr is not None and norm_ivr >= config.high_iv_rank_threshold
-        ) or (rv_iv_ratio is not None and rv_iv_ratio <= (1.0 / config.iv_rich_vs_rv_ratio)):
+        ) or iv_rich_vs_rv:
             factors["iv_rank_rv_iv"] = "strong"
         elif norm_ivr is not None or rv_iv_ratio is not None:
             factors["iv_rank_rv_iv"] = "pass"
-            if rv_iv_ratio is not None and rv_iv_ratio >= 1.0:
+            if rv_ge_iv:
                 warnings.append("warning_spread_sold_vol_below_rv")
         else:
             factors["iv_rank_rv_iv"] = "unavailable"
@@ -678,9 +686,14 @@ def evaluate_conviction(
     # Factor 2: Expected Move (breakeven distance in 1-sigma units).
     valid_spot = _positive_finite(spot)
     valid_em = _positive_finite(expected_move_val)
+    valid_breakeven = (
+        float(breakeven)
+        if not isinstance(breakeven, bool) and math.isfinite(breakeven)
+        else None
+    )
     breakeven_sigma: float | None = None
-    if valid_spot is not None and valid_em is not None:
-        breakeven_sigma = round((breakeven - valid_spot) / valid_em, 4)
+    if valid_spot is not None and valid_em is not None and valid_breakeven is not None:
+        breakeven_sigma = round((valid_breakeven - valid_spot) / valid_em, 4)
         if breakeven_sigma > config.max_breakeven_sigma:
             factors["expected_move"] = "fail"
             failures.append("conviction_breakeven_exceeds_expected_move")
@@ -737,10 +750,15 @@ def evaluate_conviction(
     else:
         factors["delta_and_pop"] = "pass"
 
-    # Factor 4: Theta Drag (inspect raw leg theta BEFORE any zero-coercion).
-    raw_thetas_present = long_leg.theta is not None and (
-        short_leg is None or short_leg.theta is not None
-    )
+    # Factor 4: Theta Drag (inspect raw finite leg theta BEFORE any zero-coercion).
+    def _finite_theta(val: float | None) -> float | None:
+        if val is None or isinstance(val, bool) or not math.isfinite(val):
+            return None
+        return float(val)
+
+    long_theta_val = _finite_theta(long_leg.theta)
+    short_theta_val = 0.0 if short_leg is None else _finite_theta(short_leg.theta)
+    valid_entry_debit = _positive_finite(entry_debit_per_share)
     net_theta: float | None = None
     daily_theta_pct: float | None = None
     max_theta_cap = (
@@ -750,15 +768,17 @@ def evaluate_conviction(
         and context.move_pace == "fast"
         else config.max_daily_theta_pct
     )
-    if raw_thetas_present and entry_debit_per_share > 0.0:
-        long_theta = float(long_leg.theta)  # type: ignore[arg-type]
-        short_theta = float(short_leg.theta) if short_leg is not None else 0.0  # type: ignore[arg-type]
-        net_theta = round(long_theta - short_theta, 6)
+    if (
+        long_theta_val is not None
+        and short_theta_val is not None
+        and valid_entry_debit is not None
+    ):
+        net_theta = round(long_theta_val - short_theta_val, 6)
         if net_theta >= 0.0:
             daily_theta_pct = 0.0
             factors["theta_drag"] = "strong"
         else:
-            daily_theta_pct = round(abs(net_theta) / entry_debit_per_share, 4)
+            daily_theta_pct = round(abs(net_theta) / valid_entry_debit, 4)
             if daily_theta_pct > max_theta_cap:
                 factors["theta_drag"] = "fail"
                 failures.append("conviction_theta_drag_excessive")
@@ -777,8 +797,8 @@ def evaluate_conviction(
 
     # Factor 5: Breakeven & Debit-to-Width Analysis.
     breakeven_move_pct = (
-        round((breakeven - valid_spot) / valid_spot, 4)
-        if valid_spot is not None
+        round((valid_breakeven - valid_spot) / valid_spot, 4)
+        if valid_spot is not None and valid_breakeven is not None
         else None
     )
     debit_to_width: float | None = None

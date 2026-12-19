@@ -114,9 +114,11 @@ Attached to `intent.liquidity_checks["conviction_analysis"]` on every bullish ca
   - `high_iv_rank_threshold: float = 0.50`
   - `low_iv_rank_strong_threshold: float = 0.35`
   - `max_debit_to_width_ratio: float = 0.50`
+  - `strong_debit_to_width_ratio: float = 0.40`
   - `iv_rich_vs_rv_ratio: float = 1.25`
   - `rich_otm_skew_iv_diff: float = 0.03`
   - `short_leg_min_delta: float = 0.05`
+  - `min_long_call_delta: float = 0.40`
   - `stock_replacement_delta_target: float = 0.95`
   - `stock_replacement_min_delta: float = 0.85`
   - `stock_replacement_max_delta: float = 0.99`
@@ -130,6 +132,9 @@ Attached to `intent.liquidity_checks["conviction_analysis"]` on every bullish ca
   - `max_daily_theta_pct: float = 0.025`
   - `fast_move_max_daily_theta_pct: float = 0.030`
   - `strong_daily_theta_pct: float = 0.015`
+  - `theta_cliff_warning_dte: int = 30`
+  - `long_call_strong_breakeven_move_pct: float = 0.05`
+  - `stock_replacement_strong_breakeven_move_pct: float = 0.03`
   - `max_loss_pct_nlv: float = 0.02`
   - `short_dte_premium_cap_pct: float = 0.02`
   - `leaps_premium_cap_pct: float = 0.06`

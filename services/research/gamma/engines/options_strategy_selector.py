@@ -451,9 +451,10 @@ class OptionsStrategySelector:
             dte=dte,
         )
         breakeven = round(chosen.strike + chosen.ask, 4)
+        raw_ivr = _raw_iv_rank(setup)
         decision = decide_bullish_call_structure(
             ticker=setup.ticker,
-            iv_rank=_iv_rank(setup),
+            iv_rank=raw_ivr,
             atm_iv=atm_iv,
             skew_label=setup.volatility.skew_label if setup.volatility else "unknown",
             term_structure_label=(
@@ -473,7 +474,7 @@ class OptionsStrategySelector:
             breakeven=breakeven,
             long_leg=chosen,
             short_leg=None,
-            iv_rank=_iv_rank(setup),
+            iv_rank=raw_ivr,
             atm_iv=atm_iv,
             expected_move_val=em_val,
             expected_move_basis=em_basis,
@@ -612,18 +613,23 @@ class OptionsStrategySelector:
         otm_iv_spread: float | None = None
         if ranked_pairs:
             top_buy, top_sell = ranked_pairs[0]
+            buy_iv = top_buy.implied_volatility
+            sell_iv = top_sell.implied_volatility
             if (
-                top_buy.implied_volatility is not None
-                and top_sell.implied_volatility is not None
+                buy_iv is not None
+                and sell_iv is not None
+                and math.isfinite(buy_iv)
+                and math.isfinite(sell_iv)
+                and buy_iv > 0.0
+                and sell_iv > 0.0
             ):
-                otm_iv_spread = round(
-                    top_sell.implied_volatility - top_buy.implied_volatility, 6
-                )
+                otm_iv_spread = round(sell_iv - buy_iv, 6)
 
+        raw_ivr = _raw_iv_rank(setup)
         event_risk = setup.volatility.event_risk if setup.volatility is not None else ()
         decision = decide_bullish_call_structure(
             ticker=setup.ticker,
-            iv_rank=_iv_rank(setup),
+            iv_rank=raw_ivr,
             atm_iv=atm_iv,
             skew_label=setup.volatility.skew_label if setup.volatility else "unknown",
             term_structure_label=(
@@ -707,7 +713,7 @@ class OptionsStrategySelector:
                 breakeven=intent.breakevens[0],
                 long_leg=long_leg,
                 short_leg=short_leg,
-                iv_rank=_iv_rank(setup),
+                iv_rank=raw_ivr,
                 atm_iv=cand_atm_iv,
                 expected_move_val=cand_em,
                 expected_move_basis=cand_em_basis,
@@ -1873,7 +1879,7 @@ def _selection_time(setup: TradeSetup, as_of: datetime | None) -> datetime:
     )
 
 
-def _iv_rank(setup: TradeSetup) -> float | None:
+def _raw_iv_rank(setup: TradeSetup) -> float | None:
     if setup.volatility is None:
         return None
     value = (
@@ -1881,6 +1887,11 @@ def _iv_rank(setup: TradeSetup) -> float | None:
         if setup.volatility.iv_rank is not None
         else setup.volatility.iv_percentile
     )
+    return None if value is None else float(value)
+
+
+def _iv_rank(setup: TradeSetup) -> float | None:
+    value = _raw_iv_rank(setup)
     if value is None:
         return None
     normalized = float(value)

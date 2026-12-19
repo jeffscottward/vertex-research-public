@@ -671,3 +671,85 @@ def test_helper_edge_cases_and_owner_nlv_cap_fail_closed() -> None:
         spot=None, contracts_same_expiry=(), atm_iv=0.25, dte=45
     )
     assert (em_none, basis) == (None, "unavailable")
+
+
+def test_review_regressions_nan_ivr_nan_theta_zero_buy_iv_and_rv_iv_boundary() -> None:
+    # 1. Invalid/NaN/out-of-range iv_rank must not be clamped to 0.0/1.0 before normalize_iv_rank.
+    nan_ivr_setup = _setup(iv_rank=math.nan, front_iv=0.25)
+    nan_res = OptionsStrategySelector().select(
+        setup=nan_ivr_setup,
+        option_chain=_standard_chain(),
+        as_of=NOW,
+        selection_context=CallSelectionContext(),
+    )
+    assert nan_res.strategy_intent is not None
+    assert nan_res.selected_strategy_type == "long_call"
+    conv = nan_res.strategy_intent.liquidity_checks["conviction_analysis"]
+    assert conv["metrics"]["iv_rank"] is None
+    assert conv["factors"]["iv_rank_rv_iv"] == "unavailable"
+
+    base_setup = _setup(iv_rank=0.30, front_iv=0.25)
+    assert base_setup.volatility is not None
+    high_oob_setup = base_setup.model_copy(
+        update={
+            "volatility": base_setup.volatility.model_copy(
+                update={"iv_rank": 150.0, "iv_percentile": 150.0}
+            )
+        }
+    )
+    oob_res = OptionsStrategySelector().select(
+        setup=high_oob_setup,
+        option_chain=_standard_chain(),
+        as_of=NOW,
+        selection_context=CallSelectionContext(),
+    )
+    assert oob_res.strategy_intent is not None
+    assert oob_res.selected_strategy_type == "long_call"
+    assert oob_res.strategy_intent.liquidity_checks["conviction_analysis"]["metrics"]["iv_rank"] is None
+
+    # 2. NaN and +inf leg theta must route to unavailable / conviction_missing_theta (never pass/strong).
+    for bad_theta in (math.nan, math.inf):
+        res_theta = OptionsStrategySelector().select(
+            setup=_setup(iv_rank=0.25, front_iv=0.25),
+            option_chain=_standard_chain(long_theta=bad_theta),
+            as_of=NOW,
+            selection_context=CallSelectionContext(enforce_conviction_gate=True),
+        )
+        assert res_theta.strategy_intent is None
+        long_rejs = [
+            t
+            for t in res_theta.rejected_trades
+            if (t.details or {}).get("strategy_type") == "long_call"
+        ]
+        assert long_rejs
+        assert "conviction_missing_theta" in long_rejs[0].details["failure_codes"]
+
+    # 3. Zero/missing sentinel IV (0.0) on long call must NOT trigger rich_otm_call_skew.
+    zero_iv_res = OptionsStrategySelector().select(
+        setup=_setup(iv_rank=0.30, front_iv=0.25, skew_label="balanced"),
+        option_chain=_standard_chain(long_iv=0.0, short_iv=0.25),
+        as_of=NOW,
+        selection_context=CallSelectionContext(),
+    )
+    assert zero_iv_res.strategy_intent is not None
+    assert zero_iv_res.selected_strategy_type == "long_call"
+    assert "rich_otm_call_skew" not in (
+        zero_iv_res.strategy_intent.liquidity_checks["structure_decision"]["spread_triggers"]
+    )
+
+    # 4. Unrounded RV/IV boundary parity: RV=0.20001, IV=0.25 -> IV/RV = 1.24993 < 1.25;
+    #    both router and Factor 1 must agree (long_call passes, no conviction_iv_mismatch).
+    boundary_res = OptionsStrategySelector().select(
+        setup=_setup(iv_rank=0.35, front_iv=0.25),
+        option_chain=_standard_chain(long_iv=0.25, long_theta=-0.03),
+        as_of=NOW,
+        selection_context=CallSelectionContext(
+            realized_vol=0.20001,
+            enforce_conviction_gate=True,
+        ),
+    )
+    assert boundary_res.strategy_intent is not None
+    assert boundary_res.selected_strategy_type == "long_call"
+    b_conv = boundary_res.strategy_intent.liquidity_checks["conviction_analysis"]
+    assert b_conv["passed"] is True
+    assert "conviction_iv_mismatch" not in b_conv["failure_codes"]

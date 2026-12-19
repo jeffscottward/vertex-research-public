@@ -3,7 +3,7 @@
 - **Card:** `vertex-ig-reel-dg-hnqug0zf`
 - **Date:** 2026-12-18
 - **Host:** `omarchy-rig` (`127.0.0.1:8787`)
-- **Scope:** Research-only strategy selection and conviction filtering for bullish options trades (Python Gamma selector + TypeScript API evaluator + strategy spec). No live orders, no paper orders, no arming, no broker changes, and no risk-setting changes.
+- **Scope:** Research-only strategy selection and conviction filtering for bullish options trades (Python Gamma selector + strategy spec; TypeScript API evaluator deferred per EGM `egm-zoom-out` review until an oRPC/UI consumer exists). No live orders, no paper orders, no arming, no broker changes, and no risk-setting changes.
 - **Rule:** Method questions of trading research jobs go to the trading knowledge bases, not to the owner (owner decision 2026-11-14, owner Discord message (private)). A knowledge-base answer is research input. It never authorizes a trade.
 
 ## Neutral Research Question Sent
