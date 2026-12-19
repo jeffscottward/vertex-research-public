@@ -1,0 +1,493 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1200 640"
+  role="img"
+  aria-label="Before vs After: Macro-Optics Economic Dashboard additions in Vertex Research"
+>
+  <defs>
+    <style>
+    .bg {
+      fill: #0d1117;
+    }
+    .panel {
+      fill: #161b22;
+      stroke: #30363d;
+      stroke-width: 1.5;
+      rx: 12;
+    }
+    .panel-hi {
+      fill: #161b22;
+      stroke: #d4a72c;
+      stroke-width: 1.8;
+      rx: 12;
+    }
+    .sub {
+      fill: #0f141b;
+      stroke: #262c36;
+      stroke-width: 1;
+      rx: 8;
+    }
+    .h1 {
+      fill: #f0f6fc;
+      font:
+        700 24px -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        sans-serif;
+    }
+    .h2 {
+      fill: #f0f6fc;
+      font:
+        700 16px -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        sans-serif;
+    }
+    .lbl {
+      fill: #8b949e;
+      font:
+        600 11px -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        sans-serif;
+      letter-spacing: 1.2px;
+    }
+    .txt {
+      fill: #c9d1d9;
+      font:
+        500 13px -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        sans-serif;
+    }
+    .mono {
+      fill: #f0f6fc;
+      font:
+        700 13px ui-monospace,
+        SFMono-Regular,
+        Menlo,
+        monospace;
+    }
+    .mono-sm {
+      fill: #8b949e;
+      font:
+        500 11px ui-monospace,
+        SFMono-Regular,
+        Menlo,
+        monospace;
+    }
+    .gold {
+      fill: #d4a72c;
+    }
+    .up {
+      fill: #3fb950;
+    }
+    .dn {
+      fill: #f85149;
+    }
+    .info {
+      fill: #58a6ff;
+    }
+    .warn {
+      fill: #d29922;
+    }
+    .muted {
+      fill: #6e7681;
+    }
+    </style>
+  </defs>
+
+  <rect width="1200" height="640" class="bg" />
+  <rect x="36" y="24" width="1128" height="4" fill="#d4a72c" rx="2" />
+  <text x="36" y="58" class="h1">
+    Vertex Research Economic Dashboard — Before vs After
+  </text>
+  <text x="36" y="79" class="lbl">
+    CLEAN-ROOM FREE MACRO FEEDS (KEYLESS FRED + CFTC + FED + ETFS) · RESEARCH
+    CONTEXT ONLY
+  </text>
+
+  <!-- LEFT: BEFORE -->
+  <rect x="36" y="102" width="490" height="504" class="panel" />
+  <text x="60" y="132" class="lbl">BEFORE · FRAGMENTED MACRO SURFACES</text>
+  <text x="60" y="156" class="h2">
+    No Composite Index, Pillar Scorecards, or Cohort Sentiment
+  </text>
+
+  <!-- Before card 1: /markets -->
+  <rect x="60" y="176" width="442" height="122" class="sub" />
+  <circle
+    cx="84"
+    cy="202"
+    r="11"
+    fill="#21262d"
+    stroke="#58a6ff"
+    stroke-width="1.5"
+  />
+  <path
+    d="M78 205 L82 199 L86 203 L90 196"
+    fill="none"
+    stroke="#58a6ff"
+    stroke-width="1.8"
+  />
+  <text x="106" y="206" class="h2">/markets — Partial Raw Readouts</text>
+  <text x="76" y="232" class="txt">
+    • Flat FRED table (9 series) + Buffett / Consumer / NAAIM card
+  </text>
+  <text x="76" y="254" class="txt">
+    • 3-signal Re-Entry checklist (DXY, HY OAS, KRE/SPY)
+  </text>
+  <text
+    x="76"
+    y="276"
+    class="dn"
+    font-family="-apple-system,sans-serif"
+    font-size="13"
+    font-weight="600"
+  >
+    × No 0–100 diffusion index, 5-pillar scores, or base effects
+  </text>
+
+  <!-- Before card 2: /calendar -->
+  <rect x="60" y="314" width="442" height="118" class="sub" />
+  <rect
+    x="74"
+    y="330"
+    width="20"
+    height="18"
+    rx="3"
+    fill="none"
+    stroke="#8b949e"
+    stroke-width="1.6"
+  />
+  <line x1="74" y1="336" x2="94" y2="336" stroke="#8b949e" stroke-width="1.4" />
+  <text x="106" y="344" class="h2">/calendar — Bare Date/Title Agenda</text>
+  <text x="76" y="370" class="txt">
+    • Lists release date + name from market-watch-bot + 8-K
+  </text>
+  <text
+    x="76"
+    y="392"
+    class="dn"
+    font-family="-apple-system,sans-serif"
+    font-size="13"
+    font-weight="600"
+  >
+    × Missing Last/Prior print, 3M trend tone, pillars &amp; context
+  </text>
+  <text
+    x="76"
+    y="414"
+    class="dn"
+    font-family="-apple-system,sans-serif"
+    font-size="13"
+    font-weight="600"
+  >
+    × No This Week / Next Week U.S. macro release workbench
+  </text>
+
+  <!-- Before card 3: Sentiment gap -->
+  <rect x="60" y="448" width="442" height="134" class="sub" />
+  <circle
+    cx="84"
+    cy="476"
+    r="11"
+    fill="#21262d"
+    stroke="#d29922"
+    stroke-width="1.5"
+  />
+  <path
+    d="M84 476 L90 470"
+    stroke="#d29922"
+    stroke-width="2"
+    stroke-linecap="round"
+  />
+  <text x="106" y="480" class="h2">Sentiment &amp; Macro Regime Gaps</text>
+  <text x="76" y="506" class="txt">
+    • Separate ETF regime table (SPY/QQQ/IWM/DIA technicals)
+  </text>
+  <text
+    x="76"
+    y="528"
+    class="dn"
+    font-family="-apple-system,sans-serif"
+    font-size="13"
+    font-weight="600"
+  >
+    × No 4-cohort Fear/Greed (Main St, Top 1%, Retail, Inst.)
+  </text>
+  <text
+    x="76"
+    y="550"
+    class="dn"
+    font-family="-apple-system,sans-serif"
+    font-size="13"
+    font-weight="600"
+  >
+    × No K-gap, Smart-Money gap, or Data vs Market verdicts
+  </text>
+
+  <!-- CENTER TRANSITION ARROW -->
+  <path
+    d="M542 354 L594 354"
+    stroke="#d4a72c"
+    stroke-width="4"
+    stroke-linecap="round"
+  />
+  <polygon points="592,344 612,354 592,364" fill="#d4a72c" />
+  <text x="574" y="334" text-anchor="middle" class="lbl" fill="#d4a72c">
+    oRPC
+  </text>
+  <text x="574" y="380" text-anchor="middle" class="mono-sm">4 Exhibits</text>
+
+  <!-- RIGHT: AFTER -->
+  <rect x="624" y="102" width="540" height="504" class="panel-hi" />
+  <text x="648" y="132" class="lbl" fill="#d4a72c">
+    AFTER · /macro ECONOMIC DASHBOARD (4 EXHIBITS + DRAWERS)
+  </text>
+  <text x="648" y="156" class="h2">
+    Unified 5-Pillar Diffusion Monitor, Sentiment &amp; Calendar
+  </text>
+
+  <!-- Mini Exhibit 1 visual: Hero + Bar/Line Dual-Axis -->
+  <rect x="648" y="172" width="246" height="194" class="sub" />
+  <text x="662" y="192" class="lbl" fill="#58a6ff">
+    EXHIBIT 1 · INDEX VS SPY
+  </text>
+  <text x="662" y="220" class="mono" font-size="22">0–100</text>
+  <text
+    x="734"
+    y="216"
+    class="up"
+    font-family="-apple-system,sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    50 = neutral
+  </text>
+  <text x="734" y="230" class="mono-sm">1Y · 2Y · 5Y · Max</text>
+  <!-- Mini dual-axis bar+line chart -->
+  <line
+    x1="662"
+    y1="292"
+    x2="878"
+    y2="292"
+    stroke="#6e7681"
+    stroke-dasharray="3 3"
+    stroke-width="1"
+  />
+  <rect x="668" y="272" width="12" height="20" fill="#3fb950" opacity="0.65" />
+  <rect x="686" y="262" width="12" height="30" fill="#3fb950" opacity="0.65" />
+  <rect x="704" y="268" width="12" height="24" fill="#3fb950" opacity="0.65" />
+  <rect x="722" y="280" width="12" height="12" fill="#3fb950" opacity="0.65" />
+  <rect x="740" y="292" width="12" height="14" fill="#f85149" opacity="0.65" />
+  <rect x="758" y="292" width="12" height="24" fill="#f85149" opacity="0.65" />
+  <rect x="776" y="292" width="12" height="32" fill="#f85149" opacity="0.65" />
+  <rect x="794" y="292" width="12" height="26" fill="#f85149" opacity="0.65" />
+  <rect x="812" y="282" width="12" height="10" fill="#3fb950" opacity="0.65" />
+  <rect x="830" y="274" width="12" height="18" fill="#3fb950" opacity="0.65" />
+  <rect
+    x="848"
+    y="292"
+    width="12"
+    height="20"
+    fill="none"
+    stroke="#8b949e"
+    stroke-width="1.5"
+  />
+  <!-- Colored SPY trend line -->
+  <polyline
+    points="674,316 692,306 710,296 728,288 746,278"
+    fill="none"
+    stroke="#3fb950"
+    stroke-width="2.2"
+  />
+  <polyline
+    points="746,278 764,292 782,304 800,298"
+    fill="none"
+    stroke="#f85149"
+    stroke-width="2.2"
+  />
+  <polyline
+    points="800,298 818,284 836,272 854,280"
+    fill="none"
+    stroke="#3fb950"
+    stroke-width="2.2"
+  />
+  <text x="662" y="352" class="mono-sm">
+    Regime + Policy Strip (Fed/Fiscal)
+  </text>
+
+  <!-- Mini Exhibit 2 visual: 5-Pillar Scorecard + Sparklines -->
+  <rect x="906" y="172" width="234" height="194" class="sub" />
+  <text x="920" y="192" class="lbl" fill="#58a6ff">EXHIBIT 2 · 5 PILLARS</text>
+  <!-- 5 sparkline rows -->
+  <text x="920" y="218" class="txt">Growth</text>
+  <polyline
+    points="996,216 1012,208 1028,212 1044,214"
+    fill="none"
+    stroke="#3fb950"
+    stroke-width="1.8"
+  />
+  <text x="1064" y="218" class="mono">55</text>
+  <text x="1090" y="218" class="mono-sm">Align</text>
+
+  <text x="920" y="246" class="txt">Inflation</text>
+  <polyline
+    points="996,248 1012,244 1028,236 1044,238"
+    fill="none"
+    stroke="#f85149"
+    stroke-width="1.8"
+  />
+  <text x="1064" y="246" class="mono">62</text>
+  <text
+    x="1090"
+    y="246"
+    class="warn"
+    font-family="ui-monospace,monospace"
+    font-size="11"
+  >
+    Divrg
+  </text>
+
+  <text x="920" y="274" class="txt">Labor</text>
+  <polyline
+    points="996,276 1012,272 1028,266 1044,264"
+    fill="none"
+    stroke="#3fb950"
+    stroke-width="1.8"
+  />
+  <text x="1064" y="274" class="mono">59</text>
+  <text x="1090" y="274" class="mono-sm">Align</text>
+
+  <text x="920" y="302" class="txt">Housing</text>
+  <polyline
+    points="996,294 1012,298 1028,304 1044,306"
+    fill="none"
+    stroke="#f85149"
+    stroke-width="1.8"
+  />
+  <text x="1064" y="302" class="mono">25</text>
+  <text x="1090" y="302" class="mono-sm">Align</text>
+
+  <text x="920" y="330" class="txt">Liquidity</text>
+  <polyline
+    points="996,322 1012,326 1028,332 1044,334"
+    fill="none"
+    stroke="#f85149"
+    stroke-width="1.8"
+  />
+  <text x="1064" y="330" class="mono">37</text>
+  <text
+    x="1090"
+    y="330"
+    class="warn"
+    font-family="ui-monospace,monospace"
+    font-size="11"
+  >
+    Divrg
+  </text>
+  <text x="920" y="354" class="mono-sm">
+    + Drawer: 24M Chart &amp; Base Effects
+  </text>
+
+  <!-- Mini Exhibit 3 visual: 4-Cohort Sentiment -->
+  <rect x="648" y="380" width="246" height="206" class="sub" />
+  <text x="662" y="400" class="lbl" fill="#58a6ff">EXHIBIT 3 · SENTIMENT</text>
+  <text x="662" y="424" class="txt">4 Cohorts (0 Fear — 100 Greed)</text>
+  <!-- 4 cohort bars -->
+  <text x="662" y="448" class="mono-sm">Main Street</text>
+  <rect x="752" y="439" width="120" height="9" fill="#21262d" rx="4" />
+  <rect x="752" y="439" width="53" height="9" fill="#f85149" rx="4" />
+
+  <text x="662" y="472" class="mono-sm">Top 1%</text>
+  <rect x="752" y="463" width="120" height="9" fill="#21262d" rx="4" />
+  <rect x="752" y="463" width="59" height="9" fill="#d29922" rx="4" />
+
+  <text x="662" y="496" class="mono-sm">Retail</text>
+  <rect x="752" y="487" width="120" height="9" fill="#21262d" rx="4" />
+  <rect x="752" y="487" width="38" height="9" fill="#f85149" rx="4" />
+
+  <text x="662" y="520" class="mono-sm">Institutions</text>
+  <rect x="752" y="511" width="120" height="9" fill="#21262d" rx="4" />
+  <rect x="752" y="511" width="35" height="9" fill="#f85149" rx="4" />
+
+  <text x="662" y="548" class="mono-sm" fill="#3fb950">
+    • K-Gap (Top 1% − Main St.)
+  </text>
+  <text x="662" y="566" class="mono-sm" fill="#3fb950">
+    • Smart-Money Gap + 2Y SPY Chart
+  </text>
+
+  <!-- Mini Exhibit 4 visual: U.S. Economic Calendar -->
+  <rect x="906" y="380" width="234" height="206" class="sub" />
+  <text x="920" y="400" class="lbl" fill="#58a6ff">
+    EXHIBIT 4 · ECON CALENDAR
+  </text>
+  <rect x="920" y="412" width="72" height="20" rx="4" fill="#d4a72c" />
+  <text
+    x="956"
+    y="426"
+    text-anchor="middle"
+    fill="#0d1117"
+    font-family="-apple-system,sans-serif"
+    font-size="10"
+    font-weight="700"
+  >
+    This week
+  </text>
+  <rect
+    x="998"
+    y="412"
+    width="72"
+    height="20"
+    rx="4"
+    fill="#21262d"
+    stroke="#30363d"
+  />
+  <text x="1034" y="426" text-anchor="middle" class="mono-sm">Next week</text>
+
+  <text x="920" y="454" class="mono-sm">8:30</text>
+  <text x="954" y="454" class="txt">CPI / PCE</text>
+  <text
+    x="1084"
+    y="454"
+    class="dn"
+    font-family="ui-monospace,monospace"
+    font-size="11"
+  >
+    Rising
+  </text>
+
+  <text x="920" y="480" class="mono-sm">8:30</text>
+  <text x="954" y="480" class="txt">Jobless Clm</text>
+  <text
+    x="1084"
+    y="480"
+    class="up"
+    font-family="ui-monospace,monospace"
+    font-size="11"
+  >
+    Falling
+  </text>
+
+  <text x="920" y="506" class="mono-sm">9:15</text>
+  <text x="954" y="506" class="txt">Ind. Prod.</text>
+  <text
+    x="1084"
+    y="506"
+    class="dn"
+    font-family="ui-monospace,monospace"
+    font-size="11"
+  >
+    Falling
+  </text>
+
+  <text x="920" y="532" class="mono-sm">2:00p</text>
+  <text x="954" y="532" class="txt">FOMC Rate</text>
+  <text x="1084" y="532" class="mono-sm">Flat</text>
+
+  <text x="920" y="564" class="mono-sm" fill="#3fb950">
+    • Last/Prior + Pillars + Why Row
+  </text>
+</svg>

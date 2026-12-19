@@ -38,6 +38,7 @@ from .jobs import (
     finra,
     form4,
     fundamentals,
+    macro_dashboard,
     macro_sentiment,
     sec,
     series,
@@ -82,6 +83,7 @@ JOBS: dict[str, Job] = {
     "yahoo-dividends": dividends.yahoo_dividends,
     "ais-vessels": ais.ais_vessels,
     "cross-asset-prices": cross_asset.cross_asset_prices,
+    "macro-dashboard-fred": macro_dashboard.macro_dashboard_fred,
     "macro-sentiment": macro_sentiment.macro_sentiment,
     "naaim-exposure": macro_sentiment.naaim_exposure,
 }
@@ -117,6 +119,7 @@ JOB_TABLES: dict[str, tuple[str, ...]] = {
     "yahoo-dividends": ("corporate_actions",),
     "cross-asset-prices": ("daily_series",),
     "ais-vessels": ("ais_vessels",),
+    "macro-dashboard-fred": ("macro_points",),
     "macro-sentiment": ("macro_points",),
     "naaim-exposure": ("macro_points",),
 }

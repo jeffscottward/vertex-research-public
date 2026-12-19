@@ -1,0 +1,1003 @@
+{
+  "schemaVersion": "openbb-batch.v1",
+  "job": "macro-dashboard-fred",
+  "openbbVersion": "2.0.1",
+  "tables": [
+    {
+      "table": "macro_points",
+      "rows": [
+        {
+          "date": "2026-10-01",
+          "frequency": "quarterly",
+          "name": "Real gross domestic product, percent change from preceding period SAAR (FRED A191RL1Q225SBEA)",
+          "seriesId": "A191RL1Q225SBEA",
+          "source": "fred",
+          "unit": "percent",
+          "value": 103.5
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "quarterly",
+          "name": "Real gross domestic product, percent change from preceding period SAAR (FRED A191RL1Q225SBEA)",
+          "seriesId": "A191RL1Q225SBEA",
+          "source": "fred",
+          "unit": "percent",
+          "value": 104.75
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "Housing inventory: active listing count in the United States (FRED ACTLISCOUUS)",
+          "seriesId": "ACTLISCOUUS",
+          "source": "fred",
+          "unit": "number",
+          "value": 120.5
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "Housing inventory: active listing count in the United States (FRED ACTLISCOUUS)",
+          "seriesId": "ACTLISCOUUS",
+          "source": "fred",
+          "unit": "number",
+          "value": 121.75
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "Average weekly hours of all employees, total private (FRED AWHAETP)",
+          "seriesId": "AWHAETP",
+          "source": "fred",
+          "unit": "hours",
+          "value": 114.5
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "Average weekly hours of all employees, total private (FRED AWHAETP)",
+          "seriesId": "AWHAETP",
+          "source": "fred",
+          "unit": "hours",
+          "value": 115.75
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "weekly",
+          "name": "Commercial and industrial loans, all commercial banks (FRED BUSLOANS)",
+          "seriesId": "BUSLOANS",
+          "source": "fred",
+          "unit": "billions of usd",
+          "value": 124.0
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "weekly",
+          "name": "Commercial and industrial loans, all commercial banks (FRED BUSLOANS)",
+          "seriesId": "BUSLOANS",
+          "source": "fred",
+          "unit": "billions of usd",
+          "value": 125.25
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "weekly",
+          "name": "Continued claims (insured unemployment) (FRED CCSA)",
+          "seriesId": "CCSA",
+          "source": "fred",
+          "unit": "number",
+          "value": 113.0
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "weekly",
+          "name": "Continued claims (insured unemployment) (FRED CCSA)",
+          "seriesId": "CCSA",
+          "source": "fred",
+          "unit": "number",
+          "value": 114.25
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "Average hourly earnings of all employees, total private (FRED CES0500000003)",
+          "seriesId": "CES0500000003",
+          "source": "fred",
+          "unit": "usd",
+          "value": 117.0
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "Average hourly earnings of all employees, total private (FRED CES0500000003)",
+          "seriesId": "CES0500000003",
+          "source": "fred",
+          "unit": "usd",
+          "value": 118.25
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "Chicago Fed National Activity Index: three-month moving average (FRED CFNAIMA3)",
+          "seriesId": "CFNAIMA3",
+          "source": "fred",
+          "unit": "index",
+          "value": 106.5
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "Chicago Fed National Activity Index: three-month moving average (FRED CFNAIMA3)",
+          "seriesId": "CFNAIMA3",
+          "source": "fred",
+          "unit": "index",
+          "value": 107.75
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "Consumer price index for all urban consumers: all items (FRED CPIAUCSL)",
+          "seriesId": "CPIAUCSL",
+          "source": "fred",
+          "unit": "index",
+          "value": 109.0
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "Consumer price index for all urban consumers: all items (FRED CPIAUCSL)",
+          "seriesId": "CPIAUCSL",
+          "source": "fred",
+          "unit": "index",
+          "value": 110.25
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "Consumer price index for all urban consumers: all items less food and energy (FRED CPILFESL)",
+          "seriesId": "CPILFESL",
+          "source": "fred",
+          "unit": "index",
+          "value": 109.5
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "Consumer price index for all urban consumers: all items less food and energy (FRED CPILFESL)",
+          "seriesId": "CPILFESL",
+          "source": "fred",
+          "unit": "index",
+          "value": 110.75
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "S&P CoreLogic Case-Shiller U.S. National Home Price Index (FRED CSUSHPINSA)",
+          "seriesId": "CSUSHPINSA",
+          "source": "fred",
+          "unit": "index",
+          "value": 121.0
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "S&P CoreLogic Case-Shiller U.S. National Home Price Index (FRED CSUSHPINSA)",
+          "seriesId": "CSUSHPINSA",
+          "source": "fred",
+          "unit": "index",
+          "value": 122.25
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "Consumer price index for all urban consumers: shelter (FRED CUSR0000SAH1)",
+          "seriesId": "CUSR0000SAH1",
+          "source": "fred",
+          "unit": "index",
+          "value": 111.0
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "Consumer price index for all urban consumers: shelter (FRED CUSR0000SAH1)",
+          "seriesId": "CUSR0000SAH1",
+          "source": "fred",
+          "unit": "index",
+          "value": 112.25
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "Consumer price index for all urban consumers: services less energy services (FRED CUSR0000SASLE)",
+          "seriesId": "CUSR0000SASLE",
+          "source": "fred",
+          "unit": "index",
+          "value": 111.5
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "Consumer price index for all urban consumers: services less energy services (FRED CUSR0000SASLE)",
+          "seriesId": "CUSR0000SASLE",
+          "source": "fred",
+          "unit": "index",
+          "value": 112.75
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "Manufacturers' new orders: durable goods (FRED DGORDER)",
+          "seriesId": "DGORDER",
+          "source": "fred",
+          "unit": "millions of usd",
+          "value": 101.5
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "Manufacturers' new orders: durable goods (FRED DGORDER)",
+          "seriesId": "DGORDER",
+          "source": "fred",
+          "unit": "millions of usd",
+          "value": 102.75
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "Existing home sales (FRED EXHOSLUSM495S)",
+          "seriesId": "EXHOSLUSM495S",
+          "source": "fred",
+          "unit": "number",
+          "value": 119.5
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "Existing home sales (FRED EXHOSLUSM495S)",
+          "seriesId": "EXHOSLUSM495S",
+          "source": "fred",
+          "unit": "number",
+          "value": 120.75
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "Philadelphia Fed Manufacturing Survey current general activity (FRED GACDFSA066MSFRBPHI)",
+          "seriesId": "GACDFSA066MSFRBPHI",
+          "source": "fred",
+          "unit": "index",
+          "value": 100.5
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "Philadelphia Fed Manufacturing Survey current general activity (FRED GACDFSA066MSFRBPHI)",
+          "seriesId": "GACDFSA066MSFRBPHI",
+          "source": "fred",
+          "unit": "index",
+          "value": 101.75
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "Empire State Manufacturing Survey current general business conditions (FRED GACDISA066MSFRBNY)",
+          "seriesId": "GACDISA066MSFRBNY",
+          "source": "fred",
+          "unit": "index",
+          "value": 100.0
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "Empire State Manufacturing Survey current general business conditions (FRED GACDISA066MSFRBNY)",
+          "seriesId": "GACDISA066MSFRBNY",
+          "source": "fred",
+          "unit": "index",
+          "value": 101.25
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "weekly",
+          "name": "US regular all formulations gas price (FRED GASREGW)",
+          "seriesId": "GASREGW",
+          "source": "fred",
+          "unit": "usd",
+          "value": 112.5
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "weekly",
+          "name": "US regular all formulations gas price (FRED GASREGW)",
+          "seriesId": "GASREGW",
+          "source": "fred",
+          "unit": "usd",
+          "value": 113.75
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "New privately-owned housing units started (FRED HOUST)",
+          "seriesId": "HOUST",
+          "source": "fred",
+          "unit": "thousands",
+          "value": 118.5
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "New privately-owned housing units started (FRED HOUST)",
+          "seriesId": "HOUST",
+          "source": "fred",
+          "unit": "thousands",
+          "value": 119.75
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "Purchase only house price index for the United States (FRED HPIPONM226S)",
+          "seriesId": "HPIPONM226S",
+          "source": "fred",
+          "unit": "index",
+          "value": 121.5
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "Purchase only house price index for the United States (FRED HPIPONM226S)",
+          "seriesId": "HPIPONM226S",
+          "source": "fred",
+          "unit": "index",
+          "value": 122.75
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "New one family houses sold (FRED HSN1F)",
+          "seriesId": "HSN1F",
+          "source": "fred",
+          "unit": "thousands",
+          "value": 119.0
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "New one family houses sold (FRED HSN1F)",
+          "seriesId": "HSN1F",
+          "source": "fred",
+          "unit": "thousands",
+          "value": 120.25
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "Industrial production: total index (FRED INDPRO)",
+          "seriesId": "INDPRO",
+          "source": "fred",
+          "unit": "index",
+          "value": 105.5
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "Industrial production: total index (FRED INDPRO)",
+          "seriesId": "INDPRO",
+          "source": "fred",
+          "unit": "index",
+          "value": 106.75
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "Import price index: all commodities (FRED IR)",
+          "seriesId": "IR",
+          "source": "fred",
+          "unit": "index",
+          "value": 107.5
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "Import price index: all commodities (FRED IR)",
+          "seriesId": "IR",
+          "source": "fred",
+          "unit": "index",
+          "value": 108.75
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "Job openings: total nonfarm (FRED JTSJOL)",
+          "seriesId": "JTSJOL",
+          "source": "fred",
+          "unit": "thousands",
+          "value": 115.5
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "Job openings: total nonfarm (FRED JTSJOL)",
+          "seriesId": "JTSJOL",
+          "source": "fred",
+          "unit": "thousands",
+          "value": 116.75
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "Quits: total nonfarm rate (FRED JTSQUR)",
+          "seriesId": "JTSQUR",
+          "source": "fred",
+          "unit": "percent",
+          "value": 115.0
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "Quits: total nonfarm rate (FRED JTSQUR)",
+          "seriesId": "JTSQUR",
+          "source": "fred",
+          "unit": "percent",
+          "value": 116.25
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "Employment-population ratio: 25-54 years (FRED LNS12300060)",
+          "seriesId": "LNS12300060",
+          "source": "fred",
+          "unit": "percent",
+          "value": 116.5
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "Employment-population ratio: 25-54 years (FRED LNS12300060)",
+          "seriesId": "LNS12300060",
+          "source": "fred",
+          "unit": "percent",
+          "value": 117.75
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "M2 money stock (FRED M2SL)",
+          "seriesId": "M2SL",
+          "source": "fred",
+          "unit": "billions of usd",
+          "value": 123.0
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "M2 money stock (FRED M2SL)",
+          "seriesId": "M2SL",
+          "source": "fred",
+          "unit": "billions of usd",
+          "value": 124.25
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "University of Michigan: 1-year inflation expectation (FRED MICH)",
+          "seriesId": "MICH",
+          "source": "fred",
+          "unit": "percent",
+          "value": 107.0
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "University of Michigan: 1-year inflation expectation (FRED MICH)",
+          "seriesId": "MICH",
+          "source": "fred",
+          "unit": "percent",
+          "value": 108.25
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "weekly",
+          "name": "30-year fixed rate mortgage average in the United States (FRED MORTGAGE30US)",
+          "seriesId": "MORTGAGE30US",
+          "source": "fred",
+          "unit": "percent",
+          "value": 122.0
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "weekly",
+          "name": "30-year fixed rate mortgage average in the United States (FRED MORTGAGE30US)",
+          "seriesId": "MORTGAGE30US",
+          "source": "fred",
+          "unit": "percent",
+          "value": 123.25
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "Monthly supply of new houses in the United States (FRED MSACSR)",
+          "seriesId": "MSACSR",
+          "source": "fred",
+          "unit": "months",
+          "value": 120.0
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "Monthly supply of new houses in the United States (FRED MSACSR)",
+          "seriesId": "MSACSR",
+          "source": "fred",
+          "unit": "months",
+          "value": 121.25
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "Federal surplus or deficit, monthly (FRED MTSDS133FMS)",
+          "seriesId": "MTSDS133FMS",
+          "source": "fred",
+          "unit": "millions of usd",
+          "value": 125.5
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "Federal surplus or deficit, monthly (FRED MTSDS133FMS)",
+          "seriesId": "MTSDS133FMS",
+          "source": "fred",
+          "unit": "millions of usd",
+          "value": 126.75
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "Federal outlays, monthly (FRED MTSO133FMS)",
+          "seriesId": "MTSO133FMS",
+          "source": "fred",
+          "unit": "millions of usd",
+          "value": 125.0
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "Federal outlays, monthly (FRED MTSO133FMS)",
+          "seriesId": "MTSO133FMS",
+          "source": "fred",
+          "unit": "millions of usd",
+          "value": 126.25
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "Manufacturers' new orders: nondefense capital goods excluding aircraft (FRED NEWORDER)",
+          "seriesId": "NEWORDER",
+          "source": "fred",
+          "unit": "millions of usd",
+          "value": 101.0
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "Manufacturers' new orders: nondefense capital goods excluding aircraft (FRED NEWORDER)",
+          "seriesId": "NEWORDER",
+          "source": "fred",
+          "unit": "millions of usd",
+          "value": 102.25
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "All employees, total nonfarm payrolls (FRED PAYEMS)",
+          "seriesId": "PAYEMS",
+          "source": "fred",
+          "unit": "thousands",
+          "value": 116.0
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "All employees, total nonfarm payrolls (FRED PAYEMS)",
+          "seriesId": "PAYEMS",
+          "source": "fred",
+          "unit": "thousands",
+          "value": 117.25
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "Real personal consumption expenditures (FRED PCEC96)",
+          "seriesId": "PCEC96",
+          "source": "fred",
+          "unit": "billions of usd",
+          "value": 104.0
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "Real personal consumption expenditures (FRED PCEC96)",
+          "seriesId": "PCEC96",
+          "source": "fred",
+          "unit": "billions of usd",
+          "value": 105.25
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "Real personal consumption expenditures: durable goods (FRED PCEDGC96)",
+          "seriesId": "PCEDGC96",
+          "source": "fred",
+          "unit": "billions of usd",
+          "value": 104.5
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "Real personal consumption expenditures: durable goods (FRED PCEDGC96)",
+          "seriesId": "PCEDGC96",
+          "source": "fred",
+          "unit": "billions of usd",
+          "value": 105.75
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "Personal consumption expenditures: chain-type price index (FRED PCEPI)",
+          "seriesId": "PCEPI",
+          "source": "fred",
+          "unit": "index",
+          "value": 110.0
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "Personal consumption expenditures: chain-type price index (FRED PCEPI)",
+          "seriesId": "PCEPI",
+          "source": "fred",
+          "unit": "index",
+          "value": 111.25
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "Personal consumption expenditures excluding food and energy price index (FRED PCEPILFE)",
+          "seriesId": "PCEPILFE",
+          "source": "fred",
+          "unit": "index",
+          "value": 110.5
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "Personal consumption expenditures excluding food and energy price index (FRED PCEPILFE)",
+          "seriesId": "PCEPILFE",
+          "source": "fred",
+          "unit": "index",
+          "value": 111.75
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "New privately-owned housing units authorized in permit-issuing places (FRED PERMIT)",
+          "seriesId": "PERMIT",
+          "source": "fred",
+          "unit": "thousands",
+          "value": 118.0
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "New privately-owned housing units authorized in permit-issuing places (FRED PERMIT)",
+          "seriesId": "PERMIT",
+          "source": "fred",
+          "unit": "thousands",
+          "value": 119.25
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "Producer price index by commodity: final demand less foods and energy (FRED PPIFES)",
+          "seriesId": "PPIFES",
+          "source": "fred",
+          "unit": "index",
+          "value": 108.5
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "Producer price index by commodity: final demand less foods and energy (FRED PPIFES)",
+          "seriesId": "PPIFES",
+          "source": "fred",
+          "unit": "index",
+          "value": 109.75
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "Producer price index by commodity: final demand (FRED PPIFIS)",
+          "seriesId": "PPIFIS",
+          "source": "fred",
+          "unit": "index",
+          "value": 108.0
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "Producer price index by commodity: final demand (FRED PPIFIS)",
+          "seriesId": "PPIFIS",
+          "source": "fred",
+          "unit": "index",
+          "value": 109.25
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "Personal saving rate (FRED PSAVERT)",
+          "seriesId": "PSAVERT",
+          "source": "fred",
+          "unit": "percent",
+          "value": 126.0
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "Personal saving rate (FRED PSAVERT)",
+          "seriesId": "PSAVERT",
+          "source": "fred",
+          "unit": "percent",
+          "value": 127.25
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "Advance retail sales: retail trade and food services (FRED RSAFS)",
+          "seriesId": "RSAFS",
+          "source": "fred",
+          "unit": "millions of usd",
+          "value": 102.5
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "Advance retail sales: retail trade and food services (FRED RSAFS)",
+          "seriesId": "RSAFS",
+          "source": "fred",
+          "unit": "millions of usd",
+          "value": 103.75
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "Advance retail sales: retail trade and food services, excluding motor vehicles (FRED RSXFS)",
+          "seriesId": "RSXFS",
+          "source": "fred",
+          "unit": "millions of usd",
+          "value": 103.0
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "Advance retail sales: retail trade and food services, excluding motor vehicles (FRED RSXFS)",
+          "seriesId": "RSXFS",
+          "source": "fred",
+          "unit": "millions of usd",
+          "value": 104.25
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "Real-time Sahm Rule recession indicator (FRED SAHMREALTIME)",
+          "seriesId": "SAHMREALTIME",
+          "source": "fred",
+          "unit": "percent",
+          "value": 117.5
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "Real-time Sahm Rule recession indicator (FRED SAHMREALTIME)",
+          "seriesId": "SAHMREALTIME",
+          "source": "fred",
+          "unit": "percent",
+          "value": 118.75
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "daily",
+          "name": "5-year breakeven inflation rate (FRED T5YIE)",
+          "seriesId": "T5YIE",
+          "source": "fred",
+          "unit": "percent",
+          "value": 112.0
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "daily",
+          "name": "5-year breakeven inflation rate (FRED T5YIE)",
+          "seriesId": "T5YIE",
+          "source": "fred",
+          "unit": "percent",
+          "value": 113.25
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "Capacity utilization: total index (FRED TCU)",
+          "seriesId": "TCU",
+          "source": "fred",
+          "unit": "percent",
+          "value": 106.0
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "Capacity utilization: total index (FRED TCU)",
+          "seriesId": "TCU",
+          "source": "fred",
+          "unit": "percent",
+          "value": 107.25
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "All employees, temporary help services (FRED TEMPHELPS)",
+          "seriesId": "TEMPHELPS",
+          "source": "fred",
+          "unit": "thousands",
+          "value": 114.0
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "All employees, temporary help services (FRED TEMPHELPS)",
+          "seriesId": "TEMPHELPS",
+          "source": "fred",
+          "unit": "thousands",
+          "value": 115.25
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "Total consumer credit owned and securitized (FRED TOTALSL)",
+          "seriesId": "TOTALSL",
+          "source": "fred",
+          "unit": "billions of usd",
+          "value": 124.5
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "Total consumer credit owned and securitized (FRED TOTALSL)",
+          "seriesId": "TOTALSL",
+          "source": "fred",
+          "unit": "billions of usd",
+          "value": 125.75
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "weekly",
+          "name": "Loans and leases in bank credit, all commercial banks (FRED TOTLL)",
+          "seriesId": "TOTLL",
+          "source": "fred",
+          "unit": "billions of usd",
+          "value": 123.5
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "weekly",
+          "name": "Loans and leases in bank credit, all commercial banks (FRED TOTLL)",
+          "seriesId": "TOTLL",
+          "source": "fred",
+          "unit": "billions of usd",
+          "value": 124.75
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "All employees, total private payrolls (FRED USPRIV)",
+          "seriesId": "USPRIV",
+          "source": "fred",
+          "unit": "thousands",
+          "value": 113.5
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "All employees, total private payrolls (FRED USPRIV)",
+          "seriesId": "USPRIV",
+          "source": "fred",
+          "unit": "thousands",
+          "value": 114.75
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "Real personal income excluding current transfer receipts (FRED W875RX1)",
+          "seriesId": "W875RX1",
+          "source": "fred",
+          "unit": "billions of usd",
+          "value": 105.0
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "monthly",
+          "name": "Real personal income excluding current transfer receipts (FRED W875RX1)",
+          "seriesId": "W875RX1",
+          "source": "fred",
+          "unit": "billions of usd",
+          "value": 106.25
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "weekly",
+          "name": "Weekly Economic Index (Lewis-Mertens-Stock) (FRED WEI)",
+          "seriesId": "WEI",
+          "source": "fred",
+          "unit": "percent",
+          "value": 102.0
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "weekly",
+          "name": "Weekly Economic Index (Lewis-Mertens-Stock) (FRED WEI)",
+          "seriesId": "WEI",
+          "source": "fred",
+          "unit": "percent",
+          "value": 103.25
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "quarterly",
+          "name": "Share of total net worth held by the top 1% (FRED DFA WFRBST01134)",
+          "seriesId": "WFRBST01134",
+          "source": "fred",
+          "unit": "percent",
+          "value": 126.5
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "quarterly",
+          "name": "Share of total net worth held by the top 1% (FRED DFA WFRBST01134)",
+          "seriesId": "WFRBST01134",
+          "source": "fred",
+          "unit": "percent",
+          "value": 127.75
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "weekly",
+          "name": "Reserve balances with Federal Reserve Banks (FRED WRESBAL)",
+          "seriesId": "WRESBAL",
+          "source": "fred",
+          "unit": "millions of usd",
+          "value": 122.5
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "weekly",
+          "name": "Reserve balances with Federal Reserve Banks (FRED WRESBAL)",
+          "seriesId": "WRESBAL",
+          "source": "fred",
+          "unit": "millions of usd",
+          "value": 123.75
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "weekly",
+          "name": "Retail money market funds (FRED WRMFNS)",
+          "seriesId": "WRMFNS",
+          "source": "fred",
+          "unit": "billions of usd",
+          "value": 127.0
+        },
+        {
+          "date": "2026-11-01",
+          "frequency": "weekly",
+          "name": "Retail money market funds (FRED WRMFNS)",
+          "seriesId": "WRMFNS",
+          "source": "fred",
+          "unit": "billions of usd",
+          "value": 128.25
+        }
+      ]
+    }
+  ],
+  "warnings": []
+}

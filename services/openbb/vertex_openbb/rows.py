@@ -32,6 +32,7 @@ DAILY_BAR_SYMBOLS = ETF_IDS + FUTURE_IDS
 CROSS_ASSET_IDS = (
     "BTC-USD", "SPX", "HGX", "DXY", "MOVE", "US02Y", "DBC", "KWEB", "KRE", "SOXX", "JETS",
     "XLB", "XLC", "XLE", "XLF", "XLI", "XLK", "XLP", "XLRE", "XLU", "XLV", "XLY",
+    "CPER", "ITB", "XRT", "ARKK", "SPHB", "SPLV", "HYG", "IEF",
 )
 COT_CATEGORIES = (
     "dealer", "asset_manager", "leveraged_funds", "producer_merchant",
