@@ -174,6 +174,109 @@ const emitAndSleep = async (
   return 0;
 };
 
+type NetworkRetryContext = Readonly<{
+  attempt: number;
+  maxAttempts: number;
+  monotonicNow: () => number;
+  options: PostWith429BackoffOptions | undefined;
+  policy: BackoffPolicy;
+  random: () => number;
+  sleep: (ms: number) => Promise<void>;
+  startedAt: number;
+  waitedMs: number;
+}>;
+
+const handleNetworkErrorRetry = (
+  error: unknown,
+  ctx: NetworkRetryContext
+): Promise<number> => {
+  const remainingBudgetMs = computeRemainingBudget(
+    ctx.policy,
+    ctx.startedAt,
+    ctx.monotonicNow,
+    ctx.waitedMs
+  );
+  if (ctx.attempt > ctx.policy.maxRetries) {
+    throw new TransientNetworkError(
+      error,
+      ctx.attempt,
+      "retries",
+      ctx.waitedMs
+    );
+  }
+  if (remainingBudgetMs === 0) {
+    throw new TransientNetworkError(error, ctx.attempt, "budget", ctx.waitedMs);
+  }
+  const { delayMs, source } = chooseBackoffDelay(
+    ctx.policy,
+    ctx.attempt,
+    remainingBudgetMs,
+    null,
+    ctx.random
+  );
+  return emitAndSleep(
+    {
+      attempt: ctx.attempt,
+      delayMs,
+      maxAttempts: ctx.maxAttempts,
+      remainingBudgetMs: Math.max(0, remainingBudgetMs - delayMs),
+      source,
+      status: null,
+    },
+    ctx.options,
+    ctx.sleep
+  );
+};
+
+type StopDecision = Readonly<{
+  exhaustedReason: BackoffExhaustedReason | null;
+  retryAfterMs: number | null;
+}>;
+
+const evaluateResponseStop = (
+  response: Response,
+  attempt: number,
+  policy: BackoffPolicy,
+  remainingBudgetMs: number,
+  retry5xx: boolean,
+  now: () => number
+):
+  | Readonly<{ kind: "stop"; stop: StopDecision }>
+  | Readonly<{ kind: "retry"; retryAfterMs: number | null }> => {
+  const retryable =
+    response.status === 429 ||
+    (retry5xx && response.status >= 500 && response.status <= 599);
+  if (!retryable) {
+    return {
+      kind: "stop",
+      stop: { exhaustedReason: null, retryAfterMs: null },
+    };
+  }
+  if (attempt > policy.maxRetries) {
+    return {
+      kind: "stop",
+      stop: { exhaustedReason: "retries", retryAfterMs: null },
+    };
+  }
+  if (remainingBudgetMs === 0) {
+    return {
+      kind: "stop",
+      stop: { exhaustedReason: "budget", retryAfterMs: null },
+    };
+  }
+  const retryAfterMs = parseRetryAfterMs(
+    response.headers.get("retry-after"),
+    now()
+  );
+  if (retryAfterMs !== null && retryAfterMs > remainingBudgetMs) {
+    return {
+      kind: "stop",
+      stop: { exhaustedReason: "budget", retryAfterMs },
+    };
+  }
+  return { kind: "retry", retryAfterMs };
+};
+
 /**
  * Executes a POST request with bounded equal-jittered exponential backoff and Retry-After handling
  * for HTTP 429 responses, and optionally for HTTP 5xx responses and transient transport/network
@@ -209,37 +312,17 @@ export const postWith429Backoff = async (
       if (!retryNetworkErrors) {
         throw error;
       }
-      const remainingBudgetMs = computeRemainingBudget(
-        policy,
-        startedAt,
-        monotonicNow,
-        waitedMs
-      );
-      if (attempt > policy.maxRetries) {
-        throw new TransientNetworkError(error, attempt, "retries", waitedMs);
-      }
-      if (remainingBudgetMs === 0) {
-        throw new TransientNetworkError(error, attempt, "budget", waitedMs);
-      }
-      const { delayMs, source } = chooseBackoffDelay(
-        policy,
+      waitedMs += await handleNetworkErrorRetry(error, {
         attempt,
-        remainingBudgetMs,
-        null,
-        random
-      );
-      waitedMs += await emitAndSleep(
-        {
-          attempt,
-          delayMs,
-          maxAttempts,
-          remainingBudgetMs: Math.max(0, remainingBudgetMs - delayMs),
-          source,
-          status: null,
-        },
+        maxAttempts,
+        monotonicNow,
         options,
-        sleep
-      );
+        policy,
+        random,
+        sleep,
+        startedAt,
+        waitedMs,
+      });
       attempt += 1;
       continue;
     }
@@ -251,60 +334,22 @@ export const postWith429Backoff = async (
       waitedMs
     );
 
-    const retryable =
-      response.status === 429 ||
-      (retry5xx && response.status >= 500 && response.status <= 599);
-    if (!retryable) {
-      const text = await response.text();
-      return {
-        attempts: attempt,
-        exhaustedReason: null,
-        remainingBudgetMs,
-        response,
-        retryAfterMs: null,
-        text,
-        totalWaitMs: waitedMs,
-      };
-    }
-
-    if (attempt > policy.maxRetries) {
-      const text = await response.text();
-      return {
-        attempts: attempt,
-        exhaustedReason: "retries",
-        remainingBudgetMs,
-        response,
-        retryAfterMs: null,
-        text,
-        totalWaitMs: waitedMs,
-      };
-    }
-
-    if (remainingBudgetMs === 0) {
-      const text = await response.text();
-      return {
-        attempts: attempt,
-        exhaustedReason: "budget",
-        remainingBudgetMs: 0,
-        response,
-        retryAfterMs: null,
-        text,
-        totalWaitMs: waitedMs,
-      };
-    }
-
-    const retryAfterMs = parseRetryAfterMs(
-      response.headers.get("retry-after"),
-      now()
+    const decision = evaluateResponseStop(
+      response,
+      attempt,
+      policy,
+      remainingBudgetMs,
+      retry5xx,
+      now
     );
-    if (retryAfterMs !== null && retryAfterMs > remainingBudgetMs) {
+    if (decision.kind === "stop") {
       const text = await response.text();
       return {
         attempts: attempt,
-        exhaustedReason: "budget",
+        exhaustedReason: decision.stop.exhaustedReason,
         remainingBudgetMs,
         response,
-        retryAfterMs,
+        retryAfterMs: decision.stop.retryAfterMs,
         text,
         totalWaitMs: waitedMs,
       };
@@ -314,7 +359,7 @@ export const postWith429Backoff = async (
       policy,
       attempt,
       remainingBudgetMs,
-      retryAfterMs,
+      decision.retryAfterMs,
       random
     );
 

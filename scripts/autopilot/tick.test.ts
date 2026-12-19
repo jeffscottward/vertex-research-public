@@ -56,6 +56,17 @@ describe("autopilot tick client", () => {
     expect(missing.err.join("")).toContain("VERTEX_AGENT_API_KEY is required");
     const blank = io({ ...env, VERTEX_ORIGIN: " " });
     expect(await runAutopilotTick([], blank.io)).toBe(1);
+    const badScheme = io({ ...env, VERTEX_ORIGIN: "ftp://vertex.localhost" });
+    expect(await runAutopilotTick([], badScheme.io)).toBe(1);
+    expect(badScheme.post).not.toHaveBeenCalled();
+    expect(badScheme.err.join("")).toContain(
+      "VERTEX_ORIGIN must use http or https"
+    );
+    const badHeader = io({ ...env, VERTEX_AGENT_API_KEY: "bad\nsecret-key" });
+    expect(await runAutopilotTick([], badHeader.io)).toBe(1);
+    expect(badHeader.post).not.toHaveBeenCalled();
+    expect(badHeader.err.join("")).toContain("autopilot tick failed:");
+    expect(badHeader.err.join("")).not.toContain("bad\nsecret-key");
     const denied = io(env, new Response("forbidden", { status: 403 }));
     expect(await runAutopilotTick([], denied.io)).toBe(1);
     expect(denied.err.join("")).toContain("HTTP 403: forbidden");

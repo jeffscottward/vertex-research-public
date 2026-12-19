@@ -3,13 +3,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   AUTOPILOT_429_BACKOFF_POLICY,
   type BackoffRetryEvent,
-  TransientNetworkError,
   format429RetryLog,
   formatHttpError,
   isTransientHttpStatus,
   parseRetryAfterMs,
   postWith429Backoff,
   sanitizeErrorText,
+  TransientNetworkError,
 } from "./http-429-backoff.ts";
 
 const URL_TARGET = "http://vertex.localhost/api/orpc/autopilot/campaigns/tick";

@@ -10,12 +10,12 @@
 
 import {
   type BackoffPolicy,
-  TransientNetworkError,
   format429RetryLog,
   formatHttpError,
   isTransientHttpStatus,
   postWith429Backoff,
   sanitizeErrorText,
+  TransientNetworkError,
 } from "../lib/http-429-backoff.ts";
 
 export type AutopilotTickIo = Readonly<{
@@ -47,19 +47,30 @@ export const runAutopilotTick = async (
 ): Promise<number> => {
   let apiKey = "";
   try {
-    const origin = new URL(required(io.env, "VERTEX_ORIGIN")).origin;
+    const parsedOrigin = new URL(required(io.env, "VERTEX_ORIGIN"));
+    if (
+      parsedOrigin.protocol !== "http:" &&
+      parsedOrigin.protocol !== "https:"
+    ) {
+      throw new Error("VERTEX_ORIGIN must use http or https");
+    }
+    const origin = parsedOrigin.origin;
     apiKey = required(io.env, "VERTEX_AGENT_API_KEY");
+    // Validate header syntax before entering the retry loop so malformed keys fail fast (exit 1).
+    const headers = Object.fromEntries(
+      new Headers({
+        "content-type": "application/json",
+        origin,
+        "x-api-key": apiKey,
+      }).entries()
+    );
     const [id] = argv;
     const result = await postWith429Backoff(
       io.post,
       `${origin}/api/orpc/autopilot/campaigns/tick`,
       {
         body: JSON.stringify({ json: id === undefined ? {} : { id } }),
-        headers: {
-          "content-type": "application/json",
-          origin,
-          "x-api-key": apiKey,
-        },
+        headers,
         method: "POST",
       },
       {
