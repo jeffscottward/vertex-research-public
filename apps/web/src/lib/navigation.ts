@@ -146,13 +146,13 @@ export const PORTAL_RESEARCH_NAVIGATION: readonly NavigationItem[] =
     { href: "/baskets", icon: ShoppingBasket, label: "Baskets" },
     { href: "/pick-lists", icon: ListOrdered, label: "Pick lists" },
     { href: "/plays", icon: Lightbulb, label: "Plays" },
-    { href: "/papers", icon: ScrollText, label: "Papers" },
     { href: "/rotation-matrix", icon: Grid3x3, label: "Rotation matrix" },
     { href: "/sector-rotation", icon: Orbit, label: "Sector rotation" },
     { href: "/deep-value", icon: Gem, label: "Deep value screen" },
     { href: "/valuation-screen", icon: Funnel, label: "Valuation screen" },
     { href: "/congress-trades", icon: Landmark, label: "Congress trades" },
     { href: "/smart-money", icon: Coins, label: "Smart money" },
+    { href: "/papers", icon: ScrollText, label: "Papers" },
     { href: "/risk-allocator", icon: Scale, label: "Risk allocator" },
   ]);
 
