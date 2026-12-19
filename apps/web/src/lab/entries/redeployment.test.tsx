@@ -18,7 +18,7 @@ describe("redeployment lab entry", () => {
     if (entry === undefined) throw new Error("Missing redeployment lab entry");
     const host = await mountLab(entry.render(new URLSearchParams()));
     await Promise.resolve();
-    expect(host.querySelector("h1")?.textContent).toBe("Daily redeployment");
+    expect(host.querySelector("h1")?.textContent).toBe("Redeployment");
 
     const latest = await labDailyRedeploymentGateway.latest();
     expect(latest.proposalOnly).toBe(true);

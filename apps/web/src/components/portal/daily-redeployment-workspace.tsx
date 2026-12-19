@@ -379,9 +379,7 @@ export const DailyRedeploymentWorkspace = ({
     <div className="space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-bold text-2xl text-foreground">
-            Daily redeployment
-          </h1>
+          <h1 className="font-bold text-2xl text-foreground">Redeployment</h1>
           <p className="text-muted-foreground text-sm">
             Midnight 24/7 defined-risk options rebalancing plan (00:00 ET)
           </p>
