@@ -53,6 +53,7 @@ import {
   Palette,
   Play,
   Plug,
+  Repeat,
   Rewind,
   Scale,
   ScrollText,
@@ -125,6 +126,7 @@ export const PORTAL_OVERVIEW_NAVIGATION: readonly NavigationItem[] =
 export const PORTAL_PORTFOLIO_NAVIGATION: readonly NavigationItem[] =
   Object.freeze([
     { href: "/portfolio", icon: Wallet, label: "Portfolio" },
+    { href: "/redeployment", icon: Repeat, label: "Redeployment" },
     { href: "/drafts", icon: FileCheck, label: "Order drafts" },
     { href: "/journal", icon: NotebookPen, label: "Trade journal" },
   ]);
@@ -394,6 +396,7 @@ const VERTEX_PORTAL_ROUTE_PATHS = Object.freeze([
   "/flow",
   "/day-trading",
   "/deployments",
+  "/redeployment",
   "/drafts",
   "/engines",
   "/semantic-terms",
