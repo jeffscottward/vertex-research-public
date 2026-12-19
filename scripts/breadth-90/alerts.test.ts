@@ -196,10 +196,70 @@ describe("channels", () => {
     const [url, init] = vi.mocked(fake.fetch).mock.calls[0] ?? [];
     expect(url).toBe("https://ntfy.sh");
     expect(JSON.parse(String(init?.body))).toMatchObject({
+      markdown: true,
       priority: 3,
       tags: ["test_tube"],
       topic: "omp-secret",
     });
+    expect(alert.body).toContain("\n\n---\n\n");
+    expect(alert.body).not.toMatch(/[^\n]\n---/);
+  });
+
+  it("discord pins the Research only footer even when body exceeds 1900 chars", async () => {
+    const longAlert = {
+      ...alert,
+      body: `${"x".repeat(2500)}\n\n---\n\nResearch only: no orders are placed.`,
+    };
+    const fetchMock = vi.fn(
+      async (_url: string, _init?: RequestInit) =>
+        new Response(JSON.stringify({ ok: true }), { status: 200 })
+    );
+    const fake = io({ fetch: fetchMock });
+    const res = await sendDiscord(fake, longAlert);
+    expect(res.ok).toBe(true);
+    const [, init] = fetchMock.mock.calls[0] ?? [];
+    const sent = JSON.parse(String(init?.body)) as { text: string };
+    expect(sent.text.length).toBeLessThanOrEqual(1900);
+    expect(sent.text).toContain("Research only: no orders are placed.");
+
+    // Oversized body without Research-only footer still truncates cleanly to <= 1900 chars
+    const plainRes = await sendDiscord(fake, {
+      ...alert,
+      body: "y".repeat(2500),
+    });
+    expect(plainRes.ok).toBe(true);
+    const [, plainInit] = fetchMock.mock.calls[1] ?? [];
+    const plainSent = JSON.parse(String(plainInit?.body)) as { text: string };
+    expect(plainSent.text.length).toBeLessThanOrEqual(1900);
+    expect(plainSent.text.endsWith("…")).toBe(true);
+  });
+
+  it("ntfy caps oversized body at <= 3800 UTF-8 bytes with or without divider footer", async () => {
+    const longAlert = {
+      ...alert,
+      body: `${"🟩 ".repeat(1100)}\n\n---\n\nResearch only: no orders are placed.`,
+    };
+    const fake = io();
+    const res = await sendNtfy(fake, longAlert);
+    expect(res.ok).toBe(true);
+    const [, init] = vi.mocked(fake.fetch).mock.calls[0] ?? [];
+    const sent = JSON.parse(String(init?.body)) as {
+      markdown: boolean;
+      message: string;
+    };
+    expect(sent.markdown).toBe(true);
+    expect(Buffer.byteLength(sent.message, "utf8")).toBeLessThanOrEqual(3800);
+    expect(sent.message).toContain("Research only: no orders are placed.");
+
+    const noDivider = await sendNtfy(fake, {
+      ...alert,
+      body: "🟩 ".repeat(1100),
+    });
+    expect(noDivider.ok).toBe(true);
+    const [, init2] = vi.mocked(fake.fetch).mock.calls[1] ?? [];
+    const sent2 = JSON.parse(String(init2?.body)) as { message: string };
+    expect(Buffer.byteLength(sent2.message, "utf8")).toBeLessThanOrEqual(3800);
+    expect(sent2.message.endsWith("…")).toBe(true);
   });
 
   it("ntfy fails closed on missing, invalid or disabled config and on a reply without id", async () => {

@@ -28,6 +28,7 @@ fed-events            330  21600  1  ~/.local/bin/vertex-openbb-run fed-events
 treasury-tga          330  14400  2  ~/.local/bin/vertex-openbb-run treasury-tga
 oecd-cli              330  86400  2  ~/.local/bin/vertex-openbb-run oecd-cli
 fred-keyless          330  21600  2  ~/.local/bin/vertex-openbb-run fred-keyless
+macro-dashboard-fred  330  21600  2  ~/.local/bin/vertex-openbb-run macro-dashboard-fred
 finra-otc             330  21600  2  ~/.local/bin/vertex-openbb-run finra-otc
 finra-short-interest  330  43200  2  ~/.local/bin/vertex-openbb-run finra-short-interest
 finra-short-volume    330  10800  2  ~/.local/bin/vertex-openbb-run finra-short-volume

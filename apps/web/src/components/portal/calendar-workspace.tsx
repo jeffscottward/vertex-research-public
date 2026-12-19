@@ -9,7 +9,7 @@ import type {
   MarketNewsWatchlistOutput,
 } from "@darkfactory/api";
 import { Button, PageHeader, StatusBadge } from "@darkfactory/ui";
-import { RotateCcw } from "lucide-react";
+import { Globe, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -247,18 +247,26 @@ export const CalendarWorkspace = ({
     <div className="space-y-6">
       <PageHeader
         actions={
-          <Button
-            className="min-h-11"
-            disabled={loading}
-            onClick={() => {
-              setContextReload((count) => count + 1);
-              setNewsReload((count) => count + 1);
-            }}
-            variant="secondary"
-          >
-            <RotateCcw aria-hidden="true" className="size-4" />
-            Refresh
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button asChild className="min-h-11" size="sm" variant="outline">
+              <Link href="/macro#calendar" prefetch={false}>
+                <Globe aria-hidden="true" className="size-4" />
+                Economic dashboard
+              </Link>
+            </Button>
+            <Button
+              className="min-h-11"
+              disabled={loading}
+              onClick={() => {
+                setContextReload((count) => count + 1);
+                setNewsReload((count) => count + 1);
+              }}
+              variant="secondary"
+            >
+              <RotateCcw aria-hidden="true" className="size-4" />
+              Refresh
+            </Button>
+          </div>
         }
         description="Economic releases and earnings filings for your watchlist on one agenda."
         status={

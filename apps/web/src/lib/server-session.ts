@@ -72,6 +72,7 @@ const PORTAL_PATH_ROOTS = [
   "/risk-allocator",
   "/quant-lab",
   "/markets",
+  "/macro",
   "/knowledge",
   "/optimizations",
   "/autopilot",

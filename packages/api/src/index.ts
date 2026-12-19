@@ -21,6 +21,8 @@ export {
   sweepParamApplies,
 } from "./backtest-sweep-grid.ts";
 export { redactClickRoute, redactClickText } from "./click-log-redaction.ts";
+export * from "./contracts/economic-dashboard.ts";
+export * from "./economic-dashboard.ts";
 export * from "./gate-profiles.ts";
 export * from "./option-combo-stress.ts";
 export {

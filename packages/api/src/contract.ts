@@ -60,6 +60,7 @@ import { openbbPriceFreshnessContract } from "./contracts/price-freshness.ts";
 import { sectorRotationContract } from "./contracts/sector-rotation.ts";
 import { sectorBreadthContract } from "./contracts/sector-breadth.ts";
 import { breadth90Contract } from "./contracts/breadth-90.ts";
+import { economicDashboardContract } from "./contracts/economic-dashboard.ts";
 import { macroReentryContract } from "./contracts/macro-reentry.ts";
 import { macroSentimentContract } from "./contracts/macro-sentiment.ts";
 import { marketReadoutsContract } from "./contracts/market-readouts.ts";
@@ -379,6 +380,7 @@ export const appContract = {
   sectorBreadth: sectorBreadthContract,
   sectorRotation: sectorRotationContract,
   breadth90: breadth90Contract,
+  economicDashboard: economicDashboardContract,
   macroReentry: macroReentryContract,
   macroSentiment: macroSentimentContract,
   marketReadouts: marketReadoutsContract,

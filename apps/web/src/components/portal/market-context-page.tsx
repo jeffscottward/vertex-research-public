@@ -7,7 +7,8 @@
 // Used by: apps/web/src/app/(portal)/markets/page.tsx.
 // See: market-regime-section.tsx, market-context-workspace.tsx, market-feeds-workspace.tsx, market-source-status.ts.
 import { Button, PageHeader, StatusBadge } from "@darkfactory/ui";
-import { RotateCcw } from "lucide-react";
+import { Globe, RotateCcw } from "lucide-react";
+import Link from "next/link";
 import { type ReactNode, useState } from "react";
 
 import {
@@ -77,18 +78,26 @@ export const MarketContextPage = ({
     <div className="space-y-5" data-slot="sticky-tabs">
       <PageHeader
         actions={
-          <Button
-            className="min-h-11"
-            disabled={healthBusy || regimeBusy || volatilityBusy || feedsBusy}
-            // Each workspace reports its own busy flag when the new load starts and settles; the
-            // page does not preset it, so a load that settles before that render cannot leave the
-            // button stuck disabled. Late responses are ignored inside each workspace.
-            onClick={() => setRefreshSignal((count) => count + 1)}
-            variant="secondary"
-          >
-            <RotateCcw aria-hidden="true" className="size-4" />
-            Refresh
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button asChild className="min-h-11" size="sm" variant="outline">
+              <Link href="/macro" prefetch={false}>
+                <Globe aria-hidden="true" className="size-4" />
+                Economic dashboard
+              </Link>
+            </Button>
+            <Button
+              className="min-h-11"
+              disabled={healthBusy || regimeBusy || volatilityBusy || feedsBusy}
+              // Each workspace reports its own busy flag when the new load starts and settles; the
+              // page does not preset it, so a load that settles before that render cannot leave the
+              // button stuck disabled. Late responses are ignored inside each workspace.
+              onClick={() => setRefreshSignal((count) => count + 1)}
+              variant="secondary"
+            >
+              <RotateCcw aria-hidden="true" className="size-4" />
+              Refresh
+            </Button>
+          </div>
         }
         description="Volatility, gamma exposure, macro curves and macro news. Public data, refreshed every minute; read-only."
         status={

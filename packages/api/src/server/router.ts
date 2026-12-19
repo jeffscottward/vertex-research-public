@@ -85,6 +85,7 @@ import { ibkrRecoveryRouter } from "./ibkr-recovery.ts";
 import { instantBacktestRouter } from "./instant-backtest.ts";
 import { jevVerdictRouter } from "./jev-verdict.ts";
 import { lseDataRouter } from "./lse-data.ts";
+import { economicDashboardRouter } from "./economic-dashboard.ts";
 import { macroReentryRouter } from "./macro-reentry.ts";
 import { macroSentimentRouter } from "./macro-sentiment.ts";
 import { marketContextRouter } from "./market-context.ts";
@@ -1813,6 +1814,7 @@ export const appRouter = api.router({
   instantBacktest: instantBacktestRouter,
   jevVerdict: jevVerdictRouter,
   lseData: lseDataRouter,
+  economicDashboard: economicDashboardRouter,
   macroReentry: macroReentryRouter,
   macroSentiment: macroSentimentRouter,
   marketContext: marketContextRouter,

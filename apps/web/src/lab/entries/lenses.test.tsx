@@ -3,6 +3,7 @@ import {
   CongressTradesFeedOutputSchema,
   DeepValueOutputSchema,
   DeepValueScoreOutputSchema,
+  EconomicDashboardOutputSchema,
   MarketContextOutputSchema,
   MarketVolatilityOutputSchema,
   RotationMatrixOutputSchema,
@@ -15,6 +16,7 @@ import {
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { LAB_ECONOMIC_DASHBOARD } from "../fixtures/economic-dashboard.ts";
 import {
   LAB_MARKET_CONTEXT,
   LAB_MARKET_VOLATILITY,
@@ -59,6 +61,7 @@ const EXPECTED: Readonly<Record<string, readonly [string, string]>> = {
   "congress-trades": ["Congress trades", "Rep. Demo Member (fake)"],
   "deep-value": ["Deep value screen", "SLV"],
   "insider-clusters": ["Insider cluster buys", "Demo Widgets Inc (fake)"],
+  macro: ["Economic dashboard", "Economic Index Summary"],
   markets: ["Market context", "Demo headline"],
   "quant-lab": ["Quant lab", "Value at Risk and Expected Shortfall"],
   "risk-allocator": ["Risk allocator", "Owner risk caps"],
@@ -116,6 +119,7 @@ describe("lenses lab entries", () => {
     ]);
     MarketVolatilityOutputSchema.parse(LAB_MARKET_VOLATILITY);
     MarketContextOutputSchema.parse(LAB_MARKET_CONTEXT);
+    EconomicDashboardOutputSchema.parse(LAB_ECONOMIC_DASHBOARD);
     for (const symbol of ["MNST", "VSXY", "CAKE", "KO", "PEP", "DECK"])
       ValuationScreenRowSchema.parse(
         await labValuationScreenGateway.screen(symbol)

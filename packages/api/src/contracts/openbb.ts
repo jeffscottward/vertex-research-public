@@ -44,6 +44,7 @@ export const OPENBB_JOBS = [
   "yahoo-dividends",
   "ais-vessels",
   "cross-asset-prices",
+  "macro-dashboard-fred",
   "macro-sentiment",
   "naaim-exposure",
 ] as const;
@@ -227,15 +228,22 @@ export const OPENBB_DAILY_PRICES_SOURCE =
  * Every row has a null adjusted close. A missing series is created on its first ingest.
  */
 export const OPENBB_CROSS_ASSET_SERIES_KINDS = {
+  ARKK: "etf",
   "BTC-USD": "index",
+  CPER: "etf",
   DBC: "etf",
   DXY: "index",
   HGX: "index",
+  HYG: "etf",
+  IEF: "etf",
+  ITB: "etf",
   JETS: "etf",
   KRE: "etf",
   KWEB: "etf",
   MOVE: "index",
   SOXX: "etf",
+  SPHB: "etf",
+  SPLV: "etf",
   SPX: "index",
   US02Y: "index",
   XLB: "etf",
@@ -249,6 +257,7 @@ export const OPENBB_CROSS_ASSET_SERIES_KINDS = {
   XLU: "etf",
   XLV: "etf",
   XLY: "etf",
+  XRT: "etf",
 } as const;
 export type OpenbbCrossAssetSeriesId =
   keyof typeof OPENBB_CROSS_ASSET_SERIES_KINDS;
@@ -386,6 +395,12 @@ export const OPENBB_JOB_METADATA = {
     schedule: "calendar",
     smartMoney: false,
   },
+  "macro-dashboard-fred": {
+    label: "Macro dashboard (FRED)",
+    maxAgeHours: 30,
+    schedule: "calendar",
+    smartMoney: false,
+  },
   "macro-sentiment": {
     label: "Macro & sentiment (FRED)",
     maxAgeHours: 48,
@@ -479,6 +494,7 @@ export const OPENBB_JOB_TABLES: Readonly<
   "finra-short-volume": ["short_volume_daily"],
   "fred-keyless": ["macro_points"],
   "global-macro": ["macro_points"],
+  "macro-dashboard-fred": ["macro_points"],
   "macro-sentiment": ["macro_points"],
   "naaim-exposure": ["macro_points"],
   "oecd-cli": ["macro_points"],

@@ -76,6 +76,7 @@ ARGV: dict[str, list[str]] = {
     "yahoo-dividends": ["yahoo-dividends", "--since", "2024-01-01", "--symbols", "AAPL,NVDA"],
     "cross-asset-prices": ["cross-asset-prices", "--since", "2026-11-02", "--symbols", "BTC-USD,HGX"],
     "ais-vessels": ["ais-vessels"],
+    "macro-dashboard-fred": ["macro-dashboard-fred", "--since", "2024-01-01"],
     "macro-sentiment": ["macro-sentiment", "--since", "2024-01-01"],
     "naaim-exposure": ["naaim-exposure", "--since", "2026-07-01"],
 }
@@ -87,6 +88,7 @@ MADE_UP = (
     "cme-futures-oi",
     "yahoo-dividends",
     "cross-asset-prices",
+    "macro-dashboard-fred",
     "macro-sentiment",
     "naaim-exposure",
 )

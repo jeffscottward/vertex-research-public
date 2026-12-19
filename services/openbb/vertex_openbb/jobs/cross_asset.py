@@ -51,6 +51,14 @@ YAHOO_SYMBOLS: dict[str, str] = {
     "XLU": "XLU",
     "XLV": "XLV",
     "XLY": "XLY",
+    "CPER": "CPER",
+    "ITB": "ITB",
+    "XRT": "XRT",
+    "ARKK": "ARKK",
+    "SPHB": "SPHB",
+    "SPLV": "SPLV",
+    "HYG": "HYG",
+    "IEF": "IEF",
 }
 # Series id -> keyless FRED id (fredgraph.csv), for series without Yahoo history.
 FRED_IDS: dict[str, str] = {"US02Y": "DGS2"}

@@ -361,6 +361,34 @@ describe("PortalShell", () => {
     navigation.pathname = previous;
   });
 
+  it("keeps the macro and market pages under one disclosure that opens on one of them", () => {
+    const group = () =>
+      document.querySelector<HTMLDetailsElement>(
+        'nav[aria-label="Portal navigation"] details[data-slot="macro-markets"]'
+      );
+    renderShell();
+    expect(group()?.open).toBe(false);
+    expect(group()?.querySelector("summary")?.textContent).toBe(
+      "Macro & markets"
+    );
+    expect(
+      Array.from(group()?.querySelectorAll("a") ?? [], (link) =>
+        link.getAttribute("href")
+      )
+    ).toEqual(["/markets", "/macro"]);
+    act(() => root?.unmount());
+    host?.remove();
+
+    const previous = navigation.pathname;
+    navigation.pathname = "/macro";
+    renderShell();
+    expect(group()?.open).toBe(true);
+    expect(
+      group()?.querySelector('a[href="/macro"]')?.getAttribute("aria-current")
+    ).toBe("page");
+    navigation.pathname = previous;
+  });
+
   it("keeps the smart money pages under one disclosure that opens on one of them", () => {
     const group = () =>
       document.querySelector<HTMLDetailsElement>(

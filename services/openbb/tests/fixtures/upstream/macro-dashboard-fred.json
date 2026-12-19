@@ -1,0 +1,229 @@
+{
+  "job": "macro-dashboard-fred",
+  "today": "2026-12-18",
+  "argv": ["macro-dashboard-fred", "--since", "2025-11-01"],
+  "env": {},
+  "exitCode": 0,
+  "calls": [
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=GACDISA066MSFRBNY&cosd=2025-11-01",
+      "result": "observation_date,GACDISA066MSFRBNY\n2026-10-01,100.0\n2026-11-01,101.25\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=GACDFSA066MSFRBPHI&cosd=2025-11-01",
+      "result": "observation_date,GACDFSA066MSFRBPHI\n2026-10-01,100.5\n2026-11-01,101.75\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=NEWORDER&cosd=2025-11-01",
+      "result": "observation_date,NEWORDER\n2026-10-01,101.0\n2026-11-01,102.25\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGORDER&cosd=2025-11-01",
+      "result": "observation_date,DGORDER\n2026-10-01,101.5\n2026-11-01,102.75\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=WEI&cosd=2025-11-01",
+      "result": "observation_date,WEI\n2026-10-01,102.0\n2026-11-01,103.25\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=RSAFS&cosd=2025-11-01",
+      "result": "observation_date,RSAFS\n2026-10-01,102.5\n2026-11-01,103.75\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=RSXFS&cosd=2025-11-01",
+      "result": "observation_date,RSXFS\n2026-10-01,103.0\n2026-11-01,104.25\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=A191RL1Q225SBEA&cosd=2025-11-01",
+      "result": "observation_date,A191RL1Q225SBEA\n2026-10-01,103.5\n2026-11-01,104.75\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=PCEC96&cosd=2025-11-01",
+      "result": "observation_date,PCEC96\n2026-10-01,104.0\n2026-11-01,105.25\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=PCEDGC96&cosd=2025-11-01",
+      "result": "observation_date,PCEDGC96\n2026-10-01,104.5\n2026-11-01,105.75\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=W875RX1&cosd=2025-11-01",
+      "result": "observation_date,W875RX1\n2026-10-01,105.0\n2026-11-01,106.25\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=INDPRO&cosd=2025-11-01",
+      "result": "observation_date,INDPRO\n2026-10-01,105.5\n2026-11-01,106.75\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=TCU&cosd=2025-11-01",
+      "result": "observation_date,TCU\n2026-10-01,106.0\n2026-11-01,107.25\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=CFNAIMA3&cosd=2025-11-01",
+      "result": "observation_date,CFNAIMA3\n2026-10-01,106.5\n2026-11-01,107.75\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=MICH&cosd=2025-11-01",
+      "result": "observation_date,MICH\n2026-10-01,107.0\n2026-11-01,108.25\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=IR&cosd=2025-11-01",
+      "result": "observation_date,IR\n2026-10-01,107.5\n2026-11-01,108.75\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=PPIFIS&cosd=2025-11-01",
+      "result": "observation_date,PPIFIS\n2026-10-01,108.0\n2026-11-01,109.25\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=PPIFES&cosd=2025-11-01",
+      "result": "observation_date,PPIFES\n2026-10-01,108.5\n2026-11-01,109.75\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=CPIAUCSL&cosd=2025-11-01",
+      "result": "observation_date,CPIAUCSL\n2026-10-01,109.0\n2026-11-01,110.25\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=CPILFESL&cosd=2025-11-01",
+      "result": "observation_date,CPILFESL\n2026-10-01,109.5\n2026-11-01,110.75\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=PCEPI&cosd=2025-11-01",
+      "result": "observation_date,PCEPI\n2026-10-01,110.0\n2026-11-01,111.25\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=PCEPILFE&cosd=2025-11-01",
+      "result": "observation_date,PCEPILFE\n2026-10-01,110.5\n2026-11-01,111.75\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=CUSR0000SAH1&cosd=2025-11-01",
+      "result": "observation_date,CUSR0000SAH1\n2026-10-01,111.0\n2026-11-01,112.25\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=CUSR0000SASLE&cosd=2025-11-01",
+      "result": "observation_date,CUSR0000SASLE\n2026-10-01,111.5\n2026-11-01,112.75\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=T5YIE&cosd=2025-11-01",
+      "result": "observation_date,T5YIE\n2026-10-01,112.0\n2026-11-01,113.25\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=GASREGW&cosd=2025-11-01",
+      "result": "observation_date,GASREGW\n2026-10-01,112.5\n2026-11-01,113.75\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=CCSA&cosd=2025-11-01",
+      "result": "observation_date,CCSA\n2026-10-01,113.0\n2026-11-01,114.25\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=USPRIV&cosd=2025-11-01",
+      "result": "observation_date,USPRIV\n2026-10-01,113.5\n2026-11-01,114.75\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=TEMPHELPS&cosd=2025-11-01",
+      "result": "observation_date,TEMPHELPS\n2026-10-01,114.0\n2026-11-01,115.25\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=AWHAETP&cosd=2025-11-01",
+      "result": "observation_date,AWHAETP\n2026-10-01,114.5\n2026-11-01,115.75\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=JTSQUR&cosd=2025-11-01",
+      "result": "observation_date,JTSQUR\n2026-10-01,115.0\n2026-11-01,116.25\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=JTSJOL&cosd=2025-11-01",
+      "result": "observation_date,JTSJOL\n2026-10-01,115.5\n2026-11-01,116.75\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=PAYEMS&cosd=2025-11-01",
+      "result": "observation_date,PAYEMS\n2026-10-01,116.0\n2026-11-01,117.25\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=LNS12300060&cosd=2025-11-01",
+      "result": "observation_date,LNS12300060\n2026-10-01,116.5\n2026-11-01,117.75\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=CES0500000003&cosd=2025-11-01",
+      "result": "observation_date,CES0500000003\n2026-10-01,117.0\n2026-11-01,118.25\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=SAHMREALTIME&cosd=2025-11-01",
+      "result": "observation_date,SAHMREALTIME\n2026-10-01,117.5\n2026-11-01,118.75\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=PERMIT&cosd=2025-11-01",
+      "result": "observation_date,PERMIT\n2026-10-01,118.0\n2026-11-01,119.25\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=HOUST&cosd=2025-11-01",
+      "result": "observation_date,HOUST\n2026-10-01,118.5\n2026-11-01,119.75\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=HSN1F&cosd=2025-11-01",
+      "result": "observation_date,HSN1F\n2026-10-01,119.0\n2026-11-01,120.25\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=EXHOSLUSM495S&cosd=2025-11-01",
+      "result": "observation_date,EXHOSLUSM495S\n2026-10-01,119.5\n2026-11-01,120.75\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=MSACSR&cosd=2025-11-01",
+      "result": "observation_date,MSACSR\n2026-10-01,120.0\n2026-11-01,121.25\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=ACTLISCOUUS&cosd=2025-11-01",
+      "result": "observation_date,ACTLISCOUUS\n2026-10-01,120.5\n2026-11-01,121.75\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=CSUSHPINSA&cosd=2025-11-01",
+      "result": "observation_date,CSUSHPINSA\n2026-10-01,121.0\n2026-11-01,122.25\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=HPIPONM226S&cosd=2025-11-01",
+      "result": "observation_date,HPIPONM226S\n2026-10-01,121.5\n2026-11-01,122.75\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=MORTGAGE30US&cosd=2025-11-01",
+      "result": "observation_date,MORTGAGE30US\n2026-10-01,122.0\n2026-11-01,123.25\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=WRESBAL&cosd=2025-11-01",
+      "result": "observation_date,WRESBAL\n2026-10-01,122.5\n2026-11-01,123.75\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=M2SL&cosd=2025-11-01",
+      "result": "observation_date,M2SL\n2026-10-01,123.0\n2026-11-01,124.25\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=TOTLL&cosd=2025-11-01",
+      "result": "observation_date,TOTLL\n2026-10-01,123.5\n2026-11-01,124.75\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=BUSLOANS&cosd=2025-11-01",
+      "result": "observation_date,BUSLOANS\n2026-10-01,124.0\n2026-11-01,125.25\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=TOTALSL&cosd=2025-11-01",
+      "result": "observation_date,TOTALSL\n2026-10-01,124.5\n2026-11-01,125.75\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=MTSO133FMS&cosd=2025-11-01",
+      "result": "observation_date,MTSO133FMS\n2026-10-01,125.0\n2026-11-01,126.25\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=MTSDS133FMS&cosd=2025-11-01",
+      "result": "observation_date,MTSDS133FMS\n2026-10-01,125.5\n2026-11-01,126.75\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=PSAVERT&cosd=2025-11-01",
+      "result": "observation_date,PSAVERT\n2026-10-01,126.0\n2026-11-01,127.25\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=WFRBST01134&cosd=2025-11-01",
+      "result": "observation_date,WFRBST01134\n2026-10-01,126.5\n2026-11-01,127.75\n"
+    },
+    {
+      "key": "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=WRMFNS&cosd=2025-11-01",
+      "result": "observation_date,WRMFNS\n2026-10-01,127.0\n2026-11-01,128.25\n"
+    }
+  ]
+}

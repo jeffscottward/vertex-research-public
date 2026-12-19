@@ -133811,6 +133811,1619 @@
         ]
       }
     },
+    "/economic-dashboard": {
+      "get": {
+        "description": "Read-only 5-pillar U.S. Economic Diffusion Index, S&P 500 trend overlay, 4-quadrant macro regime, Policy/Market strip, Base Effects Ahead, 4-cohort weekly Investor Sentiment, and enriched U.S. Economic Calendar computed from stored PostgreSQL series. Research context only; never authorizes a trade.",
+        "operationId": "economicDashboard.get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "asOf": {
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                      "type": "string"
+                    },
+                    "calendar": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "nextWeek": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "date": {
+                                "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                "type": "string"
+                              },
+                              "id": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "lastDisplay": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "name": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "pillars": {
+                                "items": {
+                                  "enum": [
+                                    "Growth",
+                                    "Inflation",
+                                    "Labor",
+                                    "Housing",
+                                    "Liquidity"
+                                  ],
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              },
+                              "priorDisplay": {
+                                "anyOf": [
+                                  {
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "source": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "timeEt": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "trendLabel": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "trendTone": {
+                                "enum": [
+                                  "positive",
+                                  "negative",
+                                  "neutral"
+                                ],
+                                "type": "string"
+                              },
+                              "why": {
+                                "minLength": 1,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "date",
+                              "id",
+                              "lastDisplay",
+                              "name",
+                              "pillars",
+                              "priorDisplay",
+                              "source",
+                              "timeEt",
+                              "trendLabel",
+                              "trendTone",
+                              "why"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "nextWeekLabel": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "thisWeek": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "date": {
+                                "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                "type": "string"
+                              },
+                              "id": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "lastDisplay": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "name": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "pillars": {
+                                "items": {
+                                  "enum": [
+                                    "Growth",
+                                    "Inflation",
+                                    "Labor",
+                                    "Housing",
+                                    "Liquidity"
+                                  ],
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              },
+                              "priorDisplay": {
+                                "anyOf": [
+                                  {
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "source": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "timeEt": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "trendLabel": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "trendTone": {
+                                "enum": [
+                                  "positive",
+                                  "negative",
+                                  "neutral"
+                                ],
+                                "type": "string"
+                              },
+                              "why": {
+                                "minLength": 1,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "date",
+                              "id",
+                              "lastDisplay",
+                              "name",
+                              "pillars",
+                              "priorDisplay",
+                              "source",
+                              "timeEt",
+                              "trendLabel",
+                              "trendTone",
+                              "why"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "thisWeekLabel": {
+                          "minLength": 1,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "nextWeek",
+                        "nextWeekLabel",
+                        "thisWeek",
+                        "thisWeekLabel"
+                      ],
+                      "type": "object"
+                    },
+                    "generatedAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "indexSeries": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "composite": {
+                            "anyOf": [
+                              {
+                                "maximum": 100,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "isInitial": {
+                            "type": "boolean"
+                          },
+                          "month": {
+                            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+                            "type": "string"
+                          },
+                          "pillars": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "Growth": {
+                                "anyOf": [
+                                  {
+                                    "maximum": 100,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "Housing": {
+                                "anyOf": [
+                                  {
+                                    "maximum": 100,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "Inflation": {
+                                "anyOf": [
+                                  {
+                                    "maximum": 100,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "Labor": {
+                                "anyOf": [
+                                  {
+                                    "maximum": 100,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "Liquidity": {
+                                "anyOf": [
+                                  {
+                                    "maximum": 100,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "Growth",
+                              "Housing",
+                              "Inflation",
+                              "Labor",
+                              "Liquidity"
+                            ],
+                            "type": "object"
+                          },
+                          "spyClose": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "composite",
+                          "isInitial",
+                          "month",
+                          "pillars",
+                          "spyClose"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "pillars": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "baseEffects": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "currentDisplay": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "note": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "watchMonth": {
+                                  "anyOf": [
+                                    {
+                                      "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "currentDisplay",
+                                "name",
+                                "note",
+                                "watchMonth"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "dataDirection": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "dataTone": {
+                            "enum": [
+                              "positive",
+                              "negative",
+                              "neutral"
+                            ],
+                            "type": "string"
+                          },
+                          "id": {
+                            "enum": [
+                              "Growth",
+                              "Inflation",
+                              "Labor",
+                              "Housing",
+                              "Liquidity"
+                            ],
+                            "type": "string"
+                          },
+                          "invertedForComposite": {
+                            "type": "boolean"
+                          },
+                          "marketDirection": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "marketTone": {
+                            "enum": [
+                              "positive",
+                              "negative",
+                              "neutral"
+                            ],
+                            "type": "string"
+                          },
+                          "momChange": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": -9007199254740991,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "percentile": {
+                            "anyOf": [
+                              {
+                                "maximum": 100,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "score": {
+                            "anyOf": [
+                              {
+                                "maximum": 100,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "sections": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "groups": {
+                                  "items": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "name": {
+                                        "anyOf": [
+                                          {
+                                            "minLength": 1,
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "rows": {
+                                        "items": {
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "ageDays": {
+                                              "anyOf": [
+                                                {
+                                                  "maximum": 9007199254740991,
+                                                  "minimum": 0,
+                                                  "type": "integer"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "asOf": {
+                                              "anyOf": [
+                                                {
+                                                  "minLength": 1,
+                                                  "type": "string"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "description": {
+                                              "minLength": 1,
+                                              "type": "string"
+                                            },
+                                            "id": {
+                                              "minLength": 1,
+                                              "type": "string"
+                                            },
+                                            "latestDisplay": {
+                                              "minLength": 1,
+                                              "type": "string"
+                                            },
+                                            "name": {
+                                              "minLength": 1,
+                                              "type": "string"
+                                            },
+                                            "priorDisplay": {
+                                              "anyOf": [
+                                                {
+                                                  "minLength": 1,
+                                                  "type": "string"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "seriesId": {
+                                              "minLength": 1,
+                                              "type": "string"
+                                            },
+                                            "stale": {
+                                              "type": "boolean"
+                                            },
+                                            "trendLabel": {
+                                              "minLength": 1,
+                                              "type": "string"
+                                            },
+                                            "trendTone": {
+                                              "enum": [
+                                                "positive",
+                                                "negative",
+                                                "neutral"
+                                              ],
+                                              "type": "string"
+                                            },
+                                            "unit": {
+                                              "minLength": 1,
+                                              "type": "string"
+                                            }
+                                          },
+                                          "required": [
+                                            "ageDays",
+                                            "asOf",
+                                            "description",
+                                            "id",
+                                            "latestDisplay",
+                                            "name",
+                                            "priorDisplay",
+                                            "seriesId",
+                                            "stale",
+                                            "trendLabel",
+                                            "trendTone",
+                                            "unit"
+                                          ],
+                                          "type": "object"
+                                        },
+                                        "type": "array"
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "rows"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "type": "array"
+                                },
+                                "note": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "enum": [
+                                    "Economic data",
+                                    "Market pricing",
+                                    "Federal Reserve"
+                                  ],
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "groups",
+                                "note",
+                                "title"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "series24m": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "isInitial": {
+                                  "type": "boolean"
+                                },
+                                "month": {
+                                  "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+                                  "type": "string"
+                                },
+                                "score": {
+                                  "anyOf": [
+                                    {
+                                      "maximum": 100,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "isInitial",
+                                "month",
+                                "score"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "sparkline12m": {
+                            "items": {
+                              "anyOf": [
+                                {
+                                  "maximum": 100,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "type": "array"
+                          },
+                          "staleCount": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "statusLabel": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "statusTone": {
+                            "enum": [
+                              "positive",
+                              "negative",
+                              "neutral"
+                            ],
+                            "type": "string"
+                          },
+                          "subtitle": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "summary": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "threeMonthChange": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": -9007199254740991,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "title": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "verdict": {
+                            "enum": [
+                              "Aligned",
+                              "Divergent",
+                              "Insufficient data"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "baseEffects",
+                          "dataDirection",
+                          "dataTone",
+                          "id",
+                          "invertedForComposite",
+                          "marketDirection",
+                          "marketTone",
+                          "momChange",
+                          "percentile",
+                          "score",
+                          "sections",
+                          "series24m",
+                          "sparkline12m",
+                          "staleCount",
+                          "statusLabel",
+                          "statusTone",
+                          "subtitle",
+                          "summary",
+                          "threeMonthChange",
+                          "title",
+                          "verdict"
+                        ],
+                        "type": "object"
+                      },
+                      "maxItems": 5,
+                      "minItems": 5,
+                      "type": "array"
+                    },
+                    "researchOnlyNote": {
+                      "const": "Research context only. Never places, sizes, or authorizes a trade or share position."
+                    },
+                    "sentiment": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "asOfWeek": {
+                          "anyOf": [
+                            {
+                              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "change13w": {
+                          "anyOf": [
+                            {
+                              "maximum": 9007199254740991,
+                              "minimum": -9007199254740991,
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "cohorts": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "description": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "id": {
+                                "enum": [
+                                  "main_street",
+                                  "top_1_pct",
+                                  "retail",
+                                  "institutions"
+                                ],
+                                "type": "string"
+                              },
+                              "inputs": {
+                                "items": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "asOf": {
+                                      "anyOf": [
+                                        {
+                                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "description": {
+                                      "minLength": 1,
+                                      "type": "string"
+                                    },
+                                    "id": {
+                                      "minLength": 1,
+                                      "type": "string"
+                                    },
+                                    "latestDisplay": {
+                                      "minLength": 1,
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "minLength": 1,
+                                      "type": "string"
+                                    },
+                                    "score": {
+                                      "anyOf": [
+                                        {
+                                          "maximum": 100,
+                                          "minimum": 0,
+                                          "type": "integer"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "stale": {
+                                      "type": "boolean"
+                                    },
+                                    "tone": {
+                                      "enum": [
+                                        "positive",
+                                        "negative",
+                                        "neutral"
+                                      ],
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "asOf",
+                                    "description",
+                                    "id",
+                                    "latestDisplay",
+                                    "name",
+                                    "score",
+                                    "stale",
+                                    "tone"
+                                  ],
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              "moodLabel": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "moodTone": {
+                                "enum": [
+                                  "positive",
+                                  "negative",
+                                  "neutral"
+                                ],
+                                "type": "string"
+                              },
+                              "name": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "score": {
+                                "anyOf": [
+                                  {
+                                    "maximum": 100,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "description",
+                              "id",
+                              "inputs",
+                              "moodLabel",
+                              "moodTone",
+                              "name",
+                              "score"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "gaps": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "id": {
+                                "enum": [
+                                  "k_gap",
+                                  "smart_money_gap"
+                                ],
+                                "type": "string"
+                              },
+                              "interpretation": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "name": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "value": {
+                                "anyOf": [
+                                  {
+                                    "maximum": 9007199254740991,
+                                    "minimum": -9007199254740991,
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "interpretation",
+                              "name",
+                              "value"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "moodLabel": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "moodTone": {
+                          "enum": [
+                            "positive",
+                            "negative",
+                            "neutral"
+                          ],
+                          "type": "string"
+                        },
+                        "percentile": {
+                          "anyOf": [
+                            {
+                              "maximum": 100,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "score": {
+                          "anyOf": [
+                            {
+                              "maximum": 100,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "series2y": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "sentiment": {
+                                "anyOf": [
+                                  {
+                                    "maximum": 100,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "spyClose": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "weekEnd": {
+                                "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "sentiment",
+                              "spyClose",
+                              "weekEnd"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "trendSummary": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "wowChange": {
+                          "anyOf": [
+                            {
+                              "maximum": 9007199254740991,
+                              "minimum": -9007199254740991,
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "asOfWeek",
+                        "change13w",
+                        "cohorts",
+                        "gaps",
+                        "moodLabel",
+                        "moodTone",
+                        "percentile",
+                        "score",
+                        "series2y",
+                        "trendSummary",
+                        "wowChange"
+                      ],
+                      "type": "object"
+                    },
+                    "sourceNotices": {
+                      "items": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "spyTrend": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "currentSignal": {
+                          "enum": [
+                            "Bullish",
+                            "Bearish",
+                            "Insufficient data"
+                          ],
+                          "type": "string"
+                        },
+                        "days": {
+                          "anyOf": [
+                            {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "lastPrice": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "pctChange": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "sinceDate": {
+                          "anyOf": [
+                            {
+                              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "startPrice": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "weekly": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "close": {
+                                "exclusiveMinimum": 0,
+                                "type": "number"
+                              },
+                              "date": {
+                                "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                "type": "string"
+                              },
+                              "signal": {
+                                "enum": [
+                                  "Bullish",
+                                  "Bearish",
+                                  "Pre-history"
+                                ],
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "close",
+                              "date",
+                              "signal"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "currentSignal",
+                        "days",
+                        "lastPrice",
+                        "pctChange",
+                        "sinceDate",
+                        "startPrice",
+                        "weekly"
+                      ],
+                      "type": "object"
+                    },
+                    "status": {
+                      "enum": [
+                        "ready",
+                        "partial",
+                        "no_data"
+                      ],
+                      "type": "string"
+                    },
+                    "summary": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "biggestMoves": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "favorable": {
+                                "type": "boolean"
+                              },
+                              "momChange": {
+                                "maximum": 9007199254740991,
+                                "minimum": -9007199254740991,
+                                "type": "integer"
+                              },
+                              "pillar": {
+                                "enum": [
+                                  "Growth",
+                                  "Inflation",
+                                  "Labor",
+                                  "Housing",
+                                  "Liquidity"
+                                ],
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "favorable",
+                              "momChange",
+                              "pillar"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "headline": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "indexLabel": {
+                          "enum": [
+                            "Expansion",
+                            "Contraction",
+                            "Neutral",
+                            "Insufficient data"
+                          ],
+                          "type": "string"
+                        },
+                        "indexScore": {
+                          "anyOf": [
+                            {
+                              "maximum": 100,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "isInitial": {
+                          "type": "boolean"
+                        },
+                        "latestMonth": {
+                          "anyOf": [
+                            {
+                              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "momChange": {
+                          "anyOf": [
+                            {
+                              "maximum": 9007199254740991,
+                              "minimum": -9007199254740991,
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "policyStrip": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "fedPolicy": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "detail": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "label": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "sinceDate": {
+                                  "anyOf": [
+                                    {
+                                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "tone": {
+                                  "enum": [
+                                    "positive",
+                                    "negative",
+                                    "neutral"
+                                  ],
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "detail",
+                                "label",
+                                "sinceDate",
+                                "tone"
+                              ],
+                              "type": "object"
+                            },
+                            "fiscalPolicy": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "detail": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "label": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "sinceDate": {
+                                  "anyOf": [
+                                    {
+                                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "tone": {
+                                  "enum": [
+                                    "positive",
+                                    "negative",
+                                    "neutral"
+                                  ],
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "detail",
+                                "label",
+                                "sinceDate",
+                                "tone"
+                              ],
+                              "type": "object"
+                            },
+                            "riskTolerance": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "detail": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "label": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "sinceDate": {
+                                  "anyOf": [
+                                    {
+                                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "tone": {
+                                  "enum": [
+                                    "positive",
+                                    "negative",
+                                    "neutral"
+                                  ],
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "detail",
+                                "label",
+                                "sinceDate",
+                                "tone"
+                              ],
+                              "type": "object"
+                            },
+                            "spyTrend": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "detail": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "label": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "sinceDate": {
+                                  "anyOf": [
+                                    {
+                                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "tone": {
+                                  "enum": [
+                                    "positive",
+                                    "negative",
+                                    "neutral"
+                                  ],
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "detail",
+                                "label",
+                                "sinceDate",
+                                "tone"
+                              ],
+                              "type": "object"
+                            }
+                          },
+                          "required": [
+                            "fedPolicy",
+                            "fiscalPolicy",
+                            "riskTolerance",
+                            "spyTrend"
+                          ],
+                          "type": "object"
+                        },
+                        "priorScore": {
+                          "anyOf": [
+                            {
+                              "maximum": 100,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "regime": {
+                          "enum": [
+                            "Goldilocks",
+                            "Reflation",
+                            "Stagflation",
+                            "Disinflation",
+                            "Insufficient data"
+                          ],
+                          "type": "string"
+                        },
+                        "streakDirection": {
+                          "enum": [
+                            "above",
+                            "below",
+                            "neutral",
+                            "none"
+                          ],
+                          "type": "string"
+                        },
+                        "streakMonths": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "threeMonthsAgoScore": {
+                          "anyOf": [
+                            {
+                              "maximum": 100,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "biggestMoves",
+                        "headline",
+                        "indexLabel",
+                        "indexScore",
+                        "isInitial",
+                        "latestMonth",
+                        "momChange",
+                        "policyStrip",
+                        "priorScore",
+                        "regime",
+                        "streakDirection",
+                        "streakMonths",
+                        "threeMonthsAgoScore"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "asOf",
+                    "calendar",
+                    "generatedAt",
+                    "indexSeries",
+                    "pillars",
+                    "researchOnlyNote",
+                    "sentiment",
+                    "sourceNotices",
+                    "spyTrend",
+                    "status",
+                    "summary"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "UNAUTHORIZED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Authentication required",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 401
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "401"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "FORBIDDEN"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Forbidden",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "403"
+          }
+        },
+        "summary": "Read U.S. Economic Dashboard (5 pillars, sentiment, calendar)",
+        "tags": [
+          "Market context"
+        ]
+      }
+    },
     "/engines/status": {
       "get": {
         "operationId": "engines.status",
@@ -207010,15 +208623,22 @@
                                     "TNX",
                                     "USO",
                                     "YM=F",
+                                    "ARKK",
                                     "BTC-USD",
+                                    "CPER",
                                     "DBC",
                                     "DXY",
                                     "HGX",
+                                    "HYG",
+                                    "IEF",
+                                    "ITB",
                                     "JETS",
                                     "KRE",
                                     "KWEB",
                                     "MOVE",
                                     "SOXX",
+                                    "SPHB",
+                                    "SPLV",
                                     "SPX",
                                     "US02Y",
                                     "XLB",
@@ -207031,7 +208651,8 @@
                                     "XLRE",
                                     "XLU",
                                     "XLV",
-                                    "XLY"
+                                    "XLY",
+                                    "XRT"
                                   ],
                                   "type": "string"
                                 }
@@ -209451,6 +211072,7 @@
                       "yahoo-dividends",
                       "ais-vessels",
                       "cross-asset-prices",
+                      "macro-dashboard-fred",
                       "macro-sentiment",
                       "naaim-exposure"
                     ],
@@ -212662,6 +214284,7 @@
                       "yahoo-dividends",
                       "ais-vessels",
                       "cross-asset-prices",
+                      "macro-dashboard-fred",
                       "macro-sentiment",
                       "naaim-exposure"
                     ],

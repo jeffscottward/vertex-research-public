@@ -26,6 +26,7 @@ import {
   Gauge,
   Gem,
   GitCompareArrows,
+  Globe,
   GraduationCap,
   Grid3x3,
   HeartPulse,
@@ -142,18 +143,19 @@ export const PORTAL_RESEARCH_NAVIGATION: readonly NavigationItem[] =
     { href: "/price-alerts", icon: BellRing, label: "Price alerts" },
     { href: "/news", icon: Newspaper, label: "News monitor" },
     { href: "/calendar", icon: CalendarDays, label: "Calendar" },
+    { href: "/markets", icon: Waves, label: "Market context" },
+    { href: "/macro", icon: Globe, label: "Economic dashboard" },
     { href: "/baskets", icon: ShoppingBasket, label: "Baskets" },
     { href: "/pick-lists", icon: ListOrdered, label: "Pick lists" },
     { href: "/plays", icon: Lightbulb, label: "Plays" },
-    { href: "/papers", icon: ScrollText, label: "Papers" },
     { href: "/rotation-matrix", icon: Grid3x3, label: "Rotation matrix" },
     { href: "/sector-rotation", icon: Orbit, label: "Sector rotation" },
     { href: "/deep-value", icon: Gem, label: "Deep value screen" },
     { href: "/valuation-screen", icon: Funnel, label: "Valuation screen" },
     { href: "/congress-trades", icon: Landmark, label: "Congress trades" },
     { href: "/smart-money", icon: Coins, label: "Smart money" },
+    { href: "/papers", icon: ScrollText, label: "Papers" },
     { href: "/risk-allocator", icon: Scale, label: "Risk allocator" },
-    { href: "/markets", icon: Waves, label: "Market context" },
   ]);
 
 /** One collapsible sidebar entry that holds adjacent items of one group. */
@@ -222,6 +224,18 @@ const PORTAL_ROTATION: NavigationDisclosure = Object.freeze({
   label: "Rotation",
 });
 
+/**
+ * Macro & markets: market context and the 5-pillar U.S. economic dashboard under one collapsible
+ * sidebar entry, keeping Markets & Research within the 1440x900 sidebar visibility budget. The
+ * items stay in PORTAL_RESEARCH_NAVIGATION, adjacent.
+ */
+const PORTAL_MACRO_MARKETS: NavigationDisclosure = Object.freeze({
+  hrefs: Object.freeze(["/markets", "/macro"]),
+  icon: Waves,
+  id: "macro-markets",
+  label: "Macro & markets",
+});
+
 /** Every collapsible sidebar entry. */
 export const PORTAL_SIDEBAR_DISCLOSURES: readonly NavigationDisclosure[] =
   Object.freeze([
@@ -229,6 +243,7 @@ export const PORTAL_SIDEBAR_DISCLOSURES: readonly NavigationDisclosure[] =
     PORTAL_ROTATION,
     PORTAL_STOCK_SCREENS,
     PORTAL_SMART_MONEY,
+    PORTAL_MACRO_MARKETS,
   ]);
 
 /** Strategies & Backtests: strategy records, reviews, backtests and optimizations. */
@@ -389,6 +404,7 @@ const VERTEX_PORTAL_ROUTE_PATHS = Object.freeze([
   "/risk-allocator",
   "/quant-lab",
   "/markets",
+  "/macro",
   "/knowledge",
   "/optimizations",
   "/autopilot",
@@ -471,6 +487,7 @@ export const OPERATOR_PORTAL_ROUTE_PATHS = Object.freeze([
   "/price-alerts",
   "/news",
   "/markets",
+  "/macro",
   "/knowledge",
   "/optimizations",
   "/autopilot",
