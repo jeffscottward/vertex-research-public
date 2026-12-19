@@ -208,6 +208,7 @@ export * from "./contracts/research-reports.ts";
 export * from "./contracts/research-screen.ts";
 export * from "./contracts/research-studies.ts";
 export * from "./contracts/risk-allocator.ts";
+export * from "./contracts/daily-redeployment.ts";
 export * from "./contracts/sector-breadth.ts";
 export * from "./contracts/sector-rotation.ts";
 export { SEMANTIC_GRAIN_LABELS } from "./contracts/semantic-terms.ts";
@@ -399,6 +400,24 @@ export {
   type StressAuditInput,
 } from "./quant-lab/quant-stress-audit.ts";
 export { OWNER_RISK_CAPS, suggestAllocation } from "./risk-allocator.ts";
+export {
+  type AggregateGreeks,
+  CONTRACT_MULTIPLIER,
+  computeOptionPayoffProfile,
+  DAILY_REDEPLOYMENT_SHORT_OPTION_STRUCTURES,
+  DAILY_REDEPLOYMENT_STRUCTURES,
+  type DailyRedeploymentStructure,
+  type EvaluatedPositionRisk,
+  evaluateRedeploymentGates,
+  type GateEvaluationPositionInput,
+  LEVERAGED_3X_ETF_DENYLIST,
+  type LegGeometryValidation,
+  type OptionPayoffLegInput,
+  type OptionPayoffPoint,
+  type OptionPayoffProfile,
+  type RedeploymentGateVerdict,
+  validateOptionStructureLegs,
+} from "./daily-redeployment-math.ts";
 export * from "./service-health.ts";
 export * from "./signal-alerts.ts";
 export * from "./strategy-deployment-eligibility.ts";

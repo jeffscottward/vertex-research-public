@@ -377,6 +377,7 @@ describe("portal route manifests", () =>
       "/flow",
       "/day-trading",
       "/deployments",
+      "/redeployment",
       "/drafts",
       "/engines",
       "/semantic-terms",

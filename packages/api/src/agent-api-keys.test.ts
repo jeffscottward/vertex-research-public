@@ -319,7 +319,24 @@ describe("agent API key scope", () => {
       "agentProduction.steering.supersede",
       "agentProduction.memory.list",
       "agentProduction.memory.upsert",
+      "dailyRedeployment.latest",
+      "dailyRedeployment.ingest",
     ]);
+    expect(isAgentApiKeyProcedurePath(["dailyRedeployment", "latest"])).toBe(
+      true
+    );
+    expect(isAgentApiKeyProcedurePath(["dailyRedeployment", "ingest"])).toBe(
+      true
+    );
+    expect(
+      isAgentApiKeyProcedurePath(["dailyRedeployment", "setPreference"])
+    ).toBe(false);
+    expect(AGENT_API_KEY_READ_PROCEDURES.has("dailyRedeployment.latest")).toBe(
+      true
+    );
+    expect(AGENT_API_KEY_READ_PROCEDURES.has("dailyRedeployment.ingest")).toBe(
+      false
+    );
     expect(isAgentApiKeyProcedurePath(["flow", "snapshot"])).toBe(true);
     expect(isAgentApiKeyProcedurePath(["flow", "control"])).toBe(true);
     expect(isAgentApiKeyProcedurePath(["flow", "events"])).toBe(true);
@@ -437,7 +454,7 @@ describe("agent API key scope", () => {
     });
     await expect(keyed.watchlist.list({})).rejects.toMatchObject({
       message: expect.stringMatching(
-        /^API keys may call only agentOps\.\*, papers\.\*, .*openbb\.\*, lseData\.\* procedures, and autopilot\.campaigns\.tick, .*connectivity\.health, .*optionsChain\.snapshot, .*agentProduction\.memory\.upsert$/u
+        /^API keys may call only agentOps\.\*, papers\.\*, .*openbb\.\*, lseData\.\* procedures, and autopilot\.campaigns\.tick, .*connectivity\.health, .*optionsChain\.snapshot, .*agentProduction\.memory\.upsert, dailyRedeployment\.latest, dailyRedeployment\.ingest$/u
       ),
     });
     await expectCode(

@@ -58,6 +58,7 @@ export default function robots() {
         "/flow",
         "/day-trading",
         "/deployments",
+        "/redeployment",
         "/drafts",
         "/engines",
         "/semantic-terms",

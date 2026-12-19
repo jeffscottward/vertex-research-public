@@ -80,6 +80,7 @@ const PORTAL_PATH_ROOTS = [
   "/flow",
   "/day-trading",
   "/deployments",
+  "/redeployment",
   "/drafts",
   "/engines",
   "/semantic-terms",

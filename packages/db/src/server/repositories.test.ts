@@ -1141,6 +1141,7 @@ describe("feature item mutation repository", () => {
       "orderConfirmNonces",
       "agentProduction",
       "agentDurableOutcomes",
+      "dailyRedeployment",
     ]);
     return expect(repositories.generated).toEqual({});
   });
