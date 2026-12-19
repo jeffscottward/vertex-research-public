@@ -170,5 +170,5 @@ Attached to `intent.liquidity_checks["conviction_analysis"]` on every bullish ca
 | Create | `services/research/gamma/engines/calls_vs_spreads.py` | Pure Python rules engine, exclusions, resistance pair ranking, 5-factor conviction scorecard & gate |
 | Modify | `services/research/gamma/engines/options_strategy_selector.py` | Wire `CallVsSpreadConfig` + `CallSelectionContext`, unconditional exclusions, pair-iterating `< 0.50` debit cap, resistance anchoring, `deep_itm_call` mode, conviction telemetry (`StrategySelectionConstraints` untouched) |
 | Create | `services/research/tests/test_calls_vs_spreads.py` | Comprehensive Python unit tests covering every reel rule, comment conviction factor, owner gate, and boundary |
-| Modify | `services/research/tests/ci-suites.txt` | Register `tests/test_calls_vs_spreads.py` per CI completeness check |
+| Modify | `services/research/tests/ci-suites.txt` | Register `services/research/tests/test_calls_vs_spreads.py` (manifest entry) per CI completeness check |
 | Create | `docs/specs/strategies/calls-vs-call-spreads-selector.md` | Strategy spec linking `../../vertex-rebuild/designs/ig-reel-dg-hnqug0zf/before-after.svg`, verbatim reel & comment quotes, audit, KB record, rules, and historical-data-only proving pathway |
