@@ -5,8 +5,11 @@ import {
   type BackoffRetryEvent,
   format429RetryLog,
   formatHttpError,
+  isTransientHttpStatus,
   parseRetryAfterMs,
   postWith429Backoff,
+  sanitizeErrorText,
+  TransientNetworkError,
 } from "./http-429-backoff.ts";
 
 const URL_TARGET = "http://vertex.localhost/api/orpc/autopilot/campaigns/tick";
@@ -124,6 +127,7 @@ describe("postWith429Backoff", () => {
         maxAttempts: 4,
         remainingBudgetMs: 3750,
         source: "exponential",
+        status: 429,
       },
       {
         attempt: 2,
@@ -131,6 +135,7 @@ describe("postWith429Backoff", () => {
         maxAttempts: 4,
         remainingBudgetMs: 2750,
         source: "exponential",
+        status: 429,
       },
       {
         attempt: 3,
@@ -138,6 +143,7 @@ describe("postWith429Backoff", () => {
         maxAttempts: 4,
         remainingBudgetMs: 750,
         source: "exponential",
+        status: 429,
       },
     ]);
   });
@@ -181,6 +187,7 @@ describe("postWith429Backoff", () => {
         maxAttempts: 4,
         remainingBudgetMs: 2800,
         source: "retry-after",
+        status: 429,
       },
       {
         attempt: 2,
@@ -188,6 +195,7 @@ describe("postWith429Backoff", () => {
         maxAttempts: 4,
         remainingBudgetMs: 800,
         source: "retry-after",
+        status: 429,
       },
       {
         attempt: 3,
@@ -195,6 +203,7 @@ describe("postWith429Backoff", () => {
         maxAttempts: 4,
         remainingBudgetMs: 800,
         source: "retry-after",
+        status: 429,
       },
     ]);
   });
@@ -257,6 +266,7 @@ describe("postWith429Backoff", () => {
       maxAttempts: 4,
       remainingBudgetMs: 0,
       source: "exponential-clamped",
+      status: 429,
     });
   });
 
@@ -413,6 +423,181 @@ describe("postWith429Backoff", () => {
     expect(result.totalWaitMs).toBeGreaterThanOrEqual(250);
     expect(result.totalWaitMs).toBeLessThanOrEqual(500);
   });
+
+  it("retries HTTP 503 DATABASE_CAPACITY and other 5xx responses with exponential backoff when retry5xx is enabled", async () => {
+    const responses = [
+      new Response(
+        '{"error":"Service temporarily at capacity","code":"DATABASE_CAPACITY"}',
+        { status: 503 }
+      ),
+      new Response("bad gateway", { status: 502 }),
+      new Response("gateway timeout", {
+        headers: { "retry-after": "1" },
+        status: 504,
+      }),
+      Response.json({ json: { results: [] } }),
+    ];
+    let index = 0;
+    const post = vi.fn(async () => responses[index++] as Response);
+    const sleeps: number[] = [];
+    const events: BackoffRetryEvent[] = [];
+
+    const result = await postWith429Backoff(post, URL_TARGET, INIT, {
+      monotonicNow: () => 0,
+      onRetry: (event) => events.push(event),
+      random: () => 1,
+      retry5xx: true,
+      sleep: async (ms) => {
+        sleeps.push(ms);
+      },
+    });
+
+    expect(result.response.status).toBe(200);
+    expect(result.attempts).toBe(4);
+    expect(result.exhaustedReason).toBeNull();
+    expect(sleeps).toEqual([500, 1000, 1000]);
+    expect(events).toEqual([
+      {
+        attempt: 1,
+        delayMs: 500,
+        maxAttempts: 4,
+        remainingBudgetMs: 3500,
+        source: "exponential",
+        status: 503,
+      },
+      {
+        attempt: 2,
+        delayMs: 1000,
+        maxAttempts: 4,
+        remainingBudgetMs: 2500,
+        source: "exponential",
+        status: 502,
+      },
+      {
+        attempt: 3,
+        delayMs: 1000,
+        maxAttempts: 4,
+        remainingBudgetMs: 1500,
+        source: "retry-after",
+        status: 504,
+      },
+    ]);
+  });
+
+  it("retries transient network errors with exponential backoff and throws TransientNetworkError on exhaustion", async () => {
+    // Recovers after 2 network errors
+    let attempt = 0;
+    const recoveringPost = vi.fn(async () => {
+      attempt += 1;
+      if (attempt <= 2) throw new TypeError("fetch failed: ECONNRESET");
+      return Response.json({ json: { recovered: true } });
+    });
+    const sleeps: number[] = [];
+    const events: BackoffRetryEvent[] = [];
+
+    const recovered = await postWith429Backoff(
+      recoveringPost,
+      URL_TARGET,
+      INIT,
+      {
+        monotonicNow: () => 0,
+        onRetry: (event) => events.push(event),
+        random: () => 1,
+        retryNetworkErrors: true,
+        sleep: async (ms) => {
+          sleeps.push(ms);
+        },
+      }
+    );
+
+    expect(recovered.response.status).toBe(200);
+    expect(recovered.attempts).toBe(3);
+    expect(sleeps).toEqual([500, 1000]);
+    expect(events.map((e) => e.status)).toEqual([null, null]);
+
+    // Exhausts maxRetries on Error and non-Error throws
+    const alwaysFail = vi.fn(async () => {
+      throw new Error("ECONNREFUSED");
+    });
+    await expect(
+      postWith429Backoff(alwaysFail, URL_TARGET, INIT, {
+        backoff: { maxRetries: 2 },
+        monotonicNow: () => 0,
+        random: () => 0,
+        retryNetworkErrors: true,
+        sleep: async () => undefined,
+      })
+    ).rejects.toThrow(
+      "network error after 3 attempts (retries exhausted): ECONNREFUSED"
+    );
+
+    const singleFail = vi.fn(async () => {
+      throw "socket hang up";
+    });
+    try {
+      await postWith429Backoff(singleFail, URL_TARGET, INIT, {
+        backoff: { maxRetries: 0 },
+        monotonicNow: () => 0,
+        retryNetworkErrors: true,
+        sleep: async () => undefined,
+      });
+      expect.unreachable("should throw TransientNetworkError");
+    } catch (error) {
+      expect(error).toBeInstanceOf(TransientNetworkError);
+      const netErr = error as TransientNetworkError;
+      expect(netErr.attempts).toBe(1);
+      expect(netErr.exhaustedReason).toBe("retries");
+      expect(netErr.totalWaitMs).toBe(0);
+      expect(netErr.message).toBe(
+        "network error after 1 attempt (retries exhausted): socket hang up"
+      );
+    }
+
+    // Exhausts budget on network errors
+    const budgetFail = vi.fn(async () => {
+      throw new Error("ETIMEDOUT");
+    });
+    try {
+      await postWith429Backoff(budgetFail, URL_TARGET, INIT, {
+        backoff: { maxRetries: 3, maxTotalWaitMs: 0 },
+        monotonicNow: () => 0,
+        retryNetworkErrors: true,
+        sleep: async () => undefined,
+      });
+      expect.unreachable("should throw TransientNetworkError");
+    } catch (error) {
+      expect(error).toBeInstanceOf(TransientNetworkError);
+      const netErr = error as TransientNetworkError;
+      expect(netErr.attempts).toBe(1);
+      expect(netErr.exhaustedReason).toBe("budget");
+      expect(netErr.message).toBe(
+        "network error after 1 attempt (backoff budget exhausted): ETIMEDOUT"
+      );
+    }
+  });
+});
+
+describe("isTransientHttpStatus and sanitizeErrorText", () => {
+  it("classifies 429 and 5xx as transient and other statuses as non-transient", () => {
+    expect(isTransientHttpStatus(429)).toBe(true);
+    expect(isTransientHttpStatus(500)).toBe(true);
+    expect(isTransientHttpStatus(502)).toBe(true);
+    expect(isTransientHttpStatus(503)).toBe(true);
+    expect(isTransientHttpStatus(504)).toBe(true);
+    expect(isTransientHttpStatus(599)).toBe(true);
+    expect(isTransientHttpStatus(200)).toBe(false);
+    expect(isTransientHttpStatus(400)).toBe(false);
+    expect(isTransientHttpStatus(401)).toBe(false);
+    expect(isTransientHttpStatus(403)).toBe(false);
+    expect(isTransientHttpStatus(404)).toBe(false);
+    expect(isTransientHttpStatus(600)).toBe(false);
+  });
+
+  it("redacts secrets and replaces control characters", () => {
+    expect(sanitizeErrorText("err\r\nsecret-key\t!", "secret-key")).toBe(
+      "err [REDACTED] !"
+    );
+  });
 });
 
 describe("format429RetryLog and formatHttpError", () => {
@@ -428,6 +613,32 @@ describe("format429RetryLog and formatHttpError", () => {
       "autopilot tick rate-limited (HTTP 429, attempt 1/4); waiting 500ms (source=exponential, remaining_budget=3500ms)"
     );
     expect(line.endsWith("\n")).toBe(false);
+
+    expect(
+      format429RetryLog("autopilot tick", {
+        attempt: 2,
+        delayMs: 1000,
+        maxAttempts: 4,
+        remainingBudgetMs: 2500,
+        source: "exponential",
+        status: 503,
+      })
+    ).toBe(
+      "autopilot tick transient error (HTTP 503, attempt 2/4); waiting 1000ms (source=exponential, remaining_budget=2500ms)"
+    );
+
+    expect(
+      format429RetryLog("autopilot tick", {
+        attempt: 1,
+        delayMs: 500,
+        maxAttempts: 4,
+        remainingBudgetMs: 3500,
+        source: "exponential",
+        status: null,
+      })
+    ).toBe(
+      "autopilot tick transient network error (attempt 1/4); waiting 500ms (source=exponential, remaining_budget=3500ms)"
+    );
   });
 
   it("formats non-429 errors, exhaustion errors, truncation, sanitization, and secret redaction", () => {
@@ -526,6 +737,22 @@ describe("format429RetryLog and formatHttpError", () => {
     });
     expect(budgetRetryAfter).toBe(
       "autopilot tick returned HTTP 429 after 1 attempt (backoff budget exhausted: retry-after 60000ms > remaining budget 4000ms): locked"
+    );
+
+    const capacity503 = formatHttpError("autopilot tick", {
+      attempts: 4,
+      exhaustedReason: "retries",
+      remainingBudgetMs: 750,
+      response: new Response(
+        '{"error":"Service temporarily at capacity","code":"DATABASE_CAPACITY"}',
+        { status: 503 }
+      ),
+      retryAfterMs: null,
+      text: '{"error":"Service temporarily at capacity","code":"DATABASE_CAPACITY"}',
+      totalWaitMs: 3250,
+    });
+    expect(capacity503).toBe(
+      'autopilot tick returned HTTP 503 after 4 attempts (retries exhausted): {"error":"Service temporarily at capacity","code":"DATABASE_CAPACITY"}'
     );
   });
 });

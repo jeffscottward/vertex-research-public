@@ -601,9 +601,10 @@ describe("runAutopilotTick edge cases", () => {
       stdout: writers.stdoutWriter,
     });
 
-    expect(code).not.toBe(0);
+    expect(code).toBe(0);
     const errOutput = writers.stderr.join("");
     expect(errOutput).not.toContain(baseEnv.VERTEX_AGENT_API_KEY);
+    expect(errOutput).toContain("deferred");
     expect(errOutput).toContain("429");
   });
 
