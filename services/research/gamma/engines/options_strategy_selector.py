@@ -20,6 +20,20 @@ from gamma.schemas import (
 from gamma.engines.bridgingcycles_short_strangle import (
     BridgingCyclesShortStrangleDefinition,
 )
+from gamma.engines.calls_vs_spreads import (
+    SHORT_LEG_STRATEGY_TYPES,
+    CallSelectionContext,
+    CallStructureDecision,
+    CallVsSpreadConfig,
+    check_options_selling_exclusions,
+    check_owner_nlv_caps,
+    check_stock_replacement_exclusions,
+    compute_expected_move,
+    debit_ratio_within_cap,
+    decide_bullish_call_structure,
+    evaluate_conviction,
+    valid_overhead_resistance,
+)
 from gamma.schemas.options import StrategyType
 
 OptionRight = Literal["call", "put"]
@@ -142,9 +156,11 @@ class OptionsStrategySelector:
         *,
         constraints: StrategySelectionConstraints | None = None,
         short_strangle_definition: BridgingCyclesShortStrangleDefinition | None = None,
+        calls_vs_spreads_config: CallVsSpreadConfig | None = None,
     ) -> None:
         self._constraints = constraints or StrategySelectionConstraints()
         self._short_strangle_definition = short_strangle_definition
+        self._calls_vs_spreads_config = calls_vs_spreads_config
 
     def select(
         self,
@@ -153,6 +169,7 @@ class OptionsStrategySelector:
         option_chain: Sequence[Mapping[str, Any]],
         as_of: datetime | None = None,
         financial_datasets_context: Mapping[str, Any] | None = None,
+        selection_context: CallSelectionContext | None = None,
     ) -> StrategySelectionResult:
         """Return a selected intent or a rejection trail without fabricating legs."""
 
@@ -179,6 +196,23 @@ class OptionsStrategySelector:
 
         contracts, parse_rejections = _normalize_contracts(option_chain, setup)
         rejected.extend(parse_rejections)
+        cfg = self._calls_vs_spreads_config or CallVsSpreadConfig()
+
+        if (
+            setup.direction == "bullish"
+            and selection_context is not None
+            and selection_context.intent_mode == "stock_replacement"
+        ):
+            return self._select_stock_replacement(
+                setup=setup,
+                contracts=contracts,
+                as_of=selection_time,
+                rejected=rejected,
+                context=selection_context,
+                config=cfg,
+                financial_datasets_context=financial_datasets_context,
+            )
+
         eligible, constraint_rejections = _eligible_contracts(
             contracts,
             as_of=selection_time,
@@ -200,7 +234,49 @@ class OptionsStrategySelector:
                 financial_datasets_context=financial_datasets_context,
             )
 
-        for strategy_type in _strategy_order(setup):
+        use_multi_signal = setup.direction == "bullish" and (
+            selection_context is not None
+            or self._calls_vs_spreads_config is not None
+        )
+        if use_multi_signal:
+            return self._select_bullish_calls_vs_spreads(
+                setup=setup,
+                all_contracts=contracts,
+                eligible=eligible,
+                as_of=selection_time,
+                rejected=rejected,
+                context=selection_context or CallSelectionContext(),
+                config=cfg,
+                financial_datasets_context=financial_datasets_context,
+            )
+
+        event_risk = setup.volatility.event_risk if setup.volatility is not None else ()
+        selling_exclusions = check_options_selling_exclusions(
+            setup.ticker,
+            event_risk=event_risk,
+            context=selection_context,
+        )
+        order = list(_strategy_order(setup))
+        if (
+            selling_exclusions
+            and setup.direction == "bullish"
+            and "long_call" not in order
+        ):
+            order.append("long_call")
+
+        for strategy_type in order:
+            if selling_exclusions and strategy_type in SHORT_LEG_STRATEGY_TYPES:
+                rejected.append(
+                    _rejected(
+                        setup,
+                        f"{strategy_type} rejected by options-selling exclusions",
+                        {
+                            "strategy_type": strategy_type,
+                            "exclusion_codes": selling_exclusions,
+                        },
+                    )
+                )
+                continue
             intent = _build_strategy_intent(
                 setup=setup,
                 strategy_type=strategy_type,
@@ -208,6 +284,7 @@ class OptionsStrategySelector:
                 as_of=selection_time,
                 constraints=self._constraints,
                 short_strangle_definition=self._short_strangle_definition,
+                max_debit_to_width_ratio=cfg.max_debit_to_width_ratio,
             )
             if intent is not None:
                 return self._result(
@@ -223,6 +300,464 @@ class OptionsStrategySelector:
                     f"{strategy_type} rejected by deterministic constraints",
                     {"strategy_type": strategy_type},
                 )
+            )
+
+        return self._result(
+            setup=setup,
+            rejected_trades=rejected,
+            financial_datasets_context=financial_datasets_context,
+        )
+
+    def _select_stock_replacement(
+        self,
+        *,
+        setup: TradeSetup,
+        contracts: Sequence[OptionChainContract],
+        as_of: datetime,
+        rejected: list[RejectedTrade],
+        context: CallSelectionContext,
+        config: CallVsSpreadConfig,
+        financial_datasets_context: Mapping[str, Any] | None,
+    ) -> StrategySelectionResult:
+        exclusions = check_stock_replacement_exclusions(setup.ticker, context=context)
+        if exclusions:
+            rejected.append(
+                _rejected(
+                    setup,
+                    "stock replacement blocked by underlying exclusions",
+                    {"exclusion_codes": exclusions},
+                )
+            )
+            return self._result(
+                setup=setup,
+                rejected_trades=rejected,
+                financial_datasets_context=financial_datasets_context,
+            )
+
+        eligible_calls: list[OptionChainContract] = []
+        for contract in contracts:
+            if contract.right != "call":
+                continue
+            dte = _dte(contract, as_of)
+            if dte < config.stock_replacement_min_dte:
+                rejected.append(
+                    _rejected(
+                        setup,
+                        "stock_replacement_dte_below_90",
+                        {"expiry": contract.expiry.isoformat(), "strike": contract.strike, "dte": dte},
+                    )
+                )
+                continue
+            if contract.spread_pct > self._constraints.max_bid_ask_spread_pct:
+                rejected.append(
+                    _rejected(
+                        setup,
+                        "contract bid/ask spread too wide",
+                        {"expiry": contract.expiry.isoformat(), "strike": contract.strike},
+                    )
+                )
+                continue
+            if contract.open_interest < self._constraints.min_open_interest:
+                rejected.append(
+                    _rejected(
+                        setup,
+                        "contract open interest below minimum",
+                        {"expiry": contract.expiry.isoformat(), "strike": contract.strike},
+                    )
+                )
+                continue
+            if contract.volume < config.stock_replacement_min_volume:
+                rejected.append(
+                    _rejected(
+                        setup,
+                        "contract volume below minimum",
+                        {"expiry": contract.expiry.isoformat(), "strike": contract.strike},
+                    )
+                )
+                continue
+            if not (
+                config.stock_replacement_min_delta
+                <= contract.delta
+                <= config.stock_replacement_max_delta
+            ):
+                rejected.append(
+                    _rejected(
+                        setup,
+                        "stock_replacement_delta_out_of_range",
+                        {
+                            "expiry": contract.expiry.isoformat(),
+                            "strike": contract.strike,
+                            "delta": contract.delta,
+                        },
+                    )
+                )
+                continue
+            eligible_calls.append(contract)
+
+        if not eligible_calls:
+            rejected.append(
+                _rejected(
+                    setup,
+                    "no deep ITM calls satisfied stock replacement constraints",
+                    {"min_dte": config.stock_replacement_min_dte},
+                )
+            )
+            return self._result(
+                setup=setup,
+                rejected_trades=rejected,
+                financial_datasets_context=financial_datasets_context,
+            )
+
+        chosen = min(
+            eligible_calls,
+            key=lambda c: (
+                abs(c.delta - config.stock_replacement_delta_target),
+                c.spread_pct,
+                c.strike,
+            ),
+        )
+        max_loss = round(chosen.ask * 100.0, 2)
+        dte = _dte(chosen, as_of)
+        if context.nlv is None and config.stock_replacement_max_loss is not None:
+            if max_loss > config.stock_replacement_max_loss:
+                rejected.append(
+                    _rejected(
+                        setup,
+                        "stock_replacement_max_loss_exceeded",
+                        {"max_loss": max_loss, "limit": config.stock_replacement_max_loss},
+                    )
+                )
+                return self._result(
+                    setup=setup,
+                    rejected_trades=rejected,
+                    financial_datasets_context=financial_datasets_context,
+                )
+
+        same_expiry = [c for c in contracts if c.expiry == chosen.expiry]
+        spot = _underlying_spot(setup, same_expiry) or _underlying_spot(setup, contracts)
+        atm_iv = (
+            _atm_implied_volatility(setup, same_expiry, spot)
+            if spot is not None
+            else (
+                float(setup.volatility.front_iv)
+                if setup.volatility is not None and setup.volatility.front_iv
+                else chosen.implied_volatility
+            )
+        )
+        em_val, em_basis = compute_expected_move(
+            spot=spot,
+            contracts_same_expiry=same_expiry,
+            atm_iv=atm_iv,
+            dte=dte,
+        )
+        breakeven = round(chosen.strike + chosen.ask, 4)
+        raw_ivr = _raw_iv_rank(setup)
+        decision = decide_bullish_call_structure(
+            ticker=setup.ticker,
+            iv_rank=raw_ivr,
+            atm_iv=atm_iv,
+            skew_label=setup.volatility.skew_label if setup.volatility else "unknown",
+            term_structure_label=(
+                setup.volatility.term_structure_label if setup.volatility else "unknown"
+            ),
+            resistance_target=None,
+            otm_call_iv_spread=None,
+            event_risk=setup.volatility.event_risk if setup.volatility else (),
+            context=context,
+            config=config,
+        )
+        conviction = evaluate_conviction(
+            structure="deep_itm_call",
+            spot=spot,
+            dte=dte,
+            entry_debit_per_share=chosen.ask,
+            breakeven=breakeven,
+            long_leg=chosen,
+            short_leg=None,
+            iv_rank=raw_ivr,
+            atm_iv=atm_iv,
+            expected_move_val=em_val,
+            expected_move_basis=em_basis,
+            context=context,
+            config=config,
+        )
+        cap_failures = check_owner_nlv_caps(
+            entry_debit_usd=max_loss,
+            max_loss_usd=max_loss,
+            dte=dte,
+            context=context,
+            config=config,
+        )
+        enforce = (
+            context.enforce_conviction_gate
+            if context.enforce_conviction_gate is not None
+            else config.enforce_conviction_gate
+        )
+        if cap_failures or (enforce and not conviction.passed):
+            rejected.append(
+                _rejected(
+                    setup,
+                    "deep_itm_call rejected by owner or conviction gate",
+                    {
+                        "selection_mode": "deep_itm_call",
+                        "failure_codes": list(conviction.failure_codes),
+                        "conviction_analysis": conviction.to_dict(),
+                    },
+                )
+            )
+            return self._result(
+                setup=setup,
+                rejected_trades=rejected,
+                financial_datasets_context=financial_datasets_context,
+            )
+
+        intent = _intent(
+            setup=setup,
+            strategy_type="long_call",
+            legs=[_leg("buy", chosen)],
+            contracts=[chosen],
+            max_loss=max_loss,
+            max_profit=None,
+            net_debit_or_credit=-max_loss,
+            breakevens=[breakeven],
+            dte=dte,
+            as_of=as_of,
+            constraints=self._constraints,
+            extra_checks={
+                "selection_mode": "deep_itm_call",
+                "structure_decision": decision.to_dict(),
+                "conviction_analysis": conviction.to_dict(),
+                "extrinsic_value": conviction.metrics["extrinsic_value"],
+            },
+        )
+        return self._result(
+            setup=setup,
+            strategy_intent=intent,
+            selected_strategy_type="long_call",
+            rejected_trades=rejected,
+            financial_datasets_context=financial_datasets_context,
+        )
+
+    def _select_bullish_calls_vs_spreads(
+        self,
+        *,
+        setup: TradeSetup,
+        all_contracts: Sequence[OptionChainContract],
+        eligible: Sequence[OptionChainContract],
+        as_of: datetime,
+        rejected: list[RejectedTrade],
+        context: CallSelectionContext,
+        config: CallVsSpreadConfig,
+        financial_datasets_context: Mapping[str, Any] | None,
+    ) -> StrategySelectionResult:
+        eligible_calls = [c for c in eligible if c.right == "call"]
+        ref_call = _best_contract(
+            eligible_calls,
+            target_delta=self._constraints.call_delta_target,
+        )
+        spot = _underlying_spot(setup, all_contracts)
+        ref_expiry = ref_call.expiry if ref_call is not None else (
+            eligible[0].expiry if eligible else None
+        )
+        same_expiry_all = (
+            [c for c in all_contracts if c.expiry == ref_expiry]
+            if ref_expiry is not None
+            else list(all_contracts)
+        )
+        ref_dte = _dte(ref_call, as_of) if ref_call is not None else _dte(eligible[0], as_of)
+        atm_iv = (
+            _atm_implied_volatility(setup, same_expiry_all, spot)
+            if spot is not None
+            else (
+                float(setup.volatility.front_iv)
+                if setup.volatility is not None and setup.volatility.front_iv
+                else (ref_call.implied_volatility if ref_call is not None else None)
+            )
+        )
+        em_val, em_basis = compute_expected_move(
+            spot=spot,
+            contracts_same_expiry=same_expiry_all,
+            atm_iv=atm_iv,
+            dte=ref_dte,
+        )
+        resistance_levels = (
+            setup.market_structure.resistance_levels
+            if setup.market_structure is not None
+            else ()
+        )
+        resistance_target = (
+            valid_overhead_resistance(
+                spot=spot,
+                long_strike=ref_call.strike,
+                resistance_levels=resistance_levels,
+                expected_move_val=em_val,
+            )
+            if ref_call is not None
+            else None
+        )
+
+        # Build candidate call debit spread pairs from full parsed same-expiry contracts
+        # (short leg allows delta >= short_leg_min_delta) before routing so call skew has zero circularity.
+        short_candidates = _eligible_short_call_legs(
+            all_contracts,
+            as_of=as_of,
+            constraints=self._constraints,
+            min_delta=config.short_leg_min_delta,
+        )
+        ranked_pairs = _ranked_call_debit_pairs(
+            long_calls=eligible_calls,
+            short_calls=short_candidates,
+            constraints=self._constraints,
+            resistance_target=resistance_target,
+        )
+        otm_iv_spread: float | None = None
+        if ranked_pairs:
+            top_buy, top_sell = ranked_pairs[0]
+            buy_iv = top_buy.implied_volatility
+            sell_iv = top_sell.implied_volatility
+            if (
+                buy_iv is not None
+                and sell_iv is not None
+                and math.isfinite(buy_iv)
+                and math.isfinite(sell_iv)
+                and buy_iv > 0.0
+                and sell_iv > 0.0
+            ):
+                otm_iv_spread = round(sell_iv - buy_iv, 6)
+
+        raw_ivr = _raw_iv_rank(setup)
+        event_risk = setup.volatility.event_risk if setup.volatility is not None else ()
+        decision = decide_bullish_call_structure(
+            ticker=setup.ticker,
+            iv_rank=raw_ivr,
+            atm_iv=atm_iv,
+            skew_label=setup.volatility.skew_label if setup.volatility else "unknown",
+            term_structure_label=(
+                setup.volatility.term_structure_label if setup.volatility else "unknown"
+            ),
+            resistance_target=resistance_target,
+            otm_call_iv_spread=otm_iv_spread,
+            event_risk=event_risk,
+            context=context,
+            config=config,
+        )
+        if decision.short_leg_exclusions:
+            rejected.append(
+                _rejected(
+                    setup,
+                    "call_debit_spread rejected by options-selling exclusions",
+                    {
+                        "strategy_type": "call_debit_spread",
+                        "exclusion_codes": list(decision.short_leg_exclusions),
+                    },
+                )
+            )
+
+        long_call_be_ref = (
+            round(ref_call.strike + ref_call.ask, 4) if ref_call is not None else None
+        )
+        enforce = (
+            context.enforce_conviction_gate
+            if context.enforce_conviction_gate is not None
+            else config.enforce_conviction_gate
+        )
+
+        for strategy_name in decision.strategy_order:
+            strategy_type: StrategyType = (
+                "call_debit_spread"
+                if strategy_name == "call_debit_spread"
+                else "long_call"
+            )
+            intent, candidate_legs, fail_reason = _build_bullish_candidate(
+                setup=setup,
+                strategy_type=strategy_type,
+                eligible_calls=eligible_calls,
+                ranked_pairs=ranked_pairs,
+                as_of=as_of,
+                constraints=self._constraints,
+                config=config,
+            )
+            if intent is None or candidate_legs is None:
+                rejected.append(
+                    _rejected(
+                        setup,
+                        fail_reason
+                        or f"{strategy_type} rejected by deterministic constraints",
+                        {
+                            "strategy_type": strategy_type,
+                            "structure_decision": decision.to_dict(),
+                        },
+                    )
+                )
+                continue
+
+            long_leg, short_leg = candidate_legs
+            expiry_contracts = [c for c in all_contracts if c.expiry == long_leg.expiry]
+            cand_atm_iv = (
+                _atm_implied_volatility(setup, expiry_contracts, spot)
+                if spot is not None
+                else atm_iv
+            )
+            cand_em, cand_em_basis = compute_expected_move(
+                spot=spot,
+                contracts_same_expiry=expiry_contracts,
+                atm_iv=cand_atm_iv,
+                dte=intent.dte,
+            )
+            entry_debit_per_share = round(abs(intent.net_debit_or_credit) / 100.0, 4)
+            conviction = evaluate_conviction(
+                structure=strategy_type,
+                spot=spot,
+                dte=intent.dte,
+                entry_debit_per_share=entry_debit_per_share,
+                breakeven=intent.breakevens[0],
+                long_leg=long_leg,
+                short_leg=short_leg,
+                iv_rank=raw_ivr,
+                atm_iv=cand_atm_iv,
+                expected_move_val=cand_em,
+                expected_move_basis=cand_em_basis,
+                context=context,
+                config=config,
+                short_leg_exclusions=decision.short_leg_exclusions,
+                long_call_breakeven_ref=long_call_be_ref,
+            )
+            cap_failures = check_owner_nlv_caps(
+                entry_debit_usd=intent.max_loss,
+                max_loss_usd=intent.max_loss,
+                dte=intent.dte,
+                context=context,
+                config=config,
+            )
+            if cap_failures or (enforce and not conviction.passed):
+                rejected.append(
+                    _rejected(
+                        setup,
+                        f"{strategy_type} rejected by owner or conviction gate",
+                        {
+                            "strategy_type": strategy_type,
+                            "failure_codes": list(conviction.failure_codes),
+                            "conviction_analysis": conviction.to_dict(),
+                            "structure_decision": decision.to_dict(),
+                        },
+                    )
+                )
+                continue
+
+            intent.liquidity_checks.update(
+                {
+                    "selection_mode": strategy_type,
+                    "structure_decision": decision.to_dict(),
+                    "conviction_analysis": conviction.to_dict(),
+                    "resistance_target": resistance_target,
+                }
+            )
+            return self._result(
+                setup=setup,
+                strategy_intent=intent,
+                selected_strategy_type=strategy_type,
+                rejected_trades=rejected,
+                financial_datasets_context=financial_datasets_context,
             )
 
         return self._result(
@@ -399,15 +934,30 @@ def _build_strategy_intent(
     as_of: datetime,
     constraints: StrategySelectionConstraints,
     short_strangle_definition: BridgingCyclesShortStrangleDefinition | None = None,
+    max_debit_to_width_ratio: float = 0.50,
 ) -> OptionsStrategyIntent | None:
     if strategy_type == "long_call":
         return _build_long_strategy(setup, "call", contracts, as_of, constraints)
     if strategy_type == "long_put":
         return _build_long_strategy(setup, "put", contracts, as_of, constraints)
     if strategy_type == "call_debit_spread":
-        return _build_debit_spread(setup, "call", contracts, as_of, constraints)
+        return _build_debit_spread(
+            setup,
+            "call",
+            contracts,
+            as_of,
+            constraints,
+            max_debit_to_width_ratio=max_debit_to_width_ratio,
+        )
     if strategy_type == "put_debit_spread":
-        return _build_debit_spread(setup, "put", contracts, as_of, constraints)
+        return _build_debit_spread(
+            setup,
+            "put",
+            contracts,
+            as_of,
+            constraints,
+            max_debit_to_width_ratio=max_debit_to_width_ratio,
+        )
     if strategy_type == "put_credit_spread":
         return _build_credit_spread(setup, "put", contracts, as_of, constraints)
     if strategy_type == "call_credit_spread":
@@ -483,6 +1033,8 @@ def _build_debit_spread(
     contracts: Sequence[OptionChainContract],
     as_of: datetime,
     constraints: StrategySelectionConstraints,
+    *,
+    max_debit_to_width_ratio: float = 0.50,
 ) -> OptionsStrategyIntent | None:
     pairs = _same_expiry_pairs(
         [contract for contract in contracts if contract.right == right],
@@ -492,38 +1044,184 @@ def _build_debit_spread(
     )
     if not pairs:
         return None
-    buy, sell = pairs[0]
-    debit = buy.ask - sell.bid
-    max_loss = round(debit * 100, 2)
-    width = abs(sell.strike - buy.strike)
-    max_profit = round(width * 100 - max_loss, 2)
-    if (
-        debit <= 0
-        or max_loss <= 0
-        or max_loss > constraints.max_loss
-        or max_profit <= 0
-    ):
-        return None
-    strategy_type: StrategyType = (
-        "call_debit_spread" if right == "call" else "put_debit_spread"
+    for buy, sell in pairs:
+        debit = buy.ask - sell.bid
+        max_loss = round(debit * 100, 2)
+        width = abs(sell.strike - buy.strike)
+        max_profit = round(width * 100 - max_loss, 2)
+        if (
+            debit <= 0
+            or max_loss <= 0
+            or max_loss > constraints.max_loss
+            or max_profit <= 0
+            or not debit_ratio_within_cap(
+                debit,
+                width,
+                max_debit_to_width_ratio=max_debit_to_width_ratio,
+            )
+        ):
+            continue
+        strategy_type: StrategyType = (
+            "call_debit_spread" if right == "call" else "put_debit_spread"
+        )
+        breakeven = buy.strike + debit if right == "call" else buy.strike - debit
+        return _intent(
+            setup=setup,
+            strategy_type=strategy_type,
+            legs=[
+                _leg("buy", buy),
+                _leg("sell", sell),
+            ],
+            contracts=[buy, sell],
+            max_loss=max_loss,
+            max_profit=max_profit,
+            net_debit_or_credit=-max_loss,
+            breakevens=[round(breakeven, 4)],
+            dte=_dte(buy, as_of),
+            as_of=as_of,
+            constraints=constraints,
+        )
+    return None
+
+
+def _eligible_short_call_legs(
+    contracts: Sequence[OptionChainContract],
+    *,
+    as_of: datetime,
+    constraints: StrategySelectionConstraints,
+    min_delta: float,
+) -> list[OptionChainContract]:
+    out: list[OptionChainContract] = []
+    for contract in contracts:
+        if contract.right != "call":
+            continue
+        dte = _dte(contract, as_of)
+        if dte < constraints.min_dte or dte > constraints.max_dte:
+            continue
+        if contract.bid <= 0 or contract.spread_pct > constraints.max_bid_ask_spread_pct:
+            continue
+        if contract.open_interest < constraints.min_open_interest:
+            continue
+        if contract.volume < constraints.min_volume:
+            continue
+        if contract.delta < min_delta:
+            continue
+        out.append(contract)
+    return out
+
+
+def _ranked_call_debit_pairs(
+    *,
+    long_calls: Sequence[OptionChainContract],
+    short_calls: Sequence[OptionChainContract],
+    constraints: StrategySelectionConstraints,
+    resistance_target: float | None,
+) -> list[tuple[OptionChainContract, OptionChainContract]]:
+    pairs: list[tuple[OptionChainContract, OptionChainContract]] = []
+    for buy in long_calls:
+        if buy.ask * 100 > constraints.max_premium:
+            continue
+        for sell in short_calls:
+            if sell.expiry != buy.expiry or sell.strike <= buy.strike:
+                continue
+            if buy.ask - sell.bid <= 0:
+                continue
+            pairs.append((buy, sell))
+    if resistance_target is not None:
+        return sorted(
+            pairs,
+            key=lambda pair: (
+                _delta_distance(pair[0], constraints.call_delta_target),
+                abs(pair[1].strike - resistance_target),
+                pair[1].strike,
+                pair[0].strike,
+            ),
+        )
+    return sorted(
+        pairs,
+        key=lambda pair: (
+            _delta_distance(pair[0], constraints.call_delta_target),
+            pair[1].strike - pair[0].strike,
+            pair[0].strike,
+        ),
     )
-    breakeven = buy.strike + debit if right == "call" else buy.strike - debit
-    return _intent(
-        setup=setup,
-        strategy_type=strategy_type,
-        legs=[
-            _leg("buy", buy),
-            _leg("sell", sell),
-        ],
-        contracts=[buy, sell],
-        max_loss=max_loss,
-        max_profit=max_profit,
-        net_debit_or_credit=-max_loss,
-        breakevens=[round(breakeven, 4)],
-        dte=_dte(buy, as_of),
-        as_of=as_of,
-        constraints=constraints,
-    )
+
+
+def _build_bullish_candidate(
+    *,
+    setup: TradeSetup,
+    strategy_type: StrategyType,
+    eligible_calls: Sequence[OptionChainContract],
+    ranked_pairs: Sequence[tuple[OptionChainContract, OptionChainContract]],
+    as_of: datetime,
+    constraints: StrategySelectionConstraints,
+    config: CallVsSpreadConfig,
+) -> tuple[
+    OptionsStrategyIntent | None,
+    tuple[OptionChainContract, OptionChainContract | None] | None,
+    str | None,
+]:
+    if strategy_type == "long_call":
+        chosen = _best_contract(eligible_calls, target_delta=constraints.call_delta_target)
+        if chosen is None:
+            return None, None, "long_call rejected: no eligible call contract"
+        max_loss = round(chosen.ask * 100.0, 2)
+        if max_loss > constraints.max_loss:
+            return None, None, "long_call rejected: max_loss above constraint"
+        breakeven = round(chosen.strike + chosen.ask, 4)
+        intent = _intent(
+            setup=setup,
+            strategy_type="long_call",
+            legs=[_leg("buy", chosen)],
+            contracts=[chosen],
+            max_loss=max_loss,
+            max_profit=None,
+            net_debit_or_credit=-max_loss,
+            breakevens=[breakeven],
+            dte=_dte(chosen, as_of),
+            as_of=as_of,
+            constraints=constraints,
+        )
+        return intent, (chosen, None), None
+
+    if not ranked_pairs:
+        return None, None, "call_debit_spread rejected: no valid same-expiry call pair"
+    saw_debit_cap_breach = False
+    for buy, sell in ranked_pairs:
+        debit = buy.ask - sell.bid
+        width = sell.strike - buy.strike
+        max_loss = round(debit * 100.0, 2)
+        max_profit = round(width * 100.0 - max_loss, 2)
+        if debit <= 0 or max_loss <= 0 or max_profit <= 0:
+            continue
+        if not debit_ratio_within_cap(
+            debit,
+            width,
+            max_debit_to_width_ratio=config.max_debit_to_width_ratio,
+        ):
+            saw_debit_cap_breach = True
+            continue
+        if max_loss > constraints.max_loss:
+            continue
+        breakeven = round(buy.strike + debit, 4)
+        intent = _intent(
+            setup=setup,
+            strategy_type="call_debit_spread",
+            legs=[_leg("buy", buy), _leg("sell", sell)],
+            contracts=[buy, sell],
+            max_loss=max_loss,
+            max_profit=max_profit,
+            net_debit_or_credit=-max_loss,
+            breakevens=[breakeven],
+            dte=_dte(buy, as_of),
+            as_of=as_of,
+            constraints=constraints,
+        )
+        return intent, (buy, sell), None
+
+    if saw_debit_cap_breach:
+        return None, None, "debit_to_width_exceeds_50pct"
+    return None, None, "call_debit_spread rejected by deterministic constraints"
 
 
 def _build_credit_spread(
@@ -1181,7 +1879,7 @@ def _selection_time(setup: TradeSetup, as_of: datetime | None) -> datetime:
     )
 
 
-def _iv_rank(setup: TradeSetup) -> float | None:
+def _raw_iv_rank(setup: TradeSetup) -> float | None:
     if setup.volatility is None:
         return None
     value = (
@@ -1189,6 +1887,11 @@ def _iv_rank(setup: TradeSetup) -> float | None:
         if setup.volatility.iv_rank is not None
         else setup.volatility.iv_percentile
     )
+    return None if value is None else float(value)
+
+
+def _iv_rank(setup: TradeSetup) -> float | None:
+    value = _raw_iv_rank(setup)
     if value is None:
         return None
     normalized = float(value)
