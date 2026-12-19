@@ -333,9 +333,13 @@ export const DailyRedeploymentWorkspace = ({
     void loadPlan(selectedDate);
   }, [loadPlan, selectedDate]);
 
-  const handleDateChange = (nextDate: string) => {
+  const handleCloseDrawer = useCallback(() => {
     setActivePositionKey(null);
     setSaveError(null);
+  }, []);
+
+  const handleDateChange = (nextDate: string) => {
+    handleCloseDrawer();
     setSelectedDate(nextDate);
   };
 
@@ -490,10 +494,7 @@ export const DailyRedeploymentWorkspace = ({
 
       {activePosition === null || data === null || plan === null ? null : (
         <DailyRedeploymentDetailDrawer
-          onClose={() => {
-            setActivePositionKey(null);
-            setSaveError(null);
-          }}
+          onClose={handleCloseDrawer}
           onSavePreference={(pref, note) =>
             void handleSavePreference(
               plan.planDate,

@@ -373,7 +373,8 @@ const sampleResponse = (
             autoEligibleCount: 0,
             generatedAt: "2026-12-17T05:00:00.000Z",
             passedGateCount: 1,
-            planDate: "2026-12-17",
+            planDate:
+              plan.planDate === "2026-12-17" ? "2026-12-18" : "2026-12-17",
             positionCount: 1,
             regimeSummary: "mixed",
             targetAtRiskPct: 3,
@@ -914,5 +915,61 @@ describe("DailyRedeploymentWorkspace", () => {
     expect(viewerContainer.textContent).toContain(
       "Read-only viewer session: preferences are locked."
     );
+  });
+
+  it("preserves keyboard focus inside an open drawer across preference saves and restores focus on close", async () => {
+    const plan = samplePlan();
+    const updatedPos = samplePosition({
+      operatorNote: "Confirmed after open",
+      operatorPreference: "approved_proposal",
+    });
+    const setPrefMock = vi.fn().mockResolvedValue({
+      liveExecutionEnabled: false,
+      position: updatedPos,
+      proposalOnly: true,
+    });
+    const gateway: DailyRedeploymentGateway = {
+      latest: vi.fn().mockResolvedValue(sampleResponse(plan, false)),
+      setPreference: setPrefMock,
+    };
+
+    const container = await render(
+      <DailyRedeploymentWorkspace gateway={gateway} />
+    );
+    await flush();
+
+    const inspectBtn = [...container.querySelectorAll("button")].find((btn) =>
+      btn.textContent?.includes("Inspect payoff")
+    );
+    expect(inspectBtn).toBeDefined();
+    inspectBtn?.focus();
+    await act(async () => {
+      inspectBtn?.click();
+    });
+
+    const closeBtn = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Close position detail"]'
+    );
+    const saveBtn = [...container.querySelectorAll("button")].find((btn) =>
+      btn.textContent?.includes("Save preference")
+    );
+    expect(document.activeElement).toBe(closeBtn);
+    expect(saveBtn).toBeDefined();
+
+    saveBtn?.focus();
+    expect(document.activeElement).toBe(saveBtn);
+    await act(async () => {
+      saveBtn?.click();
+    });
+    await flush();
+
+    expect(setPrefMock).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(saveBtn);
+    expect(document.activeElement).not.toBe(closeBtn);
+
+    await act(async () => {
+      closeBtn?.click();
+    });
+    expect(document.activeElement).toBe(inspectBtn);
   });
 });

@@ -85,6 +85,12 @@ export const DailyRedeploymentDetailDrawer = ({
         ? document.activeElement
         : null;
     closeButtonRef.current?.focus();
+    return () => {
+      previousFocus?.focus();
+    };
+  }, []);
+
+  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         onClose();
@@ -93,7 +99,6 @@ export const DailyRedeploymentDetailDrawer = ({
     window.addEventListener("keydown", onKeyDown);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
-      previousFocus?.focus();
     };
   }, [onClose]);
 
