@@ -229,7 +229,7 @@ Requirement classification: **Host automation** (installed on the private operat
      - `--email`: opt-in `mutt` CLI email with PDF attached to `$REDEPLOYMENT_EMAIL_TO` (used for the initial build verification; OFF in the nightly systemd timer).
      - `--allow-predeploy-404`: tolerates HTTP `404` on `dailyRedeployment/ingest` prior to off-hours `vertex-web` deploy and stamps a visible `PORTAL_SYNC_SKIPPED (pre-deploy)` note in the FIRSTMATE post; non-404 ingest errors fail with exit `1`.
      - Exit codes: `0` success, `1` generation/ingest/delivery failure or missing both live and local data, `2` invalid CLI args or insecure key-file permissions.
-   - **Schedule**: Systemd user unit `vertex-daily-redeployment.service` + `vertex-daily-redeployment.timer` on `*-*-* 00:00:00 America/New_York` (24/7 including weekends) with `Persistent=true` (guarded by `flock -n` and explicit `scheduledSlot` vs `generatedAt` timestamps).
+   - **Schedule**: Systemd user unit `vertex-daily-redeployment.service` + `vertex-daily-redeployment.timer` on `*-*-* 15:45:00 America/New_York` with `AccuracySec=1s` (pre-16:00 ET close, 24/7 including weekends; moved from `00:00 ET` on 2026-12-19 per owner Discord message (private) after benchmarking runtime under 5 minutes) with `Persistent=true` (guarded by `flock -n` and explicit `scheduledSlot` vs `generatedAt` timestamps).
 
 ---
 

@@ -474,6 +474,9 @@ describe("DailyRedeploymentWorkspace", () => {
     await flush();
 
     expect(container.textContent).toContain("Daily redeployment");
+    expect(container.textContent).toContain(
+      "Daily 24/7 defined-risk options rebalancing plan (15:45 ET)"
+    );
     expect(container.textContent).toContain("Defensive risk-off redeployment");
     expect(container.textContent).toContain("Target risk allocation");
     expect(container.textContent).toContain("Phased deployment timeline");
@@ -597,6 +600,9 @@ describe("DailyRedeploymentWorkspace", () => {
     await flush();
     expect(emptyContainer.textContent).toContain(
       "No daily redeployment snapshot stored yet"
+    );
+    expect(emptyContainer.textContent).toContain(
+      "Run the daily 15:45 ET generator"
     );
 
     // Date list present while selected date has no snapshot
