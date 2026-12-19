@@ -163,7 +163,7 @@ export const EconomicIndexChart = ({
       <svg
         aria-label="Economic Index monthly bars centered on 50 with S&P 500 log-scale trend line"
         className="h-full w-full"
-        preserveAspectRatio="none"
+        preserveAspectRatio="xMidYMid meet"
         role="img"
         viewBox={`0 0 ${width} ${height}`}
       >
@@ -192,10 +192,10 @@ export const EconomicIndexChart = ({
           );
         })}
 
-        {spyTicks.map((price) => (
+        {spyTicks.map((price, idx) => (
           <text
             className="fill-muted-foreground font-mono text-[11px]"
-            key={price.toFixed(0)}
+            key={`spy-tick-${idx}`}
             textAnchor="start"
             x={width - padR + 8}
             y={ySpy(price) + 4}
@@ -387,7 +387,7 @@ export const PillarMiniChart = ({
       <svg
         aria-label={`${pillarName} 24-month diffusion score bars`}
         className="h-full w-full"
-        preserveAspectRatio="none"
+        preserveAspectRatio="xMidYMid meet"
         role="img"
         viewBox={`0 0 ${width} ${height}`}
       >
@@ -524,7 +524,7 @@ export const SentimentVsSpyChart = ({ series }: SentimentVsSpyChartProps) => {
       <svg
         aria-label="Weekly Investor Sentiment 0 to 100 compared against S&P 500 over 2 years"
         className="h-full w-full"
-        preserveAspectRatio="none"
+        preserveAspectRatio="xMidYMid meet"
         role="img"
         viewBox={`0 0 ${width} ${height}`}
       >

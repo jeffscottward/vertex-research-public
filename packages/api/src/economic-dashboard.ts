@@ -503,7 +503,7 @@ const resolveSentimentWeekly = (
   if (s.type === "macro_yoy_pts") {
     const monthly = resampleMonthly(
       macroSeries.get(s.seriesId)?.points ?? [],
-      2
+      0
     );
     const byMonth = new Map(monthly.map((m) => [m.month, m]));
     const out: DatePoint[] = [];
@@ -625,6 +625,13 @@ const sentimentTrendSummary = (
   return `Holding steady (${change13w >= 0 ? "+" : ""}${change13w} pts over the last 13 weeks).`;
 };
 
+const MIN_SENTIMENT_SAMPLES = {
+  daily: 26,
+  monthly: 6,
+  quarterly: 4,
+  weekly: 26,
+} as const;
+
 const computeSentimentSection = (
   asOf: string,
   macroSeries: ReadonlyMap<string, RawMacroSeriesInput>,
@@ -644,7 +651,11 @@ const computeSentimentSection = (
     if (last !== undefined) {
       inputLatestById.set(def.id, { asOf: last.date, value: last.value });
     }
-    const scored = scoreWeeklySeries(weekly, def.higherIsBullish);
+    const scored = scoreWeeklySeries(
+      weekly,
+      def.higherIsBullish,
+      MIN_SENTIMENT_SAMPLES[def.frequency]
+    );
     inputScoresById.set(def.id, scored);
     for (const w of scored.keys()) allWeeksSet.add(w);
   }
@@ -854,7 +865,7 @@ const enrichCalendarEvents = (
       id: `${ev.date}_${ev.name
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, "_")
-        .slice(0, 40)}`,
+        .slice(0, 40)}_${seen.size}`,
       lastDisplay: matched?.latestDisplay ?? "No matched macro series",
       name: ev.name,
       pillars: rule ? [...rule.pillars] : [],
@@ -1059,7 +1070,9 @@ const buildIndicatorRows = (
   defs.map((def) => {
     const ev = evalById.get(def.id) as IndicatorEvalResult;
     const ageDays =
-      ev.latestDate === null ? null : daysBetween(ev.latestDate, asOf);
+      ev.latestDate === null
+        ? null
+        : Math.max(0, daysBetween(ev.latestDate, asOf));
     const stale =
       ageDays !== null && ageDays > STALENESS_MAX_AGE_DAYS[def.frequency];
     return {

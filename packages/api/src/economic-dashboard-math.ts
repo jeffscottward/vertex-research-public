@@ -508,7 +508,8 @@ export const computeSpyTrend = (
     startPrice === null
       ? null
       : Number((((lastPt.value - startPrice) / startPrice) * 100).toFixed(2));
-  const days = sinceDate === null ? null : daysBetween(sinceDate, asOf);
+  const days =
+    sinceDate === null ? null : Math.max(0, daysBetween(sinceDate, asOf));
 
   return {
     currentSignal,
@@ -623,17 +624,24 @@ export const computeDeviationFromMa52 = (
   return out;
 };
 
-/** Computes non-repainting trailing 10-year (520-week) percentile score 0-100 at each week. */
+/** Computes non-repainting trailing 10-year (3650-day) percentile score 0-100 at each observation. */
 export const scoreWeeklySeries = (
   weekly: readonly DatePoint[],
-  higherIsBullish: boolean
+  higherIsBullish: boolean,
+  minSamples = 26
 ): ReadonlyMap<string, number> => {
   const scores = new Map<string, number>();
+  let start = 0;
   for (let i = 0; i < weekly.length; i += 1) {
-    const start = Math.max(0, i - 519);
-    const slice = weekly.slice(start, i + 1).map((p) => p.value);
-    if (slice.length < 26) continue;
     const pt = weekly[i] as DatePoint;
+    while (
+      start < i &&
+      daysBetween((weekly[start] as DatePoint).date, pt.date) > 3650
+    ) {
+      start += 1;
+    }
+    const slice = weekly.slice(start, i + 1).map((p) => p.value);
+    if (slice.length < minSamples) continue;
     const pct = computePercentile(slice, pt.value) as number;
     scores.set(pt.date, higherIsBullish ? pct : 100 - pct);
   }

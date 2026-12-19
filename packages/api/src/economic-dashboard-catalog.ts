@@ -1270,7 +1270,7 @@ export const INDICATOR_CATALOG: readonly IndicatorDefinition[] = [
     frequency: "weekly",
     higherIsGood: true,
     id: "liq_walcl",
-    kind: "yoy",
+    kind: "level",
     name: "Fed Balance Sheet (WALCL)",
     pillar: "Liquidity",
     section: "fed",

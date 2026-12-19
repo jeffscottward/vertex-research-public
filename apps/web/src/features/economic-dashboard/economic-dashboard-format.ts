@@ -33,9 +33,9 @@ const TONE_TO_BADGE: Readonly<Record<EconomicDashboardTone, BadgeStatus>> = {
 };
 
 const TONE_TO_TEXT: Readonly<Record<EconomicDashboardTone, string>> = {
-  negative: "text-red-600 dark:text-red-400",
+  negative: "text-destructive",
   neutral: "text-muted-foreground",
-  positive: "text-emerald-600 dark:text-emerald-400",
+  positive: "text-success",
 };
 
 const VERDICT_TO_BADGE: Readonly<

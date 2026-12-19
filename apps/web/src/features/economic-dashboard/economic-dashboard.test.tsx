@@ -475,9 +475,9 @@ describe("economic-dashboard-format", () => {
     expect(toneToBadgeStatus("negative")).toBe("destructive");
     expect(toneToBadgeStatus("neutral")).toBe("neutral");
 
-    expect(toneTextClass("positive")).toContain("emerald");
-    expect(toneTextClass("negative")).toContain("red");
-    expect(toneTextClass("neutral")).toContain("muted");
+    expect(toneTextClass("positive")).toBe("text-success");
+    expect(toneTextClass("negative")).toBe("text-destructive");
+    expect(toneTextClass("neutral")).toBe("text-muted-foreground");
 
     expect(verdictToBadgeStatus("Aligned")).toBe("success");
     expect(verdictToBadgeStatus("Divergent")).toBe("warning");

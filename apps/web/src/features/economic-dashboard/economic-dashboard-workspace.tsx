@@ -259,6 +259,7 @@ const CalendarSection = ({
           value={weekTab}
         />
       }
+      className="scroll-mt-[calc(var(--sticky-tabs-top)+4rem)]"
       description={`Scheduled U.S. data releases, ${weekLabel}. Times ET. Select a release for context.`}
       id="calendar"
       title="Exhibit 4 — U.S. Economic Calendar"
@@ -455,6 +456,7 @@ const SummaryPanel = ({
   const streak = streakText(summary.streakDirection, summary.streakMonths);
   return (
     <Panel
+      className="scroll-mt-[calc(var(--sticky-tabs-top)+4rem)]"
       description={`As of ${formatShortDate(asOf)} · ${formatMonthLabel(summary.latestMonth)}${summary.isInitial ? " (initial)" : ""}`}
       id="summary"
       title="Economic Index Summary"
@@ -550,6 +552,7 @@ const IndexPanel = ({
         value={range}
       />
     }
+    className="scroll-mt-[calc(var(--sticky-tabs-top)+4rem)]"
     description="Monthly 5-pillar Economic Diffusion Index bars (50 = neutral) with weekly S&P 500 (SPY) trend-call overlay."
     id="index"
     title="Exhibit 1 — Economic Index vs. S&P 500"
@@ -601,7 +604,7 @@ const IndexPanel = ({
 
       <MethodologyNoteToggle
         id="index"
-        note="Each pillar blends 60% market pricing and 40% official economic data (leading series weighted 2x, Inflation inverted in the composite). The SPY trend state switches Bullish when SPY closes above its 50-day SMA with a rising 200-day SMA, and Bearish when SPY closes below its 200-day SMA or below a falling 50-day SMA. Research record only, not a performance record."
+        note="Each pillar blends 60% market pricing and 40% official economic data (leading series weighted 2x, Inflation inverted in the composite). The SPY trend state switches Bullish when SPY closes above its 200-day SMA with its 50-day SMA at or above the 200-day SMA, and Bearish when SPY closes below its 200-day SMA while either the 50-day SMA is below the 200-day SMA or the 200-day SMA 20-day slope is negative. Research record only, not a performance record."
         summary="Bars: Economic Index (50 = neutral). Line: SPY, log scale."
       />
     </div>
@@ -618,6 +621,7 @@ const ScorecardPanel = ({
   pillars: EconomicDashboardOutput["pillars"];
 }>) => (
   <Panel
+    className="scroll-mt-[calc(var(--sticky-tabs-top)+4rem)]"
     description="Select any pillar to inspect its 24-month history, official data vs. market pricing tables, and base effects ahead."
     id="scorecard"
     title="Exhibit 2 — Component Scorecard"
@@ -692,6 +696,7 @@ const SentimentPanel = ({
         <ChevronRight aria-hidden="true" className="size-4" />
       </Button>
     }
+    className="scroll-mt-[calc(var(--sticky-tabs-top)+4rem)]"
     description="Weekly composite of Main Street, Top 1%, Retail, and Institutional positioning (0 = extreme fear, 100 = extreme greed). Not part of the Economic Index."
     id="sentiment"
     title="Exhibit 3 — Investor Sentiment"
@@ -841,7 +846,11 @@ export const EconomicDashboardWorkspace = ({
       : null;
 
   return (
-    <div className="space-y-6" data-workspace="economic-dashboard">
+    <div
+      className="space-y-6"
+      data-slot="sticky-tabs"
+      data-workspace="economic-dashboard"
+    >
       <PageHeader
         actions={
           <div className="flex flex-wrap items-center gap-2">

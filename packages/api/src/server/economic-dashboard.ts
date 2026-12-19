@@ -127,6 +127,7 @@ const loadOpenbbBundleSafe = async (
     // Single-pass O(N) Map grouping (avoids O(S x P) nested filtering)
     const pointsById = new Map<string, DatePoint[]>();
     const appendPoint = (seriesId: string, date: string, value: number) => {
+      if (date > asOf) return;
       let list = pointsById.get(seriesId);
       if (list === undefined) {
         list = [];

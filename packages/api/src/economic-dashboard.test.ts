@@ -649,7 +649,16 @@ const buildFullFixture = (opts?: {
 
   // Sentiment FRED series
   put("PSAVERT", makeWeekly(5.0, -0.02), "percent");
-  put("WFRBST01134", makeMonthly(30.0, 0.06, 0.08), "percent");
+  // Real quarterly frequency (12 quarters = 3 years) so minSamples=4 and LOCF-0 are exercised
+  put(
+    "WFRBST01134",
+    Array.from({ length: 12 }, (_, idx) => {
+      const year = 2024 + Math.floor(idx / 4);
+      const month = String((idx % 4) * 3 + 1).padStart(2, "0");
+      return { date: `${year}-${month}-01`, value: 30.0 + idx * 0.2 };
+    }),
+    "percent"
+  );
   put("WRMFNS", makeWeekly(1500, 2), "billions of usd");
 
   // Daily series (650 days so 52W MA + 200D SMA + 10Y/2Y sentiment all populate)
@@ -1236,6 +1245,59 @@ describe("computeEconomicDashboard domain engine", () => {
     expect(flipOut.summary.biggestMoves.length).toBeGreaterThanOrEqual(2);
     expect(flipOut.sentiment.trendSummary).toContain("Falling toward fear");
 
+    // 7. Mild negative and mild positive 13w sentiment moves hit both signs of "Holding steady"
+    for (const drift of [0, 2]) {
+      const valAt = (i: number) =>
+        i === 46 ? 60 : i === 59 ? 60 + drift : 40 + ((i * 17) % 40);
+      const steadyMacro = new Map<string, RawMacroSeriesInput>([
+        [
+          "UMCSENT",
+          {
+            points: Array.from({ length: 60 }, (_, i) => ({
+              date: addDays("2025-01-03", i * 7),
+              value: valAt(i),
+            })),
+            unit: "index",
+          },
+        ],
+        [
+          "MICH",
+          {
+            points: Array.from({ length: 60 }, (_, i) => ({
+              date: addDays("2025-01-03", i * 7),
+              value: 10 - valAt(i) * 0.1,
+            })),
+            unit: "percent",
+          },
+        ],
+      ]);
+      const steadyDaily = new Map<string, readonly DatePoint[]>([
+        [
+          "VIX",
+          Array.from({ length: 60 }, (_, i) => ({
+            date: addDays("2025-01-03", i * 7),
+            value: 50 - valAt(i) * 0.5,
+          })),
+        ],
+        [
+          "VIX3M",
+          Array.from({ length: 60 }, (_, i) => ({
+            date: addDays("2025-01-03", i * 7),
+            value: 22,
+          })),
+        ],
+      ]);
+      const steadyOut = computeEconomicDashboard({
+        asOf: "2026-03-01",
+        calendarEvents: [],
+        cotEs: [],
+        dailySeries: steadyDaily,
+        generatedAt: GENERATED_AT,
+        macroSeries: steadyMacro,
+      });
+      expect(steadyOut.sentiment.trendSummary).toContain("Holding steady");
+    }
+
     // In-sync K-gap & Smart-money gap (all 4 cohorts near 50 -> |gap| <= 10)
     const syncMacro = new Map<string, RawMacroSeriesInput>();
     const syncDaily = new Map<string, readonly DatePoint[]>();
@@ -1334,6 +1396,9 @@ describe("economicDashboard.get server procedure", () => {
           for (const pt of entry.points) {
             rows.push({ date: pt.date, seriesId: id, value: pt.value });
           }
+          if (id === "WALCL") {
+            rows.push({ date: "2026-12-25", seriesId: id, value: 9_999_999 });
+          }
         }
         return rows;
       }),
@@ -1372,6 +1437,31 @@ describe("economicDashboard.get server procedure", () => {
     }).economicDashboard.get({});
     expect(res.status).toBe("ready");
     expect(res.calendar.thisWeek.some((e) => e.name === "Core PCE")).toBe(true);
+
+    // Verify liq_walcl renders real USD billions (not "$0B")
+    const liqPillar = res.pillars.find((p) => p.id === "Liquidity");
+    const walclRow = liqPillar?.sections
+      .flatMap((s) => s.groups)
+      .flatMap((g) => g.rows)
+      .find((r) => r.id === "liq_walcl");
+    expect(walclRow?.latestDisplay).toMatch(/^\$[6789],?\d{3}B$/);
+
+    // Verify quarterly WFRBST01134 produces a valid non-null sentiment score
+    const top1Cohort = res.sentiment.cohorts.find((c) => c.id === "top_1_pct");
+    const wealthRow = top1Cohort?.inputs.find((i) => i.id === "sent_wfrbst");
+    expect(wealthRow?.score).not.toBeNull();
+
+    // Verify scoreWeeklySeries bounds trailing window to 3650 calendar days
+    const twelveYearPoints: DatePoint[] = [
+      { date: "2014-01-03", value: 1000 },
+      { date: "2024-01-05", value: 10 },
+      { date: "2024-07-05", value: 20 },
+      { date: "2025-01-03", value: 30 },
+      { date: "2025-07-04", value: 40 },
+      { date: "2026-01-02", value: 50 },
+    ];
+    const boundedScores = scoreWeeklySeries(twelveYearPoints, true, 4);
+    expect(boundedScores.get("2026-01-02")).toBe(100);
     expect(
       res.calendar.thisWeek.some((e) => e.name === "FOMC Meeting Decision")
     ).toBe(true);
