@@ -447,6 +447,16 @@ describe("dailyRedeployment procedures, auth boundaries, and redaction", () => {
     expect(keyRead.plan?.positions[0]?.netDebitOrCreditUsd).toBeNull();
     expect(keyRead.plan?.positions[0]?.operatorNote).toBeNull();
     expect(keyRead.plan?.positions[0]?.preferenceUpdatedBy).toBeNull();
+    expect(
+      keyRead.plan?.positions[0]?.gateInputs.existingOpenPremiumUsd
+    ).toBeNull();
+    expect(
+      keyRead.plan?.positions[0]?.gates.find(
+        (g) => g.id === "max_loss_2pct_nlv"
+      )?.detail
+    ).toBe("0.50% NLV vs 2.0% cap");
+    // Per-contract delta (0.52 - 0.30 = 0.22), never scaled by 3 contracts (0.66)
+    expect(keyRead.plan?.positions[0]?.greeks.delta).toBeCloseTo(0.22, 4);
     expect(keyRead.plan?.positions[1]?.bucketName).toBe(
       "missing-bucket-fallback"
     );

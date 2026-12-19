@@ -55,7 +55,9 @@ export const RedeploymentAllocationDonut = ({
           angle += (bucket.targetPct / totalTarget) * Math.PI * 2;
           return {
             bucket,
-            color: colorAt(index),
+            color: colorByBucketId.get(
+              bucket.id
+            ) as (typeof BUCKET_COLORS)[number],
             path: donutArc(100, 100, 88, 52, start, angle),
           };
         })
@@ -122,8 +124,10 @@ export const RedeploymentAllocationDonut = ({
           </svg>
 
           <ul className="w-full space-y-2 text-sm">
-            {buckets.map((bucket, index) => {
-              const color = colorAt(index);
+            {buckets.map((bucket) => {
+              const color = colorByBucketId.get(
+                bucket.id
+              ) as (typeof BUCKET_COLORS)[number];
               const deltaPrefix = bucket.deltaPct > 0 ? "+" : "";
               return (
                 <li
