@@ -381,7 +381,7 @@ export const DailyRedeploymentWorkspace = ({
         <div>
           <h1 className="font-bold text-2xl text-foreground">Redeployment</h1>
           <p className="text-muted-foreground text-sm">
-            Midnight 24/7 defined-risk options rebalancing plan (00:00 ET)
+            Daily 24/7 defined-risk options rebalancing plan (15:45 ET)
           </p>
         </div>
 
@@ -444,8 +444,8 @@ export const DailyRedeploymentWorkspace = ({
               No daily redeployment snapshot stored yet
             </h2>
             <p className="text-muted-foreground text-sm">
-              Run the midnight generator to ingest today&apos;s defined-risk
-              rebalancing plan into PostgreSQL.
+              Run the daily 15:45 ET generator to ingest today&apos;s
+              defined-risk rebalancing plan into PostgreSQL.
             </p>
           </div>
         ) : (
