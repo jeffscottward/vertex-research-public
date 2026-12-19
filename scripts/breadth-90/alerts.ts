@@ -193,6 +193,32 @@ export const composeTestAlert = (context: AlertContext, at: string): Alert => {
   };
 };
 
+const fitNtfyMessage = (text: string, maxBytes = 3800): string => {
+  const enc = new TextEncoder();
+  if (enc.encode(text).byteLength <= maxBytes) return text;
+  const footerSep = "\n\n---\n\n";
+  const sepIdx = text.lastIndexOf(footerSep);
+  const footer = sepIdx >= 0 ? text.slice(sepIdx) : "";
+  const footerBytes = enc.encode(footer).byteLength;
+  const keepFooter = footer !== "" && footerBytes < maxBytes - 64;
+  const budget = Math.max(
+    1,
+    maxBytes - (keepFooter ? footerBytes : 0) - enc.encode("…").byteLength
+  );
+  const bodyHead = keepFooter ? text.slice(0, sepIdx) : text;
+  const chars = Array.from(bodyHead);
+  let bytes = 0;
+  let end = 0;
+  for (let i = 0; i < chars.length; i += 1) {
+    const b = enc.encode(chars[i]).byteLength;
+    if (bytes + b > budget) break;
+    bytes += b;
+    end = i + 1;
+  }
+  const cut = chars.slice(0, end).join("").trimEnd();
+  return `${cut}…${keepFooter ? footer : ""}`;
+};
+
 const NtfyConfigSchema = z.object({
   enabled: z.boolean(),
   server: z.string().url(),
@@ -224,7 +250,7 @@ export const sendNtfy = async (
   const response = await io.fetch(config.data.server, {
     body: JSON.stringify({
       markdown: true,
-      message: alert.body,
+      message: fitNtfyMessage(alert.body, 3800),
       priority: alert.priority,
       tags: alert.tags,
       title: alert.title,

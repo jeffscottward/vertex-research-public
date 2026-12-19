@@ -223,6 +223,24 @@ describe("channels", () => {
     expect(sent.text).toContain("Research only: no orders are placed.");
   });
 
+  it("ntfy caps oversized body at <= 3800 UTF-8 bytes while preserving the footer", async () => {
+    const longAlert = {
+      ...alert,
+      body: `${"🟩 ".repeat(1100)}\n\n---\n\nResearch only: no orders are placed.`,
+    };
+    const fake = io();
+    const res = await sendNtfy(fake, longAlert);
+    expect(res.ok).toBe(true);
+    const [, init] = vi.mocked(fake.fetch).mock.calls[0] ?? [];
+    const sent = JSON.parse(String(init?.body)) as {
+      markdown: boolean;
+      message: string;
+    };
+    expect(sent.markdown).toBe(true);
+    expect(Buffer.byteLength(sent.message, "utf8")).toBeLessThanOrEqual(3800);
+    expect(sent.message).toContain("Research only: no orders are placed.");
+  });
+
   it("ntfy fails closed on missing, invalid or disabled config and on a reply without id", async () => {
     expect(
       (await sendNtfy(io({ readText: async () => null }), alert)).detail
