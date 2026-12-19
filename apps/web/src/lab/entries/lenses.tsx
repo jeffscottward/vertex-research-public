@@ -42,7 +42,7 @@ import { SmartMoneyWorkspace } from "../../components/portal/smart-money/smart-m
 import { ValuationScreenWorkspace } from "../../components/portal/valuation-screen-workspace.tsx";
 import type { EconomicDashboardGateway } from "../../features/economic-dashboard/economic-dashboard-gateway.ts";
 import { EconomicDashboardWorkspace } from "../../features/economic-dashboard/economic-dashboard-workspace.tsx";
-import { LAB_ECONOMIC_DASHBOARD } from "../fixtures/economic-dashboard.ts";
+import { LAB_ECONOMIC_DASHBOARD } from "../fixtures/economic-dashboard.ts"; // json-data-ignore: TS lab fixture for the dev lab gallery (fake gateway), not app data
 import { LAB_NOW, labDaysAgo } from "../fixtures/core.ts";
 import {
   LAB_MARKET_CONTEXT,
