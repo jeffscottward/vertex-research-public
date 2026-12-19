@@ -738,7 +738,7 @@ export const MCP_TOOLS: readonly McpTool[] = Object.freeze([
     name: "master_rules_search",
     title: "Search trader master rules",
     description:
-      'Search the trader master rules: rules that the trader knowledge bases (KBs) agree on, classified A (3+ KBs, fits our style), B (fits), C (needs missing data) or D (style conflict). Input: query (words such as "2s10s yield curve"), optional kb (a KB id such as "jay-medrow" or "nicholas-crown"), optional cls (["A","B"]), limit (default 10, max 25). Each match has id, title, rule, cls, reason, consensus, kbs, kbTiers ("top" marks the owner\'s top sources), and sources (kb, recordId, statement, url). In the answer, name the KBs and give the source URLs you rely on; say when a source has no URL. Advisory research input only: a rule never authorizes a trade.',
+      'Search the trader master rules: rules that the trader knowledge bases (KBs) agree on, classified A (3+ KBs, fits our style), B (fits), C (needs missing data) or D (style conflict). Input: query (words such as "2s10s yield curve"), optional kb (a KB id such as "jay-medrow"), optional cls (["A","B"]), limit (default 10, max 25). Each match has id, title, rule, cls, reason, consensus, kbs, kbTiers ("top" marks the owner\'s top sources), and sources (kb, recordId, statement, url). In the answer, name the KBs and give the source URLs you rely on; say when a source has no URL. Advisory research input only: a rule never authorizes a trade.',
     procedure: "masterRules/search",
     input: MasterRulesSearchInputSchema,
     readOnly: true,

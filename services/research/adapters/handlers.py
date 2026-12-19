@@ -412,27 +412,6 @@ def _knowledge(context: Any, payload: dict[str, Any], lease: Mapping[str, Any]) 
                    "define-your-risk": adapters.define_your_risk, "jay-medrow": adapters.jay_medrow}[collection]
         sources = planner(job.artifact(incoming["manifest"], collection_id=collection), load_transcript,
                           captured_at=row["captured_at"], rights_policy_id=row["rights_policy_id"])
-    elif collection == "nicholas-crown":
-        if isinstance(row["input"], dict) and "bundles" in row["input"]:
-            incoming = _record(row["input"], {"bundles"})
-            references = incoming["bundles"]
-            if not isinstance(references, list) or not 1 <= len(references) <= 32:
-                raise AdapterUnavailable("crown-bundle-membership-budget")
-            references = [_record(reference, {"artifactId", "sha256"}) for reference in references]
-            if (any(not isinstance(reference["artifactId"], str) or not isinstance(reference["sha256"], str)
-                    for reference in references)
-                    or len({reference["artifactId"] for reference in references}) != len(references)
-                    or len({reference["sha256"] for reference in references}) != len(references)):
-                raise AdapterUnavailable("crown-bundle-reference-duplicate")
-            # The reviewed recipe pins every chunk. All reads retain their
-            # collection rights, per-artifact and cumulative job-byte guards.
-            chunks = tuple(job.artifact(reference, collection_id=collection) for reference in references)
-            job.check()
-            sources = adapters.crown_chunks(chunks, captured_at=row["captured_at"], rights_policy_id=row["rights_policy_id"])
-        else:
-            incoming = _record(row["input"], {"bundle"})
-            sources = adapters.crown(job.artifact(incoming["bundle"], collection_id=collection),
-                                     captured_at=row["captured_at"], rights_policy_id=row["rights_policy_id"])
     else:
         return _unavailable("collection-identity-unavailable")
     if isinstance(sources, Unavailable):

@@ -1178,20 +1178,6 @@ const deltaTranscripts = z
       .refine((value) => Object.keys(value).length <= 1000),
   })
   .strict();
-const crownBundles = z
-  .object({
-    bundles: z
-      .array(RecipeArtifactRefSchema)
-      .min(1)
-      .max(32)
-      .refine(
-        (values) =>
-          new Set(values.map((value) => value.artifactId)).size ===
-            values.length &&
-          new Set(values.map((value) => value.sha256)).size === values.length
-      ),
-  })
-  .strict();
 export const KnowledgeRecipeSchema = z
   .object({
     profile: z.literal("vertex-knowledge-import-v1"),
@@ -1199,7 +1185,6 @@ export const KnowledgeRecipeSchema = z
       "ssrn",
       "deltatrendtrading",
       "verrillo-aleks",
-      "nicholas-crown",
       "jay-medrow",
       "define-your-risk",
     ]),
@@ -1207,13 +1192,7 @@ export const KnowledgeRecipeSchema = z
     expected_snapshot_id: id.nullable(),
     rights_policy_id: id,
     captured_at: TimestampSchema,
-    input: z.union([
-      paper,
-      transcripts,
-      deltaTranscripts,
-      z.object({ bundle: RecipeArtifactRefSchema }).strict(),
-      crownBundles,
-    ]),
+    input: z.union([paper, transcripts, deltaTranscripts]),
   })
   .strict()
   .refine((value) => {
@@ -1226,8 +1205,6 @@ export const KnowledgeRecipeSchema = z
         parsed.data.paper.captured_at === value.captured_at
       );
     }
-    if (value.collection_id === "nicholas-crown")
-      return "bundle" in value.input || "bundles" in value.input;
     if (value.collection_id === "deltatrendtrading")
       return deltaTranscripts.safeParse(value.input).success;
     return transcripts.safeParse(value.input).success;

@@ -737,7 +737,7 @@ def summarize_trades(
     gross_loss = abs(sum(losses))
     pf = gross_win / gross_loss if gross_loss > 0 else (99.99 if gross_win > 0 else 0.0)
 
-    # Ex-top-5 trades stability check (Crown KB)
+    # Ex-top-5 trades stability check
     ex_top5 = rs_sorted[:-5] if n > 5 else []
     ex_top5_mean_r = sum(ex_top5) / len(ex_top5) if ex_top5 else 0.0
 

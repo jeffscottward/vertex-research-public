@@ -22,7 +22,7 @@ Resolution after the report: code fixed for the F delta band (now enforced), the
 - **Test E uses a different event count and a fixed result.** design.md:74 and :80 say test E is a data count and gives "not enough data" because there are 8 closed trades.
   - Its "stop events" are not closed trades. They are the desk notes that match the regex `close[sd]? (?:below|under)` (run.py:59).
   - The result is hard-coded to `premium.NOT_ENOUGH` whatever the counts are (study.py:501).
-  - When the Crown directory is missing, `crown_counts` silently returns zeros.
+  - When the retired macro directory is missing, `retired_macro_counts` silently returns zeros.
 
   None of this is in the document.
 

@@ -24,7 +24,7 @@ import time
 
 SCHEMA = "vertex-engine-status-v1"
 # Engine timers shown in Vertex: prefixes of rig user timers (verified 2026-11-02).
-ENGINE_PREFIXES = ("market-watch-", "crown-", "crowncopy-")
+ENGINE_PREFIXES = ("market-watch-",)
 UNIT_NAME = re.compile(r"^[A-Za-z0-9@._-]{1,120}$")
 PROPS = (
     "Id",

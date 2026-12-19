@@ -85,12 +85,12 @@ Line 104 of the feature range says "0.25 delta, 30-45 days", which does not matc
   - names below `WARMUP` rows dropped;
   - the calendar is taken from SPY's dates;
   - the universe is "every CSV in the folder", not a pinned 97 + 31 list.
-- Test E's input (`--crown-dir`, default `~/.local/share/crown-cli`, reading `desk-notes.json` and `blotter.jsonl`, regex `close[sd]? (below|under)`) is not mentioned.
+- Test E's input (`--copy-dir`, default `~/.local/share/copy-trading-archive`, reading `desk-notes.json` and `blotter.jsonl`, regex `close[sd]? (below|under)`) is not mentioned.
 - **Fix:** specify the file naming, columns and filters.
 
 ### 🟡 Major 7: test E is not designed (line 103 against the code)
 
-- The feature table promises a comparison: "Close when Crown's stated level breaks" against "Hold to the exit rule".
+- The feature table promises a comparison: "Close when the stated copy-trading level breaks" against "Hold to the exit rule".
 - The code's `test_e` only counts notes and trades, and always returns the verdict "not enough data".
 - The detailed plan says nothing about how E is computed. **Fix:** state that E is a data count with a fixed verdict, or specify the comparison.
 
@@ -114,7 +114,7 @@ Line 104 of the feature range says "0.25 delta, 30-45 days", which does not matc
 ### 🟢 Nit 10: undocumented CLI options and guards (lines 153–155)
 
 - The plan does not mention:
-  - `--tests` (default `B,A,C,D,G,H,F,E`), `--crown-dir`, `--allow-dirty`;
+  - `--tests` (default `B,A,C,D,G,H,F,E`), `--copy-dir`, `--allow-dirty`;
   - exit code 2 when the study code is uncommitted;
   - exit code 2 when `--out` is inside the repository.
 - These are behaviour an implementer would otherwise have to invent.
@@ -164,16 +164,16 @@ The code changes while I review it. `run.py` and `report.py` were saved at 17:01
 
 - `study.test_e` simulates nothing.
 - It returns a hard-coded `verdict: premium.NOT_ENOUGH`.
-- Its `stopEvents` is a count of desk notes that match the regex `close[sd]? (?:below|under)` (`run.crown_counts`), not stop events and not the closed trades.
-- The test table (line 104: "Close when Crown's stated level breaks | Hold to the exit rule") and Known limits (line 131: "test E has 8 closed trades") present E as a with/without comparison.
+- Its `stopEvents` is a count of desk notes that match the regex `close[sd]? (?:below|under)` (`run.retired_macro_counts`), not stop events and not the closed trades.
+- The test table (line 104: "Close when the stated copy-trading level breaks | Hold to the exit rule") and Known limits (line 131: "test E has 8 closed trades") present E as a with/without comparison.
 - The verdict is forced whatever the counts are.
-- The inputs are not stated: the `--crown-dir` default `~/.local/share/crown-cli`, `desk-notes.json`, and the last line of `blotter.jsonl`.
+- The inputs are not stated: the `--copy-dir` default `~/.local/share/copy-trading-archive`, `desk-notes.json`, and the last line of `blotter.jsonl`.
 
 ### 4. "`results.json` records the SHA-256 of every input file" (lines 58-59) is false for `run.py`
 
 - `run.manifest()` hashes only `data.glob("*.csv")`.
 - These inputs are read but not hashed:
-  - the Crown inputs `desk-notes.json` and `blotter.jsonl`
+  - the retired macro inputs `desk-notes.json` and `blotter.jsonl`
   - the optional `intro.html`
 - The `results.json` schema itself is not specified anywhere in the plan: `generatedAt`, `code{commit,dirty}`, `dataDir`, `dataEnd`, `inputs`, `seconds`, `tests`.
 
@@ -202,12 +202,12 @@ The code changes while I review it. `run.py` and `report.py` were saved at 17:01
 - The existing file has 40 tests across `premium`, `bars`, `portfolio`, `shares`, `entries`, `options`, `csp`, `books` and `report`. The plan should list them.
 - Nothing covers:
   - `study.py`: `evaluate`, `load`, `entry_list` with the 400-day end buffer, and `test_a`…`test_h`
-  - `run.py`: the dirty-tree guard, the `--out`-inside-repository guard, `manifest`, and the `crown_counts` regex
+  - `run.py`: the dirty-tree guard, the `--out`-inside-repository guard, `manifest`, and the `retired_macro_counts` regex
 
 ### 8. The `run.py` CLI contract is missing (lines 152-154)
 
 - These parts of `run.py` are not in the plan:
-  - `--crown-dir`, with default `~/.local/share/crown-cli`
+  - `--copy-dir`, with default `~/.local/share/copy-trading-archive`
   - `--tests`, whose default order is `B,A,C,D,G,H,F,E` rather than A-H
   - `--allow-dirty`
   - exit code 2 when the watched paths are uncommitted

@@ -3,7 +3,7 @@
 import type { MasterRulesIndexBase } from "../contracts/master-rules.ts";
 
 export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
-  "clusters": 1333,
+  "clusters": 1342,
   "debates": 12,
   "kbTiers": {
     "andrea-cimitan": null,
@@ -37,11 +37,11 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
     "lars-schmeldtenkopf": null,
     "lifegoalinvestments": null,
     "matteo-conti": null,
-    "nicholas-crown": "top",
     "not-a-lil-fish": null,
     "ofac": null,
     "owner-advisories": null,
     "patrick-nill": null,
+    "probably-profitable": null,
     "quantfinancetogo": null,
     "quantstackai": null,
     "serge-hoffmann": null,
@@ -122,13 +122,12 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "kind": "risk",
       "cls": "D",
       "reason": "Debated in X06; the debate outcome rule X06 replaces both sides.",
-      "consensus": 16,
+      "consensus": 15,
       "kbs": [
         "dumbmoneyhunter",
         "ericnomics",
         "imre-gams",
         "inthemoneyadam",
-        "nicholas-crown",
         "not-a-lil-fish",
         "patrick-nill",
         "sparta-commodities",
@@ -187,14 +186,13 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "rule": "In positive gamma, fade moves and trade reversion between gamma levels; in negative gamma, expect amplified trending moves and trade with momentum.",
       "kind": "regime",
       "cls": "A",
-      "reason": "High conviction: 10 knowledge bases agree.",
-      "consensus": 10,
+      "reason": "High conviction: 9 knowledge bases agree.",
+      "consensus": 9,
       "kbs": [
         "andrea-cimitan",
         "fabio-valentini",
         "fredy-sarmiento",
         "kobeissi-letter",
-        "nicholas-crown",
         "skydweller",
         "trading-verrillo-aleks",
         "worldclassedge-creators",
@@ -208,8 +206,8 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "rule": "Before every trade, define and record the max loss, stop, targets and position size, and confirm the account can absorb the loss.",
       "kind": "exit",
       "cls": "A",
-      "reason": "High conviction: 14 knowledge bases agree.",
-      "consensus": 14,
+      "reason": "High conviction: 13 knowledge bases agree.",
+      "consensus": 13,
       "kbs": [
         "define-your-risk-instagram",
         "ericnomics",
@@ -217,7 +215,6 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
         "inthemoneyadam",
         "junnyyang",
         "kobeissi-letter",
-        "nicholas-crown",
         "smbcapital",
         "trading-fraternity",
         "trading-verrillo-aleks",
@@ -279,8 +276,8 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "rule": "After a level or value edge breaks, enter on the pullback or retest of that level, with targets at the next level.",
       "kind": "entry",
       "cls": "A",
-      "reason": "High conviction: 13 knowledge bases agree.",
-      "consensus": 13,
+      "reason": "High conviction: 12 knowledge bases agree.",
+      "consensus": 12,
       "kbs": [
         "andrea-cimitan",
         "bridgingcycles-instagram",
@@ -288,7 +285,6 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
         "fabio-valentini",
         "inthemoneyadam",
         "lars-schmeldtenkopf",
-        "nicholas-crown",
         "patrick-nill",
         "worldclassedge-creators",
         "jay-medrow",
@@ -312,12 +308,12 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
         "imre-gams",
         "junnyyang",
         "kobeissi-letter",
-        "nicholas-crown",
         "smbcapital",
         "trading-fraternity",
         "worldclassedge-creators",
         "trading-verrillo-aleks",
-        "stock-talk-weekly"
+        "stock-talk-weekly",
+        "spreadstrader"
       ]
     },
     {
@@ -334,12 +330,12 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
         "jan-smolen",
         "junnyyang",
         "kobeissi-letter",
-        "nicholas-crown",
         "sparta-commodities",
         "trading-fraternity",
         "jay-medrow",
         "shaantheinvestor-instagram",
-        "stock-talk-weekly"
+        "stock-talk-weekly",
+        "spreadstrader"
       ]
     },
     {
@@ -446,13 +442,12 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "kind": "entry",
       "cls": "C",
       "reason": "Needs: Volume / market profile engine.",
-      "consensus": 10,
+      "consensus": 9,
       "kbs": [
         "ericnomics",
         "imre-gams",
         "junnyyang",
         "kobeissi-letter",
-        "nicholas-crown",
         "tom-vorwald",
         "trading-verrillo-aleks",
         "kish-quant-video-list",
@@ -485,11 +480,10 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "kind": "risk",
       "cls": "D",
       "reason": "Debated in X02; the debate outcome rule X02 replaces both sides.",
-      "consensus": 8,
+      "consensus": 7,
       "kbs": [
         "damien-wursten",
         "dumbmoneyhunter",
-        "nicholas-crown",
         "patrick-nill",
         "serge-hoffmann",
         "trading-verrillo-aleks",
@@ -648,12 +642,11 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "kind": "exit",
       "cls": "D",
       "reason": "Debated in X08; the debate outcome rule X08 replaces both sides.",
-      "consensus": 6,
+      "consensus": 5,
       "kbs": [
         "bridgingcycles-instagram",
         "ericnomics",
         "inthemoneyadam",
-        "nicholas-crown",
         "sparta-commodities",
         "trading-fraternity"
       ]
@@ -665,13 +658,12 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "kind": "entry",
       "cls": "D",
       "reason": "Debated in X11; the debate outcome rule X11 replaces both sides.",
-      "consensus": 10,
+      "consensus": 9,
       "kbs": [
         "ericnomics",
         "inthemoneyadam",
         "jan-smolen",
         "junnyyang",
-        "nicholas-crown",
         "trading-fraternity",
         "worldclassedge-creators",
         "jay-medrow",
@@ -685,13 +677,12 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "rule": "Place short put or credit-spread strikes at or beyond a support/resistance level expected to hold.",
       "kind": "entry",
       "cls": "A",
-      "reason": "High conviction: 6 knowledge bases agree.",
-      "consensus": 6,
+      "reason": "High conviction: 5 knowledge bases agree.",
+      "consensus": 5,
       "kbs": [
         "bridgingcycles-instagram",
         "ericnomics",
         "inthemoneyadam",
-        "nicholas-crown",
         "trading-fraternity",
         "trading-verrillo-aleks"
       ]
@@ -779,14 +770,13 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "rule": "Confirm a level or pattern break only after a candle closes beyond the boundary, not on intraday wicks.",
       "kind": "entry",
       "cls": "A",
-      "reason": "High conviction: 7 knowledge bases agree.",
-      "consensus": 7,
+      "reason": "High conviction: 6 knowledge bases agree.",
+      "consensus": 6,
       "kbs": [
         "dumbmoneyhunter",
         "imre-gams",
         "inthemoneyadam",
         "junnyyang",
-        "nicholas-crown",
         "not-a-lil-fish",
         "worldclassedge"
       ]
@@ -817,11 +807,10 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "kind": "risk",
       "cls": "D",
       "reason": "Debated in X03; the debate outcome rule X03 replaces both sides.",
-      "consensus": 8,
+      "consensus": 7,
       "kbs": [
         "define-your-risk-instagram",
         "imre-gams",
-        "nicholas-crown",
         "smbcapital",
         "trading-fraternity",
         "jay-medrow",
@@ -853,14 +842,15 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "kind": "sizing",
       "cls": "D",
       "reason": "0DTE / same-day options are outside our style (short-dated premium is capped at 2% NLV and we do not trade same-day).",
-      "consensus": 6,
+      "consensus": 7,
       "kbs": [
         "bridgingcycles-instagram",
         "define-your-risk-instagram",
         "ericnomics",
         "inthemoneyadam",
         "junnyyang",
-        "trading-fraternity"
+        "trading-fraternity",
+        "spreadstrader"
       ]
     },
     {
@@ -885,7 +875,7 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "kind": "wisdom",
       "cls": "C",
       "reason": "Needs: Logged trade journal + backtest harness.",
-      "consensus": 9,
+      "consensus": 10,
       "kbs": [
         "deltatrendtrading",
         "fabio-valentini",
@@ -895,7 +885,8 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
         "worldclassedge-creators",
         "josholdmixon-instagram",
         "kish-quant-video-list",
-        "quantstackai"
+        "quantstackai",
+        "probably-profitable"
       ]
     },
     {
@@ -936,13 +927,12 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "rule": "Treat extreme one-sided or consensus positioning, long or short, as a crowded trade vulnerable to sharp reversals and squeezes.",
       "kind": "indicator",
       "cls": "A",
-      "reason": "High conviction: 7 knowledge bases agree.",
-      "consensus": 7,
+      "reason": "High conviction: 6 knowledge bases agree.",
+      "consensus": 6,
       "kbs": [
         "hc-commodities-podcast",
         "junnyyang",
         "kobeissi-letter",
-        "nicholas-crown",
         "sparta-commodities",
         "jay-medrow",
         "vince-quant"
@@ -973,15 +963,16 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "rule": "Expect edges to decay as they become popular or markets become more efficient, and keep searching for new ones.",
       "kind": "wisdom",
       "cls": "A",
-      "reason": "High conviction: 6 knowledge bases agree.",
-      "consensus": 6,
+      "reason": "High conviction: 7 knowledge bases agree.",
+      "consensus": 7,
       "kbs": [
         "andrea-cimitan",
         "jan-smolen",
         "matteo-conti",
         "quantfinancetogo",
         "trafigura",
-        "kish-quant-video-list"
+        "kish-quant-video-list",
+        "probably-profitable"
       ]
     },
     {
@@ -990,12 +981,11 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "rule": "Evaluate performance by risk-adjusted, durable returns relative to drawdown, not by raw P&L.",
       "kind": "wisdom",
       "cls": "A",
-      "reason": "High conviction: 7 knowledge bases agree.",
-      "consensus": 7,
+      "reason": "High conviction: 6 knowledge bases agree.",
+      "consensus": 6,
       "kbs": [
         "durga-analytics",
         "fabio-valentini",
-        "nicholas-crown",
         "quantfinancetogo",
         "worldclassedge",
         "josholdmixon-instagram",
@@ -1044,13 +1034,12 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "rule": "Add to a position only on predefined confirmation, after moving the existing stop to breakeven or reassessing risk.",
       "kind": "sizing",
       "cls": "A",
-      "reason": "High conviction: 5 knowledge bases agree.",
-      "consensus": 5,
+      "reason": "High conviction: 4 knowledge bases agree.",
+      "consensus": 4,
       "kbs": [
         "fabio-valentini",
         "imre-gams",
         "inthemoneyadam",
-        "nicholas-crown",
         "trading-verrillo-aleks"
       ]
     },
@@ -1158,13 +1147,12 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "rule": "Use the 50/200-day moving averages as the trend reference, and take bullish positions only when price is above them.",
       "kind": "entry",
       "cls": "A",
-      "reason": "High conviction: 6 knowledge bases agree.",
-      "consensus": 6,
+      "reason": "High conviction: 5 knowledge bases agree.",
+      "consensus": 5,
       "kbs": [
         "ericnomics",
         "inthemoneyadam",
         "lars-schmeldtenkopf",
-        "nicholas-crown",
         "smbcapital",
         "trading-fraternity"
       ]
@@ -1275,11 +1263,10 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "kind": "indicator",
       "cls": "D",
       "reason": "Intraday-only rule for futures/order-flow trading; our book holds options for days to years.",
-      "consensus": 4,
+      "consensus": 3,
       "kbs": [
         "andrea-cimitan",
         "matteo-conti",
-        "nicholas-crown",
         "trading-fraternity"
       ]
     },
@@ -1306,15 +1293,16 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "rule": "Run several uncorrelated strategies, such as trend-following and mean-reversion, so every environment is covered and no single strategy's slump is fatal.",
       "kind": "wisdom",
       "cls": "A",
-      "reason": "High conviction: 6 knowledge bases agree.",
-      "consensus": 6,
+      "reason": "High conviction: 7 knowledge bases agree.",
+      "consensus": 7,
       "kbs": [
         "matteo-conti",
         "quantfinancetogo",
         "worldclassedge",
         "worldclassedge-creators",
         "kish-quant-video-list",
-        "quantstackai"
+        "quantstackai",
+        "probably-profitable"
       ]
     },
     {
@@ -1405,13 +1393,12 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "rule": "Avoid outright short positions, including SPX shorts, which carry poor hit rates or unlimited risk; express bearish views with capped-risk options instead.",
       "kind": "risk",
       "cls": "A",
-      "reason": "High conviction: 5 knowledge bases agree.",
-      "consensus": 5,
+      "reason": "High conviction: 4 knowledge bases agree.",
+      "consensus": 4,
       "kbs": [
         "define-your-risk-instagram",
         "inthemoneyadam",
         "jan-smolen",
-        "nicholas-crown",
         "jay-medrow"
       ]
     },
@@ -1599,11 +1586,10 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "rule": "Trade smaller in more volatile assets or stressed regimes, using volatility targeting.",
       "kind": "sizing",
       "cls": "A",
-      "reason": "High conviction: 9 knowledge bases agree.",
-      "consensus": 9,
+      "reason": "High conviction: 8 knowledge bases agree.",
+      "consensus": 8,
       "kbs": [
         "matteo-conti",
-        "nicholas-crown",
         "not-a-lil-fish",
         "quantfinancetogo",
         "skydweller",
@@ -1712,12 +1698,11 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "rule": "Exit long options and debit spreads well before expiration (for example 10+ sessions or midweek for weeklies) to avoid accelerating theta.",
       "kind": "exit",
       "cls": "A",
-      "reason": "High conviction: 4 knowledge bases agree.",
-      "consensus": 4,
+      "reason": "High conviction: 3 knowledge bases agree.",
+      "consensus": 3,
       "kbs": [
         "ericnomics",
         "inthemoneyadam",
-        "nicholas-crown",
         "trading-fraternity"
       ]
     },
@@ -1939,12 +1924,11 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "rule": "Reduce or reassess exposure when price breaks key trend moving averages (50/200-day or 50-week) or relative strength breaks.",
       "kind": "exit",
       "cls": "A",
-      "reason": "High conviction: 4 knowledge bases agree.",
-      "consensus": 4,
+      "reason": "High conviction: 3 knowledge bases agree.",
+      "consensus": 3,
       "kbs": [
         "bridgingcycles-instagram",
         "lifegoalinvestments",
-        "nicholas-crown",
         "smbcapital"
       ]
     },
@@ -2041,13 +2025,14 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "rule": "Examine the evidence for an idea and test it before trusting gurus or magic levels.",
       "kind": "wisdom",
       "cls": "A",
-      "reason": "High conviction: 4 knowledge bases agree.",
-      "consensus": 4,
+      "reason": "High conviction: 5 knowledge bases agree.",
+      "consensus": 5,
       "kbs": [
         "brandon-kioseff",
         "define-your-risk-instagram",
         "not-a-lil-fish",
-        "worldclassedge"
+        "worldclassedge",
+        "probably-profitable"
       ]
     },
     {
@@ -2142,11 +2127,10 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "rule": "Trigger exits on closes beyond a structural level or indicator, not on a single intraday pierce.",
       "kind": "exit",
       "cls": "A",
-      "reason": "High conviction: 4 knowledge bases agree.",
-      "consensus": 4,
+      "reason": "High conviction: 3 knowledge bases agree.",
+      "consensus": 3,
       "kbs": [
         "imre-gams",
-        "nicholas-crown",
         "smbcapital",
         "stock-talk-weekly"
       ]
@@ -2253,13 +2237,12 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "rule": "Hold a core allocation to stable assets, sized by time horizon or age.",
       "kind": "sizing",
       "cls": "A",
-      "reason": "High conviction: 4 knowledge bases agree.",
-      "consensus": 4,
+      "reason": "High conviction: 3 knowledge bases agree.",
+      "consensus": 3,
       "kbs": [
         "inthemoneyadam",
         "junnyyang",
-        "lifegoalinvestments",
-        "nicholas-crown"
+        "lifegoalinvestments"
       ]
     },
     {
@@ -2413,14 +2396,15 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "kind": "wisdom",
       "cls": "C",
       "reason": "Needs: Logged trade journal + backtest harness.",
-      "consensus": 6,
+      "consensus": 7,
       "kbs": [
         "deltatrendtrading",
         "matteo-conti",
         "not-a-lil-fish",
         "quantfinancetogo",
         "kish-quant-video-list",
-        "quantstackai"
+        "quantstackai",
+        "probably-profitable"
       ]
     },
     {
@@ -2489,12 +2473,11 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "rule": "Monitor high-yield credit spreads; widening is a leading recession and risk signal that warrants hedging or reducing risk.",
       "kind": "risk",
       "cls": "A",
-      "reason": "High conviction: 4 knowledge bases agree.",
-      "consensus": 4,
+      "reason": "High conviction: 3 knowledge bases agree.",
+      "consensus": 3,
       "kbs": [
         "junnyyang",
         "lifegoalinvestments",
-        "nicholas-crown",
         "jay-medrow"
       ]
     },
@@ -2559,12 +2542,11 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "title": "Bond volatility speed hits equities",
       "rule": "Watch the speed of bond volatility (MOVE, 10Y momentum), because rapid spikes drive equity declines.",
       "kind": "indicator",
-      "cls": "A",
-      "reason": "High conviction: 3 knowledge bases agree.",
-      "consensus": 3,
+      "cls": "B",
+      "reason": "Fits our style and existing data; 2 knowledge bases.",
+      "consensus": 2,
       "kbs": [
         "kobeissi-letter",
-        "nicholas-crown",
         "jay-medrow"
       ]
     },
@@ -2681,12 +2663,11 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "title": "Don't chase beyond entry band",
       "rule": "Enter close to the level and do not chase price beyond the defined entry band.",
       "kind": "entry",
-      "cls": "A",
-      "reason": "High conviction: 3 knowledge bases agree.",
-      "consensus": 3,
+      "cls": "B",
+      "reason": "Fits our style and existing data; 2 knowledge bases.",
+      "consensus": 2,
       "kbs": [
         "inthemoneyadam",
-        "nicholas-crown",
         "skydweller"
       ]
     },
@@ -2764,11 +2745,10 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "rule": "Favor assets with price leadership versus the market, and treat relative weakness as a warning.",
       "kind": "indicator",
       "cls": "A",
-      "reason": "High conviction: 6 knowledge bases agree.",
-      "consensus": 6,
+      "reason": "High conviction: 5 knowledge bases agree.",
+      "consensus": 5,
       "kbs": [
         "lars-schmeldtenkopf",
-        "nicholas-crown",
         "not-a-lil-fish",
         "quantfinancetogo",
         "smbcapital",
@@ -2881,10 +2861,9 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "rule": "Fade geopolitical risk premium once headlines calm or the ceiling is known, and revert to the fundamentals-based position.",
       "kind": "regime",
       "cls": "B",
-      "reason": "Fits our style and existing data; 2 knowledge bases.",
-      "consensus": 2,
+      "reason": "Fits our style and existing data; 1 knowledge base.",
+      "consensus": 1,
       "kbs": [
-        "nicholas-crown",
         "sparta-commodities"
       ]
     },
@@ -2895,10 +2874,9 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "kind": "options_structure",
       "cls": "D",
       "reason": "Margin-financed equity positions do not fit the options-only book.",
-      "consensus": 2,
+      "consensus": 1,
       "kbs": [
-        "ericnomics",
-        "nicholas-crown"
+        "ericnomics"
       ]
     },
     {
@@ -3238,9 +3216,8 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "kind": "regime",
       "cls": "C",
       "reason": "Needs: Breadth series (partial in market-health).",
-      "consensus": 4,
+      "consensus": 3,
       "kbs": [
-        "nicholas-crown",
         "smbcapital",
         "trading-verrillo-aleks",
         "jay-medrow"
@@ -3377,12 +3354,13 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "rule": "Require price confirmation, such as a resistance break or higher highs, before acting on a fundamental or macro thesis.",
       "kind": "entry",
       "cls": "A",
-      "reason": "High conviction: 3 knowledge bases agree.",
-      "consensus": 3,
+      "reason": "High conviction: 4 knowledge bases agree.",
+      "consensus": 4,
       "kbs": [
         "ericnomics",
         "lars-schmeldtenkopf",
-        "smbcapital"
+        "smbcapital",
+        "spreadstrader"
       ]
     },
     {
@@ -3407,12 +3385,11 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "rule": "Exit or roll if the setup or thesis has not triggered or played out within the planned time window.",
       "kind": "exit",
       "cls": "A",
-      "reason": "High conviction: 4 knowledge bases agree.",
-      "consensus": 4,
+      "reason": "High conviction: 3 knowledge bases agree.",
+      "consensus": 3,
       "kbs": [
         "ericnomics",
         "inthemoneyadam",
-        "nicholas-crown",
         "smbcapital"
       ]
     },
@@ -3688,7 +3665,7 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "rule": "Buy cheap OTM options to cap risk on short stock, credit spreads or share positions.",
       "kind": "risk",
       "cls": "D",
-      "reason": "Opening share shorts is forbidden by the options-only rule (Crown copy book excepted).",
+      "reason": "Opening share shorts is forbidden by the options-only rule.",
       "consensus": 2,
       "kbs": [
         "inthemoneyadam",
@@ -3898,10 +3875,11 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "rule": "After a big earnings-surprise gap, buy (or buy the gap test) and hold to capture post-earnings drift.",
       "kind": "entry",
       "cls": "B",
-      "reason": "Fits our style and existing data; 1 knowledge base.",
-      "consensus": 1,
+      "reason": "Fits our style and existing data; 2 knowledge bases.",
+      "consensus": 2,
       "kbs": [
-        "worldclassedge-creators"
+        "worldclassedge-creators",
+        "probably-profitable"
       ]
     },
     {
@@ -3935,10 +3913,9 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "kind": "regime",
       "cls": "C",
       "reason": "Needs: Breadth series (partial in market-health).",
-      "consensus": 3,
+      "consensus": 2,
       "kbs": [
         "junnyyang",
-        "nicholas-crown",
         "jay-medrow"
       ]
     },
@@ -3988,22 +3965,9 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "kind": "options_structure",
       "cls": "D",
       "reason": "Undefined-risk short premium does not fit our defined-risk options style.",
-      "consensus": 2,
-      "kbs": [
-        "nicholas-crown",
-        "jay-medrow"
-      ]
-    },
-    {
-      "id": "C258",
-      "title": "Size pair legs by beta",
-      "rule": "Size pair-trade legs by relative beta, keeping the higher-beta leg smaller.",
-      "kind": "sizing",
-      "cls": "B",
-      "reason": "Fits our style and existing data; 1 knowledge base.",
       "consensus": 1,
       "kbs": [
-        "nicholas-crown"
+        "jay-medrow"
       ]
     },
     {
@@ -4225,18 +4189,6 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "consensus": 1,
       "kbs": [
         "define-your-risk-instagram"
-      ]
-    },
-    {
-      "id": "C277",
-      "title": "Always have a bias",
-      "rule": "Show up with a market bias that price can change.",
-      "kind": "wisdom",
-      "cls": "B",
-      "reason": "Fits our style and existing data; 1 knowledge base.",
-      "consensus": 1,
-      "kbs": [
-        "nicholas-crown"
       ]
     },
     {
@@ -4623,18 +4575,6 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       ]
     },
     {
-      "id": "C309",
-      "title": "COT late-cycle signature",
-      "rule": "Treat commercials hedging while specs pile in at RSI 70 as late-cycle.",
-      "kind": "regime",
-      "cls": "C",
-      "reason": "Needs: CFTC COT positioning feed.",
-      "consensus": 1,
-      "kbs": [
-        "nicholas-crown"
-      ]
-    },
-    {
       "id": "C310",
       "title": "CVD validates breakouts",
       "rule": "Trust breakouts with CVD building beforehand, and suspect stop runs when CVD spikes at the break.",
@@ -4756,18 +4696,6 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
         "define-your-risk-instagram",
         "inthemoneyadam",
         "breadth-gamma-iv"
-      ]
-    },
-    {
-      "id": "C320",
-      "title": "Collar hedge for stock portfolio",
-      "rule": "Hedge a stock portfolio with an OTM SPY put financed by selling a further OTM call.",
-      "kind": "options_structure",
-      "cls": "B",
-      "reason": "Fits our style and existing data; 1 knowledge base.",
-      "consensus": 1,
-      "kbs": [
-        "nicholas-crown"
       ]
     },
     {
@@ -5241,10 +5169,9 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "rule": "Read jobless claims and CPI to anticipate Fed rate direction and trade with it.",
       "kind": "regime",
       "cls": "B",
-      "reason": "Fits our style and existing data; 2 knowledge bases.",
-      "consensus": 2,
+      "reason": "Fits our style and existing data; 1 knowledge base.",
+      "consensus": 1,
       "kbs": [
-        "nicholas-crown",
         "jay-medrow"
       ]
     },
@@ -6059,18 +5986,6 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       ]
     },
     {
-      "id": "C426",
-      "title": "KOSPI reversal lead",
-      "rule": "Use KOSPI reversals after consecutive down sessions as a lead for a US-open bounce.",
-      "kind": "indicator",
-      "cls": "B",
-      "reason": "Fits our style and existing data; 1 knowledge base.",
-      "consensus": 1,
-      "kbs": [
-        "nicholas-crown"
-      ]
-    },
-    {
       "id": "C427",
       "title": "Keep outlet for distressed cargo",
       "rule": "Maintain client relationships that can absorb distressed cargo.",
@@ -6366,18 +6281,6 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
         "matteo-conti",
         "josholdmixon-instagram",
         "kish-quant-video-list"
-      ]
-    },
-    {
-      "id": "C451",
-      "title": "Minimum credit and exit on doubling",
-      "rule": "Set a minimum credit when selling spreads and reduce or exit if the spread doubles.",
-      "kind": "options_structure",
-      "cls": "B",
-      "reason": "Fits our style and existing data; 1 knowledge base.",
-      "consensus": 1,
-      "kbs": [
-        "nicholas-crown"
       ]
     },
     {
@@ -7045,18 +6948,6 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       ]
     },
     {
-      "id": "C506",
-      "title": "Rent the winning hedge",
-      "rule": "If your hedge keeps beating your risk asset, allocate to the hedge rather than chase beta.",
-      "kind": "wisdom",
-      "cls": "B",
-      "reason": "Fits our style and existing data; 1 knowledge base.",
-      "consensus": 1,
-      "kbs": [
-        "nicholas-crown"
-      ]
-    },
-    {
       "id": "C507",
       "title": "Require multi-month data trends",
       "rule": "Require several months of trend in data before drawing macro conclusions.",
@@ -7492,18 +7383,6 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "consensus": 1,
       "kbs": [
         "skydweller"
-      ]
-    },
-    {
-      "id": "C543",
-      "title": "Stand down on volatile earnings condor",
-      "rule": "Skip an earnings condor if volatile activity shows into the close.",
-      "kind": "risk",
-      "cls": "B",
-      "reason": "Fits our style and existing data; 1 knowledge base.",
-      "consensus": 1,
-      "kbs": [
-        "nicholas-crown"
       ]
     },
     {
@@ -7987,10 +7866,9 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "kind": "indicator",
       "cls": "D",
       "reason": "We do not trade crypto.",
-      "consensus": 3,
+      "consensus": 2,
       "kbs": [
         "junnyyang",
-        "nicholas-crown",
         "jay-medrow"
       ]
     },
@@ -9517,12 +9395,13 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "rule": "Size bets at or below the Kelly fraction (for even-money bets, the edge), and below full Kelly because the true edge is uncertain; overbetting destroys growth.",
       "kind": "sizing",
       "cls": "A",
-      "reason": "High conviction: 3 knowledge bases agree.",
-      "consensus": 3,
+      "reason": "High conviction: 4 knowledge bases agree.",
+      "consensus": 4,
       "kbs": [
         "quantfinancetogo",
         "kish-quant-video-list",
-        "vince-quant"
+        "vince-quant",
+        "probably-profitable"
       ]
     },
     {
@@ -13637,9 +13516,10 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "kind": "wisdom",
       "cls": "C",
       "reason": "Needs: Logged trade journal + backtest harness.",
-      "consensus": 1,
+      "consensus": 2,
       "kbs": [
-        "kish-quant-video-list"
+        "kish-quant-video-list",
+        "probably-profitable"
       ]
     },
     {
@@ -14320,7 +14200,7 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "rule": "Go long stocks with a high 3-day average bull-minus-bear sentiment score and short those with a low score, while noting long drawdowns even before costs.",
       "kind": "entry",
       "cls": "D",
-      "reason": "Opening share shorts is forbidden by the options-only rule (Crown copy book excepted).",
+      "reason": "Opening share shorts is forbidden by the options-only rule.",
       "consensus": 1,
       "kbs": [
         "kish-quant-video-list"
@@ -14357,9 +14237,10 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "kind": "indicator",
       "cls": "D",
       "reason": "Intraday-only rule for futures/order-flow trading; our book holds options for days to years.",
-      "consensus": 1,
+      "consensus": 2,
       "kbs": [
-        "kish-quant-video-list"
+        "kish-quant-video-list",
+        "probably-profitable"
       ]
     },
     {
@@ -14404,10 +14285,11 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "rule": "Use historical volatility to predict future volatility, such as short-squeeze risk.",
       "kind": "indicator",
       "cls": "B",
-      "reason": "Fits our style and existing data; 1 knowledge base.",
-      "consensus": 1,
+      "reason": "Fits our style and existing data; 2 knowledge bases.",
+      "consensus": 2,
       "kbs": [
-        "kish-quant-video-list"
+        "kish-quant-video-list",
+        "probably-profitable"
       ]
     },
     {
@@ -14982,9 +14864,10 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "kind": "entry",
       "cls": "D",
       "reason": "Intraday-only rule for futures/order-flow trading; our book holds options for days to years.",
-      "consensus": 1,
+      "consensus": 2,
       "kbs": [
-        "quantstackai"
+        "quantstackai",
+        "probably-profitable"
       ]
     },
     {
@@ -15221,10 +15104,11 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "rule": "Do not buy NQ after rising stretches of any lookback, as daily momentum did not beat random.",
       "kind": "entry",
       "cls": "B",
-      "reason": "Fits our style and existing data; 1 knowledge base.",
-      "consensus": 1,
+      "reason": "Fits our style and existing data; 2 knowledge bases.",
+      "consensus": 2,
       "kbs": [
-        "quantstackai"
+        "quantstackai",
+        "probably-profitable"
       ]
     },
     {
@@ -16746,10 +16630,11 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "rule": "Do not assume post-earnings drift persists in large caps, as recent earnings surprises have not predicted drift from day 2 to day 60.",
       "kind": "wisdom",
       "cls": "B",
-      "reason": "Fits our style and existing data; 1 knowledge base.",
-      "consensus": 1,
+      "reason": "Fits our style and existing data; 2 knowledge bases.",
+      "consensus": 2,
       "kbs": [
-        "vince-quant"
+        "vince-quant",
+        "probably-profitable"
       ]
     },
     {
@@ -16770,10 +16655,11 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "rule": "Do not apply single-trade stop-losses unless losses predict further losses (positive autocorrelation/momentum); on a random walk a stop costs edge over cash times the fraction of time spent out of the market, and in mean-reverting markets it costs even more while shrinking worst-tail trades.",
       "kind": "exit",
       "cls": "B",
-      "reason": "Fits our style and existing data; 1 knowledge base.",
-      "consensus": 1,
+      "reason": "Fits our style and existing data; 2 knowledge bases.",
+      "consensus": 2,
       "kbs": [
-        "vince-quant"
+        "vince-quant",
+        "probably-profitable"
       ]
     },
     {
@@ -17065,6 +16951,210 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       ]
     },
     {
+      "id": "C1334",
+      "title": "Enter directional calendars with positive delta",
+      "rule": "Enter directional call calendar spreads with net positive delta, noting that front-end gamma exceeds back-end gamma once price moves above the strike and delta works against you.",
+      "kind": "options_structure",
+      "cls": "B",
+      "reason": "Fits our style and existing data; 1 knowledge base.",
+      "consensus": 1,
+      "kbs": [
+        "spreadstrader"
+      ]
+    },
+    {
+      "id": "C1335",
+      "title": "Center spot inside calendar break-even range at entry",
+      "rule": "Construct calendar spreads with wide break-even landing zones so the stock's current price already sits inside the profit range at entry, allowing profit even if price stays flat.",
+      "kind": "options_structure",
+      "cls": "B",
+      "reason": "Fits our style and existing data; 1 knowledge base.",
+      "consensus": 1,
+      "kbs": [
+        "spreadstrader"
+      ]
+    },
+    {
+      "id": "C1336",
+      "title": "Calendar spreads are long vega",
+      "rule": "Account for long-vega sensitivity on calendar spreads: rising implied volatility expands the profit tent and widens break-evens, while falling implied volatility shrinks the tent and tightens them.",
+      "kind": "risk",
+      "cls": "B",
+      "reason": "Fits our style and existing data; 1 knowledge base.",
+      "consensus": 1,
+      "kbs": [
+        "spreadstrader"
+      ]
+    },
+    {
+      "id": "C1337",
+      "title": "Use long expiries to smooth calendar IV risk",
+      "rule": "Choose long-dated expirations (6 months to 2 years) for calendar spreads so the volatility curve smooths out and entries during elevated IV avoid sudden IV collapse.",
+      "kind": "options_structure",
+      "cls": "B",
+      "reason": "Fits our style and existing data; 1 knowledge base.",
+      "consensus": 1,
+      "kbs": [
+        "spreadstrader"
+      ]
+    },
+    {
+      "id": "C1338",
+      "title": "Reassess down calendars: cut or add if thesis holds",
+      "rule": "On a multi-year calendar spread, reassess after a few months and if the position is down either cut it or buy more if nothing in the thesis has changed.",
+      "kind": "exit",
+      "cls": "B",
+      "reason": "Fits our style and existing data; 1 knowledge base.",
+      "consensus": 1,
+      "kbs": [
+        "spreadstrader"
+      ]
+    },
+    {
+      "id": "C1339",
+      "title": "After calendar front expiry, hold back leg or sell new shorts",
+      "rule": "After the front-end short option expires, either hold the remaining back-end long leg outright for upside or sell fresh short options against it to recoup part of the initial debit.",
+      "kind": "options_structure",
+      "cls": "B",
+      "reason": "Fits our style and existing data; 1 knowledge base.",
+      "consensus": 1,
+      "kbs": [
+        "spreadstrader"
+      ]
+    },
+    {
+      "id": "C1340",
+      "title": "Check long-dated calendars weekly to monthly",
+      "rule": "Check long-dated calendar spreads once every week, two weeks, or month depending on expirations rather than watching intraday charts daily.",
+      "kind": "time_filter",
+      "cls": "B",
+      "reason": "Fits our style and existing data; 1 knowledge base.",
+      "consensus": 1,
+      "kbs": [
+        "spreadstrader"
+      ]
+    },
+    {
+      "id": "C1341",
+      "title": "Compute Ornstein-Uhlenbeck half-life as ln(2)/theta",
+      "rule": "Estimate mean-reversion speed by modeling price around VWAP with an Ornstein-Uhlenbeck process: regress each price change on distance from the average to estimate theta, then compute half-life as ln(2) / theta.",
+      "kind": "indicator",
+      "cls": "D",
+      "reason": "Intraday-only rule for futures/order-flow trading; our book holds options for days to years.",
+      "consensus": 1,
+      "kbs": [
+        "probably-profitable"
+      ]
+    },
+    {
+      "id": "C1342",
+      "title": "Enter intraday breakouts outside open +/- 0.4x ATR every 30 minutes",
+      "rule": "Build an intraday breakout range by adding and subtracting 0.4x ATR from the open, check every 30 minutes, and go long above the upper line or short below the lower line.",
+      "kind": "entry",
+      "cls": "D",
+      "reason": "Intraday-only rule for futures/order-flow trading; our book holds options for days to years.",
+      "consensus": 1,
+      "kbs": [
+        "probably-profitable"
+      ]
+    },
+    {
+      "id": "C1343",
+      "title": "Trail intraday breakout stop along VWAP",
+      "rule": "Trail the stop along VWAP on intraday open-ATR breakout trades and exit if price crosses to the other side of VWAP.",
+      "kind": "exit",
+      "cls": "D",
+      "reason": "Intraday-only rule for futures/order-flow trading; our book holds options for days to years.",
+      "consensus": 1,
+      "kbs": [
+        "probably-profitable"
+      ]
+    },
+    {
+      "id": "C1344",
+      "title": "Intraday ATR breakout struggles in calm markets",
+      "rule": "Expect intraday open-ATR breakout strategies to struggle in calm, low-volatility markets.",
+      "kind": "regime",
+      "cls": "D",
+      "reason": "Intraday-only rule for futures/order-flow trading; our book holds options for days to years.",
+      "consensus": 1,
+      "kbs": [
+        "probably-profitable"
+      ]
+    },
+    {
+      "id": "C1345",
+      "title": "Prioritize market data source quality when testing ideas",
+      "rule": "Take time to choose a reliable, high-quality market data source when testing trading ideas, because data selection is one of the most important research decisions.",
+      "kind": "wisdom",
+      "cls": "B",
+      "reason": "Fits our style and existing data; 1 knowledge base.",
+      "consensus": 1,
+      "kbs": [
+        "probably-profitable"
+      ]
+    },
+    {
+      "id": "C1346",
+      "title": "Fit linear regression beta between correlated assets",
+      "rule": "Regress two correlated assets using averages, variance, and covariance (beta = covariance / variance, plus y-intercept) to fit a linear relationship for optimizing strategies or features.",
+      "kind": "indicator",
+      "cls": "B",
+      "reason": "Fits our style and existing data; 1 knowledge base.",
+      "consensus": 1,
+      "kbs": [
+        "probably-profitable"
+      ]
+    },
+    {
+      "id": "C1347",
+      "title": "Pairs trade twin stocks by shorting leader and buying laggard",
+      "rule": "Trade relative-value pairs of nearly identical stocks by shorting the stock that ran ahead and buying the one that fell behind when a gap opens, profiting when the gap closes regardless of market direction.",
+      "kind": "entry",
+      "cls": "B",
+      "reason": "Fits our style and existing data; 1 knowledge base.",
+      "consensus": 1,
+      "kbs": [
+        "probably-profitable"
+      ]
+    },
+    {
+      "id": "C1348",
+      "title": "Estimate oil storage fullness from satellite tank-roof shadows",
+      "rule": "Estimate physical crude oil storage fullness from satellite imagery by measuring floating-roof shadow length and sun angle (shadow length times tan(angle), subtracted from tank height).",
+      "kind": "indicator",
+      "cls": "B",
+      "reason": "Fits our style and existing data; 1 knowledge base.",
+      "consensus": 1,
+      "kbs": [
+        "probably-profitable"
+      ]
+    },
+    {
+      "id": "C1349",
+      "title": "Size continuous portfolio leverage via Kelly mu / sigma^2",
+      "rule": "Compute growth-optimal continuous portfolio leverage with the Kelly formula as expected return divided by variance (mu / sigma^2) to maximize compound annual return.",
+      "kind": "sizing",
+      "cls": "B",
+      "reason": "Fits our style and existing data; 1 knowledge base.",
+      "consensus": 1,
+      "kbs": [
+        "probably-profitable"
+      ]
+    },
+    {
+      "id": "C1350",
+      "title": "Adjust per-trade position size when trading without a stop loss",
+      "rule": "Adjust per-trade position size when trading without a stop loss in a mean-reverting regime, because omitting a stop loss changes how much capital should be placed in each trade.",
+      "kind": "sizing",
+      "cls": "B",
+      "reason": "Fits our style and existing data; 1 knowledge base.",
+      "consensus": 1,
+      "kbs": [
+        "probably-profitable"
+      ]
+    },
+    {
       "id": "X01",
       "title": "Debate outcome X01",
       "rule": "Scale in only when total size, add levels and one never-lowered invalidation level are fixed before the first entry. Adding because the price is lower is averaging down.",
@@ -17097,7 +17187,7 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
     {
       "id": "X04",
       "title": "Debate outcome X04",
-      "rule": "No risk-per-trade percentage came out of the debate. Our owner caps (LEAPS 6% / short-dated 2% premium per name; Crown book 10% per name, 50% total) stay the sizing rule.",
+      "rule": "No risk-per-trade percentage came out of the debate. Our owner caps (LEAPS 6% / short-dated 2% premium per name; copy trading book 10% per name, 50% total) stay the sizing rule.",
       "kind": "sizing",
       "cls": "D",
       "reason": "No rule produced; existing owner caps already cover this.",

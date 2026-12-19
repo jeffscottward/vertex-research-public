@@ -1,8 +1,8 @@
 """Stopping-premium backtests A-H (Kaminski and Lo 2014 plan, card stoploss-stopping-premium-backtests).
 
 Research only: places no orders, reads no account, changes no live rule, writes nothing to Postgres.
-Reads a qc-ports / options-forms daily-bar directory (--data) and, for test E, counts of the stored Crown
-history (--crown-dir; read only, nothing of it is written except the counts). Writes to --out (outside the
+Reads a qc-ports / options-forms daily-bar directory (--data) and, for test E, counts of the stored copy-trading
+history (--copy-dir; read only, nothing of it is written except the counts). Writes to --out (outside the
 repository): results.json (every number, with the code commit and the SHA-256 of every input file), one PNG
 chart per test and index.html (the dark report).
 
@@ -45,21 +45,21 @@ def git_state() -> dict:
 
 
 def manifest(data: Path, extra: list[Path]) -> dict[str, str]:
-    """SHA-256 of every input file: the bar and index CSVs and the extra inputs that exist (Crown files)."""
+    """SHA-256 of every input file: the bar and index CSVs and the extra inputs that exist (copy-trading files)."""
     files = sorted(data.glob("*.csv")) + [p for p in extra if p.exists()]
     return {(p.name if p.parent == data else str(p)): hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
 
 
-def crown_counts(crown_dir: Path | None) -> tuple[int, int, int, str, str]:
+def copy_counts(copy_dir: Path | None) -> tuple[int, int, int, str, str]:
     """(closed trades, notes with a 'close below' level, notes, first date, last date); zeros if absent."""
-    if crown_dir is None or not (crown_dir / "desk-notes.json").exists():
+    if copy_dir is None or not (copy_dir / "desk-notes.json").exists():
         return 0, 0, 0, "–", "–"
     import re
-    notes = json.loads((crown_dir / "desk-notes.json").read_text())
+    notes = json.loads((copy_dir / "desk-notes.json").read_text())
     dates = sorted(str(n.get("date", ""))[:10] for n in notes if n.get("date"))
     level = sum(1 for n in notes if re.search(r"close[sd]? (?:below|under)", json.dumps(n), re.I))
     closed = 0
-    blotter = crown_dir / "blotter.jsonl"
+    blotter = copy_dir / "blotter.jsonl"
     if blotter.exists():
         lines = [x for x in blotter.read_text().splitlines() if x.strip()]
         if lines:
@@ -148,7 +148,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
-    ap.add_argument("--crown-dir", type=Path, default=Path.home() / ".local/share/crown-cli")
+    ap.add_argument("--copy-dir", type=Path, default=None)
     ap.add_argument("--tests", default="B,A,C,D,G,H,F,E", help="comma list, plan order by default")
     ap.add_argument("--allow-dirty", action="store_true")
     a = ap.parse_args(argv)
@@ -189,12 +189,14 @@ def main(argv: list[str] | None = None) -> int:
         elif tid == "H":
             results[tid] = study.test_h(data, progress=log)
         elif tid == "E":
-            results[tid] = study.test_e(*crown_counts(a.crown_dir))
+            results[tid] = study.test_e(*copy_counts(a.copy_dir))
     chart_files = {tid: charts(t, a.out) for tid, t in results.items()}
+    extra_inputs = [a.out / "intro.html"]
+    if a.copy_dir is not None:
+        extra_inputs = [a.copy_dir / "desk-notes.json", a.copy_dir / "blotter.jsonl", *extra_inputs]
     doc = {"generatedAt": datetime.now(UTC).isoformat(timespec="seconds"), "code": state,
            "dataDir": str(a.data), "dataEnd": data.calendar[-1], "portedFrom": study.PORTED_FROM,
-           "inputs": manifest(a.data, [a.crown_dir / "desk-notes.json", a.crown_dir / "blotter.jsonl",
-                                       a.out / "intro.html"]),
+           "inputs": manifest(a.data, extra_inputs),
            "seconds": round(time.time() - t0, 1), "tests": results}
     (a.out / "results.json").write_text(json.dumps(doc, indent=1, ensure_ascii=False))
     ordered = [results[t] for t in wanted if t in results]

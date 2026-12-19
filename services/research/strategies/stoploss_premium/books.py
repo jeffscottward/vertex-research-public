@@ -9,7 +9,7 @@ backtest, cash earns the T-bill rate (the stopping premium compares the strategy
 
 Selectors
   * trend: month-end close above the 10-month average of month-end closes; ATR over 20 days;
-  * rotation (`market_watch/copyrot/rotation.py`, momentum part only: the regime tilt, Crown view, flow and
+  * rotation (`market_watch/copyrot/rotation.py`, momentum part only: the regime tilt, copy-book view, flow and
     news inputs have no history): not eligible below a falling 200-day average (lower than 10 sessions ago);
     score = mean percentile rank of the 3- and 6-month return relative to SPY; the top 8; ATR over 14 days.
 

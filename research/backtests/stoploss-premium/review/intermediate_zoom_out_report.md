@@ -18,7 +18,7 @@ The revision fixed most of the stage 5–7 structure findings. Where the documen
   - `options.py` uses `monthly_expiration`, `smile_iv`, `strike_step`, `MIN_HALF_SPREAD` and `MAX_FILL_DAYS`.
   - `premium.py` uses `qc_ports.metrics.max_drawdown`.
 - **Comparison rows (critic Major 3):** a row with no threshold check can no longer pass. `premium.verdict(s, None)` sets `robust` to False, which matches line 82.
-- **Input hashes:** the Crown inputs and `intro.html` are now hashed (`run.manifest`).
+- **Input hashes:** the retired macro inputs and `intro.html` are now hashed (`run.manifest`).
 - **Structure:** the document now has a Live? column, Problem, Goals and non-goals, an Alternatives table with reasons, and a Risks-and-mitigations table.
 - **Ported rules:** a ported-rules table with a pinned commit (`PORTED_FROM` in `results.json`).
 - **Run command:** the `uv run --no-project … --with` form matches the other `research/backtests/*` runners.
@@ -82,8 +82,8 @@ The revision fixed most of the stage 5–7 structure findings. Where the documen
 
 - **Test E is a code path for a result known before the run (lines 67, 72–74).**
   - The table still gives E a "Rule" and a "Comparison" column, as if it were a backtest.
-  - `run.py` keeps the `--crown-dir` option, reads the Crown desk notes and blotter, and hashes them (`run.py:52–66`, `191`, `195`), all to print "not enough data".
-  - This is a YAGNI case: one sentence in "The tests" ("8 closed trades, Crown is switched off, outside the verdict rules") would remove the code path and the reads of private Crown files.
+  - `run.py` keeps the `--copy-dir` option, reads the copy-trading desk notes and blotter, and hashes them (`run.py:52–66`, `191`, `195`), all to print "not enough data".
+  - This is a YAGNI case: one sentence in "The tests" ("8 closed trades, copy-trading sleeve is inactive, outside the verdict rules") would remove the code path and the reads of private retired macro files.
 - **Results at other premium shares (lines 140, 197):**
   - The document reports results at 6%, 25% and 100% but never says which share decides the result.
   - The code decides at 25%, which line 140 only implies.

@@ -57,7 +57,6 @@ export const FORBIDDEN_PATH_WORDS = [
   "risk",
   "master-rule",
   "live",
-  "crown",
   "config",
 ] as const;
 

@@ -62,7 +62,7 @@ export interface RiskAllocatorForm {
   asOf: string;
   copyNameExposure: string;
   copyTotalExposure: string;
-  crownCopy: boolean;
+  copyTrading: boolean;
   expiry: string;
   kind: "option" | "share";
   nlv: string;
@@ -118,7 +118,7 @@ export const invalidAmountFields = (form: RiskAllocatorForm): string[] => {
     [form.nlv, "Net liquidation value (USD)"],
     [form.openPremium, "Option premium already open in this name"],
   ];
-  if (form.crownCopy)
+  if (form.copyTrading)
     checks.push(
       [form.copyNameExposure, "Copy book exposure in this name"],
       [form.copyTotalExposure, "Copy book exposure, all names"]
@@ -138,12 +138,17 @@ export const toAllocatorInput = (
   const positions: NonNullable<RiskAllocatorInput["positions"]> = [];
   if (amount(form.openPremium) > 0)
     positions.push({ kind: "option", symbol, value: amount(form.openPremium) });
-  if (form.crownCopy && copyName > 0)
-    positions.push({ crownCopy: true, kind: "share", symbol, value: copyName });
-  // Copy exposure in other names: one aggregate position under a placeholder symbol.
-  if (form.crownCopy && copyOther > 0)
+  if (form.copyTrading && copyName > 0)
     positions.push({
-      crownCopy: true,
+      copyTrading: true,
+      kind: "share",
+      symbol,
+      value: copyName,
+    });
+  // Copy exposure in other names: one aggregate position under a placeholder symbol.
+  if (form.copyTrading && copyOther > 0)
+    positions.push({
+      copyTrading: true,
       kind: "share",
       symbol: symbol === "OTHER" ? "OTHRS" : "OTHER",
       value: copyOther,
@@ -152,7 +157,7 @@ export const toAllocatorInput = (
     asOf: form.asOf,
     candidates: [
       {
-        crownCopy: form.crownCopy,
+        copyTrading: form.copyTrading,
         expiry:
           form.kind === "option" && form.expiry !== "" ? form.expiry : null,
         kind: form.kind,
@@ -173,7 +178,7 @@ const usd = (value: number): string =>
   });
 
 const RULE_SET_LABEL: Readonly<Record<RiskAllocatorRow["ruleSet"], string>> = {
-  "crown-copy": "Crown copy book",
+  "copy-trading": "Copy trading book",
   "options-only": "Options only",
 };
 
@@ -214,7 +219,7 @@ const CapsRules = ({ caps }: { readonly caps: OwnerRiskCaps }) => (
     <dl className="grid gap-3 sm:grid-cols-2">
       <div>
         <dt className="text-muted-foreground text-sm">
-          Every name except Crown copy legs
+          Every name except copy trading legs
         </dt>
         <dd>
           {caps.optionsOnly ? "Options only. " : ""}Premium per name:{" "}
@@ -233,11 +238,12 @@ const CapsRules = ({ caps }: { readonly caps: OwnerRiskCaps }) => (
         </dd>
       </div>
       <div>
-        <dt className="text-muted-foreground text-sm">Crown copy book legs</dt>
+        <dt className="text-muted-foreground text-sm">
+          Copy trading book legs
+        </dt>
         <dd>
-          Shares and options allowed. {caps.copyBookNamePct}% NLV per name,{" "}
-          {caps.copyBookTotalPct}% NLV total. The premium caps also apply to
-          options.
+          {caps.copyBookNamePct}% NLV per name, {caps.copyBookTotalPct}% NLV
+          total. The options-only rule and premium caps also apply.
         </dd>
       </div>
     </dl>
@@ -272,7 +278,7 @@ const CapsKpis = ({ caps }: { readonly caps: OwnerRiskCaps }) => (
       data-kpi="copy"
       hint="NLV per name / total"
       icon={<Copy />}
-      label="Crown copy book caps"
+      label="Copy trading book caps"
       value={`${caps.copyBookNamePct}% / ${caps.copyBookTotalPct}%`}
     />
   </KpiRow>
@@ -428,7 +434,7 @@ export const RiskAllocatorWorkspace = ({
     asOf: initialAsOf ?? today(),
     copyNameExposure: "",
     copyTotalExposure: "",
-    crownCopy: false,
+    copyTrading: false,
     expiry: "",
     kind: RISK_ALLOCATOR_DEFAULTS.kind,
     nlv: RISK_ALLOCATOR_DEFAULTS.nlv,
@@ -689,28 +695,28 @@ export const RiskAllocatorWorkspace = ({
           })}
           <label
             className="flex min-h-11 items-center gap-3"
-            htmlFor="risk-crownCopy"
+            htmlFor="risk-copyTrading"
           >
             <input
-              checked={form.crownCopy}
+              checked={form.copyTrading}
               className="size-5"
-              id="risk-crownCopy"
+              id="risk-copyTrading"
               onChange={(event) =>
                 setForm((current) => ({
                   ...current,
-                  crownCopy: event.target.checked,
+                  copyTrading: event.target.checked,
                 }))
               }
               type="checkbox"
             />
-            <span className="text-sm">Crown copy book leg</span>
+            <span className="text-sm">Copy trading book leg</span>
           </label>
-          {form.crownCopy
+          {form.copyTrading
             ? field("copyNameExposure", "Copy book exposure in this name", {
                 inputMode: "decimal",
               })
             : null}
-          {form.crownCopy
+          {form.copyTrading
             ? field("copyTotalExposure", "Copy book exposure, all names", {
                 inputMode: "decimal",
               })

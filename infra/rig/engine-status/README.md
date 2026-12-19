@@ -32,7 +32,7 @@ Every user of each resource on this route (checked 2026-11-03):
 
 ## Data
 
-- Engine status: per engine timer (`market-watch-*`, `crown-*`, `crowncopy-*`): timer active, service state,
+- Engine status: per engine timer (`market-watch-*`): timer active, service state,
   result, exit status, last run, last exit, next run. No logs, command lines, environment, descriptions or
   account data.
 - Market context: public market data only. GEX index rows for SPY and QQQ (QuantData OI+IV estimate);

@@ -11,7 +11,7 @@ Keep the repository structure clean so agents copy good patterns. Source idea: G
 
 - Allowed: rename or move files, rename local identifiers, align test file names with the module they test, fix inconsistent naming (kebab-case files), group stray files into the folder that already holds their siblings, and update the imports and path references that a move requires.
 - Forbidden: behavior changes, dependency changes, formatting sweeps, and deletion of tracked source (propose deletions in the PR body instead).
-- Never rename, move or edit order, broker, gate, risk, master-rule, live-config or trading code paths: any path that contains `order`, `broker`, `gate`, `risk`, `master-rule`, `live`, `crown` or `config`.
+- Never rename, move or edit order, broker, gate, risk, master-rule, live-config or trading code paths: any path that contains `order`, `broker`, `gate`, `risk`, `master-rule`, `live` or `config`.
 
 ## Conflict rule
 

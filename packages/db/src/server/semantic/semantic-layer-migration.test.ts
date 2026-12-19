@@ -496,3 +496,55 @@ describe("0100_semantic_terms_smart_money migration", () => {
     expect(rollback).not.toMatch(/CASCADE|TRUNCATE|DROP TABLE|DROP ROLE/u);
   });
 });
+
+describe("0120_remove_retired_copy_book_references migration", () => {
+  const migration = readFileSync(
+    new URL(
+      "../../../migrations/0120_remove_retired_copy_book_references.sql",
+      import.meta.url
+    ),
+    "utf8"
+  );
+  const rollback = readFileSync(
+    new URL(
+      "../../../rollback/0120_remove_retired_copy_book_references.down.sql",
+      import.meta.url
+    ),
+    "utf8"
+  );
+  const journal = JSON.parse(
+    readFileSync(
+      new URL("../../../migrations/meta/_journal.json", import.meta.url),
+      "utf8"
+    )
+  ) as { entries: { idx: number; tag: string; when: number }[] };
+
+  it("replaces the retired semantic term with generic copy_trading_leg and removes the retired strategy seed", () => {
+    expect(migration).toContain("'copy_trading_leg'");
+    expect(migration).toContain("Copy-trading book legs");
+    expect(migration).toContain("'migration 0120'");
+    expect(migration).toContain('DELETE FROM "public"."strategies"');
+    expect(migration).toContain('DELETE FROM "public"."semantic_terms"');
+  });
+
+  it("is journaled as idx 120 right after 0119 with a newer timestamp", () => {
+    const index = journal.entries.findIndex(
+      (entry) => entry.tag === "0120_remove_retired_copy_book_references"
+    );
+    expect(journal.entries[index]).toMatchObject({ idx: 120 });
+    expect(journal.entries[index - 1]).toMatchObject({
+      idx: 119,
+      tag: "0119_daily_redeployment_plans",
+    });
+    expect(journal.entries[index]?.when).toBeGreaterThan(
+      journal.entries[index - 1]?.when ?? 0
+    );
+  });
+
+  it("has a guarded rollback with BEGIN/COMMIT and no destructive DDL", () => {
+    expect(rollback).toContain("BEGIN;");
+    expect(rollback).toContain("COMMIT;");
+    expect(rollback).toContain("'copy_trading_leg'");
+    expect(rollback).not.toMatch(/CASCADE|TRUNCATE|DROP TABLE|DROP ROLE/u);
+  });
+});

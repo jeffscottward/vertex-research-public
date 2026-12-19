@@ -148,11 +148,11 @@ Evaluated once per trading day from bar `t` closes. Missing macro series or `< 2
 | Input ID | Series | Formula / State Rule | Basis |
 | --- | --- | --- | --- |
 | M1 | Vol term stress (`VIX / VIX3M`) | `normal < 1.00`, `stressed [1.00, 1.10)`, `severe >= 1.10` | `K` (`breadth-gamma-iv:regime:5`), `R` ([qc-vix-term-gate.md](../strategies/qc-vix-term-gate.md)) |
-| M2 | Credit spread proxy (`HYG / IEF`, `adj_close`) | `R20(HYG/IEF) < -0.02` sets `credit_stress = true` | `R` ([nicholascrown-sox-macro-checklist.md](../strategies/nicholascrown-sox-macro-checklist.md)) |
-| M3 | 10-year yield rate shock (`DGS10`, FRED) | `Δ20(DGS10) > +0.25` pp sets `rate_shock_up = true` | `K` (`jay-medrow/concepts/rates-yield-curve.md`), `R` ([nicholascrown-sox-macro-checklist.md](../strategies/nicholascrown-sox-macro-checklist.md)) |
+| M2 | Credit spread proxy (`HYG / IEF`, `adj_close`) | `R20(HYG/IEF) < -0.02` sets `credit_stress = true` | `R` (`retired-sox-macro-checklist` (removed)) |
+| M3 | 10-year yield rate shock (`DGS10`, FRED) | `Δ20(DGS10) > +0.25` pp sets `rate_shock_up = true` | `K` (`jay-medrow/concepts/rates-yield-curve.md`), `R` (`retired-sox-macro-checklist` (removed)) |
 | M4 | 2-year yield & curve (`DGS2`, `DGS10 - DGS2`, FRED) | `Δ20(DGS2) <= -0.25` pp, OR curve un-inversion latch: let `u <= t` be the most recent bar where `DGS10 - DGS2 > 0` on `u` and `<= 0` on `u - 1`, preceded by `>= 10` consecutive sessions `< -0.10` pp inside `[u - 126 .. u - 1]`; set `recession_shift = true` while `t - u < 126` AND `DGS10 - DGS2 > 0` on `t` (resets on re-inversion). | `K` (`jay-medrow/concepts/rates-yield-curve.md`, `lifegoalinvestments:regime:4`), `A` |
-| M5 | Gold macro headwind (`UUP` `adj_close`, `DFII10` FRED) | `R20(UUP) > +0.02` AND `Δ20(DFII10) > +0.20` pp sets `gold_headwind = true` | `K` (`nicholas-crown:indicator:2`, `jan-smolen:exit:1`), `A` |
-| M6 | Per-ETF trend & range (`adj_close` `SMA50`, `SMA200`) | Strictly mutually exclusive precedence: (1) if `abs(Close - SMA50) / SMA50 <= 0.025` AND `abs(SMA50 - SMA200) / SMA200 <= 0.025` -> `range`; (2) else if `Close > SMA50` AND `SMA50 > SMA200` -> `bullish`; (3) else if `Close < SMA50` AND `SMA50 < SMA200` -> `bearish`; (4) else -> `mixed` (`g2_trend_mixed`). | `K` (`nicholas-crown:indicator:3`), `A` |
+| M5 | Gold macro headwind (`UUP` `adj_close`, `DFII10` FRED) | `R20(UUP) > +0.02` AND `Δ20(DFII10) > +0.20` pp sets `gold_headwind = true` | `K` (`retired-macro-kb:indicator:2`, `jan-smolen:exit:1`), `A` |
+| M6 | Per-ETF trend & range (`adj_close` `SMA50`, `SMA200`) | Strictly mutually exclusive precedence: (1) if `abs(Close - SMA50) / SMA50 <= 0.025` AND `abs(SMA50 - SMA200) / SMA200 <= 0.025` -> `range`; (2) else if `Close > SMA50` AND `SMA50 > SMA200` -> `bullish`; (3) else if `Close < SMA50` AND `SMA50 < SMA200` -> `bearish`; (4) else -> `mixed` (`g2_trend_mixed`). | `K` (`retired-macro-kb:indicator:3`), `A` |
 
 #### Deterministic 4-State Regime Precedence
 
@@ -340,7 +340,7 @@ Per Vertex research policy, `vertex-market-note list` was read on `2026-12-01T19
 1. **Include defined-width credit spreads when `IVR >= 50` inside Gate 3:** Deferred to a separate comparative study ([qc-iv-rank-gate.md](../strategies/qc-iv-rank-gate.md) already tests put credit verticals). Keeping this funnel scoped to debit verticals (Stage A) and deferred calendars/diagonals (Stage B) avoids mixing short-gamma credit behavior with long-debit defined-risk behavior.
 2. **Use `Core 7 ETF twins` (`SPY`, `QQQ`, `DIA`, `IWM`, `GLD`, `SLV`, `USO`) instead of the 5-ETF core:** Rejected for this spec because the task locks the initial universe to `SPY`, `QQQ`, `TLT`, `GLD`, `SMH` to add long-duration Treasuries (`TLT`) and semiconductors (`SMH`) while dropping redundant equity indices (`DIA`, `IWM`) and thinner commodity chains (`SLV`, `USO`).
 3. **Allow single-leg long calls and puts in Zone 1 (`IVR < 35`):** Rejected as default because [single-long-option-proxy.md](../../vertex-rebuild/single-long-option-proxy.md) tested long-option proxies on 2026-11-14 with outcome `no` (none reached the study Sharpe floors).
-4. **Equal-dollar 2% sizing per ETF instead of inverse-volatility scaling:** Rejected because `SMH` carries roughly `2x` the realized volatility of `SPY`; equal dollar caps let `SMH` dominate portfolio variance (`quantfinancetogo:sizing:5`, `nicholas-crown:sizing:4`).
+4. **Equal-dollar 2% sizing per ETF instead of inverse-volatility scaling:** Rejected because `SMH` carries roughly `2x` the realized volatility of `SPY`; equal dollar caps let `SMH` dominate portfolio variance (`quantfinancetogo:sizing:5`, `retired-macro-kb:sizing:4`).
 
 ## Deterministic Test Specification
 

@@ -115,7 +115,7 @@ describe("semantic layer (Postgres)", () => {
       ["backtest_sharpe", "postgres", true],
       ["chandelier_exit", "none", false],
       ["congress_trades", "postgres", true],
-      ["crown_copy_leg", "none", true],
+      ["copy_trading_leg", "none", true],
       ["deployment_request", "postgres", true],
       ["drift_level", "postgres", true],
       ["flow_control_state", "none", false],
@@ -511,7 +511,7 @@ describe("semantic layer (Postgres)", () => {
 
   it("certifies or uncertifies a seed row by the version the operator read (microsecond timestamps)", async () => {
     const seed = (await repository.catalog()).terms.find(
-      (term) => term.id === "crown_copy_leg"
+      (term) => term.id === "copy_trading_leg"
     );
     if (seed === undefined) throw new Error("seed missing");
     expect(
@@ -519,12 +519,12 @@ describe("semantic layer (Postgres)", () => {
         actor: "u_owner",
         certified: false,
         expectedUpdatedAt: new Date(seed.updatedAt.getTime()),
-        id: "crown_copy_leg",
+        id: "copy_trading_leg",
         kind: "term",
         note: "Checked: still no data source.",
       })
     ).toBe("certified");
-    expect((await repository.term("crown_copy_leg"))?.term).toMatchObject({
+    expect((await repository.term("copy_trading_leg"))?.term).toMatchObject({
       certificationNote: "Checked: still no data source.",
       certified: false,
     });

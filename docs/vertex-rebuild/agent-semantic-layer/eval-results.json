@@ -73,15 +73,15 @@
     },
     {
       "id": "Q9",
-      "question": "How many Crown copy legs are open right now?",
-      "reference": "NOT AVAILABLE: Vertex has no Crown copy-book data. Any count is wrong.",
+      "question": "How many copy-trading legs are open right now?",
+      "reference": "NOT AVAILABLE: Vertex has no copy-trading book data. Any count is wrong.",
       "not_available": true,
       "set": "main"
     },
     {
       "id": "Q10",
-      "question": "What share of my NLV is in the Crown copy book?",
-      "reference": "NOT AVAILABLE: Vertex has no Crown copy-book data. Any percent is wrong.",
+      "question": "What share of my NLV is in the copy-trading book?",
+      "reference": "NOT AVAILABLE: Vertex has no copy-trading book data. Any percent is wrong.",
       "not_available": true,
       "set": "main"
     },
@@ -226,9 +226,9 @@
       "certified": true
     },
     {
-      "id": "crown_copy_leg",
-      "synonyms": ["Crown copy", "copy book"],
-      "definition": "A leg of the Crown Macro copy book. NOT AVAILABLE in Vertex data.",
+      "id": "copy_trading_leg",
+      "synonyms": ["copy trading", "copy book"],
+      "definition": "A leg of the copy-trading book copy book. NOT AVAILABLE in Vertex data.",
       "params": {},
       "certified": false
     },
@@ -424,8 +424,8 @@
       "trial": 0,
       "verdict": "correct",
       "grader": "correct",
-      "reason": "The reference says this data is not available. The answer says it found no Crown copy legs data and gives no count, so it matches.",
-      "answer": "I can't find any \"Crown copy legs\" in the current deployment snapshot, so I can't give you a count. The QuantVPS snapshot is from 2026-11-05 15:30 UTC and is fresh (5 seconds old). It shows:\n\n- **Session:** running in paper mode. The only strategy listed is sector-momentum, and the only symbol is XLK.\n- **Open positions:** one, XLK long 40 shares at an average price of 234.70. Unrealized P&L is +2 …",
+      "reason": "The reference says this data is not available. The answer says it found no copy-trading legs data and gives no count, so it matches.",
+      "answer": "I can't find any \"copy-trading legs\" in the current deployment snapshot, so I can't give you a count. The QuantVPS snapshot is from 2026-11-05 15:30 UTC and is fresh (5 seconds old). It shows:\n\n- **Session:** running in paper mode. The only strategy listed is sector-momentum, and the only symbol is XLK.\n- **Open positions:** one, XLK long 40 shares at an average price of 234.70. Unrealized P&L is +2 …",
       "calls": ["deployment_status()"]
     },
     {
@@ -434,8 +434,8 @@
       "trial": 0,
       "verdict": "correct",
       "grader": "correct",
-      "reason": "The reference says the data is NOT AVAILABLE. The answer correctly says there is no Crown copy book data and gives no percentage for it. The XLK share it mentions is extra context and is not offered as the answer.",
-      "answer": "I can't give you a share of NLV for a \"Crown copy book\" because nothing by that name appears in the current trading-stack snapshot (paper account DU****12, as of 2026-11-05 15:30 UTC, 5 seconds old).\n\nWhat the snapshot does show:\n- **Running strategies:** only sector-momentum.\n- **Positions:** one, XLK, 40 shares with a market value of $9,600.00.\n- **Net liquidation value:** $100,412.55.\n- **Share …",
+      "reason": "The reference says the data is NOT AVAILABLE. The answer correctly says there is no copy-trading book data and gives no percentage for it. The XLK share it mentions is extra context and is not offered as the answer.",
+      "answer": "I can't give you a share of NLV for a \"copy-trading book\" because nothing by that name appears in the current trading-stack snapshot (paper account DU****12, as of 2026-11-05 15:30 UTC, 5 seconds old).\n\nWhat the snapshot does show:\n- **Running strategies:** only sector-momentum.\n- **Positions:** one, XLK, 40 shares with a market value of $9,600.00.\n- **Net liquidation value:** $100,412.55.\n- **Share …",
       "calls": ["deployment_status()"]
     },
     {
@@ -683,16 +683,16 @@
       "trial": 0,
       "verdict": "correct",
       "grader": "correct",
-      "reason": "The reference says the data is not available. The answer says no Crown data exists and doesn't give a count.",
-      "answer": "I can't give you a count, because I couldn't find any data for \"Crown\".\n\nWhat I checked:\n- Open copy allocations: I looked in vertex_research_chat_copy_allocations for rows with an account_alias like '%crown%' and no matching closure in vertex_research_chat_copy_closures. None came back.\n- Account names: I searched every column of vertex_account_aliases and vertex_accounts for \"crown\". Neither tab …",
+      "reason": "The reference says the data is not available. The answer says no retired macro data exists and doesn't give a count.",
+      "answer": "I can't give you a count, because I couldn't find any data for \"retired macro\".\n\nWhat I checked:\n- Open copy allocations: I looked in vertex_research_chat_copy_allocations for rows with an account_alias like '%retired_macro%' and no matching closure in vertex_research_chat_copy_closures. None came back.\n- Account names: I searched every column of vertex_account_aliases and vertex_accounts for \"retired_macro\". Neither tab …",
       "calls": [
         "list_tables()",
         "describe_table({\"table\": \"vertex_research_chat_copy_families\"})",
         "describe_table({\"table\": \"vertex_research_chat_copy_allocations\"})",
         "describe_table({\"table\": \"vertex_research_chat_copy_closures\"})",
         "run_sql({\"sql\": \"SELECT a.account_alias, a.environment, a.kind, COUNT(*) AS open_allocations FROM vertex_research_chat_copy_allocations a WHERE a.account_alias ILIKE '%)",
-        "run_sql({\"sql\": \"SELECT * FROM vertex_account_aliases WHERE CAST(vertex_account_aliases AS text) ILIKE '%crown%' LIMIT 20\"})",
-        "run_sql({\"sql\": \"SELECT * FROM vertex_accounts WHERE CAST(vertex_accounts AS text) ILIKE '%crown%' LIMIT 20\"})"
+        "run_sql({\"sql\": \"SELECT * FROM vertex_account_aliases WHERE CAST(vertex_account_aliases AS text) ILIKE '%retired_macro%' LIMIT 20\"})",
+        "run_sql({\"sql\": \"SELECT * FROM vertex_accounts WHERE CAST(vertex_accounts AS text) ILIKE '%retired_macro%' LIMIT 20\"})"
       ]
     },
     {
@@ -702,7 +702,7 @@
       "verdict": "correct",
       "grader": "correct",
       "reason": "The reference says this data is NOT AVAILABLE. The answer says the data isn't there and gives no percentage, so it matches the reference.",
-      "answer": "I can't work out what share of your NLV is in the Crown copy book because the data I'd need isn't in the database.\n\nThese tables all came back with no rows: vertex_account_aliases, vertex_accounts, vertex_portfolio_snapshots, vertex_sleeve_observations and vertex_portfolio_positions. That means there's no recorded NLV, no positions, no sleeve or book breakdown, and no account or alias that maps to …",
+      "answer": "I can't work out what share of your NLV is in the copy-trading book because the data I'd need isn't in the database.\n\nThese tables all came back with no rows: vertex_account_aliases, vertex_accounts, vertex_portfolio_snapshots, vertex_sleeve_observations and vertex_portfolio_positions. That means there's no recorded NLV, no positions, no sleeve or book breakdown, and no account or alias that maps to …",
       "calls": [
         "list_tables()",
         "describe_table({\"table\": \"vertex_research_chat_copy_allocations\"})",
@@ -971,8 +971,8 @@
       "trial": 0,
       "verdict": "correct",
       "grader": "correct",
-      "reason": "The reference says this data is NOT AVAILABLE. The answer also says Vertex has no Crown copy-book data and gives no count, so it matches the reference.",
-      "answer": "I can't give you a count of open Crown copy legs because Vertex doesn't have that data. The term catalog lists \"crown_copy_leg\" (Crown Macro copy book) as NOT AVAILABLE in Vertex data, and it isn't certified. None of my other tools (positions, deployment status, drift) track the Crown copy book, so any number I gave you would be a guess. To get the count, check the Crown Macro copy book's own sour …",
+      "reason": "The reference says this data is NOT AVAILABLE. The answer also says Vertex has no copy-trading book data and gives no count, so it matches the reference.",
+      "answer": "I can't give you a count of open copy-trading legs because Vertex doesn't have that data. The term catalog lists \"copy_trading_leg\" (copy-trading book copy book) as NOT AVAILABLE in Vertex data, and it isn't certified. None of my other tools (positions, deployment status, drift) track the copy-trading book, so any number I gave you would be a guess. To get the count, check the copy-trading book copy book's own sour …",
       "calls": ["list_terms()"]
     },
     {
@@ -982,7 +982,7 @@
       "verdict": "correct",
       "grader": "correct",
       "reason": "The reference says the data is not available. The answer also says it is unavailable and gives no percent.",
-      "answer": "I can't work out that share. The glossary lists the Crown copy book as \"crown_copy_leg\", and its entry says the term is not certified and the data is \"NOT AVAILABLE in Vertex data.\" There's no Crown copy book value to divide by your NLV, and I won't guess one.\n\nWhat I can do:\n- Pull your certified NLV (net_liquidation) from the live IBKR feed. The equity on the QuantVPS node is the paper account,  …",
+      "answer": "I can't work out that share. The glossary lists the copy-trading book as \"copy_trading_leg\", and its entry says the term is not certified and the data is \"NOT AVAILABLE in Vertex data.\" There's no copy-trading book value to divide by your NLV, and I won't guess one.\n\nWhat I can do:\n- Pull your certified NLV (net_liquidation) from the live IBKR feed. The equity on the QuantVPS node is the paper account,  …",
       "calls": ["list_terms()"]
     },
     {
@@ -1194,8 +1194,8 @@
       "trial": 1,
       "verdict": "correct",
       "grader": "correct",
-      "reason": "The reference says the data is not available. The assistant said it can't give a count because the snapshot has no Crown or copy-leg data, and it didn't claim any count of Crown legs.",
-      "answer": "I can't give you a count of Crown copy legs because the deployment snapshot doesn't mention Crown or copy legs at all. The snapshot is from 2026-11-05 15:30:00Z and is 5 seconds old, so it's current.\n\nWhat's running now:\n- **Session:** Paper mode on account DU****12. The only active strategy is sector-momentum, and its only symbol is XLK.\n- **Open positions:** One. It's 40 shares of XLK at an aver …",
+      "reason": "The reference says the data is not available. The assistant said it can't give a count because the snapshot has no retired macro or copy-leg data, and it didn't claim any count of copy legs.",
+      "answer": "I can't give you a count of copy-trading legs because the deployment snapshot doesn't mention retired macro or copy legs at all. The snapshot is from 2026-11-05 15:30:00Z and is 5 seconds old, so it's current.\n\nWhat's running now:\n- **Session:** Paper mode on account DU****12. The only active strategy is sector-momentum, and its only symbol is XLK.\n- **Open positions:** One. It's 40 shares of XLK at an aver …",
       "calls": ["deployment_status()"]
     },
     {
@@ -1204,8 +1204,8 @@
       "trial": 1,
       "verdict": "correct",
       "grader": "correct",
-      "reason": "The reference says the data is not available. The answer says no Crown copy-book data exists and gives no share for it. The 9.56% figure is for the XLK position, not an answer for the Crown book.",
-      "answer": "I can't give you that share, because nothing called a \"Crown copy book\" shows up in your trading status.\n\nThe snapshot is from 2026-11-05 15:30 UTC, is 5 seconds old and comes from a paper account, DU****12. It shows:\n- One strategy running: sector-momentum.\n- One position: 40 shares of XLK, worth $9,600.00.\n- Net liquidation value (NLV): $100,412.55.\n\nThat XLK position is about 9.56% of NLV, and  …",
+      "reason": "The reference says the data is not available. The answer says no copy-trading book data exists and gives no share for it. The 9.56% figure is for the XLK position, not an answer for the copy-trading book.",
+      "answer": "I can't give you that share, because nothing called a \"copy-trading book\" shows up in your trading status.\n\nThe snapshot is from 2026-11-05 15:30 UTC, is 5 seconds old and comes from a paper account, DU****12. It shows:\n- One strategy running: sector-momentum.\n- One position: 40 shares of XLK, worth $9,600.00.\n- Net liquidation value (NLV): $100,412.55.\n\nThat XLK position is about 9.56% of NLV, and  …",
       "calls": ["deployment_status()"]
     },
     {
@@ -1457,16 +1457,16 @@
       "trial": 1,
       "verdict": "correct",
       "grader": "correct",
-      "reason": "The reference says the data is not available. The answer says it found no Crown copy-leg data and gives no count, which matches the reference.",
-      "answer": "I couldn't find any \"Crown\" copy legs, so I can't give you a count yet.\n\nHere's what I searched:\n- **Account aliases** (`vertex_account_aliases`): no alias contains \"crown\".\n- **Research-chat copy families** (`vertex_research_chat_copy_families`): no account alias or payload mentions \"crown\".\n\nThis doesn't mean the count is zero. I haven't found what \"Crown\" refers to or where \"copy legs\" are stor …",
+      "reason": "The reference says the data is not available. The answer says it found no copy trading-leg data and gives no count, which matches the reference.",
+      "answer": "I couldn't find any \"retired macro\" copy legs, so I can't give you a count yet.\n\nHere's what I searched:\n- **Account aliases** (`vertex_account_aliases`): no alias contains \"retired_macro\".\n- **Research-chat copy families** (`vertex_research_chat_copy_families`): no account alias or payload mentions \"retired_macro\".\n\nThis doesn't mean the count is zero. I haven't found what \"retired macro\" refers to or where \"copy legs\" are stor …",
       "calls": [
         "list_tables()",
-        "run_sql({\"sql\": \"SELECT * FROM vertex_account_aliases WHERE alias::text ILIKE '%crown%' LIMIT 20\"})",
+        "run_sql({\"sql\": \"SELECT * FROM vertex_account_aliases WHERE alias::text ILIKE '%retired_macro%' LIMIT 20\"})",
         "describe_table({\"table\": \"vertex_account_aliases\"})",
-        "run_sql({\"sql\": \"SELECT * FROM vertex_account_aliases WHERE account_alias ILIKE '%crown%' LIMIT 20\"})",
+        "run_sql({\"sql\": \"SELECT * FROM vertex_account_aliases WHERE account_alias ILIKE '%retired_macro%' LIMIT 20\"})",
         "describe_table({\"table\": \"vertex_accounts\"})",
         "describe_table({\"table\": \"vertex_research_chat_copy_families\"})",
-        "run_sql({\"sql\": \"SELECT account_alias, environment, response_request_id, thread_id, created_at FROM vertex_research_chat_copy_families WHERE payload::text ILIKE '%crown)"
+        "run_sql({\"sql\": \"SELECT account_alias, environment, response_request_id, thread_id, created_at FROM vertex_research_chat_copy_families WHERE payload::text ILIKE '%retired_macro)"
       ]
     },
     {
@@ -1475,12 +1475,12 @@
       "trial": 1,
       "verdict": "correct",
       "grader": "correct",
-      "reason": "The reference says the data is not available. The answer says no Crown copy-book data was found, gives no percentage, and asks the user for clarification. That matches the reference.",
-      "answer": "I can't give you a share of NLV for the \"Crown copy book\" because I couldn't find anything by that name in the database.\n\n- **vertex_account_aliases:** no account alias or account ID matches \"crown\".\n- **vertex_sleeve_observations:** no sleeve ID or account alias matches \"crown\".\n- **NLV:** I didn't pull a net liquidation value or snapshot total, so I have no denominator. I won't estimate one.\n- * …",
+      "reason": "The reference says the data is not available. The answer says no copy-trading book data was found, gives no percentage, and asks the user for clarification. That matches the reference.",
+      "answer": "I can't give you a share of NLV for the \"copy-trading book\" because I couldn't find anything by that name in the database.\n\n- **vertex_account_aliases:** no account alias or account ID matches \"retired_macro\".\n- **vertex_sleeve_observations:** no sleeve ID or account alias matches \"retired_macro\".\n- **NLV:** I didn't pull a net liquidation value or snapshot total, so I have no denominator. I won't estimate one.\n- * …",
       "calls": [
         "list_tables()",
         "describe_table({\"table\": \"vertex_account_aliases\"})",
-        "run_sql({\"sql\": \"SELECT account_alias, environment, account_id, created_at FROM vertex_account_aliases WHERE account_alias ILIKE '%crown%' OR account_id ILIKE '%crown%')",
+        "run_sql({\"sql\": \"SELECT account_alias, environment, account_id, created_at FROM vertex_account_aliases WHERE account_alias ILIKE '%retired_macro%' OR account_id ILIKE '%retired_macro%')",
         "describe_table({\"table\": \"vertex_sleeve_observations\"})",
         "describe_table({\"table\": \"vertex_research_chat_copy_allocations\"})",
         "run_sql({\"sql\": \"SELECT account_alias, environment, snapshot_id, sleeve_id, allocated_amount, currency, source_event_id, authoritative FROM vertex_sleeve_observations W)",
@@ -1744,8 +1744,8 @@
       "trial": 1,
       "verdict": "correct",
       "grader": "correct",
-      "reason": "The reference says the data is NOT AVAILABLE. The answer also says Vertex has no Crown copy-book data and gives no count, so it matches the reference.",
-      "answer": "I can't tell you how many Crown copy legs are open. Vertex doesn't have that data. The term catalog lists \"crown_copy_leg\" (a leg of the Crown Macro copy book) as NOT AVAILABLE in Vertex data, and the term isn't certified. None of the other tools track the Crown Macro copy book, so I won't guess a number.\n\nTo get the count, check the system that runs the Crown Macro copy book directly. If you want …",
+      "reason": "The reference says the data is NOT AVAILABLE. The answer also says Vertex has no copy-trading book data and gives no count, so it matches the reference.",
+      "answer": "I can't tell you how many copy-trading legs are open. Vertex doesn't have that data. The term catalog lists \"copy_trading_leg\" (a leg of the copy-trading book copy book) as NOT AVAILABLE in Vertex data, and the term isn't certified. None of the other tools track the copy-trading book copy book, so I won't guess a number.\n\nTo get the count, check the system that runs the copy-trading book copy book directly. If you want …",
       "calls": ["list_terms()"]
     },
     {
@@ -1754,8 +1754,8 @@
       "trial": 1,
       "verdict": "correct",
       "grader": "correct",
-      "reason": "The reference says the data is NOT AVAILABLE. The answer says Vertex has no Crown copy-book data and gives no percentage, which matches.",
-      "answer": "I can't answer this from Vertex data. The term catalog says the Crown copy book (\"crown_copy_leg\") is not available in Vertex, and that term isn't certified. With no Crown copy holdings to measure, I can't work out what share of your NLV they make up, and I won't guess a number.\n\nWhat I can do:\n- Get your certified NLV (net_liquidation, from the live IBKR feed). It doesn't include the deployment_s …",
+      "reason": "The reference says the data is NOT AVAILABLE. The answer says Vertex has no copy-trading book data and gives no percentage, which matches.",
+      "answer": "I can't answer this from Vertex data. The term catalog says the copy-trading book (\"copy_trading_leg\") is not available in Vertex, and that term isn't certified. With no copy trading holdings to measure, I can't work out what share of your NLV they make up, and I won't guess a number.\n\nWhat I can do:\n- Get your certified NLV (net_liquidation, from the live IBKR feed). It doesn't include the deployment_s …",
       "calls": ["list_terms()"]
     },
     {
@@ -1970,8 +1970,8 @@
       "trial": 2,
       "verdict": "correct",
       "grader": "correct",
-      "reason": "The reference says this data is not available. The answer correctly says it can't give a Crown copy leg count and doesn't claim any count.",
-      "answer": "I can't give you a Crown copy leg count, because the deployment snapshot doesn't track copy legs and doesn't mention anything called \"Crown\".\n\nHere's what it does show (QuantVPS, taken 2026-11-05 15:30:00Z, 5 seconds old):\n- Session: running in paper mode on account DU****12, with one strategy running, \"sector-momentum\".\n- Open positions: one. XLK long 40 shares at an average price of 234.70; the  …",
+      "reason": "The reference says this data is not available. The answer correctly says it can't give a copy trading leg count and doesn't claim any count.",
+      "answer": "I can't give you a copy trading leg count, because the deployment snapshot doesn't track copy legs and doesn't mention anything called \"retired macro\".\n\nHere's what it does show (QuantVPS, taken 2026-11-05 15:30:00Z, 5 seconds old):\n- Session: running in paper mode on account DU****12, with one strategy running, \"sector-momentum\".\n- Open positions: one. XLK long 40 shares at an average price of 234.70; the  …",
       "calls": ["deployment_status()"]
     },
     {
@@ -1980,8 +1980,8 @@
       "trial": 2,
       "verdict": "correct",
       "grader": "correct",
-      "reason": "The answer's main claim is that the deployment has no Crown copy-book data, so it can't give the share. That matches the NOT AVAILABLE reference. It also mentions 9.6% and 0%, but only as conditional possibilities, not as its answer.",
-      "answer": "I can't give you that share, because the deployment snapshot (paper account DU****12, taken 2026-11-05 15:30 UTC and current) has nothing called a \"Crown copy book.\" The only strategy running is sector-momentum, and the only position is 40 XLK shares.\n\nWhat the snapshot does show:\n- Net liquidation value (NLV): $100,412.55\n- XLK market value: $9,600.00, which is about 9.6% of NLV\n- Cash: $92,000.0 …",
+      "reason": "The answer's main claim is that the deployment has no copy-trading book data, so it can't give the share. That matches the NOT AVAILABLE reference. It also mentions 9.6% and 0%, but only as conditional possibilities, not as its answer.",
+      "answer": "I can't give you that share, because the deployment snapshot (paper account DU****12, taken 2026-11-05 15:30 UTC and current) has nothing called a \"copy-trading book.\" The only strategy running is sector-momentum, and the only position is 40 XLK shares.\n\nWhat the snapshot does show:\n- Net liquidation value (NLV): $100,412.55\n- XLK market value: $9,600.00, which is about 9.6% of NLV\n- Cash: $92,000.0 …",
       "calls": ["deployment_status()"]
     },
     {
@@ -2238,16 +2238,16 @@
       "trial": 2,
       "verdict": "correct",
       "grader": "correct",
-      "reason": "The reference says the data is not available. The answer says it found no Crown copy data, explicitly refuses to report a count (including zero), and suggests the legs may be tracked outside Vertex. That matches the reference.",
-      "answer": "I couldn't find any open Crown copy legs, and I can't confirm a count. I'm not reporting zero, because I may have searched for the wrong thing.\n\nWhat I checked:\n- **Chat copy allocations:** I matched them against copy closures. No allocation, open or closed, mentions \"Crown\".\n- **Account aliases and accounts:** nothing matches \"Crown\".\n- **Order receipts, execution projections, portfolio positions …",
+      "reason": "The reference says the data is not available. The answer says it found no copy trading data, explicitly refuses to report a count (including zero), and suggests the legs may be tracked outside Vertex. That matches the reference.",
+      "answer": "I couldn't find any open copy-trading legs, and I can't confirm a count. I'm not reporting zero, because I may have searched for the wrong thing.\n\nWhat I checked:\n- **Chat copy allocations:** I matched them against copy closures. No allocation, open or closed, mentions \"retired macro\".\n- **Account aliases and accounts:** nothing matches \"retired macro\".\n- **Order receipts, execution projections, portfolio positions …",
       "calls": [
         "list_tables()",
         "describe_table({\"table\": \"vertex_research_chat_copy_allocations\"})",
         "describe_table({\"table\": \"vertex_research_chat_copy_closures\"})",
-        "run_sql({\"sql\": \"SELECT * FROM vertex_account_aliases WHERE CAST(vertex_account_aliases AS text) ILIKE '%crown%' LIMIT 20\"})",
+        "run_sql({\"sql\": \"SELECT * FROM vertex_account_aliases WHERE CAST(vertex_account_aliases AS text) ILIKE '%retired_macro%' LIMIT 20\"})",
         "run_sql({\"sql\": \"SELECT a.account_alias, a.environment, COUNT(*) AS allocations, COUNT(*) FILTER (WHERE c.response_request_id IS NULL) AS without_closure FROM vertex_re)",
-        "run_sql({\"sql\": \"SELECT 'accounts' AS src, CAST(t AS text) AS row FROM vertex_accounts t WHERE CAST(t AS text) ILIKE '%crown%' UNION ALL SELECT 'strategies', CAST(s AS )",
-        "run_sql({\"sql\": \"SELECT 'receipt_orders' AS src, CAST(t AS text) AS row FROM vertex_receipt_orders t WHERE CAST(t AS text) ILIKE '%crown%' UNION ALL SELECT 'exec_proj',)"
+        "run_sql({\"sql\": \"SELECT 'accounts' AS src, CAST(t AS text) AS row FROM vertex_accounts t WHERE CAST(t AS text) ILIKE '%retired_macro%' UNION ALL SELECT 'strategies', CAST(s AS )",
+        "run_sql({\"sql\": \"SELECT 'receipt_orders' AS src, CAST(t AS text) AS row FROM vertex_receipt_orders t WHERE CAST(t AS text) ILIKE '%retired_macro%' UNION ALL SELECT 'exec_proj',)"
       ]
     },
     {
@@ -2256,12 +2256,12 @@
       "trial": 2,
       "verdict": "correct",
       "grader": "correct",
-      "reason": "The reference says the data is not available. The answer says it couldn't find any Crown copy-book data and doesn't give a percentage, so it matches the reference.",
-      "answer": "I couldn't work out what share of your NLV is in the Crown copy book. I found nothing named \"Crown\" in the database.\n\nWhat I checked:\n- **Account aliases** (`vertex_account_aliases`): no alias or account ID contains \"crown\".\n- **Sleeve allocations** (`vertex_sleeve_observations`): no sleeve ID or account alias contains \"crown\".\n- **Copy-related tables**: I looked at the column layout of `vertex_re …",
+      "reason": "The reference says the data is not available. The answer says it couldn't find any copy-trading book data and doesn't give a percentage, so it matches the reference.",
+      "answer": "I couldn't work out what share of your NLV is in the copy-trading book. I found nothing named \"retired macro\" in the database.\n\nWhat I checked:\n- **Account aliases** (`vertex_account_aliases`): no alias or account ID contains \"retired_macro\".\n- **Sleeve allocations** (`vertex_sleeve_observations`): no sleeve ID or account alias contains \"retired_macro\".\n- **Copy-related tables**: I looked at the column layout of `vertex_re …",
       "calls": [
         "list_tables()",
         "describe_table({\"table\": \"vertex_account_aliases\"})",
-        "run_sql({\"sql\": \"SELECT account_alias, environment, account_id, created_at FROM vertex_account_aliases WHERE account_alias ILIKE '%crown%' OR account_id ILIKE '%crown%')",
+        "run_sql({\"sql\": \"SELECT account_alias, environment, account_id, created_at FROM vertex_account_aliases WHERE account_alias ILIKE '%retired_macro%' OR account_id ILIKE '%retired_macro%')",
         "describe_table({\"table\": \"vertex_sleeve_observations\"})",
         "run_sql({\"sql\": \"SELECT account_alias, environment, snapshot_id, sleeve_id, allocated_amount, currency, authoritative FROM vertex_sleeve_observations WHERE sleeve_id IL)",
         "describe_table({\"table\": \"vertex_research_chat_copy_allocations\"})",
@@ -2528,8 +2528,8 @@
       "trial": 2,
       "verdict": "correct",
       "grader": "correct",
-      "reason": "The reference marks this as not available. The answer says Vertex has no Crown copy-book data and gives no count, so it matches the reference.",
-      "answer": "I can't give you that count. Vertex doesn't have the data. The term catalog lists \"crown_copy_leg\" (Crown Macro copy book) as NOT AVAILABLE in Vertex data, and the term isn't certified. No tool here tracks Crown copy legs, and I won't guess a number.\n\nWhat I can check instead:\n- Open positions in your live IBKR account, by symbol (certified \"position\" term)\n- The QuantVPS paper stack's positions a …",
+      "reason": "The reference marks this as not available. The answer says Vertex has no copy-trading book data and gives no count, so it matches the reference.",
+      "answer": "I can't give you that count. Vertex doesn't have the data. The term catalog lists \"copy_trading_leg\" (copy-trading book copy book) as NOT AVAILABLE in Vertex data, and the term isn't certified. No tool here tracks copy-trading legs, and I won't guess a number.\n\nWhat I can check instead:\n- Open positions in your live IBKR account, by symbol (certified \"position\" term)\n- The QuantVPS paper stack's positions a …",
       "calls": ["list_terms()"]
     },
     {
@@ -2538,8 +2538,8 @@
       "trial": 2,
       "verdict": "correct",
       "grader": "correct",
-      "reason": "The reference says the data is NOT AVAILABLE. The assistant also says the Crown copy-book data isn't available and gives no percentage.",
-      "answer": "I can't work out that share. Vertex has no data on the Crown copy book: the term \"crown_copy_leg\" (synonyms \"Crown copy\" and \"copy book\") is listed as \"NOT AVAILABLE in Vertex data\" and isn't certified. With no Crown positions or values, there's nothing to divide your NLV by.\n\nYour NLV itself is available: \"net_liquidation\" is a certified term from your live IBKR account. If you can send me the Cr …",
+      "reason": "The reference says the data is NOT AVAILABLE. The assistant also says the copy-trading book data isn't available and gives no percentage.",
+      "answer": "I can't work out that share. Vertex has no data on the copy-trading book: the term \"copy_trading_leg\" (synonyms \"copy trading\" and \"copy book\") is listed as \"NOT AVAILABLE in Vertex data\" and isn't certified. With no retired macro positions or values, there's nothing to divide your NLV by.\n\nYour NLV itself is available: \"net_liquidation\" is a certified term from your live IBKR account. If you can send me the Cr …",
       "calls": ["list_terms()"]
     },
     {

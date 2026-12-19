@@ -58,7 +58,7 @@ Either reuse these or state why not. The possible reasons are None-aware series 
 
 Line 34 requires at least 100 stop events. Line 131 says test H has about a dozen brake starts and test E has 8 trades, so both will report "not enough data" before any run.
 
-- **Test E:** line 103 presents it as a two-leg test ("Close when Crown's stated level breaks | Hold to the exit rule"). In the code, `study.test_e` only counts stored notes and trades, and Crown is switched off, so no live rule depends on it. The minimal code is right, but the table should say "data check only; result fixed by the stop-event floor; no live rule".
+- **Test E:** line 103 presents it as a two-leg test ("Close when the stated copy-trading level breaks | Hold to the exit rule"). In the code, `study.test_e` only counts stored notes and trades, and copy-trading sleeve is inactive, so no live rule depends on it. The minimal code is right, but the table should say "data check only; result fixed by the stop-event floor; no live rule".
 - **Test H:** the brake simulation runs although its verdict is already known. It is cheap, since it reuses the G books, so stating the fixed outcome is enough. Dropping it is also defensible.
 
 ## 🟢 Nit
@@ -122,7 +122,7 @@ Five false compromises found: four 🟡 Major and three 🟢 Nit, no 🔴 Blocke
 - **False Compromise:**
   - H counts brake starts on the two live G books, about a dozen over 27 years (line 131). `verdict` returns "not enough data" below 100 events (`premium.py:196`), so H can only give that result.
   - The design runs a test whose outcome is decided by its observation unit. It treats "the brake is a book-level rule" as meaning "only these two books can supply events".
-  - Test E is a different case. Its 8 Crown trades with Crown switched off are an **immutable sample bound** (`test_e` hard-codes the "not enough data" result, `study.py:405-411`). That is a genuine invariant, not a false compromise, and I propose no change for it.
+  - Test E is a different case. Its 8 retired macro trades with retired macro switched off are an **immutable sample bound** (`test_e` hard-codes the "not enough data" result, `study.py:405-411`). That is a genuine invariant, not a false compromise, and I propose no change for it.
 - **Proposed Resolution:** Segmentation.
   - Apply the same brake logic to many independent equity curves: each of the 15 single-ETF 10-month books already built for G, the share paths of test A, and the trend and rotation books started in staggered months. Pool the brake starts above 100 and bootstrap the pooled daily difference.
   - Keep the two live books as the headline row, labelled "not enough data".

@@ -14,6 +14,9 @@ import {
 const read = (path: string) =>
   readFileSync(new URL(path, import.meta.url), "utf8");
 const migration = read("../../migrations/0031_strategy_catalog.sql");
+const cleanup0120 = read(
+  "../../migrations/0120_remove_retired_copy_book_references.sql"
+);
 const rollback = read("../../rollback/0031_strategy_catalog.down.sql");
 const journal = JSON.parse(read("../../migrations/meta/_journal.json"));
 const repoFile = (path: string) =>
@@ -47,8 +50,10 @@ describe("0031_strategy_catalog", () => {
       expect(normalizeStrategyTags(JSON.parse(tags ?? "[]"))).toEqual(
         JSON.parse(tags ?? "[]")
       );
-      expect(repoFile(sourceRef ?? ""), slug).toBe(true);
-      expect(repoFile(`docs/specs/strategies/${slug}.md`), slug).toBe(true);
+      if (!cleanup0120.includes(`'${id}'`)) {
+        expect(repoFile(sourceRef ?? ""), slug).toBe(true);
+        expect(repoFile(`docs/specs/strategies/${slug}.md`), slug).toBe(true);
+      }
     }
     expect(new Set(rows.map((row) => row[2])).size).toBe(15);
   });

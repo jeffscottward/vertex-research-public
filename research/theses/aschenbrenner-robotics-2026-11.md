@@ -2,7 +2,7 @@
 
 - **Date:** 2026-11-28
 - **Status:** Active research dossier (tracking-only price index; no orders, no arming, no broker link)
-- **Trigger:** Owner request (owner Discord message (private), 2026-11-28) citing X post by `@thecrownmacro` (`https://x.com/thecrownmacro/status/2126772947666850020`, posted 2026-11-28)
+- **Trigger:** Owner request (owner Discord message (private), 2026-11-28) citing X post by `@retired_macro_handle` (`public macro X post (2026-11-28)`, posted 2026-11-28)
 - **Vertex Market Note ID:** `37a21a6e-573f-4d35-b72e-fd3448d5f6b8` (4 of 4 claims verified as `supported` against independent public secondary reports; private LP PDF itself unavailable)
 - **Proposed Tracking Basket:** `AROBO` — *Aschenbrenner Robotics & Physical AI* (16 US-listed NYSE/NASDAQ equities, 4 value-chain pillars, custom weights summing to `1.00`)
 - **Boundary:** Research and tracking only. Real live trading on Vertex remains options-only with defined risk and explicit owner approval. Custom baskets in Vertex are tracking-only price indices ("fake ETFs") with no order path or broker linkage ([`docs/vertex-rebuild/baskets.md`](../../docs/vertex-rebuild/baskets.md)).
@@ -14,7 +14,7 @@
 Leopold Aschenbrenner's Q3 2026 investor letter for Situational Awareness LP (**Letter 5**, dated **2026-11-24**, **167 pages**) is a **private investor letter** distributed to fund limited partners, not a publicly published PDF.
 
 - **Checked leaked mirror:** Public X thread `@nicbstme` (`2126566908912648371`) and Reddit `r/accelerate` referenced a Google Drive PDF link (`https://t.co/XQXcfQ9PW9` -> `https://drive.google.com/file/d/1EGizl1XHseWsv_ZyBWd-Z-VVpdITceEF/view?usp=sharing`). Direct HTTP verification on 2026-11-28 returned **HTTP 404 Not Found** (removed).
-- **Compliance boundary:** No paywall bypass was attempted, and no private Crown CLI, mail, or login route was accessed.
+- **Compliance boundary:** No paywall bypass was attempted, and no private retired macro CLI, mail, or login route was accessed.
 - **Verified public artifact package:** Eleven verifiable public primary and secondary artifacts were downloaded, archived off-repo on the operator workstation, and SHA-256 hashed on 2026-11-28, including Aschenbrenner's public June 2024 foundational essay (*Situational Awareness: The Decade Ahead*, 165 pages) as historical baseline clearly separated from the private November 2026 Letter 5.
 
 | Artifact | Scope | Source URL | Verified Bytes | SHA-256 (prefix) |
@@ -29,7 +29,7 @@ Leopold Aschenbrenner's Q3 2026 investor letter for Situational Awareness LP (**
 | 13F.finance Q3 2026 Dossier | SEC Form 13F-HR (CIK `0002045724`, filed 2026-11-16) | `https://13f.finance/fund/situational-awareness` | 96,806 | `238a71aeb5f4` |
 | The Market Maps (2026-11-27) | Physical AI & Robotics Market Map (22 challengers, 6 incumbents) | `https://themarketmaps.com/maps/physical-ai-robotics` | 225,400 | `be3c8ba15b1c` |
 | StockAnalysis `KOID` Holdings (2026-11-27) | KraneShares Global Humanoid Robotics & Physical AI ETF benchmark | `https://stockanalysis.com/etf/koid/holdings` | 101,316 | `31ee186f38fc` |
-| X Posts Snapshot (`xread`, 3 posts) | `@thecrownmacro`, `@nicbstme`, `@amitisinvesting` read-only JSON | `https://x.com/thecrownmacro/status/2126772947666850020` | 4,110 | Verified |
+| X Posts Snapshot (`xread`, 3 posts) | `@retired_macro_handle`, `@nicbstme`, `@amitisinvesting` read-only JSON | `public macro X post (2026-11-28)` | 4,110 | Verified |
 
 ---
 

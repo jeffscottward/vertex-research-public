@@ -72,11 +72,11 @@ Source: `~/Github/knowledge-bases/trading/_master-rules/rules.jsonl` (3,003 rule
 | 13 | `damien-wursten:indicator:7` do not rely on technicals for commodity direction | conflict |
 | 15 | `lifegoalinvestments:indicator:6`, `shaantheinvestor-instagram:regime:5` Buffett indicator bands | support |
 | 16 | `lifegoalinvestments:regime:4` the un-inversion, not the inversion, precedes recessions | conflict (timing) |
-| 18 | `nicholas-crown:regime:2` RSP/SPY breadth heartbeat | support |
+| 18 | `retired-macro-kb:regime:2` RSP/SPY breadth heartbeat | support |
 | 19, 20, 21 | `lars-schmeldtenkopf:indicator:1` COT and sentiment gauges are extreme alerts, not orders | support with limit |
 | 23, 24 | `lars-schmeldtenkopf:indicator:6` seasonality only as an extra input; `lifegoalinvestments:time_filter:1`, `junnyyang:regime:24` post-midterm strength | support with limit |
 | 25 | `quantstackai:wisdom:3` correct for multiple tests | constraint |
-| 27 | `nicholas-crown:regime:8`, `trading-verrillo-aleks:entry:11` gamma-flip regime | support |
+| 27 | `retired-macro-kb:regime:8`, `trading-verrillo-aleks:entry:11` gamma-flip regime | support |
 | 31 | `quantstackai:indicator:16` ADX crossing 25 did not beat random on NQ; `deltatrendtrading:regime:1` test the ADX filter per strategy | conflict |
 | 32 | `kobeissi-letter:regime:6`, `shaantheinvestor-instagram:entry:3`, `stock-talk-weekly:indicator:3` short interest and anchored VWAP | support |
 | 34 | `imre-gams:entry:1` chart patterns as the edge | support |

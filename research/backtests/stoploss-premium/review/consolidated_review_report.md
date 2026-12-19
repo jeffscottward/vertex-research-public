@@ -24,7 +24,7 @@ Resolution: `goldfish_review_report.md` (auto accept; 58 deduplicated findings: 
 
 1. Method text on the report page contradicted the code (100% vs 25% premium). Fixed in code.
 2. No alternatives section; vendor rejection without a link. Fixed in the document.
-3. Incomplete file list, no test plan, decisions only in code, wrong output list, schema missing, Crown inputs not
+3. Incomplete file list, no test plan, decisions only in code, wrong output list, schema missing, retired macro inputs not
    hashed. Fixed in the document and code.
 4. Test E presented as a backtest. Fixed in the document.
 
@@ -43,7 +43,7 @@ Resolution: `goldfish_review_report.md` (auto accept; 58 deduplicated findings: 
     (contested).
 
 🟢 Nits: applied, except 5 declined (emoji wording, dash style, document placement, per-ETF 10-month results,
-removing the Crown reads).
+removing the retired macro reads).
 
 ## Traceability
 
