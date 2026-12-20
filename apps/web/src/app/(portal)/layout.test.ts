@@ -347,6 +347,8 @@ describe("operator route filter", () =>
     expect(guest).not.toContain("/journal");
     expect(guest).not.toContain("/status");
     expect(guest).not.toContain("/settings");
+    expect(guest).not.toContain("/calendar");
+    expect(guest).not.toContain("/valuation-screen");
     return expect(admin).toContain("/settings/administration");
   }));
 

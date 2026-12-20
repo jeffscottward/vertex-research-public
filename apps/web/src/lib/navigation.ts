@@ -524,12 +524,10 @@ export const GUEST_PORTAL_ROUTE_PATHS = Object.freeze([
   "/rotation-matrix",
   "/sector-rotation",
   "/deep-value",
-  "/valuation-screen",
   "/congress-trades",
   "/smart-money",
   "/insider-clusters",
   "/quant-lab",
-  "/calendar",
 ] as const);
 
 /** Portal routes this session can open, by role (admin/guest) and operator status. */
