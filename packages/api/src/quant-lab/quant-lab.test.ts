@@ -24,6 +24,7 @@ import {
 import { MCP_TOOLS } from "../server/mcp.ts";
 import {
   QuantLabRecordShapeError,
+  runRoadmapRiskReport,
   toQuantLabListOutput,
 } from "../server/quant-lab.ts";
 
@@ -272,5 +273,99 @@ describe("quantLab.list procedure", () => {
     expect(
       MCP_TOOLS.some((tool) => tool.procedure.startsWith("quantLab"))
     ).toBe(false);
+  });
+});
+
+describe("quantLab.roadmapRiskReport procedure", () => {
+  const sampleSleeves = [
+    {
+      name: "Sleeve A",
+      returns: [
+        0.02, -0.01, 0.015, 0.025, -0.03, 0.018, 0.01, -0.015, 0.022, -0.005,
+        0.012, -0.02,
+      ],
+    },
+    {
+      name: "Sleeve B",
+      returns: [
+        -0.005, 0.01, 0.004, -0.008, 0.015, -0.003, 0.006, 0.01, -0.006, 0.005,
+        -0.002, 0.012,
+      ],
+    },
+  ];
+
+  it("is operator-only, computes a validated risk report, and maps domain errors to BAD_REQUEST", async () => {
+    const reads = repositoryOf(async () => model());
+    await expectCode(
+      clientFor(null, reads.repository).quantLab.roadmapRiskReport({
+        sleeves: sampleSleeves,
+      }),
+      "UNAUTHORIZED"
+    );
+    await expectCode(
+      clientFor(
+        session("outsider"),
+        reads.repository
+      ).quantLab.roadmapRiskReport({
+        sleeves: sampleSleeves,
+      }),
+      "FORBIDDEN"
+    );
+
+    const output = await clientFor(
+      session("operator"),
+      reads.repository
+    ).quantLab.roadmapRiskReport({
+      horizonPeriods: 6,
+      maxWeight: 0.6,
+      seed: 11,
+      simulations: 200,
+      sleeves: sampleSleeves,
+      tailDf: 5,
+    });
+    expect(output.researchOnly).toBe(true);
+    expect(output.sleeves).toHaveLength(2);
+    expect(output.monteCarlo.fanSteps).toHaveLength(7);
+
+    await expectCode(
+      clientFor(
+        session("operator"),
+        reads.repository
+      ).quantLab.roadmapRiskReport({
+        maxWeight: 0.4,
+        sleeves: sampleSleeves,
+      }),
+      "BAD_REQUEST",
+      /at least 1\.0/u
+    );
+
+    expect(() =>
+      runRoadmapRiskReport(
+        {
+          confidence: 0.95,
+          horizonPeriods: 6,
+          maxWeight: 0.6,
+          periodsPerYear: 12,
+          riskFreeAnnual: 0.04,
+          seed: 7,
+          simulations: 100,
+          sleeves: sampleSleeves,
+          tailDf: 5,
+        },
+        { BAD_REQUEST: ({ message }) => new Error(message) },
+        () => {
+          throw new Error("unexpected compute failure");
+        }
+      )
+    ).toThrow("unexpected compute failure");
+  });
+
+  it("is published as POST /quant-lab/roadmap-risk-report in OpenAPI", async () => {
+    const document = await buildOpenApiDocument();
+    const operation = document.paths?.["/quant-lab/roadmap-risk-report"]?.post;
+    expect(operation?.operationId).toBe("quantLab.roadmapRiskReport");
+    expect(Object.keys(operation?.responses ?? {})).toEqual(
+      expect.arrayContaining(["200", "400", "401", "403"])
+    );
   });
 });

@@ -253925,6 +253925,66 @@
             },
             "description": "OK"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "BAD_REQUEST"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Invalid Quant Lab parameters",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 400
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "400"
+          },
           "401": {
             "content": {
               "application/json": {
@@ -254107,6 +254167,698 @@
           }
         },
         "summary": "List Quant Lab studies (spec, paper, strategy, newest backtest) and recent SSRN captures",
+        "tags": [
+          "Quant Lab"
+        ]
+      }
+    },
+    "/quant-lab/roadmap-risk-report": {
+      "post": {
+        "operationId": "quantLab.roadmapRiskReport",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "confidence": {
+                    "default": 0.95,
+                    "maximum": 0.995,
+                    "minimum": 0.8,
+                    "type": "number"
+                  },
+                  "horizonPeriods": {
+                    "default": 12,
+                    "maximum": 60,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "maxWeight": {
+                    "default": 0.5,
+                    "maximum": 1,
+                    "minimum": 0.2,
+                    "type": "number"
+                  },
+                  "periodsPerYear": {
+                    "default": 12,
+                    "maximum": 365,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "riskFreeAnnual": {
+                    "default": 0.04,
+                    "maximum": 0.5,
+                    "minimum": -0.1,
+                    "type": "number"
+                  },
+                  "seed": {
+                    "default": 19,
+                    "maximum": 2147483646,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "simulations": {
+                    "default": 2000,
+                    "maximum": 20000,
+                    "minimum": 100,
+                    "type": "integer"
+                  },
+                  "sleeves": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "name": {
+                          "maxLength": 48,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "returns": {
+                          "items": {
+                            "maximum": 5,
+                            "minimum": -0.95,
+                            "type": "number"
+                          },
+                          "maxItems": 600,
+                          "minItems": 12,
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "returns"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 6,
+                    "minItems": 2,
+                    "type": "array"
+                  },
+                  "tailDf": {
+                    "default": 5,
+                    "maximum": 100,
+                    "minimum": 2.5,
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "sleeves"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "correlationMatrix": {
+                      "items": {
+                        "items": {
+                          "type": "number"
+                        },
+                        "type": "array"
+                      },
+                      "type": "array"
+                    },
+                    "definedRiskNotice": {
+                      "type": "string"
+                    },
+                    "equalWeight": {
+                      "properties": {
+                        "annualReturn": {
+                          "type": "number"
+                        },
+                        "annualVolatility": {
+                          "type": "number"
+                        },
+                        "betaToFirst": {
+                          "type": "number"
+                        },
+                        "sharpe": {
+                          "type": "number"
+                        },
+                        "weights": {
+                          "items": {
+                            "type": "number"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "annualReturn",
+                        "annualVolatility",
+                        "betaToFirst",
+                        "sharpe",
+                        "weights"
+                      ],
+                      "type": "object"
+                    },
+                    "frontier": {
+                      "items": {
+                        "properties": {
+                          "annualReturn": {
+                            "type": "number"
+                          },
+                          "annualVolatility": {
+                            "type": "number"
+                          },
+                          "sharpe": {
+                            "type": "number"
+                          },
+                          "weights": {
+                            "items": {
+                              "type": "number"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "annualReturn",
+                          "annualVolatility",
+                          "sharpe",
+                          "weights"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "maxSharpe": {
+                      "properties": {
+                        "annualReturn": {
+                          "type": "number"
+                        },
+                        "annualVolatility": {
+                          "type": "number"
+                        },
+                        "betaToFirst": {
+                          "type": "number"
+                        },
+                        "sharpe": {
+                          "type": "number"
+                        },
+                        "weights": {
+                          "items": {
+                            "type": "number"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "annualReturn",
+                        "annualVolatility",
+                        "betaToFirst",
+                        "sharpe",
+                        "weights"
+                      ],
+                      "type": "object"
+                    },
+                    "minVariance": {
+                      "properties": {
+                        "annualReturn": {
+                          "type": "number"
+                        },
+                        "annualVolatility": {
+                          "type": "number"
+                        },
+                        "betaToFirst": {
+                          "type": "number"
+                        },
+                        "sharpe": {
+                          "type": "number"
+                        },
+                        "weights": {
+                          "items": {
+                            "type": "number"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "annualReturn",
+                        "annualVolatility",
+                        "betaToFirst",
+                        "sharpe",
+                        "weights"
+                      ],
+                      "type": "object"
+                    },
+                    "monteCarlo": {
+                      "properties": {
+                        "confidence": {
+                          "type": "number"
+                        },
+                        "fanSteps": {
+                          "items": {
+                            "properties": {
+                              "p25": {
+                                "type": "number"
+                              },
+                              "p5": {
+                                "type": "number"
+                              },
+                              "p50": {
+                                "type": "number"
+                              },
+                              "p75": {
+                                "type": "number"
+                              },
+                              "p95": {
+                                "type": "number"
+                              },
+                              "step": {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "p5",
+                              "p25",
+                              "p50",
+                              "p75",
+                              "p95",
+                              "step"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "horizonPeriods": {
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991,
+                          "minimum": -9007199254740991,
+                          "type": "integer"
+                        },
+                        "lossProbability": {
+                          "type": "number"
+                        },
+                        "meanMultiple": {
+                          "type": "number"
+                        },
+                        "medianMultiple": {
+                          "type": "number"
+                        },
+                        "normalEs": {
+                          "type": "number"
+                        },
+                        "normalVar": {
+                          "type": "number"
+                        },
+                        "p25Multiple": {
+                          "type": "number"
+                        },
+                        "p5Multiple": {
+                          "type": "number"
+                        },
+                        "p75Multiple": {
+                          "type": "number"
+                        },
+                        "p95Multiple": {
+                          "type": "number"
+                        },
+                        "simulations": {
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991,
+                          "minimum": -9007199254740991,
+                          "type": "integer"
+                        },
+                        "studentTEs": {
+                          "type": "number"
+                        },
+                        "studentTVar": {
+                          "type": "number"
+                        },
+                        "tailDf": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "confidence",
+                        "fanSteps",
+                        "horizonPeriods",
+                        "lossProbability",
+                        "meanMultiple",
+                        "medianMultiple",
+                        "normalEs",
+                        "normalVar",
+                        "p5Multiple",
+                        "p25Multiple",
+                        "p75Multiple",
+                        "p95Multiple",
+                        "simulations",
+                        "studentTEs",
+                        "studentTVar",
+                        "tailDf"
+                      ],
+                      "type": "object"
+                    },
+                    "observations": {
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "type": "integer"
+                    },
+                    "periodsPerYear": {
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "type": "integer"
+                    },
+                    "researchOnly": {
+                      "const": true
+                    },
+                    "sleeves": {
+                      "items": {
+                        "properties": {
+                          "annualCagr": {
+                            "type": "number"
+                          },
+                          "annualMean": {
+                            "type": "number"
+                          },
+                          "annualVolatility": {
+                            "type": "number"
+                          },
+                          "betaToFirst": {
+                            "type": "number"
+                          },
+                          "ci95High": {
+                            "type": "number"
+                          },
+                          "ci95Low": {
+                            "type": "number"
+                          },
+                          "excessKurtosis": {
+                            "type": "number"
+                          },
+                          "marginOfError95": {
+                            "type": "number"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "pValue": {
+                            "type": "number"
+                          },
+                          "sharpe": {
+                            "type": "number"
+                          },
+                          "skewness": {
+                            "type": "number"
+                          },
+                          "tStatistic": {
+                            "type": "number"
+                          },
+                          "volatilityDrag": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "annualCagr",
+                          "annualMean",
+                          "annualVolatility",
+                          "betaToFirst",
+                          "ci95High",
+                          "ci95Low",
+                          "excessKurtosis",
+                          "marginOfError95",
+                          "name",
+                          "pValue",
+                          "sharpe",
+                          "skewness",
+                          "tStatistic",
+                          "volatilityDrag"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "correlationMatrix",
+                    "definedRiskNotice",
+                    "equalWeight",
+                    "frontier",
+                    "maxSharpe",
+                    "minVariance",
+                    "monteCarlo",
+                    "observations",
+                    "periodsPerYear",
+                    "researchOnly",
+                    "sleeves"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "BAD_REQUEST"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Invalid Quant Lab parameters",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 400
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "400"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "UNAUTHORIZED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Authentication required",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 401
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "401"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "FORBIDDEN"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Forbidden",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "403"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "STORAGE_ERROR"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Quant Lab storage: database request failed; no record was read; retry",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "503"
+          }
+        },
+        "summary": "Compute a multi-sleeve constrained Markowitz frontier, return error bars, and fat-tail Student-t Monte Carlo risk report (research only)",
         "tags": [
           "Quant Lab"
         ]

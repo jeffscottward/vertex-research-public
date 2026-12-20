@@ -6,6 +6,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { CALCULATORS } from "../../features/quant-lab/calculators.ts";
 import { LSE_TOOLS } from "../../features/quant-lab/inventory.ts";
+import { QUANT_ROADMAP_COVERAGE } from "../../features/quant-lab/roadmap-inventory.ts";
 import { QuantLabWorkspace } from "./quant-lab-workspace.tsx";
 
 const browserMacro = vi.fn(() =>
@@ -80,7 +81,7 @@ describe("QuantLabWorkspace", () => {
       container.querySelectorAll(
         'nav[aria-label="Quant lab calculators"] button'
       )
-    ).toHaveLength(CALCULATORS.length + 2);
+    ).toHaveLength(CALCULATORS.length + 3);
 
     // Default active calculator renders with SVG distribution chart and KPI tiles
     expect(
@@ -161,6 +162,20 @@ describe("QuantLabWorkspace", () => {
     expect(
       vaR.querySelector('svg[aria-label*="distribution chart"]')
     ).toBeNull();
+
+    // Filter input narrows sidebar items and displays empty message on no matches
+    const filter =
+      container.querySelector<HTMLInputElement>("#quant-lab-filter");
+    if (filter === null) throw new Error("missing filter input");
+    await typeInto(filter, "binomial");
+    expect(
+      container.querySelectorAll(
+        'nav[aria-label="Quant lab calculators"] button'
+      )
+    ).toHaveLength(1);
+    await typeInto(filter, "zzz-no-match");
+    expect(container.textContent).toContain("No calculators match");
+    await typeInto(filter, "");
   });
 
   it("reads Treasury yields through the browser OpenBB gateway by default", async () => {
@@ -212,5 +227,25 @@ describe("QuantLabWorkspace", () => {
       varLink?.click();
     });
     expect(panel(container, "value-at-risk")).not.toBeNull();
+
+    // Quant Roadmap coverage view maps every chapter and jumps to its tool
+    await selectView(container, "roadmap-coverage");
+    const roadmapRows = container.querySelectorAll(
+      '[aria-labelledby="quant-lab-roadmap-coverage"] tbody tr'
+    );
+    expect(roadmapRows).toHaveLength(QUANT_ROADMAP_COVERAGE.length);
+    const treeLink = container.querySelector<HTMLAnchorElement>(
+      'a[href="#binomial-tree"]'
+    );
+    expect(treeLink).not.toBeNull();
+    await act(async () => {
+      treeLink?.click();
+    });
+    expect(panel(container, "binomial-tree")).not.toBeNull();
+    expect(
+      container.querySelector(
+        'svg[aria-label*="binomial option pricing lattice"]'
+      )
+    ).not.toBeNull();
   });
 });
