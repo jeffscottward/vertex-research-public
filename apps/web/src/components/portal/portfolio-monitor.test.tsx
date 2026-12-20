@@ -25,6 +25,7 @@ import type { PortfolioMonitorGateway } from "./portfolio-monitor-client.ts";
 import { readStored, writeStored } from "./portfolio-monitor-controls.tsx";
 import {
   DashboardViews,
+  guestDestinations,
   memberDestinations,
   summaryFailureText,
 } from "./portfolio-monitor-dashboard.tsx";
@@ -1463,6 +1464,16 @@ describe("DashboardViews", () => {
     expect(hrefs).not.toContain("/dashboard");
     expect(renderToString(<DashboardViews />)).not.toContain(
       "Workspace session summary not loaded"
+    );
+    const guestMarkup = renderToString(<DashboardViews guest />);
+    expect(guestMarkup).toContain('data-dashboard-view="guest"');
+    expect(guestMarkup).toContain("Guest · Research mode");
+    expect(guestMarkup).not.toContain("Operator access required");
+    expect(guestDestinations().map((item) => item.href)).toEqual(
+      expect.arrayContaining(["/charts", "/markets", "/macro", "/portfolio"])
+    );
+    expect(guestDestinations().map((item) => item.href)).not.toContain(
+      "/redeployment"
     );
     // A state built before `failure` existed still names a failed request.
     const legacy = renderToString(

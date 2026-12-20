@@ -2005,6 +2005,26 @@ describe("passkey second factor enforcement in requireSession and requireRole", 
     getSession.mockResolvedValueOnce(sessionValue("member", "active"));
     const nonOpRes = await requireSession(auth, new Headers());
     expect(nonOpRes.factorRequired).toBe(false);
+
+    const guestOpEmailSession = {
+      ...sessionValue("guest", "active"),
+      user: {
+        ...sessionValue("guest", "active").user,
+        email: "op@example.test",
+      },
+    };
+    getSession.mockResolvedValueOnce(guestOpEmailSession);
+    const guestRes = await requireSession(auth, new Headers());
+    expect(guestRes.principal.role).toBe("guest");
+    expect(guestRes.factorRequired).toBe(false);
+
+    getSession.mockResolvedValueOnce(guestOpEmailSession);
+    await expect(
+      requireRole(auth, new Headers(), "admin")
+    ).rejects.toMatchObject({
+      code: AUTHORIZATION_ERROR_CODES.FORBIDDEN,
+      status: 403,
+    });
   });
 
   it("exempts passkey sign-in endpoints from the stale-session status gate", async () => {

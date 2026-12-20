@@ -3,7 +3,7 @@
 // See: packages/ui/src/client/sidebar.tsx; apps/web/src/lib/navigation.ts#PORTAL_SIDEBAR_GROUPS; apps/web/src/components/user-menu.tsx; apps/web/src/components/portal/assistant-panel.tsx (right assistant panel); apps/web/src/lib/research-notice.ts (notice text and route rule).
 "use client";
 
-import { Button, Separator } from "@darkfactory/ui";
+import { Button, Separator, StatusBadge } from "@darkfactory/ui";
 import {
   Sidebar,
   SidebarContent,
@@ -369,6 +369,7 @@ const paletteItemsFor = (availableRoutes: readonly string[]): PaletteItem[] =>
 
 interface PortalTopbarProps {
   readonly availableRoutes?: readonly string[];
+  readonly isGuest?: boolean;
   readonly onSessionEnding?: (() => void) | undefined;
   readonly userName: string;
 }
@@ -431,6 +432,7 @@ const TopbarLink = ({
  */
 const PortalTopbar = ({
   availableRoutes = EXPOSED_ROUTE_PATHS,
+  isGuest = false,
   onSessionEnding,
   userName,
 }: PortalTopbarProps) => {
@@ -486,6 +488,15 @@ const PortalTopbar = ({
           className="ml-auto flex min-w-0 items-center gap-1 sm:gap-2"
           data-slot="portal-quick-actions"
         >
+          {isGuest ? (
+            <StatusBadge
+              className="hidden sm:inline-flex"
+              data-slot="guest-mode-badge"
+              status="info"
+            >
+              Guest · Research mode
+            </StatusBadge>
+          ) : null}
           {isRouteExposed(NOTIFICATIONS_HREF, availableRoutes) ? (
             <span className="hidden md:@min-[30em]/topbar:inline-flex">
               <TopbarLink href={NOTIFICATIONS_HREF} label="Notifications">
@@ -536,6 +547,7 @@ export interface PortalShellProps {
   /** The saved assistant panel choice from the request cookie; undefined when there is none. */
   readonly initialAssistantPanelOpen?: boolean | undefined;
   readonly isAdmin?: boolean;
+  readonly isGuest?: boolean;
   /**
    * Trusted principal key (user, role, session expiry) from the server layout.
    * When set, research reads stay blocked until the browser session matches it.
@@ -549,6 +561,7 @@ export const PortalShell = ({
   availableRoutes = EXPOSED_ROUTE_PATHS,
   children,
   initialAssistantPanelOpen,
+  isGuest = false,
   sessionScopeKey,
   userName,
 }: PortalShellProps) => {
@@ -577,7 +590,7 @@ export const PortalShell = ({
   }, [scope]);
   return (
     <ResearchReadScopeProvider scope={scope}>
-      <ClickLogListener />
+      {isGuest ? null : <ClickLogListener />}
       <AssistantPanelProvider
         availableRoutes={availableRoutes}
         initialOpen={initialAssistantPanelOpen}
@@ -591,6 +604,7 @@ export const PortalShell = ({
           <SidebarInset className="min-w-0" id="main-content" tabIndex={-1}>
             <PortalTopbar
               availableRoutes={availableRoutes}
+              isGuest={isGuest}
               onSessionEnding={() => endResearchSession(scope)}
               userName={userName}
             />

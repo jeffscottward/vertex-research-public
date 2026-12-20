@@ -90,6 +90,9 @@ export type ApiContext = Readonly<{
   // Set by requireOperator: true for a read-only agent viewer session. Academy backtests (owner
   // decision 2026-11-10) let a viewer queue their Nautilus comparison run; nothing else does.
   callerIsAgentViewer?: boolean;
+  // Set by requireOperator: true for an isolated guest session calling an allowlisted
+  // general market data or isolated paper read procedure.
+  callerIsGuest?: boolean;
   // Lower-cased operator allow-list (VERTEX_OPERATOR_EMAILS). Absent/empty => no
   // operators; agentOps.*, papers.* and agentApiKeys.* then deny everyone.
   operatorEmails?: readonly string[];
@@ -276,6 +279,7 @@ export const createApiContext = (
 ): ApiContext => {
   const agentApiKeys = dependencies.agentApiKeys;
   const verifyPassword = dependencies.verifyPassword;
+  let cachedSession: Promise<SafeAuthSession> | undefined;
   return {
     agentApiKeyPresented: request.headers.has(AGENT_API_KEY_HEADER),
     agentViewerEmails: Object.freeze(
@@ -350,15 +354,19 @@ export const createApiContext = (
         );
       return session;
     },
-    requireSession: async () => {
-      const session = await dependencies.requireSession(request.headers);
-      if (session.factorRequired === true && session.factor === null) {
-        throw new ORPCError("SECOND_FACTOR_REQUIRED", {
-          message: "Passkey second factor required",
-          status: 403,
+    requireSession: () => {
+      cachedSession ??= dependencies
+        .requireSession(request.headers)
+        .then((session) => {
+          if (session.factorRequired === true && session.factor === null) {
+            throw new ORPCError("SECOND_FACTOR_REQUIRED", {
+              message: "Passkey second factor required",
+              status: 403,
+            });
+          }
+          return session;
         });
-      }
-      return session;
+      return cachedSession;
     },
     ...(dependencies.vertexOrders === undefined
       ? {}

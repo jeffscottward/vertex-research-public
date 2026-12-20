@@ -5,6 +5,7 @@ import { RPCHandler } from "@orpc/server/fetch";
 
 import { agentViewerReadOnlyInterceptor } from "./agent-viewer.ts";
 import type { ApiContext } from "./context.ts";
+import { guestAccessInterceptor } from "./guest-access.ts";
 import { procedureTelemetryInterceptor } from "./observability.ts";
 import { appRouter } from "./router.ts";
 
@@ -170,6 +171,7 @@ const rpcHandler = new RPCHandler(appRouter, {
   clientInterceptors: [
     procedureTelemetryInterceptor,
     agentApiKeyScopeInterceptor,
+    guestAccessInterceptor,
     agentViewerReadOnlyInterceptor,
   ],
 });
@@ -177,6 +179,7 @@ const openApiHandler = new OpenAPIHandler(appRouter, {
   clientInterceptors: [
     procedureTelemetryInterceptor,
     agentApiKeyScopeInterceptor,
+    guestAccessInterceptor,
     agentViewerReadOnlyInterceptor,
   ],
 });

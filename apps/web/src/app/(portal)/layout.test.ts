@@ -328,6 +328,25 @@ describe("operator route filter", () =>
       expect.arrayContaining(["/dashboard", "/research", "/portfolio"])
     );
     expect(Object.isFrozen(member)).toBe(true);
+    const guest = portalRoutePathsFor({
+      isAdmin: false,
+      isGuest: true,
+      isOperator: false,
+    });
+    expect(guest).toEqual(
+      expect.arrayContaining([
+        "/dashboard",
+        "/portfolio",
+        "/charts",
+        "/markets",
+        "/macro",
+      ])
+    );
+    expect(guest).not.toContain("/redeployment");
+    expect(guest).not.toContain("/drafts");
+    expect(guest).not.toContain("/journal");
+    expect(guest).not.toContain("/status");
+    expect(guest).not.toContain("/settings");
     return expect(admin).toContain("/settings/administration");
   }));
 

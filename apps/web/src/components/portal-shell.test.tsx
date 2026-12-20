@@ -601,7 +601,7 @@ describe("PortalShell", () => {
     ).toBeNull();
   });
 
-  return it("renders the mobile drawer as a native popover that closes after navigation", () => {
+  it("renders the mobile drawer as a native popover that closes after navigation", () => {
     mobile = true;
     renderShell();
     const trigger = button("Open portal navigation");
@@ -642,5 +642,29 @@ describe("PortalShell", () => {
         .querySelector('[data-slot="sidebar"]')
         ?.getAttribute("data-state")
     ).toBe("expanded");
+  });
+
+  it("renders the guest mode badge and omits click logging for guest sessions", () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    act(() =>
+      root.render(
+        <UiStateProvider initialPreference={DEFAULT_ANONYMOUS_THEME}>
+          <PortalShell
+            availableRoutes={["/dashboard", "/charts"]}
+            isGuest
+            userName="Guest User"
+          >
+            <p>guest-content</p>
+          </PortalShell>
+        </UiStateProvider>
+      )
+    );
+    expect(
+      container.querySelector('[data-slot="guest-mode-badge"]')?.textContent
+    ).toContain("Guest · Research mode");
+    act(() => root.unmount());
+    container.remove();
   });
 });

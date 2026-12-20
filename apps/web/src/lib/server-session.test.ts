@@ -848,4 +848,29 @@ describe("parsePortalSession factorVerifiedAt", () => {
       })?.factorVerifiedAt
     ).toBeUndefined();
   });
+
+  it("parses guest sessions as isolated even if their email is listed in operator or viewer lists", () => {
+    const parsed = parsePortalSession(
+      {
+        session: { expiresAt },
+        user: {
+          ...baseUser,
+          email: "guest@example.test",
+          emailVerified: true,
+          role: "guest",
+        },
+      },
+      new Date(),
+      ["guest@example.test"],
+      ["guest@example.test"]
+    );
+    expect(parsed).toMatchObject({
+      isGuest: true,
+      isOperator: false,
+      isOwner: false,
+      role: "guest",
+      status: "active",
+    });
+    expect(parsed?.isAgentViewer).toBeUndefined();
+  });
 });

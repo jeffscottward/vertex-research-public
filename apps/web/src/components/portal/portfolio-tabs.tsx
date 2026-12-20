@@ -8,6 +8,7 @@ import {
   type DraftsAndOrdersGateway,
 } from "./drafts-and-orders.tsx";
 import { createBrowserGoLiveDraftsGateway } from "./golive-draft-queue.tsx";
+import { GuestPaperPortfolio } from "./guest-paper-portfolio.tsx";
 import type { IbkrRecoveryGateway } from "./ibkr-recovery-client.ts";
 import { PaperOrders } from "./paper-orders.tsx";
 import {
@@ -74,6 +75,8 @@ const rememberView = (view: string): void => {
 interface PortfolioTabsProps {
   readonly draftsGateway?: DraftsAndOrdersGateway;
   readonly gateway?: PortfolioMonitorGateway;
+  /** Isolated guest session: shows only the read-only guest paper account. */
+  readonly guest?: boolean;
   /** ?tab= from the server request (the page's searchParams). */
   readonly initialTab?: string | undefined;
   /** From the server session. The ibkr-monitor sections are operator-only. */
@@ -97,6 +100,7 @@ export const PortfolioTabs = ({
   ordersGateway: suppliedOrdersGateway,
   paperOrdersGateway: suppliedPaperOrdersGateway,
   draftsGateway: suppliedDraftsGateway,
+  guest = false,
   initialTab,
   operator = false,
   owner = false,
@@ -131,6 +135,13 @@ export const PortfolioTabs = ({
           orders: (options) => ordersGateway.status({}, options),
         };
   }, [suppliedDraftsGateway, ordersGateway, defaultGoLiveGateway]);
+  if (guest)
+    return (
+      <div className="space-y-4">
+        <PageHeader title="Portfolio" />
+        <GuestPaperPortfolio gateway={paperOrdersGateway} />
+      </div>
+    );
   if (!operator)
     return (
       <div className="space-y-4">

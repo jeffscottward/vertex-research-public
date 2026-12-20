@@ -848,6 +848,13 @@
       "when": 1797660790999,
       "tag": "0120_remove_retired_copy_book_references",
       "breakpoints": true
+    },
+    {
+      "idx": 121,
+      "version": "7",
+      "when": 1797799705573,
+      "tag": "0121_add_guest_user_role",
+      "breakpoints": true
     }
   ]
 }

@@ -6,10 +6,16 @@ import { describe, expect, it, vi } from "vitest";
 // show a loading state. Each workspace has its own tests, so here a stub
 // stands in for it and the test checks the route file's own output.
 // Hoisted with the mocks below; the stub renders only later, in a test.
-const { stub } = vi.hoisted(() => ({
+const { stub, getRequestPortalSession, headersMock } = vi.hoisted(() => ({
+  getRequestPortalSession: vi.fn(),
+  headersMock: vi.fn(async () => new Headers()),
   stub: (name: string) => () => <div data-workspace={name} />,
 }));
 
+vi.mock("next/headers", () => ({ headers: headersMock }));
+vi.mock("../../lib/request-portal-session.ts", () => ({
+  getRequestPortalSession,
+}));
 vi.mock("../../components/portal/agent-api-keys-section.tsx", () => ({
   AgentApiKeysSection: stub("agent-api-keys"),
 }));
@@ -23,7 +29,12 @@ vi.mock("../../components/portal/assistant-workspace.tsx", () => ({
   AssistantWorkspace: stub("assistant"),
 }));
 vi.mock("../../components/portal/charts-workspace.tsx", () => ({
-  ChartsWorkspace: stub("charts"),
+  ChartsWorkspace: (props: { guestMode?: boolean }) => (
+    <div
+      data-guest-mode={String(props.guestMode === true)}
+      data-workspace="charts"
+    />
+  ),
 }));
 vi.mock("../../components/portal/connectivity-health-panel.tsx", () => ({
   ConnectivityHealthPanel: stub("connectivity-health"),
@@ -90,7 +101,6 @@ describe("portal route wrappers", () => {
       ["agent-runs", "agent-model-runs", "agent-api-keys"],
     ],
     [AssistantPage, assistantMetadata, "Assistant", ["assistant"]],
-    [ChartsPage, chartsMetadata, "Charts", ["charts"]],
     [DeploymentsPage, deploymentsMetadata, "Deployments", ["deployments"]],
     [LibraryPage, libraryMetadata, "Strategy library", ["strategy-library"]],
     [
@@ -126,6 +136,25 @@ describe("portal route wrappers", () => {
       expect(workspaces(html(Page))).toEqual(expected);
     }
   );
+
+  it("renders ChartsPage with guestMode based on the request session", async () => {
+    expect(chartsMetadata).toEqual({ title: "Charts" });
+    getRequestPortalSession.mockResolvedValueOnce({
+      isOperator: true,
+      role: "admin",
+    });
+    const operatorMarkup = renderToStaticMarkup(await ChartsPage());
+    expect(operatorMarkup).toMatch(/<h1[^>]*>Charts<\/h1>/u);
+    expect(operatorMarkup).toContain('data-guest-mode="false"');
+
+    getRequestPortalSession.mockResolvedValueOnce({
+      isGuest: true,
+      isOperator: false,
+      role: "guest",
+    });
+    const guestMarkup = renderToStaticMarkup(await ChartsPage());
+    expect(guestMarkup).toContain('data-guest-mode="true"');
+  });
 
   it("fills the viewport below the header on the assistant page", () => {
     expect(html(AssistantPage)).toContain("data-assistant-page");

@@ -450,9 +450,10 @@ export const createAuth = (options: AuthFactoryOptions) => {
   const isFactorRequired = (
     user: Readonly<{ role?: string; email?: string }>
   ): boolean =>
-    user.role === "admin" ||
-    (typeof user.email === "string" &&
-      operatorEmailSet.has(user.email.trim().toLowerCase()));
+    user.role !== "guest" &&
+    (user.role === "admin" ||
+      (typeof user.email === "string" &&
+        operatorEmailSet.has(user.email.trim().toLowerCase())));
   const emailDigest = createEmailDigest(options.secret);
   const accountSignInKey = async (email: string): Promise<string> =>
     `sign-in-email:${await emailDigest(email.trim().toLowerCase())}`;
@@ -759,7 +760,7 @@ export const createAuth = (options: AuthFactoryOptions) => {
           input: false,
           required: true,
           returned: true,
-          type: [...USER_ROLES] as ["member", "admin"],
+          type: [...USER_ROLES] as ["member", "admin", "guest"],
         },
         status: {
           defaultValue: "active",
@@ -838,7 +839,7 @@ const createDevelopmentSeedAuth = (
           input: false,
           required: true,
           returned: true,
-          type: [...USER_ROLES] as ["member", "admin"],
+          type: [...USER_ROLES] as ["member", "admin", "guest"],
         },
         status: {
           defaultValue: "active",
@@ -1010,7 +1011,8 @@ type AuthSession = NonNullable<
 >;
 
 const userRole = (value: unknown): UserRole => {
-  if (value === "member" || value === "admin") return value;
+  if (value === "member" || value === "admin" || value === "guest")
+    return value;
   throw new TypeError("Auth user has an invalid role");
 };
 

@@ -13,13 +13,15 @@ import {
   isCapacityResponse,
 } from "./capacity-retry.ts";
 
-export type PortalRole = "member" | "admin";
+export type PortalRole = "member" | "admin" | "guest";
 
 export interface PortalSession {
   readonly expiresAt: Date;
   readonly factorVerifiedAt?: Date | null;
   /** True when the session email is listed in VERTEX_AGENT_VIEWER_EMAILS. */
   readonly isAgentViewer?: boolean;
+  /** True when the session user has the isolated guest role (general market data only). */
+  readonly isGuest?: boolean;
   /** Same rule as `requireOperator` in packages/api: active, verified, on VERTEX_OPERATOR_EMAILS (or VERTEX_AGENT_VIEWER_EMAILS). */
   readonly isOperator: boolean;
   /** Same rule as `requireOwner` in vertex-orders.ts: active, verified operator with the admin role and not an agent viewer. */
@@ -149,7 +151,7 @@ const boundedString = (value: unknown, maximum: number): value is string => {
 };
 
 const isPortalRole = (value: unknown): value is PortalRole => {
-  return value === "member" || value === "admin";
+  return value === "member" || value === "admin" || value === "guest";
 };
 
 export const parsePortalSession = (
@@ -193,18 +195,22 @@ export const parsePortalSession = (
     return null;
   }
 
+  const isGuest = role === "guest";
   const email = user["email"];
   const normalizedEmail =
     typeof email === "string" ? email.trim().toLowerCase() : "";
-  const isOperator = isOperatorIdentity(
-    {
-      email: normalizedEmail,
-      emailVerified: user["emailVerified"] === true,
-      status,
-    },
-    operatorEmails
-  );
+  const isOperator =
+    !isGuest &&
+    isOperatorIdentity(
+      {
+        email: normalizedEmail,
+        emailVerified: user["emailVerified"] === true,
+        status,
+      },
+      operatorEmails
+    );
   const isAgentViewer =
+    !isGuest &&
     normalizedEmail.length > 0 &&
     agentViewerEmails.some(
       (viewer) => viewer.trim().toLowerCase() === normalizedEmail
@@ -222,8 +228,9 @@ export const parsePortalSession = (
     expiresAt,
     ...(factorVerifiedAt === null ? {} : { factorVerifiedAt }),
     ...(isAgentViewer ? { isAgentViewer: true } : {}),
+    ...(isGuest ? { isGuest: true } : {}),
     isOperator,
-    isOwner: isOperator && role === "admin" && !isAgentViewer,
+    isOwner: !isGuest && isOperator && role === "admin" && !isAgentViewer,
     name: name.trim(),
     role,
     status,

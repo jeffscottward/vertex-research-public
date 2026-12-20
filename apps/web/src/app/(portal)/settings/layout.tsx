@@ -31,6 +31,7 @@ export default async function SettingsLayout({
       <SettingsNavigation
         availableRoutes={portalRoutePathsFor({
           isAdmin: session.role === "admin",
+          isGuest: session.isGuest === true || session.role === "guest",
           isOperator: session.isOperator,
         })}
         menu="settings"
