@@ -956,6 +956,7 @@ export const ChartWorkstation = ({
           hasVolume={coverage !== "none"}
           model={footprintModel}
           onLoadTicks={onLoadTicks}
+          pricePrecision={pricePrecision}
           ticksError={ticksError}
           ticksLoading={ticksLoading}
         />

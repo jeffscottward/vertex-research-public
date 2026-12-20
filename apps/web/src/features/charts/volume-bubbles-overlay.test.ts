@@ -469,5 +469,57 @@ describe("volume-bubbles-overlay", () => {
       linearAxis(200, 210, 400, true)
     );
     expect(offY.filter((f) => f.type === "circle").length).toBe(0);
+
+    // Regression (Major #1): mixed huge OHLCV bar + small tick bubble preserves tick radius via tickP95Volume
+    const mixedScaleBars = [
+      candle(0, 100, 102, 98, 102, 50_000_000),
+      candle(1, 101, 103, 100, 102, 40_000_000),
+    ];
+    const mixedScaleModel = computeVolumeBubbles(mixedScaleBars, ENABLED_ALL, {
+      barSeconds: 60,
+      signedTrades: [
+        {
+          ask: null,
+          bid: null,
+          conditions: null,
+          method: "quote",
+          price: 101.5,
+          side: "buy",
+          size: 200,
+          t: Math.floor((mixedScaleBars[1]!.timestamp + 1000) / 1000),
+          venue: null,
+        },
+      ],
+      tickSize: 0.25,
+    })!;
+    expect(mixedScaleModel.tickP95Volume).toBe(200);
+    expect(mixedScaleModel.ohlcvP95Volume).toBe(50_000_000);
+    const mixedFigs = volumeBubblesFigures(
+      volumeBubblesOverlayData(
+        {
+          activeBubbleId: null,
+          model: mixedScaleModel,
+          opacity: 0.75,
+          stackBadge: false,
+        },
+        PALETTE
+      ),
+      { height: 400, width: 800 },
+      linearAxis(-1, 3, 800),
+      linearAxis(97, 104, 400, true)
+    );
+    const circles = mixedFigs.filter((f) => f.type === "circle");
+    // Both OHLCV (50M / 50M) and tick (200 / 200) reach max desktop radius 26 instead of collapsing tick to 5
+    expect(circles.every((c) => c.attrs["r"] === 26)).toBe(true);
+    // Fallback when tickP95Volume is 0 uses p95Volume
+    expect(
+      findHoveredBubble(
+        { ...mixedScaleModel, ohlcvP95Volume: 0, tickP95Volume: 0 },
+        200,
+        200,
+        800,
+        () => ({ x: 200, y: 200 })
+      )
+    ).not.toBeNull();
   });
 });

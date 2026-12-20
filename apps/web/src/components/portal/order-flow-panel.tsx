@@ -398,7 +398,7 @@ export const OrderFlowPanel = ({
   const start = async () => {
     setStarted(true);
     refreshDepth();
-    await loadTicks(ticksInput());
+    if (externalTicks === null) await loadTicks(ticksInput());
     await loadBars(barsInput());
   };
 

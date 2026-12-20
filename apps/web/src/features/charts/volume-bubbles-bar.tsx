@@ -173,6 +173,7 @@ export const VolumeBubblesBar = ({
 export type FootprintStatusBarProps = Readonly<{
   model: FootprintOverlayModel | null;
   hasVolume: boolean;
+  pricePrecision: number;
   onLoadTicks?: (() => void) | undefined;
   ticksLoading?: boolean | undefined;
   ticksError?: string | null | undefined;
@@ -182,6 +183,7 @@ export type FootprintStatusBarProps = Readonly<{
 export const FootprintStatusBar = ({
   model,
   hasVolume,
+  pricePrecision,
   onLoadTicks,
   ticksLoading = false,
   ticksError = null,
@@ -201,7 +203,7 @@ export const FootprintStatusBar = ({
         Footprint · {footprintSourceLabel(model.source)}
         {model.sessionProfile.poc === null
           ? ""
-          : ` · Session POC ${model.sessionProfile.poc}`}
+          : ` · Session POC ${model.sessionProfile.poc.toFixed(pricePrecision)}`}
       </span>
     ) : (
       <span
@@ -315,7 +317,14 @@ export type VolumeBubbleTooltipProps = Readonly<{
 }>;
 
 const TOOLTIP_WIDTH = 224;
-const TOOLTIP_HEIGHT = 128;
+const TOOLTIP_HEIGHT = 144;
+
+const formatBubbleTimestampUtc = (timestamp: number): string => {
+  const iso = new Date(timestamp).toISOString();
+  const date = iso.slice(0, 10);
+  const clock = iso.slice(11, 19);
+  return clock === "00:00:00" ? `${date} UTC` : `${date} ${clock} UTC`;
+};
 
 /**
  * Non-blocking floating hover card positioned inside the outer chart wrapper (never clipped
@@ -381,6 +390,14 @@ export const VolumeBubbleTooltip = ({
           {formatBigNumber(Math.round(bubble.buyVolume))} /{" "}
           {formatBigNumber(Math.round(bubble.sellVolume))}
         </dd>
+        {bubble.unsignedVolume > 0 ? (
+          <>
+            <dt className="text-muted-foreground">Unsigned</dt>
+            <dd className="text-right">
+              {formatBigNumber(Math.round(bubble.unsignedVolume))}
+            </dd>
+          </>
+        ) : null}
         <dt className="text-muted-foreground">Delta</dt>
         <dd className={cn("text-right", sideClass)}>
           {deltaSign}
@@ -388,7 +405,7 @@ export const VolumeBubbleTooltip = ({
         </dd>
         <dt className="text-muted-foreground">Time</dt>
         <dd className="text-right">
-          {new Date(bubble.timestamp).toISOString().slice(11, 19)} UTC
+          {formatBubbleTimestampUtc(bubble.timestamp)}
         </dd>
         <dt className="text-muted-foreground">Source</dt>
         <dd className="text-right text-muted-foreground">{sourceLabel}</dd>

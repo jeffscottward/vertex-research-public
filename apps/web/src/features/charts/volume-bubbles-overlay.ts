@@ -346,13 +346,21 @@ export const computeVolumeBubbles = (
       return true;
     });
 
-  // Cap at MAX_BUBBLES keeping largest prints if exceeded, then sort largest-first
-  // so smaller circles render on top of larger circles (Bookmap overlap readability).
+  const bubbleScore = (item: ChartVolumeBubble): number => {
+    const p95 = item.source === "ticks" ? tickP95 : ohlcvP95;
+    return item.volume / Math.max(p95, 1e-9);
+  };
+  // Cap at MAX_BUBBLES keeping largest normalized prints if exceeded, then sort
+  // largest-normalized-first so smaller circles render on top (Bookmap overlap readability).
   const bounded =
     enriched.length > MAX_BUBBLES
-      ? [...enriched].sort((a, b) => b.volume - a.volume).slice(0, MAX_BUBBLES)
+      ? [...enriched]
+          .sort((a, b) => bubbleScore(b) - bubbleScore(a))
+          .slice(0, MAX_BUBBLES)
       : enriched;
-  bounded.sort((a, b) => b.volume - a.volume || a.barIndex - b.barIndex);
+  bounded.sort(
+    (a, b) => bubbleScore(b) - bubbleScore(a) || a.barIndex - b.barIndex
+  );
 
   const source: ChartOrderflowAggregateSource =
     tickCount > 0 && ohlcvCount > 0
@@ -363,12 +371,23 @@ export const computeVolumeBubbles = (
 
   return {
     bubbles: bounded,
+    ohlcvP95Volume: ohlcvP95,
     p95Volume,
     referenceVolume,
     source,
+    tickP95Volume: tickP95,
     totalCount: raw.length,
     visibleCount: bounded.length,
   };
+};
+
+const p95ForBubble = (
+  bubble: ChartVolumeBubble,
+  model: VolumeBubblesModel
+): number => {
+  const sourceP95 =
+    bubble.source === "ticks" ? model.tickP95Volume : model.ohlcvP95Volume;
+  return sourceP95 > 0 ? sourceP95 : model.p95Volume;
 };
 
 /** Area-proportional circle radius in pixels, bounded cleanly for desktop and compact widths. */
@@ -420,7 +439,11 @@ export const findHoveredBubble = (
     const pt = projectPoint(bubble.barIndex, bubble.price);
     if (pt === null || !(Number.isFinite(pt.x) && Number.isFinite(pt.y)))
       continue;
-    const r = bubbleRadiusPx(bubble.volume, model.p95Volume, paneWidth);
+    const r = bubbleRadiusPx(
+      bubble.volume,
+      p95ForBubble(bubble, model),
+      paneWidth
+    );
     const hitR = Math.max(r, MIN_HIT_RADIUS_PX);
     const dist = Math.hypot(pt.x - cursorX, pt.y - cursorY);
     if (dist > hitR) continue;
@@ -446,6 +469,10 @@ export const validVolumeBubblesOverlay = (
   overlay.model.bubbles.length <= MAX_BUBBLES &&
   Number.isFinite(overlay.model.p95Volume) &&
   overlay.model.p95Volume > 0 &&
+  Number.isFinite(overlay.model.tickP95Volume) &&
+  overlay.model.tickP95Volume >= 0 &&
+  Number.isFinite(overlay.model.ohlcvP95Volume) &&
+  overlay.model.ohlcvP95Volume >= 0 &&
   Number.isFinite(overlay.opacity) &&
   overlay.opacity > 0 &&
   overlay.opacity <= 1 &&
@@ -471,6 +498,8 @@ export const sameVolumeBubblesOverlay = (
     left.stackBadge !== right.stackBadge ||
     left.model.source !== right.model.source ||
     left.model.p95Volume !== right.model.p95Volume ||
+    left.model.tickP95Volume !== right.model.tickP95Volume ||
+    left.model.ohlcvP95Volume !== right.model.ohlcvP95Volume ||
     left.model.totalCount !== right.model.totalCount ||
     left.model.bubbles.length !== right.model.bubbles.length
   )
@@ -541,7 +570,11 @@ const appendBubbleFigures = (
   )
     return;
 
-  const r = bubbleRadiusPx(bubble.volume, data.model.p95Volume, bounding.width);
+  const r = bubbleRadiusPx(
+    bubble.volume,
+    p95ForBubble(bubble, data.model),
+    bounding.width
+  );
   const baseColor =
     bubble.side === "buy"
       ? data.bullColor

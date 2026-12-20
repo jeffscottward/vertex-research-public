@@ -1180,6 +1180,8 @@ describe("OrderFlowPanel edge states", () => {
       symbol: "SPY",
       useRTH: false,
     });
+    const ticksSpy = vi.spyOn(gates.orderFlow, "ticks");
+    ticksSpy.mockClear();
     const container = await mount(
       <OrderFlowPanel
         externalTicks={initialTicks}
@@ -1196,7 +1198,28 @@ describe("OrderFlowPanel edge states", () => {
         timeZoneId="US/Eastern"
       />
     );
+    // Regression (Minor #1): with externalTicks already loaded, Load order flow does NOT duplicate gateway.ticks
     await click(button(container, "Load order flow"));
+    expect(ticksSpy).not.toHaveBeenCalled();
+
+    // Without externalTicks, Load order flow fetches ticks and notifies onTicksLoaded
+    const freshContainer = await mount(
+      <OrderFlowPanel
+        gateway={gates.orderFlow}
+        instrument={{
+          contractMonth: null,
+          currency: "USD",
+          exchange: "SMART",
+          secType: "STK",
+          symbol: "SPY",
+        }}
+        marketData={gates.marketData}
+        onTicksLoaded={onTicksLoaded}
+        timeZoneId="US/Eastern"
+      />
+    );
+    await click(button(freshContainer, "Load order flow"));
+    expect(ticksSpy).toHaveBeenCalledTimes(1);
     expect(onTicksLoaded).toHaveBeenCalledWith(
       expect.objectContaining({ source: "ibkr-gateway" })
     );

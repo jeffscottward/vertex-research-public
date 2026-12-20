@@ -44,9 +44,11 @@ const SAMPLE_BUBBLE: ChartVolumeBubble = {
 
 const SAMPLE_MODEL: VolumeBubblesModel = {
   bubbles: [SAMPLE_BUBBLE],
+  ohlcvP95Volume: 1500,
   p95Volume: 1500,
   referenceVolume: 500,
   source: "ohlcv",
+  tickP95Volume: 0,
   totalCount: 10,
   visibleCount: 4,
 };
@@ -239,17 +241,25 @@ describe("VolumeBubbleTooltip", () => {
       edgeDetail.y
     );
 
-    // Neutral bubble
+    // Neutral bubble with unsignedVolume > 0 and midnight UTC timestamp (date-only formatting)
     await act(async () =>
       root.render(
         <VolumeBubbleTooltip
-          bubble={{ ...SAMPLE_BUBBLE, delta: 0, side: "neutral" }}
+          bubble={{
+            ...SAMPLE_BUBBLE,
+            delta: 0,
+            side: "neutral",
+            timestamp: Date.parse("2026-10-30T00:00:00Z"),
+            unsignedVolume: 42,
+          }}
           detail={detail}
           pricePrecision={2}
         />
       )
     );
     expect(container.textContent).toContain("● Balanced");
+    expect(container.textContent).toContain("Unsigned");
+    expect(container.textContent).toContain("2026-10-30 UTC");
   });
 });
 
@@ -317,6 +327,7 @@ describe("FootprintStatusBar & orderflowDataWindowRows", () => {
     ],
     maxLevelVolume: 1000,
     ohlcvBarCount: 1,
+    ohlcvMaxLevelVolume: 500,
     priceStep: 1,
     sessionProfile: {
       bins: [],
@@ -328,6 +339,7 @@ describe("FootprintStatusBar & orderflowDataWindowRows", () => {
     source: "mixed",
     suppressSessionGuides: false,
     tickBarCount: 1,
+    tickMaxLevelVolume: 1000,
   };
 
   it("renders FootprintStatusBar for ready, no-POC, loading, error, and no-volume states", async () => {
@@ -337,12 +349,13 @@ describe("FootprintStatusBar & orderflowDataWindowRows", () => {
         hasVolume
         model={sampleFootprint}
         onLoadTicks={onLoadTicks}
+        pricePrecision={2}
         ticksError="Ticks unavailable"
       />
     );
     expect(
       container.querySelector("[data-footprint-source]")?.textContent
-    ).toContain("Session POC 512");
+    ).toContain("Session POC 512.00");
     expect(container.querySelector("[data-ticks-error]")?.textContent).toBe(
       "Ticks unavailable"
     );
@@ -362,6 +375,7 @@ describe("FootprintStatusBar & orderflowDataWindowRows", () => {
             sessionProfile: { ...sampleFootprint.sessionProfile, poc: null },
           }}
           onLoadTicks={onLoadTicks}
+          pricePrecision={2}
           ticksLoading
         />
       )
@@ -371,7 +385,9 @@ describe("FootprintStatusBar & orderflowDataWindowRows", () => {
     );
 
     await act(async () =>
-      root.render(<FootprintStatusBar hasVolume={false} model={null} />)
+      root.render(
+        <FootprintStatusBar hasVolume={false} model={null} pricePrecision={2} />
+      )
     );
     expect(
       container.querySelector("[data-footprint-empty]")?.textContent

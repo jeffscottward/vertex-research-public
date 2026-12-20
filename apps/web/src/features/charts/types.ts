@@ -289,6 +289,8 @@ export type FootprintOverlayModel = Readonly<{
   priceStep: number;
   bars: readonly ChartFootprintBar[];
   maxLevelVolume: number;
+  tickMaxLevelVolume: number;
+  ohlcvMaxLevelVolume: number;
   tickBarCount: number;
   ohlcvBarCount: number;
   sessionProfile: ChartFootprintSessionProfile;
@@ -324,6 +326,8 @@ export type VolumeBubblesModel = Readonly<{
   bubbles: readonly ChartVolumeBubble[];
   referenceVolume: number;
   p95Volume: number;
+  tickP95Volume: number;
+  ohlcvP95Volume: number;
   totalCount: number;
   visibleCount: number;
 }>;

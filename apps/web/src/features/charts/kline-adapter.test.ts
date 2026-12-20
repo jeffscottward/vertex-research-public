@@ -1632,6 +1632,19 @@ describe("pinned KLine browser adapter (authored, not executed)", () => {
         overlay: { extendData: null },
       })
     ).toEqual([]);
+    // Non-zero bounding records candle-pane bounds for onCrosshairDetail (Minor #4)
+    expect(
+      fpTpl?.createPointFigures({
+        bounding: { height: 320, width: 640 },
+        overlay: { extendData: null },
+      })
+    ).toEqual([]);
+    expect(
+      vbTpl?.createPointFigures({
+        bounding: { height: 320, width: 640 },
+        overlay: { extendData: null },
+      })
+    ).toEqual([]);
 
     // Footprint overlay lifecycle: valid, duplicate no-op, invalid throw, re-apply on replace, clear
     const fpModel = computeChartFootprint([b1, b2])!;
@@ -1730,8 +1743,8 @@ describe("pinned KLine browser adapter (authored, not executed)", () => {
     });
     expect(detailListener).toHaveBeenLastCalledWith({
       dataIndex: 1,
-      paneHeight: 400,
-      paneWidth: 800,
+      paneHeight: 320,
+      paneWidth: 640,
       price: 101.5,
       timestamp: b2.timestamp,
       x: 90,

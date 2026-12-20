@@ -608,5 +608,31 @@ describe("footprint-overlay", () => {
       linearAxis(99, 103, 400, true)
     );
     expect(culledFigs.length).toBeGreaterThan(0);
+
+    // Regression (Major #2): multi-bar series where every candle is flat (high === low) at distinct prices
+    const distinctFlat = [
+      candle(0, 100, 100, 100, 100, 300),
+      candle(1, 105, 105, 105, 105, 500),
+      candle(2, 110, 110, 110, 110, 400),
+    ];
+    const flatStepModel = computeChartFootprint(distinctFlat, {
+      tickSize: 0.25,
+    })!;
+    expect(flatStepModel.priceStep).toBeLessThan(10);
+    expect(flatStepModel.sessionProfile.poc).toBe(105);
+
+    // Regression (Minor #5): fallback when source-specific max is 0
+    const zeroSourceMax = footprintOverlayFigures(
+      footprintOverlayData(
+        { ...rich, ohlcvMaxLevelVolume: 0, tickMaxLevelVolume: 0 },
+        minPalette,
+        2
+      ),
+      { height: 400, width: 800 },
+      { bar: 36, gapBar: 32, halfBar: 18, halfGapBar: 16 },
+      linearAxis(-1, 4, 800),
+      linearAxis(99, 103, 400, true)
+    );
+    expect(zeroSourceMax.length).toBeGreaterThan(0);
   });
 });

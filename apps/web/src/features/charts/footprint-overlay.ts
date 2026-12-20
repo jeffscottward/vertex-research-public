@@ -133,6 +133,9 @@ export const computeChartPriceStep = (
     typeof tickSize === "number" && Number.isFinite(tickSize) && tickSize > 0
       ? tickSize
       : (deriveTickSize(samplePrices) as number);
+  if (ranges.length === 0) {
+    return autoPriceStep(baseTick, minLow, maxHigh, MAX_SESSION_BINS);
+  }
   ranges.sort((a, b) => a - b);
   const medianRange = ranges[Math.floor(ranges.length / 2)] as number;
   const barStep = autoPriceStep(baseTick, 0, medianRange, TARGET_BAR_LEVELS);
@@ -459,6 +462,8 @@ export const computeChartFootprint = (
 
   const bars: ChartFootprintBar[] = [];
   let maxLevelVolume = 0;
+  let tickMaxLevelVolume = 0;
+  let ohlcvMaxLevelVolume = 0;
   let tickBarCount = 0;
   let ohlcvBarCount = 0;
 
@@ -473,6 +478,11 @@ export const computeChartFootprint = (
     else ohlcvBarCount += 1;
     for (const level of computed.levels) {
       maxLevelVolume = Math.max(maxLevelVolume, level.volume);
+      if (computed.source === "ticks") {
+        tickMaxLevelVolume = Math.max(tickMaxLevelVolume, level.volume);
+      } else {
+        ohlcvMaxLevelVolume = Math.max(ohlcvMaxLevelVolume, level.volume);
+      }
     }
     bars.push(computed);
   });
@@ -489,11 +499,13 @@ export const computeChartFootprint = (
     bars,
     maxLevelVolume,
     ohlcvBarCount,
+    ohlcvMaxLevelVolume,
     priceStep,
     sessionProfile: computeSessionProfile(bars),
     source,
     suppressSessionGuides: options.suppressSessionGuides === true,
     tickBarCount,
+    tickMaxLevelVolume,
   };
 };
 
@@ -545,6 +557,8 @@ export const sameFootprintOverlay = (
     left.source !== right.source ||
     left.priceStep !== right.priceStep ||
     left.maxLevelVolume !== right.maxLevelVolume ||
+    left.tickMaxLevelVolume !== right.tickMaxLevelVolume ||
+    left.ohlcvMaxLevelVolume !== right.ohlcvMaxLevelVolume ||
     left.tickBarCount !== right.tickBarCount ||
     left.ohlcvBarCount !== right.ohlcvBarCount ||
     left.suppressSessionGuides !== right.suppressSessionGuides ||
@@ -753,8 +767,11 @@ const appendBarLevels = (
   bounding: OverlayBounding,
   lod: "numeric" | "split" | "spine"
 ): void => {
-  const { priceStep, maxLevelVolume } = data.model;
-  const safeMax = Math.max(maxLevelVolume, 1);
+  const { priceStep, maxLevelVolume, tickMaxLevelVolume, ohlcvMaxLevelVolume } =
+    data.model;
+  const sourceMax =
+    bar.source === "ticks" ? tickMaxLevelVolume : ohlcvMaxLevelVolume;
+  const safeMax = Math.max(sourceMax > 0 ? sourceMax : maxLevelVolume, 1);
   const halfW = barWidth / 2;
 
   for (const level of bar.levels) {
@@ -860,7 +877,7 @@ const appendBarLevels = (
       continue;
     }
 
-    // Numeric LOD (barSpace.bar >= 30 px): heat-tinted box + explicit sell x buy text.
+    // Numeric LOD (barSpace.bar >= 34 px): heat-tinted box + explicit sell x buy text.
     // Cap fill alpha <= 0.24 so --vx-viz-ink text maintains WCAG AA 4.5:1 contrast.
     const fillAlpha = Math.min(MAX_CELL_ALPHA, 0.08 + intensity * 0.16);
     const borderColor = level.isPoc

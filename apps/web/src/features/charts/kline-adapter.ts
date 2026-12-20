@@ -818,16 +818,23 @@ export const createKLineRenderer: CandleRendererFactory = async (
     needDefaultYAxisFigure: false,
     totalStep: 2,
   });
+  let candlePaneBounds: Readonly<{ width: number; height: number }> | null =
+    null;
   library.registerOverlay({
-    createPointFigures: ({ barSpace, bounding, overlay, xAxis, yAxis }) => [
-      ...footprintOverlayFigures(
-        overlay.extendData,
-        bounding,
-        barSpace,
-        xAxis,
-        yAxis
-      ),
-    ],
+    createPointFigures: ({ barSpace, bounding, overlay, xAxis, yAxis }) => {
+      if (bounding.width > 0 && bounding.height > 0) {
+        candlePaneBounds = { height: bounding.height, width: bounding.width };
+      }
+      return [
+        ...footprintOverlayFigures(
+          overlay.extendData,
+          bounding,
+          barSpace,
+          xAxis,
+          yAxis
+        ),
+      ];
+    },
     name: FOOTPRINT_OVERLAY,
     needDefaultPointFigure: false,
     needDefaultXAxisFigure: false,
@@ -836,9 +843,14 @@ export const createKLineRenderer: CandleRendererFactory = async (
     zLevel: -2,
   });
   library.registerOverlay({
-    createPointFigures: ({ bounding, overlay, xAxis, yAxis }) => [
-      ...volumeBubblesFigures(overlay.extendData, bounding, xAxis, yAxis),
-    ],
+    createPointFigures: ({ bounding, overlay, xAxis, yAxis }) => {
+      if (bounding.width > 0 && bounding.height > 0) {
+        candlePaneBounds = { height: bounding.height, width: bounding.width };
+      }
+      return [
+        ...volumeBubblesFigures(overlay.extendData, bounding, xAxis, yAxis),
+      ];
+    },
     name: VOLUME_BUBBLES_OVERLAY,
     needDefaultPointFigure: false,
     needDefaultXAxisFigure: false,
@@ -1712,8 +1724,8 @@ export const createKLineRenderer: CandleRendererFactory = async (
       listener({
         dataIndex:
           typeof crosshair.dataIndex === "number" ? crosshair.dataIndex : -1,
-        paneHeight: element.clientHeight,
-        paneWidth: element.clientWidth,
+        paneHeight: candlePaneBounds?.height ?? element.clientHeight,
+        paneWidth: candlePaneBounds?.width ?? element.clientWidth,
         price,
         timestamp: crosshair.kLineData.timestamp,
         x: crosshair.x,
