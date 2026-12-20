@@ -270,7 +270,10 @@ export const orderflowDataWindowRows = (
         },
         {
           label: "Bar POC",
-          value: bar.poc === null ? "—" : bar.poc.toFixed(pricePrecision),
+          value:
+            bar.poc === null
+              ? "no volume at bar levels"
+              : bar.poc.toFixed(pricePrecision),
         }
       );
       if (bar.stackedImbalanceCount > 0) {

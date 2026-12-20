@@ -619,13 +619,18 @@ const isFootprintOverlayData = (
 
 const compactCount = (value: number): string => {
   const abs = Math.abs(value);
-  const sign = value < 0 ? "-" : "";
   if (abs === 0) return "0";
-  if (abs >= 10_000_000) return `${sign}${Math.round(abs / 1_000_000)}M`;
-  if (abs >= 1_000_000) return `${sign}${(abs / 1_000_000).toFixed(1)}M`;
-  if (abs >= 10_000) return `${sign}${Math.round(abs / 1000)}K`;
-  if (abs >= 1000) return `${sign}${(abs / 1000).toFixed(1)}K`;
-  return `${sign}${Math.round(abs)}`;
+  const formatted =
+    abs >= 10_000_000
+      ? `${Math.round(abs / 1_000_000)}M`
+      : abs >= 1_000_000
+        ? `${(abs / 1_000_000).toFixed(1)}M`
+        : abs >= 10_000
+          ? `${Math.round(abs / 1000)}K`
+          : abs >= 1000
+            ? `${(abs / 1000).toFixed(1)}K`
+            : String(Math.round(abs));
+  return value < 0 ? `\u2212${formatted}` : formatted;
 };
 
 const pillFigure = (

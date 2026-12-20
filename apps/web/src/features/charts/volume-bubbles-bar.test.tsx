@@ -441,9 +441,11 @@ describe("FootprintStatusBar & orderflowDataWindowRows", () => {
       },
       2
     );
-    expect(sellRows.some((r) => r.label === "Bar POC" && r.value === "—")).toBe(
-      true
-    );
+    expect(
+      sellRows.some(
+        (r) => r.label === "Bar POC" && r.value === "no volume at bar levels"
+      )
+    ).toBe(true);
     expect(
       sellRows.some((r) => r.label === "Session VP" && r.value === "POC 512.00")
     ).toBe(true);
