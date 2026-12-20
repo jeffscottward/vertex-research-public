@@ -1,0 +1,536 @@
+<svg
+  aria-label="Before vs After MOCK: Vertex Research chart upgraded with Volume Footprint, Right-Side Session Profile, and Bookmap-style Volume Bubbles"
+  height="540"
+  role="img"
+  viewBox="0 0 1120 540"
+  width="1120"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <defs>
+    <style>
+    .bg {
+      fill: #0e1014;
+    }
+    .panel {
+      fill: #14171d;
+      stroke: #2a2f3a;
+      stroke-width: 1.5;
+    }
+    .grid {
+      stroke: #222630;
+      stroke-width: 1;
+    }
+    .title {
+      font-family: system-ui, -apple-system, sans-serif;
+      font-size: 16px;
+      font-weight: 700;
+      fill: #e8eaed;
+    }
+    .sub {
+      font-family: system-ui, -apple-system, sans-serif;
+      font-size: 12px;
+      fill: #9aa0a8;
+    }
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, monospace;
+      font-size: 10px;
+      fill: #dbdee1;
+    }
+    .muted {
+      font-family: ui-monospace, SFMono-Regular, monospace;
+      font-size: 9.5px;
+      fill: #8b929e;
+    }
+    .badge-mock {
+      font-family: ui-monospace, monospace;
+      font-size: 10px;
+      font-weight: 700;
+      fill: #eab308;
+    }
+    .bull {
+      fill: #22c55e;
+    }
+    .bear {
+      fill: #ef4444;
+    }
+    .gold {
+      fill: #eab308;
+    }
+    .cyan {
+      fill: #38bdf8;
+    }
+    </style>
+  </defs>
+
+  <rect class="bg" height="540" rx="12" width="1120" />
+
+  <!-- Header -->
+  <text class="title" x="28" y="34">
+    Vertex Research Charts — Volume Footprint + Bookmap-Style Volume Bubbles
+  </text>
+  <rect
+    fill="#eab308"
+    fill-opacity="0.16"
+    height="22"
+    rx="4"
+    stroke="#eab308"
+    stroke-width="1"
+    width="64"
+    x="1028"
+    y="16"
+  />
+  <text class="badge-mock" text-anchor="middle" x="1060" y="31">MOCK</text>
+
+  <!-- BEFORE Panel -->
+  <rect class="panel" height="456" rx="10" width="516" x="24" y="56" />
+  <text class="title" x="42" y="84">BEFORE: Candles + Left VP Only</text>
+  <text class="sub" x="42" y="102">
+    Footprint lives in a separate HTML table below; no volume circles on chart
+  </text>
+
+  <!-- Before Chart Frame -->
+  <rect
+    fill="#0f1216"
+    height="316"
+    rx="6"
+    stroke="#262b35"
+    width="480"
+    x="42"
+    y="118"
+  />
+  <line class="grid" x1="42" x2="522" y1="180" y2="180" />
+  <line class="grid" x1="42" x2="522" y1="245" y2="245" />
+  <line class="grid" x1="42" x2="522" y1="310" y2="310" />
+  <line class="grid" x1="42" x2="522" y1="375" y2="375" />
+
+  <!-- Left VP bars (before) -->
+  <g opacity="0.5">
+    <rect fill="#38bdf8" height="10" width="26" x="48" y="170" />
+    <rect fill="#f97316" height="10" width="44" x="48" y="190" />
+    <rect fill="#f97316" height="10" width="60" x="48" y="210" />
+    <rect fill="#eab308" height="10" width="76" x="48" y="230" />
+    <rect fill="#f97316" height="10" width="54" x="48" y="250" />
+    <rect fill="#38bdf8" height="10" width="38" x="48" y="270" />
+  </g>
+
+  <!-- Plain Candles (before) -->
+  <g stroke-width="2">
+    <line stroke="#ef4444" x1="170" x2="170" y1="290" y2="365" />
+    <rect fill="#ef4444" height="42" width="20" x="160" y="305" />
+    <line stroke="#22c55e" x1="225" x2="225" y1="260" y2="340" />
+    <rect fill="#22c55e" height="44" width="20" x="215" y="276" />
+    <line stroke="#22c55e" x1="280" x2="280" y1="225" y2="305" />
+    <rect fill="#22c55e" height="48" width="20" x="270" y="240" />
+    <line stroke="#ef4444" x1="335" x2="335" y1="205" y2="285" />
+    <rect fill="#ef4444" height="40" width="20" x="325" y="220" />
+    <line stroke="#22c55e" x1="390" x2="390" y1="185" y2="260" />
+    <rect fill="#22c55e" height="42" width="20" x="380" y="198" />
+    <line stroke="#22c55e" x1="445" x2="445" y1="160" y2="235" />
+    <rect fill="#22c55e" height="36" width="20" x="435" y="176" />
+  </g>
+  <rect
+    fill="#181c23"
+    height="50"
+    rx="6"
+    stroke="#2a2f3a"
+    stroke-dasharray="4 3"
+    width="480"
+    x="42"
+    y="446"
+  />
+  <text class="muted" text-anchor="middle" x="282" y="475">
+    Footprint hidden in bottom Dock tab · No on-chart Bookmap volume bubbles
+  </text>
+
+  <!-- Arrow Between -->
+  <path
+    d="M548 284 L574 284"
+    stroke="#eab308"
+    stroke-linecap="round"
+    stroke-width="3"
+  />
+  <polygon fill="#eab308" points="572,276 586,284 572,292" />
+
+  <!-- AFTER Panel -->
+  <rect
+    class="panel"
+    height="456"
+    rx="10"
+    stroke="#eab308"
+    stroke-opacity="0.65"
+    width="502"
+    x="594"
+    y="56"
+  />
+  <text class="title" x="612" y="84">
+    AFTER: Footprint + Session VP + Volume Bubbles
+  </text>
+  <text class="sub" x="612" y="102">
+    Toggle Candles / Footprint + Volume Bubbles (threshold, opacity, hover
+    tooltip)
+  </text>
+
+  <!-- After Toolbar Pills -->
+  <g transform="translate(612, 114)">
+    <rect
+      fill="#1d222c"
+      height="22"
+      rx="4"
+      stroke="#363d4d"
+      width="66"
+      x="0"
+      y="0"
+    />
+    <text class="muted" text-anchor="middle" x="33" y="14">Candles</text>
+    <rect
+      fill="#eab308"
+      fill-opacity="0.18"
+      height="22"
+      rx="4"
+      stroke="#eab308"
+      width="76"
+      x="72"
+      y="0"
+    />
+    <text class="mono" text-anchor="middle" x="110" y="14">Footprint</text>
+    <rect
+      fill="#22c55e"
+      fill-opacity="0.14"
+      height="22"
+      rx="4"
+      stroke="#22c55e"
+      width="112"
+      x="154"
+      y="0"
+    />
+    <circle cx="166" cy="11" fill="#22c55e" r="4" />
+    <circle cx="174" cy="11" fill="#ef4444" fill-opacity="0.85" r="4" />
+    <text class="mono" text-anchor="middle" x="220" y="14">Vol Bubbles</text>
+    <rect
+      fill="#1d222c"
+      height="22"
+      rx="4"
+      stroke="#363d4d"
+      width="68"
+      x="272"
+      y="0"
+    />
+    <text class="muted" text-anchor="middle" x="306" y="14">Min ≥1.5×</text>
+    <rect
+      fill="#1d222c"
+      height="22"
+      rx="4"
+      stroke="#38bdf8"
+      stroke-opacity="0.6"
+      width="120"
+      x="346"
+      y="0"
+    />
+    <text class="mono" text-anchor="middle" x="406" y="14">
+      Tick / OHLCV est.
+    </text>
+  </g>
+
+  <!-- After Chart Frame -->
+  <rect
+    fill="#0f1216"
+    height="352"
+    rx="6"
+    stroke="#262b35"
+    width="466"
+    x="612"
+    y="144"
+  />
+  <line class="grid" x1="612" x2="1078" y1="205" y2="205" />
+  <line class="grid" x1="612" x2="1078" y1="270" y2="270" />
+  <line class="grid" x1="612" x2="1078" y1="335" y2="335" />
+  <line class="grid" x1="612" x2="1078" y1="400" y2="400" />
+
+  <!-- Right-side Session Volume Profile + POC / VAH / VAL -->
+  <line
+    opacity="0.8"
+    stroke="#eab308"
+    stroke-dasharray="4 4"
+    stroke-width="1.2"
+    x1="612"
+    x2="1074"
+    y1="270"
+    y2="270"
+  />
+  <line
+    opacity="0.5"
+    stroke="#f97316"
+    stroke-dasharray="3 5"
+    stroke-width="1"
+    x1="612"
+    x2="1074"
+    y1="215"
+    y2="215"
+  />
+  <line
+    opacity="0.5"
+    stroke="#f97316"
+    stroke-dasharray="3 5"
+    stroke-width="1"
+    x1="612"
+    x2="1074"
+    y1="355"
+    y2="355"
+  />
+  <g>
+    <rect
+      fill="#38bdf8"
+      fill-opacity="0.35"
+      height="14"
+      width="32"
+      x="1042"
+      y="192"
+    />
+    <rect
+      fill="#f97316"
+      fill-opacity="0.5"
+      height="14"
+      width="50"
+      x="1024"
+      y="212"
+    />
+    <rect
+      fill="#f97316"
+      fill-opacity="0.55"
+      height="14"
+      width="60"
+      x="1014"
+      y="232"
+    />
+    <rect
+      fill="#eab308"
+      fill-opacity="0.72"
+      height="16"
+      stroke="#eab308"
+      width="76"
+      x="998"
+      y="262"
+    />
+    <rect
+      fill="#f97316"
+      fill-opacity="0.55"
+      height="14"
+      width="56"
+      x="1018"
+      y="286"
+    />
+    <rect
+      fill="#f97316"
+      fill-opacity="0.5"
+      height="14"
+      width="46"
+      x="1028"
+      y="310"
+    />
+    <rect
+      fill="#38bdf8"
+      fill-opacity="0.35"
+      height="14"
+      width="30"
+      x="1044"
+      y="336"
+    />
+    <rect
+      fill="#38bdf8"
+      fill-opacity="0.3"
+      height="14"
+      width="24"
+      x="1050"
+      y="362"
+    />
+    <text class="mono" fill="#eab308" text-anchor="end" x="1070" y="257">
+      POC
+    </text>
+    <text class="muted" text-anchor="end" x="1070" y="209">VAH</text>
+    <text class="muted" text-anchor="end" x="1070" y="352">VAL</text>
+  </g>
+
+  <!-- Footprint Bar 1 (Sell bar with levels) -->
+  <g transform="translate(632, 286)">
+    <rect
+      fill="#ef4444"
+      fill-opacity="0.32"
+      height="22"
+      rx="2"
+      stroke="#ef4444"
+      stroke-width="1"
+      width="74"
+      x="0"
+      y="0"
+    />
+    <text class="mono" text-anchor="middle" x="37" y="14">142 × 38</text>
+    <rect
+      fill="#ef4444"
+      fill-opacity="0.45"
+      height="22"
+      rx="2"
+      stroke="#eab308"
+      stroke-width="1.5"
+      width="74"
+      x="0"
+      y="25"
+    />
+    <text class="mono" text-anchor="middle" x="37" y="39">218 × 64</text>
+    <rect
+      fill="#22c55e"
+      fill-opacity="0.22"
+      height="22"
+      rx="2"
+      width="74"
+      x="0"
+      y="50"
+    />
+    <text class="mono" text-anchor="middle" x="37" y="64">52 × 79</text>
+    <text class="mono" fill="#ef4444" text-anchor="middle" x="37" y="88">
+      Δ -231
+    </text>
+  </g>
+
+  <!-- Footprint Bar 2 (Buy bar with imbalance) -->
+  <g transform="translate(724, 232)">
+    <rect
+      fill="#22c55e"
+      fill-opacity="0.45"
+      height="22"
+      rx="2"
+      stroke="#22c55e"
+      stroke-width="1.5"
+      width="74"
+      x="0"
+      y="0"
+    />
+    <text class="mono" text-anchor="middle" x="37" y="14">41 × 195</text>
+    <rect
+      fill="#22c55e"
+      fill-opacity="0.5"
+      height="22"
+      rx="2"
+      stroke="#eab308"
+      stroke-width="1.5"
+      width="74"
+      x="0"
+      y="25"
+    />
+    <text class="mono" text-anchor="middle" x="37" y="39">88 × 310</text>
+    <rect
+      fill="#22c55e"
+      fill-opacity="0.34"
+      height="22"
+      rx="2"
+      stroke="#22c55e"
+      width="74"
+      x="0"
+      y="50"
+    />
+    <text class="mono" text-anchor="middle" x="37" y="64">36 × 140</text>
+    <text class="mono" fill="#22c55e" text-anchor="middle" x="37" y="88">
+      Δ +480
+    </text>
+  </g>
+
+  <!-- Footprint Bar 3 (Buy continuation) -->
+  <g transform="translate(816, 186)">
+    <rect
+      fill="#22c55e"
+      fill-opacity="0.35"
+      height="22"
+      rx="2"
+      width="74"
+      x="0"
+      y="0"
+    />
+    <text class="mono" text-anchor="middle" x="37" y="14">62 × 128</text>
+    <rect
+      fill="#22c55e"
+      fill-opacity="0.48"
+      height="22"
+      rx="2"
+      stroke="#eab308"
+      stroke-width="1.5"
+      width="74"
+      x="0"
+      y="25"
+    />
+    <text class="mono" text-anchor="middle" x="37" y="39">95 × 284</text>
+    <rect
+      fill="#ef4444"
+      fill-opacity="0.22"
+      height="22"
+      rx="2"
+      width="74"
+      x="0"
+      y="50"
+    />
+    <text class="mono" text-anchor="middle" x="37" y="64">78 × 54</text>
+    <text class="mono" fill="#22c55e" text-anchor="middle" x="37" y="88">
+      Δ +231
+    </text>
+  </g>
+
+  <!-- Bookmap-style Volume Bubbles overlaid -->
+  <circle
+    cx="669"
+    cy="322"
+    fill="#ef4444"
+    fill-opacity="0.32"
+    r="24"
+    stroke="#ef4444"
+    stroke-width="2"
+  />
+  <circle
+    cx="761"
+    cy="268"
+    fill="#22c55e"
+    fill-opacity="0.32"
+    r="32"
+    stroke="#22c55e"
+    stroke-width="2.2"
+  />
+  <circle
+    cx="853"
+    cy="222"
+    fill="#22c55e"
+    fill-opacity="0.32"
+    r="27"
+    stroke="#22c55e"
+    stroke-width="2"
+  />
+  <circle
+    cx="930"
+    cy="202"
+    fill="#22c55e"
+    fill-opacity="0.38"
+    r="34"
+    stroke="#eab308"
+    stroke-width="2.5"
+  />
+  <text class="mono" text-anchor="middle" x="930" y="206">645</text>
+
+  <!-- Hover Tooltip Callout -->
+  <g transform="translate(772, 368)">
+    <rect
+      fill="#181c23"
+      height="106"
+      rx="6"
+      stroke="#eab308"
+      stroke-width="1.2"
+      width="208"
+      x="0"
+      y="0"
+    />
+    <text class="mono" fill="#22c55e" x="12" y="20">
+      ▲ Aggressive Buy · 2.8× med
+    </text>
+    <text class="muted" x="12" y="38">Price: 598.40 · Vol: 645</text>
+    <text class="muted" x="12" y="54">Buy 490 / Sell 155 · Δ +335</text>
+    <text class="muted" x="12" y="70">14:35:00 UTC</text>
+    <text class="mono" fill="#38bdf8" x="12" y="90">
+      Source: Tick-signed (or OHLCV est.)
+    </text>
+  </g>
+</svg>

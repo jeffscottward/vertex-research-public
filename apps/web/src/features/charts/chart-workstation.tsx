@@ -1,5 +1,6 @@
 "use client";
 
+import type { SignedTrade } from "@darkfactory/api";
 import {
   ArrowRightToLine,
   Calendar,
@@ -40,6 +41,10 @@ import {
   redoDrawingHistory,
   undoDrawingHistory,
 } from "./drawing-history.ts";
+import {
+  computeChartFootprint,
+  footprintObjectLabel,
+} from "./footprint-overlay.ts";
 import { gammaLevelsObjectLabel } from "./gamma-levels-overlay.ts";
 import { linearRegressionChannel } from "./indicator-math.ts";
 import { validScriptLayer } from "./kline-adapter.ts";
@@ -57,6 +62,7 @@ import type {
   CandleRendererFactory,
   ChartMarker,
   ChartStudies,
+  CrosshairDetail,
   DisplayCandle,
   ExpectedMoveCone,
   GammaLevelsOverlay,
@@ -64,9 +70,22 @@ import type {
   OrderflowProfilesSelection,
   ScriptLayer,
   SeriesPane,
+  VolumeBubblesOverlay,
 } from "./types.ts";
+import { useVolumeBubbles } from "./use-volume-bubbles.ts";
 import { VERTEX_STUDIES } from "./vertex-studies.ts";
 import { studiesForVolume, VOLUME_NOTES, volumeCoverage } from "./volume.ts";
+import {
+  FootprintStatusBar,
+  orderflowDataWindowRows,
+  VolumeBubblesBar,
+  VolumeBubbleTooltip,
+} from "./volume-bubbles-bar.tsx";
+import {
+  computeVolumeBubbles,
+  findHoveredBubble,
+  volumeBubblesObjectLabel,
+} from "./volume-bubbles-overlay.ts";
 import {
   CHART_TYPES,
   type ChartType,
@@ -96,6 +115,13 @@ export type ChartWorkstationProps = Readonly<{
   gammaLevels?: GammaLevelsOverlay | null;
   // Optional stacked Volume / Delta / TPO profile overlay selection.
   orderflowProfiles?: OrderflowProfilesSelection;
+  // Optional real IBKR signed prints + bar duration for tick-level Footprint / Volume Bubbles.
+  signedTrades?: readonly SignedTrade[] | undefined;
+  barSeconds?: number | undefined;
+  tickSize?: number | null | undefined;
+  onLoadTicks?: (() => void) | undefined;
+  ticksLoading?: boolean | undefined;
+  ticksError?: string | null | undefined;
   // One histogram pane under the candles; missing or null means none.
   seriesPane?: SeriesPane | null;
   factory: CandleRendererFactory;
@@ -181,6 +207,12 @@ export const ChartWorkstation = ({
   expectedMove,
   gammaLevels,
   orderflowProfiles,
+  signedTrades,
+  barSeconds,
+  tickSize,
+  onLoadTicks,
+  ticksLoading,
+  ticksError,
   seriesPane,
   factory,
   captions,
@@ -192,6 +224,22 @@ export const ChartWorkstation = ({
 }: ChartWorkstationProps) => {
   const key = drawingsStorageKey(symbol);
   const [chartType, setChartType] = useState<ChartType>("candles");
+  const lastNonFootprintType = useRef<ChartType>("candles");
+  const [volumeBubblesConfig, setVolumeBubblesConfig] = useVolumeBubbles(
+    symbol,
+    storage
+  );
+  const [crosshairDetail, setCrosshairDetail] =
+    useState<CrosshairDetail | null>(null);
+  const selectChartType = useCallback((next: ChartType) => {
+    if (next !== "footprint") lastNonFootprintType.current = next;
+    setChartType(next);
+  }, []);
+  const toggleFootprintMode = useCallback(() => {
+    setChartType((current) =>
+      current === "footprint" ? lastNonFootprintType.current : "footprint"
+    );
+  }, []);
   const [drawingHistory, setDrawingHistory] = useState<DrawingHistory>(() =>
     createDrawingHistory(parseDrawings(storage?.getItem(key) ?? null))
   );
@@ -286,11 +334,12 @@ export const ChartWorkstation = ({
   }, [renderer]);
   const firstCandleTs = candles[0]?.timestamp;
   const lastCandleTs = candles.at(-1)?.timestamp;
-  // Reset any active transient measurement when the displayed symbol, chart type, or time range changes.
+  // Reset any active transient measurement and crosshair tooltip when symbol, type, or bars change.
   useEffect(() => {
     renderer?.clearMeasure?.();
     setMeasuring(false);
     setMeasurement(null);
+    setCrosshairDetail(null);
   }, [renderer, key, chartType, candles.length, firstCandleTs, lastCandleTs]);
   useEffect(() => {
     renderer?.setChartType?.(chartType);
@@ -355,6 +404,10 @@ export const ChartWorkstation = ({
   useEffect(() => {
     renderer?.onCrosshair?.(setHover);
     return;
+  }, [renderer]);
+  useEffect(() => {
+    if (renderer?.onCrosshairDetail === undefined) return;
+    return renderer.onCrosshairDetail(setCrosshairDetail);
   }, [renderer]);
   const [scriptsOpen, setScriptsOpen] = useState(false);
   const [scriptRequest, setScriptRequest] = useState<ScriptRequest | null>(
@@ -431,6 +484,83 @@ export const ChartWorkstation = ({
     }
     return;
   }, [renderer, orderflowOverlay]);
+  // Footprint & Volume Bubbles always use raw `candles` (never Heikin Ashi `values`).
+  const footprintModel = useMemo(
+    () =>
+      chartType === "footprint"
+        ? computeChartFootprint(candles, {
+            barSeconds,
+            signedTrades,
+            suppressSessionGuides: orderflowProfiles?.volumeProfile === true,
+            tickSize,
+          })
+        : null,
+    [
+      barSeconds,
+      candles,
+      chartType,
+      orderflowProfiles?.volumeProfile,
+      signedTrades,
+      tickSize,
+    ]
+  );
+  useEffect(() => {
+    try {
+      renderer?.setFootprint?.(footprintModel);
+    } catch {
+      setStatus("Footprint overlay could not be drawn on the chart.");
+    }
+    return;
+  }, [renderer, footprintModel]);
+  const volumeBubblesModel = useMemo(
+    () =>
+      computeVolumeBubbles(candles, volumeBubblesConfig, {
+        barSeconds,
+        signedTrades,
+        tickSize,
+      }),
+    [barSeconds, candles, signedTrades, tickSize, volumeBubblesConfig]
+  );
+  const hoveredBubble = useMemo(() => {
+    if (
+      crosshairDetail === null ||
+      volumeBubblesModel === null ||
+      renderer?.projectPoint === undefined
+    )
+      return null;
+    return findHoveredBubble(
+      volumeBubblesModel,
+      crosshairDetail.x,
+      crosshairDetail.y,
+      crosshairDetail.paneWidth,
+      renderer.projectPoint
+    );
+  }, [crosshairDetail, renderer, volumeBubblesModel]);
+  const volumeBubblesOverlay = useMemo(
+    (): VolumeBubblesOverlay | null =>
+      volumeBubblesModel === null
+        ? null
+        : {
+            activeBubbleId: hoveredBubble?.id ?? null,
+            model: volumeBubblesModel,
+            opacity: volumeBubblesConfig.opacity,
+            stackBadge: footprintModel !== null,
+          },
+    [
+      footprintModel,
+      hoveredBubble?.id,
+      volumeBubblesConfig.opacity,
+      volumeBubblesModel,
+    ]
+  );
+  useEffect(() => {
+    try {
+      renderer?.setVolumeBubbles?.(volumeBubblesOverlay);
+    } catch {
+      setStatus("Volume bubbles overlay could not be drawn on the chart.");
+    }
+    return;
+  }, [renderer, volumeBubblesOverlay]);
   // A script from the Quant assistant: the stored copy first, then the command's own.
   const requests = useRef(0);
   const takePendingScript = useCallback(
@@ -535,16 +665,29 @@ export const ChartWorkstation = ({
     linRegRSquared !== null && index >= 0
       ? (linRegRSquared[index] ?? null)
       : null;
-  const rows =
-    linRegRSquared === null
-      ? baseRows
+  const orderflowRows = useMemo(
+    () =>
+      orderflowDataWindowRows(
+        footprintModel,
+        index,
+        hoveredBubble,
+        volumeBubblesModel,
+        pricePrecision
+      ),
+    [footprintModel, hoveredBubble, index, pricePrecision, volumeBubblesModel]
+  );
+  const rows = [
+    ...baseRows,
+    ...(linRegRSquared === null
+      ? []
       : [
-          ...baseRows,
           {
             label: "LinReg R²",
             value: activeR2 === null ? "Need 100+ bars" : activeR2.toFixed(3),
           },
-        ];
+        ]),
+    ...orderflowRows,
+  ];
   const startDrawing = (tool: DrawingTool) => {
     if (renderer?.startDrawing === undefined) return;
     if (measuring || measurement !== null) clearMeasure();
@@ -636,7 +779,7 @@ export const ChartWorkstation = ({
           <TerminalSelect
             ariaLabel="Chart type"
             className="min-w-28"
-            onChange={(value) => setChartType(value as ChartType)}
+            onChange={(value) => selectChartType(value as ChartType)}
             options={CHART_TYPES.map((type) => ({
               label: type.label,
               value: type.id,
@@ -646,6 +789,36 @@ export const ChartWorkstation = ({
             value={chartType}
           />
         </div>
+        <button
+          aria-pressed={chartType === "footprint"}
+          className={BUTTON}
+          data-chart-footprint-toggle=""
+          onClick={toggleFootprintMode}
+          type="button"
+        >
+          <span>Footprint</span>
+        </button>
+        <button
+          aria-pressed={volumeBubblesConfig.enabled}
+          className={BUTTON}
+          data-chart-bubbles-toggle=""
+          onClick={() =>
+            setVolumeBubblesConfig({
+              ...volumeBubblesConfig,
+              enabled: !volumeBubblesConfig.enabled,
+            })
+          }
+          type="button"
+        >
+          <span
+            aria-hidden="true"
+            className="inline-flex items-center -space-x-1"
+          >
+            <span className="size-2.5 rounded-full bg-[var(--vx-viz-bull)]" />
+            <span className="size-2.5 rounded-full bg-[var(--vx-viz-bear)] opacity-85" />
+          </span>
+          <span>Volume bubbles</span>
+        </button>
         <DrawToolsMenu
           disabled={renderer === null || drawingsLocked}
           noteText={noteText}
@@ -769,6 +942,24 @@ export const ChartWorkstation = ({
           value={dateJumpInput}
         />
       ) : null}
+      <VolumeBubblesBar
+        config={volumeBubblesConfig}
+        hasVolume={coverage !== "none"}
+        model={volumeBubblesModel}
+        onChange={setVolumeBubblesConfig}
+        onLoadTicks={onLoadTicks}
+        ticksError={ticksError}
+        ticksLoading={ticksLoading}
+      />
+      {chartType === "footprint" && !volumeBubblesConfig.enabled ? (
+        <FootprintStatusBar
+          hasVolume={coverage !== "none"}
+          model={footprintModel}
+          onLoadTicks={onLoadTicks}
+          ticksError={ticksError}
+          ticksLoading={ticksLoading}
+        />
+      ) : null}
       <MeasureReadoutBar
         measuring={measuring}
         onClear={() => {
@@ -780,12 +971,15 @@ export const ChartWorkstation = ({
         summary={measurement}
       />
       <div className="space-y-3" data-chart-layout="full-bleed">
-        {/* KLineCharts sends no crosshair event on leave: reset the data window here (mouse and pen). */}
+        {/* KLineCharts sends no crosshair event on leave: reset the data window & tooltip here. */}
         <div
-          className="w-full min-w-0"
+          className="relative w-full min-w-0"
           onPointerLeave={(event) => {
             // A touch lifts with pointerleave while KLineCharts keeps the tapped bar.
-            if (event.pointerType !== "touch") setHover(null);
+            if (event.pointerType !== "touch") {
+              setHover(null);
+              setCrosshairDetail(null);
+            }
           }}
         >
           <CandleCanvas
@@ -803,6 +997,11 @@ export const ChartWorkstation = ({
             studies={studies}
             values={values}
             volumePrecision={0}
+          />
+          <VolumeBubbleTooltip
+            bubble={hoveredBubble}
+            detail={crosshairDetail}
+            pricePrecision={pricePrecision}
           />
         </div>
         <aside className="grid gap-4 px-3 pb-3 text-sm sm:px-4 md:grid-cols-2">
@@ -868,6 +1067,12 @@ export const ChartWorkstation = ({
                       orderflowProfiles,
                       pricePrecision
                     )),
+                footprintModel === null
+                  ? null
+                  : footprintObjectLabel(footprintModel, pricePrecision),
+                volumeBubblesModel === null
+                  ? null
+                  : volumeBubblesObjectLabel(volumeBubblesModel),
               ]
                 .filter((entry): entry is string => entry !== null)
                 .map((entry) => (

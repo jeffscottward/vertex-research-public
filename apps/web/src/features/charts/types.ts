@@ -235,6 +235,114 @@ export type OrderflowProfilesOverlay = Readonly<{
   model: OrderflowProfilesModel;
   selection: OrderflowProfilesSelection;
 }>;
+// Honest provenance for chart-level footprint and volume bubble overlays.
+export type ChartOrderflowSource = "ticks" | "ohlcv";
+export type ChartOrderflowAggregateSource = "ticks" | "mixed" | "ohlcv";
+export type ChartFootprintImbalance = "buy" | "sell" | "both" | null;
+export type ChartFootprintLevel = Readonly<{
+  /** Lower edge of the price bucket (groupPrice(price, priceStep)). */
+  price: number;
+  buy: number;
+  sell: number;
+  unsigned: number;
+  volume: number;
+  delta: number;
+  isPoc: boolean;
+  imbalance: ChartFootprintImbalance;
+  stackedImbalance: ChartFootprintImbalance;
+}>;
+export type ChartFootprintBar = Readonly<{
+  barIndex: number;
+  timestamp: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+  buyVolume: number;
+  sellVolume: number;
+  unsignedVolume: number;
+  delta: number;
+  poc: number | null;
+  source: ChartOrderflowSource;
+  stackedImbalanceCount: number;
+  levels: readonly ChartFootprintLevel[];
+}>;
+export type ChartFootprintSessionBin = Readonly<{
+  price: number;
+  volume: number;
+  buy: number;
+  sell: number;
+  delta: number;
+  isPoc: boolean;
+  inValueArea: boolean;
+}>;
+export type ChartFootprintSessionProfile = Readonly<{
+  bins: readonly ChartFootprintSessionBin[];
+  poc: number | null;
+  vah: number | null;
+  val: number | null;
+  maxVolume: number;
+}>;
+export type FootprintOverlayModel = Readonly<{
+  source: ChartOrderflowAggregateSource;
+  priceStep: number;
+  bars: readonly ChartFootprintBar[];
+  maxLevelVolume: number;
+  tickBarCount: number;
+  ohlcvBarCount: number;
+  sessionProfile: ChartFootprintSessionProfile;
+  /** True when the left-side Volume Profile overlay is already enabled (suppresses duplicate guides). */
+  suppressSessionGuides: boolean;
+}>;
+export type VolumeBubbleThreshold = 0 | 1.5 | 2 | 3;
+export type VolumeBubbleOpacity = 0.35 | 0.55 | 0.75 | 0.9;
+export type VolumeBubbleSideFilter = "all" | "buy" | "sell";
+export type VolumeBubblesConfig = Readonly<{
+  enabled: boolean;
+  minMultiple: VolumeBubbleThreshold;
+  opacity: VolumeBubbleOpacity;
+  side: VolumeBubbleSideFilter;
+}>;
+export type ChartVolumeBubbleSide = "buy" | "sell" | "neutral";
+export type ChartVolumeBubble = Readonly<{
+  id: string;
+  barIndex: number;
+  timestamp: number;
+  price: number;
+  volume: number;
+  buyVolume: number;
+  sellVolume: number;
+  unsignedVolume: number;
+  delta: number;
+  side: ChartVolumeBubbleSide;
+  sizeMultiple: number;
+  source: ChartOrderflowSource;
+}>;
+export type VolumeBubblesModel = Readonly<{
+  source: ChartOrderflowAggregateSource;
+  bubbles: readonly ChartVolumeBubble[];
+  referenceVolume: number;
+  p95Volume: number;
+  totalCount: number;
+  visibleCount: number;
+}>;
+export type VolumeBubblesOverlay = Readonly<{
+  model: VolumeBubblesModel;
+  opacity: VolumeBubbleOpacity;
+  activeBubbleId: string | null;
+  /** Offset badge vertically when the footprint badge occupies the top-right slot. */
+  stackBadge: boolean;
+}>;
+export type CrosshairDetail = Readonly<{
+  timestamp: number;
+  dataIndex: number;
+  x: number;
+  y: number;
+  price: number | null;
+  paneWidth: number;
+  paneHeight: number;
+}>;
 export type CandleRenderer = Readonly<{
   replace: (candles: readonly DisplayCandle[]) => void;
   resize: () => void;
@@ -247,6 +355,10 @@ export type CandleRenderer = Readonly<{
   setGammaLevels?: (levels: GammaLevelsOverlay | null) => void;
   // Replace the stacked Volume / Delta / TPO profile overlay (null clears it).
   setOrderflowProfiles?: (overlay: OrderflowProfilesOverlay | null) => void;
+  // Replace the per-bar Volume Footprint + right-side session Volume Profile overlay (null clears it).
+  setFootprint?: (overlay: FootprintOverlayModel | null) => void;
+  // Replace the Bookmap-style Orderflow Volume Bubbles overlay (null clears it).
+  setVolumeBubbles?: (overlay: VolumeBubblesOverlay | null) => void;
   // Replace all applied script layers (an empty list removes them and their panes).
   setScriptPlots?: (layers: readonly ScriptLayer[]) => void;
   // Replace the page-supplied histogram pane (null removes it and its pane).
@@ -277,6 +389,15 @@ export type CandleRenderer = Readonly<{
   scrollToLatest?: () => void;
   // Called with the bar timestamp under the crosshair, or null when it leaves.
   onCrosshair?: (listener: (timestamp: number | null) => void) => void;
+  // Called with candle-pane-gated crosshair geometry (null on sub-panes); returns unsubscribe cleanup.
+  onCrosshairDetail?: (
+    listener: (detail: CrosshairDetail | null) => void
+  ) => () => void;
+  // Projects a candle-pane (dataIndex, price) coordinate to pane-local pixels for bubble hit-testing.
+  projectPoint?: (
+    dataIndex: number,
+    price: number
+  ) => Readonly<{ x: number; y: number }> | null;
   // PNG data URL of the chart including drawings.
   snapshot?: () => string;
 }>;

@@ -2166,4 +2166,24 @@ describe("ChartsWorkspace loads that settle after the page is gone", () => {
       futContainer.querySelector("[data-avwap-finra]")?.textContent
     ).toContain("not applicable (non-equity)");
   });
+
+  it("wires lazy IBKR tick loading into MarketBarsChart for non-CASH instruments", async () => {
+    const ticks = vi.fn().mockRejectedValue(new Error("paced"));
+    await mount(
+      <ChartsWorkspace
+        backtests={backtestsGateway()}
+        flowEvents={pendingFlowEventsGateway()}
+        jevVerdict={jevGateway()}
+        marketData={marketGateway(async () => output())}
+        optionsAnalytics={optionsGateway()}
+        orderFlow={{ depth: vi.fn(), ticks }}
+      />
+    );
+    const props = chartProps.last as { onLoadTicks?: () => void } | undefined;
+    expect(props?.onLoadTicks).toBeTypeOf("function");
+    await act(async () => {
+      props?.onLoadTicks?.();
+    });
+    expect(ticks).toHaveBeenCalledTimes(1);
+  });
 });

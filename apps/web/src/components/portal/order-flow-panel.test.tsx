@@ -1167,4 +1167,54 @@ describe("OrderFlowPanel edge states", () => {
       container.querySelector('[data-footprint-total="Marks"]')?.textContent
     ).toContain("SI ▲");
   });
+
+  it("shares loaded ticks via onTicksLoaded, accepts externalTicks, and builds a default gateway when omitted", async () => {
+    const onTicksLoaded = vi.fn();
+    const gates = gateways();
+    const initialTicks = await gates.orderFlow.ticks({
+      count: 500,
+      currency: "USD",
+      exchange: "SMART",
+      quotes: true,
+      secType: "STK",
+      symbol: "SPY",
+      useRTH: false,
+    });
+    const container = await mount(
+      <OrderFlowPanel
+        externalTicks={initialTicks}
+        gateway={gates.orderFlow}
+        instrument={{
+          contractMonth: null,
+          currency: "USD",
+          exchange: "SMART",
+          secType: "STK",
+          symbol: "SPY",
+        }}
+        marketData={gates.marketData}
+        onTicksLoaded={onTicksLoaded}
+        timeZoneId="US/Eastern"
+      />
+    );
+    await click(button(container, "Load order flow"));
+    expect(onTicksLoaded).toHaveBeenCalledWith(
+      expect.objectContaining({ source: "ibkr-gateway" })
+    );
+
+    // Omitting gateway instantiates the default browser gateway lazily without fetching on mount.
+    const defaultContainer = await mount(
+      <OrderFlowPanel
+        instrument={{
+          contractMonth: null,
+          currency: "USD",
+          exchange: "SMART",
+          secType: "STK",
+          symbol: "SPY",
+        }}
+        marketData={gates.marketData}
+        timeZoneId="US/Eastern"
+      />
+    );
+    expect(button(defaultContainer, "Load order flow")).not.toBeNull();
+  });
 });
