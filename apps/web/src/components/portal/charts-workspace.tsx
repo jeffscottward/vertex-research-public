@@ -1360,42 +1360,44 @@ export const ChartsWorkspace = ({
               volume={volume}
               {...(oi.control === null ? {} : { openInterest: oi.control })}
             >
-              <div className="flex items-center gap-1.5 text-xs">
-                <label
-                  className="whitespace-nowrap text-muted-foreground"
-                  htmlFor={backtestSelectId}
-                >
-                  Backtest trades
-                </label>
-                {backtestList.type === "forbidden" ? (
-                  <span className="block text-xs" role="status">
-                    {OPERATOR_ACCESS_REQUIRED_TEXT}
-                  </span>
-                ) : backtestList.type === "error" ? (
-                  <span className="block text-xs" role="status">
-                    {backtestList.message}
-                  </span>
-                ) : (
-                  <TerminalSelect
-                    ariaLabel="Backtest trades"
-                    className="max-w-44"
-                    disabled={backtestList.type === "loading"}
-                    id={backtestSelectId}
-                    onChange={(value) => void chooseBacktest(value)}
-                    options={[
-                      { label: "None", value: "" },
-                      ...(backtestList.type === "ready"
-                        ? backtestList.rows.map((row) => ({
-                            label: `${row.strategy} · ${row.instruments} · ${row.periodStart} to ${row.periodEnd}`,
-                            value: row.id,
-                          }))
-                        : []),
-                    ]}
-                    size="compact"
-                    value={selectedBacktest}
-                  />
-                )}
-              </div>
+              {guestMode ? null : (
+                <div className="flex items-center gap-1.5 text-xs">
+                  <label
+                    className="whitespace-nowrap text-muted-foreground"
+                    htmlFor={backtestSelectId}
+                  >
+                    Backtest trades
+                  </label>
+                  {backtestList.type === "forbidden" ? (
+                    <span className="block text-xs" role="status">
+                      {OPERATOR_ACCESS_REQUIRED_TEXT}
+                    </span>
+                  ) : backtestList.type === "error" ? (
+                    <span className="block text-xs" role="status">
+                      {backtestList.message}
+                    </span>
+                  ) : (
+                    <TerminalSelect
+                      ariaLabel="Backtest trades"
+                      className="max-w-44"
+                      disabled={backtestList.type === "loading"}
+                      id={backtestSelectId}
+                      onChange={(value) => void chooseBacktest(value)}
+                      options={[
+                        { label: "None", value: "" },
+                        ...(backtestList.type === "ready"
+                          ? backtestList.rows.map((row) => ({
+                              label: `${row.strategy} · ${row.instruments} · ${row.periodStart} to ${row.periodEnd}`,
+                              value: row.id,
+                            }))
+                          : []),
+                      ]}
+                      size="compact"
+                      value={selectedBacktest}
+                    />
+                  )}
+                </div>
+              )}
               <TerminalToggleChip
                 checked={showFlowMarks}
                 inputDataAttrs={{ "data-flow-marks-toggle": "" }}

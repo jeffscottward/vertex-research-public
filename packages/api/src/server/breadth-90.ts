@@ -118,7 +118,8 @@ const collect = api.breadth90.collect
 
 /** Reads the Breadth-90 snapshot directly from storage; shared by breadth90.get and marketRegime.get. */
 export const readBreadth90 = async (
-  repository: Breadth90Repository
+  repository: Breadth90Repository,
+  options: Readonly<{ redactBasket?: boolean }> = {}
 ): Promise<Breadth90GetOutput> => {
   const [status, days, events] = await Promise.all([
     repository.getStatus(),
@@ -136,9 +137,10 @@ export const readBreadth90 = async (
             armedOn: status.armedOn,
             asOf: status.asOf.toISOString(),
             // reportPath is a file path on the collector host: it is stored for the desk, and no
-            // reader of this snapshot gets it.
+            // reader of this snapshot gets it. Guest accounts also receive null for basket so the
+            // owner's dip-basket tickers and % NLV sizing tiers are never exposed.
             basket:
-              status.basket === null
+              options.redactBasket === true || status.basket === null
                 ? null
                 : { ...status.basket, reportPath: null },
             sessionsLeft: status.sessionsLeft,
@@ -152,7 +154,9 @@ export const readBreadth90 = async (
 const get = api.breadth90.get
   .use(requireOperator)
   .handler(({ context, errors }) =>
-    readBreadth90(repositoryFor(context, errors as unknown as Failures))
+    readBreadth90(repositoryFor(context, errors as unknown as Failures), {
+      redactBasket: context.callerIsGuest === true,
+    })
   );
 
 export const breadth90Router = { collect, get };

@@ -355,17 +355,16 @@ export const createApiContext = (
       return session;
     },
     requireSession: () => {
-      cachedSession ??= dependencies
-        .requireSession(request.headers)
-        .then((session) => {
-          if (session.factorRequired === true && session.factor === null) {
-            throw new ORPCError("SECOND_FACTOR_REQUIRED", {
-              message: "Passkey second factor required",
-              status: 403,
-            });
-          }
-          return session;
-        });
+      cachedSession ??= (async () => {
+        const session = await dependencies.requireSession(request.headers);
+        if (session.factorRequired === true && session.factor === null) {
+          throw new ORPCError("SECOND_FACTOR_REQUIRED", {
+            message: "Passkey second factor required",
+            status: 403,
+          });
+        }
+        return session;
+      })();
       return cachedSession;
     },
     ...(dependencies.vertexOrders === undefined

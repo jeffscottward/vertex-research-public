@@ -205,6 +205,10 @@ describe("guest role isolation gate", () => {
     "account.addresses.list",
     "account.addresses.create",
     "preferences.update",
+    "openbb.priceFreshness",
+    "lseData.status",
+    "lseData.candles",
+    "lseData.optionsChain",
     "flow.collect",
     "breadth90.collect",
     "sectorBreadth.collect",
@@ -316,6 +320,23 @@ describe("guest isolation end-to-end through oRPC handler and requireOperator", 
       } as unknown as PaperOrdersRepository);
 
     const repositories = {
+      breadth90: {
+        getStatus: vi.fn(async () => ({
+          armedOn: "2026-12-18",
+          asOf: at,
+          basket: {
+            reportPath: "/private/dip-basket/basket.json",
+            rulesNote: "Owner private sizing note",
+            summary: "Owner dip basket",
+            tiers: [{ label: "Tier 1", tickers: ["AAPL"], weightPctNlv: 5 }],
+          },
+          sessionsLeft: 3,
+          state: "ARMED",
+          strict: true,
+        })),
+        listRecentDays: vi.fn(async () => []),
+        listRecentEvents: vi.fn(async () => []),
+      },
       dashboard: {
         getFeatureSummary: vi.fn(async () => ({
           active: 0,
@@ -383,6 +404,11 @@ describe("guest isolation end-to-end through oRPC handler and requireOperator", 
     const summary = await client.dashboard.summary({});
     expect(summary.session.role).toBe("guest");
     expect(summary.session.userId).toBe(GUEST_ID);
+
+    // Allowed: breadth90.get returns public breadth state with owner's dip basket redacted to null
+    const breadth = await client.breadth90.get({});
+    expect(breadth.status?.state).toBe("ARMED");
+    expect(breadth.status?.basket).toBeNull();
 
     // Denied: every owner portfolio, IBKR, redeployment, order, admin, notes endpoint
     await expect(client.portfolioMonitor.snapshot({})).rejects.toMatchObject({

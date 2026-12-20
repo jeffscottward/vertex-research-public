@@ -20,7 +20,7 @@ export const user = pgTable("user", {
     .defaultNow()
     .$onUpdate(() => /* @__PURE__ */ new Date())
     .notNull(),
-  role: text("role", { enum: ["member", "admin"] })
+  role: text("role", { enum: ["member", "admin", "guest"] })
     .default("member")
     .notNull(),
   status: text("status", { enum: ["active", "suspended", "deactivated"] })

@@ -2203,5 +2203,6 @@ describe("ChartsWorkspace loads that settle after the page is gone", () => {
     expect(backtests.list).not.toHaveBeenCalled();
     expect(container.querySelector("#charts-dock-tab-jev-verdict")).toBeNull();
     expect(container.textContent).not.toContain("Trade (Paper)");
+    expect(container.textContent).not.toContain("Backtest trades");
   });
 });

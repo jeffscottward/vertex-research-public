@@ -535,6 +535,8 @@ export const createAuth = (options: AuthFactoryOptions) => {
       resetPasswordTokenExpiresIn: resetPasswordTokenExpiresInSeconds,
       revokeSessionsOnPasswordReset: true,
       sendResetPassword: async ({ user, url }) => {
+        // Guest accounts are read-only; never email password reset links for them (keep SAFE_RESET_RESPONSE).
+        if ((user as Readonly<{ role?: unknown }>).role === "guest") return;
         let allowed: boolean;
         try {
           allowed = await recipientMayReceiveMail("reset", user.email);
@@ -579,6 +581,7 @@ export const createAuth = (options: AuthFactoryOptions) => {
       sendOnSignIn: false,
       sendOnSignUp: true,
       sendVerificationEmail: async ({ user, url }) => {
+        if ((user as Readonly<{ role?: unknown }>).role === "guest") return;
         try {
           // Over the cap: skip silently so the response does not change. A
           // store failure maps to the delivery error the handler normalizes.
