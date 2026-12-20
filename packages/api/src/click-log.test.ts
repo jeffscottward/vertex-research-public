@@ -13,6 +13,7 @@ import {
   type Repositories,
 } from "@darkfactory/db/server";
 import { ORPCError } from "@orpc/client";
+import { call } from "@orpc/server";
 import { describe, expect, it, vi } from "vitest";
 
 import { redactClickRoute, redactClickText } from "./click-log-redaction.ts";
@@ -31,6 +32,7 @@ import {
 import { createApiContext } from "./server/context.ts";
 import { handleApiRequest } from "./server/handler.ts";
 import { MCP_TOOLS } from "./server/mcp.ts";
+import { appRouter } from "./server/router.ts";
 
 const PLAINTEXT = `vrk_${"D".repeat(64)}`;
 const TAB = "0f0e8a52-1d6e-4c55-9d4b-3c1f2b8b5a11";
@@ -412,6 +414,30 @@ describe("clickLog.record", () => {
       }).clickLog.record(batch()),
       "INTERNAL_SERVER_ERROR"
     );
+    const directContext = createApiContext(
+      new Request("https://darkfactory.localhost/api/orpc/clickLog/record"),
+      {
+        capabilities: {
+          ai: false,
+          analytics: false,
+          emailDelivery: false,
+          telemetryExport: false,
+        },
+        repositories: {
+          clickLog: repository(),
+        } as unknown as Repositories,
+        requestId: "request-direct-auth-err",
+        requireRole: async () => {
+          throw new Error("auth backend down");
+        },
+        requireSession: async () => {
+          throw new Error("auth backend down");
+        },
+      }
+    );
+    await expect(
+      call(appRouter.clickLog.record, batch(), { context: directContext })
+    ).rejects.toThrow("auth backend down");
   });
 });
 
