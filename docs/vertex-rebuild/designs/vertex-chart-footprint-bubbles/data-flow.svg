@@ -1,0 +1,150 @@
+<svg
+  aria-label="Data flow from IBKR historical bars and optional signed ticks into KLineCharts footprint and volume bubbles overlays"
+  height="340"
+  role="img"
+  viewBox="0 0 1040 340"
+  width="1040"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <defs>
+    <style>
+    .bg {
+      fill: #0e1014;
+    }
+    .box {
+      fill: #161a22;
+      stroke: #2f3644;
+      stroke-width: 1.5;
+    }
+    .accent {
+      fill: #161a22;
+      stroke: #eab308;
+      stroke-width: 1.5;
+    }
+    .title {
+      font-family: system-ui, -apple-system, sans-serif;
+      font-size: 15px;
+      font-weight: 700;
+      fill: #e8eaed;
+    }
+    .lbl {
+      font-family: system-ui, -apple-system, sans-serif;
+      font-size: 12.5px;
+      font-weight: 600;
+      fill: #dbdee1;
+    }
+    .sub {
+      font-family: ui-monospace, monospace;
+      font-size: 10.5px;
+      fill: #9aa0a8;
+    }
+    .arrow {
+      fill: none;
+      stroke: #9aa0a8;
+      stroke-width: 1.8;
+    }
+    .arrow-gold {
+      fill: none;
+      stroke: #eab308;
+      stroke-width: 1.8;
+    }
+    </style>
+    <marker
+      id="ah"
+      markerHeight="8"
+      markerWidth="8"
+      orient="auto"
+      refX="7"
+      refY="4"
+    >
+      <path d="M0,0 L8,4 L0,8 Z" fill="#9aa0a8" />
+    </marker>
+    <marker
+      id="ah-gold"
+      markerHeight="8"
+      markerWidth="8"
+      orient="auto"
+      refX="7"
+      refY="4"
+    >
+      <path d="M0,0 L8,4 L0,8 Z" fill="#eab308" />
+    </marker>
+  </defs>
+
+  <rect class="bg" height="340" rx="12" width="1040" />
+  <text class="title" x="28" y="34">
+    Orderflow Chart Overlays — Read-Only Data Flow
+  </text>
+
+  <!-- Column 1: Sources -->
+  <rect class="box" height="84" rx="8" width="230" x="28" y="64" />
+  <text class="lbl" x="44" y="90">IBKR Historical Bars</text>
+  <text class="sub" x="44" y="110">oRPC marketData.bars</text>
+  <text class="sub" x="44" y="128">Always loaded · OHLCV est.</text>
+
+  <rect
+    class="box"
+    height="96"
+    rx="8"
+    stroke="#22c55e"
+    stroke-opacity="0.7"
+    width="230"
+    x="28"
+    y="182"
+  />
+  <text class="lbl" x="44" y="208">IBKR Signed Prints (Lazy)</text>
+  <text class="sub" x="44" y="228">oRPC marketData.ticks</text>
+  <text class="sub" x="44" y="246">signTrades() · shared with</text>
+  <text class="sub" x="44" y="262">OrderFlowPanel (0 dup calls)</text>
+
+  <!-- Column 2: Pure Overlay Models -->
+  <rect class="accent" height="96" rx="8" width="286" x="330" y="64" />
+  <text class="lbl" x="348" y="90">footprint-overlay.ts</text>
+  <text class="sub" x="348" y="110">computeChartFootprint()</text>
+  <text class="sub" x="348" y="128">Bid×Ask cells · POC · findStacks</text>
+  <text class="sub" x="348" y="144">Right-side Session VP (POC/VAH/VAL)</text>
+
+  <rect class="accent" height="96" rx="8" width="286" x="330" y="182" />
+  <text class="lbl" x="348" y="208">volume-bubbles-overlay.ts</text>
+  <text class="sub" x="348" y="228">computeVolumeBubbles()</text>
+  <text class="sub" x="348" y="246">Area-scaled green/red circles</text>
+  <text class="sub" x="348" y="262">Min threshold · opacity · hover match</text>
+
+  <!-- Column 3: Renderer & UI -->
+  <rect
+    class="box"
+    height="106"
+    rx="8"
+    stroke="#38bdf8"
+    stroke-opacity="0.7"
+    width="320"
+    x="690"
+    y="64"
+  />
+  <text class="lbl" x="708" y="90">KLineCharts 9.8.12 Adapter</text>
+  <text class="sub" x="708" y="110">vxFootprint · vxVolumeBubbles</text>
+  <text class="sub" x="708" y="128">xAxis/yAxis pixel-locked figures</text>
+  <text class="sub" x="708" y="146">onCrosshairDetail (price + time)</text>
+
+  <rect class="box" height="86" rx="8" width="320" x="690" y="196" />
+  <text class="lbl" x="708" y="222">ChartWorkstation &amp; Controls</text>
+  <text class="sub" x="708" y="242">/charts &amp; /stock/[symbol]</text>
+  <text class="sub" x="708" y="260">
+    Floating Tooltip · Data Window · Object Tree
+  </text>
+
+  <!-- Arrows -->
+  <path class="arrow" d="M258 106 L326 106" marker-end="url(#ah)" />
+  <path class="arrow" d="M258 116 L326 218" marker-end="url(#ah)" />
+  <path class="arrow-gold" d="M258 220 L326 124" marker-end="url(#ah-gold)" />
+  <path class="arrow-gold" d="M258 230 L326 230" marker-end="url(#ah-gold)" />
+  <path class="arrow" d="M616 112 L686 112" marker-end="url(#ah)" />
+  <path class="arrow" d="M616 230 L686 138" marker-end="url(#ah)" />
+  <path class="arrow" d="M850 170 L850 192" marker-end="url(#ah)" />
+
+  <!-- Footer -->
+  <text class="sub" x="28" y="316">
+    Read-only research view · No orders · No shares · Replay suppresses live
+    ticks · Dark/Light --vx-viz-* tokens
+  </text>
+</svg>

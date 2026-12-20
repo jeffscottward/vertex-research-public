@@ -5,6 +5,7 @@ import type { DisplayCandle } from "./types.ts";
 
 export const CHART_TYPES = Object.freeze([
   { id: "candles", label: "Candles" },
+  { id: "footprint", label: "Footprint" },
   { id: "hollow", label: "Hollow candles" },
   { id: "heikin-ashi", label: "Heikin Ashi" },
   { id: "ohlc", label: "OHLC bars" },

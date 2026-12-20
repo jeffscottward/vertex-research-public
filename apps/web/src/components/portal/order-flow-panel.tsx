@@ -79,10 +79,16 @@ export type OrderFlowInstrument = Readonly<{
 }>;
 
 export interface OrderFlowPanelProps {
+  /** Optional tick snapshot already fetched from the chart toolbar, avoiding duplicate IBKR calls. */
+  readonly externalTicks?: MarketTicksOutput | null | undefined;
   readonly gateway?: OrderFlowGateway | undefined;
   readonly instrument: OrderFlowInstrument;
   /** Bars gateway for the TPO's 30-minute bars. */
   readonly marketData: MarketDataGateway;
+  /** Notifies the parent chart whenever fresh IBKR ticks settle so on-chart overlays upgrade live. */
+  readonly onTicksLoaded?:
+    | ((ticks: MarketTicksOutput | null) => void)
+    | undefined;
   /** Optional stored IBKR flow_events (stacked_imbalance, absorption) to correlate on the footprint. */
   readonly storedEvents?: readonly FlowSnapshotEvent[] | undefined;
   /** IBKR contract timeZoneId (clock times and TPO sessions); UTC when null or unknown. */
@@ -300,9 +306,11 @@ const SelectField = ({
 };
 
 export const OrderFlowPanel = ({
+  externalTicks = null,
   instrument,
   timeZoneId,
   marketData,
+  onTicksLoaded,
   storedEvents,
   gateway: supplied,
 }: OrderFlowPanelProps) => {
@@ -390,11 +398,15 @@ export const OrderFlowPanel = ({
   const start = async () => {
     setStarted(true);
     refreshDepth();
-    await loadTicks(ticksInput());
+    if (externalTicks === null) await loadTicks(ticksInput());
     await loadBars(barsInput());
   };
 
-  const tickData = shownData(ticks);
+  const panelTickData = shownData(ticks);
+  useEffect(() => {
+    if (panelTickData !== null) onTicksLoaded?.(panelTickData);
+  }, [onTicksLoaded, panelTickData]);
+  const tickData = panelTickData ?? externalTicks;
   const signed = useMemo(
     () =>
       tickData === null ? [] : signTrades(tickData.trades, tickData.quotes),

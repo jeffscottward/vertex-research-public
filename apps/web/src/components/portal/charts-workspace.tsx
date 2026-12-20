@@ -90,6 +90,7 @@ import type {
   ChartMarker,
   DisplayCandle,
 } from "../../features/charts/types.ts";
+import { useChartTicks } from "../../features/charts/use-chart-ticks.ts";
 import { useOrderflowProfiles } from "../../features/charts/use-orderflow-profiles.ts";
 import {
   createBrowserOpenbbGateway,
@@ -1217,6 +1218,24 @@ export const ChartsWorkspace = ({
 
   const shown = marketLabel(data?.request ?? form);
   const [orderflowProfiles, setOrderflowProfiles] = useOrderflowProfiles(shown);
+  const tickInstrument = useMemo(
+    () =>
+      data === null
+        ? null
+        : {
+            contractMonth: data.request.contractMonth,
+            currency: data.request.currency,
+            exchange: data.request.exchange,
+            secType: data.request.secType,
+            symbol: data.request.symbol,
+          },
+    [data]
+  );
+  const chartTicks = useChartTicks({
+    gateway: orderFlow,
+    instrument: tickInstrument,
+    replayActive: replay.active,
+  });
   const activeIntervalKey = interval ?? form.barSize;
   const activeReplayBar = replay.active ? replayCandles.at(-1) : undefined;
   useEffect(() => {
@@ -1453,16 +1472,28 @@ export const ChartsWorkspace = ({
                         }
                       >
                         <LazyMarketBarsChart
+                          barSeconds={barSeconds}
                           candles={replayCandles}
                           expectedMove={expectedMove.cone}
                           gammaLevels={gammaLevels.overlay}
                           label={`${data.contract.localSymbol} ${interval ?? data.request.barSize} bars`}
                           markers={markers}
+                          onLoadTicks={
+                            chartTicks.canLoad
+                              ? () => {
+                                  void chartTicks.loadTicks();
+                                }
+                              : undefined
+                          }
                           orderflowProfiles={orderflowProfiles}
                           pricePrecision={pricePrecisionFor(data)}
                           seriesPane={oi.pane}
+                          signedTrades={chartTicks.signedTrades}
                           studies={studies}
                           symbol={data.contract.localSymbol}
+                          tickSize={chartTicks.tickSize}
+                          ticksError={chartTicks.error}
+                          ticksLoading={chartTicks.loading}
                         />
                       </Suspense>
                       <div className="space-y-2 px-3 sm:px-4">
@@ -1619,7 +1650,8 @@ export const ChartsWorkspace = ({
               role="tabpanel"
             >
               <OrderFlowPanel
-                gateway={orderFlow}
+                externalTicks={chartTicks.tickData}
+                gateway={chartTicks.gateway}
                 instrument={{
                   contractMonth: data.request.contractMonth,
                   currency: data.request.currency,
@@ -1629,6 +1661,7 @@ export const ChartsWorkspace = ({
                 }}
                 key={`${data.request.symbol}|${data.request.secType}|${data.request.exchange}|${data.request.currency}|${data.request.contractMonth ?? ""}`}
                 marketData={marketData}
+                onTicksLoaded={chartTicks.onPanelTicksLoaded}
                 storedEvents={
                   flowEventsState.type === "ready"
                     ? flowEventsState.events

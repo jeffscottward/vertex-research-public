@@ -22,7 +22,17 @@ import {
   expectedMoveTargetIndex,
   sameExpectedMoveCone,
   validExpectedMoveCone,
+  withAlpha,
 } from "./expected-move-overlay.ts";
+import {
+  FOOTPRINT_GROUP_ID,
+  FOOTPRINT_OVERLAY,
+  FOOTPRINT_RIGHT_GUTTER_PX,
+  footprintOverlayData,
+  footprintOverlayFigures,
+  sameFootprintOverlay,
+  validFootprintOverlay,
+} from "./footprint-overlay.ts";
 import {
   GAMMA_LEVELS_GROUP_ID,
   GAMMA_LEVELS_OVERLAY,
@@ -45,12 +55,15 @@ import type {
   ChartMarker,
   ChartPalette,
   ChartStudies,
+  CrosshairDetail,
   DisplayCandle,
   ExpectedMoveCone,
+  FootprintOverlayModel,
   GammaLevelsOverlay,
   OrderflowProfilesOverlay,
   ScriptLayer,
   SeriesPane,
+  VolumeBubblesOverlay,
 } from "./types.ts";
 import {
   indicatorTemplate,
@@ -61,6 +74,14 @@ import {
   type VertexStudyId,
 } from "./vertex-studies.ts";
 import { NO_VOLUME_LABEL, volumeField } from "./volume.ts";
+import {
+  sameVolumeBubblesOverlay,
+  VOLUME_BUBBLES_GROUP_ID,
+  VOLUME_BUBBLES_OVERLAY,
+  validVolumeBubblesOverlay,
+  volumeBubblesFigures,
+  volumeBubblesOverlayData,
+} from "./volume-bubbles-overlay.ts";
 import {
   type ChartType,
   type Drawing,
@@ -226,10 +247,12 @@ export const drawingFromOverlay = (
 const CANDLE_STYLE = Object.freeze({
   area: "Area",
   candles: "CandleSolid",
+  footprint: "Ohlc",
   "heikin-ashi": "CandleSolid",
   hollow: "CandleUpStroke",
   ohlc: "Ohlc",
 } as const satisfies Record<ChartType, string>);
+const FOOTPRINT_MIN_BAR_SPACE = 48;
 const CANDLE_PANE_ID = "candle_pane";
 const MAX_STUDY_PERIODS = 4;
 const MAX_CHART_MARKERS = 4096;
@@ -795,6 +818,46 @@ export const createKLineRenderer: CandleRendererFactory = async (
     needDefaultYAxisFigure: false,
     totalStep: 2,
   });
+  let candlePaneBounds: Readonly<{ width: number; height: number }> | null =
+    null;
+  library.registerOverlay({
+    createPointFigures: ({ barSpace, bounding, overlay, xAxis, yAxis }) => {
+      if (bounding.width > 0 && bounding.height > 0) {
+        candlePaneBounds = { height: bounding.height, width: bounding.width };
+      }
+      return [
+        ...footprintOverlayFigures(
+          overlay.extendData,
+          bounding,
+          barSpace,
+          xAxis,
+          yAxis
+        ),
+      ];
+    },
+    name: FOOTPRINT_OVERLAY,
+    needDefaultPointFigure: false,
+    needDefaultXAxisFigure: false,
+    needDefaultYAxisFigure: false,
+    totalStep: 2,
+    zLevel: -2,
+  });
+  library.registerOverlay({
+    createPointFigures: ({ bounding, overlay, xAxis, yAxis }) => {
+      if (bounding.width > 0 && bounding.height > 0) {
+        candlePaneBounds = { height: bounding.height, width: bounding.width };
+      }
+      return [
+        ...volumeBubblesFigures(overlay.extendData, bounding, xAxis, yAxis),
+      ];
+    },
+    name: VOLUME_BUBBLES_OVERLAY,
+    needDefaultPointFigure: false,
+    needDefaultXAxisFigure: false,
+    needDefaultYAxisFigure: false,
+    totalStep: 2,
+    zLevel: -1,
+  });
   for (const id of VERTEX_STUDY_IDS)
     library.registerIndicator(
       indicatorTemplate(VERTEX_STUDIES[id], options.pricePrecision)
@@ -913,25 +976,31 @@ export const createKLineRenderer: CandleRendererFactory = async (
   // the first bar, so they are placed again when the bar count or the last bar changes.
   let activeCone: ExpectedMoveCone | null = null;
   let activeConeSpan: number | null = null;
+  let activeFootprint: FootprintOverlayModel | null = null;
+  let activeVolumeBubbles: VolumeBubblesOverlay | null = null;
+  const syncOffsetRight = () => {
+    if (typeof chart.setOffsetRightDistance !== "function") return;
+    let targetOffset = defaultOffsetRight;
+    if (activeFootprint !== null) {
+      targetOffset = Math.max(targetOffset, FOOTPRINT_RIGHT_GUTTER_PX);
+    }
+    if (activeConeSpan !== null) {
+      const barSpace =
+        typeof chart.getBarSpace === "function" ? chart.getBarSpace() : 8;
+      const maxOffsetRight =
+        element.clientWidth > 0
+          ? Math.max(260, Math.min(480, Math.floor(element.clientWidth * 0.45)))
+          : 260;
+      targetOffset = Math.max(
+        targetOffset,
+        Math.min(maxOffsetRight, (activeConeSpan + 6) * barSpace)
+      );
+    }
+    chart.setOffsetRightDistance(targetOffset);
+  };
   const syncExpectedMoveOffset = (nextSpan: number | null) => {
     activeConeSpan = nextSpan;
-    if (typeof chart.setOffsetRightDistance !== "function") return;
-    if (nextSpan === null) {
-      chart.setOffsetRightDistance(defaultOffsetRight);
-      return;
-    }
-    const barSpace =
-      typeof chart.getBarSpace === "function" ? chart.getBarSpace() : 8;
-    const maxOffsetRight =
-      element.clientWidth > 0
-        ? Math.max(260, Math.min(480, Math.floor(element.clientWidth * 0.45)))
-        : 260;
-    chart.setOffsetRightDistance(
-      Math.max(
-        defaultOffsetRight,
-        Math.min(maxOffsetRight, (nextSpan + 6) * barSpace)
-      )
-    );
+    syncOffsetRight();
   };
   const applyExpectedMove = (
     cone: ExpectedMoveCone | null,
@@ -1012,6 +1081,31 @@ export const createKLineRenderer: CandleRendererFactory = async (
       })),
     });
   };
+  const applyFootprint = (model: FootprintOverlayModel | null) => {
+    chart.removeOverlay({ groupId: FOOTPRINT_GROUP_ID });
+    syncOffsetRight();
+    const last = previous.at(-1);
+    if (model === null || last === undefined) return;
+    chart.createOverlay({
+      extendData: footprintOverlayData(model, palette, options.pricePrecision),
+      groupId: FOOTPRINT_GROUP_ID,
+      lock: true,
+      name: FOOTPRINT_OVERLAY,
+      points: [{ dataIndex: previous.length - 1, value: last.close }],
+    });
+  };
+  const applyVolumeBubbles = (overlay: VolumeBubblesOverlay | null) => {
+    chart.removeOverlay({ groupId: VOLUME_BUBBLES_GROUP_ID });
+    const last = previous.at(-1);
+    if (overlay === null || last === undefined) return;
+    chart.createOverlay({
+      extendData: volumeBubblesOverlayData(overlay, palette),
+      groupId: VOLUME_BUBBLES_GROUP_ID,
+      lock: true,
+      name: VOLUME_BUBBLES_OVERLAY,
+      points: [{ dataIndex: previous.length - 1, value: last.close }],
+    });
+  };
   const remember = (
     values: readonly DisplayCandle[],
     newLast: number,
@@ -1026,6 +1120,8 @@ export const createKLineRenderer: CandleRendererFactory = async (
       if (activeGammaLevels !== null) applyGammaLevels(activeGammaLevels);
       if (activeOrderflowProfiles !== null)
         applyOrderflowProfiles(activeOrderflowProfiles);
+      if (activeFootprint !== null) applyFootprint(activeFootprint);
+      if (activeVolumeBubbles !== null) applyVolumeBubbles(activeVolumeBubbles);
     }
   };
   const replace = (values: readonly DisplayCandle[]) => {
@@ -1044,6 +1140,8 @@ export const createKLineRenderer: CandleRendererFactory = async (
       applyExpectedMove(null, false);
       applyGammaLevels(null);
       applyOrderflowProfiles(null);
+      applyFootprint(null);
+      applyVolumeBubbles(null);
       return;
     }
     const samePrefix =
@@ -1505,11 +1603,78 @@ export const createKLineRenderer: CandleRendererFactory = async (
     activeOrderflowProfiles = overlay;
     applyOrderflowProfiles(overlay);
   };
+  const setFootprint = (model: FootprintOverlayModel | null) => {
+    if (model !== null && !validFootprintOverlay(model))
+      throw new TypeError("Invalid footprint overlay");
+    if (disposed || sameFootprintOverlay(activeFootprint, model)) return;
+    activeFootprint = model;
+    applyFootprint(model);
+  };
+  const setVolumeBubbles = (overlay: VolumeBubblesOverlay | null) => {
+    if (overlay !== null && !validVolumeBubblesOverlay(overlay))
+      throw new TypeError("Invalid volume bubbles overlay");
+    if (disposed || sameVolumeBubblesOverlay(activeVolumeBubbles, overlay))
+      return;
+    activeVolumeBubbles = overlay;
+    applyVolumeBubbles(overlay);
+  };
+  let savedBarSpaceBeforeFootprint: number | null = null;
+  let currentChartType: ChartType = "candles";
   const setChartType = (type: ChartType) => {
     if (disposed) return;
-    chart.setStyles({
-      candle: { type: library.CandleType[CANDLE_STYLE[type]] },
-    });
+    const isFootprint = type === "footprint";
+    const transitionFootprint = isFootprint || currentChartType === "footprint";
+    if (transitionFootprint) {
+      const risingColor = isFootprint
+        ? withAlpha(palette.rising, 0.25)
+        : palette.rising;
+      const fallingColor = isFootprint
+        ? withAlpha(palette.falling, 0.25)
+        : palette.falling;
+      const neutralColor = isFootprint
+        ? withAlpha(palette.foreground, 0.25)
+        : palette.foreground;
+      chart.setStyles({
+        candle: {
+          bar: {
+            downBorderColor: fallingColor,
+            downColor: fallingColor,
+            downWickColor: fallingColor,
+            noChangeBorderColor: neutralColor,
+            noChangeColor: neutralColor,
+            noChangeWickColor: neutralColor,
+            upBorderColor: risingColor,
+            upColor: risingColor,
+            upWickColor: risingColor,
+          },
+          type: library.CandleType[CANDLE_STYLE[type]],
+        },
+      });
+    } else {
+      chart.setStyles({
+        candle: { type: library.CandleType[CANDLE_STYLE[type]] },
+      });
+    }
+    if (
+      typeof chart.getBarSpace === "function" &&
+      typeof chart.setBarSpace === "function"
+    ) {
+      if (isFootprint && currentChartType !== "footprint") {
+        const currentSpace = chart.getBarSpace();
+        savedBarSpaceBeforeFootprint = currentSpace;
+        if (currentSpace < FOOTPRINT_MIN_BAR_SPACE) {
+          chart.setBarSpace(FOOTPRINT_MIN_BAR_SPACE);
+        }
+      } else if (
+        !isFootprint &&
+        currentChartType === "footprint" &&
+        savedBarSpaceBeforeFootprint !== null
+      ) {
+        chart.setBarSpace(savedBarSpaceBeforeFootprint);
+        savedBarSpaceBeforeFootprint = null;
+      }
+    }
+    currentChartType = type;
     return;
   };
   const onCrosshair = (listener: (timestamp: number | null) => void) => {
@@ -1521,6 +1686,77 @@ export const createKLineRenderer: CandleRendererFactory = async (
       return listener(crosshair?.kLineData?.timestamp ?? null);
     });
     return;
+  };
+  const onCrosshairDetail = (
+    listener: (detail: CrosshairDetail | null) => void
+  ): (() => void) => {
+    if (disposed) return () => undefined;
+    const handler = (data: unknown) => {
+      const crosshair = data as
+        | {
+            paneId?: string;
+            x?: number;
+            y?: number;
+            dataIndex?: number;
+            kLineData?: { timestamp?: number };
+          }
+        | undefined;
+      if (
+        crosshair?.paneId !== CANDLE_PANE_ID ||
+        typeof crosshair.x !== "number" ||
+        typeof crosshair.y !== "number" ||
+        typeof crosshair.kLineData?.timestamp !== "number"
+      ) {
+        listener(null);
+        return;
+      }
+      let price: number | null = null;
+      if (typeof chart.convertFromPixel === "function") {
+        const converted = chart.convertFromPixel(
+          [{ x: crosshair.x, y: crosshair.y }],
+          { paneId: CANDLE_PANE_ID }
+        );
+        const first = Array.isArray(converted) ? converted[0] : converted;
+        if (typeof first?.value === "number" && Number.isFinite(first.value)) {
+          price = first.value;
+        }
+      }
+      listener({
+        dataIndex:
+          typeof crosshair.dataIndex === "number" ? crosshair.dataIndex : -1,
+        paneHeight: candlePaneBounds?.height ?? element.clientHeight,
+        paneWidth: candlePaneBounds?.width ?? element.clientWidth,
+        price,
+        timestamp: crosshair.kLineData.timestamp,
+        x: crosshair.x,
+        y: crosshair.y,
+      });
+    };
+    chart.subscribeAction(library.ActionType.OnCrosshairChange, handler);
+    return () => {
+      if (!disposed && typeof chart.unsubscribeAction === "function") {
+        chart.unsubscribeAction(library.ActionType.OnCrosshairChange, handler);
+      }
+    };
+  };
+  const projectPoint = (
+    dataIndex: number,
+    price: number
+  ): Readonly<{ x: number; y: number }> | null => {
+    if (disposed || typeof chart.convertToPixel !== "function") return null;
+    const raw = chart.convertToPixel([{ dataIndex, value: price }], {
+      paneId: CANDLE_PANE_ID,
+    });
+    const pt = Array.isArray(raw) ? raw[0] : raw;
+    if (
+      typeof pt?.x === "number" &&
+      Number.isFinite(pt.x) &&
+      typeof pt.y === "number" &&
+      Number.isFinite(pt.y)
+    ) {
+      return { x: pt.x, y: pt.y };
+    }
+    return null;
   };
   const syncPaneGaps = () => {
     if (typeof chart.setPaneOptions !== "function") return;
@@ -1553,6 +1789,8 @@ export const createKLineRenderer: CandleRendererFactory = async (
     clearMeasure,
     dispose,
     onCrosshair,
+    onCrosshairDetail,
+    projectPoint,
     replace,
     resize: () => {
       if (disposed) return;
@@ -1578,12 +1816,14 @@ export const createKLineRenderer: CandleRendererFactory = async (
     setChartType,
     setDrawings,
     setExpectedMove,
+    setFootprint,
     setGammaLevels,
     setMarkers,
     setOrderflowProfiles,
     setScriptPlots,
     setSeriesPane,
     setStudies,
+    setVolumeBubbles,
     snapshot,
     startDrawing,
     startMeasure,

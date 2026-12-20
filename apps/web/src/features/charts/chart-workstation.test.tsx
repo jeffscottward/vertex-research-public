@@ -1204,4 +1204,148 @@ describe("chart workstation series pane", () => {
       "Orderflow profile overlays could not be drawn on the chart."
     );
   });
+
+  it("toggles Footprint and Volume Bubbles modes, shows floating hover tooltip, clears on pointer leave, and handles renderer errors", async () => {
+    let detailCb:
+      | ((
+          detail: {
+            dataIndex: number;
+            paneHeight: number;
+            paneWidth: number;
+            price: number | null;
+            timestamp: number;
+            x: number;
+            y: number;
+          } | null
+        ) => void)
+      | undefined;
+    const unsub = vi.fn();
+    const ok = {
+      ...fakeRenderer().renderer,
+      onCrosshairDetail: vi.fn((cb: typeof detailCb) => {
+        detailCb = cb;
+        return unsub;
+      }),
+      projectPoint: vi.fn(() => ({ x: 120, y: 150 })),
+      setFootprint: vi.fn(),
+      setVolumeBubbles: vi.fn(),
+    };
+    const { host } = await mount(ok, null, "SPY");
+
+    // Change chart type to hollow, toggle Footprint on -> enters footprint -> toggle off restores hollow
+    const typeTrigger =
+      host.querySelector<HTMLButtonElement>("[data-chart-type]");
+    await act(async () => typeTrigger?.click());
+    const hollowOpt = [
+      ...document.querySelectorAll<HTMLElement>('[role="option"]'),
+    ].find((opt) => opt.textContent?.trim() === "Hollow candles");
+    await act(async () => hollowOpt?.click());
+    expect(ok.setChartType).toHaveBeenLastCalledWith("hollow");
+
+    const fpBtn = host.querySelector<HTMLButtonElement>(
+      "[data-chart-footprint-toggle]"
+    );
+    await act(async () => fpBtn?.click());
+    expect(ok.setChartType).toHaveBeenLastCalledWith("footprint");
+    expect(ok.setFootprint).toHaveBeenLastCalledWith(
+      expect.objectContaining({ source: "ohlcv" })
+    );
+    expect(host.querySelector("[data-footprint-status-bar]")).not.toBeNull();
+    expect(host.textContent).toContain("Footprint (OHLCV est.");
+
+    // Enable Volume Bubbles while Footprint is active (replaces FootprintStatusBar with VolumeBubblesBar)
+    const vbBtn = host.querySelector<HTMLButtonElement>(
+      "[data-chart-bubbles-toggle]"
+    );
+    await act(async () => vbBtn?.click());
+    expect(host.querySelector("[data-volume-bubbles-controls]")).not.toBeNull();
+    expect(host.querySelector("[data-footprint-status-bar]")).toBeNull();
+    expect(ok.setVolumeBubbles).toHaveBeenLastCalledWith(
+      expect.objectContaining({ stackBadge: true })
+    );
+
+    // Lower threshold to All so sample candles definitely have bubbles, then trigger hover tooltip
+    const thresholdTrigger = host.querySelector<HTMLButtonElement>(
+      "[data-bubble-threshold]"
+    );
+    await act(async () => thresholdTrigger?.click());
+    const allOpt = [
+      ...document.querySelectorAll<HTMLElement>('[role="option"]'),
+    ].find((opt) => opt.textContent?.trim() === "All");
+    await act(async () => allOpt?.click());
+
+    await act(async () => {
+      detailCb?.({
+        dataIndex: 0,
+        paneHeight: 400,
+        paneWidth: 800,
+        price: 100,
+        timestamp: candles[0]!.timestamp,
+        x: 120,
+        y: 150,
+      });
+    });
+    expect(host.querySelector("[data-volume-bubble-tooltip]")).not.toBeNull();
+    expect(host.textContent).toContain("Volume bubbles (OHLCV est.");
+
+    // Non-touch pointer leave clears tooltip (React builds onPointerLeave from pointerout).
+    const wrapper = host.querySelector(
+      "[data-chart-layout='full-bleed'] > div"
+    );
+    await act(async () => {
+      const event = new MouseEvent("pointerout", {
+        bubbles: true,
+        relatedTarget: document.body,
+      });
+      Object.defineProperty(event, "pointerType", { value: "mouse" });
+      wrapper?.dispatchEvent(event);
+    });
+    expect(host.querySelector("[data-volume-bubble-tooltip]")).toBeNull();
+
+    // Toggle Footprint off restores previous non-footprint chart type ("hollow")
+    await act(async () => fpBtn?.click());
+    expect(ok.setChartType).toHaveBeenLastCalledWith("hollow");
+
+    // Selecting Footprint directly via Chart type dropdown preserves prior non-footprint type
+    await act(async () => typeTrigger?.click());
+    const fpOpt = [
+      ...document.querySelectorAll<HTMLElement>('[role="option"]'),
+    ].find((opt) => opt.textContent?.trim() === "Footprint");
+    await act(async () => fpOpt?.click());
+    expect(ok.setChartType).toHaveBeenLastCalledWith("footprint");
+
+    // Renderer errors on setFootprint and setVolumeBubbles surface in status without throwing
+    const throwing = {
+      ...fakeRenderer().renderer,
+      setFootprint: vi.fn((next: unknown) => {
+        if (next !== null) throw new Error("fp fail");
+      }),
+      setVolumeBubbles: vi.fn((next: unknown) => {
+        if (next !== null) throw new Error("vb fail");
+      }),
+    };
+    const { host: errHost } = await mount(throwing, null, "SPY");
+    await act(async () =>
+      errHost
+        .querySelector<HTMLButtonElement>("[data-chart-bubbles-toggle]")
+        ?.click()
+    );
+    expect(errHost.textContent).toContain(
+      "Volume bubbles overlay could not be drawn on the chart."
+    );
+    await act(async () =>
+      errHost
+        .querySelector<HTMLButtonElement>("[data-chart-bubbles-toggle]")
+        ?.click()
+    );
+    await act(async () =>
+      errHost
+        .querySelector<HTMLButtonElement>("[data-chart-footprint-toggle]")
+        ?.click()
+    );
+    expect(errHost.textContent).toContain(
+      "Footprint overlay could not be drawn on the chart."
+    );
+    expect(unsub).not.toHaveBeenCalled();
+  });
 });

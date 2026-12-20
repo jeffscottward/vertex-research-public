@@ -24,6 +24,11 @@ import {
   EXPECTED_MOVE_OVERLAY,
 } from "./expected-move-overlay.ts";
 import {
+  computeChartFootprint,
+  FOOTPRINT_GROUP_ID,
+  FOOTPRINT_OVERLAY,
+} from "./footprint-overlay.ts";
+import {
   GAMMA_LEVELS_GROUP_ID,
   GAMMA_LEVELS_OVERLAY,
 } from "./gamma-levels-overlay.ts";
@@ -50,6 +55,11 @@ import {
 } from "./orderflow-profiles-overlay.ts";
 import type { ExpectedMoveCone, OrderflowProfilesOverlay } from "./types.ts";
 import { VERTEX_STUDY_IDS, type VertexStudyId } from "./vertex-studies.ts";
+import {
+  computeVolumeBubbles,
+  VOLUME_BUBBLES_GROUP_ID,
+  VOLUME_BUBBLES_OVERLAY,
+} from "./volume-bubbles-overlay.ts";
 
 const bar: DisplayCandle = {
   close: 10.5,
@@ -1548,5 +1558,266 @@ describe("pinned KLine browser adapter (authored, not executed)", () => {
     expect(fake.scrollToRealTime).not.toHaveBeenCalled();
     expect(fake.createOverlay).not.toHaveBeenCalled();
     expect(fake.removeOverlay).not.toHaveBeenCalled();
+  });
+
+  it("renders, updates, re-applies, and clears footprint & volume bubbles overlays, zooms barSpace, and handles crosshairDetail/projectPoint", async () => {
+    stubBrowser();
+    let crosshairCallback: ((data: unknown) => void) | undefined;
+    const fake = {
+      ...studyChart(),
+      convertFromPixel: vi.fn((coords: { x?: number; y?: number }[]) => [
+        { value: (coords[0]?.y ?? 0) === 120 ? 101.5 : Number.NaN },
+      ]),
+      convertToPixel: vi.fn(
+        (points: { dataIndex?: number; value?: number }[]) => [
+          {
+            x: (points[0]?.dataIndex ?? 0) * 40 + 50,
+            y: points[0]?.value === -1 ? Number.NaN : 120,
+          },
+        ]
+      ),
+      setBarSpace: vi.fn(),
+      subscribeAction: vi.fn((_action: string, cb: (data: unknown) => void) => {
+        crosshairCallback = cb;
+      }),
+      unsubscribeAction: vi.fn(),
+    };
+    mocks.init.mockReturnValue(fake);
+    const el = { clientHeight: 400, clientWidth: 800 } as HTMLElement;
+    const renderer = await createKLineRenderer(
+      el,
+      options(new AbortController().signal)
+    );
+    const b1: DisplayCandle = {
+      ...bar,
+      close: 101,
+      high: 102,
+      id: "fp1",
+      low: 100,
+      open: 100,
+      timestamp: 1_700_000_000_000,
+      volume: 400,
+    };
+    const b2: DisplayCandle = {
+      ...bar,
+      close: 103,
+      high: 104,
+      id: "fp2",
+      low: 101,
+      open: 101,
+      timestamp: 1_700_000_060_000,
+      volume: 800,
+    };
+    renderer.replace([b1, b2]);
+
+    // Invoke registered overlay templates directly to cover template callbacks.
+    const registered = mocks.registerOverlay.mock.calls.map(
+      (c) =>
+        c[0] as {
+          name: string;
+          createPointFigures: (params: Record<string, unknown>) => unknown[];
+        }
+    );
+    const fpTpl = registered.find((tpl) => tpl.name === FOOTPRINT_OVERLAY);
+    const vbTpl = registered.find((tpl) => tpl.name === VOLUME_BUBBLES_OVERLAY);
+    expect(
+      fpTpl?.createPointFigures({
+        bounding: { height: 0, width: 0 },
+        overlay: { extendData: null },
+      })
+    ).toEqual([]);
+    expect(
+      vbTpl?.createPointFigures({
+        bounding: { height: 0, width: 0 },
+        overlay: { extendData: null },
+      })
+    ).toEqual([]);
+    // Non-zero bounding records candle-pane bounds for onCrosshairDetail (Minor #4)
+    expect(
+      fpTpl?.createPointFigures({
+        bounding: { height: 320, width: 640 },
+        overlay: { extendData: null },
+      })
+    ).toEqual([]);
+    expect(
+      vbTpl?.createPointFigures({
+        bounding: { height: 320, width: 640 },
+        overlay: { extendData: null },
+      })
+    ).toEqual([]);
+
+    // Footprint overlay lifecycle: valid, duplicate no-op, invalid throw, re-apply on replace, clear
+    const fpModel = computeChartFootprint([b1, b2])!;
+    renderer.setFootprint?.(fpModel);
+    expect(fake.createOverlay).toHaveBeenCalledWith(
+      expect.objectContaining({
+        groupId: FOOTPRINT_GROUP_ID,
+        name: FOOTPRINT_OVERLAY,
+      })
+    );
+    expect(fake.setOffsetRightDistance).toHaveBeenCalled();
+    fake.createOverlay.mockClear();
+    renderer.setFootprint?.(fpModel); // duplicate no-op
+    expect(fake.createOverlay).not.toHaveBeenCalled();
+    expect(() => renderer.setFootprint?.({ ...fpModel, bars: [] })).toThrow(
+      TypeError
+    );
+
+    // Volume bubbles overlay lifecycle: valid, duplicate no-op, invalid throw, re-apply
+    const vbModel = computeVolumeBubbles([b1, b2], {
+      enabled: true,
+      minMultiple: 0,
+      opacity: 0.75,
+      side: "all",
+    })!;
+    const vbOverlay = {
+      activeBubbleId: null,
+      model: vbModel,
+      opacity: 0.75 as const,
+      stackBadge: true,
+    };
+    renderer.setVolumeBubbles?.(vbOverlay);
+    expect(fake.createOverlay).toHaveBeenCalledWith(
+      expect.objectContaining({
+        groupId: VOLUME_BUBBLES_GROUP_ID,
+        name: VOLUME_BUBBLES_OVERLAY,
+      })
+    );
+    fake.createOverlay.mockClear();
+    renderer.setVolumeBubbles?.(vbOverlay);
+    expect(fake.createOverlay).not.toHaveBeenCalled();
+    expect(() =>
+      renderer.setVolumeBubbles?.({ ...vbOverlay, opacity: 0 as 0.75 })
+    ).toThrow(TypeError);
+
+    // Replacing bars re-applies both active overlays; empty bars clears them.
+    renderer.replace([
+      b1,
+      b2,
+      { ...b2, id: "fp3", timestamp: 1_700_000_120_000 },
+    ]);
+    expect(fake.createOverlay).toHaveBeenCalledWith(
+      expect.objectContaining({ name: FOOTPRINT_OVERLAY })
+    );
+    expect(fake.createOverlay).toHaveBeenCalledWith(
+      expect.objectContaining({ name: VOLUME_BUBBLES_OVERLAY })
+    );
+    renderer.replace([]);
+    expect(fake.removeOverlay).toHaveBeenCalledWith({
+      groupId: FOOTPRINT_GROUP_ID,
+    });
+    expect(fake.removeOverlay).toHaveBeenCalledWith({
+      groupId: VOLUME_BUBBLES_GROUP_ID,
+    });
+
+    // Entering and leaving footprint mode dims/restores candle bar colors and zooms/restores barSpace
+    renderer.setChartType?.("footprint");
+    expect(fake.setBarSpace).toHaveBeenCalledWith(48);
+    expect(fake.setStyles).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        candle: expect.objectContaining({
+          bar: expect.any(Object),
+          type: "ohlc",
+        }),
+      })
+    );
+    renderer.setChartType?.("candles");
+    expect(fake.setBarSpace).toHaveBeenLastCalledWith(8);
+    // Already zoomed >= 48 does not shrink barSpace; repeating candles does not restore again
+    fake.getBarSpace.mockReturnValueOnce(49);
+    fake.setBarSpace.mockClear();
+    renderer.setChartType?.("footprint");
+    expect(fake.setBarSpace).not.toHaveBeenCalled();
+    renderer.setChartType?.("candles");
+    renderer.setChartType?.("candles");
+
+    // onCrosshairDetail: candle pane vs sub-pane, finite vs NaN price, unsubscribe
+    const detailListener = vi.fn();
+    const unsub = renderer.onCrosshairDetail!(detailListener);
+    crosshairCallback?.({
+      dataIndex: 1,
+      kLineData: { timestamp: b2.timestamp },
+      paneId: "candle_pane",
+      x: 90,
+      y: 120,
+    });
+    expect(detailListener).toHaveBeenLastCalledWith({
+      dataIndex: 1,
+      paneHeight: 320,
+      paneWidth: 640,
+      price: 101.5,
+      timestamp: b2.timestamp,
+      x: 90,
+      y: 120,
+    });
+    // Non-array return from convertFromPixel & missing dataIndex
+    fake.convertFromPixel.mockReturnValueOnce({ value: 102.25 } as unknown as {
+      value: number;
+    }[]);
+    crosshairCallback?.({
+      kLineData: { timestamp: b2.timestamp },
+      paneId: "candle_pane",
+      x: 90,
+      y: 200,
+    });
+    expect(detailListener).toHaveBeenLastCalledWith(
+      expect.objectContaining({ dataIndex: -1, price: 102.25 })
+    );
+    // Non-finite price from convertFromPixel emits price: null
+    crosshairCallback?.({
+      dataIndex: 1,
+      kLineData: { timestamp: b2.timestamp },
+      paneId: "candle_pane",
+      x: 90,
+      y: 200,
+    });
+    expect(detailListener).toHaveBeenLastCalledWith(
+      expect.objectContaining({ price: null })
+    );
+    // Missing convertFromPixel safely falls back to price: null
+    const savedConvertFromPixel = fake.convertFromPixel;
+    (fake as Record<string, unknown>)["convertFromPixel"] = undefined;
+    crosshairCallback?.({
+      dataIndex: 1,
+      kLineData: { timestamp: b2.timestamp },
+      paneId: "candle_pane",
+      x: 90,
+      y: 120,
+    });
+    expect(detailListener).toHaveBeenLastCalledWith(
+      expect.objectContaining({ price: null })
+    );
+    fake.convertFromPixel = savedConvertFromPixel;
+    // Sub-pane emits null
+    crosshairCallback?.({
+      dataIndex: 1,
+      kLineData: { timestamp: b2.timestamp },
+      paneId: "vx_volume_pane",
+      x: 90,
+      y: 40,
+    });
+    expect(detailListener).toHaveBeenLastCalledWith(null);
+    unsub();
+    expect(fake.unsubscribeAction).toHaveBeenCalled();
+
+    // projectPoint: array return, non-array return, invalid coordinate, disposed guard
+    expect(renderer.projectPoint?.(1, 102)).toEqual({ x: 90, y: 120 });
+    fake.convertToPixel.mockReturnValueOnce({ x: 40, y: 80 } as unknown as {
+      x: number;
+      y: number;
+    }[]);
+    expect(renderer.projectPoint?.(0, 101)).toEqual({ x: 40, y: 80 });
+    expect(renderer.projectPoint?.(0, -1)).toBeNull();
+
+    // Clear and dispose guards
+    renderer.setFootprint?.(null);
+    renderer.setVolumeBubbles?.(null);
+    renderer.dispose();
+    unsub(); // calling cleanup after dispose is a safe no-op
+    expect(renderer.projectPoint?.(0, 101)).toBeNull();
+    const noopUnsub = renderer.onCrosshairDetail!(detailListener);
+    expect(noopUnsub()).toBeUndefined();
+    renderer.setFootprint?.(fpModel);
+    renderer.setVolumeBubbles?.(vbOverlay);
   });
 });

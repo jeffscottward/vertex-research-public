@@ -1167,4 +1167,77 @@ describe("OrderFlowPanel edge states", () => {
       container.querySelector('[data-footprint-total="Marks"]')?.textContent
     ).toContain("SI ▲");
   });
+
+  it("shares loaded ticks via onTicksLoaded, accepts externalTicks, and builds a default gateway when omitted", async () => {
+    const onTicksLoaded = vi.fn();
+    const gates = gateways();
+    const initialTicks = await gates.orderFlow.ticks({
+      count: 500,
+      currency: "USD",
+      exchange: "SMART",
+      quotes: true,
+      secType: "STK",
+      symbol: "SPY",
+      useRTH: false,
+    });
+    const ticksSpy = vi.spyOn(gates.orderFlow, "ticks");
+    ticksSpy.mockClear();
+    const container = await mount(
+      <OrderFlowPanel
+        externalTicks={initialTicks}
+        gateway={gates.orderFlow}
+        instrument={{
+          contractMonth: null,
+          currency: "USD",
+          exchange: "SMART",
+          secType: "STK",
+          symbol: "SPY",
+        }}
+        marketData={gates.marketData}
+        onTicksLoaded={onTicksLoaded}
+        timeZoneId="US/Eastern"
+      />
+    );
+    // Regression (Minor #1): with externalTicks already loaded, Load order flow does NOT duplicate gateway.ticks
+    await click(button(container, "Load order flow"));
+    expect(ticksSpy).not.toHaveBeenCalled();
+
+    // Without externalTicks, Load order flow fetches ticks and notifies onTicksLoaded
+    const freshContainer = await mount(
+      <OrderFlowPanel
+        gateway={gates.orderFlow}
+        instrument={{
+          contractMonth: null,
+          currency: "USD",
+          exchange: "SMART",
+          secType: "STK",
+          symbol: "SPY",
+        }}
+        marketData={gates.marketData}
+        onTicksLoaded={onTicksLoaded}
+        timeZoneId="US/Eastern"
+      />
+    );
+    await click(button(freshContainer, "Load order flow"));
+    expect(ticksSpy).toHaveBeenCalledTimes(1);
+    expect(onTicksLoaded).toHaveBeenCalledWith(
+      expect.objectContaining({ source: "ibkr-gateway" })
+    );
+
+    // Omitting gateway instantiates the default browser gateway lazily without fetching on mount.
+    const defaultContainer = await mount(
+      <OrderFlowPanel
+        instrument={{
+          contractMonth: null,
+          currency: "USD",
+          exchange: "SMART",
+          secType: "STK",
+          symbol: "SPY",
+        }}
+        marketData={gates.marketData}
+        timeZoneId="US/Eastern"
+      />
+    );
+    expect(button(defaultContainer, "Load order flow")).not.toBeNull();
+  });
 });

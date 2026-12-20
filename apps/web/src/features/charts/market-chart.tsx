@@ -1,5 +1,6 @@
 "use client";
 
+import type { SignedTrade } from "@darkfactory/api";
 import { ChartWorkstation } from "./chart-workstation.tsx";
 import { createKLineRenderer } from "./kline-adapter.ts";
 import type {
@@ -24,6 +25,12 @@ export type MarketBarsChartProps = Readonly<{
   expectedMove?: ExpectedMoveCone | null;
   gammaLevels?: GammaLevelsOverlay | null;
   orderflowProfiles?: OrderflowProfilesSelection;
+  signedTrades?: readonly SignedTrade[] | undefined;
+  barSeconds?: number | undefined;
+  tickSize?: number | null | undefined;
+  onLoadTicks?: (() => void) | undefined;
+  ticksLoading?: boolean | undefined;
+  ticksError?: string | null | undefined;
   seriesPane?: SeriesPane | null;
 }>;
 
@@ -44,6 +51,12 @@ export const MarketBarsChart = ({
   expectedMove,
   gammaLevels,
   orderflowProfiles,
+  signedTrades,
+  barSeconds,
+  tickSize,
+  onLoadTicks,
+  ticksLoading,
+  ticksError,
   seriesPane,
 }: MarketBarsChartProps) => {
   if (typeof window === "undefined")
@@ -64,8 +77,14 @@ export const MarketBarsChart = ({
       pricePrecision={pricePrecision}
       seriesPane={seriesPane ?? null}
       {...(orderflowProfiles === undefined ? {} : { orderflowProfiles })}
+      barSeconds={barSeconds}
+      onLoadTicks={onLoadTicks}
+      signedTrades={signedTrades}
       studies={studies}
       symbol={symbol}
+      tickSize={tickSize}
+      ticksError={ticksError}
+      ticksLoading={ticksLoading}
     />
   );
 };
