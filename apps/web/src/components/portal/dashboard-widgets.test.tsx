@@ -601,6 +601,22 @@ describe("DashboardWidgets", () => {
     ).toEqual(["market", "journal", "events", "watchlist"]);
   });
 
+  it("shows only public Market context and Next economic events widgets in guest mode", async () => {
+    const gateway = gatewayWith();
+    const container = await render(
+      <DashboardWidgets
+        gateway={gateway}
+        guest
+        journalSource={null}
+        operator={false}
+      />
+    );
+    expect(widgetIds(container)).toEqual(["events", "market"]);
+    expect(gateway.marketContext).toHaveBeenCalledTimes(1);
+    expect(gateway.watchlist).not.toHaveBeenCalled();
+    expect(gateway.journal).not.toHaveBeenCalled();
+  });
+
   it("uses the browser API client by default", async () => {
     runtime.client = {
       marketContext: { get: vi.fn(async () => context()) },

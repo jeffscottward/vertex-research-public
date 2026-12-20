@@ -74,7 +74,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 
-export const USER_ROLES = ["member", "admin"] as const;
+export const USER_ROLES = ["member", "admin", "guest"] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 
 export const USER_STATUSES = ["active", "suspended", "deactivated"] as const;
@@ -155,7 +155,10 @@ export const users = pgTable(
     index("user_name_prefix_idx").on(
       sql`lower(${table.name}) text_pattern_ops`
     ),
-    check("user_role_check", sql`${table.role} in ('member', 'admin')`),
+    check(
+      "user_role_check",
+      sql`${table.role} in ('member', 'admin', 'guest')`
+    ),
     check(
       "user_status_check",
       sql`${table.status} in ('active', 'suspended', 'deactivated')`

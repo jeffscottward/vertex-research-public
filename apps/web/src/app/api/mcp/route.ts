@@ -88,9 +88,11 @@ const authenticateFor =
             scope.auth,
             scope.db
           ).authenticate(new Headers({ [AGENT_API_KEY_HEADER]: apiKey }));
-          result = isOperatorIdentity(owner, scope.env.VERTEX_OPERATOR_EMAILS)
-            ? "accepted"
-            : "forbidden";
+          result =
+            owner.role !== "guest" &&
+            isOperatorIdentity(owner, scope.env.VERTEX_OPERATOR_EMAILS)
+              ? "accepted"
+              : "forbidden";
         } catch (error) {
           if (error instanceof AgentApiKeyRateLimitedError) {
             result = "rate-limited";

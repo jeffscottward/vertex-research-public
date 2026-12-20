@@ -507,14 +507,40 @@ export const OPERATOR_PORTAL_ROUTE_PATHS = Object.freeze([
   "/calendar",
 ] as const);
 
-/** Portal routes this session can open, by role (admin) and operator status. */
+/**
+ * Routes exposed to an isolated `guest` account: general market data, charts, macro,
+ * screeners, quant lab, calendar, and the isolated read-only paper portfolio view.
+ * All personal portfolio, IBKR, redeployment, order draft, execution, admin, operator,
+ * assistant, and account-mutation destinations stay excluded.
+ */
+export const GUEST_PORTAL_ROUTE_PATHS = Object.freeze([
+  "/dashboard",
+  "/portfolio",
+  "/charts",
+  "/flow",
+  "/day-trading",
+  "/markets",
+  "/macro",
+  "/rotation-matrix",
+  "/sector-rotation",
+  "/deep-value",
+  "/congress-trades",
+  "/smart-money",
+  "/insider-clusters",
+  "/quant-lab",
+] as const);
+
+/** Portal routes this session can open, by role (admin/guest) and operator status. */
 export const portalRoutePathsFor = ({
   isAdmin,
+  isGuest = false,
   isOperator,
 }: {
   readonly isAdmin: boolean;
+  readonly isGuest?: boolean;
   readonly isOperator: boolean;
 }): readonly string[] => {
+  if (isGuest) return GUEST_PORTAL_ROUTE_PATHS;
   const routes: readonly string[] = isAdmin
     ? ADMIN_PORTAL_ROUTE_PATHS
     : MEMBER_PORTAL_ROUTE_PATHS;

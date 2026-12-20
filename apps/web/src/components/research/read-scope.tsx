@@ -95,7 +95,7 @@ export const projectResearchSessionIdentity = (
   const expiry = own(session, "expiresAt");
   if (
     !(boundedId(userId) && boundedId(sessionId)) ||
-    (role !== "member" && role !== "admin") ||
+    (role !== "member" && role !== "admin" && role !== "guest") ||
     own(user, "status") !== "active"
   )
     return null;

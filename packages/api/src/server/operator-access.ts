@@ -9,6 +9,7 @@ import { implement, ORPCError } from "@orpc/server";
 
 import { appContract } from "../contract.ts";
 import type { ApiContext } from "./context.ts";
+import { isGuestAllowedProcedure } from "./guest-access.ts";
 
 // Operator gate for the agent ledger: agentOps.* (including agentOps.optimizations.*), papers.*, strategyLibrary.*, agentModelRuns.* and agentApiKeys.*.
 // Sign-up is public, so an active session alone is not enough. The caller must be
@@ -162,7 +163,10 @@ const agentKeyOwner = async (
   const keys = context.agentApiKeys;
   if (keys === undefined) throw failures.UNAUTHORIZED();
   const owner = await keys.authenticate();
-  if (!isOperatorIdentity(owner, context.operatorEmails)) {
+  if (
+    owner.role === "guest" ||
+    !isOperatorIdentity(owner, context.operatorEmails)
+  ) {
     throw failures.FORBIDDEN({ message: OPERATOR_ACCESS_REQUIRED_MESSAGE });
   }
   if (
@@ -189,6 +193,7 @@ export const requireOperator = api.middleware(
     let principal: SafePrincipal;
     let callerCanWrite: boolean;
     let callerIsAgentViewer = false;
+    let callerIsGuest = false;
     let session: SafeAuthSession | undefined;
     try {
       if (context.agentApiKeyPresented === true) {
@@ -200,26 +205,42 @@ export const requireOperator = api.middleware(
       } else {
         const loadedSession = await context.requireSession();
         session = loadedSession;
-        // A read-only agent viewer passes here; agentViewerReadOnlyInterceptor already refused
-        // every non-read procedure for it.
-        callerCanWrite = isOperatorIdentity(
-          loadedSession.user,
-          context.operatorEmails
-        );
-        callerIsAgentViewer =
-          !callerCanWrite &&
-          isOperatorIdentity(loadedSession.user, context.agentViewerEmails);
-        if (!(callerCanWrite || callerIsAgentViewer)) throw denied();
-        if (
-          loadedSession.factorRequired === true &&
-          loadedSession.factor === null
-        ) {
-          throw new ORPCError("SECOND_FACTOR_REQUIRED", {
-            message: "Passkey second factor required",
-            status: 403,
-          });
+        if (loadedSession.principal.role === "guest") {
+          // A guest account is never treated as an operator or agent viewer even if its
+          // email appears in an allow-list. It may call only allowlisted general market
+          // data and isolated paper read procedures.
+          if (
+            loadedSession.user.status !== "active" ||
+            loadedSession.user.emailVerified !== true ||
+            !isGuestAllowedProcedure(path)
+          ) {
+            throw denied();
+          }
+          callerCanWrite = false;
+          callerIsGuest = true;
+          principal = loadedSession.principal;
+        } else {
+          // A read-only agent viewer passes here; agentViewerReadOnlyInterceptor already refused
+          // every non-read procedure for it.
+          callerCanWrite = isOperatorIdentity(
+            loadedSession.user,
+            context.operatorEmails
+          );
+          callerIsAgentViewer =
+            !callerCanWrite &&
+            isOperatorIdentity(loadedSession.user, context.agentViewerEmails);
+          if (!(callerCanWrite || callerIsAgentViewer)) throw denied();
+          if (
+            loadedSession.factorRequired === true &&
+            loadedSession.factor === null
+          ) {
+            throw new ORPCError("SECOND_FACTOR_REQUIRED", {
+              message: "Passkey second factor required",
+              status: 403,
+            });
+          }
+          principal = loadedSession.principal;
         }
-        principal = loadedSession.principal;
       }
     } catch (error) {
       if (error instanceof AgentApiKeyRateLimitedError) {
@@ -233,7 +254,13 @@ export const requireOperator = api.middleware(
       throw denied();
     }
     return next({
-      context: { callerCanWrite, callerIsAgentViewer, principal, session },
+      context: {
+        callerCanWrite,
+        callerIsAgentViewer,
+        callerIsGuest,
+        principal,
+        session,
+      },
     });
   }
 );

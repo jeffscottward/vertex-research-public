@@ -709,4 +709,50 @@ describe("Portfolio tab", () => {
       expect(recoveryGateway.status).not.toHaveBeenCalled();
     });
   });
+
+  it("renders only the isolated GuestPaperPortfolio for a guest session without calling IBKR or drafts", async () => {
+    const ibkrSnapshot = vi.fn(async () => fixtureSnapshot());
+    const paperStatus = vi.fn(async () => ({
+      account: {
+        buyingPower: 100_000,
+        cash: 100_000,
+        identity: "paper" as const,
+        netLiquidation: 100_000,
+        openPositionValue: 0,
+        realizedPnl: 0,
+        reservedCollateral: 0,
+        resetCount: 0,
+        startingCash: 100_000,
+        valuationNote: "Marked at entry",
+      },
+      fills: [],
+      identity: "paper" as const,
+      orders: [],
+      positions: [],
+    }));
+    await withRoot(async (container, root) => {
+      await act(async () =>
+        root.render(
+          <PortfolioTabs
+            gateway={{ snapshot: ibkrSnapshot }}
+            guest
+            operator={false}
+            paperOrdersGateway={
+              { status: paperStatus } as unknown as NonNullable<
+                Parameters<typeof PortfolioTabs>[0]["paperOrdersGateway"]
+              >
+            }
+            projection={<p>projection-marker</p>}
+          />
+        )
+      );
+      expect(
+        container.querySelector('[data-portfolio-view="guest-paper"]')
+      ).not.toBeNull();
+      expect(container.textContent).toContain("Paper account (Guest mode)");
+      expect(container.textContent).not.toContain("projection-marker");
+      expect(ibkrSnapshot).not.toHaveBeenCalled();
+      expect(paperStatus).toHaveBeenCalledTimes(1);
+    });
+  });
 });

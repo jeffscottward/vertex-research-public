@@ -65,6 +65,12 @@ export type { DeployStatusConfig } from "./deploy-status.ts";
 export { resolveDeployStatusConfig } from "./deploy-status.ts";
 export { bridgeQuotesReaderFor } from "./golive-live-quotes.ts";
 export {
+  GUEST_ACCESS_DENIED_MESSAGE,
+  GUEST_ALLOWED_PROCEDURES,
+  guestAccessInterceptor,
+  isGuestAllowedProcedure,
+} from "./guest-access.ts";
+export {
   AGENT_API_KEY_PROCEDURE_PATHS,
   AGENT_API_KEY_PROCEDURE_ROOTS,
   agentApiKeyScopeInterceptor,

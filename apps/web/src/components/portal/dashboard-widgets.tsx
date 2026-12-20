@@ -326,6 +326,8 @@ const WIDGET_LINKS: Readonly<
 export interface DashboardWidgetsProps {
   /** Test seam; defaults to the browser API client. */
   readonly gateway?: DashboardWidgetsGateway;
+  /** Guest sessions see public Market context and Next economic events widgets only. */
+  readonly guest?: boolean;
   /** From the server environment (resolveJournalSource). */
   readonly journalSource: JournalSource | null;
   /** Test seam for "today" (upcoming events). */
@@ -384,6 +386,7 @@ const settled = (state: LoadState<unknown>): boolean =>
   state.type === "ready" || state.type === "error";
 
 export const DashboardWidgets = ({
+  guest = false,
   journalSource,
   operator,
   gateway: supplied,
@@ -399,9 +402,10 @@ export const DashboardWidgets = ({
     normalizeWidgetLayout
   );
   const [customizing, setCustomizing] = useState(false);
-  const available = layout.order.filter(
-    (id) => operator || !DASHBOARD_WIDGETS[id].operatorOnly
-  );
+  const available = layout.order.filter((id) => {
+    if (guest) return id === "market" || id === "events";
+    return operator || !DASHBOARD_WIDGETS[id].operatorOnly;
+  });
   const visible = available.filter((id) => !layout.hidden.includes(id));
   const shown = (id: DashboardWidgetId) => visible.includes(id);
 

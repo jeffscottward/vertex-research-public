@@ -2186,4 +2186,23 @@ describe("ChartsWorkspace loads that settle after the page is gone", () => {
     });
     expect(ticks).toHaveBeenCalledTimes(1);
   });
+
+  it("skips operator backtests list and hides JEV verdict and Trade (Paper) in guestMode", async () => {
+    const backtests = backtestsGateway();
+    const jev = jevGateway();
+    const container = await mount(
+      <ChartsWorkspace
+        backtests={backtests}
+        flowEvents={pendingFlowEventsGateway()}
+        guestMode
+        jevVerdict={jev}
+        marketData={marketGateway(async () => output())}
+        optionsAnalytics={optionsGateway()}
+      />
+    );
+    expect(backtests.list).not.toHaveBeenCalled();
+    expect(container.querySelector("#charts-dock-tab-jev-verdict")).toBeNull();
+    expect(container.textContent).not.toContain("Trade (Paper)");
+    expect(container.textContent).not.toContain("Backtest trades");
+  });
 });

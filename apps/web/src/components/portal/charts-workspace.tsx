@@ -815,6 +815,8 @@ export interface ChartsWorkspaceProps {
   readonly backtests?: BacktestsGateway;
   readonly flowEvents?: FlowEventsGateway;
   readonly flowSnapshot?: FlowSnapshotGateway;
+  /** Isolated guest session: skips operator-only backtests list and hides JEV verdict panel. */
+  readonly guestMode?: boolean;
   readonly ivHistory?: IvHistoryGateway;
   readonly jevVerdict?: JevVerdictGateway;
   readonly marketData?: MarketDataGateway;
@@ -840,6 +842,7 @@ export const ChartsWorkspace = ({
   backtests: suppliedBacktests,
   openbb: suppliedOpenbb,
   autoLoad = true,
+  guestMode = false,
 }: ChartsWorkspaceProps) => {
   const backtestSelectId = useId();
   const [marketData] = useState(
@@ -953,6 +956,7 @@ export const ChartsWorkspace = ({
     started.current = true;
     const initial = applyUrlSymbol();
     if (autoLoad) void load(buildBarsInput(initial));
+    if (guestMode) return;
     return void (async () => {
       let rows: BacktestResultSummaryOutput[];
       try {
@@ -968,7 +972,7 @@ export const ChartsWorkspace = ({
       }
       if (mounted.current) setBacktestList({ rows, type: "ready" });
     })();
-  }, [applyUrlSymbol, autoLoad, backtests, load]);
+  }, [applyUrlSymbol, autoLoad, backtests, guestMode, load]);
 
   const submit = useCallback(() => {
     const input = buildBarsInput(form);
@@ -1275,7 +1279,9 @@ export const ChartsWorkspace = ({
                   label: "Options analytics",
                 },
                 { id: "iv-rank" as const, label: "IV rank" },
-                { id: "jev-verdict" as const, label: "JEV verdict" },
+                ...(guestMode
+                  ? []
+                  : [{ id: "jev-verdict" as const, label: "JEV verdict" }]),
               ]
             : []),
           ...(hasFuturesOi
@@ -1305,32 +1311,34 @@ export const ChartsWorkspace = ({
                 Options chain
               </Link>
             )}
-            <Button
-              aria-expanded={paperDrawerOpen}
-              className="h-8 border-[var(--vx-viz-gold-accent)]/70 bg-[var(--vx-viz-gold-accent)]/15 px-2.5 text-foreground text-xs hover:bg-[var(--vx-viz-gold-accent)]/25"
-              onClick={() => {
-                setPaperDrawerOpen((open) => {
-                  const next = !open;
-                  if (next && paperDraft === null) {
-                    setPaperDraft({
-                      expiry: futurePaperExpiryFromDte(30),
-                      limitPrice: "",
-                      mode: "single",
-                      quantity: "1",
-                      right: "C",
-                      side: "BUY",
-                      strike: "",
-                      symbol: shown,
-                    });
-                  }
-                  return next;
-                });
-              }}
-              type="button"
-              variant="outline"
-            >
-              Trade (Paper)
-            </Button>
+            {guestMode ? null : (
+              <Button
+                aria-expanded={paperDrawerOpen}
+                className="h-8 border-[var(--vx-viz-gold-accent)]/70 bg-[var(--vx-viz-gold-accent)]/15 px-2.5 text-foreground text-xs hover:bg-[var(--vx-viz-gold-accent)]/25"
+                onClick={() => {
+                  setPaperDrawerOpen((open) => {
+                    const next = !open;
+                    if (next && paperDraft === null) {
+                      setPaperDraft({
+                        expiry: futurePaperExpiryFromDte(30),
+                        limitPrice: "",
+                        mode: "single",
+                        quantity: "1",
+                        right: "C",
+                        side: "BUY",
+                        strike: "",
+                        symbol: shown,
+                      });
+                    }
+                    return next;
+                  });
+                }}
+                type="button"
+                variant="outline"
+              >
+                Trade (Paper)
+              </Button>
+            )}
           </>
         }
         data-chart-panel=""
@@ -1352,42 +1360,44 @@ export const ChartsWorkspace = ({
               volume={volume}
               {...(oi.control === null ? {} : { openInterest: oi.control })}
             >
-              <div className="flex items-center gap-1.5 text-xs">
-                <label
-                  className="whitespace-nowrap text-muted-foreground"
-                  htmlFor={backtestSelectId}
-                >
-                  Backtest trades
-                </label>
-                {backtestList.type === "forbidden" ? (
-                  <span className="block text-xs" role="status">
-                    {OPERATOR_ACCESS_REQUIRED_TEXT}
-                  </span>
-                ) : backtestList.type === "error" ? (
-                  <span className="block text-xs" role="status">
-                    {backtestList.message}
-                  </span>
-                ) : (
-                  <TerminalSelect
-                    ariaLabel="Backtest trades"
-                    className="max-w-44"
-                    disabled={backtestList.type === "loading"}
-                    id={backtestSelectId}
-                    onChange={(value) => void chooseBacktest(value)}
-                    options={[
-                      { label: "None", value: "" },
-                      ...(backtestList.type === "ready"
-                        ? backtestList.rows.map((row) => ({
-                            label: `${row.strategy} · ${row.instruments} · ${row.periodStart} to ${row.periodEnd}`,
-                            value: row.id,
-                          }))
-                        : []),
-                    ]}
-                    size="compact"
-                    value={selectedBacktest}
-                  />
-                )}
-              </div>
+              {guestMode ? null : (
+                <div className="flex items-center gap-1.5 text-xs">
+                  <label
+                    className="whitespace-nowrap text-muted-foreground"
+                    htmlFor={backtestSelectId}
+                  >
+                    Backtest trades
+                  </label>
+                  {backtestList.type === "forbidden" ? (
+                    <span className="block text-xs" role="status">
+                      {OPERATOR_ACCESS_REQUIRED_TEXT}
+                    </span>
+                  ) : backtestList.type === "error" ? (
+                    <span className="block text-xs" role="status">
+                      {backtestList.message}
+                    </span>
+                  ) : (
+                    <TerminalSelect
+                      ariaLabel="Backtest trades"
+                      className="max-w-44"
+                      disabled={backtestList.type === "loading"}
+                      id={backtestSelectId}
+                      onChange={(value) => void chooseBacktest(value)}
+                      options={[
+                        { label: "None", value: "" },
+                        ...(backtestList.type === "ready"
+                          ? backtestList.rows.map((row) => ({
+                              label: `${row.strategy} · ${row.instruments} · ${row.periodStart} to ${row.periodEnd}`,
+                              value: row.id,
+                            }))
+                          : []),
+                      ]}
+                      size="compact"
+                      value={selectedBacktest}
+                    />
+                  )}
+                </div>
+              )}
               <TerminalToggleChip
                 checked={showFlowMarks}
                 inputDataAttrs={{ "data-flow-marks-toggle": "" }}
@@ -1710,18 +1720,20 @@ export const ChartsWorkspace = ({
                   symbol={data.request.symbol}
                 />
               </div>
-              <div
-                aria-labelledby="charts-dock-tab-jev-verdict"
-                data-charts-dock-panel="jev-verdict"
-                hidden={activeDockTab !== "jev-verdict"}
-                id="charts-dock-panel-jev-verdict"
-                role="tabpanel"
-              >
-                <JevVerdictPanel
-                  gateway={jevVerdict}
-                  symbol={data.request.symbol}
-                />
-              </div>
+              {guestMode ? null : (
+                <div
+                  aria-labelledby="charts-dock-tab-jev-verdict"
+                  data-charts-dock-panel="jev-verdict"
+                  hidden={activeDockTab !== "jev-verdict"}
+                  id="charts-dock-panel-jev-verdict"
+                  role="tabpanel"
+                >
+                  <JevVerdictPanel
+                    gateway={jevVerdict}
+                    symbol={data.request.symbol}
+                  />
+                </div>
+              )}
             </>
           ) : null}
           {hasFuturesOi && oi.market !== null ? (

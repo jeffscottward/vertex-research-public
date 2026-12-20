@@ -75,7 +75,7 @@ export const auth = betterAuth({
         input: false,
         required: true,
         returned: true,
-        type: ["member", "admin"],
+        type: ["member", "admin", "guest"],
       },
       status: {
         defaultValue: "active",

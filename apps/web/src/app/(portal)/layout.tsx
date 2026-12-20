@@ -23,8 +23,10 @@ export default async function PortalLayout({
   if (session === null) redirect(portalSignInHref(requestHeaders));
 
   const isAdmin = session.role === "admin";
+  const isGuest = session.isGuest === true || session.role === "guest";
   if (
     process.env["AUTH_SECOND_FACTOR"] !== "off" &&
+    !isGuest &&
     (isAdmin || (session.isOperator && session.isAgentViewer !== true)) &&
     (session.factorVerifiedAt === undefined ||
       session.factorVerifiedAt === null)
@@ -40,11 +42,13 @@ export default async function PortalLayout({
     <PortalShell
       availableRoutes={portalRoutePathsFor({
         isAdmin,
+        isGuest,
         isOperator: session.isOperator,
       })}
       // The saved assistant panel choice, so the server renders the panel as the browser will.
       initialAssistantPanelOpen={parseAssistantPanelCookie(cookieHeader)}
       isAdmin={isAdmin}
+      isGuest={isGuest}
       key={sessionScopeKey}
       sessionScopeKey={sessionScopeKey}
       userName={session.name}

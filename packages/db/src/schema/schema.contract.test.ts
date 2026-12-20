@@ -135,7 +135,7 @@ describe("Better Auth schema", () => {
     expect(column(rateLimit, "count").getSQLType()).toBe("integer");
     expect(column(rateLimit, "last_request").getSQLType()).toBe("bigint");
     expect(indexNames(rateLimit)).toContain("rate_limit_last_request_idx");
-    expect(USER_ROLES).toEqual(["member", "admin"]);
+    expect(USER_ROLES).toEqual(["member", "admin", "guest"]);
     expect(USER_STATUSES).toEqual(["active", "suspended", "deactivated"]);
     return expect(checkNames(users)).toEqual(
       expect.arrayContaining(["user_role_check", "user_status_check"])

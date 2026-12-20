@@ -982,9 +982,37 @@ describe("dashboard summary loader", () => {
         isValidElement(child) && child.type === DashboardWidgets
     );
     // No snapshot service in this environment: the journal widget sends nothing.
-    expect(widgets?.props).toEqual({ journalSource: null, operator: true });
+    expect(widgets?.props).toEqual({
+      guest: false,
+      journalSource: null,
+      operator: true,
+    });
     expect(mocks.dispatchInternalOrpcRequest).toHaveBeenCalledOnce();
     return expect(publicFetch).not.toHaveBeenCalled();
+  });
+
+  it("passes guest=true and null journalSource for a guest session", async () => {
+    mocks.getRequestPortalSession.mockResolvedValueOnce({
+      isGuest: true,
+      isOperator: false,
+      role: "guest",
+    } as { isGuest?: boolean; isOperator: boolean; role?: string });
+    const result = await DashboardPage();
+    const content = Children.toArray(result.props.children).find(
+      (child): child is ReactElement =>
+        isValidElement(child) && child.type === DashboardViews
+    );
+    expect(content?.props).toMatchObject({ guest: true, operator: false });
+    const widgets = Children.toArray(result.props.children).find(
+      (child): child is ReactElement =>
+        isValidElement(child) && child.type === DashboardWidgets
+    );
+    expect(widgets?.props).toMatchObject({
+      guest: true,
+      journalSource: null,
+      operator: false,
+    });
+    return expect(mocks.redirect).not.toHaveBeenCalled();
   });
 
   return it("passes operator=false for a non-operator or a missing session", async () => {
@@ -997,12 +1025,12 @@ describe("dashboard summary loader", () => {
         (child): child is ReactElement =>
           isValidElement(child) && child.type === DashboardViews
       );
-      expect(content?.props).toMatchObject({ operator: false });
+      expect(content?.props).toMatchObject({ guest: false, operator: false });
       const widgets = Children.toArray(result.props.children).find(
         (child): child is ReactElement =>
           isValidElement(child) && child.type === DashboardWidgets
       );
-      expect(widgets?.props).toMatchObject({ operator: false });
+      expect(widgets?.props).toMatchObject({ guest: false, operator: false });
     }
     return expect(mocks.redirect).not.toHaveBeenCalled();
   });

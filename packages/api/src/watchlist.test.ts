@@ -13,6 +13,7 @@ import {
   type WatchlistRepository,
 } from "@darkfactory/db/server";
 import { ORPCError } from "@orpc/client";
+import { call } from "@orpc/server";
 import { describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "./client.ts";
@@ -25,6 +26,7 @@ import {
 } from "./contracts/watchlist.ts";
 import { createApiContext } from "./server/context.ts";
 import { handleApiRequest } from "./server/handler.ts";
+import { appRouter } from "./server/router.ts";
 
 const at = new Date("2026-01-02T03:04:05.000Z");
 const row = (
@@ -499,5 +501,35 @@ describe("watchlist RPC", () => {
       "INTERNAL_SERVER_ERROR",
       500
     );
+    const directContext = createApiContext(
+      new Request("https://darkfactory.localhost/api/orpc/watchlist/list"),
+      {
+        capabilities: {
+          ai: false,
+          analytics: false,
+          emailDelivery: false,
+          telemetryExport: false,
+        },
+        repositories: {
+          addresses: {} as Repositories["addresses"],
+          adminUsers: {} as Repositories["adminUsers"],
+          dashboard: {} as Repositories["dashboard"],
+          featureItems: {} as Repositories["featureItems"],
+          profiles: {} as Repositories["profiles"],
+          userPreferences: {} as Repositories["userPreferences"],
+          watchlist: repository,
+        },
+        requestId: "request-direct-auth-err",
+        requireRole: async () => {
+          throw new Error("unexpected auth fault");
+        },
+        requireSession: async () => {
+          throw new Error("unexpected auth fault");
+        },
+      }
+    );
+    await expect(
+      call(appRouter.watchlist.list, {}, { context: directContext })
+    ).rejects.toThrow("unexpected auth fault");
   });
 });

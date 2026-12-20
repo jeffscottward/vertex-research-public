@@ -2005,6 +2005,62 @@ describe("passkey second factor enforcement in requireSession and requireRole", 
     getSession.mockResolvedValueOnce(sessionValue("member", "active"));
     const nonOpRes = await requireSession(auth, new Headers());
     expect(nonOpRes.factorRequired).toBe(false);
+
+    const guestOpEmailSession = {
+      ...sessionValue("guest", "active"),
+      user: {
+        ...sessionValue("guest", "active").user,
+        email: "op@example.test",
+      },
+    };
+    getSession.mockResolvedValueOnce(guestOpEmailSession);
+    const guestRes = await requireSession(auth, new Headers());
+    expect(guestRes.principal.role).toBe("guest");
+    expect(guestRes.factorRequired).toBe(false);
+
+    getSession.mockResolvedValueOnce(guestOpEmailSession);
+    await expect(
+      requireRole(auth, new Headers(), "admin")
+    ).rejects.toMatchObject({
+      code: AUTHORIZATION_ERROR_CODES.FORBIDDEN,
+      status: 403,
+    });
+  });
+
+  it("never sends password reset or email verification links for guest accounts", async () => {
+    const email = createEmail();
+    type EmailCallback = (input: {
+      url: string;
+      user: { email: string; name: string; role: string };
+    }) => Promise<void>;
+    const auth = createAuth({
+      baseURL: BASE_URL,
+      database: {} as never,
+      email: email as never,
+      rateLimitEnabled: false,
+      scheduleBackgroundTask: () => undefined,
+      secret: "auth-server-test-secret-at-least-thirty-two-characters",
+    }) as unknown as {
+      options: {
+        emailAndPassword: { sendResetPassword: EmailCallback };
+        emailVerification: { sendVerificationEmail: EmailCallback };
+      };
+    };
+    const guestUser = {
+      email: "guest@domain.test",
+      name: "Guest User",
+      role: "guest",
+    };
+    await auth.options.emailAndPassword.sendResetPassword({
+      url: "https://darkfactory.localhost/reset-password?token=abc",
+      user: guestUser,
+    });
+    await auth.options.emailVerification.sendVerificationEmail({
+      url: "https://darkfactory.localhost/verify-email?token=abc",
+      user: guestUser,
+    });
+    expect(email.sendPasswordReset).not.toHaveBeenCalled();
+    expect(email.sendEmailVerification).not.toHaveBeenCalled();
   });
 
   it("exempts passkey sign-in endpoints from the stale-session status gate", async () => {

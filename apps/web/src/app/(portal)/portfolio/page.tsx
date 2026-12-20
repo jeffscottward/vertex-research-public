@@ -22,12 +22,14 @@ export default async function PortfolioPage({
     requestHeaders.get("cookie"),
     requestHeaders.get("cf-connecting-ip")
   );
+  const isGuest = session?.isGuest === true || session?.role === "guest";
   return (
     <PortfolioTabs
+      guest={isGuest}
       initialTab={typeof tab === "string" ? tab : undefined}
       operator={session?.isOperator === true}
       owner={session?.isOwner === true}
-      projection={<PortfolioWorkspace />}
+      projection={isGuest ? null : <PortfolioWorkspace />}
       recoveryConfigured={isIbkrRecoveryConfigured()}
     />
   );

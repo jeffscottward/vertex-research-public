@@ -237,9 +237,11 @@ export default async function DashboardPage() {
     requestHeaders.get("cf-connecting-ip")
   );
 
+  const isGuest = session?.isGuest === true || session?.role === "guest";
+
   return (
     <div className="space-y-4">
-      <PageHeader title="Mission control" />
+      <PageHeader title={isGuest ? "Research overview" : "Mission control"} />
       <DashboardViews
         account={{
           configured: isIbkrMonitorConfigured(),
@@ -247,11 +249,13 @@ export default async function DashboardPage() {
           nautilus: { configured: isIbkrRecoveryConfigured() },
           recovery: { configured: isIbkrRecoveryConfigured() },
         }}
+        guest={isGuest}
         operator={session?.isOperator === true}
         summaryState={summaryState}
       />
       <DashboardWidgets
-        journalSource={resolveJournalSource()}
+        guest={isGuest}
+        journalSource={isGuest ? null : resolveJournalSource()}
         operator={session?.isOperator === true}
       />
     </div>

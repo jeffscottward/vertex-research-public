@@ -63,6 +63,22 @@ describe("PortfolioPage", () => {
     return expect(page.props.owner).toBe(false);
   });
 
+  it("gives a guest session the isolated guest paper portfolio view without projection", async () => {
+    mocks.getRequestPortalSession.mockResolvedValueOnce({
+      isGuest: true,
+      isOperator: false,
+      isOwner: false,
+      role: "guest",
+    });
+    const page = await PortfolioPage({
+      searchParams: Promise.resolve({ tab: "positions" }),
+    });
+    expect(page.props.guest).toBe(true);
+    expect(page.props.operator).toBe(false);
+    expect(page.props.owner).toBe(false);
+    return expect(page.props.projection).toBeNull();
+  });
+
   return it.each([[{ isOperator: false, isOwner: false }], [null]])(
     "gives a non-operator (or no session) the projection only: %o",
     async (session) => {
@@ -71,6 +87,7 @@ describe("PortfolioPage", () => {
         searchParams: Promise.resolve({ tab: ["pnl", "orders"] }),
       });
       expect(page.props.initialTab).toBeUndefined();
+      expect(page.props.guest).toBe(false);
       expect(page.props.operator).toBe(false);
       return expect(page.props.owner).toBe(false);
     }

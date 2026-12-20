@@ -1,8 +1,10 @@
 "use client";
 
+import { Panel, StatusBadge } from "@darkfactory/ui";
 import Link from "next/link";
 import type { DashboardSummaryFailure } from "../../features/dashboard/view-model.ts";
 import {
+  GUEST_PORTAL_ROUTE_PATHS,
   isRouteExposed,
   OPERATOR_PORTAL_ROUTE_PATHS,
   PORTAL_SIDEBAR_GROUPS,
@@ -27,6 +29,14 @@ export const memberDestinations = () => {
       isRouteExposed(item.href)
   );
 };
+
+/** Sidebar pages an isolated guest account can open, except the landing page itself. */
+export const guestDestinations = () =>
+  PORTAL_SIDEBAR_GROUPS.flatMap((group) => group.items).filter(
+    (item) =>
+      item.href !== "/dashboard" &&
+      isRouteExposed(item.href, GUEST_PORTAL_ROUTE_PATHS)
+  );
 
 // Summary state as the member view reads it: the same shape as MissionControl's.
 type MemberSummaryState = SummaryState;
@@ -75,23 +85,71 @@ const MemberMissionControl = ({
   </div>
 );
 
+// Guest landing: general market data and isolated paper portfolio destinations; zero
+// personal portfolio, order, or operator requests are sent.
+const GuestMissionControl = ({
+  summaryState,
+}: {
+  readonly summaryState: MemberSummaryState | undefined;
+}) => (
+  <div className="space-y-4" data-dashboard-view="guest">
+    <SummaryFailureNote
+      stillWorks={MEMBER_STILL_WORKS}
+      summaryState={summaryState}
+    />
+    <Panel
+      actions={<StatusBadge status="info">Guest · Research mode</StatusBadge>}
+      description="General market data, charts, macro dashboards, screeners, and an isolated paper portfolio view. Personal portfolio holdings, trade history, live orders, and execution controls are disabled for this account."
+      title="Vertex Research · Guest access"
+    >
+      <section aria-labelledby="guest-destinations" className="space-y-2">
+        <h2 className="font-medium text-base" id="guest-destinations">
+          Available market data and research views
+        </h2>
+        <ul className="grid gap-1 sm:grid-cols-2 lg:grid-cols-3">
+          {guestDestinations().map((item) => {
+            const Icon = item.icon;
+            return (
+              <li key={item.href}>
+                <Link
+                  className="flex min-h-11 items-center gap-2 rounded-md px-2 text-sm hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  href={item.href}
+                  prefetch={false}
+                >
+                  <Icon aria-hidden="true" className="size-4 shrink-0" />
+                  <span>{item.label}</span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    </Panel>
+  </div>
+);
+
 // Agent work keeps the MissionControl props (gateway, summaryState); `account` goes to the
 // account glance card.
 export interface DashboardViewsProps
   extends Omit<MissionControlProps, "summaryState"> {
   readonly account?: AccountGlanceProps;
+  /** From the server session. Guest accounts see the isolated research mode landing. */
+  readonly guest?: boolean;
   /** From the server session. Only operators get the account card and agent work. */
   readonly operator?: boolean;
   readonly summaryState?: MemberSummaryState;
 }
 
 // Mission control: operators get the read-only IBKR account card (same reader as /portfolio)
-// above agent work. Non-operators get their own view.
+// above agent work. Guests get the isolated research landing; other non-operators get member view.
 export const DashboardViews = ({
   account,
+  guest = false,
   operator = false,
   ...agentProps
 }: DashboardViewsProps) => {
+  if (guest)
+    return <GuestMissionControl summaryState={agentProps.summaryState} />;
   if (!operator)
     return <MemberMissionControl summaryState={agentProps.summaryState} />;
   return (

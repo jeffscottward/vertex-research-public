@@ -14,7 +14,7 @@ export const DashboardSessionProjectionSchema = z
   .object({
     userId: z.string().trim().min(1).max(256),
     name: z.string().trim().min(1).max(200),
-    role: z.enum(["member", "admin"]),
+    role: z.enum(["member", "admin", "guest"]),
     status: z.literal("active"),
     expiresAt: z.date(),
   })

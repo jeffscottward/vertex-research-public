@@ -341,6 +341,12 @@ describe("/api/mcp route", () => {
     expect(mocks.dispatchInternalOrpcRequest).toHaveBeenCalledTimes(1);
   });
 
+  it("rejects an API key owned by a guest user with 403 even when listed on VERTEX_OPERATOR_EMAILS", async () => {
+    mocks.authenticate.mockResolvedValueOnce(owner({ role: "guest" }));
+    const response = await POST(post(PING));
+    expect(response.status).toBe(403);
+  });
+
   it("answers GET and DELETE with 405 and adds the API response headers to every answer", async () => {
     const get = await GET(new Request(`${ORIGIN}/api/mcp`));
     const remove = await DELETE(

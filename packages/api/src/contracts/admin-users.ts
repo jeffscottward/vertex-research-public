@@ -8,7 +8,7 @@ export const AdminUserSummarySchema = z
     email: z.string().email(),
     emailVerified: z.boolean(),
     image: z.string().nullable(),
-    role: z.enum(["member", "admin"]),
+    role: z.enum(["member", "admin", "guest"]),
     status: z.enum(["active", "suspended", "deactivated"]),
     createdAt: z.date(),
     profile: z

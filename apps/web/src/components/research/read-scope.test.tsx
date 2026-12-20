@@ -435,6 +435,20 @@ describe("research principal/session privacy scope", () => {
   });
 });
 
+describe("guest session identity projection", () => {
+  it("accepts an active guest session role", () => {
+    const projected = projectResearchSessionIdentity({
+      session: { expiresAt, id: "session-guest" },
+      user: { id: "user-guest", role: "guest", status: "active" },
+    });
+    expect(projected).toEqual({
+      expiresAt: Date.parse(expiresAt),
+      principalKey: JSON.stringify(["user-guest", "guest", expiresAt]),
+      sessionId: "session-guest",
+    });
+  });
+});
+
 describe("protected research callback allowlist", () =>
   it.each(["/modules", "/data", "/research"])(
     "preserves %s without broadening the origin or sibling-prefix rules",
