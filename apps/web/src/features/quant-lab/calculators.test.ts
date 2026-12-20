@@ -9,6 +9,7 @@ import {
   runCalculator,
 } from "./calculators.ts";
 import { LSE_TOOLS } from "./inventory.ts";
+import { QUANT_ROADMAP_COVERAGE } from "./roadmap-inventory.ts";
 import { gaussian, seededRandom } from "./stats.ts";
 
 const bySection = (section: Calculator["section"]) => {
@@ -178,5 +179,47 @@ describe("quant lab calculators", () => {
         strike: "100",
       })
     ).toContain("None inside tolerance");
+
+    // Quant Roadmap alternate wording and validation branches
+    expect(
+      rows("hypothesis-test", {
+        returns: "0.01 -0.01 0.02 -0.02 0.03 -0.03",
+      })
+    ).toContain("Zero edge: cannot estimate");
+    expect(
+      rows("hypothesis-test", {
+        returns:
+          "0.01 0.012 0.008 0.015 0.009 0.011 0.013 0.007 0.014 0.010 0.011",
+      })
+    ).toContain("Clears t ≥ 3 threshold");
+    expect(
+      rows("autocorrelation", {
+        maxLag: "3",
+        series: "1 2 3 4 5 6 7 8 9 10 11 12",
+      })
+    ).toContain("Not mean-reverting");
+    expect(
+      rows("autocorrelation", {
+        maxLag: "3",
+        series: "2.0 1.4 0.9 0.5 0.1 -0.3 -0.8 -0.5 -0.2 0.2 0.6 0.3",
+      })
+    ).toContain("periods");
+    expect(rows("roadmap-report", { simulations: "999999" })).toContain(
+      "simulations"
+    );
+    expect(rows("roadmap-report", { maxWeight: "0.2" })).toContain(
+      "at least 1.0"
+    );
+  });
+
+  it("maps every Quant Roadmap chapter to a registered Quant Lab section", () => {
+    const sections = new Set([
+      ...CALCULATORS.map((c) => c.section),
+      "yield-curve",
+    ]);
+    expect(QUANT_ROADMAP_COVERAGE.length).toBe(26);
+    for (const item of QUANT_ROADMAP_COVERAGE) {
+      expect(sections.has(item.section)).toBe(true);
+    }
   });
 });

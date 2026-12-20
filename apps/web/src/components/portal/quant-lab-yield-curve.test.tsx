@@ -76,6 +76,44 @@ describe("QuantLabYieldCurve", () => {
     expect(spreads).toContain("2s10s +0.30 pp");
     expect(spreads).toContain("3m10y needs 3M and 10Y");
     expect(spreads).not.toContain("inverted");
+    expect(
+      container.querySelector('svg[aria-label="US Treasury yield curve chart"]')
+    ).not.toBeNull();
+  });
+
+  it("renders the SVG chart cleanly with a single tenor and two historical year-ago points", async () => {
+    const single = await render({
+      macro: () =>
+        Promise.resolve({
+          from: "2025-11-13",
+          series: [point("UST10Y", [["2026-11-27", 4.2]])],
+        }),
+    });
+    expect(
+      single.querySelector('svg[aria-label="US Treasury yield curve chart"]')
+    ).not.toBeNull();
+
+    const both = await render({
+      macro: () =>
+        Promise.resolve({
+          from: "2025-11-13",
+          series: [
+            point("UST2Y", [
+              ["2025-11-20", 4.1],
+              ["2026-11-27", 3.9],
+            ]),
+            point("UST10Y", [
+              ["2025-11-20", 4.4],
+              ["2026-11-27", 4.3],
+            ]),
+          ],
+        }),
+    });
+    expect(
+      both.querySelectorAll(
+        'svg[aria-label="US Treasury yield curve chart"] path'
+      )
+    ).toHaveLength(2);
   });
 
   it("marks an inverted curve and displays timing context", async () => {

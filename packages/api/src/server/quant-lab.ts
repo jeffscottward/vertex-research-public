@@ -9,6 +9,10 @@ import {
   type QuantLabListOutput,
   QuantLabListOutputSchema,
 } from "../contracts/quant-lab.ts";
+import {
+  computeQuantRoadmapRiskReport,
+  QuantRoadmapReportError,
+} from "../quant-lab/quant-roadmap-report.ts";
 import type { ApiContext } from "./context.ts";
 import { requireOperator } from "./operator-access.ts";
 import { storageNotConfiguredMessage } from "./storage-not-configured.ts";
@@ -58,4 +62,26 @@ const quantLabList = api.quantLab.list
     }
   });
 
-export const quantLabRouter = { list: quantLabList };
+export const runRoadmapRiskReport = (
+  input: Parameters<typeof computeQuantRoadmapRiskReport>[0],
+  errors: Readonly<{ BAD_REQUEST: (options: { message: string }) => Error }>,
+  compute = computeQuantRoadmapRiskReport
+) => {
+  try {
+    return compute(input);
+  } catch (error) {
+    if (error instanceof QuantRoadmapReportError) {
+      throw errors.BAD_REQUEST({ message: error.message });
+    }
+    throw error;
+  }
+};
+
+const quantLabRoadmapRiskReport = api.quantLab.roadmapRiskReport
+  .use(requireOperator)
+  .handler(({ errors, input }) => runRoadmapRiskReport(input, errors));
+
+export const quantLabRouter = {
+  list: quantLabList,
+  roadmapRiskReport: quantLabRoadmapRiskReport,
+};

@@ -2,6 +2,12 @@
 // Used by: apps/web/src/components/portal/quant-lab-workspace.tsx.
 // See: apps/web/src/features/quant-lab/inventory.ts (which LSE tool each section replaces).
 // Every calculator runs in the browser on numbers the user types; none reads account, order or engine data.
+import {
+  computeQuantRoadmapRiskReport,
+  QuantRoadmapReportError,
+  QuantRoadmapRiskReportInputSchema,
+} from "@darkfactory/api";
+
 import { hestonSurface } from "./heston.ts";
 import type { QuantLabSection } from "./inventory.ts";
 import { avellanedaStoikov, classificationMetrics } from "./models.ts";
@@ -17,6 +23,27 @@ import {
   riskAdjustedReturns,
   valueAtRisk,
 } from "./risk.ts";
+import {
+  expectedValueAnalysis,
+  fatTailsAnalysis,
+  randomWalkAnalysis,
+  returnsAnalysis,
+  timeValueAnalysis,
+  volatilityDragAnalysis,
+} from "./roadmap-foundations.ts";
+import {
+  autocorrelationMeanReversion,
+  backtestOverfittingAnalysis,
+  capmRegressionAnalysis,
+  confidenceHypothesisAnalysis,
+  diversificationAnalysis,
+  monteCarloPortfolio,
+} from "./roadmap-inference.ts";
+import {
+  binomialOptionTree,
+  bondPricingAnalysis,
+  forwardPricingAnalysis,
+} from "./roadmap-pricing.ts";
 import { parseNumberList } from "./stats.ts";
 import {
   autoregression,
@@ -673,6 +700,691 @@ export const CALCULATORS: readonly Calculator[] = Object.freeze([
     section: "model-evaluation",
     title: "Model evaluation",
   },
+  {
+    compute: (v) => {
+      const r = returnsAnalysis(readSeries(v, "prices", "Prices"));
+      return [
+        { label: "Compounded simple return", value: pct(r.compoundedReturn) },
+        {
+          label: "Cumulative log return",
+          value: pct(r.cumulativeLogReturn),
+        },
+        {
+          label: "Arithmetic sum of returns",
+          value: pct(r.arithmeticSumSimple),
+        },
+        {
+          label: "Mean simple · log per step",
+          value: `${pct(r.meanSimple, 3)} · ${pct(r.meanLog, 3)}`,
+        },
+        {
+          label: "Final multiple (start = 1)",
+          value: fixed(r.growthPath.at(-1) as number, 4),
+        },
+      ];
+    },
+    description:
+      "Compares simple percentage returns against additive log returns and multi-period compounding.",
+    fields: [field("prices", "Prices", SAMPLE_PRICES, "series")],
+    section: "returns",
+    title: "Returns: simple vs log",
+  },
+  {
+    compute: (v) => {
+      const r = timeValueAnalysis({
+        annualRate: readNumber(v, "rate", "Annual rate"),
+        compoundsPerYear: readNumber(v, "compounds", "Compounding per year"),
+        inflationRate: readNumber(v, "inflation", "Inflation rate"),
+        principal: readNumber(v, "principal", "Principal"),
+        years: readNumber(v, "years", "Years"),
+      });
+      return [
+        { label: "Future value (nominal)", value: fixed(r.futureValue, 2) },
+        {
+          label: "Future value (real, inflation-adjusted)",
+          value: fixed(r.realFutureValue, 2),
+        },
+        {
+          label: "Continuous compounding FV",
+          value: fixed(r.continuousFutureValue, 2),
+        },
+        {
+          label: "Present value of principal at horizon",
+          value: fixed(r.presentValueOfPrincipal, 2),
+        },
+        {
+          label: "Effective annual · real rate",
+          value: `${pct(r.effectiveAnnualRate)} · ${pct(r.realAnnualRate)}`,
+        },
+        { label: "Discount factor", value: fixed(r.discountFactor, 4) },
+      ];
+    },
+    description:
+      "Time value of money: discrete vs continuous compounding, discounting, and Fisher real returns.",
+    fields: [
+      field("principal", "Principal", "1000"),
+      field("rate", "Annual rate", "0.06"),
+      field("years", "Horizon (years)", "10"),
+      field("compounds", "Compounding periods / year", "12"),
+      field("inflation", "Inflation rate (annual)", "0.025"),
+    ],
+    section: "time-value",
+    title: "Interest and present value",
+  },
+  {
+    compute: (v) => {
+      const r = expectedValueAnalysis({
+        lossPayoff: readNumber(v, "loss", "Loss size"),
+        seed: readNumber(v, "seed", "Random seed"),
+        trials: readNumber(v, "trials", "Trials"),
+        winPayoff: readNumber(v, "win", "Win payoff"),
+        winProbability: readNumber(v, "prob", "Win probability"),
+      });
+      return [
+        { label: "Expected value per trial", value: fixed(r.expectedValue, 3) },
+        {
+          label: "Per-trial standard deviation",
+          value: fixed(r.standardDeviation, 3),
+        },
+        {
+          label: "Break-even win probability",
+          value: pct(r.breakEvenWinRate, 2),
+        },
+        {
+          label: "Simulated sample mean",
+          value: fixed(r.sampleMean, 3),
+        },
+      ];
+    },
+    description:
+      "Expected value, break-even win rate, and seeded Law of Large Numbers convergence.",
+    fields: [
+      field("prob", "Win probability", "0.55"),
+      field("win", "Win payoff", "1.4"),
+      field("loss", "Loss size", "1.0"),
+      field("trials", "Simulated trials", "250"),
+      field("seed", "Random seed", "17"),
+    ],
+    section: "expected-value",
+    title: "Expected value and LLN",
+  },
+  {
+    compute: (v) => {
+      const r = randomWalkAnalysis({
+        driftPerStep: readNumber(v, "drift", "Drift per step"),
+        paths: readNumber(v, "paths", "Sample paths"),
+        seed: readNumber(v, "seed", "Random seed"),
+        startPrice: readNumber(v, "start", "Start price"),
+        stepVolatility: readNumber(v, "vol", "Step volatility"),
+        steps: readNumber(v, "steps", "Steps"),
+      });
+      return [
+        {
+          label: "Terminal 1σ spread (√T rule)",
+          value: pct(r.terminalSpreadOneSigma, 2),
+        },
+        {
+          label: "5-step · 21-step scaled vol",
+          value: `${pct(r.horizonVol5, 2)} · ${pct(r.horizonVol21, 2)}`,
+        },
+        {
+          label: "252-step annualised vol",
+          value: pct(r.horizonVol252, 2),
+        },
+        {
+          label: "Terminal ±1σ price band",
+          value: `${fixed(r.lowerOneSigma.at(-1) as number, 2)} to ${fixed(r.upperOneSigma.at(-1) as number, 2)}`,
+        },
+      ];
+    },
+    description:
+      "Seeded random walk paths paired with the analytical ±1σ and ±2σ square-root-of-time cone.",
+    fields: [
+      field("start", "Start price", "100"),
+      field("drift", "Drift per step", "0.0003"),
+      field("vol", "Step volatility", "0.012"),
+      field("steps", "Steps", "60"),
+      field("paths", "Sample paths", "6"),
+      field("seed", "Random seed", "23"),
+    ],
+    section: "random-walk",
+    title: "Random walk and √t rule",
+  },
+  {
+    compute: (v) => {
+      const r = volatilityDragAnalysis({
+        arithmeticMean: readNumber(v, "mean", "Arithmetic annual return"),
+        volatility: readNumber(v, "vol", "Annual volatility"),
+        years: readNumber(v, "years", "Horizon (years)"),
+      });
+      return [
+        { label: "Geometric CAGR", value: pct(r.geometricCagr, 2) },
+        { label: "Annual volatility drag", value: pct(r.annualDrag, 2) },
+        {
+          label: "Terminal multiple (0% vol)",
+          value: `${fixed(r.terminalWealthZeroVol, 2)}×`,
+        },
+        {
+          label: "Terminal multiple (with vol)",
+          value: `${fixed(r.terminalWealthWithVol, 2)}×`,
+        },
+        {
+          label: "Multiple lost to drag",
+          value: `${fixed(r.wealthLostToDrag, 2)}×`,
+        },
+      ];
+    },
+    description:
+      "How volatility erodes compounded growth (g ≈ μ − ½σ²) across low, medium, and high swing regimes.",
+    fields: [
+      field("mean", "Arithmetic annual return", "0.10"),
+      field("vol", "Annual volatility", "0.25"),
+      field("years", "Horizon (years)", "15"),
+    ],
+    section: "volatility-drag",
+    title: "Volatility drag",
+  },
+  {
+    compute: (v) => {
+      const r = fatTailsAnalysis(
+        readSeries(v, "returns", "Period returns"),
+        readNumber(v, "df", "Student-t degrees of freedom")
+      );
+      return [
+        {
+          label: "Skewness · excess kurtosis",
+          value: `${fixed(r.skewness, 2)} · ${fixed(r.excessKurtosis, 2)}`,
+        },
+        { label: "Jarque-Bera statistic", value: fixed(r.jarqueBera, 2) },
+        {
+          label: "Empirical |z| ≥ 2 · |z| ≥ 3 days",
+          value: `${r.empiricalTwoSigmaCount} · ${r.empiricalThreeSigmaCount}`,
+        },
+        {
+          label: "3σ event prob: Normal vs Student-t",
+          value: `${pct(r.normalThreeSigmaProb, 3)} vs ${pct(r.studentTThreeSigmaProb, 3)}`,
+        },
+        {
+          label: "4σ event prob: Normal vs Student-t",
+          value: `${pct(r.normalFourSigmaProb, 4)} vs ${pct(r.studentTFourSigmaProb, 4)}`,
+        },
+        {
+          label: "3σ tail risk multiplier (t / Normal)",
+          value: `${fixed(r.tailRiskMultiplier3Sigma, 2)}×`,
+        },
+      ];
+    },
+    description:
+      "Compares the normal bell curve against a heavy-tailed Student-t model and measures sample skewness and excess kurtosis.",
+    fields: [
+      returnsField("returns", "Period returns", SAMPLE_RETURNS_A),
+      field("df", "Student-t degrees of freedom (ν)", "4"),
+    ],
+    section: "fat-tails",
+    title: "Bell curve vs fat tails",
+  },
+  {
+    compute: (v) => {
+      const r = diversificationAnalysis({
+        averageCorrelation: readNumber(
+          v,
+          "corr",
+          "Average pairwise correlation"
+        ),
+        maxAssets: readNumber(v, "maxAssets", "Maximum sleeves"),
+        singleAssetVol: readNumber(v, "vol", "Single-sleeve annual vol"),
+      });
+      return [
+        {
+          label: "Systematic risk floor (σ√ρ)",
+          value: pct(r.systematicFloorVol, 2),
+        },
+        {
+          label: "Volatility at 10 sleeves",
+          value: pct(r.volAt10Assets, 2),
+        },
+        {
+          label: "Volatility at max sleeves",
+          value: pct(r.volAtMaxAssets, 2),
+        },
+        {
+          label: "Maximum vol reduction possible",
+          value: pct(r.maxReductionFraction, 1),
+        },
+      ];
+    },
+    description:
+      "Idiosyncratic variance decays with 1/N while average correlation sets the undiversifiable systematic floor. Research math only (defined-risk sleeves).",
+    fields: [
+      field("vol", "Single-sleeve annual vol", "0.24"),
+      field("corr", "Average pairwise correlation ρ", "0.25"),
+      field("maxAssets", "Maximum sleeves (N)", "30"),
+    ],
+    section: "diversification",
+    title: "Diversification and risk floor",
+  },
+  {
+    compute: (v) => {
+      const r = capmRegressionAnalysis({
+        assetReturns: readSeries(v, "asset", "Sleeve returns"),
+        marketReturns: readSeries(v, "market", "Market benchmark returns"),
+        periodsPerYear: readNumber(v, "periods", "Periods per year"),
+        riskFreeAnnual: readNumber(v, "rf", "Risk-free rate (annual)"),
+      });
+      return [
+        { label: "Beta (OLS slope)", value: fixed(r.beta, 3) },
+        {
+          label: "Jensen's alpha (annual)",
+          value: pct(r.jensensAlphaAnnual, 2),
+        },
+        {
+          label: "R² · correlation",
+          value: `${pct(r.rSquared, 1)} · ${fixed(r.correlation, 3)}`,
+        },
+        {
+          label: "CAPM expected annual return",
+          value: pct(r.capmExpectedAnnual, 2),
+        },
+        {
+          label: "t-stat beta · alpha",
+          value: `${fixed(r.tStatBeta, 2)} · ${fixed(r.tStatAlpha, 2)}`,
+        },
+        {
+          label: "Residual standard error",
+          value: pct(r.residualStdError, 3),
+        },
+      ];
+    },
+    description:
+      "Ordinary least squares regression of sleeve returns on market returns: beta, R², t-statistics, CAPM expected return, and Jensen's alpha.",
+    fields: [
+      returnsField("asset", "Sleeve returns", SAMPLE_RETURNS_A),
+      returnsField("market", "Market benchmark returns", SAMPLE_RETURNS_B),
+      field("rf", "Risk-free rate (annual)", "0.04"),
+      field("periods", "Periods per year", "252"),
+    ],
+    section: "capm-regression",
+    title: "CAPM, beta and linear regression",
+  },
+  {
+    compute: (v) => {
+      const r = monteCarloPortfolio({
+        annualReturn: readNumber(v, "mu", "Expected annual return"),
+        annualVolatility: readNumber(v, "sigma", "Annual volatility"),
+        degreesOfFreedom: readNumber(v, "df", "Tail degrees of freedom"),
+        initialCapital: readNumber(v, "capital", "Starting capital"),
+        paths: readNumber(v, "paths", "Simulated paths"),
+        seed: readNumber(v, "seed", "Random seed"),
+        stepsPerYear: readNumber(v, "steps", "Steps per year"),
+        years: readNumber(v, "years", "Horizon (years)"),
+      });
+      return [
+        { label: "Median terminal value", value: fixed(r.medianTerminal, 2) },
+        { label: "Mean terminal value", value: fixed(r.meanTerminal, 2) },
+        {
+          label: "P5 to P95 terminal band",
+          value: `${fixed(r.p5Terminal, 2)} to ${fixed(r.p95Terminal, 2)}`,
+        },
+        {
+          label: "Probability of finishing below start",
+          value: pct(r.lossProbability, 1),
+        },
+        {
+          label: "95% horizon VaR · ES loss",
+          value: `${fixed(r.var95Loss, 2)} · ${fixed(r.es95Loss, 2)}`,
+        },
+      ];
+    },
+    description:
+      "Multi-horizon seeded Monte Carlo simulator with optional Student-t fat-tail shocks (< 50 df) and P5-P95 percentile fan.",
+    fields: [
+      field("capital", "Starting capital", "10000"),
+      field("mu", "Expected annual return", "0.08"),
+      field("sigma", "Annual volatility", "0.18"),
+      field("years", "Horizon (years)", "5"),
+      field("steps", "Steps per year", "12"),
+      field("paths", "Simulated paths", "500"),
+      field("df", "Tail degrees of freedom (50+ = normal)", "5"),
+      field("seed", "Random seed", "31"),
+    ],
+    section: "monte-carlo",
+    title: "Monte Carlo portfolio simulator",
+  },
+  {
+    compute: (v) => {
+      const r = confidenceHypothesisAnalysis({
+        confidenceLevel: readNumber(v, "conf", "Confidence level"),
+        nullMeanAnnual: readNumber(v, "nullMean", "Null annual return"),
+        periodsPerYear: readNumber(v, "periods", "Periods per year"),
+        returns: readSeries(v, "returns", "Period returns"),
+      });
+      return [
+        {
+          label: "Annualised mean ± SE",
+          value: `${pct(r.annualMean, 2)} ± ${pct(r.standardErrorAnnual, 2)}`,
+        },
+        {
+          label: "Confidence interval",
+          value: `${pct(r.ciLow, 2)} to ${pct(r.ciHigh, 2)}`,
+        },
+        {
+          label: "t-statistic · two-sided p-value",
+          value: `${fixed(r.tStatistic, 2)} · ${fixed(r.pValueTwoSided, 4)}`,
+        },
+        {
+          label: "Sharpe ± standard error",
+          value: `${fixed(r.annualSharpe, 2)} ± ${fixed(r.sharpeStandardError, 2)}`,
+        },
+        {
+          label: "Years needed for t = 2 · t = 3",
+          value:
+            r.yearsForT2 === null || r.yearsForT3 === null
+              ? "Zero edge: cannot estimate"
+              : `${fixed(r.yearsForT2, 1)}y · ${fixed(r.yearsForT3, 1)}y`,
+        },
+        {
+          label: "Multiple-testing bar (|t| ≥ 3)",
+          value: r.passesT3MultipleTesting
+            ? "Clears t ≥ 3 threshold"
+            : "Below t = 3 threshold",
+        },
+      ];
+    },
+    description:
+      "Confidence interval for mean return, two-sided hypothesis test, Sharpe standard error, and track-record years required to pass t = 2 and t = 3.",
+    fields: [
+      returnsField("returns", "Period returns", SAMPLE_RETURNS_A),
+      field("periods", "Periods per year", "252"),
+      field("conf", "Confidence level", "0.95"),
+      field("nullMean", "Null annual return", "0"),
+    ],
+    section: "hypothesis-test",
+    title: "Confidence intervals and hypothesis test",
+  },
+  {
+    compute: (v) => {
+      const r = autocorrelationMeanReversion({
+        maxLag: readNumber(v, "maxLag", "Maximum lag"),
+        series: readSeries(v, "series", "Series"),
+      });
+      return [
+        { label: "Lag-1 autocorrelation", value: fixed(r.lag1Phi, 3) },
+        {
+          label: "95% white-noise band (±1.96/√n)",
+          value: `±${fixed(r.significanceBand, 3)}`,
+        },
+        {
+          label: "Estimated OU half-life",
+          value:
+            r.halfLifePeriods === null
+              ? "Not mean-reverting"
+              : `${fixed(r.halfLifePeriods, 2)} periods`,
+        },
+        {
+          label: "Lag-1 memory regime",
+          value: {
+            "mean-reverting": "Negative lag-1 autocorrelation (oscillating)",
+            momentum: "Positive lag-1 autocorrelation (persistent)",
+            "near-random": "Inside noise band (near random walk)",
+          }[r.regime],
+        },
+      ];
+    },
+    description:
+      "Sample autocorrelation function (ACF) across lags with ±1.96/√n significance bands and Ornstein-Uhlenbeck mean-reversion half-life.",
+    fields: [
+      returnsField("series", "Series (returns or spread)", SAMPLE_RETURNS_A),
+      field("maxLag", "Maximum lag", "8"),
+    ],
+    section: "autocorrelation",
+    title: "Autocorrelation and mean reversion",
+  },
+  {
+    compute: (v) => {
+      const r = backtestOverfittingAnalysis({
+        excessKurtosis: readNumber(v, "kurt", "Excess kurtosis"),
+        inSampleSharpe: readNumber(v, "isSharpe", "In-sample Sharpe"),
+        observations: readNumber(v, "obs", "Daily observations"),
+        outOfSampleSharpe: readNumber(v, "oosSharpe", "Out-of-sample Sharpe"),
+        skewness: readNumber(v, "skew", "Return skewness"),
+        trialsTested: readNumber(v, "trials", "Independent trials tested"),
+      });
+      return [
+        {
+          label: "Expected max noise Sharpe (N trials)",
+          value: fixed(r.expectedMaxNoiseSharpe, 2),
+        },
+        {
+          label: "Deflated Sharpe probability",
+          value: pct(r.deflatedSharpeProbability, 1),
+        },
+        {
+          label: "In-sample → out-of-sample decay",
+          value: pct(r.sharpeDecayFraction, 1),
+        },
+        {
+          label: "Overfitting risk tier",
+          value: {
+            high: "High overfitting risk",
+            low: "Low overfitting risk",
+            moderate: "Moderate overfitting risk",
+          }[r.riskTier],
+        },
+      ];
+    },
+    description:
+      "Bailey–López de Prado multiple-testing haircut (Deflated Sharpe Ratio) and in-sample vs out-of-sample Sharpe decay.",
+    fields: [
+      field("isSharpe", "In-sample Sharpe", "1.6"),
+      field("oosSharpe", "Out-of-sample Sharpe", "0.75"),
+      field("trials", "Independent trials tested", "40"),
+      field("obs", "Daily observations", "504"),
+      field("skew", "Return skewness", "-0.3"),
+      field("kurt", "Excess kurtosis", "2.0"),
+    ],
+    section: "overfitting",
+    title: "Backtest overfitting and DSR",
+  },
+  {
+    compute: (v) => {
+      const r = bondPricingAnalysis({
+        couponRate: readNumber(v, "coupon", "Coupon rate"),
+        faceValue: readNumber(v, "face", "Face value"),
+        paymentsPerYear: readNumber(v, "freq", "Coupons per year"),
+        years: readNumber(v, "years", "Years to maturity"),
+        yieldRate: readNumber(v, "ytm", "Yield to maturity"),
+        yieldShockBps: readNumber(v, "shock", "Yield shock (bps)"),
+      });
+      return [
+        { label: "Bond price", value: fixed(r.price, 2) },
+        { label: "Current yield", value: pct(r.currentYield, 2) },
+        {
+          label: "Macaulay · Modified duration",
+          value: `${fixed(r.macaulayDuration, 2)}y · ${fixed(r.modifiedDuration, 2)}y`,
+        },
+        {
+          label: "Convexity · DV01",
+          value: `${fixed(r.convexity, 2)} · ${fixed(r.dv01, 4)}`,
+        },
+        {
+          label: "Shocked price (exact vs approx)",
+          value: `${fixed(r.shockedExactPrice, 2)} vs ${fixed(r.shockedApproxPrice, 2)}`,
+        },
+      ];
+    },
+    description:
+      "Fixed-rate bond present value, Macaulay and Modified duration, convexity, DV01, and yield-shock sensitivity curve.",
+    fields: [
+      field("face", "Face value", "1000"),
+      field("coupon", "Annual coupon rate", "0.05"),
+      field("ytm", "Yield to maturity", "0.045"),
+      field("years", "Years to maturity", "10"),
+      field("freq", "Coupons per year (1, 2, 4)", "2"),
+      field("shock", "Yield shock (bps)", "100"),
+    ],
+    section: "bond-pricing",
+    title: "Bond pricing, duration and convexity",
+  },
+  {
+    compute: (v) => {
+      const r = forwardPricingAnalysis({
+        carryYield: readNumber(v, "carry", "Dividend or carry yield"),
+        daysToExpiry: readNumber(v, "days", "Days to expiry"),
+        observedForward: readNumber(v, "observed", "Observed forward price"),
+        riskFreeRate: readNumber(v, "rate", "Risk-free rate (annual)"),
+        spot: readNumber(v, "spot", "Spot price"),
+        tolerance: readNumber(v, "tolerance", "Tolerance"),
+      });
+      return [
+        { label: "Fair forward price", value: fixed(r.fairForward, 3) },
+        { label: "Observed basis (F − S)", value: fixed(r.basis, 3) },
+        {
+          label: "Arbitrage gap (obs − fair)",
+          value: fixed(r.arbitrageGap, 3),
+        },
+        {
+          label: "Implied annualised carry",
+          value: pct(r.impliedCarryAnnual, 2),
+        },
+        {
+          label: "No-arbitrage check",
+          value: {
+            "cash-and-carry": "Forward rich (cash-and-carry parity gap)",
+            "inside-tolerance": "Inside no-arbitrage tolerance",
+            "reverse-carry": "Forward cheap (reverse carry parity gap)",
+          }[r.signal],
+        },
+      ];
+    },
+    description:
+      "Law of One Price forward valuation F = S·e^((r − q)T), implied carry, and term structure across horizons.",
+    fields: [
+      field("spot", "Spot price", "100"),
+      field("rate", "Risk-free rate (annual)", "0.045"),
+      field("carry", "Dividend or carry yield", "0.015"),
+      field("days", "Days to expiry", "180"),
+      field("observed", "Observed forward price", "101.8"),
+      field("tolerance", "Tolerance", "0.10"),
+    ],
+    section: "forward-pricing",
+    title: "Forwards and law of one price",
+  },
+  {
+    compute: (v) => {
+      const r = binomialOptionTree({
+        daysToExpiry: readNumber(v, "days", "Days to expiry"),
+        dividendYield: readNumber(v, "dividend", "Dividend yield"),
+        rate: readNumber(v, "rate", "Risk-free rate"),
+        spot: readNumber(v, "spot", "Spot"),
+        steps: readNumber(v, "steps", "Tree steps"),
+        strike: readNumber(v, "strike", "Strike"),
+        volatility: readNumber(v, "vol", "Implied volatility"),
+      });
+      return [
+        {
+          label: "European call · put (CRR)",
+          value: `${fixed(r.europeanCall, 3)} · ${fixed(r.europeanPut, 3)}`,
+        },
+        {
+          label: "American call · put (CRR)",
+          value: `${fixed(r.americanCall, 3)} · ${fixed(r.americanPut, 3)}`,
+        },
+        {
+          label: "Early-exercise put premium",
+          value: fixed(r.earlyExercisePutPremium, 4),
+        },
+        {
+          label: "Black-Scholes call · tree error",
+          value: `${fixed(r.bsmCall, 3)} · ${fixed(r.callErrorVsBsm, 4)}`,
+        },
+        {
+          label: "Up factor u · down factor d · risk-neutral p",
+          value: `${fixed(r.upFactor, 4)} · ${fixed(r.downFactor, 4)} · ${fixed(r.riskNeutralProbability, 4)}`,
+        },
+      ];
+    },
+    description:
+      "Cox-Ross-Rubinstein binomial tree for European and American options, early-exercise premium, and convergence to Black-Scholes.",
+    fields: [...optionFields, field("steps", "Tree steps (1 to 80)", "25")],
+    section: "binomial-tree",
+    title: "Binomial option tree (CRR)",
+  },
+  {
+    compute: (v) => {
+      const parsed = QuantRoadmapRiskReportInputSchema.safeParse({
+        confidence: readNumber(v, "confidence", "VaR confidence"),
+        horizonPeriods: readNumber(v, "horizon", "Horizon periods"),
+        maxWeight: readNumber(v, "maxWeight", "Max sleeve weight"),
+        periodsPerYear: readNumber(v, "periods", "Periods per year"),
+        riskFreeAnnual: readNumber(v, "rf", "Risk-free rate"),
+        seed: readNumber(v, "seed", "Random seed"),
+        simulations: readNumber(v, "simulations", "Monte Carlo scenarios"),
+        sleeves: [
+          {
+            name: "Defined-risk Sleeve A",
+            returns: readSeries(v, "a", "Sleeve A returns"),
+          },
+          {
+            name: "Defined-risk Sleeve B",
+            returns: readSeries(v, "b", "Sleeve B returns"),
+          },
+          {
+            name: "Defined-risk Sleeve C",
+            returns: readSeries(v, "c", "Sleeve C returns"),
+          },
+        ],
+        tailDf: readNumber(v, "df", "Student-t degrees of freedom"),
+      });
+      if (!parsed.success) {
+        const summary = parsed.error.issues
+          .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
+          .join("; ");
+        throw new CalculatorInputError(summary);
+      }
+      const report = computeQuantRoadmapRiskReport(parsed.data);
+      return [
+        {
+          label: "Max-Sharpe capped weights",
+          value: `${list(report.maxSharpe.weights, (x) => pct(x, 0))} · Sharpe ${fixed(report.maxSharpe.sharpe, 2)}`,
+        },
+        {
+          label: "Min-variance vs equal-weight vol",
+          value: `${pct(report.minVariance.annualVolatility)} vs ${pct(report.equalWeight.annualVolatility)}`,
+        },
+        {
+          label: "Student-t vs Normal VaR",
+          value: `${pct(report.monteCarlo.studentTVar)} vs ${pct(report.monteCarlo.normalVar)}`,
+        },
+        {
+          label: "Student-t vs Normal ES",
+          value: `${pct(report.monteCarlo.studentTEs)} vs ${pct(report.monteCarlo.normalEs)}`,
+        },
+        {
+          label: "Horizon median · P5–P95 multiple",
+          value: `${fixed(report.monteCarlo.medianMultiple, 2)}× · ${fixed(report.monteCarlo.p5Multiple, 2)}× to ${fixed(report.monteCarlo.p95Multiple, 2)}×`,
+        },
+        {
+          label: "Probability of horizon loss",
+          value: pct(report.monteCarlo.lossProbability, 1),
+        },
+      ];
+    },
+    description:
+      "Capstone Quant Roadmap optimizer and risk report: sleeve mean error bars, capped-weight Markowitz frontier, and Student-t fat-tail Monte Carlo VaR/ES. Defined-risk options sleeves only (no shares, no orders).",
+    fields: [
+      ...threeAssets,
+      field("periods", "Periods per year", "252"),
+      field("rf", "Risk-free rate (annual)", "0.04"),
+      field("maxWeight", "Max sleeve weight cap", "0.50"),
+      field("df", "Student-t tail df", "5"),
+      field("horizon", "Forecast horizon (periods)", "21"),
+      field("simulations", "Monte Carlo scenarios", "1000"),
+      field("confidence", "VaR confidence", "0.95"),
+      field("seed", "Random seed", "19"),
+    ],
+    section: "roadmap-report",
+    title: "Portfolio optimizer and risk report",
+  },
 ]);
 
 export type CalculatorOutcome =
@@ -687,7 +1399,11 @@ export const runCalculator = (
   try {
     return { ok: true, rows: calculator.compute(values) };
   } catch (error) {
-    if (error instanceof CalculatorInputError || error instanceof RangeError) {
+    if (
+      error instanceof CalculatorInputError ||
+      error instanceof RangeError ||
+      error instanceof QuantRoadmapReportError
+    ) {
       return { message: error.message, ok: false };
     }
     throw error;

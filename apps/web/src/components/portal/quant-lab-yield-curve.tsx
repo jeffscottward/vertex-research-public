@@ -22,6 +22,7 @@ import { nyDate } from "../../features/openbb/view-model.ts";
 import {
   TREASURY_SERIES_IDS,
   YIELD_CURVE_HISTORY_DAYS,
+  type YieldCurveRow,
   type YieldCurveView,
   yieldCurveView,
 } from "../../features/quant-lab/yield-curve.ts";
@@ -36,6 +37,129 @@ type State =
 const percent = (value: number) => `${value.toFixed(2)}%`;
 const points = (value: number | null, missing: string) =>
   value === null ? missing : `${value >= 0 ? "+" : ""}${value.toFixed(2)} pp`;
+
+const YC_W = 540;
+const YC_H = 190;
+const YC_PAD_L = 44;
+const YC_PAD_R = 18;
+const YC_PAD_T = 18;
+const YC_PAD_B = 26;
+
+const YieldCurveChart = ({
+  rows,
+  inverted,
+}: Readonly<{ rows: readonly YieldCurveRow[]; inverted: boolean }>) => {
+  const yields = rows.flatMap((r) =>
+    r.yearAgo === null ? [r.latest] : [r.latest, r.yearAgo]
+  );
+  const minY = Math.min(...yields) - 0.25;
+  const maxY = Math.max(...yields) + 0.25;
+  const plotW = YC_W - YC_PAD_L - YC_PAD_R;
+  const plotH = YC_H - YC_PAD_T - YC_PAD_B;
+  const xFor = (i: number) =>
+    rows.length <= 1
+      ? YC_PAD_L + plotW / 2
+      : YC_PAD_L + (i / (rows.length - 1)) * plotW;
+  const yFor = (val: number) =>
+    YC_PAD_T + plotH - ((val - minY) / Math.max(0.01, maxY - minY)) * plotH;
+
+  const latestPath = rows
+    .map(
+      (r, i) =>
+        `${i === 0 ? "M" : "L"}${xFor(i).toFixed(1)},${yFor(r.latest).toFixed(1)}`
+    )
+    .join(" ");
+  const yearAgoPoints = rows
+    .map((r, i) => (r.yearAgo === null ? null : { i, val: r.yearAgo }))
+    .filter((p): p is { i: number; val: number } => p !== null);
+  const yearAgoPath = yearAgoPoints
+    .map(
+      (p, idx) =>
+        `${idx === 0 ? "M" : "L"}${xFor(p.i).toFixed(1)},${yFor(p.val).toFixed(1)}`
+    )
+    .join(" ");
+
+  return (
+    <div className="rounded-lg border border-border/60 bg-background p-3">
+      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span className="font-medium text-foreground">
+          US Treasury term structure
+        </span>
+        <span className="font-mono text-[11px] text-muted-foreground">
+          {inverted ? "Curve inverted" : "Normal slope"} · Latest vs 1Y earlier
+        </span>
+      </div>
+      <svg
+        aria-label="US Treasury yield curve chart"
+        className="h-auto w-full"
+        role="img"
+        viewBox={`0 0 ${YC_W} ${YC_H}`}
+      >
+        {[minY, (minY + maxY) / 2, maxY].map((val, idx) => {
+          const y = yFor(val);
+          return (
+            <g key={idx}>
+              <line
+                stroke="var(--border)"
+                strokeDasharray="3 4"
+                strokeWidth={1}
+                x1={YC_PAD_L}
+                x2={YC_W - YC_PAD_R}
+                y1={y}
+                y2={y}
+              />
+              <text
+                fill="var(--muted-foreground)"
+                fontFamily="var(--font-mono)"
+                fontSize={10}
+                textAnchor="end"
+                x={YC_PAD_L - 6}
+                y={y + 3}
+              >
+                {val.toFixed(1)}%
+              </text>
+            </g>
+          );
+        })}
+        {yearAgoPath === "" ? null : (
+          <path
+            d={yearAgoPath}
+            fill="none"
+            stroke="var(--muted-foreground)"
+            strokeDasharray="5 4"
+            strokeWidth={1.6}
+          />
+        )}
+        <path
+          d={latestPath}
+          fill="none"
+          stroke={inverted ? "var(--destructive)" : "var(--chart-1)"}
+          strokeWidth={2.2}
+        />
+        {rows.map((r, i) => (
+          <g key={r.tenor}>
+            <circle
+              cx={xFor(i)}
+              cy={yFor(r.latest)}
+              fill={inverted ? "var(--destructive)" : "var(--chart-1)"}
+              r={3.5}
+            />
+            <text
+              fill="var(--muted-foreground)"
+              fontFamily="var(--font-mono)"
+              fontSize={10}
+              textAnchor="middle"
+              x={xFor(i)}
+              y={YC_H - 6}
+            >
+              {r.tenor}
+            </text>
+          </g>
+        ))}
+      </svg>
+    </div>
+  );
+};
 
 const timingSummary = (
   label: string,
@@ -134,6 +258,10 @@ export const QuantLabYieldCurve = ({
               </p>
             ) : null;
           })()}
+          <YieldCurveChart
+            inverted={state.view.inverted}
+            rows={state.view.rows}
+          />
           <Table>
             <TableHeader>
               <TableRow>
