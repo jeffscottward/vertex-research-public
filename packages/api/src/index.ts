@@ -203,7 +203,10 @@ export * from "./contracts/plays.ts";
 export * from "./contracts/portfolio-monitor.ts";
 export * from "./contracts/price-alerts.ts";
 export * from "./contracts/quant-lab.ts";
-export { studentTCdf } from "./quant-lab/quant-distributions.ts";
+export {
+  studentTCdf,
+  studentTQuantile,
+} from "./quant-lab/quant-distributions.ts";
 export {
   computeQuantRoadmapRiskReport,
   projectCappedSimplex,

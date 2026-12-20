@@ -5,7 +5,11 @@ import type {
   QuantRoadmapRiskReportOutput,
 } from "../contracts/quant-lab.ts";
 import { at, mean, quantile, sorted, stdev } from "./quant-arrays.ts";
-import { normalQuantile, studentTCdf } from "./quant-distributions.ts";
+import {
+  normalQuantile,
+  studentTCdf,
+  studentTQuantile,
+} from "./quant-distributions.ts";
 
 export class QuantRoadmapReportError extends Error {
   constructor(message: string) {
@@ -233,14 +237,14 @@ export const computeQuantRoadmapRiskReport = (
     return firstVar <= EPS ? 0 : at(covRow, 0) / firstVar;
   });
 
-  const z95 = normalQuantile(0.975);
+  const tCrit95 = studentTQuantile(0.975, observations - 1);
   const sleeves = input.sleeves.map((sleeve, i) => {
     const pm = at(periodMeans, i);
     const ps = at(periodStds, i);
     const annMean = at(annualMeans, i);
     const annVol = ps * Math.sqrt(periodsPerYear);
     const seAnnual = (ps / Math.sqrt(observations)) * periodsPerYear;
-    const marginOfError95 = z95 * seAnnual;
+    const marginOfError95 = tCrit95 * seAnnual;
     const tStat = ps <= EPS ? 0 : pm / (ps / Math.sqrt(observations));
     const pValue =
       ps <= EPS ? 1 : 2 * (1 - studentTCdf(Math.abs(tStat), observations - 1));

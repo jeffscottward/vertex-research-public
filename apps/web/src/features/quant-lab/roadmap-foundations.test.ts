@@ -156,6 +156,16 @@ describe("roadmap-foundations", () => {
     ).toThrow(/Start price/u);
     expect(() =>
       randomWalkAnalysis({
+        driftPerStep: 12,
+        paths: 2,
+        seed: 1,
+        startPrice: 100,
+        stepVolatility: 0.01,
+        steps: 10,
+      })
+    ).toThrow(/Drift per step/u);
+    expect(() =>
+      randomWalkAnalysis({
         driftPerStep: 0,
         paths: 2,
         seed: 1,

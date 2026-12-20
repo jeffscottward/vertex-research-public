@@ -138,6 +138,9 @@ describe("roadmap-inference", () => {
     expect(() => monteCarloPortfolio({ ...base, initialCapital: 0 })).toThrow(
       /Initial capital/u
     );
+    expect(() => monteCarloPortfolio({ ...base, annualReturn: 25 })).toThrow(
+      /Expected annual return/u
+    );
     expect(() => monteCarloPortfolio({ ...base, annualVolatility: 0 })).toThrow(
       /Annual volatility/u
     );

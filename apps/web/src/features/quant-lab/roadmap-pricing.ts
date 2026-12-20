@@ -59,8 +59,8 @@ export const bondPricingAnalysis = (
   if (!(input.couponRate >= 0 && input.couponRate <= 0.5)) {
     throw new RangeError("Coupon rate must be between 0 and 0.50.");
   }
-  if (!(input.yieldRate > -0.05 && input.yieldRate <= 0.5)) {
-    throw new RangeError("Yield to maturity must be between -0.05 and 0.50.");
+  if (!(input.yieldRate >= -0.045 && input.yieldRate <= 0.5)) {
+    throw new RangeError("Yield to maturity must be between -0.045 and 0.50.");
   }
   if (!(input.years >= 1 && input.years <= 50)) {
     throw new RangeError("Maturity must be between 1 and 50 years.");

@@ -242,6 +242,9 @@ export const randomWalkAnalysis = (
   if (!(input.startPrice > 0)) {
     throw new RangeError("Start price must be greater than zero.");
   }
+  if (!(input.driftPerStep >= -0.5 && input.driftPerStep <= 0.5)) {
+    throw new RangeError("Drift per step must be between -0.5 and 0.5.");
+  }
   if (!(input.stepVolatility > 0 && input.stepVolatility <= 1)) {
     throw new RangeError("Step volatility must be between 0 and 1.");
   }

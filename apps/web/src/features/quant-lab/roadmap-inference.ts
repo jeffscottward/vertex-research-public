@@ -2,7 +2,7 @@
 // multi-horizon Monte Carlo simulation, confidence intervals & hypothesis tests, autocorrelation &
 // mean reversion half-life, and backtest overfitting / deflated Sharpe haircut.
 // Used by: apps/web/src/features/quant-lab/calculators.ts and chart-models.ts.
-import { studentTCdf } from "@darkfactory/api";
+import { studentTCdf, studentTQuantile } from "@darkfactory/api";
 
 import {
   at,
@@ -48,21 +48,6 @@ const gammaDraw = (
       return d * v;
     }
   }
-};
-
-/** Exact inverse Student-t CDF for p in (0.5, 0.9995) and df >= 4 via bisection on studentTCdf. */
-const studentTQuantile = (p: number, df: number): number => {
-  let lo = 0;
-  let hi = 20;
-  for (let i = 0; i < 48; i += 1) {
-    const mid = (lo + hi) * 0.5;
-    if (studentTCdf(mid, df) < p) {
-      lo = mid;
-    } else {
-      hi = mid;
-    }
-  }
-  return (lo + hi) * 0.5;
 };
 
 export type DiversificationPoint = Readonly<{
@@ -249,6 +234,11 @@ type MonteCarloInput = Readonly<{
 const validateMonteCarloInput = (input: MonteCarloInput): void => {
   if (!(input.initialCapital > 0)) {
     throw new RangeError("Initial capital must be positive.");
+  }
+  if (!(input.annualReturn >= -0.8 && input.annualReturn <= 2)) {
+    throw new RangeError(
+      "Expected annual return must be between -0.8 and 2.0."
+    );
   }
   if (!(input.annualVolatility > 0 && input.annualVolatility <= 2)) {
     throw new RangeError("Annual volatility must be between 0 and 2.");
