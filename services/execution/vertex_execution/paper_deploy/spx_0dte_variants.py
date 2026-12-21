@@ -189,11 +189,16 @@ class Spx0dteVariantSpec:
     paper_only: bool = True
 
     def __post_init__(self) -> None:
-        if not self.variant_id.strip():
+        if not isinstance(self.variant_id, str) or not self.variant_id.strip():
             raise Spx0dteError("variant_invalid", "variant_id must be non-empty")
-        if not self.plan_id.strip():
+        if not isinstance(self.plan_id, str) or not self.plan_id.strip():
             raise Spx0dteError("variant_invalid", "plan_id must be non-empty")
-        if not self.paper_only:
+        if self.plan_id not in PAPER_ONLY_PLAN_IDS:
+            raise Spx0dteError(
+                "plan_not_paper_only",
+                f"plan_id {self.plan_id!r} is not in PAPER_ONLY_PLAN_IDS",
+            )
+        if type(self.paper_only) is not bool or not self.paper_only:
             raise Spx0dteError("paper_only_required", "SPX 0DTE variants are strictly paper-only")
         if self.portfolio_mode not in PORTFOLIO_MODES:
             raise Spx0dteError("variant_invalid", f"unsupported portfolio_mode {self.portfolio_mode!r}")
@@ -204,18 +209,22 @@ class Spx0dteVariantSpec:
                 "risk_cap_above_ceiling",
                 f"max_loss_pct_nlv {self.max_loss_pct_nlv} exceeds hard 2% ceiling ({HARD_MAX_LOSS_PCT})",
             )
-        if not self.exclude_fomc:
+        if type(self.exclude_fomc) is not bool or not self.exclude_fomc:
             raise Spx0dteError("fomc_exclusion_required", "ex-FOMC filter is mandatory for SPX 0DTE short premium")
         if not (0.20 <= self.edge1_mrr2_max <= 1.50):
             raise Spx0dteError("variant_invalid", "edge1_mrr2_max must be between 0.20 and 1.50")
         if not (10.0 <= self.edge1_wing_pts <= 100.0 and int(round(self.edge1_wing_pts)) % 5 == 0):
             raise Spx0dteError("variant_invalid", "edge1_wing_pts must be a 5-pt multiple in [10, 100]")
+        if type(self.edge1_entry_min) is not int or not (780 <= self.edge1_entry_min <= 900):
+            raise Spx0dteError("variant_invalid", "edge1_entry_min must be an integer in [780, 900] (13:00-15:00 ET)")
         if not (0.05 <= self.edge2_short_delta <= 0.45):
             raise Spx0dteError("variant_invalid", "edge2_short_delta must be in [0.05, 0.45]")
         if not (10.0 <= self.edge2_wing_pts <= 100.0 and int(round(self.edge2_wing_pts)) % 5 == 0):
             raise Spx0dteError("variant_invalid", "edge2_wing_pts must be a 5-pt multiple in [10, 100]")
         if not (0.0 <= self.edge2_min_efficiency <= 0.95):
             raise Spx0dteError("variant_invalid", "edge2_min_efficiency must be in [0.0, 0.95]")
+        if type(self.edge2_entry_min) is not int or not (630 <= self.edge2_entry_min <= 900):
+            raise Spx0dteError("variant_invalid", "edge2_entry_min must be an integer in [630, 900] (10:30-15:00 ET)")
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -301,6 +310,36 @@ class Spx0dteSuiteConfig:
             raise Spx0dteError("duplicate_variant_id", "variant_id values must be unique")
 
 
+def _cfg_bool(value: object, field: str, default: bool) -> bool:
+    if value is None:
+        return default
+    if type(value) is not bool:
+        raise Spx0dteError("config_invalid", f"{field} must be a boolean true or false")
+    return value
+
+
+def _cfg_float(value: object, field: str, default: float) -> float:
+    if value is None:
+        return default
+    if isinstance(value, bool):
+        raise Spx0dteError("config_invalid", f"{field} must be a number, not boolean")
+    try:
+        parsed = float(str(value).strip())
+    except (TypeError, ValueError) as error:
+        raise Spx0dteError("config_invalid", f"{field} is not a valid number") from error
+    if not math.isfinite(parsed):
+        raise Spx0dteError("config_invalid", f"{field} must be finite")
+    return parsed
+
+
+def _cfg_int(value: object, field: str, default: int) -> int:
+    if value is None:
+        return default
+    if type(value) is not int:
+        raise Spx0dteError("config_invalid", f"{field} must be a whole number")
+    return value
+
+
 def load_spx_0dte_suite_config(path: str | Path) -> Spx0dteSuiteConfig:
     """Load and validate an SPX 0DTE YAML suite config using stdlib-only ``parse_simple_yaml``."""
 
@@ -330,22 +369,22 @@ def load_spx_0dte_suite_config(path: str | Path) -> Spx0dteSuiteConfig:
                 label=str(item.get("label", "")).strip(),
                 portfolio_mode=str(item.get("portfolio_mode", "")).strip(),  # type: ignore[arg-type]
                 exit_mode=str(item.get("exit_mode", "")).strip(),  # type: ignore[arg-type]
-                edge1_mrr2_max=float(item.get("edge1_mrr2_max", 0.75)),
-                edge1_wing_pts=float(item.get("edge1_wing_pts", 20.0)),
-                edge1_entry_min=int(item.get("edge1_entry_min", 780)),
-                edge2_short_delta=float(item.get("edge2_short_delta", 0.20)),
-                edge2_wing_pts=float(item.get("edge2_wing_pts", 20.0)),
-                edge2_min_efficiency=float(item.get("edge2_min_efficiency", 0.45)),
-                edge2_entry_min=int(item.get("edge2_entry_min", 630)),
-                exclude_fomc=bool(item.get("exclude_fomc", True)),
-                max_loss_pct_nlv=float(item.get("max_loss_pct_nlv", HARD_MAX_LOSS_PCT)),
-                paper_only=bool(item.get("paper_only", True)),
+                edge1_mrr2_max=_cfg_float(item.get("edge1_mrr2_max"), "edge1_mrr2_max", 0.75),
+                edge1_wing_pts=_cfg_float(item.get("edge1_wing_pts"), "edge1_wing_pts", 20.0),
+                edge1_entry_min=_cfg_int(item.get("edge1_entry_min"), "edge1_entry_min", 780),
+                edge2_short_delta=_cfg_float(item.get("edge2_short_delta"), "edge2_short_delta", 0.20),
+                edge2_wing_pts=_cfg_float(item.get("edge2_wing_pts"), "edge2_wing_pts", 20.0),
+                edge2_min_efficiency=_cfg_float(item.get("edge2_min_efficiency"), "edge2_min_efficiency", 0.45),
+                edge2_entry_min=_cfg_int(item.get("edge2_entry_min"), "edge2_entry_min", 630),
+                exclude_fomc=_cfg_bool(item.get("exclude_fomc"), "exclude_fomc", True),
+                max_loss_pct_nlv=_cfg_float(item.get("max_loss_pct_nlv"), "max_loss_pct_nlv", HARD_MAX_LOSS_PCT),
+                paper_only=_cfg_bool(item.get("paper_only"), "paper_only", True),
             )
         )
     return Spx0dteSuiteConfig(
         name=str(raw.get("name", "")).strip(),
-        starting_nlv=float(raw.get("starting_nlv", 100_000.0)),
-        cost_mult=float(raw.get("cost_mult", 1.0)),
+        starting_nlv=_cfg_float(raw.get("starting_nlv"), "starting_nlv", 100_000.0),
+        cost_mult=_cfg_float(raw.get("cost_mult"), "cost_mult", 1.0),
         variants=tuple(variants),
     )
 
@@ -361,9 +400,10 @@ class Spx0dteSessionData:
     vix_open: float | None = None
 
     def spot_at(self, minute_et: int) -> float | None:
+        """Strictly causal spot price at or up to 3 minutes before ``minute_et`` (never reads future bars)."""
         if minute_et in self.bar_map:
             return self.bar_map[minute_et][3]
-        for dt in (1, -1, 2, -2, 3, -3):
+        for dt in (-1, -2, -3):
             if (minute_et + dt) in self.bar_map:
                 return self.bar_map[minute_et + dt][3]
         return None
@@ -762,6 +802,29 @@ def compute_metrics(
     )
 
 
+def _latest_causal_slot(session: Spx0dteSessionData, minute_et: int) -> str | None:
+    """Latest available chain snapshot strictly at or before ``minute_et`` (zero future lookahead)."""
+
+    causal = [s for m_s, s in SLOT_SCHEDULE if m_s <= minute_et and s in session.chains]
+    return causal[-1] if causal else None
+
+
+def _causal_iv_for_leg(
+    session: Spx0dteSessionData,
+    minute_et: int,
+    spot: float,
+    lg: _OptionLeg,
+) -> float:
+    """Resolve leg IV strictly from causal chain snapshots (<= ``minute_et``), else ``lg.entry_iv``."""
+
+    slot = _latest_causal_slot(session, minute_et)
+    if slot is not None:
+        iv = _get_clean_iv(session.chains[slot], spot, lg.strike, lg.right)
+        if iv is not None:
+            return iv
+    return lg.entry_iv
+
+
 def _price_legs_at_minute(
     session: Spx0dteSessionData,
     legs: Sequence[_OptionLeg],
@@ -770,35 +833,11 @@ def _price_legs_at_minute(
     spot = session.spot_at(minute_et)
     if spot is None:
         return None
-    avail = sorted([(m, s) for m, s in SLOT_SCHEDULE if s in session.chains], key=lambda item: item[0])
-    if not avail:
-        return None
-    left_s = avail[0]
-    right_s = avail[-1]
-    for m_s, s_name in avail:
-        if m_s <= minute_et:
-            left_s = (m_s, s_name)
-        if m_s >= minute_et:
-            right_s = (m_s, s_name)
-            break
     t_y = t_years_from_minutes(max(0, 960 - minute_et))
-    total = 0.0
-    for lg in legs:
-        iv_l = _get_clean_iv(session.chains[left_s[1]], spot, lg.strike, lg.right)
-        iv_r = _get_clean_iv(session.chains[right_s[1]], spot, lg.strike, lg.right)
-        if iv_l is None and iv_r is None:
-            iv = lg.entry_iv
-        elif iv_l is None:
-            iv = iv_r
-        elif iv_r is None:
-            iv = iv_l
-        elif right_s[0] > left_s[0]:
-            w = max(0.0, min(1.0, (minute_et - left_s[0]) / float(right_s[0] - left_s[0])))
-            iv = iv_l * (1.0 - w) + iv_r * w
-        else:
-            iv = iv_l
-        total += lg.qty * bs_price(spot, lg.strike, t_y, iv, lg.right)
-    return total
+    return sum(
+        lg.qty * bs_price(spot, lg.strike, t_y, _causal_iv_for_leg(session, minute_et, spot, lg), lg.right)
+        for lg in legs
+    )
 
 
 def _build_iron_fly_legs(
@@ -806,8 +845,8 @@ def _build_iron_fly_legs(
     entry_min: int,
     wing_pts: float,
 ) -> tuple[tuple[_OptionLeg, ...], float] | None:
-    slot = "1300" if entry_min <= 810 else "1400"
-    chain = session.chains.get(slot)
+    slot = _latest_causal_slot(session, entry_min)
+    chain = session.chains.get(slot) if slot is not None else None
     spot = session.spot_at(entry_min)
     if not chain or spot is None:
         return None
@@ -836,8 +875,8 @@ def _build_credit_spread_legs(
     short_delta: float,
     wing_pts: float,
 ) -> tuple[tuple[_OptionLeg, ...], float] | None:
-    slot = "1030" if entry_min <= 690 else "1300"
-    chain = session.chains.get(slot)
+    slot = _latest_causal_slot(session, entry_min)
+    chain = session.chains.get(slot) if slot is not None else None
     spot = session.spot_at(entry_min)
     if not chain or spot is None:
         return None
@@ -955,35 +994,12 @@ def _simulate_position(
         exit_slip_pts = 0.0
     else:
         exit_hour = exit_min // 60
-        avail = sorted([(m, s) for m, s in SLOT_SCHEDULE if s in session.chains], key=lambda item: item[0])
-        if not avail:
-            return None, "flat"
-        left_s = avail[0]
-        right_s = avail[-1]
-        for m_s, s_name in avail:
-            if m_s <= exit_min:
-                left_s = (m_s, s_name)
-            if m_s >= exit_min:
-                right_s = (m_s, s_name)
-                break
         t_y = t_years_from_minutes(max(0, 960 - exit_min))
         exit_val_pts = 0.0
         exit_slip_pts = 0.0
         exit_fee_usd = 0.0
         for lg in legs:
-            iv_l = _get_clean_iv(session.chains[left_s[1]], exit_spot, lg.strike, lg.right)
-            iv_r = _get_clean_iv(session.chains[right_s[1]], exit_spot, lg.strike, lg.right)
-            if iv_l is None and iv_r is None:
-                iv = lg.entry_iv
-            elif iv_l is None:
-                iv = iv_r
-            elif iv_r is None:
-                iv = iv_l
-            elif right_s[0] > left_s[0]:
-                w = max(0.0, min(1.0, (exit_min - left_s[0]) / float(right_s[0] - left_s[0])))
-                iv = iv_l * (1.0 - w) + iv_r * w
-            else:
-                iv = iv_l
+            iv = _causal_iv_for_leg(session, exit_min, exit_spot, lg)
             mid_exit = bs_price(exit_spot, lg.strike, t_y, iv, lg.right)
             exit_val_pts += lg.qty * mid_exit
             exit_slip_pts += abs(lg.qty) * half_spread_spx(mid_exit, exit_hour, cost_mult)
@@ -1151,6 +1167,10 @@ class Spx0dteLedgerStore:
                         row.status,
                     ),
                 )
+
+    def clear_optimization_rounds(self) -> None:
+        with self._conn:
+            self._conn.execute("DELETE FROM optimization_rounds")
 
     def save_optimization_row(
         self,
@@ -1964,6 +1984,7 @@ def run_parallel_optimization_loop(
                 metrics=primary_run.metrics,
                 state_hash=primary_run.state_hash,
             )
+            store.clear_optimization_rounds()
             for c in rescored:
                 store.save_optimization_row(
                     round_num=c.round_num,

@@ -209,12 +209,96 @@ class Spx0dtePaperVariantsTests(unittest.TestCase):
             )
         self.assertEqual(ctx3.exception.code, "fomc_exclusion_required")
 
+        with self.assertRaises(Spx0dteError) as ctx4:
+            Spx0dteVariantSpec(
+                variant_id="bad_live_plan",
+                plan_id="funded-lower-bar-pie",
+                label="Bad live plan",
+                portfolio_mode="regime_switch",
+                exit_mode="cash_1600",
+            )
+        self.assertEqual(ctx4.exception.code, "plan_not_paper_only")
+
+        with self.assertRaises(Spx0dteError) as ctx5:
+            Spx0dteVariantSpec(
+                variant_id="bad_entry_min",
+                plan_id="spx-0dte-regime-switch-mrr075-paper",
+                label="Bad entry min",
+                portfolio_mode="regime_switch",
+                exit_mode="cash_1600",
+                edge2_entry_min=600,
+            )
+        self.assertEqual(ctx5.exception.code, "variant_invalid")
+
+        # YAML string "false" for paper_only or exclude_fomc must fail closed (never bool("false") == True)
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_yaml = Path(tmp) / "bad.yaml"
+            bad_yaml.write_text(
+                'name: bad\nstarting_nlv: "100000"\ncost_mult: "1.0"\nvariants:\n'
+                '  - variant_id: v1\n    plan_id: spx-0dte-regime-switch-mrr075-paper\n'
+                '    label: bad\n    portfolio_mode: regime_switch\n    exit_mode: cash_1600\n'
+                '    paper_only: "false"\n',
+                encoding="utf-8",
+            )
+            with self.assertRaises(Spx0dteError) as ctx6:
+                load_spx_0dte_suite_config(bad_yaml)
+            self.assertEqual(ctx6.exception.code, "config_invalid")
+
+    def test_causal_spot_at_and_iv_lookup_never_read_future_bars_or_chains(self) -> None:
+        # Bar only exists at minute 631 (future relative to 630) -> spot_at(630) must return None
+        s_future_only = Spx0dteSessionData(
+            day="2026-08-03",
+            bars=((631, 6010.0, 6011.0, 6009.0, 6010.0),),
+            bar_map={631: (6010.0, 6011.0, 6009.0, 6010.0)},
+            chains={},
+        )
+        self.assertIsNone(s_future_only.spot_at(630))
+        # Bar at 629 (prior) is allowed for spot_at(630)
+        s_prior = Spx0dteSessionData(
+            day="2026-08-03",
+            bars=((629, 6005.0, 6006.0, 6004.0, 6005.0), (631, 6099.0, 6100.0, 6098.0, 6099.0)),
+            bar_map={
+                629: (6005.0, 6006.0, 6004.0, 6005.0),
+                631: (6099.0, 6100.0, 6098.0, 6099.0),
+            },
+            chains={},
+        )
+        self.assertEqual(s_prior.spot_at(630), 6005.0)
+
+        # Future 1545 chain IV spike must NOT affect stop_2x evaluation at 11:00 ET
+        s_base = _make_session("2026-08-03", kind="bull_reversal", iv=0.18)
+        s_future_iv = Spx0dteSessionData(
+            day=s_base.day,
+            bars=s_base.bars,
+            bar_map=s_base.bar_map,
+            chains={
+                **s_base.chains,
+                "1300": _synthetic_chain(s_base.bar_map[780][3], iv=0.95),
+                "1400": _synthetic_chain(s_base.bar_map[840][3], iv=0.95),
+                "1545": _synthetic_chain(s_base.bar_map[945][3], iv=0.95),
+            },
+            vix_open=s_base.vix_open,
+        )
+        stop_v = Spx0dteVariantSpec(
+            variant_id="e2_stop_2x_causal",
+            plan_id="spx-0dte-edge2-standalone-1545-paper",
+            label="Causal stop check",
+            portfolio_mode="edge2_only",
+            exit_mode="stop_2x",
+        )
+        r_base = Spx0dtePaperRunner(stop_v).run_sessions([s_base])
+        r_future = Spx0dtePaperRunner(stop_v).run_sessions([s_future_iv])
+        # Both exit well before 13:00 ET, so future 13:00/14:00/15:45 IV spikes must produce identical trade
+        self.assertLess(r_base.trades[0].exit_min, 780)
+        self.assertEqual(r_base.trades[0].exit_min, r_future.trades[0].exit_min)
+        self.assertEqual(r_base.trades[0].net_pnl_usd, r_future.trades[0].net_pnl_usd)
+
     def test_fomc_and_early_close_calendar_hygiene_fail_closed(self) -> None:
         self.assertTrue(is_fomc_decision_day("2026-07-29"))
         self.assertIn("2026-12-09", FOMC_DECISION_DAYS)
         self.assertFalse(is_fomc_decision_day("2026-07-30"))
         with self.assertRaises(Spx0dteError) as ctx:
-            is_fomc_decision_day("2028-01-26")
+            is_fomc_decision_day("2027-01-27")
         self.assertEqual(ctx.exception.code, "fomc_calendar_uncovered")
 
         sessions = [
@@ -400,6 +484,50 @@ class Spx0dtePaperVariantsTests(unittest.TestCase):
             )
             self.assertEqual(rc_status, 0, err3.getvalue())
             self.assertEqual(json.loads(out3.getvalue())["variantId"], "variant_a_mrr075_cash1600")
+
+            # Explicit --nlv 100000 overrides config starting_nlv of 250000
+            custom_cfg = Path(tmp) / "custom_nlv.yaml"
+            custom_cfg.write_text(
+                EXAMPLE_YAML.read_text(encoding="utf-8").replace('starting_nlv: "100000"', 'starting_nlv: "250000"'),
+                encoding="utf-8",
+            )
+            out_ovr, err_ovr = io.StringIO(), io.StringIO()
+            rc_ovr = cli_main(
+                [
+                    "spx0dte",
+                    "run",
+                    "--config",
+                    str(custom_cfg),
+                    "--cache-db",
+                    str(cache_db),
+                    "--checkpoint-dir",
+                    str(Path(tmp) / "ovr_ckpt"),
+                    "--nlv",
+                    "100000",
+                    "--start-day",
+                    "2026-07-01",
+                    "--end-day",
+                    "2026-08-31",
+                ],
+                stdout=out_ovr,
+                stderr=err_ovr,
+            )
+            self.assertEqual(rc_ovr, 0, err_ovr.getvalue())
+            self.assertEqual(json.loads(out_ovr.getvalue())["startingNlv"], 100_000.0)
+
+            # Re-running optimization into same checkpoint dir clears stale optimization_rounds rows
+            with Spx0dteLedgerStore(ckpt_dir / "optimization_summary.sqlite3") as store:
+                before_count = store.load_summary()["optimizationRoundsCount"]
+            run_parallel_optimization_loop(
+                loaded,
+                starting_nlv=100_000.0,
+                checkpoint_dir=ckpt_dir,
+                min_trades_train=3,
+                min_trades_val=2,
+            )
+            with Spx0dteLedgerStore(ckpt_dir / "optimization_summary.sqlite3") as store:
+                after_count = store.load_summary()["optimizationRoundsCount"]
+            self.assertEqual(after_count, before_count)
 
             # Missing checkpoint returns exit 2
             out4, err4 = io.StringIO(), io.StringIO()

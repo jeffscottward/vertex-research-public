@@ -436,13 +436,43 @@ const reviewSinglePaperOrder = (
 };
 
 const comboWingWidth = (order: VertexComboInput): number => {
-  if (order.legs.length === 4) {
-    const strikes = order.legs.map((leg) => leg.strike);
-    return (Math.max(...strikes) - Math.min(...strikes)) / 2;
+  const groups = new Map<string, VertexComboInput["legs"][number][]>();
+  for (const leg of order.legs) {
+    const key = `${leg.expiry}:${leg.right}`;
+    const list = groups.get(key) ?? [];
+    list.push(leg);
+    groups.set(key, list);
   }
-  const first = order.legs[0] as VertexComboInput["legs"][number];
-  const second = order.legs[1] as VertexComboInput["legs"][number];
-  return Math.abs(first.strike - second.strike);
+  const widths: number[] = [];
+  for (const list of groups.values()) {
+    if (list.length === 2) {
+      widths.push(
+        Math.abs(
+          (list[0] as VertexComboInput["legs"][number]).strike -
+            (list[1] as VertexComboInput["legs"][number]).strike
+        )
+      );
+    }
+  }
+  // A 4-leg same-expiry iron butterfly shares a center strike between its put and call wings,
+  // so only one wing can finish in the money (collateral = max wing, not sum of both wings).
+  const isSharedCenterFly =
+    order.legs.length === 4 &&
+    widths.length === 2 &&
+    order.legs.some(
+      (a) =>
+        a.right === "P" &&
+        order.legs.some(
+          (b) =>
+            b.right === "C" &&
+            b.expiry === a.expiry &&
+            b.strike === a.strike &&
+            b.side === a.side
+        )
+    );
+  return isSharedCenterFly
+    ? Math.max(...widths)
+    : widths.reduce((sum, w) => sum + w, 0);
 };
 
 const computeComboCollateralDelta = (

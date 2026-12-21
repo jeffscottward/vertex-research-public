@@ -39,7 +39,7 @@ All changes are strictly paper-only. No live orders, live arming, or live risk-s
   - `golive-drafts-sizing.ts` (`limitFromQuote`) and `golive-drafts.ts` (`withLiveQuotes`) fail closed (`null` / skip live quote fetch) for 4-leg `ironButterfly` because the 2-leg quote schema only holds `longBid/Ask` and `shortBid/Ask`.
   - `packages/db/src/server/paper-orders.ts` (`openingLegPrice`) divides `absNet` across `legs.length / 2` leg pairs so opening a 4-leg iron butterfly is NLV-neutral at entry.
   - `packages/api/src/server/paper-orders.ts` (`computeComboCollateralDelta`) computes symmetric wing width `W = (maxStrike - minStrike) / 2` on both open (`+W * quantity * 100`) and risk-reducing close (`-W * quantity * 100`).
-- **Zero-broker Python runner:** `services/execution/vertex_execution/paper_deploy/spx_0dte_variants.py` calls `assert_no_broker_modules_loaded()` and `assert_broker_free_object()` on construction and every step, uses `NyseCalendar` (skipping holidays and `13:00 ET` early-close sessions), carries a self-contained `FOMC_DECISION_DAYS` table covering 2025–2027 (failing closed outside covered years unless caller supplies verified dates), uses `parse_simple_yaml` (zero PyYAML), and persists exclusively in SQLite (zero JSON data files, Rule 13).
+- **Zero-broker Python runner:** `services/execution/vertex_execution/paper_deploy/spx_0dte_variants.py` calls `assert_no_broker_modules_loaded()` and `assert_broker_free_object()` on construction and every step, uses `NyseCalendar` (skipping holidays and `13:00 ET` early-close sessions), carries a self-contained `FOMC_DECISION_DAYS` table covering 2025–2026 (failing closed outside covered years unless caller supplies verified dates), uses `parse_simple_yaml` (zero PyYAML), and persists exclusively in SQLite (zero JSON data files, Rule 13).
 
 ## 3. Exact File Changes
 
@@ -81,7 +81,7 @@ All changes are strictly paper-only. No live orders, live arming, or live risk-s
 ### 3.2 Python Isolated Paper Runner and Parallel Optimization Loop
 
 - **Create: `services/execution/vertex_execution/paper_deploy/spx_0dte_variants.py`**
-  - Self-contained `FOMC_DECISION_DAYS` covering `FOMC_YEARS = (2025, 2026, 2027)` (fail-closed outside covered years unless caller provides explicit calendar).
+  - Self-contained `FOMC_DECISION_DAYS` covering `FOMC_YEARS = (2025, 2026)` (fail-closed outside covered years unless caller provides explicit calendar).
   - Exact zero-lookahead signal computation from `Spx0dteSessionData` (1m SPX bars + QuantData/IBKR chain snapshots at `10:00`, `10:30`, `13:00`, `14:00`, `15:45 ET`, loaded from SQLite cache or synthetic test fixtures — zero JSON data files):
     - `ORH`/`ORL` from `09:30–10:00 ET`; `eff = |Spot_1030 - Open_0930| / (High_0930_1030 - Low_0930_1030)` strictly using `<= 10:30 ET` bars.
     - `EM_1000` from `10:00 ET` ATM straddle mid; `MRR2 = (High_0930_1300 - Low_0930_1300) / (2 * EM_1000)` strictly using `<= 13:00 ET` bars.

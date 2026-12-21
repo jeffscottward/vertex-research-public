@@ -77,8 +77,8 @@ def _build_parser() -> argparse.ArgumentParser:
     p_spx_run.add_argument("--config", required=False, help="Optional YAML suite config (defaults to approved 3 variants).")
     p_spx_run.add_argument("--cache-db", required=True, help="Path to read-only SPX 0DTE SQLite cache database.")
     p_spx_run.add_argument("--checkpoint-dir", required=True, help="Directory for per-variant SQLite checkpoints.")
-    p_spx_run.add_argument("--nlv", type=float, default=100_000.0, help="Starting paper NLV in USD (default: 100000).")
-    p_spx_run.add_argument("--cost-mult", type=float, default=1.0, help="Friction multiplier (default: 1.0).")
+    p_spx_run.add_argument("--nlv", type=float, default=None, help="Starting paper NLV in USD (overrides config; default: 100000).")
+    p_spx_run.add_argument("--cost-mult", type=float, default=None, help="Friction multiplier (overrides config; default: 1.0).")
     p_spx_run.add_argument("--start-day", default="2026-06-18", help="Start session YYYY-MM-DD.")
     p_spx_run.add_argument("--end-day", default="2026-12-18", help="End session YYYY-MM-DD.")
     p_spx_run.add_argument("--optimize", action="store_true", help="Run 3-round sealed-holdout parallel optimization loop.")
@@ -245,12 +245,12 @@ def _cmd_spx0dte(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> in
         if args.config:
             suite = load_spx_0dte_suite_config(args.config)
             variants = suite.variants
-            nlv = suite.starting_nlv if args.nlv == 100_000.0 else args.nlv
-            cost_mult = suite.cost_mult if args.cost_mult == 1.0 else args.cost_mult
+            nlv = args.nlv if args.nlv is not None else suite.starting_nlv
+            cost_mult = args.cost_mult if args.cost_mult is not None else suite.cost_mult
         else:
             variants = default_approved_variants()
-            nlv = args.nlv
-            cost_mult = args.cost_mult
+            nlv = args.nlv if args.nlv is not None else 100_000.0
+            cost_mult = args.cost_mult if args.cost_mult is not None else 1.0
         sessions = load_sessions_from_cache_db(
             args.cache_db,
             start_day=args.start_day,
