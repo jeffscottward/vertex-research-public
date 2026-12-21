@@ -326,6 +326,46 @@ const collectRotation = async (io: SectorRotationTickIo): Promise<number> => {
   }
 };
 
+const EnqueueSchema = z.object({
+  json: z.object({
+    deduplicated: z.boolean(),
+    job: z.object({
+      id: z.string(),
+      status: z.string(),
+    }),
+  }),
+});
+
+/** Enqueues a background sector_rotation job (chaining sector_breadth unless disabled) in <50 ms. */
+const enqueueRotation = async (io: SectorRotationTickIo): Promise<number> => {
+  try {
+    const chainBreadth =
+      io.env["VERTEX_SECTOR_BREADTH"]?.trim().toLowerCase() !== "off";
+    const response = await callApi(
+      io,
+      apiOf(io),
+      "enqueue",
+      { chainBreadth, collector: "sector_rotation" },
+      AbortSignal.timeout(SIDE_REQUEST_TIMEOUT_MS),
+      "collectorJobs"
+    );
+    const text = await response.text();
+    if (!response.ok)
+      throw new Error(`HTTP ${response.status}: ${text.slice(0, 300)}`);
+    const parsed = EnqueueSchema.safeParse(JSON.parse(text));
+    if (!parsed.success)
+      throw new Error("collectorJobs.enqueue returned an unexpected shape");
+    const { deduplicated, job } = parsed.data.json;
+    io.stdout.write(
+      `enqueued sector_rotation job=${job.id} status=${job.status} deduplicated=${String(deduplicated)} chainBreadth=${String(chainBreadth)}\n`
+    );
+    return 0;
+  } catch (error) {
+    io.stderr.write(`sector rotation enqueue failed: ${messageOf(error)}\n`);
+    return 1;
+  }
+};
+
 /** Runs one collection and the breadth step; returns the collection's exit code (0 on success). */
 export const runSectorRotationTick = async (
   io: SectorRotationTickIo

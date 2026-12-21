@@ -566,4 +566,66 @@ describe("sector breadth step", () => {
     await expect(runSectorRotationTick(io)).resolves.toBe(0);
     expect(run.out.at(-1)).toContain("sector breadth: {");
   });
+
+  it("enqueues a background job in --enqueue mode and handles errors", async () => {
+    const urls: string[] = [];
+    const bodies: string[] = [];
+    const out: string[] = [];
+    const err: string[] = [];
+    const code = await runSectorRotationTick({
+      argv: ["--enqueue"],
+      env: {
+        VERTEX_AGENT_API_KEY: "vk_test",
+        VERTEX_ORIGIN: "https://vertex.test",
+      },
+      post: async (url, init) => {
+        urls.push(url);
+        bodies.push(String(init.body));
+        return Response.json({
+          json: {
+            deduplicated: false,
+            job: { id: "job-sr-1", status: "queued" },
+          },
+        });
+      },
+      stderr: { write: (t) => err.push(t) },
+      stdout: { write: (t) => out.push(t) },
+    });
+    expect(code).toBe(0);
+    expect(urls).toEqual([
+      "https://vertex.test/api/orpc/collectorJobs/enqueue",
+    ]);
+    expect(JSON.parse(bodies[0] as string)).toEqual({
+      json: { chainBreadth: true, collector: "sector_rotation" },
+    });
+    expect(out.join("")).toContain("enqueued sector_rotation job=job-sr-1");
+
+    // HTTP failure and bad shape return exit 1
+    expect(
+      await runSectorRotationTick({
+        argv: [],
+        env: {
+          VERTEX_AGENT_API_KEY: "vk_test",
+          VERTEX_COLLECTOR_ENQUEUE: "1",
+          VERTEX_ORIGIN: "https://vertex.test",
+          VERTEX_SECTOR_BREADTH: "off",
+        },
+        post: async () => new Response("nope", { status: 503 }),
+        stderr: { write: (t) => err.push(t) },
+        stdout: { write: (t) => out.push(t) },
+      })
+    ).toBe(1);
+    expect(
+      await runSectorRotationTick({
+        argv: ["--enqueue"],
+        env: {
+          VERTEX_AGENT_API_KEY: "vk_test",
+          VERTEX_ORIGIN: "https://vertex.test",
+        },
+        post: async () => Response.json({ json: { bad: true } }),
+        stderr: { write: (t) => err.push(t) },
+        stdout: { write: (t) => out.push(t) },
+      })
+    ).toBe(1);
+  });
 });
