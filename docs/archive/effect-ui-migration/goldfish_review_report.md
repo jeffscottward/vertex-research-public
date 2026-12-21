@@ -1,6 +1,6 @@
 # Goldfish Annotated Review Report — `effect-ui-migration.md`
 
-![Before and after architecture and UI comparison for upgrading apps/web to Effect UI with ShadCn dark tokens](../../effect-ui-migration-before-after.svg)
+![Before and after architecture and UI comparison for upgrading apps/web to Effect UI with ShadCn dark tokens](./effect-ui-migration-before-after.svg)
 
 **Target:** `docs/vertex-rebuild/effect-ui-migration.md` (first draft)
 

@@ -4,7 +4,7 @@
 
 ![Before and after architecture and UI comparison for upgrading apps/web to Effect UI with ShadCn dark tokens](./effect-ui-migration-before-after.svg)
 
-> **EGM Review Status:** Consolidated Goldfish Review completed (14 findings, 14 `PROPOSE FIX` applied via Auto Accept; see [goldfish_review_report.md](./designs/vertex-gauntlet-effect-ui/goldfish_review_report.md)).
+> **EGM Review Status:** Consolidated Goldfish Review completed (14 findings, 14 `PROPOSE FIX` applied via Auto Accept; see [goldfish_review_report.md](./goldfish_review_report.md)).
 
 ## 1. Context & Goal
 
