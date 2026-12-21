@@ -11,7 +11,7 @@ export const AUTHORIZATION_ERROR_CODES = {
 } as const;
 
 export type AuthSecondFactorMode = "enforced" | "off";
-export type AuthSignUpMode = "closed" | "open";
+export type AuthSignUpMode = "closed" | "guest" | "open";
 
 export const FACTOR_FRESH_SECONDS = 900;
 export const CONFIRM_TOKEN_SECONDS = 120;

@@ -623,7 +623,7 @@ const baseServerEnvSchema = z.object({
   APP_URL: appOriginUrl("APP_URL").default(CANONICAL_APP_URL),
 
   AUTH_SECOND_FACTOR: z.enum(["enforced", "off"]).default("enforced"),
-  AUTH_SIGN_UP: z.enum(["closed", "open"]).default("closed"),
+  AUTH_SIGN_UP: z.enum(["closed", "guest", "open"]).default("closed"),
   BETTER_AUTH_SECRET: secretSchema("BETTER_AUTH_SECRET"),
   BETTER_AUTH_URL: appOriginUrl("BETTER_AUTH_URL").default(CANONICAL_APP_URL),
   CHART_RENDERER: z

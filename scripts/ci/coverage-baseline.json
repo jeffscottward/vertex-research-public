@@ -829,11 +829,47 @@
       "functions": 100.0,
       "statements": 89.54
     },
+    "packages/db/src/server/repositories-assistant.ts": {
+      "lines": 75.58,
+      "branches": 72.72,
+      "functions": 88.23,
+      "statements": 74.71
+    },
+    "packages/db/src/server/repositories-deployments.ts": {
+      "lines": 84.73,
+      "branches": 70.75,
+      "functions": 87.09,
+      "statements": 84.78
+    },
+    "packages/db/src/server/repositories-research-runs.ts": {
+      "lines": 78.94,
+      "branches": 70.87,
+      "functions": 82.35,
+      "statements": 78.94
+    },
+    "packages/db/src/server/repositories-shared.ts": {
+      "lines": 93.93,
+      "branches": 91.13,
+      "functions": 100.0,
+      "statements": 93.39
+    },
+    "packages/db/src/server/repositories-strategies.ts": {
+      "lines": 96.29,
+      "branches": 80.18,
+      "functions": 100.0,
+      "statements": 95.65
+    },
+    "packages/db/src/server/repositories-watchlist-todos.ts": {
+      "lines": 98.02,
+      "branches": 96.82,
+      "functions": 100.0,
+      "statements": 97.53
+    },
     "packages/db/src/server/repositories.ts": {
-      "lines": 92.09,
-      "branches": 86.82,
-      "functions": 95.4,
-      "statements": 92.06
+      "lines": 90.72,
+      "branches": 79.31,
+      "functions": 100.0,
+      "statements": 91.17
     },
     "packages/db/src/server/strategy-library.ts": {
       "lines": 97.27,

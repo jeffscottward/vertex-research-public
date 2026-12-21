@@ -1322,4 +1322,28 @@ describe("AUTH_SECOND_FACTOR and AUTH_SIGN_UP", () => {
       true
     );
   });
+
+  it("accepts AUTH_SIGN_UP=guest on non-local and production APP_URL while keeping open rejected", () => {
+    const env = parseServerEnv({
+      ...validCoreEnv(),
+      APP_ENV: "production",
+      APP_URL: "https://vertex.example.test",
+      AUTH_SECOND_FACTOR: "enforced",
+      AUTH_SIGN_UP: "guest",
+      BETTER_AUTH_SECRET:
+        "prod-better-auth-secret-0123456789abcdefghijklmnopqrstuvwxyz",
+      BETTER_AUTH_URL: "https://vertex.example.test",
+      CONTACT_THROTTLE_SECRET:
+        "prod-contact-throttle-secret-0123456789abcdefghijklmnopqrstuv",
+      DATABASE_ALLOWED_HOSTS: "us-east.pg.psdb.cloud",
+      DATABASE_PROVIDER: "planetscale",
+      DATABASE_URL:
+        "postgresql://app:prod-secret@us-east.pg.psdb.cloud:6432/vertex?sslmode=verify-full",
+      EMAIL_FROM: "Vertex Research <noreply@vertex.example.test>",
+      EMAIL_PROVIDER: "resend",
+      EMAIL_TRANSPORT: "resend",
+      RESEND_API_KEY: "re_prod_example_key_123456789",
+    });
+    expect(env.AUTH_SIGN_UP).toBe("guest");
+  });
 });

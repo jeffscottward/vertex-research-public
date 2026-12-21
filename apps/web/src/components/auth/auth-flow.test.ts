@@ -18,6 +18,7 @@ import {
   browserAuthClient,
   normalizeAuthDestination,
   SAFE_ACCOUNT_EMAIL_MESSAGE,
+  SAFE_GUEST_SIGN_UP_MESSAGE,
   submitForgotPassword,
   submitPasskeySignIn,
   submitResetPassword,
@@ -501,6 +502,57 @@ describe("typed auth operations", () => {
     ).resolves.toEqual({
       message:
         "We could not complete the request. Check your connection and try again.",
+      status: "error",
+    });
+  });
+
+  it("returns guest sign-in guidance, rate-limit errors, and disabled errors on sign-up", async () => {
+    const input = {
+      email: "friend@example.test",
+      guestMode: true,
+      name: "Friend",
+      password: "CorrectHorseBatteryStaple!42",
+    };
+
+    await expect(submitSignUp(authClient(), input)).resolves.toEqual({
+      actionHref: "/sign-in",
+      actionLabel: "Sign in to your guest account",
+      message: SAFE_GUEST_SIGN_UP_MESSAGE,
+      status: "success",
+    });
+
+    await expect(
+      submitSignUp(
+        authClient({
+          signUpEmail: vi.fn().mockResolvedValue({
+            data: null,
+            error: { message: "rate limited", status: 429 },
+          }),
+        }),
+        input
+      )
+    ).resolves.toEqual({
+      message:
+        "Too many account creation attempts. Wait a few minutes, then try again.",
+      status: "error",
+    });
+
+    await expect(
+      submitSignUp(
+        authClient({
+          signUpEmail: vi.fn().mockResolvedValue({
+            data: null,
+            error: {
+              code: "EMAIL_PASSWORD_SIGN_UP_DISABLED",
+              message: "disabled",
+              status: 400,
+            },
+          }),
+        }),
+        input
+      )
+    ).resolves.toEqual({
+      message: "Account creation is currently disabled.",
       status: "error",
     });
   });

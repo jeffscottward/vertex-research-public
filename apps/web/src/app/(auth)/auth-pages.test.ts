@@ -83,7 +83,20 @@ describe("auth route pages", () => {
     expect(signup).toContain(">Create an account</h1>");
     expect(signup).toContain("Checking your session");
     expect(forgot).toContain(">Reset your password</h1>");
-    return expect(forgot).toContain("Checking your session");
+    expect(forgot).toContain("Checking your session");
+
+    const previousSignUp = process.env["AUTH_SIGN_UP"];
+    process.env["AUTH_SIGN_UP"] = "guest";
+    try {
+      const guestSignup = markup(createElement(SignUpPage));
+      expect(guestSignup).toContain("isolated $100,000 paper account");
+    } finally {
+      if (previousSignUp === undefined) {
+        delete process.env["AUTH_SIGN_UP"];
+      } else {
+        process.env["AUTH_SIGN_UP"] = previousSignUp;
+      }
+    }
   });
 
   it("keeps reset tokens out of the server-rendered page", () => {

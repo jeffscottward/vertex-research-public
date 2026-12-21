@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import {
+  buildBackfillLedgerSql,
   checkAppliedMigrations,
   checkWebRoleParity,
   type DatabaseSnapshot,
@@ -1162,9 +1163,9 @@ describe("runMigrationCheckCli", () => {
     expect(
       checkWebRoleParity(
         buildSnapshot({
+          appGrants: tables.map((table) => `${table}:SELECT`),
           roles: ["vertex_web"],
           tables,
-          appGrants: tables.map((table) => `${table}:SELECT`),
         })
       )
     ).toEqual(tables.map((table) => `${table}: missing SELECT`));
@@ -1365,5 +1366,222 @@ describe("runMigrationCheckCli", () => {
     );
     expect(rcStr).toBe(EXIT_ERROR);
     expect(linesStr[0]).toContain("raw-io-failure");
+  });
+
+  it("buildBackfillLedgerSql generates idempotent Drizzle 0.45.4 inserts for missing hashes and returns no-op when complete", () => {
+    const sql0 = "CREATE TABLE alpha (id text PRIMARY KEY);";
+    const sql1 = "CREATE TABLE beta (id text PRIMARY KEY);";
+    const hash0 = createHash("sha256").update(sql0).digest("hex");
+    const hash1 = createHash("sha256").update(sql1).digest("hex");
+    const migrations: MigrationSource[] = [
+      { sql: sql0, tag: "0000_alpha", when: 1_700_000_000_000 },
+      { sql: sql1, tag: "0001_beta", when: 1_700_000_001_000 },
+    ];
+    const snap = emptySnapshot();
+    const tables = new Set(["alpha", "beta"]);
+    const columns = new Map([
+      ["alpha.id", "NO"],
+      ["beta.id", "NO"],
+    ]);
+    const partialSnap: DatabaseSnapshot = {
+      ...snap,
+      columns,
+      ledgerHashes: new Set([hash0]),
+      tables,
+    };
+
+    const res = buildBackfillLedgerSql(migrations, partialSnap);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.checkedCount).toBe(2);
+      expect(res.existingCount).toBe(1);
+      expect(res.missingCount).toBe(1);
+      expect(res.sql).toContain('CREATE SCHEMA IF NOT EXISTS "drizzle";');
+      expect(res.sql).toContain(
+        'CREATE TABLE IF NOT EXISTS "drizzle"."__drizzle_migrations"'
+      );
+      expect(res.sql).not.toContain("BEGIN;");
+      expect(res.sql).not.toContain("COMMIT;");
+      expect(res.sql).not.toContain(hash0);
+      expect(res.sql).toContain("-- 0001_beta");
+      expect(res.sql).toContain(`SELECT '${hash1}', 1700000001000`);
+      expect(res.sql).toContain(`WHERE "hash" = '${hash1}'`);
+    }
+
+    const completeSnap: DatabaseSnapshot = {
+      ...partialSnap,
+      ledgerHashes: new Set([hash0, hash1]),
+    };
+    const noop = buildBackfillLedgerSql(migrations, completeSnap);
+    expect(noop).toEqual({
+      checkedCount: 2,
+      existingCount: 2,
+      missingCount: 0,
+      ok: true,
+      sql: "",
+    });
+  });
+
+  it("buildBackfillLedgerSql fails closed on unapplied migrations, web role drift, or missing/invalid when", () => {
+    const sql0 = "CREATE TABLE alpha (id text PRIMARY KEY);";
+    const missingTableRes = buildBackfillLedgerSql(
+      [{ sql: sql0, tag: "0000_alpha", when: 1_700_000_000_000 }],
+      emptySnapshot()
+    );
+    expect(missingTableRes.ok).toBe(false);
+    if (!missingTableRes.ok) {
+      expect(missingTableRes.code).toBe(EXIT_UNAPPLIED);
+      expect(missingTableRes.report?.missing).toHaveLength(1);
+    }
+
+    const driftedSnap: DatabaseSnapshot = {
+      ...emptySnapshot(),
+      appGrants: new Set(["alpha:SELECT"]),
+      columns: new Map([["alpha.id", "NO"]]),
+      roles: new Set(["vertex_research", "vertex_web"]),
+      tables: new Set(["alpha"]),
+      webGrants: new Set(),
+    };
+    const driftRes = buildBackfillLedgerSql(
+      [{ sql: sql0, tag: "0000_alpha", when: 1_700_000_000_000 }],
+      driftedSnap
+    );
+    expect(driftRes.ok).toBe(false);
+    if (!driftRes.ok) {
+      expect(driftRes.code).toBe(EXIT_WEB_ROLE_DRIFT);
+      expect(driftRes.report?.webRoleProblems.length).toBeGreaterThan(0);
+    }
+
+    const okSnap: DatabaseSnapshot = {
+      ...emptySnapshot(),
+      columns: new Map([["alpha.id", "NO"]]),
+      tables: new Set(["alpha"]),
+    };
+    for (const badWhen of [undefined, -1, 1.5]) {
+      const badRes = buildBackfillLedgerSql(
+        badWhen === undefined
+          ? [{ sql: sql0, tag: "0000_alpha" }]
+          : [{ sql: sql0, tag: "0000_alpha", when: badWhen }],
+        okSnap
+      );
+      expect(badRes.ok).toBe(false);
+      if (!badRes.ok) {
+        expect(badRes.code).toBe(EXIT_ERROR);
+        expect(badRes.error).toContain("0000_alpha");
+        expect(badRes.report).toBeUndefined();
+      }
+    }
+
+    const badTagRes = buildBackfillLedgerSql(
+      [
+        {
+          sql: sql0,
+          tag: "0000_alpha\nDROP TABLE x;--",
+          when: 1_700_000_000_000,
+        },
+      ],
+      okSnap
+    );
+    expect(badTagRes.ok).toBe(false);
+    if (!badTagRes.ok) {
+      expect(badTagRes.code).toBe(EXIT_ERROR);
+      expect(badTagRes.error).toContain("is invalid");
+      expect(badTagRes.report).toBeUndefined();
+    }
+  });
+
+  it("runMigrationCheckCli --backfill-sql emits SQL, no-op, and fails closed on errors", () => {
+    const sql0 = "CREATE TABLE alpha (id text PRIMARY KEY);";
+    const hash0 = createHash("sha256").update(sql0).digest("hex");
+    const makeRunner =
+      (whenValue?: number): GitRunner =>
+      (_dir, args) => {
+        if (args[1]?.endsWith("_journal.json")) {
+          return {
+            ok: true,
+            stderr: "",
+            stdout: JSON.stringify({
+              entries: [
+                whenValue === undefined
+                  ? { tag: "0000_alpha" }
+                  : { tag: "0000_alpha", when: whenValue },
+              ],
+            }),
+          };
+        }
+        return { ok: true, stderr: "", stdout: sql0 };
+      };
+
+    const snapAppliedNoLedger = [
+      "@@START\t\t\t",
+      "T\talpha\t\t",
+      "C\talpha\tid\tNO",
+      "@@END\t\t\t",
+    ].join("\n");
+
+    const linesEmit: string[] = [];
+    const rcEmit = runMigrationCheckCli(
+      ["--backfill-sql", "--git-dir", "/repo", "--sha", "abc1234"],
+      {
+        readStdin: () => snapAppliedNoLedger,
+        runGit: makeRunner(1_700_000_000_000),
+        stdout: (line) => {
+          linesEmit.push(line);
+        },
+      }
+    );
+    expect(rcEmit).toBe(EXIT_APPLIED);
+    expect(linesEmit.join("\n")).toContain(`SELECT '${hash0}', 1700000000000`);
+
+    const snapComplete = [
+      "@@START\t\t\t",
+      `H\t${hash0}\t\t`,
+      "T\talpha\t\t",
+      "C\talpha\tid\tNO",
+      "@@END\t\t\t",
+    ].join("\n");
+    const linesNoop: string[] = [];
+    const rcNoop = runMigrationCheckCli(
+      ["--backfill-sql", "--git-dir", "/repo", "--sha", "abc1234"],
+      {
+        readStdin: () => snapComplete,
+        runGit: makeRunner(1_700_000_000_000),
+        stdout: (line) => {
+          linesNoop.push(line);
+        },
+      }
+    );
+    expect(rcNoop).toBe(EXIT_APPLIED);
+    expect(linesNoop).toEqual([]);
+
+    const linesUnapplied: string[] = [];
+    const rcUnapplied = runMigrationCheckCli(
+      ["--backfill-sql", "--git-dir", "/repo", "--sha", "abc1234"],
+      {
+        readStdin: () => "@@START\t\t\t\n@@END\t\t\t",
+        runGit: makeRunner(1_700_000_000_000),
+        stdout: (line) => {
+          linesUnapplied.push(line);
+        },
+      }
+    );
+    expect(rcUnapplied).toBe(EXIT_UNAPPLIED);
+    expect(linesUnapplied.join("\n")).toContain("0000_alpha");
+
+    const linesMissingWhen: string[] = [];
+    const rcMissingWhen = runMigrationCheckCli(
+      ["--backfill-sql", "--git-dir", "/repo", "--sha", "abc1234"],
+      {
+        readStdin: () => snapAppliedNoLedger,
+        runGit: makeRunner(undefined),
+        stdout: (line) => {
+          linesMissingWhen.push(line);
+        },
+      }
+    );
+    expect(rcMissingWhen).toBe(EXIT_ERROR);
+    expect(linesMissingWhen.join("\n")).toContain(
+      'missing a valid non-negative integer "when"'
+    );
   });
 });
