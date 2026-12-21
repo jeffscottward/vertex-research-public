@@ -69,8 +69,6 @@ vertex-research-public/
 │   ├── auth/                 # Better Auth server/client & generated auth schema
 │   ├── config/               # Zod environment contract & capabilities.yaml loader
 │   ├── ui/                   # Presentational design-system components
-│   ├── effect-ui/            # Vendored Effect UI components (MIT)
-│   ├── effect-ui-kit/        # Vendored Effect UI Kit components (MIT)
 │   ├── state/                # XState machines & ephemeral Zustand UI stores
 │   ├── shared/               # Cross-package Vertex domain helpers
 │   ├── storage/              # Storage port, R2 adapters & chat-copy lifecycle
