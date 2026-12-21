@@ -63,8 +63,14 @@ export type StructureKind =
   | "debit-vertical"
   | "credit-vertical"
   | "debit-calendar"
+  | "iron-butterfly"
   | "risk-reducing"
   | "rejected";
+
+export type ClassifyStructureOptions = Readonly<{
+  /** Only isolated paper paths may opt in to 4-leg iron butterflies; live callers keep false. */
+  allowIronButterfly?: boolean | undefined;
+}>;
 
 export type Direction = "bullish" | "bearish";
 
@@ -165,7 +171,58 @@ const classifyCalendar = (
   };
 };
 
-export const classifyStructure = (order: FinalGateOrder): Structure => {
+const classifyIronButterfly = (
+  legs: readonly FinalGateLeg[],
+  quantity: number,
+  limitPrice: number
+): Structure => {
+  const expiry = legs[0]?.expiry;
+  if (expiry === undefined || legs.some((leg) => leg.expiry !== expiry))
+    return rejected("An iron butterfly needs one expiry on all four legs.");
+  const shortCall = legs.find((l) => l.side === "SELL" && l.right === "C");
+  const shortPut = legs.find((l) => l.side === "SELL" && l.right === "P");
+  const buyPut = legs.find((l) => l.side === "BUY" && l.right === "P");
+  const buyCall = legs.find((l) => l.side === "BUY" && l.right === "C");
+  if (
+    shortCall === undefined ||
+    shortPut === undefined ||
+    buyPut === undefined ||
+    buyCall === undefined
+  )
+    return rejected(
+      "An iron butterfly needs one short call, one short put, one long put, and one long call."
+    );
+  if (shortCall.strike !== shortPut.strike)
+    return rejected(
+      "An iron butterfly needs both short legs on the same ATM center strike."
+    );
+  const center = shortCall.strike;
+  const lowerWing = center - buyPut.strike;
+  const upperWing = buyCall.strike - center;
+  if (
+    !(lowerWing > 0 && upperWing > 0) ||
+    Math.abs(upperWing - lowerWing) > 1e-6
+  )
+    return rejected(
+      "An iron butterfly needs symmetric positive protective wings around the short strike."
+    );
+  const credit = -limitPrice;
+  if (!(Number.isFinite(credit) && credit > 0 && credit < lowerWing))
+    return rejected(
+      "An iron butterfly needs a credit limit above 0 and below the wing width."
+    );
+  return {
+    direction: null,
+    kind: "iron-butterfly",
+    maxLoss: round2((lowerWing - credit) * quantity * MULTIPLIER),
+    reasons: [],
+  };
+};
+
+export const classifyStructure = (
+  order: FinalGateOrder,
+  options?: ClassifyStructureOptions
+): Structure => {
   const { legs, quantity, limitPrice } = order;
   if (legs.some((l) => l.secType !== "OPT"))
     return rejected("Options only: shares and other instruments are refused.");
@@ -188,6 +245,9 @@ export const classifyStructure = (order: FinalGateOrder): Structure => {
       maxLoss: round2(limitPrice * quantity * MULTIPLIER),
       reasons: [],
     };
+  }
+  if (legs.length === 4 && options?.allowIronButterfly === true) {
+    return classifyIronButterfly(legs, quantity, limitPrice);
   }
   if (legs.length !== 2 || first === undefined || second === undefined)
     return rejected(

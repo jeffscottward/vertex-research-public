@@ -10,6 +10,7 @@ const STRUCTURE: Readonly<Record<VertexFinalGate["structure"], string>> = {
   "credit-vertical": "Credit vertical (defined width)",
   "debit-calendar": "Long calendar spread (defined debit)",
   "debit-vertical": "Debit vertical",
+  "iron-butterfly": "Iron butterfly (defined symmetric wings, paper-only)",
   "long-option": "Long option",
   rejected: "Not a defined-risk structure",
   "risk-reducing": "Risk-reducing (close)",
@@ -23,6 +24,7 @@ const NO_MAX_LOSS_CAUSE: Readonly<
   "credit-vertical": "the gate sent no amount for this structure",
   "debit-calendar": "the gate sent no amount for this structure",
   "debit-vertical": "the gate sent no amount for this structure",
+  "iron-butterfly": "the gate sent no amount for this structure",
   "long-option": "the gate sent no amount for this structure",
   rejected: "the order is not a defined-risk structure",
   "risk-reducing":

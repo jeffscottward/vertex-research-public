@@ -3,7 +3,11 @@ import type {
   GoLivePlanRecord,
 } from "@darkfactory/db/server";
 
-import { GOLIVE_CALENDAR_STRUCTURES } from "../contracts/golive-drafts.ts";
+import {
+  GOLIVE_CALENDAR_STRUCTURES,
+  GOLIVE_IRON_BUTTERFLY_STRUCTURES,
+  GOLIVE_PAPER_ONLY_PLAN_IDS,
+} from "../contracts/golive-drafts.ts";
 import type { NautilusArmStatusOutput } from "../contracts/nautilus-arm.ts";
 import type { VertexComboInput } from "../contracts/vertex-orders.ts";
 import {
@@ -186,6 +190,34 @@ export const goLiveSendRefusals = (input: GoLiveSendInputs): string[] => {
       line(
         "CALENDAR_NOT_ON_SEND_PATH",
         "a calendar spread draft is not sent through the live combo path yet (paper/forward promotion only); the approval is recorded"
+      )
+    );
+  if (GOLIVE_IRON_BUTTERFLY_STRUCTURES.has(draft.structure))
+    refusals.push(
+      line(
+        "IRON_BUTTERFLY_NOT_ON_SEND_PATH",
+        "an iron butterfly draft is not sent through the live combo path yet (paper/forward promotion only); the approval is recorded"
+      )
+    );
+  const sessionDayYyyymmdd = day.replaceAll("-", "");
+  if (
+    draft.expiry <= sessionDayYyyymmdd ||
+    input.order.legs.some((leg) => leg.expiry <= sessionDayYyyymmdd)
+  )
+    refusals.push(
+      line(
+        "ZERO_DTE_NOT_ON_SEND_PATH",
+        "a 0DTE option draft is not sent through the live combo path yet (paper/forward promotion only); the approval is recorded"
+      )
+    );
+  if (
+    GOLIVE_PAPER_ONLY_PLAN_IDS.has(draft.planId) ||
+    (input.plan !== null && GOLIVE_PAPER_ONLY_PLAN_IDS.has(input.plan.id))
+  )
+    refusals.push(
+      line(
+        "PAPER_ONLY_PLAN_NOT_ON_SEND_PATH",
+        `plan ${draft.planId} is restricted to isolated paper/forward testing and cannot be sent on the live order path`
       )
     );
   if (

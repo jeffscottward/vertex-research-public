@@ -42,6 +42,7 @@ export const GOLIVE_STRUCTURES = [
   "longPut",
   "callCalendar",
   "putCalendar",
+  "ironButterfly",
 ] as const;
 export const GOLIVE_DEFINITION_VARIANTS = [
   "as_studied",
@@ -122,6 +123,7 @@ export interface GoLivePlanSleeveValue {
   runKey: string;
   structure: GoLiveStructureValue;
   symbols: string[];
+  widthPoints?: number | undefined;
   widthSigma: number;
 }
 
@@ -290,7 +292,7 @@ export const goLiveDrafts = pgTable(
     index("golive_drafts_trading_day_idx").on(table.tradingDay),
     check(
       "golive_drafts_fields_check",
-      sql`${oneOf(table.kind, GOLIVE_DRAFT_KINDS)} and ${oneOf(table.structure, GOLIVE_STRUCTURES)} and ${oneOf(table.state, GOLIVE_DRAFT_STATES)} and (${table.entryBasis} is null or ${oneOf(table.entryBasis, GOLIVE_ENTRY_BASES)}) and (${table.exitReason} is null or ${oneOf(table.exitReason, GOLIVE_EXIT_REASONS)}) and (${table.nodeBadgeAtDecision} is null or ${oneOf(table.nodeBadgeAtDecision, GOLIVE_NODE_BADGES)}) and ${table.exitRule} = '${sql.raw(GOLIVE_EXIT_RULE_VALUE)}' and ${table.expiry} ~ '^[0-9]{8}$' and ${table.longStrike} > 0 and ${table.longStrike} < 'Infinity'::double precision and (${table.shortStrike} is null or (${table.shortStrike} > 0 and ${table.shortStrike} < 'Infinity'::double precision and ((${table.structure} in ('callCalendar', 'putCalendar') and ${table.longStrike} = ${table.shortStrike}) or (${table.structure} not in ('callCalendar', 'putCalendar') and ${table.longStrike} <> ${table.shortStrike})))) and char_length(${table.sleeveKey}) between 1 and 40 and char_length(${table.symbol}) between 1 and 10 and jsonb_typeof(${table.signalFacts}) = 'array'`
+      sql`${oneOf(table.kind, GOLIVE_DRAFT_KINDS)} and ${oneOf(table.structure, GOLIVE_STRUCTURES)} and ${oneOf(table.state, GOLIVE_DRAFT_STATES)} and (${table.entryBasis} is null or ${oneOf(table.entryBasis, GOLIVE_ENTRY_BASES)}) and (${table.exitReason} is null or ${oneOf(table.exitReason, GOLIVE_EXIT_REASONS)}) and (${table.nodeBadgeAtDecision} is null or ${oneOf(table.nodeBadgeAtDecision, GOLIVE_NODE_BADGES)}) and ${table.exitRule} = '${sql.raw(GOLIVE_EXIT_RULE_VALUE)}' and ${table.expiry} ~ '^[0-9]{8}$' and ${table.longStrike} > 0 and ${table.longStrike} < 'Infinity'::double precision and (${table.shortStrike} is null or (${table.shortStrike} > 0 and ${table.shortStrike} < 'Infinity'::double precision and ((${table.structure} in ('callCalendar', 'putCalendar') and ${table.longStrike} = ${table.shortStrike}) or (${table.structure} = 'ironButterfly' and ${table.longStrike} < ${table.shortStrike}) or (${table.structure} not in ('callCalendar', 'putCalendar', 'ironButterfly') and ${table.longStrike} <> ${table.shortStrike})))) and char_length(${table.sleeveKey}) between 1 and 40 and char_length(${table.symbol}) between 1 and 10 and jsonb_typeof(${table.signalFacts}) = 'array'`
     ),
     // An entry has its basis and no exit fields; an exit has its reason and the draft it closes.
     check(

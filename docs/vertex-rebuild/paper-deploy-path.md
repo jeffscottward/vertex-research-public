@@ -208,3 +208,26 @@ python -m vertex_execution.paper_deploy run \
 
 python -m vertex_execution.paper_deploy status --checkpoint /path/to/paper-ledger.sqlite3
 ```
+
+## SPX 0DTE parallel paper variants and optimization loop
+
+Card `vertex-reel-dhn6hagl45-paper-variants` ([design plan](designs/vertex-reel-dhn6hagl45-paper-variants/plan.md)) adds
+`spx_0dte_variants.py` and the `spx0dte` CLI subcommand to run the approved SPX 0DTE variants in parallel
+(Variant A `MRR2 <= 0.75` and `MRR2 <= 0.90` at 16:00 ET cash settlement; Variant B `Edge 2` standalone at
+15:45 ET exit) plus a 3-round sealed-holdout parallel optimization loop (SQLite checkpoints, zero broker modules,
+NYSE early-close and FOMC exclusions, hard 2% running-NLV max-loss gate).
+
+Example suite config: `services/execution/vertex_execution/paper_deploy/examples/spx_0dte_paper_variants.yaml`.
+
+```text
+python -m vertex_execution.paper_deploy spx0dte validate \
+  --config services/execution/vertex_execution/paper_deploy/examples/spx_0dte_paper_variants.yaml
+
+python -m vertex_execution.paper_deploy spx0dte run \
+  --config services/execution/vertex_execution/paper_deploy/examples/spx_0dte_paper_variants.yaml \
+  --cache-db /path/to/cache.sqlite \
+  --checkpoint-dir /path/to/checkpoints \
+  --nlv 100000 [--optimize]
+
+python -m vertex_execution.paper_deploy spx0dte status --checkpoint /path/to/variant.sqlite3
+```

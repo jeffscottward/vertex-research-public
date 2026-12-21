@@ -325,6 +325,8 @@ describe("wording maps", () => {
         "Long call calendar spread (near short / far long, max loss = debit)",
       callCreditVertical: "Call credit vertical (bear call spread)",
       callDebitVertical: "Call debit vertical (bull call spread)",
+      ironButterfly:
+        "Iron butterfly (ATM short straddle + symmetric wings, paper-only)",
       longCall: "Long call (single option, max loss = premium)",
       longPut: "Long put (single option, max loss = premium)",
       putCalendar:
@@ -958,6 +960,15 @@ describe("drafts", () => {
     expect(strikesText({ longStrike: 500, shortStrike: null })).toBe(
       "long $500.00 (no short leg)"
     ));
+
+  it("writes symmetric wings and ATM short legs for an iron butterfly", () =>
+    expect(
+      strikesText({
+        longStrike: 5980,
+        shortStrike: 6000,
+        structure: "ironButterfly",
+      })
+    ).toBe("wings $5,980.00P / $6,020.00C · short $6,000.00P+C"));
 
   it("names the quote source with its date and time", () => {
     const of = (
@@ -2118,8 +2129,12 @@ describe("send of an approved entry", () => {
         send: "not_sent",
       })
     ).toBe(false);
-    // Calendar spreads are approved and recorded for paper/forward tracking, never sent through live combo sends.
-    for (const structure of ["callCalendar", "putCalendar"] as const)
+    // Calendar spreads, iron butterflies, paper-only plans, and 0DTE drafts stay off the live send path.
+    for (const structure of [
+      "callCalendar",
+      "putCalendar",
+      "ironButterfly",
+    ] as const)
       expect(
         canSendApproved({
           ...approved,
@@ -2127,6 +2142,20 @@ describe("send of an approved entry", () => {
           structure,
         })
       ).toBe(false);
+    expect(
+      canSendApproved({
+        ...approved,
+        planId: "spx-0dte-regime-switch-mrr075-paper",
+        send: "not_sent",
+      })
+    ).toBe(false);
+    expect(
+      canSendApproved({
+        ...approved,
+        expiry: approved.tradingDay.replaceAll("-", ""),
+        send: "not_sent",
+      })
+    ).toBe(false);
     expect(
       canSendApproved({ ...approved, kind: "exit", send: "not_sent" })
     ).toBe(false);

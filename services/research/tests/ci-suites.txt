@@ -200,6 +200,7 @@ tests/test_qc_ports_lean.py
 tests/test_options_forms_run.py
 tests/test_gann_bar_extremes.py
 ../execution/tests/test_forward_paper_runner.py
+../execution/tests/test_spx_0dte_paper_variants.py
 tests/test_forward_paper_runner_nautilus.py
 tests/test_chex_0dte_backtest.py
 tests/test_residual_reversion.py

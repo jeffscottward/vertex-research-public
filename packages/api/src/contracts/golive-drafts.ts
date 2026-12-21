@@ -47,6 +47,8 @@ export const GOLIVE_STRUCTURE_VALUES = [
   // Two-expiry long calendar spreads: short near expiry, long far expiry at the same strike; max loss = debit.
   "callCalendar",
   "putCalendar",
+  // Four-leg same-expiry symmetric ATM iron butterfly: short ATM call + put, long +/- wing put + call (paper-only).
+  "ironButterfly",
 ] as const;
 /** Structures with one bought leg and no short strike. */
 export const GOLIVE_SINGLE_LEG_STRUCTURES: ReadonlySet<
@@ -56,6 +58,17 @@ export const GOLIVE_SINGLE_LEG_STRUCTURES: ReadonlySet<
 export const GOLIVE_CALENDAR_STRUCTURES: ReadonlySet<
   (typeof GOLIVE_STRUCTURE_VALUES)[number]
 > = new Set(["callCalendar", "putCalendar"]);
+/** Four-leg symmetric ATM iron butterfly structure (paper/forward promotion only; never live send). */
+export const GOLIVE_IRON_BUTTERFLY_STRUCTURES: ReadonlySet<
+  (typeof GOLIVE_STRUCTURE_VALUES)[number]
+> = new Set(["ironButterfly"]);
+/** Plans restricted to isolated paper/forward promotion (never approved, never sent live). */
+export const GOLIVE_PAPER_ONLY_PLAN_IDS: ReadonlySet<string> = new Set([
+  "calendar-spread-c-paper",
+  "spx-0dte-regime-switch-mrr075-paper",
+  "spx-0dte-regime-switch-mrr090-paper",
+  "spx-0dte-edge2-standalone-1545-paper",
+]);
 // How a sleeve changes its study definition. The generator has one builder per value and refuses
 // a value it does not know: as_studied (unchanged), always_on_entry (entry rule always true),
 // top_1 (rotation holds the single best name).
@@ -229,8 +242,8 @@ export const GoLivePlanSleeveSchema = z
     // The same change in words, for the page.
     definitionNote: z.string().max(300),
     definitionVariant: z.enum(GOLIVE_DEFINITION_VARIANT_VALUES),
-    dteMin: z.number().int().positive().max(1000),
-    dteTarget: z.number().int().positive().max(1000),
+    dteMin: z.number().int().min(0).max(1000),
+    dteTarget: z.number().int().min(0).max(1000),
     farDteMin: z.number().int().positive().max(400).optional(),
     farDteTarget: z.number().int().min(7).max(400).optional(),
     key: z
@@ -238,10 +251,11 @@ export const GoLivePlanSleeveSchema = z
       .regex(/^[a-z][a-z0-9-]{0,39}$/u, "Sleeve key must be kebab-case"),
     maxTermRatio: z.number().finite().min(0.5).max(3).optional(),
     name: z.string().min(1).max(80),
-    // Run key of the study definition (services/research/strategies/qc_ports/ideas.py family or calendar form).
+    // Run key of the study definition (services/research/strategies/qc_ports/ideas.py family, calendar form, or 0DTE paper variant).
     runKey: z.string().min(1).max(80),
     structure: GoLiveStructureSchema,
     symbols: z.array(SymbolSchema).min(1).max(20),
+    widthPoints: z.number().finite().positive().max(500).optional(),
     widthSigma: z.number().finite().min(0).max(10),
   })
   .strict()
@@ -250,10 +264,17 @@ export const GoLivePlanSleeveSchema = z
       context.addIssue({ code: "custom", message, ...(path ? { path } : {}) });
     };
     const isCalendar = GOLIVE_CALENDAR_STRUCTURES.has(sleeve.structure);
+    const isZeroDte = sleeve.dteMin === 0 && sleeve.dteTarget === 0;
     if (isCalendar) {
+      if (sleeve.dteMin < 1)
+        issue("Calendar dteMin must be at least 1", ["dteMin"]);
       if (sleeve.widthSigma !== 0)
         issue("A calendar spread sleeve has widthSigma 0 (same strike)", [
           "widthSigma",
+        ]);
+      if (sleeve.widthPoints !== undefined)
+        issue("A calendar spread sleeve omits widthPoints (same strike)", [
+          "widthPoints",
         ]);
       if (sleeve.dteMin > 400)
         issue("Calendar dteMin must be at most 400", ["dteMin"]);
@@ -271,8 +292,6 @@ export const GoLivePlanSleeveSchema = z
         issue("farDteTarget must be above dteTarget", ["farDteTarget"]);
       return;
     }
-    if (sleeve.widthSigma <= 0)
-      issue("Non-calendar sleeves need a positive widthSigma", ["widthSigma"]);
     if (
       sleeve.farDteMin !== undefined ||
       sleeve.farDteTarget !== undefined ||
@@ -281,6 +300,31 @@ export const GoLivePlanSleeveSchema = z
       issue(
         "Only calendar spread sleeves may set farDteMin, farDteTarget or maxTermRatio"
       );
+    if ((sleeve.dteMin === 0) !== (sleeve.dteTarget === 0)) {
+      issue("0DTE sleeves must set both dteMin and dteTarget to 0", ["dteMin"]);
+      return;
+    }
+    if (isZeroDte) {
+      if (sleeve.widthPoints === undefined)
+        issue("0DTE sleeves require a fixed positive widthPoints", [
+          "widthPoints",
+        ]);
+      if (sleeve.widthSigma !== 0)
+        issue("0DTE fixed-point sleeves must set widthSigma to 0", [
+          "widthSigma",
+        ]);
+      return;
+    }
+    if (GOLIVE_IRON_BUTTERFLY_STRUCTURES.has(sleeve.structure)) {
+      issue("ironButterfly sleeves are restricted to 0DTE fixed-point plans", [
+        "dteTarget",
+      ]);
+      return;
+    }
+    if (sleeve.widthPoints !== undefined)
+      issue("Only 0DTE sleeves may set widthPoints", ["widthPoints"]);
+    if (sleeve.widthSigma <= 0)
+      issue("Non-calendar sleeves need a positive widthSigma", ["widthSigma"]);
   });
 
 export const GoLivePlanSchema = z
@@ -371,6 +415,8 @@ const LONG_STRIKE_IS_LOWER: Readonly<
 > = {
   callCreditVertical: false,
   callDebitVertical: true,
+  // Symmetric ATM iron butterfly stores lower long wing in longStrike and ATM center in shortStrike.
+  ironButterfly: true,
   putCreditVertical: true,
   putDebitVertical: false,
 };

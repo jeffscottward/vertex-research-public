@@ -435,16 +435,55 @@ const reviewSinglePaperOrder = (
   };
 };
 
+const comboWingWidth = (order: VertexComboInput): number => {
+  const groups = new Map<string, VertexComboInput["legs"][number][]>();
+  for (const leg of order.legs) {
+    const key = `${leg.expiry}:${leg.right}`;
+    const list = groups.get(key) ?? [];
+    list.push(leg);
+    groups.set(key, list);
+  }
+  const widths: number[] = [];
+  for (const list of groups.values()) {
+    if (list.length === 2) {
+      widths.push(
+        Math.abs(
+          (list[0] as VertexComboInput["legs"][number]).strike -
+            (list[1] as VertexComboInput["legs"][number]).strike
+        )
+      );
+    }
+  }
+  // A 4-leg same-expiry iron butterfly shares a center strike between its put and call wings,
+  // so only one wing can finish in the money (collateral = max wing, not sum of both wings).
+  const isSharedCenterFly =
+    order.legs.length === 4 &&
+    widths.length === 2 &&
+    order.legs.some(
+      (a) =>
+        a.right === "P" &&
+        order.legs.some(
+          (b) =>
+            b.right === "C" &&
+            b.expiry === a.expiry &&
+            b.strike === a.strike &&
+            b.side === a.side
+        )
+    );
+  return isSharedCenterFly
+    ? Math.max(...widths)
+    : widths.reduce((sum, w) => sum + w, 0);
+};
+
 const computeComboCollateralDelta = (
   order: VertexComboInput,
   structure: StructureKind,
   state: PaperLedgerState
 ): number => {
-  const first = order.legs[0] as VertexComboInput["legs"][number];
-  const second = order.legs[1] as VertexComboInput["legs"][number];
-  const width = Math.abs(first.strike - second.strike);
+  const width = comboWingWidth(order);
   const notionalWidth = round2(width * order.quantity * CONTRACT_MULTIPLIER);
-  if (structure === "credit-vertical") return notionalWidth;
+  if (structure === "credit-vertical" || structure === "iron-butterfly")
+    return notionalWidth;
   if (structure === "risk-reducing") {
     const closesCreditSpread =
       order.limitPrice > 0 &&
@@ -500,8 +539,12 @@ const reviewComboPaperOrder = (
       structure: "risk-reducing" as StructureKind,
     };
   }
-  const openReview = evaluateOpeningCombo(order, account, now);
-  const classified = classifyStructure(gateOrder);
+  const openReview = evaluateOpeningCombo(order, account, now, {
+    allowZeroDte: true,
+  });
+  const classified = classifyStructure(gateOrder, {
+    allowIronButterfly: true,
+  });
   const reasons = [...openReview.reasons];
   for (const r of classified.reasons) reasons.push(r);
   const required = classified.maxLoss ?? 0;

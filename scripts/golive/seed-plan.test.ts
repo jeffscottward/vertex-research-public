@@ -5,6 +5,11 @@ import { GoLivePlanSeedSchema } from "../../packages/api/src/contracts/golive-dr
 import { CALENDAR_SPREAD_C_PAPER } from "./plans/calendar-spread-c-paper.ts";
 import { FUNDED_LOWER_BAR_PIE } from "./plans/funded-lower-bar-pie.ts";
 import {
+  SPX_0DTE_VARIANT_A_MRR090_PAPER,
+  SPX_0DTE_VARIANT_A_PRIMARY_PAPER,
+  SPX_0DTE_VARIANT_B_EDGE2_1545_PAPER,
+} from "./plans/spx-0dte-paper-variants.ts";
+import {
   buildSeedPlan,
   type CliIo,
   GOLIVE_PLAN_DOCUMENTS,
@@ -83,8 +88,69 @@ describe("funded-lower-bar-pie plan document", () => {
     expect(GOLIVE_PLAN_DOCUMENTS).toEqual({
       "calendar-spread-c-paper": CALENDAR_SPREAD_C_PAPER,
       "funded-lower-bar-pie": FUNDED_LOWER_BAR_PIE,
+      "spx-0dte-edge2-standalone-1545-paper":
+        SPX_0DTE_VARIANT_B_EDGE2_1545_PAPER,
+      "spx-0dte-regime-switch-mrr075-paper": SPX_0DTE_VARIANT_A_PRIMARY_PAPER,
+      "spx-0dte-regime-switch-mrr090-paper": SPX_0DTE_VARIANT_A_MRR090_PAPER,
     });
-    expect(PAPER_ONLY_PLAN_IDS).toEqual({ "calendar-spread-c-paper": true });
+    expect(PAPER_ONLY_PLAN_IDS).toEqual({
+      "calendar-spread-c-paper": true,
+      "spx-0dte-edge2-standalone-1545-paper": true,
+      "spx-0dte-regime-switch-mrr075-paper": true,
+      "spx-0dte-regime-switch-mrr090-paper": true,
+    });
+  });
+
+  it("validates all three SPX 0DTE paper-only plans and blocks approving or replacing an approved plan", async () => {
+    const spxPlans = [
+      SPX_0DTE_VARIANT_A_PRIMARY_PAPER,
+      SPX_0DTE_VARIANT_A_MRR090_PAPER,
+      SPX_0DTE_VARIANT_B_EDGE2_1545_PAPER,
+    ];
+    const approvedInForce = {
+      ...FUNDED_LOWER_BAR_PIE,
+      approvalBasis: "owner_decision" as const,
+      approvedAt: new Date("2026-11-11T00:00:00Z"),
+      approvedBy: "Owner",
+      createdAt: new Date("2026-11-11T00:00:00Z"),
+      exitRule: "owner_standing_rule_v1" as const,
+      ownerMessageUrl: OWNER_LINK,
+      retiredAt: null,
+      status: "approved" as const,
+      updatedAt: new Date("2026-11-11T00:00:00Z"),
+      version: 1,
+    };
+
+    for (const plan of spxPlans) {
+      expect(GoLivePlanSeedSchema.parse(plan)).toEqual(plan);
+      expect(plan.status).toBe("proposed");
+      expect(() =>
+        buildSeedPlan({
+          "--approved-by": "Owner",
+          "--basis": "owner_decision",
+          "--owner-link": OWNER_LINK,
+          "--plan": plan.id,
+          "--status": "approved",
+        })
+      ).toThrow(/paper\/forward promotion plan/);
+
+      const host = cli();
+      const { open, store } = storeDouble(
+        undefined,
+        undefined,
+        async () => approvedInForce
+      );
+      const code = await runGoLiveSeedPlan(
+        ["--plan", plan.id, "--write", "--replace-approved"],
+        host.io,
+        open
+      );
+      expect(code).toBe(2);
+      expect(store.writePlan).not.toHaveBeenCalled();
+      expect(host.err.join("")).toMatch(
+        /cannot retire an approved plan in force/
+      );
+    }
   });
 
   it("validates calendar-spread-c-paper as a proposed paper-only calendar plan and blocks approving or replacing an approved plan", async () => {

@@ -826,4 +826,88 @@ describe("createPaperOrdersRepository", () => {
       }
     }
   });
+
+  it("opens a 4-leg iron butterfly NLV-neutrally and computes exact realized P&L on close", async () => {
+    let seq = 0;
+    const { db, store } = createFakeDb();
+    const repo = createPaperOrdersRepository(db, {
+      now: () => NOW,
+      generateId: () => `fly-${++seq}`,
+    });
+
+    const openFly = await repo.createOrder({
+      userId: "u1",
+      orderRef: "ref-fly-open",
+      kind: "combo",
+      symbol: "SPX",
+      structure: "iron-butterfly",
+      side: "COMBO",
+      quantity: 1,
+      limitPrice: -10.0,
+      legs: [
+        {
+          expiry: "20261221",
+          strike: 6000,
+          right: "P",
+          side: "SELL",
+          ratio: 1,
+        },
+        {
+          expiry: "20261221",
+          strike: 6000,
+          right: "C",
+          side: "SELL",
+          ratio: 1,
+        },
+        { expiry: "20261221", strike: 5980, right: "P", side: "BUY", ratio: 1 },
+        { expiry: "20261221", strike: 6020, right: "C", side: "BUY", ratio: 1 },
+      ],
+      label: "SPX 0DTE Fly20 open",
+      maxLoss: 1000,
+      collateralDelta: 2000,
+      fillImmediately: true,
+    });
+    expect(openFly.fill?.netCashDelta).toBe(1000);
+    const flyOpenValue = store.positions.reduce(
+      (sum, p) => sum + p.quantity * p.avgPrice * 100,
+      0
+    );
+    expect(flyOpenValue).toBe(-1000);
+
+    const closeFly = await repo.createOrder({
+      userId: "u1",
+      orderRef: "ref-fly-close",
+      kind: "combo",
+      symbol: "SPX",
+      structure: "risk-reducing",
+      side: "COMBO",
+      quantity: 1,
+      limitPrice: 4.0,
+      legs: [
+        { expiry: "20261221", strike: 6000, right: "P", side: "BUY", ratio: 1 },
+        { expiry: "20261221", strike: 6000, right: "C", side: "BUY", ratio: 1 },
+        {
+          expiry: "20261221",
+          strike: 5980,
+          right: "P",
+          side: "SELL",
+          ratio: 1,
+        },
+        {
+          expiry: "20261221",
+          strike: 6020,
+          right: "C",
+          side: "SELL",
+          ratio: 1,
+        },
+      ],
+      label: "SPX 0DTE Fly20 close",
+      maxLoss: null,
+      collateralDelta: -2000,
+      fillImmediately: true,
+    });
+    expect(closeFly.fill?.netCashDelta).toBe(-400);
+    expect(closeFly.fill?.realizedPnl).toBe(600);
+    expect(store.positions).toHaveLength(0);
+  });
 });
