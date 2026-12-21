@@ -1058,6 +1058,7 @@ describe("deploymentRequests modules have no network path", () => {
     "../../db/src/server/repositories.ts",
     "../../db/src/server/repositories-deployments.ts",
     "../../db/src/server/repositories-shared.ts",
+    "../../db/src/server/repositories-strategies.ts",
   ];
   const source = (path: string): string =>
     readFileSync(new URL(path, import.meta.url), "utf8");
