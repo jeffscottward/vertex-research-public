@@ -485,6 +485,40 @@ describe("createCollectorJobsRepository", () => {
       expect.objectContaining({ result: { truncated: true } })
     );
 
+    // jsonb::text spacing & scientific-notation expansion are accounted for
+    const spacingEntries = Object.fromEntries(
+      Array.from({ length: 370 }, (_, i) => [
+        `k${String(i).padStart(3, "0")}`,
+        i,
+      ])
+    );
+    expect(
+      Buffer.byteLength(JSON.stringify(spacingEntries), "utf8")
+    ).toBeLessThanOrEqual(COLLECTOR_JOB_PAYLOAD_MAX_BYTES);
+    await expect(
+      repo.enqueue({
+        collector: "flow",
+        payload: spacingEntries,
+        trigger: "api",
+      })
+    ).rejects.toBeInstanceOf(InvalidRepositoryInputError);
+    await expect(
+      repo.enqueue({
+        collector: "flow",
+        payload: {
+          arr: [
+            null,
+            true,
+            false,
+            Number.NaN,
+            ...Array.from({ length: 15 }, () => 1e300),
+          ],
+          nested: { a: [1, 2], x: 1e300 },
+        },
+        trigger: "api",
+      })
+    ).rejects.toThrow("payload exceeds");
+
     const failed = await repo.fail({
       error: "Bearer supersecrettoken123",
       jobId: "j2",

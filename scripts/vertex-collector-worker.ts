@@ -45,6 +45,12 @@ process.exitCode = await runCollectorWorker({
     const resource = createNodeDatabase({
       connectionString: databaseUrl,
       maxConnections: 6,
+      onError: (error) => {
+        process.stderr.write(
+          `collector worker: pool error: ${error.message}\n`
+        );
+      },
+      queryTimeoutMillis: 30_000,
     });
     return {
       close: resource.close,

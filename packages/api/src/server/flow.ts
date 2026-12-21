@@ -217,6 +217,7 @@ export type ExecuteFlowCollectInput = Readonly<{
   quantData: QuantDataClient | null;
   repository: FlowRepository;
   seed: boolean;
+  signal?: AbortSignal | undefined;
   symbols?: readonly FlowOptionPrintSymbol[] | undefined;
 }>;
 
@@ -271,6 +272,7 @@ export const executeFlowCollect = async (
       pruneDue,
       quantData: client,
       repository: input.repository,
+      signal: input.signal,
       tape: (instrument, since) =>
         fetchMarketTape(history, { since, symbol: instrument.symbol }),
       tapeHistory: (instrument) =>
@@ -330,7 +332,7 @@ const collect = api.flow.collect
           );
     const now = clock();
     if (context.collectorJobs !== undefined) {
-      const leaseOwner = `web:${context.requestId}`;
+      const leaseOwner = `web:${context.requestId}`.slice(0, 128);
       const lease = await context.collectorJobs.acquireDirectLease({
         collector: "flow",
         leaseOwner,

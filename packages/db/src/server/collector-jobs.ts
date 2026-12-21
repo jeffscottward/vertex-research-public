@@ -228,6 +228,47 @@ const canonicalJson = (value: unknown): string => {
   return JSON.stringify(value);
 };
 
+// Upper bound matching PostgreSQL jsonb::text (jsonb_out): expands scientific-notation numbers
+// into full decimal form and adds ": " and ", " spacing between keys and array/object entries.
+const jsonbNumberTextBytes = (value: number): number => {
+  if (!Number.isFinite(value)) return 4;
+  const text = String(value);
+  const exponent = /e[+-](\d+)$/u.exec(text);
+  if (exponent === null) return text.length;
+  const digits = text.slice(0, exponent.index).replace(".", "").length;
+  return digits + Number(exponent[1]) + 2;
+};
+
+const jsonbTextBytes = (value: unknown): number => {
+  if (value === null || value === undefined) return 4;
+  if (typeof value === "string") {
+    return Buffer.byteLength(JSON.stringify(value), "utf8");
+  }
+  if (typeof value === "number") return jsonbNumberTextBytes(value);
+  if (typeof value === "boolean") return value ? 4 : 5;
+  if (Array.isArray(value)) {
+    let total = 2;
+    for (let i = 0; i < value.length; i += 1) {
+      if (i > 0) total += 2;
+      total += jsonbTextBytes(value[i]);
+    }
+    return total;
+  }
+  const entries = Object.entries(value as Record<string, unknown>).filter(
+    ([, entryValue]) => entryValue !== undefined
+  );
+  let total = 2;
+  for (let i = 0; i < entries.length; i += 1) {
+    const [key, entryValue] = entries[i] as [string, unknown];
+    if (i > 0) total += 2;
+    total +=
+      Buffer.byteLength(JSON.stringify(key), "utf8") +
+      2 +
+      jsonbTextBytes(entryValue);
+  }
+  return total;
+};
+
 const normalizePayload = (
   payload: CollectorJobPayload | undefined
 ): Readonly<{ canonical: string; value: CollectorJobPayload }> => {
@@ -237,7 +278,7 @@ const normalizePayload = (
     .sort(([a], [b]) => a.localeCompare(b));
   const value = Object.fromEntries(entries) as CollectorJobPayload;
   const canonical = canonicalJson(value);
-  if (Buffer.byteLength(canonical, "utf8") > COLLECTOR_JOB_PAYLOAD_MAX_BYTES) {
+  if (jsonbTextBytes(value) > COLLECTOR_JOB_PAYLOAD_MAX_BYTES) {
     throw new InvalidRepositoryInputError(
       `payload exceeds ${COLLECTOR_JOB_PAYLOAD_MAX_BYTES} bytes`
     );
@@ -246,8 +287,7 @@ const normalizePayload = (
 };
 
 const normalizeResult = (result: CollectorJobResult): CollectorJobResult => {
-  const encoded = JSON.stringify(result);
-  if (Buffer.byteLength(encoded, "utf8") <= COLLECTOR_JOB_RESULT_MAX_BYTES) {
+  if (jsonbTextBytes(result) <= COLLECTOR_JOB_RESULT_MAX_BYTES) {
     return result;
   }
   return { truncated: true };

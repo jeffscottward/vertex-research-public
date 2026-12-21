@@ -22,6 +22,7 @@ import type {
 import { isAgentViewerReadProcedure } from "./agent-viewer.ts";
 import type { ApiContext } from "./context.ts";
 import {
+  executeFlowCollect,
   flowRouter,
   readFlowControl,
   readFlowSnapshot,
@@ -597,6 +598,83 @@ describe("flow.collect", () => {
         jobId: "job-err",
       })
     );
+
+    // Long 128-char requestId truncates leaseOwner cleanly to 128 chars
+    const longReqId = "r".repeat(128);
+    await clientFor(fakeRepository(), {
+      collectorJobs: okCollectorJobs,
+      requestId: longReqId,
+    }).collect({ dryRun: true, symbols: ["SPY"] });
+    expect(okCollectorJobs.acquireDirectLease).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        leaseOwner: `web:${longReqId}`.slice(0, 128),
+      })
+    );
+
+    // AbortSignal stops executeFlowCollect cleanly without running sources or prune
+    const aborted = new AbortController();
+    aborted.abort();
+    const abortedRes = await executeFlowCollect({
+      dryRun: false,
+      lastPruneAt: null,
+      marketHistory: null,
+      now: () => OPEN,
+      quantData: null,
+      repository: fakeRepository(),
+      seed: false,
+      signal: aborted.signal,
+      symbols: ["SPY"],
+    });
+    expect(abortedRes.output.runs).toEqual([]);
+    expect(abortedRes.output.pruned).toBe(0);
+
+    // Mid-loop abort stops inner flowSymbols and options loops cleanly
+    const symAbort = new AbortController();
+    const symRepo = fakeRepository({
+      recordSample: vi.fn(async () => {
+        symAbort.abort();
+      }),
+    });
+    const symRes = await executeFlowCollect({
+      dryRun: false,
+      lastPruneAt: null,
+      marketHistory: null,
+      now: () => OPEN,
+      quantData: null,
+      repository: symRepo,
+      seed: false,
+      signal: symAbort.signal,
+      symbols: ["SPY", "ES"],
+    });
+    expect(symRes.output.runs.length).toBeGreaterThan(0);
+    expect(symRes.output.pruned).toBe(0);
+
+    const optAbort = new AbortController();
+    const optRepo = fakeRepository({
+      recordSample: vi.fn(async (sample) => {
+        if (sample.source === "options") optAbort.abort();
+      }),
+    });
+    const stubQd = {
+      freeStarts: () => 50,
+      get: vi.fn(async () => ({
+        body: { data: [] },
+        ok: true as const,
+        status: 200,
+      })),
+    };
+    const optRes = await executeFlowCollect({
+      dryRun: false,
+      lastPruneAt: null,
+      marketHistory: null,
+      now: () => OPEN,
+      quantData: stubQd as never,
+      repository: optRepo,
+      seed: true,
+      signal: optAbort.signal,
+      symbols: ["SPY", "IWM"],
+    });
+    expect(optRes.output.runs.length).toBeGreaterThan(0);
   });
 });
 

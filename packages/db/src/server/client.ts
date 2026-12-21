@@ -23,6 +23,8 @@ export type DatabaseOptions = Readonly<{
   maxConnections?: number;
   idleTimeoutMillis?: number;
   connectionTimeoutMillis?: number;
+  queryTimeoutMillis?: number;
+  onError?: (error: Error) => void;
 }>;
 
 export type RequestDatabaseOptions = Pick<
@@ -126,7 +128,13 @@ export const createNodeDatabase = (
     ...(options.connectionTimeoutMillis === undefined
       ? {}
       : { connectionTimeoutMillis: options.connectionTimeoutMillis }),
+    ...(options.queryTimeoutMillis === undefined
+      ? {}
+      : { query_timeout: options.queryTimeoutMillis }),
   });
+  if (options.onError !== undefined) {
+    pool.on("error", options.onError);
+  }
 
   return {
     close: async () => {

@@ -89,6 +89,9 @@ describe("infra/collector-worker/quant-vps/install.sh", () => {
     expect(existsSync(join(app, "vertex-collector-worker.mjs.prev"))).toBe(
       false
     );
+    const systemctlCalls = readFileSync(host.calls, "utf8");
+    expect(systemctlCalls).toContain("enable vertex-collector-worker.service");
+    expect(systemctlCalls).toContain("restart vertex-collector-worker.service");
 
     // Identical reinstall keeps no *.prev; changed bundle backs up *.prev
     expect(install(host).status).toBe(0);

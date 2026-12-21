@@ -247,9 +247,12 @@ type ExecutionDeps = Readonly<{
   runtime: CollectorWorkerRuntime;
 }>;
 
+const ABORTED_SENTINEL = Symbol("collector-job-aborted");
+
 const executeJob = async (
   job: CollectorJobRecord,
-  deps: ExecutionDeps
+  deps: ExecutionDeps,
+  signal: AbortSignal
 ): Promise<
   Readonly<{
     prunedAt: Date | null;
@@ -264,12 +267,15 @@ const executeJob = async (
       marketHistory,
       priceAlertsNtfy,
       repository: runtime.sectorRotation,
+      signal,
     });
+    if (signal.aborted) return { prunedAt: null, result: {} };
     await postUndeliveredRotationAlerts(
       io,
       runtime.sectorRotation,
       output.alerts
     );
+    if (signal.aborted) return { prunedAt: null, result: {} };
     if (job.payload["chainBreadth"] === true) {
       const budgetMs = readNumberField(
         job.payload,
@@ -305,6 +311,7 @@ const executeJob = async (
     const output = await io.runBreadth({
       budgetMs,
       repository: runtime.sectorBreadth,
+      signal,
     });
     return {
       prunedAt: null,
@@ -322,6 +329,7 @@ const executeJob = async (
   }
 
   const lastPruned = await runtime.collectorJobs.lastPruneAt("flow");
+  if (signal.aborted) return { prunedAt: null, result: {} };
   const { output, prunedAt } = await io.runFlow({
     dryRun: false,
     lastPruneAt: lastPruned,
@@ -330,7 +338,9 @@ const executeJob = async (
     quantData: quantDataClient,
     repository: runtime.flow,
     seed: false,
+    signal,
   });
+  if (signal.aborted) return { prunedAt: null, result: {} };
 
   if (prunedAt !== null) {
     await runtime.collectorJobs.pruneTerminalJobs().catch((error: unknown) => {
@@ -346,7 +356,7 @@ const executeJob = async (
       entry.message !== null &&
       AUTH_FAILURE_PATTERN.test(entry.message)
   );
-  if (authFailures.length > 0) {
+  if (authFailures.length > 0 && !signal.aborted) {
     for (const entry of authFailures) {
       io.stderr.write(
         `collector worker auth failure: ${entry.symbol} ${entry.source}: ${entry.message}\n`
@@ -403,6 +413,10 @@ const runWithLeaseHeartbeat = async (
   const onShutdown = () => controller.abort("shutdown");
   shutdown.addEventListener("abort", onShutdown, { once: true });
 
+  const abortRace = Promise.withResolvers<typeof ABORTED_SENTINEL>();
+  const onAbort = () => abortRace.resolve(ABORTED_SENTINEL);
+  controller.signal.addEventListener("abort", onAbort, { once: true });
+
   const renewTimer = setInterval(() => {
     void runtime.collectorJobs
       .renewLease({ jobId: job.id, leaseOwner, leaseTtlMs })
@@ -423,9 +437,17 @@ const runWithLeaseHeartbeat = async (
       });
   }, leaseRenewMs);
 
+  const jobPromise = executeJob(job, deps, controller.signal);
+  // Suppress late rejections when the abort race settles first during shutdown/lease loss.
+  void jobPromise.catch(() => undefined);
+
   try {
-    const outcome = await executeJob(job, deps);
-    if (leaseLost || controller.signal.aborted) {
+    const outcome = await Promise.race([jobPromise, abortRace.promise]);
+    if (
+      outcome === ABORTED_SENTINEL ||
+      leaseLost ||
+      controller.signal.aborted
+    ) {
       if (shutdown.aborted) {
         await runtime.collectorJobs.fail({
           error: "Worker stopped before completion",
@@ -460,6 +482,7 @@ const runWithLeaseHeartbeat = async (
       .catch(() => undefined);
   } finally {
     clearInterval(renewTimer);
+    controller.signal.removeEventListener("abort", onAbort);
     shutdown.removeEventListener("abort", onShutdown);
   }
 };

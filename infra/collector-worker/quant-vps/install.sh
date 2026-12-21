@@ -80,7 +80,8 @@ done
 install -d -m 0755 "$units"
 install -m 0644 "$src/vertex-collector-worker.service" "$units/"
 "${systemctl_cmd[@]}" daemon-reload
-"${systemctl_cmd[@]}" enable --now vertex-collector-worker.service
+"${systemctl_cmd[@]}" enable vertex-collector-worker.service
+"${systemctl_cmd[@]}" restart vertex-collector-worker.service
 "${systemctl_cmd[@]}" is-active --quiet vertex-collector-worker.service || fail "service is not active"
 echo "installed $(cat "$app/SOURCE_SHA") ($(sha256sum "$app/$bundle" | cut -d' ' -f1))"
 REMOTE

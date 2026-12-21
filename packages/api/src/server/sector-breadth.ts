@@ -263,7 +263,8 @@ const fetchMembers = async (
   repository: SectorBreadthRepository,
   due: readonly SectorBreadthMemberRecord[],
   window: MemberWindow,
-  lastStartAt: number
+  lastStartAt: number,
+  signal?: AbortSignal | undefined
 ): Promise<FetchTally & { rowsInserted: number }> => {
   const tally: FetchTally = {
     failed: 0,
@@ -297,7 +298,7 @@ const fetchMembers = async (
   };
   const worker = async (): Promise<void> => {
     while (
-      !stopped &&
+      !(stopped || signal?.aborted) &&
       next < due.length &&
       !tally.throttled &&
       clock().getTime() < lastStartAt
@@ -311,6 +312,9 @@ const fetchMembers = async (
     }
   };
   await Promise.all(Array.from({ length: FETCH_CONCURRENCY }, () => worker()));
+  if (signal?.aborted) {
+    throw new SectorBreadthCollectError("Collection aborted");
+  }
   await flush();
   return { ...tally, rowsInserted };
 };
@@ -346,6 +350,7 @@ export type ExecuteSectorBreadthCollectInput = Readonly<{
   acceptMembershipChanges?: Readonly<{ revisionId: number }> | undefined;
   budgetMs: number;
   repository: SectorBreadthRepository;
+  signal?: AbortSignal | undefined;
 }>;
 
 /** Direct-Postgres sector breadth collector service (used by background worker and legacy RPC). */
@@ -361,6 +366,9 @@ export const executeSectorBreadthCollect = async (
     now,
     input.acceptMembershipChanges
   );
+  if (input.signal?.aborted) {
+    throw new SectorBreadthCollectError("Collection aborted");
+  }
   const status = await input.repository.getStatus();
   const launchSession = status?.launchSession ?? null;
   if (launchSession === null)
@@ -383,7 +391,8 @@ export const executeSectorBreadthCollect = async (
       )[0] as string,
       target,
     },
-    lastStartAt
+    lastStartAt,
+    input.signal
   );
   const notReached = due.length - tally.requested;
   const counts = await input.repository.countCells({
@@ -429,13 +438,52 @@ const collect = api.sectorBreadth.collect
         message: "sectorBreadth.collect needs an agent API key",
       });
     const repository = repositoryFor(context, failures);
+    const leaseOwner = `web:${context.requestId}`.slice(0, 128);
+    const lease =
+      context.collectorJobs === undefined
+        ? null
+        : await context.collectorJobs.acquireDirectLease({
+            collector: "sector_breadth",
+            leaseOwner,
+            leaseTtlMs: Math.max(60_000, input.budgetMs + 60_000),
+            payload: { budgetMs: input.budgetMs },
+            requestedBy:
+              context.session?.user.email ?? context.principal.userId,
+            trigger: "api",
+          });
+    if (lease !== null && !lease.acquired) {
+      throw failures.UNAVAILABLE({
+        message: "Sector breadth collection is already running",
+      });
+    }
     try {
-      return await executeSectorBreadthCollect({
+      const output = await executeSectorBreadthCollect({
         acceptMembershipChanges: input.acceptMembershipChanges,
         budgetMs: input.budgetMs,
         repository,
       });
+      if (lease !== null && context.collectorJobs !== undefined) {
+        await context.collectorJobs.complete({
+          jobId: lease.job.id,
+          leaseOwner,
+          result: {
+            failed: output.failed,
+            fetched: output.fetched,
+            rowsInserted: output.rowsInserted,
+            status: output.status,
+            targetSession: output.targetSession,
+          },
+        });
+      }
+      return output;
     } catch (error) {
+      if (lease !== null && context.collectorJobs !== undefined) {
+        await context.collectorJobs.fail({
+          error: error instanceof Error ? error.message : String(error),
+          jobId: lease.job.id,
+          leaseOwner,
+        });
+      }
       if (error instanceof SectorBreadthCollectError)
         throw failures.UNAVAILABLE({ message: error.message });
       throw error;

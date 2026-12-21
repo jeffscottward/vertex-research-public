@@ -595,8 +595,8 @@ describe("runCollectorWorker", () => {
         }),
         renewLease: vi.fn(async () => {
           renewCalls += 1;
-          if (renewCalls === 1) return true;
-          throw new Error("temp pg hiccup");
+          if (renewCalls === 2) throw new Error("temp pg hiccup");
+          return true;
         }),
       });
       const io1 = makeIo({
@@ -653,6 +653,35 @@ describe("runCollectorWorker", () => {
       expect(await p1).toBe(0);
       expect(io1.err.join("")).toContain("terminal job prune failed");
       expect(io1.err.join("")).toContain("connectivity alert check failed");
+
+      // 1b. Two consecutive renewLease throws abort the job (lease-renew-failed)
+      let claimed1b = false;
+      const r1b = makeRuntime({
+        claimNext: vi.fn(async () => {
+          if (claimed1b) return null;
+          claimed1b = true;
+          return makeJob({ collector: "sector_breadth", id: "j-renew-fail" });
+        }),
+        renewLease: vi.fn(async () => {
+          throw new Error("pg gone");
+        }),
+      });
+      let sig1b: AbortSignal | undefined;
+      const io1b = makeIo({
+        argv: ["--once", "--allow-unconfigured"],
+        leaseRenewMs: 40,
+        openRuntime: () => r1b,
+        runBreadth: vi.fn(async ({ signal }) => {
+          sig1b = signal;
+          const { promise } = Promise.withResolvers<never>();
+          return promise;
+        }),
+      });
+      const p1b = runCollectorWorker(io1b);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(await p1b).toBe(0);
+      expect(sig1b?.aborted).toBe(true);
+      expect(r1b.collectorJobs.complete).not.toHaveBeenCalled();
 
       // 2. Non-ok chat response + null requestedBy chaining + fail throwing + shutdown throw
       let claimed2 = false;
@@ -861,6 +890,200 @@ describe("runCollectorWorker", () => {
         })),
       });
       expect(await runCollectorWorker(io6)).toBe(0);
+
+      // 7. SIGTERM aborts hung collector immediately (does not wait for job promise to resolve)
+      const hungListeners: Record<string, () => void> = {};
+      let hungClaimed = false;
+      const hungRuntime = makeRuntime({
+        claimNext: vi.fn(async () => {
+          if (hungClaimed) return null;
+          hungClaimed = true;
+          return makeJob({
+            collector: "sector_rotation",
+            id: "j-hung",
+            payload: { chainBreadth: true },
+          });
+        }),
+      });
+      let capturedSignal: AbortSignal | undefined;
+      const hungIo = makeIo({
+        argv: ["--once", "--allow-unconfigured"],
+        leaseRenewMs: 60_000,
+        openRuntime: () => hungRuntime,
+        registerSignal: (sig, fn) => {
+          hungListeners[sig] = fn;
+          return () => undefined;
+        },
+        runSectorRotation: vi.fn(async ({ signal }) => {
+          capturedSignal = signal;
+          const { promise } = Promise.withResolvers<never>();
+          return promise;
+        }),
+      });
+      const hungPromise = runCollectorWorker(hungIo);
+      await vi.advanceTimersByTimeAsync(10);
+      expect(capturedSignal?.aborted).toBe(false);
+      hungListeners["SIGTERM"]?.();
+      expect(await hungPromise).toBe(0);
+      expect(capturedSignal?.aborted).toBe(true);
+      expect(hungRuntime.collectorJobs.fail).toHaveBeenCalledWith(
+        expect.objectContaining({
+          error: "Worker stopped before completion",
+          jobId: "j-hung",
+        })
+      );
+      expect(hungRuntime.collectorJobs.enqueue).not.toHaveBeenCalled();
+
+      // 8. Lease loss mid-run suppresses post-run side effects on sector_rotation and flow
+      let rot8 = false;
+      const rot8Runtime = makeRuntime({
+        claimNext: vi.fn(async () => {
+          if (rot8) return null;
+          rot8 = true;
+          return makeJob({
+            collector: "sector_rotation",
+            id: "j-rot-abort",
+            payload: { chainBreadth: true },
+          });
+        }),
+        renewLease: vi.fn(async () => false),
+      });
+      const rot8Io = makeIo({
+        argv: ["--once", "--allow-unconfigured"],
+        leaseRenewMs: 25,
+        openRuntime: () => rot8Runtime,
+        runSectorRotation: vi.fn(async ({ signal }) => {
+          await new Promise((r) => setTimeout(r, 60));
+          expect(signal?.aborted).toBe(true);
+          return {
+            alerts: [
+              {
+                date: "2026-12-21",
+                delivery: "sent" as const,
+                from: "improving" as const,
+                line: "alert",
+                name: "Tech",
+                symbol: "XLK",
+                to: "leading" as const,
+              },
+            ],
+            asOf: "2026-12-21",
+            dryRun: false,
+            fetchErrors: [],
+            stored: { daily: 1, weekly: 1 },
+            transitions: [],
+          };
+        }),
+      });
+      const rot8P = runCollectorWorker(rot8Io);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(await rot8P).toBe(0);
+      expect(rot8Runtime.collectorJobs.enqueue).not.toHaveBeenCalled();
+      expect(rot8Runtime.collectorJobs.complete).not.toHaveBeenCalled();
+
+      // 9. Aborted flow skips pruneTerminalJobs and connectivity alert check
+      let fl9 = false;
+      const fl9Runtime = makeRuntime({
+        claimNext: vi.fn(async () => {
+          if (fl9) return null;
+          fl9 = true;
+          return makeJob({ collector: "flow", id: "j-fl-abort" });
+        }),
+        lastPruneAt: vi.fn(async () => {
+          await new Promise((r) => setTimeout(r, 40));
+          return null;
+        }),
+        renewLease: vi.fn(async () => false),
+      });
+      const fl9Io = makeIo({
+        argv: ["--once", "--allow-unconfigured"],
+        leaseRenewMs: 20,
+        openRuntime: () => fl9Runtime,
+      });
+      const fl9P = runCollectorWorker(fl9Io);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(await fl9P).toBe(0);
+      expect(fl9Runtime.collectorJobs.pruneTerminalJobs).not.toHaveBeenCalled();
+
+      // 10. Aborted right after runSectorRotation post-alerts & right after runFlow
+      let step10 = 0;
+      const alert10Gate = Promise.withResolvers<void>();
+      const r10 = makeRuntime({
+        claimNext: vi.fn(async () => {
+          step10 += 1;
+          if (step10 === 1)
+            return makeJob({
+              collector: "sector_rotation",
+              id: "j-rot-10",
+              payload: { chainBreadth: true },
+            });
+          if (step10 === 2)
+            return makeJob({ collector: "flow", id: "j-fl-10" });
+          return null;
+        }),
+        renewLease: vi.fn(async () => false),
+      });
+      vi.mocked(r10.sectorRotation.recordChatDelivery).mockImplementation(
+        async () => {
+          await alert10Gate.promise;
+          return true;
+        }
+      );
+      const io10 = makeIo({
+        argv: ["--once", "--allow-unconfigured"],
+        env: {
+          DATABASE_URL: "postgres://localhost/test",
+          VERTEX_ALERT_CHANNEL: "123",
+          VERTEX_ALERT_POST_URL: "http://127.0.0.1:47821/post",
+        },
+        leaseRenewMs: 30,
+        openRuntime: () => r10,
+        runFlow: vi.fn(async () => {
+          await new Promise((r) => setTimeout(r, 60));
+          return {
+            output: {
+              at: NOW.toISOString(),
+              budget: {
+                ibkrLimit: 6,
+                ibkrRecent: 0,
+                quantDataFree: null,
+                quantDataReserve: 6,
+                runSeconds: 0,
+              },
+              busy: false,
+              dryRun: false,
+              pruned: 0,
+              runs: [],
+            },
+            prunedAt: NOW,
+          };
+        }),
+        runSectorRotation: vi.fn(async () => ({
+          alerts: [
+            {
+              date: "2026-12-21",
+              delivery: "not-configured" as const,
+              from: "improving" as const,
+              line: "alert",
+              name: "Tech",
+              symbol: "XLK",
+              to: "leading" as const,
+            },
+          ],
+          asOf: "2026-12-21",
+          dryRun: false,
+          fetchErrors: [],
+          stored: { daily: 1, weekly: 1 },
+          transitions: [],
+        })),
+      });
+      const p10 = runCollectorWorker(io10);
+      await vi.advanceTimersByTimeAsync(100);
+      alert10Gate.resolve();
+      await vi.advanceTimersByTimeAsync(100);
+      expect(await p10).toBe(0);
+      expect(r10.collectorJobs.enqueue).not.toHaveBeenCalled();
+      expect(r10.collectorJobs.pruneTerminalJobs).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }

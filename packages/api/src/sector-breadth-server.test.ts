@@ -4,6 +4,7 @@ import {
   type SafeAuthSession,
 } from "@darkfactory/auth/server";
 import type {
+  CollectorJobsRepository,
   Repositories,
   SectorBreadthCountRecord,
   SectorBreadthMemberDayRecord,
@@ -20,7 +21,10 @@ import { SECTOR_ROTATION_SECTORS } from "./contracts/sector-rotation.ts";
 import { calendarSessions } from "./sector-breadth.ts";
 import { createApiContext } from "./server/context.ts";
 import { handleApiRequest } from "./server/handler.ts";
-import { setSectorBreadthOptionsForTesting } from "./server/sector-breadth.ts";
+import {
+  executeSectorBreadthCollect,
+  setSectorBreadthOptionsForTesting,
+} from "./server/sector-breadth.ts";
 
 // Monday 2026-11-30, 17:00 New York time: the target session is that day.
 const NOW = new Date("2026-11-30T22:00:00.000Z");
@@ -255,6 +259,7 @@ const denied = () =>
 const clientFor = (
   options: Readonly<{
     repository?: SectorBreadthRepository;
+    collectorJobs?: CollectorJobsRepository;
     apiKey?: string;
     keyAccess?: "read" | "write";
   }>
@@ -297,6 +302,9 @@ const clientFor = (
           emailDelivery: false,
           telemetryExport: false,
         },
+        ...(options.collectorJobs === undefined
+          ? {}
+          : { collectorJobs: options.collectorJobs }),
         operatorEmails: ["owner@domain.test"],
         repositories,
         requestId: "request-1",
@@ -768,5 +776,135 @@ describe("sectorBreadth.calendar", () => {
       members: 0,
       status: "no-data",
     });
+  });
+
+  it("guards legacy sectorBreadth.collect with collectorJobs direct lease and honors AbortSignal", async () => {
+    const fake = fakeRepository();
+    useWorld({ wiki: wikiOf(memberList(500)) });
+    const makeJob = (id: string) => ({
+      collector: "sector_breadth" as const,
+      createdAt: NOW,
+      error: null,
+      finishedAt: null,
+      id,
+      leaseExpiresAt: new Date(NOW.getTime() + 120_000),
+      leaseOwner: "web:request-1",
+      payload: {},
+      prunedAt: null,
+      requestedBy: "owner",
+      result: null,
+      startedAt: NOW,
+      status: "running" as const,
+      trigger: "api" as const,
+      updatedAt: NOW,
+    });
+    const busyRepo: CollectorJobsRepository = {
+      acquireDirectLease: vi.fn(async () => ({
+        acquired: false as const,
+        activeJob: makeJob("busy-sb"),
+      })),
+      claimNext: vi.fn(),
+      complete: vi.fn(),
+      enqueue: vi.fn(),
+      fail: vi.fn(),
+      lastPruneAt: vi.fn(),
+      latestByCollector: vi.fn(),
+      pruneTerminalJobs: vi.fn(),
+      renewLease: vi.fn(),
+    };
+    await expect(
+      clientFor({
+        apiKey: PLAINTEXT,
+        collectorJobs: busyRepo,
+        repository: fake.repository,
+      }).sectorBreadth.collect({})
+    ).rejects.toMatchObject({ code: "UNAVAILABLE" });
+
+    const okRepo: CollectorJobsRepository = {
+      ...busyRepo,
+      acquireDirectLease: vi.fn(async () => ({
+        acquired: true as const,
+        job: makeJob("sb-1"),
+      })),
+      complete: vi.fn(async () => makeJob("sb-1")),
+      fail: vi.fn(async () => makeJob("sb-1")),
+    };
+    const res = await clientFor({
+      apiKey: PLAINTEXT,
+      collectorJobs: okRepo,
+      repository: fake.repository,
+    }).sectorBreadth.collect({});
+    expect(res.status).toBe("complete");
+    expect(okRepo.complete).toHaveBeenCalledWith(
+      expect.objectContaining({ jobId: "sb-1", leaseOwner: "web:request-1" })
+    );
+
+    // Failure calls fail on lease (both Error and non-Error)
+    const errFake = fakeRepository();
+    useWorld({ wiki: () => json({}, 500) });
+    await expect(
+      clientFor({
+        apiKey: PLAINTEXT,
+        collectorJobs: okRepo,
+        repository: errFake.repository,
+      }).sectorBreadth.collect({})
+    ).rejects.toMatchObject({ code: "UNAVAILABLE" });
+    expect(okRepo.fail).toHaveBeenCalledWith(
+      expect.objectContaining({ jobId: "sb-1" })
+    );
+
+    const nonErrRepo: SectorBreadthRepository = {
+      ...fake.repository,
+      getStatus: vi.fn(async () => {
+        throw "non-error-breadth";
+      }),
+    };
+    await expect(
+      clientFor({
+        apiKey: PLAINTEXT,
+        collectorJobs: okRepo,
+        repository: nonErrRepo,
+      }).sectorBreadth.collect({})
+    ).rejects.toThrow("Internal server error");
+    expect(okRepo.fail).toHaveBeenLastCalledWith(
+      expect.objectContaining({ error: "non-error-breadth", jobId: "sb-1" })
+    );
+
+    // AbortSignal stops after membership and mid-fetchMembers
+    const preAborted = new AbortController();
+    preAborted.abort();
+    await expect(
+      executeSectorBreadthCollect({
+        budgetMs: 60_000,
+        repository: fake.repository,
+        signal: preAborted.signal,
+      })
+    ).rejects.toThrow("Collection aborted");
+
+    const midController = new AbortController();
+    const midFake = fakeRepository();
+    await midFake.repository.acceptMembership({
+      at: NOW,
+      day: TARGET,
+      revisionId: 100,
+      rows: memberList(500).map((row, index) => ({
+        sector: KEYS[index % 11] as SectorBreadthSectorKey,
+        symbol: row.symbol,
+      })),
+      sha256: "e".repeat(64),
+    });
+    useWorld({
+      yahoo: (symbol) => {
+        midController.abort();
+        return json(chart(symbol));
+      },
+    });
+    await expect(
+      executeSectorBreadthCollect({
+        budgetMs: 60_000,
+        repository: midFake.repository,
+        signal: midController.signal,
+      })
+    ).rejects.toThrow("Collection aborted");
   });
 });
