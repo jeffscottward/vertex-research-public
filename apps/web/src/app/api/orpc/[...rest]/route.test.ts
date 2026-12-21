@@ -41,6 +41,11 @@ const mocks = vi.hoisted(() => {
     createContactThrottleRepository: vi.fn(() => ({
       consume: consumeContactThrottle,
     })),
+    createMasterRulesRepository: vi.fn(() => ({
+      countRules: vi.fn(),
+      importPack: vi.fn(),
+      search: vi.fn(),
+    })),
     createPostHogAnalyticsPort: vi.fn(() => ({ capture: vi.fn() })),
     createRepositories: vi.fn(() => ({ featureItems: {} })),
     createSemanticEventFanout: vi.fn(
@@ -120,6 +125,7 @@ vi.mock("@darkfactory/config/server", () => ({
 }));
 vi.mock("@darkfactory/db/server", () => ({
   createContactThrottleRepository: mocks.createContactThrottleRepository,
+  createMasterRulesRepository: mocks.createMasterRulesRepository,
   createRepositories: mocks.createRepositories,
 }));
 vi.mock("@darkfactory/email/server", () => ({

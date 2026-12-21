@@ -14,7 +14,7 @@
 ## Consultation pathway (standing trading-research rule, owner Discord message (private), 2026-11-14)
 
 1. **`kb-chat` agents at `127.0.0.1:8787` (options, quant, macro)**: Not reachable from this isolated cloud build sandbox (loopback `kb-chat` runs only on the research host). No paid or unapproved external fallback was called.
-2. **Trading master rules (`packages/api/src/server/master-rules-sources.generated.ts`, generated from the trading knowledge-base `_master-rules`)**: Read directly in full for IV rank, IV percentile, sample-size reliability, volatility-index gauges, and multi-source cross-checks.
+2. **Trading master rules (formerly *packages/api/src/server/master-rules-sources.generated.ts*, generated from the trading knowledge-base `_master-rules`, now stored in Postgres `master_rules`)**: Read directly in full for IV rank, IV percentile, sample-size reliability, volatility-index gauges, and multi-source cross-checks.
 
 ### Cited master-rule evidence
 
