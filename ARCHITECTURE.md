@@ -61,6 +61,19 @@ sequenceDiagram
   R-->>B: HTML, JSON or 503 DATABASE_CAPACITY
 ```
 
+## Live runtime topology
+
+Production Vertex Research runs on a single QuantVPS Linux host alongside a separate workstation rig for offline research workers. This topology differs from the declared Cloudflare Workers and PlanetScale targets in [`capabilities.yaml`](capabilities.yaml) and the unwired native service trees cataloged in [`docs/native-services.md`](docs/native-services.md).
+
+| Surface | Active runtime | Source of truth | Notes |
+| --- | --- | --- | --- |
+| Web and control plane (`vertex-web`) | Local `vite preview` / `workerd` process behind a tailnet Caddy front door (`infra/quant-vps/web/`) | `apps/web/`, `packages/api/`, `packages/db/` | Connects to local `vertex-postgres` (`vertex_research_development`) with least-privilege `vertex_web` startup checks in `infra/quant-vps/web/run-preview.mjs` |
+| Live execution stack (`ibkr-nautilus-exec-node`) | Pinned Docker Compose containers (`ib-gateway`, `nautilus-trader`, `watchdog`, local Postgres, local Redis) | `infra/quant-vps/exec-node/` | Boots disarmed; requires a signed 7-day owner arm record verified by `arm_record_common.py` |
+| Live IBKR read-only bridges | Standalone host systemd units (`vertex-history`, `vertex-portfolio`, `vertex-odte-quotes`) | `infra/quant-vps/history/`, `infra/quant-vps/portfolio/`, `infra/quant-vps/odte-quotes/` | Installers enforce the fail-closed weekday NY market-hours guard (08:30–16:00 ET) |
+| Live IBKR recovery & arm signer | Standalone host systemd unit (`vertex-ibkr-recovery`) | `infra/quant-vps/recovery/` | Explicit human recovery trigger only; installer (`install-recovery.sh`) is not yet market-hours-guarded |
+| Offline research & market data workers | Rig systemd user workers (`services/research`, `services/openbb`) | `infra/research-worker/`, `infra/openbb/` | Nautilus backtests and OpenBB ingestion run off QuantVPS |
+| Unwired rebuild services | Not deployed in `infra/quant-vps/` (`services/ibkr-history` is source-only and skipped by CI) | [`docs/native-services.md`](docs/native-services.md) | Maintained behind contract/unit tests pending per-service cutover or archive decisions |
+
 ## SDLC agent graph
 
 Each role hands the next one an artifact (the edge labels). Security and scalability review the code beside qa; CI lanes and security scans run side by side as PR gates. Any agent harness can follow this; the opt-in operator plane can run it with approvals. Role playbooks are in [`.agents/skills/`](.agents/skills/) (linked from [AGENTS.md](AGENTS.md#agent-roles)).

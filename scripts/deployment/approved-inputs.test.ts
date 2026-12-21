@@ -718,6 +718,28 @@ describe("exact approved source objects", () => {
     ).toThrow("destination");
   });
 
+  it("validates non-object package.json and package-level pnpm blocks", async () => {
+    await expect(
+      materialize(syntheticRevision({ "apps/web/package.json": "[]" }))
+    ).rejects.toThrow("dependency-manifest");
+    await expect(
+      materialize(
+        syntheticRevision({
+          "apps/web/package.json": JSON.stringify({
+            pnpm: { unexpected: {} },
+          }),
+        })
+      )
+    ).rejects.toThrow("unsupported-acquisition");
+    await expect(
+      materialize(
+        syntheticRevision({
+          "apps/web/package.json": JSON.stringify({ pnpm: {} }),
+        })
+      )
+    ).resolves.toBeDefined();
+  });
+
   return it("rejects verified malformed tree and missing commit-tree records", async () => {
     for (const contents of ["not-a-tree\n", `tree ${"a".repeat(40)}\n`]) {
       const fixture = syntheticRevision();
