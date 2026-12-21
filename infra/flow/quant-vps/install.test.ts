@@ -108,6 +108,7 @@ describe("install.sh", () => {
       encoding: "utf8",
       env: {
         ...process.env,
+        VERTEX_DEPLOY_NY_TIME: "6 1200 EST",
         VERTEX_FLOW_ALLOW_DIRTY: "1",
         VERTEX_FLOW_SSH: join(host.base, "ssh"),
         VERTEX_INSTALL_ROOT: host.root,
