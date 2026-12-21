@@ -1063,6 +1063,18 @@
       "functions": 100.0,
       "statements": 64.03
     },
+    "packages/db/src/server/vertex-worker-backtest-read-proof.ts": {
+      "lines": 39.19,
+      "branches": 37.64,
+      "functions": 44.44,
+      "statements": 37.67
+    },
+    "packages/db/src/server/vertex-worker-base64.ts": {
+      "lines": 80.0,
+      "branches": 75.0,
+      "functions": 100.0,
+      "statements": 82.35
+    },
     "packages/db/src/server/vertex-worker-credentials.ts": {
       "lines": 92.7,
       "branches": 85.0,
@@ -1070,10 +1082,10 @@
       "statements": 90.19
     },
     "packages/db/src/server/vertex-worker-store.ts": {
-      "lines": 40.86,
-      "branches": 38.17,
-      "functions": 42.97,
-      "statements": 39.68
+      "lines": 41.26,
+      "branches": 38.3,
+      "functions": 41.25,
+      "statements": 40.17
     },
     "packages/notifications/src/server/dispatch/composition.ts": {
       "lines": 86.02,
