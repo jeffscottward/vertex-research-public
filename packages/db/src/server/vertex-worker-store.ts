@@ -5,11 +5,6 @@ import {
 import { sql } from "drizzle-orm";
 import type { Database, Transaction } from "./client.ts";
 import { required } from "./required.ts";
-import { invalidateTransactionRows } from "./vertex-transaction-read-cache.ts";
-import {
-  type HistoricalBarModeledOutcome,
-  verifyHistoricalBarResult,
-} from "./vertex-historical-bar-proof.ts";
 import { createNativeFactOperations } from "./vertex-native-fact-store.ts";
 import { createOutboxOperations } from "./vertex-outbox-store.ts";
 import {
@@ -68,12 +63,16 @@ import {
   createVertexWorkerCredentials,
   type WorkerServiceIdentity,
 } from "./vertex-worker-credentials.ts";
-
+import { forgetPredecessorWalkReads } from "./vertex-research-chat-predecessor-walk.ts";
+import { invalidateTransactionRows } from "./vertex-transaction-read-cache.ts";
+import {
+  type HistoricalBarModeledOutcome,
+  verifyHistoricalBarResult,
+} from "./vertex-historical-bar-proof.ts";
 export type {
   VertexResearchChatCopyCleanupOptions,
   VertexResearchChatCopyCleanupStore,
 } from "./vertex-research-chat-copy-cleanup-service.ts";
-import { forgetPredecessorWalkReads } from "./vertex-research-chat-predecessor-walk.ts";
 export { createVertexResearchChatCopyCleanupStore } from "./vertex-research-chat-copy-cleanup-service.ts";
 export type { WorkerServiceIdentity } from "./vertex-worker-credentials.ts";
 
@@ -2087,7 +2086,7 @@ const createBacktestReadProof = (
     const ownedModule = object(ownership["module"]);
     const selectedModules = array(selected["modules"], 128)
       .map(object)
-      .filter((module) => module["moduleId"] === ownedModule["moduleId"]);
+      .filter((entry) => entry["moduleId"] === ownedModule["moduleId"]);
     if (
       ownedModule["moduleId"] !== ownershipRow["module_id"] ||
       ownedModule["version"] !== ownershipRow["module_version"] ||

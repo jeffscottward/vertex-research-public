@@ -119,20 +119,9 @@ import {
   createAdminUsersRepository,
 } from "./admin-users-repository.ts";
 import {
-  type DatabaseExecutor,
-  type Transaction,
-  withTransaction,
-} from "./client.ts";
-import {
   createDashboardRepository,
   type DashboardRepository,
 } from "./dashboard-repository.ts";
-import {
-  BacktestResultInputError,
-  normalizeBacktestResult,
-  type BacktestResultDraft,
-  type NormalizedBacktestResult,
-} from "./backtest-results.ts";
 import {
   createMarketBarsRepository,
   type MarketBarsRepository,
@@ -234,58 +223,6 @@ import {
   createAssistantActionsRepository,
 } from "./assistant-actions.ts";
 import {
-  OptimizationRunInputError,
-  normalizeOptimizationRun,
-  type NormalizedOptimizationRun,
-  type OptimizationRunDraft,
-} from "./optimization-runs.ts";
-import {
-  STRATEGY_PRESETS_MAX,
-  STRATEGY_SEARCH_MAX_LENGTH,
-  StrategyInputError,
-  normalizeStrategyDescription,
-  normalizeStrategyExternalValidation,
-  normalizeStrategyFavorite,
-  normalizeStrategyKind,
-  normalizeStrategyName,
-  normalizeStrategyParams,
-  normalizeStrategyPresetName,
-  normalizeStrategyPriority,
-  normalizeStrategyPresetValues,
-  normalizeStrategySection,
-  normalizeStrategySlug,
-  normalizeStrategySourceRef,
-  normalizeStrategyStatus,
-  normalizeStrategyTags,
-  parseStoredStrategyFields,
-  slugifyStrategyName,
-} from "./strategy-library.ts";
-import {
-  DeploymentRequestInputError,
-  DeploymentRequestStateError,
-  DEPLOYMENT_REQUEST_ACTIONS,
-  checkDeploymentParamsFit,
-  checkDeploymentTransition,
-  normalizeDeploymentLimits,
-  normalizeDeploymentNote,
-  normalizeDeploymentOptions,
-  normalizeDeploymentStatus,
-  normalizeDeploymentSymbol,
-  normalizeDeploymentTimeframe,
-  resolveDeploymentOptionsEdit,
-  resolveDeploymentParams,
-  type DeploymentRequestAction,
-} from "./deployment-requests.ts";
-import {
-  AssistantRecordInputError,
-  normalizeAssistantContent,
-  normalizeAssistantMode,
-  normalizeAssistantRole,
-  normalizeAssistantThreadTitle,
-  normalizeAssistantTokens,
-  normalizeAssistantToolTrace,
-} from "./assistant-records.ts";
-import {
   type BasketRepository,
   createBasketRepository,
 } from "./basket-repository.ts";
@@ -336,10 +273,6 @@ import {
 import { createFlowRepository, type FlowRepository } from "./flow.ts";
 import { required } from "./required.ts";
 import {
-  countRecordsByStatus,
-  type RecordStatusCount,
-} from "./record-counts.ts";
-import {
   DatabaseConflictError,
   DatabasePersistenceError,
   databaseErrorDetails,
@@ -348,6 +281,73 @@ import {
   type RepositoryDependencies,
   requireNonBlank,
 } from "./repository-errors.ts";
+import {
+  type DatabaseExecutor,
+  type Transaction,
+  withTransaction,
+} from "./client.ts";
+import {
+  BacktestResultInputError,
+  normalizeBacktestResult,
+  type BacktestResultDraft,
+  type NormalizedBacktestResult,
+} from "./backtest-results.ts";
+import {
+  OptimizationRunInputError,
+  normalizeOptimizationRun,
+  type NormalizedOptimizationRun,
+  type OptimizationRunDraft,
+} from "./optimization-runs.ts";
+import {
+  STRATEGY_PRESETS_MAX,
+  STRATEGY_SEARCH_MAX_LENGTH,
+  StrategyInputError,
+  normalizeStrategyDescription,
+  normalizeStrategyExternalValidation,
+  normalizeStrategyFavorite,
+  normalizeStrategyKind,
+  normalizeStrategyName,
+  normalizeStrategyParams,
+  normalizeStrategyPresetName,
+  normalizeStrategyPriority,
+  normalizeStrategyPresetValues,
+  normalizeStrategySection,
+  normalizeStrategySlug,
+  normalizeStrategySourceRef,
+  normalizeStrategyStatus,
+  normalizeStrategyTags,
+  parseStoredStrategyFields,
+  slugifyStrategyName,
+} from "./strategy-library.ts";
+import {
+  countRecordsByStatus,
+  type RecordStatusCount,
+} from "./record-counts.ts";
+import {
+  DeploymentRequestInputError,
+  DeploymentRequestStateError,
+  DEPLOYMENT_REQUEST_ACTIONS,
+  checkDeploymentParamsFit,
+  checkDeploymentTransition,
+  normalizeDeploymentLimits,
+  normalizeDeploymentNote,
+  normalizeDeploymentOptions,
+  normalizeDeploymentStatus,
+  normalizeDeploymentSymbol,
+  normalizeDeploymentTimeframe,
+  resolveDeploymentOptionsEdit,
+  resolveDeploymentParams,
+  type DeploymentRequestAction,
+} from "./deployment-requests.ts";
+import {
+  AssistantRecordInputError,
+  normalizeAssistantContent,
+  normalizeAssistantMode,
+  normalizeAssistantRole,
+  normalizeAssistantThreadTitle,
+  normalizeAssistantTokens,
+  normalizeAssistantToolTrace,
+} from "./assistant-records.ts";
 
 const FEATURE_METADATA_LIMIT_BYTES = 16_384;
 const nextOptimisticVersion = (candidate: Date, expected: Date): Date => {
