@@ -159833,6 +159833,7 @@
                                     "debit-vertical",
                                     "credit-vertical",
                                     "debit-calendar",
+                                    "iron-butterfly",
                                     "risk-reducing",
                                     "rejected"
                                   ],
@@ -160117,7 +160118,8 @@
                         "longCall",
                         "longPut",
                         "callCalendar",
-                        "putCalendar"
+                        "putCalendar",
+                        "ironButterfly"
                       ],
                       "type": "string"
                     },
@@ -161382,6 +161384,7 @@
                                     "debit-vertical",
                                     "credit-vertical",
                                     "debit-calendar",
+                                    "iron-butterfly",
                                     "risk-reducing",
                                     "rejected"
                                   ],
@@ -161666,7 +161669,8 @@
                         "longCall",
                         "longPut",
                         "callCalendar",
-                        "putCalendar"
+                        "putCalendar",
+                        "ironButterfly"
                       ],
                       "type": "string"
                     },
@@ -162401,7 +162405,8 @@
                             "longCall",
                             "longPut",
                             "callCalendar",
-                            "putCalendar"
+                            "putCalendar",
+                            "ironButterfly"
                           ],
                           "type": "string"
                         },
@@ -163728,6 +163733,7 @@
                                           "debit-vertical",
                                           "credit-vertical",
                                           "debit-calendar",
+                                          "iron-butterfly",
                                           "risk-reducing",
                                           "rejected"
                                         ],
@@ -164012,7 +164018,8 @@
                               "longCall",
                               "longPut",
                               "callCalendar",
-                              "putCalendar"
+                              "putCalendar",
+                              "ironButterfly"
                             ],
                             "type": "string"
                           },
@@ -164423,15 +164430,13 @@
                                     "type": "string"
                                   },
                                   "dteMin": {
-                                    "exclusiveMinimum": 0,
                                     "maximum": 1000,
-                                    "minimum": -9007199254740991,
+                                    "minimum": 0,
                                     "type": "integer"
                                   },
                                   "dteTarget": {
-                                    "exclusiveMinimum": 0,
                                     "maximum": 1000,
-                                    "minimum": -9007199254740991,
+                                    "minimum": 0,
                                     "type": "integer"
                                   },
                                   "farDteMin": {
@@ -164473,7 +164478,8 @@
                                       "longCall",
                                       "longPut",
                                       "callCalendar",
-                                      "putCalendar"
+                                      "putCalendar",
+                                      "ironButterfly"
                                     ],
                                     "type": "string"
                                   },
@@ -164485,6 +164491,11 @@
                                     "maxItems": 20,
                                     "minItems": 1,
                                     "type": "array"
+                                  },
+                                  "widthPoints": {
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 500,
+                                    "type": "number"
                                   },
                                   "widthSigma": {
                                     "maximum": 10,
@@ -228502,6 +228513,7 @@
                                     "debit-vertical",
                                     "credit-vertical",
                                     "debit-calendar",
+                                    "iron-butterfly",
                                     "risk-reducing",
                                     "rejected"
                                   ],
@@ -228651,6 +228663,7 @@
                         "debit-vertical",
                         "credit-vertical",
                         "debit-calendar",
+                        "iron-butterfly",
                         "risk-reducing",
                         "rejected"
                       ],
@@ -231072,6 +231085,7 @@
                                     "debit-vertical",
                                     "credit-vertical",
                                     "debit-calendar",
+                                    "iron-butterfly",
                                     "risk-reducing",
                                     "rejected"
                                   ],
@@ -231237,6 +231251,7 @@
                         "debit-vertical",
                         "credit-vertical",
                         "debit-calendar",
+                        "iron-butterfly",
                         "risk-reducing",
                         "rejected"
                       ],
@@ -304228,6 +304243,7 @@
                                     "debit-vertical",
                                     "credit-vertical",
                                     "debit-calendar",
+                                    "iron-butterfly",
                                     "risk-reducing",
                                     "rejected"
                                   ],
@@ -305988,6 +306004,7 @@
                                     "debit-vertical",
                                     "credit-vertical",
                                     "debit-calendar",
+                                    "iron-butterfly",
                                     "risk-reducing",
                                     "rejected"
                                   ],
