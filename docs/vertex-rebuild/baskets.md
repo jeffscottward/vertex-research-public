@@ -1,6 +1,6 @@
 # Custom baskets
 
-Updated: 2026-11-28. Tracking only. A basket is a private, named list of symbols with weights, shown as a price index ("fake ETF"). It places no order, creates no intent, holds no quantity and has no broker link.
+Updated: 2026-12-20. Tracking only. A basket is a private, named list of symbols with weights, shown as a price index ("fake ETF"). It places no order, creates no intent, holds no quantity and has no broker link.
 
 ## Purpose
 

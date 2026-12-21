@@ -322,6 +322,19 @@ describe("runBasketSeed", () => {
     });
 
     out = [];
+    await expect(
+      runScript(["--preset=gaetano-research", "--dry-run"], {})
+    ).resolves.toBe(0);
+    expect(JSON.parse(out.join(""))).toEqual({
+      asOf: "2026-12-18",
+      baskets: [{ members: 29, symbol: "GAETANO" }],
+      cashPct: 42.35,
+      dryRun: true,
+      investedPct: 57.65,
+      preset: "gaetano-research",
+    });
+
+    out = [];
     fakes.seedUserBaskets.mockResolvedValueOnce({
       created: ["GAETANO"],
       skipped: [],
@@ -358,7 +371,28 @@ describe("runBasketSeed", () => {
     ).resolves.toBe(1);
     expect(err.join("")).toContain("usage:");
     err = [];
+    await expect(runScript(["--preset="])).resolves.toBe(1);
+    expect(err.join("")).toContain("usage:");
+    err = [];
+    await expect(
+      runScript([
+        "--preset",
+        "gaetano-research",
+        "--preset",
+        "gaetano-research",
+      ])
+    ).resolves.toBe(1);
+    expect(err.join("")).toContain("usage:");
+    err = [];
+    await expect(
+      runScript(["--preset=gaetano-research", "--preset=other"])
+    ).resolves.toBe(1);
+    expect(err.join("")).toContain("usage:");
+    err = [];
     await expect(runScript(["--preset", "unknown-bucket"])).resolves.toBe(1);
     expect(err.join("")).toContain("unknown basket preset: unknown-bucket");
+    err = [];
+    await expect(runScript(["--preset", "toString"])).resolves.toBe(1);
+    expect(err.join("")).toContain("unknown basket preset: toString");
   });
 });

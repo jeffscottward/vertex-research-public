@@ -32,14 +32,17 @@ type PresetEntry = Readonly<{
   build: () => BasketSeed;
 }>;
 
-const BASKET_PRESETS: Readonly<Record<string, PresetEntry>> = {
-  [GAETANO_RESEARCH_SNAPSHOT.presetId]: {
-    asOf: GAETANO_RESEARCH_SNAPSHOT.asOf,
-    build: buildGaetanoBasketSeed,
-    cashPct: GAETANO_RESEARCH_SNAPSHOT.cashPct,
-    investedPct: GAETANO_RESEARCH_SNAPSHOT.investedPct,
-  },
-};
+const BASKET_PRESETS: ReadonlyMap<string, PresetEntry> = new Map([
+  [
+    GAETANO_RESEARCH_SNAPSHOT.presetId,
+    {
+      asOf: GAETANO_RESEARCH_SNAPSHOT.asOf,
+      build: buildGaetanoBasketSeed,
+      cashPct: GAETANO_RESEARCH_SNAPSHOT.cashPct,
+      investedPct: GAETANO_RESEARCH_SNAPSHOT.investedPct,
+    },
+  ],
+]);
 
 const isCustomMemberRecord = (
   entry: unknown
@@ -127,6 +130,20 @@ type ParsedCli = Readonly<{
   seedPath: string | null;
 }>;
 
+const PRESET_PREFIX = "--preset=";
+
+const parsePresetValue = (
+  value: string | undefined,
+  existing: string | null
+): string => {
+  if (existing !== null) throw new Error(USAGE);
+  const trimmed = value?.trim() ?? "";
+  if (trimmed === "" || trimmed.startsWith("--")) {
+    throw new Error(USAGE);
+  }
+  return trimmed;
+};
+
 const parseCliArgs = (argv: readonly string[]): ParsedCli => {
   let dryRun = false;
   let presetName: string | null = null;
@@ -136,16 +153,13 @@ const parseCliArgs = (argv: readonly string[]): ParsedCli => {
     if (arg === "--dry-run") {
       dryRun = true;
     } else if (arg === "--preset") {
-      const value = argv[index + 1];
-      if (
-        value === undefined ||
-        value.startsWith("--") ||
-        value.trim() === ""
-      ) {
-        throw new Error(USAGE);
-      }
-      presetName = value.trim();
+      presetName = parsePresetValue(argv[index + 1], presetName);
       index += 1;
+    } else if (arg.startsWith(PRESET_PREFIX)) {
+      presetName = parsePresetValue(
+        arg.slice(PRESET_PREFIX.length),
+        presetName
+      );
     } else {
       paths.push(arg);
     }
@@ -173,10 +187,10 @@ const run = async (
   if (presetName === null) {
     seeds = parseBasketSeeds(await readFile(seedPath as string, "utf8"));
   } else {
-    const preset = BASKET_PRESETS[presetName];
+    const preset = BASKET_PRESETS.get(presetName);
     if (preset === undefined) {
       throw new Error(
-        `unknown basket preset: ${presetName} (available: ${Object.keys(BASKET_PRESETS).join(", ")})`
+        `unknown basket preset: ${presetName} (available: ${[...BASKET_PRESETS.keys()].join(", ")})`
       );
     }
     seeds = [preset.build()];
