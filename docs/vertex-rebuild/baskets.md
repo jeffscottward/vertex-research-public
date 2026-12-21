@@ -57,6 +57,12 @@ Each basket entry accepts either equal weighting (`"weighting": "equal"` with `"
 DATABASE_URL=... VERTEX_BASKET_OWNER_EMAIL=... bun run vertex:baskets:seed -- /path/to/baskets.json --dry-run
 ```
 
+Built-in tracked research presets (such as `gaetano-research`, symbol `GAETANO`, defined in `scripts/baskets/gaetano-research.ts` and documented in `research/theses/gaetano-research-2026-12.md`) can also be validated or seeded directly without a JSON file:
+
+```sh
+DATABASE_URL=... VERTEX_BASKET_OWNER_EMAIL=... bun run vertex:baskets:seed -- --preset gaetano-research --dry-run
+```
+
 ## Known limits
 
 - The seed matches baskets by symbol, so a ticker change (for example VSCO to VSXY on 2026-06-02) needs a member edit on existing baskets. A member whose ticker IBKR does not know is listed under "History unavailable" and the index stays empty. A seed basket that exists but is not in the first 200 listed baskets is skipped when its create conflicts.
