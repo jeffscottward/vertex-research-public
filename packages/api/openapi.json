@@ -192398,17 +192398,17 @@
                           }
                         },
                         "required": [
-                          "id",
-                          "title",
-                          "rule",
-                          "kind",
                           "cls",
-                          "reason",
                           "consensus",
-                          "kbs",
+                          "id",
                           "kbTiers",
+                          "kbs",
+                          "kind",
+                          "reason",
+                          "rule",
+                          "score",
                           "sources",
-                          "score"
+                          "title"
                         ],
                         "type": "object"
                       },
@@ -192427,13 +192427,13 @@
                     }
                   },
                   "required": [
-                    "query",
+                    "cls",
                     "kb",
                     "kbKnown",
-                    "cls",
-                    "total",
                     "matches",
-                    "note"
+                    "note",
+                    "query",
+                    "total"
                   ],
                   "type": "object"
                 }
@@ -192620,6 +192620,66 @@
               }
             },
             "description": "403"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "STORAGE_ERROR"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Master rules storage failed",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "503"
           }
         },
         "summary": "Search the trader master rules (advisory research input) with their knowledge bases and cited source URLs",

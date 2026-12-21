@@ -564,6 +564,22 @@ export {
   marketDailyTotalReturn,
   TOTAL_RETURN_SUFFIX,
 } from "./market-daily-views.ts";
+export type {
+  MasterRuleImportRow,
+  MasterRuleMatchRecord,
+  MasterRuleSearchTexts,
+  MasterRulesImportInput,
+  MasterRulesImportResult,
+  MasterRulesRepository,
+  MasterRulesSearchRepositoryInput,
+  MasterRulesSearchRepositoryResult,
+} from "./master-rules-repository.ts";
+export {
+  buildMasterRuleSearchTexts,
+  createMasterRulesRepository,
+  MASTER_RULE_PAID_SOURCE_PLACEHOLDER,
+  masterRuleSearchWords,
+} from "./master-rules-repository.ts";
 export {
   createMarketNotesRepository,
   MARKET_NOTES_ACTIVE_LIMIT,
