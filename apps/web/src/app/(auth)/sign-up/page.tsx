@@ -8,13 +8,18 @@ export const metadata = {
 };
 
 export default function SignUpPage() {
+  const guestMode = process.env["AUTH_SIGN_UP"]?.trim() === "guest";
   return (
     <AuthPanel
-      description="Create an account, then confirm the email address before signing in."
+      description={
+        guestMode
+          ? "Create a guest research account with general market data and an isolated $100,000 paper account."
+          : "Create an account, then confirm the email address before signing in."
+      }
       title="Create an account"
     >
       <SessionRedirect callbackURL="/dashboard">
-        <SignUpForm />
+        <SignUpForm guestMode={guestMode} />
       </SessionRedirect>
     </AuthPanel>
   );

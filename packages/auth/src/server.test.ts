@@ -2098,4 +2098,131 @@ describe("passkey second factor enforcement in requireSession and requireRole", 
     expect(verifyRes.status).toBe(200);
     expect(getSession).not.toHaveBeenCalled();
   });
+
+  it("enforces isolated verified guest accounts and enumeration-safe responses in guest sign-up mode", async () => {
+    const email = createEmail();
+    type UserCreateBefore = (
+      user: Record<string, unknown>
+    ) => Promise<{ data: Record<string, unknown> } | undefined>;
+    const guestAuth = createAuth({
+      baseURL: BASE_URL,
+      database: {} as never,
+      email: email as never,
+      rateLimitEnabled: false,
+      scheduleBackgroundTask: () => undefined,
+      secret: "auth-server-test-secret-at-least-thirty-two-characters",
+      signUp: "guest",
+    }) as unknown as DarkFactoryAuth & {
+      handler: ReturnType<typeof vi.fn>;
+      options: {
+        databaseHooks: {
+          user: {
+            create: {
+              before: UserCreateBefore;
+            };
+          };
+        };
+        emailAndPassword: { autoSignIn: boolean; disableSignUp: boolean };
+        emailVerification: { sendOnSignUp: boolean };
+        user: { additionalFields: { role: { defaultValue: string } } };
+      };
+    };
+
+    expect(guestAuth.options.emailAndPassword.disableSignUp).toBe(false);
+    expect(guestAuth.options.emailAndPassword.autoSignIn).toBe(false);
+    expect(guestAuth.options.emailVerification.sendOnSignUp).toBe(false);
+    expect(guestAuth.options.user.additionalFields.role.defaultValue).toBe(
+      "guest"
+    );
+
+    const coerced = await guestAuth.options.databaseHooks.user.create.before({
+      email: "friend@example.test",
+      emailVerified: false,
+      name: "Friend",
+      role: "admin",
+      status: "suspended",
+    });
+    expect(coerced).toEqual({
+      data: {
+        email: "friend@example.test",
+        emailVerified: true,
+        name: "Friend",
+        role: "guest",
+        status: "active",
+      },
+    });
+
+    const openAuth = createAuth({
+      baseURL: BASE_URL,
+      database: {} as never,
+      email: email as never,
+      rateLimitEnabled: false,
+      scheduleBackgroundTask: () => undefined,
+      secret: "auth-server-test-secret-at-least-thirty-two-characters",
+      signUp: "open",
+    }) as unknown as {
+      options: {
+        databaseHooks: { user: { create: { before: UserCreateBefore } } };
+        emailVerification: { sendOnSignUp: boolean };
+        user: { additionalFields: { role: { defaultValue: string } } };
+      };
+    };
+    expect(openAuth.options.emailVerification.sendOnSignUp).toBe(true);
+    expect(openAuth.options.user.additionalFields.role.defaultValue).toBe(
+      "member"
+    );
+    await expect(
+      openAuth.options.databaseHooks.user.create.before({
+        email: "member@example.test",
+        emailVerified: false,
+        name: "Member",
+        role: "member",
+      })
+    ).resolves.toBeUndefined();
+
+    const now = vi
+      .spyOn(Date, "now")
+      .mockReturnValueOnce(1000)
+      .mockReturnValueOnce(1300)
+      .mockReturnValueOnce(2000)
+      .mockReturnValueOnce(2300);
+
+    guestAuth.handler = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json(
+          { token: "leaked-token", user: { id: "g-1", role: "guest" } },
+          { status: 200 }
+        )
+      )
+      .mockResolvedValueOnce(
+        Response.json(
+          { code: "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL" },
+          { status: 422 }
+        )
+      );
+
+    const authHandler = createAuthHandler(guestAuth);
+    const createdResponse = await authHandler(
+      new Request("https://darkfactory.localhost/api/auth/sign-up/email", {
+        method: "POST",
+      })
+    );
+    const duplicateResponse = await authHandler(
+      new Request("https://darkfactory.localhost/api/auth/sign-up/email", {
+        method: "POST",
+      })
+    );
+
+    const expectedGuestBody = {
+      message:
+        "If this email can be registered, your guest account is ready. Sign in with your email and password.",
+      status: true,
+    };
+    expect(createdResponse.status).toBe(200);
+    expect(duplicateResponse.status).toBe(200);
+    await expect(createdResponse.json()).resolves.toEqual(expectedGuestBody);
+    await expect(duplicateResponse.json()).resolves.toEqual(expectedGuestBody);
+    expect(now).toHaveBeenCalledTimes(4);
+  });
 });

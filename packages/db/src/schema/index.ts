@@ -45,6 +45,7 @@ export * from "./paper-orders.ts";
 export * from "./sealed-holdout.ts";
 export * from "./agent-durable-outcomes.ts";
 export * from "./daily-redeployment.ts";
+export * from "./master-rules.ts";
 export * from "./assistant-checkpoints.ts";
 export * from "../generated/schema-registry.ts";
 export * from "./agent-production.ts";

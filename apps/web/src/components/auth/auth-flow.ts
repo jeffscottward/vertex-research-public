@@ -18,6 +18,8 @@ const RESET_TOKEN_PATTERN = /^[A-Za-z0-9_-]{16,4096}$/;
 
 export const SAFE_ACCOUNT_EMAIL_MESSAGE =
   "If the address can receive this email, a message is on its way. Check your inbox and spam folder.";
+export const SAFE_GUEST_SIGN_UP_MESSAGE =
+  "If this email can be registered, your guest account is ready. Sign in with your email and password.";
 
 export type AuthError = Readonly<{
   code?: string | undefined;
@@ -60,7 +62,12 @@ export type AuthFlowClient = Readonly<{
 
 export type AuthFlowResult =
   | Readonly<{ status: "success"; destination: string }>
-  | Readonly<{ status: "success"; message: string }>
+  | Readonly<{
+      status: "success";
+      message: string;
+      actionHref?: string;
+      actionLabel?: string;
+    }>
   | Readonly<{
       status: "error";
       message: string;
@@ -332,7 +339,12 @@ export const submitPasskeySignIn = async (
 
 export const submitSignUp = async (
   client: AuthFlowClient,
-  input: Readonly<{ name: string; email: string; password: string }>
+  input: Readonly<{
+    name: string;
+    email: string;
+    password: string;
+    guestMode?: boolean;
+  }>
 ): Promise<AuthFlowResult> => {
   try {
     const result = await client.signUpEmail({
@@ -342,9 +354,30 @@ export const submitSignUp = async (
       password: input.password,
     });
     if (result.error) {
+      if (result.error.status === 429) {
+        return {
+          message:
+            "Too many account creation attempts. Wait a few minutes, then try again.",
+          status: "error",
+        };
+      }
+      if (result.error.code === "EMAIL_PASSWORD_SIGN_UP_DISABLED") {
+        return {
+          message: "Account creation is currently disabled.",
+          status: "error",
+        };
+      }
       return result.error.code === PASSWORD_COMPROMISED_CODE
         ? breachedPasswordError()
         : connectionError();
+    }
+    if (input.guestMode === true) {
+      return {
+        actionHref: "/sign-in",
+        actionLabel: "Sign in to your guest account",
+        message: SAFE_GUEST_SIGN_UP_MESSAGE,
+        status: "success",
+      };
     }
     return { message: SAFE_ACCOUNT_EMAIL_MESSAGE, status: "success" };
   } catch {

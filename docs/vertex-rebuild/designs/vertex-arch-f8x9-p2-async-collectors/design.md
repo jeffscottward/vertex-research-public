@@ -32,9 +32,9 @@ One persistent background worker daemon (`vertex-collector-worker.service`) exec
 
 ## 3. Detailed Design
 
-### 3.1 Single-Table Postgres Schema (`packages/db/src/schema/collector-jobs.ts`, Migration `0122_collector_jobs.sql`)
+### 3.1 Single-Table Postgres Schema (`packages/db/src/schema/collector-jobs.ts`, Migration `0123_collector_jobs.sql`)
 
-Single table `public.collector_jobs` (exported from `packages/db/src/schema/index.ts`; rollback `packages/db/rollback/0122_collector_jobs.down.sql`):
+Single table `public.collector_jobs` (exported from `packages/db/src/schema/index.ts`; rollback `packages/db/rollback/0123_collector_jobs.down.sql`):
 
 | Column | Type / Constraint | Purpose |
 | --- | --- | --- |
@@ -58,7 +58,7 @@ Indexes:
 - `collector_jobs_recent_idx`: `(collector, created_at DESC)`
 - `collector_jobs_pruned_idx`: `(collector, pruned_at DESC) WHERE pruned_at IS NOT NULL`
 
-App-role grants in `0122_collector_jobs.sql` use the guarded pattern from `0118`/`0119`:
+App-role grants in `0123_collector_jobs.sql` use the guarded pattern from `0118`/`0119`:
 `DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'vertex_research') THEN GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "collector_jobs" TO "vertex_research"; END IF; END $$;`
 
 ### 3.2 Repository (`packages/db/src/server/collector-jobs.ts`)
@@ -184,7 +184,7 @@ Exported from `packages/api/src/server/index.ts` (alongside `createQuantDataClie
 
 ### Rollout
 
-1. Apply `0122_collector_jobs.sql` and `infra/quant-vps/web/web-db-role.sql` on QuantVPS `vertex-postgres`.
+1. Apply `0123_collector_jobs.sql` and `infra/quant-vps/web/web-db-role.sql` on QuantVPS `vertex-postgres`.
 2. Deploy `vertex-web` via `stage-build.sh`, `stage-runtime.sh`, and `restart-when-idle.sh --deploy <sha>`.
 3. Create root-only `0600` `/etc/vertex-collector-worker/worker.env` with `DATABASE_URL` (`vertex_web` login), `VERTEX_HISTORY_URL`, `VERTEX_DEPLOY_STATUS_TOKEN`, `QUANTDATA_API_BASE_URL`, `QUANTDATA_API_KEY`, `VERTEX_PRICE_ALERTS_NTFY_*`, and optional `VERTEX_ALERT_POST_URL`/`VERTEX_ALERT_CHANNEL`. Install via `infra/collector-worker/quant-vps/install.sh`.
 4. Switch `vertex-sector-rotation` and `vertex-flow` units to enqueue mode via their `install.sh` drop-ins and verify zero multi-minute HTTP collector traffic on `vertex-web`.
@@ -193,4 +193,4 @@ Exported from `packages/api/src/server/index.ts` (alongside `createQuantDataClie
 
 1. Revert `vertex-sector-rotation` and `vertex-flow` drop-ins to legacy HTTP mode and `systemctl stop vertex-collector-worker.service`.
 2. Roll back `vertex-web` via `restart-when-idle.sh --backup <TS>`.
-3. Keep `collector_jobs` during emergency rollback; run `packages/db/rollback/0122_collector_jobs.down.sql` only after verifying zero running consumers.
+3. Keep `collector_jobs` during emergency rollback; run `packages/db/rollback/0123_collector_jobs.down.sql` only after verifying zero running consumers.

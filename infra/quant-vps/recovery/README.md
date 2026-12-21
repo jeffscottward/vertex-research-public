@@ -171,7 +171,9 @@ The rig-side deployer substitutes `__TS__` and the base64 payloads `__SERVICE_PY
 (`vertex_ibkr_recovery.py`), `__TEST_PY__` (`test_vertex_ibkr_recovery.py`), `__UNIT__`
 (`vertex-ibkr-recovery.service`), `__TAILCADDY__` (`../status/Caddyfile.tailnet`), `__SIGNER_PY__`
 (`vertex_arm_signer.py`), `__SIGNER_COMMON_PY__` (`arm_record_common.py`) and `__SIGNER_TEST_PY__`
-(`test_vertex_arm_signer.py`) into `install-recovery.sh` and runs it as root over SSH. It needs
+(`test_vertex_arm_signer.py`) into `install-recovery.sh` and runs it as root over SSH. Immediately after
+validating `VERTEX_RIG_IPS` in `/etc/vertex/hosts.env`, `install-recovery.sh` enforces the fail-closed
+weekday `08:30–16:00` New York time market-hours guard (exit 3, "nothing changed", no override). It needs
 `/usr/bin/openssl`. The installer runs the bridge tests and the signer tests (as root, with the host python3 and
 openssl) and installs nothing when either fails. It backs up a previous signer into the rollback directory and
 installs the three signer files with mode 644; it never runs the signer (no `init-key`, `arm` or `disarm`). It prints

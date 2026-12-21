@@ -13,6 +13,7 @@ import {
 } from "@darkfactory/auth/types";
 import type {
   CollectorJobsRepository,
+  MasterRulesRepository,
   Repositories,
 } from "@darkfactory/db/server";
 import type {
@@ -162,6 +163,7 @@ export type ApiContext = Readonly<{
   contactDelivery?: ContactDeliveryPort;
   contactThrottle?: ContactThrottlePort;
   contactThrottleKey?: string;
+  masterRules?: MasterRulesRepository;
   vertexRead?: VertexReadDependencies;
   vertexExperience?: VertexExperienceDependencies;
   vertexResearchChatConversation?: VertexResearchChatConversationService;
@@ -229,6 +231,7 @@ export type ApiContextDependencies = Readonly<{
   contactDelivery?: ContactDeliveryPort;
   contactThrottle?: ContactThrottlePort;
   contactThrottleKey?: string;
+  masterRules?: MasterRulesRepository;
   vertexRead?: VertexReadDependencies;
   vertexExperience?: VertexExperienceDependencies;
   vertexResearchChatConversation?: VertexResearchChatConversationService;
@@ -400,6 +403,9 @@ export const createApiContext = (
     ...(dependencies.contactThrottleKey === undefined
       ? {}
       : { contactThrottleKey: dependencies.contactThrottleKey }),
+    ...(dependencies.masterRules === undefined
+      ? {}
+      : { masterRules: dependencies.masterRules }),
     ...(dependencies.vertexRead === undefined
       ? {}
       : { vertexRead: dependencies.vertexRead }),

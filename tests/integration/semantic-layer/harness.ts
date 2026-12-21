@@ -8,6 +8,7 @@ import {
 } from "@darkfactory/api/server";
 import type { SafeAuthSession } from "@darkfactory/auth/server";
 import {
+  createMasterRulesRepository,
   createNodeDatabase,
   createRepositories,
   type Database,
@@ -35,6 +36,10 @@ import type { CallProcedure } from "../../../packages/api/src/server/mcp.ts";
 import { setOpenbbClockForTesting } from "../../../packages/api/src/server/openbb.ts";
 import { setSemanticTermsDependenciesForTesting } from "../../../packages/api/src/server/semantic-terms.ts";
 import { setSmartMoneyClockForTesting } from "../../../packages/api/src/server/smart-money.ts";
+import {
+  loadMasterRulesFromResearchDir,
+  validateMasterRulesPayload,
+} from "../../../scripts/master-rules/import-master-rules.ts";
 import {
   EVAL_NOW,
   jsonResponse,
@@ -171,6 +176,15 @@ export const startEvalBackend = async (
   setSmartMoneyClockForTesting(() => EVAL_NOW);
   setCongressTradesClockForTesting(() => EVAL_NOW);
   setOpenbbClockForTesting(() => EVAL_NOW);
+  const masterRulesRepository = createMasterRulesRepository(
+    resource.db,
+    () => EVAL_NOW
+  );
+  if (options.masterRules === "record") {
+    await masterRulesRepository.importPack(
+      validateMasterRulesPayload(loadMasterRulesFromResearchDir())
+    );
+  }
   const repositories = createRepositories(resource.db, { now: () => EVAL_NOW });
   const dispatch = async (request: Request): Promise<Response> => {
     const context = createApiContext(request, {
@@ -181,6 +195,7 @@ export const startEvalBackend = async (
         telemetryExport: false,
       },
       deployStatusV2: { token: "eval-token", url: "https://exec-node.test" },
+      masterRules: masterRulesRepository,
       operatorEmails: [OWNER_EMAIL],
       portfolioMonitor: { token: "eval-token", url: "https://portfolio.test" },
       repositories,

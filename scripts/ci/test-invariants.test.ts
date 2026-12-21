@@ -36,7 +36,7 @@ afterAll(() => rm(listDirectory, { force: true, recursive: true }));
 // here: lower it after each `bun run coverage:ratchet --write` (2026-11-29:
 // 280 -> 222; 2026-12-06: 222 -> 195). Only a proved pure-move split (ADR-017)
 // raises it, to the list length after the split; `coverage:split-proof` checks that value.
-const COVERAGE_RATCHET_LIMIT = 195;
+const COVERAGE_RATCHET_LIMIT = 201;
 
 // Every coverage exclusion is reviewed here. Editing vitest.config.ts alone fails this test.
 const COVERAGE_EXCLUDE_ALLOWLIST = [

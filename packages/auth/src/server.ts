@@ -98,6 +98,11 @@ const SAFE_SIGN_UP_RESPONSE = {
     "If this email can be registered, check your email for a verification link",
   status: true,
 } as const;
+const SAFE_GUEST_SIGN_UP_RESPONSE = {
+  message:
+    "If this email can be registered, your guest account is ready. Sign in with your email and password.",
+  status: true,
+} as const;
 const SIGN_UP_RESPONSE_FLOOR_MILLISECONDS = 250;
 const DUPLICATE_SIGN_UP_ERROR_CODE = "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL";
 
@@ -426,6 +431,7 @@ const authFactorPolicyMap = new WeakMap<
   object,
   Readonly<{
     secondFactor: AuthSecondFactorMode;
+    signUpMode: AuthSignUpMode;
     isFactorRequired: (
       user: Readonly<{ role?: string; email?: string }>
     ) => boolean;
@@ -521,6 +527,19 @@ export const createAuth = (options: AuthFactoryOptions) => {
       },
       user: {
         create: {
+          before: (user) =>
+            Promise.resolve(
+              signUpMode === "guest"
+                ? {
+                    data: {
+                      ...user,
+                      emailVerified: true,
+                      role: "guest" as const,
+                      status: "active" as const,
+                    },
+                  }
+                : undefined
+            ),
           after: async (user) => {
             await ensureUserResources(options.database, user);
           },
@@ -579,7 +598,7 @@ export const createAuth = (options: AuthFactoryOptions) => {
       autoSignInAfterVerification: false,
       expiresIn: verificationEmailTokenExpiresInSeconds,
       sendOnSignIn: false,
-      sendOnSignUp: true,
+      sendOnSignUp: signUpMode !== "guest",
       sendVerificationEmail: async ({ user, url }) => {
         if ((user as Readonly<{ role?: unknown }>).role === "guest") return;
         try {
@@ -759,7 +778,7 @@ export const createAuth = (options: AuthFactoryOptions) => {
     user: {
       additionalFields: {
         role: {
-          defaultValue: "member",
+          defaultValue: signUpMode === "guest" ? "guest" : "member",
           input: false,
           required: true,
           returned: true,
@@ -783,6 +802,7 @@ export const createAuth = (options: AuthFactoryOptions) => {
   authFactorPolicyMap.set(auth, {
     isFactorRequired,
     secondFactor: options.secondFactor ?? "off",
+    signUpMode,
   });
   return auth;
 };
@@ -1486,7 +1506,8 @@ const hasJsonErrorCode = async (
 
 const normalizeSignUpResponse = async (
   response: Response,
-  startedAt: number
+  startedAt: number,
+  signUpMode: AuthSignUpMode = "open"
 ): Promise<Response> => {
   const accepted =
     response.status === 200 ||
@@ -1499,10 +1520,15 @@ const normalizeSignUpResponse = async (
   if (remaining > 0) {
     await new Promise<void>((resolve) => setTimeout(resolve, remaining));
   }
-  return Response.json(SAFE_SIGN_UP_RESPONSE, {
-    headers: { "cache-control": "no-store" },
-    status: 200,
-  });
+  return Response.json(
+    signUpMode === "guest"
+      ? SAFE_GUEST_SIGN_UP_RESPONSE
+      : SAFE_SIGN_UP_RESPONSE,
+    {
+      headers: { "cache-control": "no-store" },
+      status: 200,
+    }
+  );
 };
 
 const isDeliveryFailure = async (
@@ -1596,7 +1622,11 @@ export const createAuthHandler = (
     if (inactiveResponse) return inactiveResponse;
     let response = await auth.handler(request);
     if (signUpStartedAt !== undefined) {
-      response = await normalizeSignUpResponse(response, signUpStartedAt);
+      response = await normalizeSignUpResponse(
+        response,
+        signUpStartedAt,
+        authFactorPolicyMap.get(auth)?.signUpMode
+      );
     }
     if (
       isResetRequest(request) &&

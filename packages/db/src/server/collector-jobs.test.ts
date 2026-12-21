@@ -118,7 +118,7 @@ describe("collector_jobs schema and migration", () => {
     ]);
 
     const sqlText = readFileSync(
-      new URL("../../migrations/0122_collector_jobs.sql", import.meta.url),
+      new URL("../../migrations/0123_collector_jobs.sql", import.meta.url),
       "utf8"
     );
     expect(sqlText).toContain("rolname = 'vertex_research'");
