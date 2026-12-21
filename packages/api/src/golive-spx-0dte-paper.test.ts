@@ -831,5 +831,118 @@ describe("SPX 0DTE paper-only contracts, sizing, and live-send guards", () => {
     const widePreview = await client.paperOrders.comboPreview(tooWide);
     expect(widePreview.review.accepted).toBe(false);
     expect(widePreview.review.reasons.join(" ")).toMatch(/limit is 2%/);
+
+    // 4. Closing two separate credit verticals (5900P/5920P + 6100C/6120C) in one 4-leg combo
+    // releases ONLY -$4,000 collateral (20w + 20w), NOT -$11,000 ((6120-5900)/2 * 100)!
+    const putSpread: VertexComboInput = {
+      legs: [
+        {
+          expiry: ZERO_DTE_EXPIRY,
+          ratio: 1,
+          right: "P",
+          side: "SELL",
+          strike: 5920,
+        },
+        {
+          expiry: ZERO_DTE_EXPIRY,
+          ratio: 1,
+          right: "P",
+          side: "BUY",
+          strike: 5900,
+        },
+      ],
+      limitPrice: -2.0,
+      quantity: 1,
+      symbol: "SPX",
+    };
+    const callSpread: VertexComboInput = {
+      legs: [
+        {
+          expiry: ZERO_DTE_EXPIRY,
+          ratio: 1,
+          right: "C",
+          side: "SELL",
+          strike: 6100,
+        },
+        {
+          expiry: ZERO_DTE_EXPIRY,
+          ratio: 1,
+          right: "C",
+          side: "BUY",
+          strike: 6120,
+        },
+      ],
+      limitPrice: -2.0,
+      quantity: 1,
+      symbol: "SPX",
+    };
+    const pPrev = await client.paperOrders.comboPreview(putSpread);
+    expect(pPrev.review.accepted).toBe(true);
+    await client.paperOrders.comboSubmit({
+      confirm: true,
+      confirmToken: pPrev.confirmToken as string,
+      fillImmediately: true,
+      order: putSpread,
+    });
+    const cPrev = await client.paperOrders.comboPreview(callSpread);
+    expect(cPrev.review.accepted).toBe(true);
+    await client.paperOrders.comboSubmit({
+      confirm: true,
+      confirmToken: cPrev.confirmToken as string,
+      fillImmediately: true,
+      order: callSpread,
+    });
+    expect(
+      (await client.paperOrders.status({})).account.reservedCollateral
+    ).toBe(4000);
+
+    const closeBoth: VertexComboInput = {
+      legs: [
+        {
+          expiry: ZERO_DTE_EXPIRY,
+          ratio: 1,
+          right: "P",
+          side: "BUY",
+          strike: 5920,
+        },
+        {
+          expiry: ZERO_DTE_EXPIRY,
+          ratio: 1,
+          right: "P",
+          side: "SELL",
+          strike: 5900,
+        },
+        {
+          expiry: ZERO_DTE_EXPIRY,
+          ratio: 1,
+          right: "C",
+          side: "BUY",
+          strike: 6100,
+        },
+        {
+          expiry: ZERO_DTE_EXPIRY,
+          ratio: 1,
+          right: "C",
+          side: "SELL",
+          strike: 6120,
+        },
+      ],
+      limitPrice: 1.0,
+      quantity: 1,
+      symbol: "SPX",
+    };
+    const closeBothPrev = await client.paperOrders.comboPreview(closeBoth);
+    expect(closeBothPrev.review.accepted).toBe(true);
+    expect(closeBothPrev.structure).toBe("risk-reducing");
+    const closeBothSub = await client.paperOrders.comboSubmit({
+      confirm: true,
+      confirmToken: closeBothPrev.confirmToken as string,
+      fillImmediately: true,
+      order: closeBoth,
+    });
+    expect(closeBothSub.order.collateralDelta).toBe(-4000);
+    expect(
+      (await client.paperOrders.status({})).account.reservedCollateral
+    ).toBe(0);
   });
 });
