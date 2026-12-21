@@ -1,0 +1,27 @@
+# Goldfish Review Report: `vertex-reel-dhn6hagl45-paper-variants`
+
+Reviewed target: `docs/vertex-rebuild/designs/vertex-reel-dhn6hagl45-paper-variants/plan.md`
+Review mode: Consolidated report with parallel Goldfish rubrics (`egm-design`, `egm-codebase-details`, `egm-implementation-readiness`).
+Resolution mode: Auto-accept (per standing rule; all PROPOSE FIX findings applied to `plan.md`; zero ESCALATE findings remaining).
+
+## Summary of Counts
+
+- **PROPOSE FIX (applied to `plan.md`):** 11 deduplicated findings across architecture, safety boundaries, accounting, and Python spec.
+- **CONTEST (recorded with rationale):** 1 finding (keeping `PAPER_ONLY_PLAN_IDS` registration in `scripts/golive/seed-plan.ts` is an explicit acceptance criterion of card `vertex-reel-dhn6hagl45-paper-variants`; resolved without weakening `golive_plans_in_force_idx`, `GoLiveCollectInputSchema`, or live quoting by keeping `exitRule: "owner_standing_rule_v1"`, keeping `collect` closed to 0DTE, and failing closed on 4-leg quotes).
+- **ESCALATE:** 0 (resolved `final-order-gate.ts` concern by defaulting `allowIronButterfly` to `false` so live `evaluateFinalOrderGate` never allows 4-leg iron butterflies; only isolated `paper-orders.ts` opts in).
+
+## Findings and Resolutions
+
+| ID | Rubric | Severity | Finding | Disposition | Resolution Applied in `plan.md` |
+| --- | --- | --- | --- | --- | --- |
+| F1 | Design / Readiness | Blocker | `golive_plans_in_force_idx` allows one plan per DB and hardcodes `exit_rule = 'owner_standing_rule_v1'`; `GoLiveCollectInputSchema` rejects `expiry <= tradingDay`. | CONTEST + FIX | Retained `PAPER_ONLY_PLAN_IDS` registration in `seed-plan.ts` per acceptance criteria, kept `exitRule: "owner_standing_rule_v1"` and `collect` closed to 0DTE, and run all 3 variants in parallel inside the isolated Python `paper_deploy` runner. |
+| F2 | Design / Readiness / Codebase | Blocker | 2-leg `GoLiveStoredQuoteValue` / `withLiveQuotes` / `limitFromQuote` would misquote 4-leg `ironButterfly`; `buildCombo` leg order and `LONG_STRIKE_IS_LOWER` unspecified. | PROPOSE FIX | Specified fail-closed `null` / skip live-quote fetch for `ironButterfly` in `withLiveQuotes` and `limitFromQuote`, deterministic 4-leg order `[SELL K P, SELL K C, BUY K-W P, BUY K+W C]`, and `ironButterfly: true` in `LONG_STRIKE_IS_LOWER`. |
+| F3 | Design / Codebase | Blocker | `packages/db/src/server/paper-orders.ts` (`openingLegPrice`) double-counts credit on 4-leg combos; `computeComboCollateralDelta` reads only `legs[0..1]`. | PROPOSE FIX | Added explicit fixes in `packages/db/src/server/paper-orders.ts` (`absNet / (legs.length / 2)`) and `packages/api/src/server/paper-orders.ts` (symmetric single-wing `W = (maxStrike - minStrike) / 2` on open and close). |
+| F4 | Design / Codebase | Blocker | `daysToExpiry` uses UTC instead of NY session day, creating a 16:00–20:00 ET 0DTE bypass on live `evaluateOpeningCombo`; `allowZeroDte` option did not exist. | PROPOSE FIX | Specified NY session-day `YYYYMMDD` comparison (`leg.expiry <= orderSessionDay(now).replaceAll("-", "")`) in `evaluateOpeningCombo` (gated behind `allowZeroDte?: boolean`, default `false`) and in `golive-send-gate.ts`. |
+| F5 | Design / Readiness | Major | Adding `"iron-butterfly"` to shared `evaluateFinalOrderGate` with `direction: null` could weaken live defense-in-depth. | PROPOSE FIX | Defaulted `allowIronButterfly` to `false` in `classifyStructure` / `evaluateFinalOrderGate`; only `paper-orders.ts` passes `{ allowIronButterfly: true }`. |
+| F6 | Design | Blocker | Round-2 optimization inspecting OOS results leaks OOS into training; lacks multiple-testing haircut and tail checks. | PROPOSE FIX | Enforced strict 3-way chronological split (Train / Validation / Sealed Holdout); Round 1 and Round 2 read Train + Validation only; added DSR multiple-testing haircut, leave-best-1-day-out check, and one-shot Sealed Holdout evaluation. |
+| F7 | Design | Major | Exact running-NLV 2% max-loss formula (with entry fees + closing-fee reserve) was unspecified. | PROPOSE FIX | Pinned exact formula `(wing_pts * 100 - net_credit_after_entry_costs + closing_fee_reserve) * qty <= 0.02 * current_nlv` (`qty >= 1`, else refuse). |
+| F8 | Design / Codebase | Blocker | `assert_paper_venue_only()` does not exist in `broker_guard.py`. | PROPOSE FIX | Replaced with actual `broker_guard.py` helpers `assert_no_broker_modules_loaded()` and `assert_broker_free_object()`. |
+| F9 | Codebase / Readiness | Major | `canSendApproved` lacked `expiry`, `planId`, `tradingDay`; `strikesText` hid upper wing; `final-gate-panel.tsx` needed both maps. | PROPOSE FIX | Specified widening `canSendApproved`, formatting 3 strikes in `strikesText`, and updating both `STRUCTURE` and `NO_MAX_LOSS_CAUSE` in `final-gate-panel.tsx`. |
+| F10 | Codebase / Readiness | Major | Cross-service `FOMC_DECISION_DAYS` import forbidden; 2027 coverage missing; `ci-suites.txt` path wrong; zero-PyYAML constraint unstated. | PROPOSE FIX | Added self-contained `FOMC_DECISION_DAYS` (2025–2027) inside `spx_0dte_variants.py`, reused `parse_simple_yaml`, and corrected registration path to `services/research/tests/ci-suites.txt`. |
+| F11 | Codebase / Readiness | Major | Exact 3-branch DB migration SQL, rollback path, sleeve budget decomposition, and `GoLivePlanSleeveSchema` bounds unspecified. | PROPOSE FIX | Documented exact Drizzle migration `0123`, rollback path, 3-branch check, `widthPoints` bounds, and exact `GoLivePlanSeed` sleeve tables for all three plans. |
