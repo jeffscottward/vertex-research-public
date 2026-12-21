@@ -1554,6 +1554,23 @@ describe("sector rotation closes from IBKR history", () => {
       })
     );
 
+    errRepo.upsertPoints = vi.fn(async () => {
+      throw new Error("rotation-db-write-failed");
+    });
+    await expect(
+      clientFor({
+        apiKey: PLAINTEXT,
+        collectorJobs: okRepo,
+        repository: errRepo,
+      }).sectorRotation.collect({ dryRun: false })
+    ).rejects.toThrow("Internal server error");
+    expect(okRepo.fail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        error: "rotation-db-write-failed",
+        jobId: "sr-1",
+      })
+    );
+
     // AbortSignal stops collectCloses (Yahoo, IBKR), post-fetch, and alert loop
     const preAborted = new AbortController();
     preAborted.abort();
