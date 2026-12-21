@@ -24,7 +24,8 @@ const firstError = (errors: readonly unknown[]): string | undefined => {
 
 export const SignUpForm = ({
   auth = browserAuthClient,
-}: Readonly<{ auth?: AuthFlowClient }>) => {
+  guestMode = false,
+}: Readonly<{ auth?: AuthFlowClient; guestMode?: boolean }>) => {
   const [result, setResult] = useState<AuthFlowResult | null>(null);
   const [isPending, setIsPending] = useState(false);
   const form = useForm({
@@ -41,6 +42,7 @@ export const SignUpForm = ({
         const nextResult = await submitSignUp(auth, {
           name: value.name,
           email: value.email,
+          guestMode,
           password: value.password,
         });
         return setResult(nextResult);
@@ -232,8 +234,9 @@ export const SignUpForm = ({
       </form.Field>
 
       <p className="text-muted-foreground text-sm leading-6">
-        We will send a verification link before you can sign in. The response
-        does not disclose whether an address already has an account.
+        {guestMode
+          ? "Guest accounts start with an isolated $100,000 paper account and general market data. No email verification is required. The response does not disclose whether an address already has an account."
+          : "We will send a verification link before you can sign in. The response does not disclose whether an address already has an account."}
       </p>
 
       <FormStatus result={result} />

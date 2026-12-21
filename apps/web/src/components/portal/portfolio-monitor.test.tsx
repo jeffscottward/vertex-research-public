@@ -1467,8 +1467,45 @@ describe("DashboardViews", () => {
     );
     const guestMarkup = renderToString(<DashboardViews guest />);
     expect(guestMarkup).toContain('data-dashboard-view="guest"');
+    expect(guestMarkup).toContain('data-portfolio-view="guest-paper"');
     expect(guestMarkup).toContain("Guest · Research mode");
     expect(guestMarkup).not.toContain("Operator access required");
+    const paperOrdersGateway = {
+      cancel: vi.fn(),
+      comboPreview: vi.fn(),
+      comboSubmit: vi.fn(),
+      fill: vi.fn(),
+      preview: vi.fn(),
+      reset: vi.fn(),
+      status: vi.fn().mockResolvedValue({
+        account: {
+          accountMode: "paper",
+          buyingPower: 100_000,
+          cash: 100_000,
+          netLiquidation: 100_000,
+          openOrderCount: 0,
+          positionCount: 0,
+          realizedPnl: 0,
+          reservedCollateral: 0,
+          resetCount: 0,
+          startingCash: 100_000,
+          unrealizedPnl: 0,
+        },
+        fills: [],
+        identity: "paper",
+        orders: [],
+        positions: [],
+      }),
+      submit: vi.fn(),
+    };
+    const guestMounted = await mount(
+      <DashboardViews guest paperOrdersGateway={paperOrdersGateway} />
+    );
+    expect(guestMounted.container.textContent).toContain("$100,000.00");
+    expect(guestMounted.container.textContent).toContain(
+      "Paper account (Guest mode)"
+    );
+    expect(paperOrdersGateway.status).toHaveBeenCalledTimes(1);
     expect(guestDestinations().map((item) => item.href)).toEqual(
       expect.arrayContaining(["/charts", "/markets", "/macro", "/portfolio"])
     );

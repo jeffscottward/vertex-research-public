@@ -31,6 +31,20 @@ describe("FormStatus", () => {
     return expect(html).not.toContain("<a");
   });
 
+  it("renders an actionable success status with a keyboard-native next-step link", () => {
+    const html = markup({
+      status: "success",
+      message: "Your guest account is ready.",
+      actionHref: "/sign-in",
+      actionLabel: "Sign in to your guest account",
+    });
+    expect(html).toContain('role="status"');
+    expect(html).toContain("Your guest account is ready.");
+    expect(html).toContain('href="/sign-in"');
+    expect(html).toContain("Sign in to your guest account");
+    return expect(html).not.toContain('role="alert"');
+  });
+
   it("renders an actionable error as an alert with a keyboard-native recovery link", () => {
     const html = markup({
       status: "error",
