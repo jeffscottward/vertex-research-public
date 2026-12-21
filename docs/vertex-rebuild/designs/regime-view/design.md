@@ -62,7 +62,7 @@ Because each source reports its own timestamp and freshness rules, consults risk
 
 ## 4. Method Decisions & Knowledge-Base Provenance
 
-> **KB environment note:** This design was authored in an isolated cloud sandbox without network access to the rig's `kb-chat` service. All method rules below were queried directly from the repository's bundled `_master-rules` index (`packages/api/src/server/master-rules-index.generated.ts`). Numeric cutoffs not stated as exact constants in `_master-rules` are explicitly labelled **model-reasoned default**.
+> **KB environment note:** This design was authored in an isolated cloud sandbox without network access to the rig's `kb-chat` service. All method rules below were queried directly from the repository's bundled `_master-rules` index (formerly *packages/api/src/server/master-rules-index.generated.ts*, now stored in Postgres `master_rules`). Numeric cutoffs not stated as exact constants in `_master-rules` are explicitly labelled **model-reasoned default**.
 
 | Pillar / Decision | Rule / Threshold | KB Source & Rule ID |
 | --- | --- | --- |

@@ -11,7 +11,10 @@ import {
   AUTHORIZATION_ERROR_CODES,
   AuthAuthorizationError,
 } from "@darkfactory/auth/types";
-import type { Repositories } from "@darkfactory/db/server";
+import type {
+  MasterRulesRepository,
+  Repositories,
+} from "@darkfactory/db/server";
 import type {
   SemanticEventPort,
   SpanHandle,
@@ -158,6 +161,7 @@ export type ApiContext = Readonly<{
   contactDelivery?: ContactDeliveryPort;
   contactThrottle?: ContactThrottlePort;
   contactThrottleKey?: string;
+  masterRules?: MasterRulesRepository;
   vertexRead?: VertexReadDependencies;
   vertexExperience?: VertexExperienceDependencies;
   vertexResearchChatConversation?: VertexResearchChatConversationService;
@@ -224,6 +228,7 @@ export type ApiContextDependencies = Readonly<{
   contactDelivery?: ContactDeliveryPort;
   contactThrottle?: ContactThrottlePort;
   contactThrottleKey?: string;
+  masterRules?: MasterRulesRepository;
   vertexRead?: VertexReadDependencies;
   vertexExperience?: VertexExperienceDependencies;
   vertexResearchChatConversation?: VertexResearchChatConversationService;
@@ -395,6 +400,9 @@ export const createApiContext = (
     ...(dependencies.contactThrottleKey === undefined
       ? {}
       : { contactThrottleKey: dependencies.contactThrottleKey }),
+    ...(dependencies.masterRules === undefined
+      ? {}
+      : { masterRules: dependencies.masterRules }),
     ...(dependencies.vertexRead === undefined
       ? {}
       : { vertexRead: dependencies.vertexRead }),

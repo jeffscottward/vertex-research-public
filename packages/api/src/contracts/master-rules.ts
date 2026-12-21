@@ -5,13 +5,13 @@ import { z } from "zod";
 // on, classified A-D against the owner's style, each with the KB records it was clustered from.
 // Read-only research input. No rule places, sizes or approves an order.
 
-export const MASTER_RULE_CLASSES = ["A", "B", "C", "D"] as const;
+const MASTER_RULE_CLASSES = ["A", "B", "C", "D"] as const;
 export const MASTER_RULES_SEARCH_DEFAULT_LIMIT = 10;
 export const MASTER_RULES_SEARCH_MAX_LIMIT = 25;
 export const MASTER_RULES_NOTE =
   "Advisory research input from trader knowledge bases. It never authorizes a trade: no rule here places, sizes or approves an order. Cite the knowledge base (kb) names and the source URLs you use; a source with url null has no public link.";
 
-export const MasterRuleClassSchema = z.enum(MASTER_RULE_CLASSES);
+const MasterRuleClassSchema = z.enum(MASTER_RULE_CLASSES);
 
 const KbIdSchema = z
   .string()
@@ -24,7 +24,7 @@ const KbIdSchema = z
 export const PAID_SOURCE_PLACEHOLDER = "Paid source: statement withheld.";
 
 /** One cited KB record: the paraphrased statement and its public post URL, when one is known. */
-export const MasterRuleSourceSchema = z
+const MasterRuleSourceSchema = z
   .object({
     kb: z.string().max(64),
     recordId: z.string().max(128),
@@ -39,18 +39,18 @@ export const MasterRuleSourceSchema = z
 
 const MasterRuleSourceTierSchema = z.string().nullable();
 
-/** One searchable rule of the bundled index (build-master-rule-pack.mjs writes it). */
-export const MasterRuleIndexRowSchema = z
+/** One searchable rule of the master-rules dataset stored in Postgres. */
+const MasterRuleIndexRowSchema = z
   .object({
-    id: z.string(),
-    title: z.string(),
-    rule: z.string(),
-    kind: z.string(),
     cls: MasterRuleClassSchema,
-    reason: z.string(),
     consensus: z.number().int().nullable(),
+    id: z.string(),
     kbs: z.array(z.string()),
+    kind: z.string(),
+    reason: z.string(),
+    rule: z.string(),
     sources: z.array(MasterRuleSourceSchema),
+    title: z.string(),
   })
   .strict();
 
@@ -65,68 +65,56 @@ export const MasterRulesIndexSchema = z
 
 export const MasterRulesSearchInputSchema = z
   .object({
-    query: z.string().trim().min(1).max(200),
-    kb: KbIdSchema.optional(),
     cls: z.array(MasterRuleClassSchema).min(1).max(4).optional(),
+    kb: KbIdSchema.optional(),
     limit: z
       .number()
       .int()
       .min(1)
       .max(MASTER_RULES_SEARCH_MAX_LIMIT)
       .default(MASTER_RULES_SEARCH_DEFAULT_LIMIT),
+    query: z.string().trim().min(1).max(200),
   })
   .strict();
 
-export const MasterRuleMatchSchema = z
+const MasterRuleMatchSchema = z
   .object({
-    id: z.string(),
-    title: z.string(),
-    rule: z.string(),
-    kind: z.string(),
     cls: MasterRuleClassSchema,
-    reason: z.string(),
     consensus: z.number().int().nullable(),
-    kbs: z.array(z.string()),
+    id: z.string(),
     // Source tier of each KB in kbs ("top" for the owner's top sources, else null).
     kbTiers: z.record(z.string(), MasterRuleSourceTierSchema),
-    sources: z.array(MasterRuleSourceSchema),
+    kbs: z.array(z.string()),
+    kind: z.string(),
+    reason: z.string(),
+    rule: z.string(),
     score: z.number(),
+    sources: z.array(MasterRuleSourceSchema),
+    title: z.string(),
   })
   .strict();
 
 export const MasterRulesSearchOutputSchema = z
   .object({
-    query: z.string(),
+    cls: z.array(MasterRuleClassSchema).nullable(),
     kb: z.string().nullable(),
     // False when the kb filter names no knowledge base in the index; null without a kb filter.
     kbKnown: z.boolean().nullable(),
-    cls: z.array(MasterRuleClassSchema).nullable(),
-    total: z.number().int().min(0),
     matches: z.array(MasterRuleMatchSchema),
     note: z.string(),
+    query: z.string(),
+    total: z.number().int().min(0),
   })
   .strict();
 
-export type MasterRuleClass = z.infer<typeof MasterRuleClassSchema>;
-export type MasterRuleSource = z.infer<typeof MasterRuleSourceSchema>;
-export type MasterRuleIndexRow = z.infer<typeof MasterRuleIndexRowSchema>;
-export type MasterRulesIndex = z.infer<typeof MasterRulesIndexSchema>;
-/** The generated index without sources (master-rules-index.generated.ts). */
-export type MasterRulesIndexBase = Omit<MasterRulesIndex, "rows"> & {
-  rows: Omit<MasterRuleIndexRow, "sources">[];
-};
-/** The generated cited sources by rule id (master-rules-sources.generated.ts). */
-export type MasterRuleSourcesById = Readonly<
-  Record<string, readonly MasterRuleSource[]>
->;
 export type MasterRulesSearchOutput = z.infer<
   typeof MasterRulesSearchOutputSchema
 >;
-export type MasterRuleMatch = z.infer<typeof MasterRuleMatchSchema>;
 
 export const MASTER_RULES_API_ERRORS = {
   BAD_REQUEST: { message: "Invalid request", status: 400 },
   FORBIDDEN: { message: "Forbidden", status: 403 },
+  STORAGE_ERROR: { message: "Master rules storage failed", status: 503 },
   UNAUTHORIZED: { message: "Authentication required", status: 401 },
 } as const;
 

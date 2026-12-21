@@ -32,7 +32,12 @@ describe("masterRules contract", () => {
           value.status,
         ])
       )
-    ).toEqual({ BAD_REQUEST: 400, FORBIDDEN: 403, UNAUTHORIZED: 401 });
+    ).toEqual({
+      BAD_REQUEST: 400,
+      FORBIDDEN: 403,
+      STORAGE_ERROR: 503,
+      UNAUTHORIZED: 401,
+    });
   });
 
   it("defaults the limit to 10 and caps it at 25", () => {

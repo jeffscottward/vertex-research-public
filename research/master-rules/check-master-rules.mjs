@@ -403,31 +403,19 @@ test("paid-source KBs keep a statement only for public social posts", () => {
     assert.ok(PAID_SOURCE_KBS.has(kb));
 });
 
-test("pack rules and the generated sources module carry cited sources; the classification carries KB tiers", async () => {
-  const { MASTER_RULE_SOURCES } = await import(
-    "../../packages/api/src/server/master-rules-sources.generated.ts"
-  );
-  const { MASTER_RULES_INDEX_BASE } = await import(
-    "../../packages/api/src/server/master-rules-index.generated.ts"
-  );
+test("pack rules carry cited sources and classification carries KB tiers without exceeding Biome limits", () => {
   assert.equal(pack.kbTiers["jay-medrow"], "top");
   assert.deepEqual(classification.kbTiers, pack.kbTiers);
-  assert.deepEqual(MASTER_RULES_INDEX_BASE.kbTiers, pack.kbTiers);
-  // Sources would push the classification past Biome's 1 MiB limit; they live in the pack and the module.
+  // Sources stay out of classification.json to remain under Biome's 1 MiB limit; rule-pack.json
+  // holds A/B cited sources and Postgres holds every rule's cited sources at runtime.
   for (const r of classification.rows) assert.equal(r.sources, undefined, r.id);
-  for (const r of pack.rules)
-    assert.deepEqual(r.sources, MASTER_RULE_SOURCES[r.id] ?? [], r.id);
   const rows = new Map(classification.rows.map((r) => [r.id, r]));
-  assert.deepEqual(
-    MASTER_RULES_INDEX_BASE.rows.map((r) => r.id),
-    classification.rows.map((r) => r.id)
-  );
   let cited = 0;
-  for (const [id, sources] of Object.entries(MASTER_RULE_SOURCES)) {
-    const row = rows.get(id);
-    assert.ok(row && !id.startsWith("X"), id);
-    assert.ok(sources.length > 0 && sources.length <= MAX_SOURCES, id);
-    for (const s of sources) {
+  for (const rule of pack.rules) {
+    const row = rows.get(rule.id);
+    assert.ok(row, rule.id);
+    assert.ok(rule.sources.length <= MAX_SOURCES, rule.id);
+    for (const s of rule.sources) {
       cited += 1;
       assert.deepEqual(Object.keys(s).sort(), [
         "kb",
@@ -435,23 +423,24 @@ test("pack rules and the generated sources module carry cited sources; the class
         "statement",
         "url",
       ]);
-      assert.ok(row.kbs.includes(s.kb), `${id} ${s.kb}`);
+      assert.ok(row.kbs.includes(s.kb), `${rule.id} ${s.kb}`);
       assert.ok(s.url === null || canonicalPostUrl(s.url) === s.url, s.url);
       assert.doesNotMatch(s.statement, /\/home\/|\/Users\/|\.md\b/);
     }
   }
   assert.ok(cited > 1000);
-  const jay = classification.rows.find(
-    (r) => r.kbs.includes("jay-medrow") && /2s10s/i.test(r.title)
+  const jay = pack.rules.find(
+    (r) =>
+      r.sources.some((s) => s.kb === "jay-medrow") && /2s10s/i.test(r.title)
   );
   assert.ok(jay, "a jay-medrow 2s10s rule");
   assert.match(
-    MASTER_RULE_SOURCES[jay.id].find((s) => s.kb === "jay-medrow").url,
+    jay.sources.find((s) => s.kb === "jay-medrow").url,
     /^https:\/\/www\.instagram\.com\/p\//
   );
 });
 
-test("search modules split rows from sources and every generated file stays under Biome's 1 MiB limit", () => {
+test("search modules split rows from sources and every committed research file stays under Biome's 1 MiB limit", () => {
   const meta = { clusters: 1, debates: 1, kbTiers: { a: "top" } };
   const rows = [
     {
@@ -488,8 +477,6 @@ test("search modules split rows from sources and every generated file stays unde
   for (const file of [
     "research/master-rules/classification.json",
     "research/master-rules/rule-pack.json",
-    "packages/api/src/server/master-rules-index.generated.ts",
-    "packages/api/src/server/master-rules-sources.generated.ts",
   ])
     assert.ok(
       statSync(resolve(root, file)).size < GENERATED_FILE_MAX_BYTES,
@@ -498,14 +485,11 @@ test("search modules split rows from sources and every generated file stays unde
 });
 
 test("committed sources never publish a paid-source statement without a public post URL", async () => {
-  const { MASTER_RULE_SOURCES } = await import(
-    "../../packages/api/src/server/master-rules-sources.generated.ts"
-  );
   const { PAID_SOURCE_PLACEHOLDER } = await import(
     "../../packages/api/src/contracts/master-rules.ts"
   );
   assert.equal(PAID_STATEMENT, PAID_SOURCE_PLACEHOLDER);
-  const all = Object.values(MASTER_RULE_SOURCES).flat();
+  const all = pack.rules.flatMap((rule) => rule.sources);
   assert.ok(all.length > 0);
   for (const source of all) {
     assert.ok(source.statement.length <= 300, source.recordId);

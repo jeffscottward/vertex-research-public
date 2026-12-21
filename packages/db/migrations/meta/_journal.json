@@ -855,6 +855,13 @@
       "when": 1797799705573,
       "tag": "0121_add_guest_user_role",
       "breakpoints": true
+    },
+    {
+      "idx": 122,
+      "version": "7",
+      "when": 1797831721968,
+      "tag": "0122_master_rules",
+      "breakpoints": true
     }
   ]
 }
