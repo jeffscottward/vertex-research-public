@@ -63,17 +63,18 @@ export const MasterRulesIndexSchema = z
   })
   .strict();
 
+// Key order (query, kb, cls, limit) is pinned to the recorded semantic-layer MCP tool-list digest.
 export const MasterRulesSearchInputSchema = z
   .object({
-    cls: z.array(MasterRuleClassSchema).min(1).max(4).optional(),
+    query: z.string().trim().min(1).max(200),
     kb: KbIdSchema.optional(),
+    cls: z.array(MasterRuleClassSchema).min(1).max(4).optional(),
     limit: z
       .number()
       .int()
       .min(1)
       .max(MASTER_RULES_SEARCH_MAX_LIMIT)
       .default(MASTER_RULES_SEARCH_DEFAULT_LIMIT),
-    query: z.string().trim().min(1).max(200),
   })
   .strict();
 

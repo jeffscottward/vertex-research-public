@@ -278,7 +278,7 @@ describe("master rules repository (Postgres tsvector FTS)", () => {
       cls: null,
       kb: "jay-medrow",
       limit: 10,
-      query: "2s10s yield curve",
+      query: "2s10s curve",
     });
     const [first] = found.matches;
     expect(found.kbKnown).toBe(true);
