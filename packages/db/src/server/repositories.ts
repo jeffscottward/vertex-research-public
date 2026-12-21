@@ -2,7 +2,7 @@
 // Used by: packages/db/src/server/index.ts (re-export), packages/api/src/server/router.ts services, packages/db/src/seeds/*.
 // See: docs/debugging.md#symptom--where-to-look; packages/db/src/schema/index.ts; packages/db/src/server/client.ts#withTransaction.
 import {
-  and as andWhere,
+  and,
   asc,
   desc,
   eq,
@@ -11,7 +11,7 @@ import {
   inArray,
   isNull,
   ne,
-  or as orWhere,
+  or,
   type SQL,
   sql,
 } from "drizzle-orm";
@@ -119,20 +119,9 @@ import {
   createAdminUsersRepository,
 } from "./admin-users-repository.ts";
 import {
-  type DatabaseExecutor,
-  type Transaction,
-  withTransaction,
-} from "./client.ts";
-import {
   createDashboardRepository,
   type DashboardRepository,
 } from "./dashboard-repository.ts";
-import {
-  BacktestResultInputError,
-  normalizeBacktestResult,
-  type BacktestResultDraft,
-  type NormalizedBacktestResult,
-} from "./backtest-results.ts";
 import {
   createMarketBarsRepository,
   type MarketBarsRepository,
@@ -234,58 +223,6 @@ import {
   createAssistantActionsRepository,
 } from "./assistant-actions.ts";
 import {
-  OptimizationRunInputError,
-  normalizeOptimizationRun,
-  type NormalizedOptimizationRun,
-  type OptimizationRunDraft,
-} from "./optimization-runs.ts";
-import {
-  STRATEGY_PRESETS_MAX,
-  STRATEGY_SEARCH_MAX_LENGTH,
-  StrategyInputError,
-  normalizeStrategyDescription,
-  normalizeStrategyExternalValidation,
-  normalizeStrategyFavorite,
-  normalizeStrategyKind,
-  normalizeStrategyName,
-  normalizeStrategyParams,
-  normalizeStrategyPresetName,
-  normalizeStrategyPriority,
-  normalizeStrategyPresetValues,
-  normalizeStrategySection,
-  normalizeStrategySlug,
-  normalizeStrategySourceRef,
-  normalizeStrategyStatus,
-  normalizeStrategyTags,
-  parseStoredStrategyFields,
-  slugifyStrategyName,
-} from "./strategy-library.ts";
-import {
-  DeploymentRequestInputError,
-  DeploymentRequestStateError,
-  DEPLOYMENT_REQUEST_ACTIONS,
-  checkDeploymentParamsFit,
-  checkDeploymentTransition,
-  normalizeDeploymentLimits,
-  normalizeDeploymentNote,
-  normalizeDeploymentOptions,
-  normalizeDeploymentStatus,
-  normalizeDeploymentSymbol,
-  normalizeDeploymentTimeframe,
-  resolveDeploymentOptionsEdit,
-  resolveDeploymentParams,
-  type DeploymentRequestAction,
-} from "./deployment-requests.ts";
-import {
-  AssistantRecordInputError,
-  normalizeAssistantContent,
-  normalizeAssistantMode,
-  normalizeAssistantRole,
-  normalizeAssistantThreadTitle,
-  normalizeAssistantTokens,
-  normalizeAssistantToolTrace,
-} from "./assistant-records.ts";
-import {
   type BasketRepository,
   createBasketRepository,
 } from "./basket-repository.ts";
@@ -336,10 +273,6 @@ import {
 import { createFlowRepository, type FlowRepository } from "./flow.ts";
 import { required } from "./required.ts";
 import {
-  countRecordsByStatus,
-  type RecordStatusCount,
-} from "./record-counts.ts";
-import {
   DatabaseConflictError,
   DatabasePersistenceError,
   databaseErrorDetails,
@@ -348,8 +281,75 @@ import {
   type RepositoryDependencies,
   requireNonBlank,
 } from "./repository-errors.ts";
+import {
+  type DatabaseExecutor,
+  type Transaction,
+  withTransaction,
+} from "./client.ts";
+import {
+  BacktestResultInputError,
+  normalizeBacktestResult,
+  type BacktestResultDraft,
+  type NormalizedBacktestResult,
+} from "./backtest-results.ts";
+import {
+  OptimizationRunInputError,
+  normalizeOptimizationRun,
+  type NormalizedOptimizationRun,
+  type OptimizationRunDraft,
+} from "./optimization-runs.ts";
+import {
+  STRATEGY_PRESETS_MAX,
+  STRATEGY_SEARCH_MAX_LENGTH,
+  StrategyInputError,
+  normalizeStrategyDescription,
+  normalizeStrategyExternalValidation,
+  normalizeStrategyFavorite,
+  normalizeStrategyKind,
+  normalizeStrategyName,
+  normalizeStrategyParams,
+  normalizeStrategyPresetName,
+  normalizeStrategyPriority,
+  normalizeStrategyPresetValues,
+  normalizeStrategySection,
+  normalizeStrategySlug,
+  normalizeStrategySourceRef,
+  normalizeStrategyStatus,
+  normalizeStrategyTags,
+  parseStoredStrategyFields,
+  slugifyStrategyName,
+} from "./strategy-library.ts";
+import {
+  countRecordsByStatus,
+  type RecordStatusCount,
+} from "./record-counts.ts";
+import {
+  DeploymentRequestInputError,
+  DeploymentRequestStateError,
+  DEPLOYMENT_REQUEST_ACTIONS,
+  checkDeploymentParamsFit,
+  checkDeploymentTransition,
+  normalizeDeploymentLimits,
+  normalizeDeploymentNote,
+  normalizeDeploymentOptions,
+  normalizeDeploymentStatus,
+  normalizeDeploymentSymbol,
+  normalizeDeploymentTimeframe,
+  resolveDeploymentOptionsEdit,
+  resolveDeploymentParams,
+  type DeploymentRequestAction,
+} from "./deployment-requests.ts";
+import {
+  AssistantRecordInputError,
+  normalizeAssistantContent,
+  normalizeAssistantMode,
+  normalizeAssistantRole,
+  normalizeAssistantThreadTitle,
+  normalizeAssistantTokens,
+  normalizeAssistantToolTrace,
+} from "./assistant-records.ts";
 
-const FEATURE_METADATA_LIMIT_BYTES = 16 * 1024;
+const FEATURE_METADATA_LIMIT_BYTES = 16_384;
 const nextOptimisticVersion = (candidate: Date, expected: Date): Date => {
   return new Date(Math.max(candidate.getTime(), expected.getTime() + 1));
 };
@@ -640,7 +640,7 @@ export const createProfileRepository = (
               .update(profiles)
               .set(values)
               .where(
-                andWhere(
+                and(
                   eq(profiles.userId, input.userId),
                   sql`date_trunc('milliseconds', ${profiles.updatedAt}) = ${input.expectedUpdatedAt}`
                 )
@@ -711,7 +711,7 @@ const findAddress = async (
   const [address] = await database
     .select()
     .from(addresses)
-    .where(andWhere(eq(addresses.id, id), eq(addresses.userId, userId)))
+    .where(and(eq(addresses.id, id), eq(addresses.userId, userId)))
     .limit(1);
   return address ?? null;
 };
@@ -733,9 +733,7 @@ const nextPrimaryMutationVersion = async (
   const [primary] = await transaction
     .select({ updatedAt: addresses.updatedAt })
     .from(addresses)
-    .where(
-      andWhere(eq(addresses.userId, userId), eq(addresses.isPrimary, true))
-    )
+    .where(and(eq(addresses.userId, userId), eq(addresses.isPrimary, true)))
     .limit(1);
   const priorMilliseconds = Math.max(
     targetVersion?.getTime() ?? Number.NEGATIVE_INFINITY,
@@ -757,8 +755,8 @@ const clearPrimaryAddress = async (
     .set({ isPrimary: false, updatedAt })
     .where(
       excludedId === undefined
-        ? andWhere(eq(addresses.userId, userId), eq(addresses.isPrimary, true))
-        : andWhere(
+        ? and(eq(addresses.userId, userId), eq(addresses.isPrimary, true))
+        : and(
             eq(addresses.userId, userId),
             eq(addresses.isPrimary, true),
             ne(addresses.id, excludedId)
@@ -898,7 +896,7 @@ export const createAddressRepository = (
               updatedAt,
             })
             .where(
-              andWhere(
+              and(
                 eq(addresses.id, input.id),
                 eq(addresses.userId, input.userId)
               )
@@ -970,7 +968,7 @@ export const createAddressRepository = (
               .update(addresses)
               .set({ ...values, updatedAt })
               .where(
-                andWhere(
+                and(
                   eq(addresses.id, input.id),
                   eq(addresses.userId, input.userId),
                   sql`date_trunc('milliseconds', ${addresses.updatedAt}) = ${input.expectedUpdatedAt}`
@@ -991,7 +989,7 @@ export const createAddressRepository = (
             updatedAt: nextOptimisticVersion(now(), input.expectedUpdatedAt),
           })
           .where(
-            andWhere(
+            and(
               eq(addresses.id, input.id),
               eq(addresses.userId, input.userId),
               sql`date_trunc('milliseconds', ${addresses.updatedAt}) = ${input.expectedUpdatedAt}`
@@ -1011,7 +1009,7 @@ export const createAddressRepository = (
     remove: async (id, userId) => {
       const removed = await database
         .delete(addresses)
-        .where(andWhere(eq(addresses.id, id), eq(addresses.userId, userId)))
+        .where(and(eq(addresses.id, id), eq(addresses.userId, userId)))
         .returning({ id: addresses.id });
       return removed.length > 0;
     },
@@ -1020,7 +1018,7 @@ export const createAddressRepository = (
       const removed = await database
         .delete(addresses)
         .where(
-          andWhere(
+          and(
             eq(addresses.id, input.id),
             eq(addresses.userId, input.userId),
             sql`date_trunc('milliseconds', ${addresses.updatedAt}) = ${input.expectedUpdatedAt}`
@@ -1049,7 +1047,7 @@ export const createAddressRepository = (
           const [address] = await transaction
             .update(addresses)
             .set({ isPrimary: true, updatedAt })
-            .where(andWhere(eq(addresses.id, id), eq(addresses.userId, userId)))
+            .where(and(eq(addresses.id, id), eq(addresses.userId, userId)))
             .returning();
           return address ?? null;
         });
@@ -1084,7 +1082,7 @@ export const createAddressRepository = (
           .update(addresses)
           .set({ isPrimary: true, updatedAt })
           .where(
-            andWhere(
+            and(
               eq(addresses.id, input.id),
               eq(addresses.userId, input.userId),
               sql`date_trunc('milliseconds', ${addresses.updatedAt}) = ${input.expectedUpdatedAt}`
@@ -1236,7 +1234,7 @@ export const createUserPreferencesRepository = (
                   updatedAt,
                 })
                 .where(
-                  andWhere(
+                  and(
                     eq(userPreferences.userId, input.userId),
                     sql`date_trunc('milliseconds', ${userPreferences.updatedAt}) = ${input.expectedUpdatedAt}`
                   )
@@ -1312,7 +1310,7 @@ export const createUserPreferencesRepository = (
               .update(userPreferences)
               .set(values)
               .where(
-                andWhere(
+                and(
                   eq(userPreferences.userId, input.userId),
                   sql`date_trunc('milliseconds', ${userPreferences.updatedAt}) = ${input.expectedUpdatedAt}`
                 )
@@ -1434,7 +1432,7 @@ const findFeatureItem = async (
   const [item] = await database
     .select()
     .from(featureItems)
-    .where(andWhere(eq(featureItems.id, id), eq(featureItems.ownerId, ownerId)))
+    .where(and(eq(featureItems.id, id), eq(featureItems.ownerId, ownerId)))
     .limit(1);
   return item ?? null;
 };
@@ -1471,7 +1469,7 @@ export const createFeatureItemRepository = (
           .replaceAll("_", "\\_");
         const pattern = `%${escaped}%`;
         conditions.push(
-          orWhere(
+          or(
             ilike(featureItems.name, pattern),
             ilike(featureItems.description, pattern)
           )
@@ -1483,7 +1481,7 @@ export const createFeatureItemRepository = (
       return await database
         .select()
         .from(featureItems)
-        .where(andWhere(...conditions))
+        .where(and(...conditions))
         .orderBy(desc(featureItems.updatedAt), desc(featureItems.id))
         .limit(limit);
     },
@@ -1570,7 +1568,7 @@ export const createFeatureItemRepository = (
               updatedAt: timestamp,
             })
             .where(
-              andWhere(
+              and(
                 eq(featureItems.id, input.id),
                 eq(featureItems.ownerId, input.ownerId)
               )
@@ -1606,10 +1604,7 @@ export const createFeatureItemRepository = (
             .update(featureItems)
             .set({ status: "archived", updatedAt: timestamp })
             .where(
-              andWhere(
-                eq(featureItems.id, id),
-                eq(featureItems.ownerId, ownerId)
-              )
+              and(eq(featureItems.id, id), eq(featureItems.ownerId, ownerId))
             )
             .returning();
           if (!item) return null;
@@ -1818,7 +1813,7 @@ export const createWatchlistRepository = (
             updatedAt: dependencies.now(),
           })
           .where(
-            andWhere(
+            and(
               eq(watchlistItems.id, input.id),
               eq(watchlistItems.userId, input.userId)
             )
@@ -1837,10 +1832,7 @@ export const createWatchlistRepository = (
         const removed = await database
           .delete(watchlistItems)
           .where(
-            andWhere(
-              eq(watchlistItems.id, id),
-              eq(watchlistItems.userId, userId)
-            )
+            and(eq(watchlistItems.id, id), eq(watchlistItems.userId, userId))
           )
           .returning({ id: watchlistItems.id });
         return removed.length > 0;
@@ -2013,7 +2005,7 @@ export const createTodoRepository = (
       const filter =
         tagFilter === undefined
           ? ownerOnly
-          : andWhere(ownerOnly, sql`${tagFilter} = any(${todos.tags})`);
+          : and(ownerOnly, sql`${tagFilter} = any(${todos.tags})`);
       try {
         return await database
           .select()
@@ -2036,7 +2028,7 @@ export const createTodoRepository = (
       try {
         const removed = await database
           .delete(todos)
-          .where(andWhere(eq(todos.id, id), eq(todos.userId, userId)))
+          .where(and(eq(todos.id, id), eq(todos.userId, userId)))
           .returning({ id: todos.id });
         return removed.length > 0;
       } catch (error) {
@@ -2075,9 +2067,7 @@ export const createTodoRepository = (
         const [item] = await database
           .update(todos)
           .set({ ...changes, updatedAt: dependencies.now() })
-          .where(
-            andWhere(eq(todos.id, input.id), eq(todos.userId, input.userId))
-          )
+          .where(and(eq(todos.id, input.id), eq(todos.userId, input.userId)))
           .returning();
         return item ?? null;
       } catch (error) {
@@ -2367,7 +2357,7 @@ export const createAgentOpsRepository = (
           .select({ count: sql<number>`count(*)::int` })
           .from(agentTasks)
           .where(
-            andWhere(
+            and(
               eq(agentTasks.status, "failed"),
               sql`coalesce(${agentTasks.finishedAt}, ${agentTasks.updatedAt}) >= ${cutoff.toISOString()}::timestamptz`
             )
@@ -2440,7 +2430,7 @@ export const createAgentOpsRepository = (
         return await database
           .select()
           .from(agentTasks)
-          .where(conditions.length === 0 ? undefined : andWhere(...conditions))
+          .where(conditions.length === 0 ? undefined : and(...conditions))
           .orderBy(desc(agentTasks.updatedAt), desc(agentTasks.id))
           .limit(limit);
       } catch (error) {
@@ -2805,7 +2795,7 @@ export const createResearchPapersRepository = (
           .select()
           .from(researchPapers)
           .where(
-            orWhere(
+            or(
               eq(researchPapers.identifier, `arXiv:${baseId}`),
               sql`${researchPapers.identifier} ~ ${`^arXiv:${baseId.replaceAll(".", "\\.")}v[0-9]+$`}`
             )
@@ -2888,15 +2878,20 @@ export type BacktestResultsRepository = Readonly<{
   ) => Promise<BacktestTrialLedger>;
 }>;
 
-// One pass over a stored equity series: mean and sample standard deviation of
-// equity[i] / equity[i - 1] - 1, plus the first and last timestamps.
-const trialReturnStats = sql<{
-  returns: number;
-  mean: number | null;
-  sd: number | null;
-  firstT: string | null;
-  lastT: string | null;
-}>`(
+export const createBacktestResultsRepository = (
+  database: DatabaseExecutor,
+  repositoryDependencies: RepositoryDependencies = {}
+): BacktestResultsRepository => {
+  const dependencies = resolveDependencies(repositoryDependencies);
+  // One pass over a stored equity series: mean and sample standard deviation of
+  // equity[i] / equity[i - 1] - 1, plus the first and last timestamps.
+  const trialReturnStats = sql<{
+    returns: number;
+    mean: number | null;
+    sd: number | null;
+    firstT: string | null;
+    lastT: string | null;
+  }>`(
   select json_build_object(
     'returns', count(r), 'mean', avg(r), 'sd', stddev_samp(r),
     'firstT', max(t) filter (where ordinality = 1),
@@ -2909,12 +2904,6 @@ const trialReturnStats = sql<{
     from jsonb_array_elements(${backtestResults.equity}) with ordinality as e(value, ordinality)
   ) as trial_returns
 )`;
-
-export const createBacktestResultsRepository = (
-  database: DatabaseExecutor,
-  repositoryDependencies: RepositoryDependencies = {}
-): BacktestResultsRepository => {
-  const dependencies = resolveDependencies(repositoryDependencies);
 
   return {
     record: async (input) => {
@@ -2976,7 +2965,7 @@ export const createBacktestResultsRepository = (
             foldCount: sql<number>`jsonb_array_length(${backtestResults.folds})::int`,
           })
           .from(backtestResults)
-          .where(conditions.length === 0 ? undefined : andWhere(...conditions))
+          .where(conditions.length === 0 ? undefined : and(...conditions))
           .orderBy(desc(backtestResults.createdAt), desc(backtestResults.id))
           .limit(limit);
       } catch (error) {
@@ -3017,7 +3006,7 @@ export const createBacktestResultsRepository = (
             stats: trialReturnStats,
           })
           .from(backtestResults)
-          .where(andWhere(inScope, ne(backtestResults.id, backtest.id)))
+          .where(and(inScope, ne(backtestResults.id, backtest.id)))
           .orderBy(desc(backtestResults.createdAt), desc(backtestResults.id))
           .limit(BACKTEST_TRIAL_LEDGER_SAMPLE);
         return {
@@ -3152,7 +3141,7 @@ export const createOptimizationRunsRepository = (
           })
           .from(optimizationRuns)
           .leftJoin(strategies, eq(optimizationRuns.strategyId, strategies.id))
-          .where(conditions.length === 0 ? undefined : andWhere(...conditions))
+          .where(conditions.length === 0 ? undefined : and(...conditions))
           .orderBy(desc(optimizationRuns.createdAt), desc(optimizationRuns.id))
           .limit(limit);
       } catch (error) {
@@ -3323,11 +3312,6 @@ const STRATEGY_PRESET_COUNT_SQL =
   'select count(*)::int from "strategy_presets" as "sp" where "sp"."strategy_id" = "strategies"."id"';
 const STRATEGY_BACKTEST_COUNT_SQL =
   'select count(*)::int from "backtest_results" as "br" where "br"."strategy_id" = "strategies"."id"';
-const strategyListColumns = {
-  ...getTableColumns(strategies),
-  presetCount: sql<number>`(${sql.raw(STRATEGY_PRESET_COUNT_SQL)})`,
-  backtestCount: sql<number>`(${sql.raw(STRATEGY_BACKTEST_COUNT_SQL)})`,
-};
 
 // priority and external_validation are parsed on every read: a stored value that does not parse
 // is a storage error, never silently dropped.
@@ -3358,6 +3342,11 @@ export const createStrategyLibraryRepository = (
   repositoryDependencies: RepositoryDependencies = {}
 ): StrategyLibraryRepository => {
   const dependencies = resolveDependencies(repositoryDependencies);
+  const strategyListColumns = {
+    ...getTableColumns(strategies),
+    presetCount: sql<number>`(${sql.raw(STRATEGY_PRESET_COUNT_SQL)})`,
+    backtestCount: sql<number>`(${sql.raw(STRATEGY_BACKTEST_COUNT_SQL)})`,
+  };
 
   return {
     countByStatus: async (since) => {
@@ -3399,7 +3388,7 @@ export const createStrategyLibraryRepository = (
           ? []
           : [
               required(
-                orWhere(
+                or(
                   ilike(strategies.name, pattern),
                   ilike(strategies.slug, pattern),
                   ilike(strategies.description, pattern),
@@ -3425,7 +3414,7 @@ export const createStrategyLibraryRepository = (
         const rows = await database
           .select(strategyListColumns)
           .from(strategies)
-          .where(conditions.length === 0 ? undefined : andWhere(...conditions))
+          .where(conditions.length === 0 ? undefined : and(...conditions))
           // High priority first, before the limit, so a limited list never cuts a high-priority row.
           .orderBy(
             sql`case when ${strategies.priority} = 'high' then 0 else 1 end`,
@@ -3654,7 +3643,7 @@ export const createStrategyLibraryRepository = (
         const removed = await database
           .delete(strategyPresets)
           .where(
-            andWhere(
+            and(
               eq(strategyPresets.id, input.id),
               eq(strategyPresets.strategyId, input.strategyId)
             )
@@ -3807,14 +3796,13 @@ const deploymentInput = <T>(operation: () => T): T => {
   }
 };
 
-const deploymentRequestColumns = {
-  ...getTableColumns(deploymentRequests),
-  strategySlug: strategies.slug,
-  strategyName: strategies.name,
-  presetName: strategyPresets.name,
-};
-
 const readDeploymentRequests = (database: DatabaseExecutor) => {
+  const deploymentRequestColumns = {
+    ...getTableColumns(deploymentRequests),
+    strategySlug: strategies.slug,
+    strategyName: strategies.name,
+    presetName: strategyPresets.name,
+  };
   return database
     .select(deploymentRequestColumns)
     .from(deploymentRequests)
@@ -3844,7 +3832,7 @@ const presetValuesFor = async (
     .select({ values: strategyPresets.values })
     .from(strategyPresets)
     .where(
-      andWhere(
+      and(
         eq(strategyPresets.id, presetId),
         eq(strategyPresets.strategyId, strategyId)
       )
@@ -3897,7 +3885,7 @@ export const createDeploymentRequestsRepository = (
       ];
       try {
         return await readDeploymentRequests(database)
-          .where(conditions.length === 0 ? undefined : andWhere(...conditions))
+          .where(conditions.length === 0 ? undefined : and(...conditions))
           .orderBy(
             desc(deploymentRequests.createdAt),
             desc(deploymentRequests.id)
@@ -4128,7 +4116,7 @@ export const createDeploymentRequestsRepository = (
               updatedAt: dependencies.now(),
             })
             .where(
-              andWhere(
+              and(
                 eq(deploymentRequests.id, input.id),
                 eq(deploymentRequests.status, "draft")
               )
@@ -4216,7 +4204,7 @@ export const createDeploymentRequestsRepository = (
                 : {}),
             })
             .where(
-              andWhere(
+              and(
                 eq(deploymentRequests.id, input.id),
                 eq(deploymentRequests.status, current.status)
               )
@@ -4386,7 +4374,7 @@ export const createAssistantRepository = (
           .select()
           .from(assistantThreads)
           .where(
-            andWhere(
+            and(
               eq(assistantThreads.id, input.id),
               eq(assistantThreads.userId, input.userId)
             )
@@ -4481,10 +4469,7 @@ export const createAssistantRepository = (
           })
           .from(assistantUsage)
           .where(
-            andWhere(
-              eq(assistantUsage.userId, userId),
-              eq(assistantUsage.day, day)
-            )
+            and(eq(assistantUsage.userId, userId), eq(assistantUsage.day, day))
           )
           .limit(1);
         return usageTotals(day, row);
@@ -4556,7 +4541,7 @@ export const createAssistantRepository = (
             updatedAt: dependencies.now(),
           })
           .where(
-            andWhere(
+            and(
               eq(assistantUsage.userId, input.userId),
               eq(assistantUsage.day, input.day)
             )
