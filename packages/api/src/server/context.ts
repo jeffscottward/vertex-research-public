@@ -12,6 +12,7 @@ import {
   AuthAuthorizationError,
 } from "@darkfactory/auth/types";
 import type {
+  CollectorJobsRepository,
   MasterRulesRepository,
   Repositories,
 } from "@darkfactory/db/server";
@@ -76,6 +77,7 @@ export type ApiAgentApiKeys = Readonly<{
 export type ApiContext = Readonly<{
   requestId: string;
   repositories: Repositories;
+  collectorJobs?: CollectorJobsRepository;
   capabilities: CapabilityProjection;
   requireSession: () => Promise<SafeAuthSession>;
   requireRole: (role: UserRole) => Promise<SafeAuthSession>;
@@ -182,6 +184,7 @@ export type ApiRequestIdOptions = Readonly<{
 
 export type ApiContextDependencies = Readonly<{
   repositories: Repositories;
+  collectorJobs?: CollectorJobsRepository;
   capabilities: CapabilityProjection;
   requireSession: (headers: Headers) => Promise<SafeAuthSession>;
   requireRole: (headers: Headers, role: UserRole) => Promise<SafeAuthSession>;
@@ -445,6 +448,9 @@ export const createApiContext = (
     ...(dependencies.vertexViewerGrants === undefined
       ? {}
       : { vertexViewerGrants: dependencies.vertexViewerGrants }),
+    ...(dependencies.collectorJobs === undefined
+      ? {}
+      : { collectorJobs: dependencies.collectorJobs }),
     ...(dependencies.releaseDatabaseScope === undefined
       ? {}
       : { releaseDatabaseScope: dependencies.releaseDatabaseScope }),

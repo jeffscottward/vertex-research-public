@@ -1,5 +1,6 @@
 import type { SafeAuthSession } from "@darkfactory/auth/server";
 import type {
+  CollectorJobsRepository,
   FlowRepository,
   OpenbbRepository,
   Repositories,
@@ -21,6 +22,7 @@ import type {
 import { isAgentViewerReadProcedure } from "./agent-viewer.ts";
 import type { ApiContext } from "./context.ts";
 import {
+  executeFlowCollect,
   flowRouter,
   readFlowControl,
   readFlowSnapshot,
@@ -493,6 +495,186 @@ describe("flow.collect", () => {
     expect(output.runs.find((run) => run.source === "ticks")?.message).toMatch(
       /; history check failed \(MarketDataError UPSTREAM_ERROR\)$/
     );
+  });
+
+  it("uses durable Postgres collectorJobs lease and lastPruneAt when wired", async () => {
+    setFlowClockForTesting(() => OPEN);
+    const makeJob = (id: string) => ({
+      collector: "flow" as const,
+      createdAt: OPEN,
+      error: null,
+      finishedAt: null,
+      id,
+      leaseExpiresAt: new Date(OPEN.getTime() + 60_000),
+      leaseOwner: "web:request-flow",
+      payload: {},
+      prunedAt: null,
+      requestedBy: "user-operator",
+      result: null,
+      startedAt: OPEN,
+      status: "running" as const,
+      trigger: "api" as const,
+      updatedAt: OPEN,
+    });
+
+    // Busy when another worker holds the durable lease
+    const busyCollectorJobs: CollectorJobsRepository = {
+      acquireDirectLease: vi.fn(async () => ({
+        acquired: false as const,
+        activeJob: makeJob("job-active"),
+      })),
+      claimNext: vi.fn(),
+      complete: vi.fn(),
+      enqueue: vi.fn(),
+      fail: vi.fn(),
+      lastPruneAt: vi.fn(async () => null),
+      latestByCollector: vi.fn(),
+      pruneTerminalJobs: vi.fn(),
+      renewLease: vi.fn(),
+    };
+    const busy = await clientFor(fakeRepository(), {
+      collectorJobs: busyCollectorJobs,
+    }).collect({ dryRun: true });
+    expect(busy.busy).toBe(true);
+
+    // Acquired: completes and records prunedAt from Postgres lastPruneAt
+    const okCollectorJobs: CollectorJobsRepository = {
+      ...busyCollectorJobs,
+      acquireDirectLease: vi.fn(async () => ({
+        acquired: true as const,
+        job: makeJob("job-1"),
+      })),
+      complete: vi.fn(async () => makeJob("job-1")),
+      lastPruneAt: vi.fn(async () => new Date(OPEN.getTime() - 7_200_000)),
+    };
+    const ok = await clientFor(fakeRepository(), {
+      collectorJobs: okCollectorJobs,
+    }).collect({ dryRun: false, symbols: ["SPY"] });
+    expect(ok.busy).toBe(false);
+    expect(okCollectorJobs.complete).toHaveBeenCalledWith(
+      expect.objectContaining({
+        jobId: "job-1",
+        leaseOwner: "web:request-flow",
+        prunedAt: OPEN,
+      })
+    );
+
+    // Failure records error (both Error and string) via collectorJobs.fail and rethrows
+    const failCollectorJobs: CollectorJobsRepository = {
+      ...busyCollectorJobs,
+      acquireDirectLease: vi.fn(async () => ({
+        acquired: true as const,
+        job: makeJob("job-err"),
+      })),
+      fail: vi.fn(async () => makeJob("job-err")),
+    };
+    await expect(
+      clientFor(
+        fakeRepository({
+          latestSamples: vi.fn(async () => {
+            throw new Error("db reset");
+          }),
+        }),
+        { collectorJobs: failCollectorJobs }
+      ).collect({ dryRun: true, symbols: ["SPY"] })
+    ).rejects.toThrow("db reset");
+    expect(failCollectorJobs.fail).toHaveBeenCalledWith(
+      expect.objectContaining({ error: "db reset", jobId: "job-err" })
+    );
+
+    await expect(
+      clientFor(
+        fakeRepository({
+          latestSamples: vi.fn(async () => {
+            throw "non-error-failure";
+          }),
+        }),
+        { collectorJobs: failCollectorJobs }
+      ).collect({ dryRun: true, symbols: ["SPY"] })
+    ).rejects.toBe("non-error-failure");
+    expect(failCollectorJobs.fail).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        error: "non-error-failure",
+        jobId: "job-err",
+      })
+    );
+
+    // Long 128-char requestId truncates leaseOwner cleanly to 128 chars
+    const longReqId = "r".repeat(128);
+    await clientFor(fakeRepository(), {
+      collectorJobs: okCollectorJobs,
+      requestId: longReqId,
+    }).collect({ dryRun: true, symbols: ["SPY"] });
+    expect(okCollectorJobs.acquireDirectLease).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        leaseOwner: `web:${longReqId}`.slice(0, 128),
+      })
+    );
+
+    // AbortSignal stops executeFlowCollect cleanly without running sources or prune
+    const aborted = new AbortController();
+    aborted.abort();
+    const abortedRes = await executeFlowCollect({
+      dryRun: false,
+      lastPruneAt: null,
+      marketHistory: null,
+      now: () => OPEN,
+      quantData: null,
+      repository: fakeRepository(),
+      seed: false,
+      signal: aborted.signal,
+      symbols: ["SPY"],
+    });
+    expect(abortedRes.output.runs).toEqual([]);
+    expect(abortedRes.output.pruned).toBe(0);
+
+    // Mid-loop abort stops inner flowSymbols and options loops cleanly
+    const symAbort = new AbortController();
+    const symRepo = fakeRepository({
+      recordSample: vi.fn(async () => {
+        symAbort.abort();
+      }),
+    });
+    const symRes = await executeFlowCollect({
+      dryRun: false,
+      lastPruneAt: null,
+      marketHistory: null,
+      now: () => OPEN,
+      quantData: null,
+      repository: symRepo,
+      seed: false,
+      signal: symAbort.signal,
+      symbols: ["SPY", "ES"],
+    });
+    expect(symRes.output.runs.length).toBeGreaterThan(0);
+    expect(symRes.output.pruned).toBe(0);
+
+    const optAbort = new AbortController();
+    const optRepo = fakeRepository({
+      recordSample: vi.fn(async (sample) => {
+        if (sample.source === "options") optAbort.abort();
+      }),
+    });
+    const stubQd = {
+      freeStarts: () => 50,
+      get: vi.fn(async () => ({
+        body: { data: [] },
+        ok: true as const,
+        status: 200,
+      })),
+    };
+    const optRes = await executeFlowCollect({
+      dryRun: false,
+      lastPruneAt: null,
+      marketHistory: null,
+      now: () => OPEN,
+      quantData: stubQd as never,
+      repository: optRepo,
+      seed: true,
+      signal: optAbort.signal,
+      symbols: ["SPY", "IWM"],
+    });
+    expect(optRes.output.runs.length).toBeGreaterThan(0);
   });
 });
 

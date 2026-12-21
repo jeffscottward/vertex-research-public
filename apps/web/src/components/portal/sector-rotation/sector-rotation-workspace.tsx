@@ -41,6 +41,8 @@ import { isOperatorAccessDenied } from "../agent-ops-client.tsx";
 import { writeQuery } from "../backtest-lab-query.ts";
 import { failureBody, failureNextStep } from "../load-failure-next-step.ts";
 import { DarkSelect, SegmentedPills } from "../wave4-controls.tsx";
+import type { CollectorJobsGateway } from "../../../features/collector-jobs/polling.ts";
+import { CollectorJobControl } from "../collector-job-control.tsx";
 import { SectorBreadthCalendarCard } from "./sector-breadth-calendar.tsx";
 import type { SectorBreadthGateway } from "./sector-breadth-client.ts";
 import {
@@ -594,6 +596,8 @@ const RotationTablePanel = ({
 export interface SectorRotationWorkspaceProps {
   /** Sector breadth heat calendar source; the browser API client when absent. */
   readonly breadthGateway?: SectorBreadthGateway | undefined;
+  /** Background collector jobs gateway; uses browser API client when gateway is absent. */
+  readonly collectorJobsGateway?: CollectorJobsGateway | undefined;
   readonly gateway?: SectorRotationGateway;
   /** Settings read from the URL by the page. */
   readonly initial?: SectorRotationSettings | undefined;
@@ -636,6 +640,7 @@ const usePresetLists = (
 
 export const SectorRotationWorkspace = ({
   breadthGateway,
+  collectorJobsGateway,
   gateway: suppliedGateway,
   initial,
 }: SectorRotationWorkspaceProps) => {
@@ -654,7 +659,10 @@ export const SectorRotationWorkspace = ({
   const [dateIndex, setDateIndex] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
   const [hovered, setHovered] = useState<ChartHighlight>(null);
+  const [breadthRefreshKey, setBreadthRefreshKey] = useState(0);
   const request = useRef(0);
+  const showCollectorControl =
+    suppliedGateway === undefined || collectorJobsGateway !== undefined;
 
   // Only `timeframe`, `universe` and `tail` are ours: other parameters (e.g. `?theme=`) are kept.
   useEffect(
@@ -757,14 +765,33 @@ export const SectorRotationWorkspace = ({
     <div className="space-y-6">
       <PageHeader
         actions={
-          <Button
-            disabled={state.type === "loading" || universe === null}
-            onClick={() => void load(timeframe, universe)}
-            size="sm"
-          >
-            <RefreshCw aria-hidden="true" className="size-4" />
-            Refresh
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {showCollectorControl ? (
+              <CollectorJobControl
+                chainBreadth
+                collector="sector_rotation"
+                gateway={collectorJobsGateway}
+                onCompleted={(doneCollector) => {
+                  if (doneCollector === "sector_breadth") {
+                    setBreadthRefreshKey((count) => count + 1);
+                    return;
+                  }
+                  if (universe?.kind === "sectors") {
+                    void load(timeframe, universe);
+                  }
+                }}
+                trackedCollectors={["sector_rotation", "sector_breadth"]}
+              />
+            ) : null}
+            <Button
+              disabled={state.type === "loading" || universe === null}
+              onClick={() => void load(timeframe, universe)}
+              size="sm"
+            >
+              <RefreshCw aria-hidden="true" className="size-4" />
+              Refresh
+            </Button>
+          </div>
         }
         description="Our own relative strength ratio and momentum, both centered on 100. Not the RRG® / JdK algorithm."
         status={<HeaderStatus state={state} />}
@@ -859,7 +886,10 @@ export const SectorRotationWorkspace = ({
           )}
         </Panel>
 
-        <SectorBreadthCalendarCard gateway={breadthGateway} />
+        <SectorBreadthCalendarCard
+          gateway={breadthGateway}
+          refreshKey={breadthRefreshKey}
+        />
       </div>
 
       <StaplesRelativeCard map={map} />

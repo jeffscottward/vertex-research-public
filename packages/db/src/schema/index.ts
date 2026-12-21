@@ -53,6 +53,7 @@ export * from "./auth-core.ts";
 export * from "./watchlist-baskets.ts";
 export * from "./research-ops.ts";
 export * from "./assistant.ts";
+export * from "./collector-jobs.ts";
 export * from "./market-signals.ts";
 
 export const vertexOrderConfirmNonces = pgTable(

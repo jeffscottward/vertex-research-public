@@ -4,6 +4,7 @@ import {
   type SafeAuthSession,
 } from "@darkfactory/auth/server";
 import type {
+  CollectorJobsRepository,
   Repositories,
   SectorRotationAlertKey,
   SectorRotationPointRecord,
@@ -35,6 +36,7 @@ import {
 import { resetIbkrPacing } from "./server/merged-bars.ts";
 import type { PriceAlertsNtfyConfig } from "./server/price-alerts.ts";
 import {
+  executeSectorRotationCollect,
   sectorRotationAlertLine,
   setSectorRotationOptionsForTesting,
 } from "./server/sector-rotation.ts";
@@ -290,6 +292,7 @@ const denied = () =>
 const clientFor = (
   options: Readonly<{
     repository?: SectorRotationRepository;
+    collectorJobs?: CollectorJobsRepository;
     ntfy?: PriceAlertsNtfyConfig | null;
     apiKey?: string;
     keyAccess?: "read" | "write";
@@ -334,6 +337,9 @@ const clientFor = (
           emailDelivery: false,
           telemetryExport: false,
         },
+        ...(options.collectorJobs === undefined
+          ? {}
+          : { collectorJobs: options.collectorJobs }),
         ...(options.marketHistory === undefined
           ? {}
           : { marketHistory: options.marketHistory }),
@@ -1451,5 +1457,180 @@ describe("sector rotation closes from IBKR history", () => {
     expect(short.errors).toEqual([
       { reason: "Too little price history", symbol: "AAPL" },
     ]);
+  });
+
+  it("rethrows unexpected storage errors from sectorRotation.collect", async () => {
+    useYahoo();
+    const { repository } = memoryRepository();
+    repository.upsertPoints = vi.fn(async () => {
+      throw new Error("unexpected db write failure");
+    });
+    const client = clientFor({
+      apiKey: PLAINTEXT,
+      repository,
+    });
+    await expect(
+      client.sectorRotation.collect({ dryRun: false })
+    ).rejects.toThrow("Internal server error");
+  });
+
+  it("guards legacy sectorRotation.collect with collectorJobs direct lease and honors AbortSignal", async () => {
+    useYahoo();
+    const { repository } = memoryRepository();
+    const makeJob = (id: string) => ({
+      collector: "sector_rotation" as const,
+      createdAt: NOW,
+      error: null,
+      finishedAt: null,
+      id,
+      leaseExpiresAt: new Date(NOW.getTime() + 600_000),
+      leaseOwner: "web:request-1",
+      payload: {},
+      prunedAt: null,
+      requestedBy: "owner",
+      result: null,
+      startedAt: NOW,
+      status: "running" as const,
+      trigger: "api" as const,
+      updatedAt: NOW,
+    });
+    const busyRepo: CollectorJobsRepository = {
+      acquireDirectLease: vi.fn(async () => ({
+        acquired: false as const,
+        activeJob: makeJob("busy-1"),
+      })),
+      claimNext: vi.fn(),
+      complete: vi.fn(),
+      enqueue: vi.fn(),
+      fail: vi.fn(),
+      lastPruneAt: vi.fn(),
+      latestByCollector: vi.fn(),
+      pruneTerminalJobs: vi.fn(),
+      renewLease: vi.fn(),
+    };
+    await expect(
+      clientFor({
+        apiKey: PLAINTEXT,
+        collectorJobs: busyRepo,
+        repository,
+      }).sectorRotation.collect({ dryRun: false })
+    ).rejects.toMatchObject({ code: "UNAVAILABLE" });
+
+    const okRepo: CollectorJobsRepository = {
+      ...busyRepo,
+      acquireDirectLease: vi.fn(async () => ({
+        acquired: true as const,
+        job: makeJob("sr-1"),
+      })),
+      complete: vi.fn(async () => makeJob("sr-1")),
+      fail: vi.fn(async () => makeJob("sr-1")),
+    };
+    const res = await clientFor({
+      apiKey: PLAINTEXT,
+      collectorJobs: okRepo,
+      repository,
+    }).sectorRotation.collect({ dryRun: false });
+    expect(res.asOf).toBe(LAST_DATE);
+    expect(okRepo.complete).toHaveBeenCalledWith(
+      expect.objectContaining({ jobId: "sr-1", leaseOwner: "web:request-1" })
+    );
+
+    // Failure records fail on lease (Error and non-Error)
+    const errRepo = memoryRepository().repository;
+    errRepo.upsertPoints = vi.fn(async () => {
+      throw "non-error-rotation";
+    });
+    await expect(
+      clientFor({
+        apiKey: PLAINTEXT,
+        collectorJobs: okRepo,
+        repository: errRepo,
+      }).sectorRotation.collect({ dryRun: false })
+    ).rejects.toThrow("Internal server error");
+    expect(okRepo.fail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        error: "non-error-rotation",
+        jobId: "sr-1",
+      })
+    );
+
+    errRepo.upsertPoints = vi.fn(async () => {
+      throw new Error("rotation-db-write-failed");
+    });
+    await expect(
+      clientFor({
+        apiKey: PLAINTEXT,
+        collectorJobs: okRepo,
+        repository: errRepo,
+      }).sectorRotation.collect({ dryRun: false })
+    ).rejects.toThrow("Internal server error");
+    expect(okRepo.fail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        error: "rotation-db-write-failed",
+        jobId: "sr-1",
+      })
+    );
+
+    // AbortSignal stops collectCloses (Yahoo, IBKR), post-fetch, and alert loop
+    const preAborted = new AbortController();
+    preAborted.abort();
+    await expect(
+      executeSectorRotationCollect({
+        dryRun: true,
+        marketHistory: null,
+        priceAlertsNtfy: null,
+        repository,
+        signal: preAborted.signal,
+      })
+    ).rejects.toThrow("Collection aborted");
+    await expect(
+      executeSectorRotationCollect({
+        dryRun: true,
+        marketHistory: HISTORY_CONFIG,
+        priceAlertsNtfy: null,
+        repository,
+        signal: preAborted.signal,
+      })
+    ).rejects.toThrow("Collection aborted");
+
+    const postFetchController = new AbortController();
+    const baseYahoo = yahooWith(DEFAULT_SPECS);
+    let calls = 0;
+    setSectorRotationOptionsForTesting({
+      fetch: vi.fn(async (url: string, init?: RequestInit) => {
+        const response = await baseYahoo(url, init);
+        calls += 1;
+        if (calls === 12) postFetchController.abort();
+        return response;
+      }) as never,
+      now: () => NOW,
+    });
+    await expect(
+      executeSectorRotationCollect({
+        dryRun: true,
+        marketHistory: null,
+        priceAlertsNtfy: null,
+        repository,
+        signal: postFetchController.signal,
+      })
+    ).rejects.toThrow("Collection aborted");
+
+    useYahoo();
+    const alertController = new AbortController();
+    const upsertAbortRepo = memoryRepository().repository;
+    const origUpsert = upsertAbortRepo.upsertPoints.bind(upsertAbortRepo);
+    upsertAbortRepo.upsertPoints = vi.fn(async (rows) => {
+      alertController.abort();
+      return origUpsert(rows);
+    });
+    await expect(
+      executeSectorRotationCollect({
+        dryRun: false,
+        marketHistory: null,
+        priceAlertsNtfy: null,
+        repository: upsertAbortRepo,
+        signal: alertController.signal,
+      })
+    ).rejects.toThrow("Collection aborted");
   });
 });

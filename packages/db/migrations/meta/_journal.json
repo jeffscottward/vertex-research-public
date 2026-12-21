@@ -862,6 +862,13 @@
       "when": 1797831721968,
       "tag": "0122_master_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 123,
+      "version": "7",
+      "when": 1797832135264,
+      "tag": "0123_collector_jobs",
+      "breakpoints": true
     }
   ]
 }

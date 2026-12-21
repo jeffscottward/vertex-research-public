@@ -82,6 +82,7 @@ vi.mock("@darkfactory/db/server", () => ({
     schedule: vi.fn(),
     finalize: mocks.close,
   })),
+  createCollectorJobsRepository: () => ({}),
   createMasterRulesRepository: () => ({
     countRules: vi.fn(),
     importPack: vi.fn(),

@@ -263,7 +263,8 @@ const fetchMembers = async (
   repository: SectorBreadthRepository,
   due: readonly SectorBreadthMemberRecord[],
   window: MemberWindow,
-  lastStartAt: number
+  lastStartAt: number,
+  signal?: AbortSignal | undefined
 ): Promise<FetchTally & { rowsInserted: number }> => {
   const tally: FetchTally = {
     failed: 0,
@@ -297,7 +298,7 @@ const fetchMembers = async (
   };
   const worker = async (): Promise<void> => {
     while (
-      !stopped &&
+      !(stopped || signal?.aborted) &&
       next < due.length &&
       !tally.throttled &&
       clock().getTime() < lastStartAt
@@ -311,6 +312,9 @@ const fetchMembers = async (
     }
   };
   await Promise.all(Array.from({ length: FETCH_CONCURRENCY }, () => worker()));
+  if (signal?.aborted) {
+    throw new SectorBreadthCollectError("Collection aborted");
+  }
   await flush();
   return { ...tally, rowsInserted };
 };
@@ -338,6 +342,92 @@ const sectorCells = (
   }));
 };
 
+export class SectorBreadthCollectError extends Error {
+  override readonly name = "SectorBreadthCollectError";
+}
+
+export type ExecuteSectorBreadthCollectInput = Readonly<{
+  acceptMembershipChanges?: Readonly<{ revisionId: number }> | undefined;
+  budgetMs: number;
+  repository: SectorBreadthRepository;
+  signal?: AbortSignal | undefined;
+}>;
+
+/** Direct-Postgres sector breadth collector service (used by background worker and legacy RPC). */
+export const executeSectorBreadthCollect = async (
+  input: ExecuteSectorBreadthCollectInput
+): Promise<SectorBreadthCollectOutput> => {
+  const now = clock();
+  const lastStartAt = now.getTime() + input.budgetMs - BUDGET_MARGIN_MS;
+  const membership = await refreshMembership(
+    input.repository,
+    await input.repository.getStatus(),
+    await input.repository.listMembers(),
+    now,
+    input.acceptMembershipChanges
+  );
+  if (input.signal?.aborted) {
+    throw new SectorBreadthCollectError("Collection aborted");
+  }
+  const status = await input.repository.getStatus();
+  const launchSession = status?.launchSession ?? null;
+  if (launchSession === null)
+    throw new SectorBreadthCollectError(
+      `No S&P 500 member list is stored and none was accepted: ${String(membership.reason)}`
+    );
+  const target = targetSession(now);
+  const have = await input.repository.symbolsWithRow(target);
+  const due = (await input.repository.listMembers()).filter(
+    (member) => member.active && !have.has(member.symbol)
+  );
+  const tally = await fetchMembers(
+    input.repository,
+    due,
+    {
+      launchSession,
+      oldest: calendarSessions(
+        target,
+        SECTOR_BREADTH_CALENDAR_SESSIONS
+      )[0] as string,
+      target,
+    },
+    lastStartAt,
+    input.signal
+  );
+  const notReached = due.length - tally.requested;
+  const counts = await input.repository.countCells({
+    launchSession,
+    sessions: [target],
+  });
+  const lowCoverageSectors = sectorCells(counts, [target])
+    .filter((sector) => sector.cells[0]?.status !== "ok")
+    .map((sector) => sector.symbol);
+  const runStatus = tally.throttled
+    ? "throttled"
+    : notReached > 0
+      ? "partial"
+      : "complete";
+  await input.repository.recordCollect({
+    at: clock(),
+    status: runStatus,
+    summary: `${target}: ${tally.fetched} of ${due.length} due members read, ${tally.failed} failed, ${notReached} not reached; ${lowCoverageSectors.length} sectors under 90%`,
+  });
+  return {
+    failed: tally.failed,
+    failures: tally.failures,
+    fetched: tally.fetched,
+    lowCoverageSectors,
+    membership,
+    notReached,
+    requested: tally.requested,
+    rowsInserted: tally.rowsInserted,
+    status: runStatus,
+    targetSession: target,
+    throttled: tally.throttled,
+    timeouts: tally.timeouts,
+  };
+};
+
 const collect = api.sectorBreadth.collect
   .use(requireOperator)
   .handler(async ({ context, input, errors }) => {
@@ -348,71 +438,56 @@ const collect = api.sectorBreadth.collect
         message: "sectorBreadth.collect needs an agent API key",
       });
     const repository = repositoryFor(context, failures);
-    const now = clock();
-    const lastStartAt = now.getTime() + input.budgetMs - BUDGET_MARGIN_MS;
-    const membership = await refreshMembership(
-      repository,
-      await repository.getStatus(),
-      await repository.listMembers(),
-      now,
-      input.acceptMembershipChanges
-    );
-    const status = await repository.getStatus();
-    const launchSession = status?.launchSession ?? null;
-    if (launchSession === null)
+    const leaseOwner = `web:${context.requestId}`.slice(0, 128);
+    const lease =
+      context.collectorJobs === undefined
+        ? null
+        : await context.collectorJobs.acquireDirectLease({
+            collector: "sector_breadth",
+            leaseOwner,
+            leaseTtlMs: Math.max(60_000, input.budgetMs + 60_000),
+            payload: { budgetMs: input.budgetMs },
+            requestedBy:
+              context.session?.user.email ?? context.principal.userId,
+            trigger: "api",
+          });
+    if (lease !== null && !lease.acquired) {
       throw failures.UNAVAILABLE({
-        message: `No S&P 500 member list is stored and none was accepted: ${String(membership.reason)}`,
+        message: "Sector breadth collection is already running",
       });
-    const target = targetSession(now);
-    const have = await repository.symbolsWithRow(target);
-    const due = (await repository.listMembers()).filter(
-      (member) => member.active && !have.has(member.symbol)
-    );
-    const tally = await fetchMembers(
-      repository,
-      due,
-      {
-        launchSession,
-        oldest: calendarSessions(
-          target,
-          SECTOR_BREADTH_CALENDAR_SESSIONS
-        )[0] as string,
-        target,
-      },
-      lastStartAt
-    );
-    const notReached = due.length - tally.requested;
-    const counts = await repository.countCells({
-      launchSession,
-      sessions: [target],
-    });
-    const lowCoverageSectors = sectorCells(counts, [target])
-      .filter((sector) => sector.cells[0]?.status !== "ok")
-      .map((sector) => sector.symbol);
-    const runStatus = tally.throttled
-      ? "throttled"
-      : notReached > 0
-        ? "partial"
-        : "complete";
-    await repository.recordCollect({
-      at: clock(),
-      status: runStatus,
-      summary: `${target}: ${tally.fetched} of ${due.length} due members read, ${tally.failed} failed, ${notReached} not reached; ${lowCoverageSectors.length} sectors under 90%`,
-    });
-    return {
-      failed: tally.failed,
-      failures: tally.failures,
-      fetched: tally.fetched,
-      lowCoverageSectors,
-      membership,
-      notReached,
-      requested: tally.requested,
-      rowsInserted: tally.rowsInserted,
-      status: runStatus,
-      targetSession: target,
-      throttled: tally.throttled,
-      timeouts: tally.timeouts,
-    };
+    }
+    try {
+      const output = await executeSectorBreadthCollect({
+        acceptMembershipChanges: input.acceptMembershipChanges,
+        budgetMs: input.budgetMs,
+        repository,
+      });
+      if (lease !== null && context.collectorJobs !== undefined) {
+        await context.collectorJobs.complete({
+          jobId: lease.job.id,
+          leaseOwner,
+          result: {
+            failed: output.failed,
+            fetched: output.fetched,
+            rowsInserted: output.rowsInserted,
+            status: output.status,
+            targetSession: output.targetSession,
+          },
+        });
+      }
+      return output;
+    } catch (error) {
+      if (lease !== null && context.collectorJobs !== undefined) {
+        await context.collectorJobs.fail({
+          error: error instanceof Error ? error.message : String(error),
+          jobId: lease.job.id,
+          leaseOwner,
+        });
+      }
+      if (error instanceof SectorBreadthCollectError)
+        throw failures.UNAVAILABLE({ message: error.message });
+      throw error;
+    }
   });
 
 /** Reads the sector breadth calendar directly from storage; returns null when uninitialized. */
