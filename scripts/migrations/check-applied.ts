@@ -137,7 +137,26 @@ ORDER BY ord, a, b;`;
 export interface MigrationSource {
   readonly sql: string;
   readonly tag: string;
+  readonly when?: number;
 }
+
+export type BackfillLedgerResult =
+  | {
+      readonly checkedCount: number;
+      readonly existingCount: number;
+      readonly missingCount: number;
+      readonly ok: true;
+      readonly sql: string;
+    }
+  | {
+      readonly code:
+        | typeof EXIT_ERROR
+        | typeof EXIT_UNAPPLIED
+        | typeof EXIT_WEB_ROLE_DRIFT;
+      readonly error: string;
+      readonly ok: false;
+      readonly report?: MigrationCheckReport;
+    };
 
 export interface SnapshotTrigger {
   readonly enabled: string;
@@ -151,7 +170,6 @@ export function makeTriggerKey(table: string, trigger: string): string {
 
 export interface DatabaseSnapshot {
   readonly appGrants: ReadonlySet<string>;
-  readonly webGrants: ReadonlySet<string>;
   readonly columns: ReadonlyMap<string, string>;
   readonly constraints: ReadonlyMap<string, string>;
   readonly functions: ReadonlySet<string>;
@@ -160,6 +178,7 @@ export interface DatabaseSnapshot {
   readonly roles: ReadonlySet<string>;
   readonly tables: ReadonlySet<string>;
   readonly triggers: ReadonlyMap<string, SnapshotTrigger>;
+  readonly webGrants: ReadonlySet<string>;
 }
 
 export type SnapshotParseResult =
@@ -238,7 +257,6 @@ interface ExtractionState extends MigrationExpectations {
 
 interface MutableSnapshot {
   readonly appGrants: Set<string>;
-  readonly webGrants: Set<string>;
   readonly columns: Map<string, string>;
   readonly constraints: Map<string, string>;
   readonly functions: Set<string>;
@@ -247,6 +265,7 @@ interface MutableSnapshot {
   readonly roles: Set<string>;
   readonly tables: Set<string>;
   readonly triggers: Map<string, SnapshotTrigger>;
+  readonly webGrants: Set<string>;
 }
 
 const SIMPLE_IDENT = '(?:"(?:[^"]|"")+"|[A-Za-z_][A-Za-z0-9_]*)';
@@ -1059,7 +1078,6 @@ export function parsePostgresSnapshot(raw: string): SnapshotParseResult {
 
   const snap: MutableSnapshot = {
     appGrants: new Set(),
-    webGrants: new Set(),
     columns: new Map(),
     constraints: new Map(),
     functions: new Set(),
@@ -1068,6 +1086,7 @@ export function parsePostgresSnapshot(raw: string): SnapshotParseResult {
     roles: new Set(),
     tables: new Set(),
     triggers: new Map(),
+    webGrants: new Set(),
   };
 
   for (const line of lines.slice(startIdx + 1, endIdx)) {
@@ -1331,11 +1350,16 @@ export function defaultRunGit(
   };
 }
 
-function parseJournalTags(
+interface ParsedJournalEntry {
+  readonly tag: string;
+  readonly when?: number;
+}
+
+function parseJournalEntries(
   rawJson: string,
   commitSha: string
 ):
-  | { readonly ok: true; readonly tags: readonly string[] }
+  | { readonly ok: true; readonly entries: readonly ParsedJournalEntry[] }
   | { readonly error: string; readonly ok: false } {
   let parsed: unknown;
   try {
@@ -1357,7 +1381,7 @@ function parseJournalTags(
       ok: false,
     };
   }
-  const tags: string[] = [];
+  const entries: ParsedJournalEntry[] = [];
   for (const entry of parsed.entries) {
     const tag =
       typeof entry === "object" &&
@@ -1372,9 +1396,16 @@ function parseJournalTags(
         ok: false,
       };
     }
-    tags.push(tag);
+    const when =
+      "when" in entry &&
+      typeof entry.when === "number" &&
+      Number.isSafeInteger(entry.when) &&
+      entry.when >= 0
+        ? entry.when
+        : undefined;
+    entries.push(when === undefined ? { tag } : { tag, when });
   }
-  return { ok: true, tags };
+  return { entries, ok: true };
 }
 
 /** Reads the Drizzle migration journal and all SQL files for a specific commit SHA. */
@@ -1391,14 +1422,14 @@ export function loadMigrationsFromGit(
     };
   }
 
-  const parsedTags = parseJournalTags(journalRes.stdout, commitSha);
-  if (!parsedTags.ok) {
-    return parsedTags;
+  const parsedEntries = parseJournalEntries(journalRes.stdout, commitSha);
+  if (!parsedEntries.ok) {
+    return parsedEntries;
   }
 
   const migrations: MigrationSource[] = [];
-  for (const tag of parsedTags.tags) {
-    const sqlPath = `${MIGRATIONS_DIR}/${tag}.sql`;
+  for (const entry of parsedEntries.entries) {
+    const sqlPath = `${MIGRATIONS_DIR}/${entry.tag}.sql`;
     const sqlRes = runGit(gitDir, ["show", `${commitSha}:${sqlPath}`]);
     if (!sqlRes.ok) {
       return {
@@ -1406,18 +1437,105 @@ export function loadMigrationsFromGit(
         ok: false,
       };
     }
-    migrations.push({ sql: sqlRes.stdout, tag });
+    migrations.push(
+      entry.when === undefined
+        ? { sql: sqlRes.stdout, tag: entry.tag }
+        : { sql: sqlRes.stdout, tag: entry.tag, when: entry.when }
+    );
   }
 
   return { migrations, ok: true };
 }
 
+/**
+ * Generates idempotent SQL to backfill missing rows in `drizzle.__drizzle_migrations`
+ * matching Drizzle 0.45.4's exact schema (`id SERIAL PRIMARY KEY, hash text NOT NULL, created_at bigint`).
+ * Fails closed if any journal migration is structurally unapplied, if `vertex_web` privileges drift,
+ * or if any migration lacks a valid non-negative integer `when` timestamp.
+ * Intended to execute via `psql -X -v ON_ERROR_STOP=1 --single-transaction` (no embedded BEGIN/COMMIT).
+ */
+export function buildBackfillLedgerSql(
+  migrations: readonly MigrationSource[],
+  snapshot: DatabaseSnapshot
+): BackfillLedgerResult {
+  const report = checkAppliedMigrations(migrations, snapshot);
+  if (report.missing.length > 0) {
+    return {
+      code: EXIT_UNAPPLIED,
+      error: `refusing ledger backfill: ${report.missing.length} migration(s) are not structurally applied`,
+      ok: false,
+      report,
+    };
+  }
+  if (report.webRoleProblems.length > 0) {
+    return {
+      code: EXIT_WEB_ROLE_DRIFT,
+      error: `refusing ledger backfill: ${WEB_ROLE} privileges differ from ${APP_ROLE} on ${report.webRoleProblems.length} table(s)`,
+      ok: false,
+      report,
+    };
+  }
+
+  const inserts: string[] = [];
+  for (const migration of migrations) {
+    const hash = createHash("sha256").update(migration.sql).digest("hex");
+    if (snapshot.ledgerHashes.has(hash)) {
+      continue;
+    }
+    if (
+      migration.when === undefined ||
+      !Number.isSafeInteger(migration.when) ||
+      migration.when < 0
+    ) {
+      return {
+        code: EXIT_ERROR,
+        error: `migration ${migration.tag} is missing a valid non-negative integer "when" timestamp in ${JOURNAL_PATH}`,
+        ok: false,
+      };
+    }
+    inserts.push(
+      `-- ${migration.tag}\nINSERT INTO "drizzle"."__drizzle_migrations" ("hash", "created_at")\nSELECT '${hash}', ${migration.when}\nWHERE NOT EXISTS (\n  SELECT 1 FROM "drizzle"."__drizzle_migrations" WHERE "hash" = '${hash}'\n);`
+    );
+  }
+
+  if (inserts.length === 0) {
+    return {
+      checkedCount: migrations.length,
+      existingCount: report.ledgerCount,
+      missingCount: 0,
+      ok: true,
+      sql: "",
+    };
+  }
+
+  const header = [
+    'CREATE SCHEMA IF NOT EXISTS "drizzle";',
+    'CREATE TABLE IF NOT EXISTS "drizzle"."__drizzle_migrations" (',
+    "  id SERIAL PRIMARY KEY,",
+    "  hash text NOT NULL,",
+    "  created_at bigint",
+    ");",
+  ].join("\n");
+
+  return {
+    checkedCount: migrations.length,
+    existingCount: report.ledgerCount,
+    missingCount: inserts.length,
+    ok: true,
+    sql: `${header}\n${inserts.join("\n")}`,
+  };
+}
+
 const CLI_USAGE =
-  "usage: node scripts/db-migrations-check.ts (--print-sql | --git-dir <dir> --sha <commit>)";
+  "usage: node scripts/db-migrations-check.ts (--print-sql | [--backfill-sql] --git-dir <dir> --sha <commit>)";
 
 type ParsedCliArgs =
   | { readonly mode: "print-sql" }
-  | { readonly gitDir: string; readonly mode: "check"; readonly sha: string }
+  | {
+      readonly gitDir: string;
+      readonly mode: "backfill-sql" | "check";
+      readonly sha: string;
+    }
   | { readonly mode: "usage" };
 
 function parseCliArgs(args: readonly string[]): ParsedCliArgs {
@@ -1426,9 +1544,12 @@ function parseCliArgs(args: readonly string[]): ParsedCliArgs {
   }
   let gitDir = "";
   let sha = "";
+  let backfill = false;
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
-    if (arg === "--git-dir") {
+    if (arg === "--backfill-sql") {
+      backfill = true;
+    } else if (arg === "--git-dir") {
       gitDir = args[i + 1] ?? "";
       i += 1;
     } else if (arg === "--sha") {
@@ -1441,10 +1562,41 @@ function parseCliArgs(args: readonly string[]): ParsedCliArgs {
   if (gitDir.length === 0 || sha.length === 0) {
     return { mode: "usage" };
   }
-  return { gitDir, mode: "check", sha };
+  return { gitDir, mode: backfill ? "backfill-sql" : "check", sha };
 }
 
-/** CLI entry point invoked by `infra/quant-vps/web/restart-when-idle.sh`. */
+function reportCheckFailure(
+  report: MigrationCheckReport,
+  stdout: (line: string) => void
+): number {
+  if (report.missing.length > 0) {
+    stdout(`${report.missing.length} build migration(s) not applied on prod:`);
+  }
+  for (const item of report.missing) {
+    const shown = item.reasons.slice(0, MAX_REASONS_PER_MIGRATION);
+    const extra = item.reasons.length - shown.length;
+    const suffix = extra > 0 ? ` (+${extra} more)` : "";
+    stdout(`  - ${item.tag}: ${shown.join("; ")}${suffix}`);
+  }
+  if (report.webRoleProblems.length > 0) {
+    stdout(
+      `${WEB_ROLE} privileges differ from ${APP_ROLE} on ${report.webRoleProblems.length} table(s); run infra/quant-vps/web/web-db-role.sql as postgres:`
+    );
+    const shown = report.webRoleProblems.slice(0, MAX_REASONS_PER_MIGRATION);
+    for (const line of shown) {
+      stdout(`  - ${line}`);
+    }
+    if (report.webRoleProblems.length > shown.length) {
+      stdout(
+        `  (+${report.webRoleProblems.length - shown.length} more tables)`
+      );
+    }
+    return EXIT_WEB_ROLE_DRIFT;
+  }
+  return EXIT_UNAPPLIED;
+}
+
+/** CLI entry point invoked by `infra/quant-vps/web/restart-when-idle.sh` and `backfill-migrations-ledger.sh`. */
 export function runMigrationCheckCli(
   args: readonly string[],
   deps: MigrationCheckCliDeps
@@ -1458,7 +1610,7 @@ export function runMigrationCheckCli(
     deps.stdout(CLI_USAGE);
     return EXIT_ERROR;
   }
-  const { gitDir, sha } = parsedArgs;
+  const { gitDir, mode, sha } = parsedArgs;
 
   let rawSnapshot: string;
   try {
@@ -1483,6 +1635,21 @@ export function runMigrationCheckCli(
     return EXIT_ERROR;
   }
 
+  if (mode === "backfill-sql") {
+    const backfill = buildBackfillLedgerSql(loaded.migrations, parsed.snapshot);
+    if (!backfill.ok) {
+      if (backfill.report) {
+        return reportCheckFailure(backfill.report, deps.stdout);
+      }
+      deps.stdout(backfill.error);
+      return backfill.code;
+    }
+    if (backfill.sql.length > 0) {
+      deps.stdout(backfill.sql);
+    }
+    return EXIT_APPLIED;
+  }
+
   const report = checkAppliedMigrations(loaded.migrations, parsed.snapshot);
   if (report.ok) {
     deps.stdout(
@@ -1491,31 +1658,5 @@ export function runMigrationCheckCli(
     return EXIT_APPLIED;
   }
 
-  if (report.missing.length > 0) {
-    deps.stdout(
-      `${report.missing.length} build migration(s) not applied on prod:`
-    );
-  }
-  for (const item of report.missing) {
-    const shown = item.reasons.slice(0, MAX_REASONS_PER_MIGRATION);
-    const extra = item.reasons.length - shown.length;
-    const suffix = extra > 0 ? ` (+${extra} more)` : "";
-    deps.stdout(`  - ${item.tag}: ${shown.join("; ")}${suffix}`);
-  }
-  if (report.webRoleProblems.length > 0) {
-    deps.stdout(
-      `${WEB_ROLE} privileges differ from ${APP_ROLE} on ${report.webRoleProblems.length} table(s); run infra/quant-vps/web/web-db-role.sql as postgres:`
-    );
-    const shown = report.webRoleProblems.slice(0, MAX_REASONS_PER_MIGRATION);
-    for (const line of shown) {
-      deps.stdout(`  - ${line}`);
-    }
-    if (report.webRoleProblems.length > shown.length) {
-      deps.stdout(
-        `  (+${report.webRoleProblems.length - shown.length} more tables)`
-      );
-    }
-    return EXIT_WEB_ROLE_DRIFT;
-  }
-  return EXIT_UNAPPLIED;
+  return reportCheckFailure(report, deps.stdout);
 }
