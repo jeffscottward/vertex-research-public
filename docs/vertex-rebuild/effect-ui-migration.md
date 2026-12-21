@@ -1,5 +1,7 @@
 # Effect UI Migration for `apps/web`
 
+> **Superseded (2026-12-20, card `vertex-architect-audit-f8x9-fixes`):** `packages/effect-ui` and `packages/effect-ui-kit` were removed (~43.5k LOC) and `FeatureFlagsPanel` was ported back to native `@darkfactory/ui` (shadcn/ui) per architecture audit `vertex-architect-audit-f8x9` (finding P1-3). This file remains as historical pilot documentation.
+
 ![Before and after architecture and UI comparison for upgrading apps/web to Effect UI with ShadCn dark tokens](./effect-ui-migration-before-after.svg)
 
 > **EGM Review Status:** Consolidated Goldfish Review completed (14 findings, 14 `PROPOSE FIX` applied via Auto Accept; see [goldfish_review_report.md](./designs/vertex-gauntlet-effect-ui/goldfish_review_report.md)).

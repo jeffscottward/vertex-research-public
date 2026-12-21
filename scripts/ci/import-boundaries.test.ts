@@ -34,7 +34,7 @@ describe("isWorkspaceSourceFile", () => {
     expect(isWorkspaceSourceFile("packages/api/src/server/foo.test.ts")).toBe(
       false
     );
-    expect(isWorkspaceSourceFile("packages/effect-ui/vendor/index.js")).toBe(
+    expect(isWorkspaceSourceFile("packages/example/vendor/index.js")).toBe(
       false
     );
     expect(isWorkspaceSourceFile("packages/auth/generated/schema.ts")).toBe(

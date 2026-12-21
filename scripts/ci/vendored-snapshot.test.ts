@@ -1,23 +1,29 @@
 import { createHash } from "node:crypto";
-import { readdir, readFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
-// Vendored snapshots (Effect-TS/ui, pending npm): every file under a package's `vendor/` folder is
-// listed in the `vendor.sha512` manifest next to that folder, one `<sha512 hex>  <path>` line per
-// file, sorted by path. This test recomputes each hash, so a missing, extra or changed file fails,
-// and it requires the full 40-character upstream commit id in each NOTICE.md.
+// Vendored snapshots: every workspace package under `packages/*` that carries a `vendor/` folder
+// or `vendor.sha512` manifest must pair both with a `NOTICE.md` naming a full 40-character upstream
+// commit id. Every file under `vendor/` must match its `<sha512 hex>  <path>` line in `vendor.sha512`,
+// sorted by path.
 //
-// After replacing a snapshot, write its manifest again from the package folder:
+// After adding or replacing a snapshot, write its manifest from the package folder:
 //   find vendor -type f | LC_ALL=C sort | xargs sha512sum > vendor.sha512
 // and check it the same way: `sha512sum --check --quiet vendor.sha512`.
 const root = fileURLToPath(new URL("../../", import.meta.url));
+const packagesRoot = join(root, "packages");
 
-const SNAPSHOTS = [
-  { directory: "packages/effect-ui", name: "@effect/ui" },
-  { directory: "packages/effect-ui-kit", name: "@effect/ui-kit" },
-] as const;
 const VENDOR_FOLDER = "vendor";
 const MANIFEST_FILE = "vendor.sha512";
 const MANIFEST_LINE = /^([0-9a-f]{128}) {2}(vendor\/[^\s\\]+)$/u;
@@ -110,10 +116,38 @@ const NO_DIFFERENCE: SnapshotDifference = {
   missing: [],
 };
 
-const noticeCommit = async (directory: string): Promise<string> => {
-  const notice = await readFile(join(root, directory, "NOTICE.md"), "utf8");
+const noticeCommit = async (packageDirectory: string): Promise<string> => {
+  const notice = await readFile(join(packageDirectory, "NOTICE.md"), "utf8");
   return NOTICE_COMMIT.exec(notice)?.[1] ?? "";
 };
+
+const discoverVendoredPackages = async (
+  parentDirectory: string
+): Promise<readonly string[]> => {
+  const entries = await readdir(parentDirectory, { withFileTypes: true });
+  const directories: string[] = [];
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const packageDirectory = join(parentDirectory, entry.name);
+    if (
+      existsSync(join(packageDirectory, VENDOR_FOLDER)) ||
+      existsSync(join(packageDirectory, MANIFEST_FILE))
+    ) {
+      directories.push(packageDirectory);
+    }
+  }
+  return directories.sort(byCodeUnit);
+};
+
+const tempDirectories: string[] = [];
+
+afterEach(async () => {
+  await Promise.all(
+    tempDirectories
+      .splice(0)
+      .map((dir) => rm(dir, { force: true, recursive: true }))
+  );
+});
 
 describe("vendored snapshot check", () => {
   const HASH_A = "a".repeat(128);
@@ -160,51 +194,51 @@ describe("vendored snapshot check", () => {
     });
     expect(compareSnapshot(manifest, manifest)).toEqual(NO_DIFFERENCE);
   });
-});
 
-describe.each(SNAPSHOTS)("vendored snapshot $name", ({ directory }) => {
-  const packageDirectory = join(root, directory);
-
-  it("matches its manifest: no missing, extra or changed file", async () => {
-    const manifest = parseManifest(
-      await readFile(join(packageDirectory, MANIFEST_FILE), "utf8")
+  it("hashes nested vendor files and reads full upstream commit ids from NOTICE.md", async () => {
+    const packageDir = await mkdtemp(join(tmpdir(), "df-vendored-snapshot-"));
+    tempDirectories.push(packageDir);
+    await mkdir(join(packageDir, "vendor", "nested"), { recursive: true });
+    await writeFile(
+      join(packageDir, "vendor", "a.js"),
+      "export const a = 1;\n"
     );
-    const files = await vendoredFiles(packageDirectory, VENDOR_FOLDER);
-    expect(files.length).toBeGreaterThan(0);
-    expect(
-      compareSnapshot(manifest, await hashFiles(packageDirectory, files))
-    ).toEqual(NO_DIFFERENCE);
-    expect(manifest.size).toBe(files.length);
+    await writeFile(
+      join(packageDir, "vendor", "nested", "b.js"),
+      "export const b = 2;\n"
+    );
+    const commitId = "0123456789abcdef0123456789abcdef01234567";
+    await writeFile(
+      join(packageDir, "NOTICE.md"),
+      `# Notice\n- **Commit:** \`${commitId}\`\n`
+    );
+
+    const files = await vendoredFiles(packageDir, VENDOR_FOLDER);
+    expect(files).toEqual(["vendor/a.js", "vendor/nested/b.js"]);
+
+    const hashes = await hashFiles(packageDir, files);
+    const manifestText = `${files
+      .map((file) => `${hashes.get(file)}  ${file}`)
+      .join("\n")}\n`;
+    expect(compareSnapshot(parseManifest(manifestText), hashes)).toEqual(
+      NO_DIFFERENCE
+    );
+    expect(await noticeCommit(packageDir)).toBe(commitId);
   });
 
-  it("names the full upstream commit id in NOTICE.md", async () => {
-    expect(await noticeCommit(directory)).toMatch(FULL_COMMIT_ID);
-  });
-
-  it("names the same commit as its package description", async () => {
-    const manifest: unknown = JSON.parse(
-      await readFile(join(packageDirectory, "package.json"), "utf8")
-    );
-    const description =
-      typeof manifest === "object" &&
-      manifest !== null &&
-      "description" in manifest &&
-      typeof manifest.description === "string"
-        ? manifest.description
-        : "";
-    const shortId = /Effect-TS\/ui ([0-9a-f]{7,40})\b/u.exec(description)?.[1];
-    expect(shortId).toBeDefined();
-    expect((await noticeCommit(directory)).startsWith(shortId ?? "?")).toBe(
-      true
-    );
-  });
-});
-
-describe("vendored snapshots", () => {
-  it("come from one upstream commit", async () => {
-    const commits = await Promise.all(
-      SNAPSHOTS.map(({ directory }) => noticeCommit(directory))
-    );
-    expect(new Set(commits).size).toBe(1);
+  it("verifies every workspace package that ships vendor/ or vendor.sha512", async () => {
+    const vendored = await discoverVendoredPackages(packagesRoot);
+    for (const packageDirectory of vendored) {
+      const manifest = parseManifest(
+        await readFile(join(packageDirectory, MANIFEST_FILE), "utf8")
+      );
+      const files = await vendoredFiles(packageDirectory, VENDOR_FOLDER);
+      expect(files.length).toBeGreaterThan(0);
+      expect(
+        compareSnapshot(manifest, await hashFiles(packageDirectory, files))
+      ).toEqual(NO_DIFFERENCE);
+      expect(manifest.size).toBe(files.length);
+      expect(await noticeCommit(packageDirectory)).toMatch(FULL_COMMIT_ID);
+    }
   });
 });

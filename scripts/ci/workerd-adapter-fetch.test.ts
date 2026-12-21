@@ -833,8 +833,6 @@ const NON_WORKERD_OR_CLIENT_FETCH_FILES: Readonly<Record<string, string>> = {
     "Browser client oRPC provider, not workerd",
   "apps/web/src/lib/passkey-factor-client.ts":
     "Browser-only WebAuthn passkey factor client calling same-origin /api/auth/passkey-factor/*",
-  "packages/effect-ui/vendor/Query.js":
-    "Vendored browser client Effect UI query module (dynamically loaded in browser useEffect, not workerd)",
   "packages/jobs/src/server/model-relay.ts":
     "Node/Linux sandbox worker (packages/jobs maps workerd export to unsupported.ts)",
 };

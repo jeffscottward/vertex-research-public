@@ -188,10 +188,6 @@ const CLIENT_OPTIMIZE_DEPS_INCLUDE = [
   "@tanstack/charts/react",
   "d3-scale",
   "klinecharts",
-  "@effect/ui",
-  "@effect/ui/html",
-  "@effect/ui-kit",
-  "effect",
 ] as const;
 const CLIENT_OPTIMIZE_DEPS_EXCLUDE = ["next/link"] as const;
 const SERVER_OPTIMIZE_DEPS_INCLUDE = [
