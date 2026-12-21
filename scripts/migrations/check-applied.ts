@@ -1478,6 +1478,13 @@ export function buildBackfillLedgerSql(
 
   const inserts: string[] = [];
   for (const migration of migrations) {
+    if (!TAG_PATTERN.test(migration.tag)) {
+      return {
+        code: EXIT_ERROR,
+        error: `migration tag "${migration.tag}" is invalid`,
+        ok: false,
+      };
+    }
     const hash = createHash("sha256").update(migration.sql).digest("hex");
     if (snapshot.ledgerHashes.has(hash)) {
       continue;

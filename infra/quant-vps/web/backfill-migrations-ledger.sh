@@ -50,7 +50,7 @@ while [ $# -gt 0 ]; do
       shift
       ;;
     --sha)
-      [ $# -ge 2 ] || usage
+      [ $# -ge 2 ] && [ -n "$2" ] || usage
       sha="$2"
       shift 2
       ;;
@@ -102,38 +102,42 @@ run_checker() {
 
 read -r -a ssh_cmd <<<"${VERTEX_MIGRATE_SSH:-ssh -o BatchMode=yes -o ConnectTimeout=15 quantvps}"
 
+err_file="$(mktemp)"
+trap 'rm -f "$err_file"' EXIT
+
 fetch_snapshot() {
   local query="$1"
   printf '%s\n' "$query" | "${ssh_cmd[@]}" \
     'docker exec -i vertex-postgres psql -U postgres -d vertex_research_development -X -A -t -F "$(printf '\''\t'\'')" -v ON_ERROR_STOP=1'
 }
 
-snap_sql="$(run_checker --print-sql 2>&1)" || {
-  echo "backfill-migrations-ledger: cannot print snapshot SQL: $snap_sql" >&2
+snap_sql="$(run_checker --print-sql 2>"$err_file")" || {
+  echo "backfill-migrations-ledger: cannot print snapshot SQL: $snap_sql $(cat "$err_file")" >&2
   exit 2
 }
 
-snap="$(fetch_snapshot "$snap_sql" 2>&1)" || {
-  echo "backfill-migrations-ledger: cannot read migration snapshot from vertex-postgres: $snap" >&2
+snap="$(fetch_snapshot "$snap_sql" 2>"$err_file")" || {
+  echo "backfill-migrations-ledger: cannot read migration snapshot from vertex-postgres: $snap $(cat "$err_file")" >&2
   exit 5
 }
 if [ -z "$snap" ]; then
-  echo "backfill-migrations-ledger: empty snapshot from vertex-postgres" >&2
+  echo "backfill-migrations-ledger: empty snapshot from vertex-postgres: $(cat "$err_file")" >&2
   exit 5
 fi
 
 backfill_out=""
 backfill_rc=0
-backfill_out="$(printf '%s\n' "$snap" | run_checker --backfill-sql --git-dir "$GIT_DIR" --sha "$sha" 2>&1)" || backfill_rc=$?
+backfill_out="$(printf '%s\n' "$snap" | run_checker --backfill-sql --git-dir "$GIT_DIR" --sha "$sha" 2>"$err_file")" || backfill_rc=$?
 case "$backfill_rc" in
   0) ;;
   3 | 4)
     echo "backfill-migrations-ledger: preflight refused (nothing changed):" >&2
     printf '%s\n' "$backfill_out" >&2
+    [ ! -s "$err_file" ] || cat "$err_file" >&2
     exit 4
     ;;
   *)
-    echo "backfill-migrations-ledger: checker error (exit $backfill_rc): $backfill_out" >&2
+    echo "backfill-migrations-ledger: checker error (exit $backfill_rc): $backfill_out $(cat "$err_file")" >&2
     exit 2
     ;;
 esac
@@ -159,16 +163,16 @@ apply_out="$(
   exit 5
 }
 
-fresh_snap="$(fetch_snapshot "$snap_sql" 2>&1)" || {
-  echo "backfill-migrations-ledger: post-backfill snapshot read failed: $fresh_snap" >&2
+fresh_snap="$(fetch_snapshot "$snap_sql" 2>"$err_file")" || {
+  echo "backfill-migrations-ledger: post-backfill snapshot read failed: $fresh_snap $(cat "$err_file")" >&2
   exit 6
 }
-verify_out="$(printf '%s\n' "$fresh_snap" | run_checker --git-dir "$GIT_DIR" --sha "$sha" 2>&1)" || {
-  echo "backfill-migrations-ledger: post-backfill verification failed: $verify_out" >&2
+verify_out="$(printf '%s\n' "$fresh_snap" | run_checker --git-dir "$GIT_DIR" --sha "$sha" 2>"$err_file")" || {
+  echo "backfill-migrations-ledger: post-backfill verification failed: $verify_out $(cat "$err_file")" >&2
   exit 6
 }
-remaining_sql="$(printf '%s\n' "$fresh_snap" | run_checker --backfill-sql --git-dir "$GIT_DIR" --sha "$sha" 2>&1)" || {
-  echo "backfill-migrations-ledger: post-backfill ledger check failed: $remaining_sql" >&2
+remaining_sql="$(printf '%s\n' "$fresh_snap" | run_checker --backfill-sql --git-dir "$GIT_DIR" --sha "$sha" 2>"$err_file")" || {
+  echo "backfill-migrations-ledger: post-backfill ledger check failed: $remaining_sql $(cat "$err_file")" >&2
   exit 6
 }
 if [ -n "$remaining_sql" ]; then

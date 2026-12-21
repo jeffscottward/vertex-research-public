@@ -1471,6 +1471,23 @@ describe("runMigrationCheckCli", () => {
         expect(badRes.report).toBeUndefined();
       }
     }
+
+    const badTagRes = buildBackfillLedgerSql(
+      [
+        {
+          sql: sql0,
+          tag: "0000_alpha\nDROP TABLE x;--",
+          when: 1_700_000_000_000,
+        },
+      ],
+      okSnap
+    );
+    expect(badTagRes.ok).toBe(false);
+    if (!badTagRes.ok) {
+      expect(badTagRes.code).toBe(EXIT_ERROR);
+      expect(badTagRes.error).toContain("is invalid");
+      expect(badTagRes.report).toBeUndefined();
+    }
   });
 
   it("runMigrationCheckCli --backfill-sql emits SQL, no-op, and fails closed on errors", () => {

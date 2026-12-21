@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Shared fail-closed QuantVPS market-hours guard sourced by rig-side deploy and backfill scripts.
-# Standalone QuantVPS scripts (install-history.sh, install-portfolio.sh, install-recovery.sh,
-# odte-quotes/install.sh) inline the exact same block between the marker comments below; parity is
-# enforced by infra/quant-vps/market-hours-guard.test.ts.
+# Standalone QuantVPS scripts (install-history.sh, install-recovery.sh) inline the exact same block
+# between the marker comments below; parity is enforced by infra/quant-vps/market-hours-guard.test.ts.
 # market-hours-guard:start
 # Owner rule 2026-11-16: no QuantVPS deploy during market hours. This script refuses on Monday to
 # Friday from 08:30 to 16:00 New York time, and when the time cannot be read: GNU date falls back to

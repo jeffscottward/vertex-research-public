@@ -290,11 +290,67 @@ describe("backfill-migrations-ledger.sh", () => {
     expect(res.stderr).toContain("unrecorded hashes remaining");
   });
 
-  it("rejects unknown arguments with exit 2", () => {
-    const res = spawnSync("bash", [scriptPath, "--bogus"], {
+  it("keeps SSH and checker stderr warnings out of snapshot and backfill SQL stdout", () => {
+    const fx = createFixtureRepo();
+    const completeSnap = [
+      "@@START\t\t\t",
+      `H\t${fx.hash0}\t\t`,
+      `H\t${fx.hash1}\t\t`,
+      "T\talpha\t\t",
+      "T\tbeta\t\t",
+      "C\talpha\tid\tNO",
+      "C\tbeta\tid\tNO",
+      "@@END\t\t\t",
+    ].join("\n");
+    const noisySsh = join(fx.base, "noisy-ssh");
+    const snapFile = join(fx.base, "noisy-snap.txt");
+    writeFileSync(snapFile, completeSnap);
+    writeFileSync(
+      noisySsh,
+      `#!/usr/bin/env bash
+set -euo pipefail
+echo "Warning: SSH banner noise on stderr" >&2
+cat >/dev/null
+cat "${snapFile}"
+`
+    );
+    chmodSync(noisySsh, 0o755);
+
+    const noisyChecker = join(fx.base, "noisy-checker");
+    const realChecker = fileURLToPath(
+      new URL("../../../scripts/db-migrations-check.ts", import.meta.url)
+    );
+    writeFileSync(
+      noisyChecker,
+      `#!/usr/bin/env bash
+set -euo pipefail
+echo "ExperimentalWarning: Type Stripping is an experimental feature" >&2
+exec bun "${realChecker}" "$@"
+`
+    );
+    chmodSync(noisyChecker, 0o755);
+
+    const res = spawnSync("bash", [scriptPath, "--sha", fx.sha], {
       encoding: "utf8",
+      env: {
+        ...process.env,
+        VERTEX_DEPLOY_GIT_DIR: fx.repo,
+        VERTEX_DEPLOY_NY_TIME: "6 1200 EST",
+        VERTEX_MIGRATE_SSH: noisySsh,
+        VERTEX_MIGRATIONS_CHECKER: noisyChecker,
+      },
     });
-    expect(res.status).toBe(2);
-    expect(res.stderr).toContain("usage:");
+    expect(res.status).toBe(0);
+    expect(res.stdout).toContain("ledger already complete");
+  });
+
+  it("rejects unknown arguments and empty --sha with exit 2", () => {
+    for (const args of [["--bogus"], ["--sha"], ["--sha", ""]]) {
+      const res = spawnSync("bash", [scriptPath, ...args], {
+        encoding: "utf8",
+      });
+      expect(res.status).toBe(2);
+      expect(res.stderr).toContain("usage:");
+    }
   });
 });
