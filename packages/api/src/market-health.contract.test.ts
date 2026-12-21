@@ -87,6 +87,21 @@ describe("marketHealth contract schemas", () => {
         unit: "price",
       }).success
     ).toBe(true);
+    expect(
+      MarketHealthTickerSchema.safeParse({
+        ...baseTicker,
+        group: "macro",
+        href: "/stock/BWET",
+        lastPrice: 645,
+        name: "Tanker Freight / Shipping (Breakwave ETF)",
+        previousClose: 638.5,
+        source: "yahoo",
+        sparkline: [638.5, 641.2, 645],
+        status: "yahoo_delayed",
+        symbol: "BWET",
+        unit: "price",
+      }).success
+    ).toBe(true);
     expect(MarketHealthTickerSchema.safeParse(storedDailyTicker).success).toBe(
       true
     );

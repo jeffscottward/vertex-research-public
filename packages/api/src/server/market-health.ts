@@ -221,6 +221,16 @@ export const MARKET_HEALTH_UNIVERSE: readonly MarketHealthTickerSpec[] =
     },
     {
       group: "macro",
+      href: "/stock/BWET",
+      ibkr: { exchange: "SMART", secType: "STK", symbol: "BWET", useRTH: true },
+      kind: "quote",
+      name: "Tanker Freight / Shipping (Breakwave ETF)",
+      symbol: "BWET",
+      unit: "price",
+      yahooSymbol: "BWET",
+    },
+    {
+      group: "macro",
       href: null,
       ibkr: null,
       kind: "quote",
