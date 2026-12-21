@@ -116,12 +116,26 @@ describe("database package boundaries", () => {
   });
 
   return it("keeps the schema export free of Node and PostgreSQL client imports", async () => {
-    const schemaSource = await readFile(
-      new URL("../schema/index.ts", import.meta.url),
-      "utf8"
-    );
-    expect(schemaSource).not.toMatch(/from\s+["']node:/);
-    return expect(schemaSource).not.toMatch(/from\s+["'](?:pg|postgres)["']/);
+    const schemaDirectory = new URL("../schema/", import.meta.url);
+    const schemaFiles = [
+      "index.ts",
+      "timestamp.ts",
+      "auth-core.ts",
+      "watchlist-baskets.ts",
+      "research-ops.ts",
+      "assistant.ts",
+      "market-signals.ts",
+      "sealed-holdout.ts",
+      "sector-breadth.ts",
+    ];
+    for (const file of schemaFiles) {
+      const schemaSource = await readFile(
+        new URL(file, schemaDirectory),
+        "utf8"
+      );
+      expect(schemaSource, file).not.toMatch(/from\s+["']node:/);
+      expect(schemaSource, file).not.toMatch(/from\s+["'](?:pg|postgres)["']/);
+    }
   });
 });
 
