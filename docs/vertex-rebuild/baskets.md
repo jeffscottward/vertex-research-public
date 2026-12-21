@@ -1,6 +1,6 @@
 # Custom baskets
 
-Updated: 2026-11-28. Tracking only. A basket is a private, named list of symbols with weights, shown as a price index ("fake ETF"). It places no order, creates no intent, holds no quantity and has no broker link.
+Updated: 2026-12-20. Tracking only. A basket is a private, named list of symbols with weights, shown as a price index ("fake ETF"). It places no order, creates no intent, holds no quantity and has no broker link.
 
 ## Purpose
 
@@ -55,6 +55,12 @@ Each basket entry accepts either equal weighting (`"weighting": "equal"` with `"
 
 ```sh
 DATABASE_URL=... VERTEX_BASKET_OWNER_EMAIL=... bun run vertex:baskets:seed -- /path/to/baskets.json --dry-run
+```
+
+Built-in tracked research presets (such as `gaetano-research`, symbol `GAETANO`, defined in `scripts/baskets/gaetano-research.ts` and documented in `research/theses/gaetano-research-2026-12.md`) can also be validated or seeded directly without a JSON file:
+
+```sh
+DATABASE_URL=... VERTEX_BASKET_OWNER_EMAIL=... bun run vertex:baskets:seed -- --preset gaetano-research --dry-run
 ```
 
 ## Known limits

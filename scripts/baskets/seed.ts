@@ -1,5 +1,5 @@
 // Seeds named custom baskets ("fake ETFs") for one user through the basket repository.
-// Usage: DATABASE_URL=... VERTEX_BASKET_OWNER_EMAIL=... bun run vertex:baskets:seed -- <seed.json> [--dry-run]
+// Usage: DATABASE_URL=... VERTEX_BASKET_OWNER_EMAIL=... bun run vertex:baskets:seed -- <seed.json>|--preset <name> [--dry-run]
 // seed.json: { baskets: [{ symbol, name, weighting: "equal", members: ["VSXY", ...] } | { symbol, name, weighting: "custom", members: [{ symbol: "ANT", weight: "0.09" }, ...] }] }.
 // Existing baskets with the same symbol are kept unchanged, so a rerun is safe.
 // It writes tracking rows only; nothing here creates orders or connects to a broker.
@@ -17,8 +17,32 @@ import {
   validateBasketMembers,
 } from "@darkfactory/db/server";
 
+import {
+  buildGaetanoBasketSeed,
+  GAETANO_RESEARCH_SNAPSHOT,
+} from "./gaetano-research.ts";
+
 const USAGE =
-  "usage: bun run vertex:baskets:seed -- <seed.json> [--dry-run] (env DATABASE_URL, VERTEX_BASKET_OWNER_EMAIL)";
+  "usage: bun run vertex:baskets:seed -- <seed.json>|--preset <name> [--dry-run] (env DATABASE_URL, VERTEX_BASKET_OWNER_EMAIL)";
+
+type PresetEntry = Readonly<{
+  asOf: string;
+  cashPct: number;
+  investedPct: number;
+  build: () => BasketSeed;
+}>;
+
+const BASKET_PRESETS: ReadonlyMap<string, PresetEntry> = new Map([
+  [
+    GAETANO_RESEARCH_SNAPSHOT.presetId,
+    {
+      asOf: GAETANO_RESEARCH_SNAPSHOT.asOf,
+      build: buildGaetanoBasketSeed,
+      cashPct: GAETANO_RESEARCH_SNAPSHOT.cashPct,
+      investedPct: GAETANO_RESEARCH_SNAPSHOT.investedPct,
+    },
+  ],
+]);
 
 const isCustomMemberRecord = (
   entry: unknown
@@ -100,17 +124,86 @@ export const parseBasketSeeds = (text: string): BasketSeed[] => {
   });
 };
 
+type ParsedCli = Readonly<{
+  dryRun: boolean;
+  presetName: string | null;
+  seedPath: string | null;
+}>;
+
+const PRESET_PREFIX = "--preset=";
+
+const parsePresetValue = (
+  value: string | undefined,
+  existing: string | null
+): string => {
+  if (existing !== null) throw new Error(USAGE);
+  const trimmed = value?.trim() ?? "";
+  if (trimmed === "" || trimmed.startsWith("--")) {
+    throw new Error(USAGE);
+  }
+  return trimmed;
+};
+
+const parseCliArgs = (argv: readonly string[]): ParsedCli => {
+  let dryRun = false;
+  let presetName: string | null = null;
+  const paths: string[] = [];
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index] as string;
+    if (arg === "--dry-run") {
+      dryRun = true;
+    } else if (arg === "--preset") {
+      presetName = parsePresetValue(argv[index + 1], presetName);
+      index += 1;
+    } else if (arg.startsWith(PRESET_PREFIX)) {
+      presetName = parsePresetValue(
+        arg.slice(PRESET_PREFIX.length),
+        presetName
+      );
+    } else {
+      paths.push(arg);
+    }
+  }
+  if (presetName !== null) {
+    if (paths.length > 0) throw new Error(USAGE);
+    return { dryRun, presetName, seedPath: null };
+  }
+  if (paths.length !== 1) throw new Error(USAGE);
+  return { dryRun, presetName: null, seedPath: paths[0] as string };
+};
+
 const run = async (
   argv: readonly string[],
   env: NodeJS.ProcessEnv
 ): Promise<string> => {
-  const dryRun = argv.includes("--dry-run");
-  const paths = argv.filter((arg) => arg !== "--dry-run");
-  const [seedPath] = paths;
-  if (seedPath === undefined || paths.length !== 1) throw new Error(USAGE);
-  const seeds = parseBasketSeeds(await readFile(seedPath, "utf8"));
+  const { dryRun, presetName, seedPath } = parseCliArgs(argv);
+  let seeds: BasketSeed[];
+  let presetMeta: Readonly<{
+    asOf: string;
+    cashPct: number;
+    investedPct: number;
+    preset: string;
+  }> | null = null;
+  if (presetName === null) {
+    seeds = parseBasketSeeds(await readFile(seedPath as string, "utf8"));
+  } else {
+    const preset = BASKET_PRESETS.get(presetName);
+    if (preset === undefined) {
+      throw new Error(
+        `unknown basket preset: ${presetName} (available: ${[...BASKET_PRESETS.keys()].join(", ")})`
+      );
+    }
+    seeds = [preset.build()];
+    presetMeta = {
+      asOf: preset.asOf,
+      cashPct: preset.cashPct,
+      investedPct: preset.investedPct,
+      preset: presetName,
+    };
+  }
   if (dryRun) {
     return JSON.stringify({
+      ...(presetMeta ?? {}),
       baskets: seeds.map((seed) => ({
         members: seed.members.length,
         symbol: seed.symbol,

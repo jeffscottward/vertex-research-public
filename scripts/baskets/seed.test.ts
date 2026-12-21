@@ -306,4 +306,93 @@ describe("runBasketSeed", () => {
     expect(err.join("")).toContain("basket seed failed: storage offline");
     expect(fakes.close).toHaveBeenCalledTimes(1);
   });
+
+  it("supports built-in --preset gaetano-research in dry-run and live seed modes", async () => {
+    await expect(
+      runScript(["--preset", "gaetano-research", "--dry-run"], {})
+    ).resolves.toBe(0);
+    expect(fakes.createNodeDatabase).not.toHaveBeenCalled();
+    expect(JSON.parse(out.join(""))).toEqual({
+      asOf: "2026-12-18",
+      baskets: [{ members: 29, symbol: "GAETANO" }],
+      cashPct: 42.35,
+      dryRun: true,
+      investedPct: 57.65,
+      preset: "gaetano-research",
+    });
+
+    out = [];
+    await expect(
+      runScript(["--preset=gaetano-research", "--dry-run"], {})
+    ).resolves.toBe(0);
+    expect(JSON.parse(out.join(""))).toEqual({
+      asOf: "2026-12-18",
+      baskets: [{ members: 29, symbol: "GAETANO" }],
+      cashPct: 42.35,
+      dryRun: true,
+      investedPct: 57.65,
+      preset: "gaetano-research",
+    });
+
+    out = [];
+    fakes.seedUserBaskets.mockResolvedValueOnce({
+      created: ["GAETANO"],
+      skipped: [],
+    });
+    await expect(runScript(["--preset", "gaetano-research"])).resolves.toBe(0);
+    expect(fakes.seedUserBaskets).toHaveBeenCalledWith(
+      { fake: "repository" },
+      "user-a",
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: "Gaetano Research",
+          symbol: "GAETANO",
+        }),
+      ])
+    );
+    expect(JSON.parse(out.join(""))).toEqual({
+      created: ["GAETANO"],
+      skipped: [],
+    });
+  });
+
+  it("rejects missing, blank, unknown, or combined --preset arguments", async () => {
+    await expect(runScript(["--preset"])).resolves.toBe(1);
+    expect(err.join("")).toContain("usage:");
+    err = [];
+    await expect(runScript(["--preset", "--dry-run"])).resolves.toBe(1);
+    expect(err.join("")).toContain("usage:");
+    err = [];
+    await expect(runScript(["--preset", "   "])).resolves.toBe(1);
+    expect(err.join("")).toContain("usage:");
+    err = [];
+    await expect(
+      runScript(["--preset", "gaetano-research", write(SEED)])
+    ).resolves.toBe(1);
+    expect(err.join("")).toContain("usage:");
+    err = [];
+    await expect(runScript(["--preset="])).resolves.toBe(1);
+    expect(err.join("")).toContain("usage:");
+    err = [];
+    await expect(
+      runScript([
+        "--preset",
+        "gaetano-research",
+        "--preset",
+        "gaetano-research",
+      ])
+    ).resolves.toBe(1);
+    expect(err.join("")).toContain("usage:");
+    err = [];
+    await expect(
+      runScript(["--preset=gaetano-research", "--preset=other"])
+    ).resolves.toBe(1);
+    expect(err.join("")).toContain("usage:");
+    err = [];
+    await expect(runScript(["--preset", "unknown-bucket"])).resolves.toBe(1);
+    expect(err.join("")).toContain("unknown basket preset: unknown-bucket");
+    err = [];
+    await expect(runScript(["--preset", "toString"])).resolves.toBe(1);
+    expect(err.join("")).toContain("unknown basket preset: toString");
+  });
 });
