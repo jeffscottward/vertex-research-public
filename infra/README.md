@@ -6,7 +6,7 @@ Every deployment unit, systemd template, Docker Compose file, and host runbook l
 
 | Path | Target host | Purpose |
 | --- | --- | --- |
-| `infra/quant-vps/` | QuantVPS | Canonical execution-host directory: `web/` (`vertex-web.service`, Caddy proxy, idle-aware deploy/restart scripts, `engine-status/`), `exec-node/` (Docker Compose for IBKR Gateway + Nautilus Trader), `status/`, `history/`, `odte-quotes/`, `portfolio/`, `recovery/`, `research-lenses/`, `systemd/` |
+| `infra/quant-vps/` | QuantVPS | Canonical execution-host directory: `web/` (`vertex-web.service`, Caddy proxy, idle-aware deploy/restart and ledger-backfill scripts, `engine-status/`), `lib/` (shared `market-hours-guard.sh` and `install-node-collector.sh` helper used by all 5 Node-bundled QuantVPS collectors), `exec-node/` (Docker Compose for IBKR Gateway + Nautilus Trader), `status/`, `history/`, `odte-quotes/`, `portfolio/`, `recovery/`, `research-lenses/`, `systemd/` |
 | `infra/openbb/rig/` | Rig | Scheduled OpenBB research data collector (`vertex-openbb.service`, `tick-runner`) |
 | `infra/openbb/freshness/` | QuantVPS | OpenBB daily price / 1d bar freshness alert timer (installs to `/opt/vertex-openbb-freshness`) |
 | `infra/openbb/overdue/` | QuantVPS | OpenBB & Smart Money source-overdue alert timer (installs to `/opt/vertex-openbb-overdue`) |
