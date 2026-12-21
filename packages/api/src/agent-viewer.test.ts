@@ -273,6 +273,7 @@ const REVIEWED_READS: readonly string[] = [
   "baskets.valuation",
   "breadth90.get",
   "clickLog.query",
+  "collectorJobs.latest",
   "congressTrades.feed",
   "connectivity.health",
   "crossAsset.get",

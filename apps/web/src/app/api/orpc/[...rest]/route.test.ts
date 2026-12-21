@@ -124,6 +124,7 @@ vi.mock("@darkfactory/config/server", () => ({
   parseServerEnv: mocks.parseServerEnv,
 }));
 vi.mock("@darkfactory/db/server", () => ({
+  createCollectorJobsRepository: vi.fn(() => ({})),
   createContactThrottleRepository: mocks.createContactThrottleRepository,
   createMasterRulesRepository: mocks.createMasterRulesRepository,
   createRepositories: mocks.createRepositories,

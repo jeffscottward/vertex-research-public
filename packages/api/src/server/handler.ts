@@ -77,6 +77,8 @@ export const AGENT_API_KEY_PROCEDURE_ROOTS: readonly string[] = Object.freeze([
 // and read-only agent viewer sessions only.
 export const AGENT_API_KEY_PROCEDURE_PATHS: readonly string[] = Object.freeze([
   "autopilot.campaigns.tick",
+  "collectorJobs.enqueue",
+  "collectorJobs.latest",
   "sectorBreadth.calendar",
   "sectorBreadth.collect",
   "sectorRotation.collect",

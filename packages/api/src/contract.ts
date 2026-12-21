@@ -58,6 +58,7 @@ import { lseDataContract } from "./contracts/lse-data.ts";
 import { openbbOverdueContract } from "./contracts/openbb-overdue.ts";
 import { openbbPriceFreshnessContract } from "./contracts/price-freshness.ts";
 import { sectorRotationContract } from "./contracts/sector-rotation.ts";
+import { collectorJobsContract } from "./contracts/collector-jobs.ts";
 import { sectorBreadthContract } from "./contracts/sector-breadth.ts";
 import { breadth90Contract } from "./contracts/breadth-90.ts";
 import { economicDashboardContract } from "./contracts/economic-dashboard.ts";
@@ -402,6 +403,7 @@ export const appContract = {
   vertexOrders: vertexOrdersContract,
   paperOrders: paperOrdersContract,
   assistant: assistantContract,
+  collectorJobs: collectorJobsContract,
 };
 
 export type FeatureItemInput = z.input<typeof FeatureItemSchema>;

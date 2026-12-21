@@ -381,4 +381,89 @@ describe("runFlowTick", () => {
       "NVDA options ok items=25 events=2 25 prints"
     );
   });
+
+  it("enqueues a background flow job in --enqueue mode and treats 503/network errors as transient", async () => {
+    const out: string[] = [];
+    const err: string[] = [];
+    const urls: string[] = [];
+    expect(
+      await runFlowTick({
+        argv: ["--enqueue"],
+        env: {
+          VERTEX_AGENT_API_KEY: "vk_test",
+          VERTEX_ORIGIN: "https://vertex.test",
+        },
+        post: async (url) => {
+          urls.push(url);
+          return Response.json({
+            json: {
+              deduplicated: true,
+              job: { id: "job-flow-1", status: "queued" },
+            },
+          });
+        },
+        stderr: { write: (t) => err.push(t) },
+        stdout: { write: (t) => out.push(t) },
+      })
+    ).toBe(0);
+    expect(urls).toEqual([
+      "https://vertex.test/api/orpc/collectorJobs/enqueue",
+    ]);
+    expect(out.join("")).toContain("enqueued flow job=job-flow-1");
+
+    // Transient 503 and network failure exit 0 (retries next minute)
+    expect(
+      await runFlowTick({
+        argv: [],
+        env: {
+          VERTEX_AGENT_API_KEY: "vk_test",
+          VERTEX_COLLECTOR_ENQUEUE: "1",
+          VERTEX_ORIGIN: "https://vertex.test",
+        },
+        post: async () => new Response("restarting", { status: 503 }),
+        stderr: { write: (t) => err.push(t) },
+        stdout: { write: (t) => out.push(t) },
+      })
+    ).toBe(0);
+    expect(
+      await runFlowTick({
+        argv: ["--enqueue"],
+        env: {
+          VERTEX_AGENT_API_KEY: "vk_test",
+          VERTEX_ORIGIN: "https://vertex.test",
+        },
+        post: async () => {
+          throw new Error("ECONNREFUSED");
+        },
+        stderr: { write: (t) => err.push(t) },
+        stdout: { write: (t) => out.push(t) },
+      })
+    ).toBe(0);
+
+    // Non-transient 400 and unexpected shape exit 1
+    expect(
+      await runFlowTick({
+        argv: ["--enqueue"],
+        env: {
+          VERTEX_AGENT_API_KEY: "vk_test",
+          VERTEX_ORIGIN: "https://vertex.test",
+        },
+        post: async () => new Response("bad", { status: 400 }),
+        stderr: { write: (t) => err.push(t) },
+        stdout: { write: (t) => out.push(t) },
+      })
+    ).toBe(1);
+    expect(
+      await runFlowTick({
+        argv: ["--enqueue"],
+        env: {
+          VERTEX_AGENT_API_KEY: "vk_test",
+          VERTEX_ORIGIN: "https://vertex.test",
+        },
+        post: async () => Response.json({ json: { wrong: true } }),
+        stderr: { write: (t) => err.push(t) },
+        stdout: { write: (t) => out.push(t) },
+      })
+    ).toBe(1);
+  });
 });

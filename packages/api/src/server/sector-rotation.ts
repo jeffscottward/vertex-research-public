@@ -38,6 +38,7 @@ import { newYorkClock } from "../signal-alerts.ts";
 import { staplesRelative } from "../staples-relative.ts";
 import type { ApiContext } from "./context.ts";
 import type { DeployStatusConfig, DeployStatusFetch } from "./deploy-status.ts";
+import type { PriceAlertsNtfyConfig } from "./service-config.ts";
 import {
   DAILY_HISTORY_DURATION,
   FallbackFailure,
@@ -246,10 +247,14 @@ const fetchAllBars = async (
   symbols: readonly string[],
   range: CloseRange,
   // context.marketHistory: absent means not configured.
-  config: DeployStatusConfig | null | undefined
+  config: DeployStatusConfig | null | undefined,
+  signal?: AbortSignal | undefined
 ): Promise<Map<string, BarsResult>> => {
   const out = new Map<string, BarsResult>();
   for (let start = 0; start < symbols.length; start += FETCH_CONCURRENCY) {
+    if (signal?.aborted === true) {
+      throw new SectorRotationCollectError("Collection aborted");
+    }
     const batch = symbols.slice(start, start + FETCH_CONCURRENCY);
     const results = await Promise.all(
       batch.map((symbol) => fetchCloses(symbol, range, config ?? null))
@@ -280,19 +285,24 @@ const COLLECT_IBKR_BUDGET_MS = 400_000;
  */
 const collectCloses = async (
   symbols: readonly string[],
-  config: DeployStatusConfig | null | undefined
+  config: DeployStatusConfig | null | undefined,
+  signal?: AbortSignal | undefined
 ): Promise<Map<string, BarsResult>> => {
   if (config === null || config === undefined)
-    return fetchAllBars(symbols, COLLECT_RANGE, null);
+    return fetchAllBars(symbols, COLLECT_RANGE, null, signal);
   const started = clock().getTime();
   const out = new Map<string, BarsResult>();
   for (const symbol of symbols) {
+    if (signal?.aborted === true) {
+      throw new SectorRotationCollectError("Collection aborted");
+    }
     const read =
       clock().getTime() - started + COLLECT_SYMBOL_WORST_MS >
       COLLECT_IBKR_BUDGET_MS
         ? null
         : await fetchCloses(symbol, COLLECT_RANGE, config, true);
-    if (read?.ibkr !== true) return fetchAllBars(symbols, COLLECT_RANGE, null);
+    if (read?.ibkr !== true)
+      return fetchAllBars(symbols, COLLECT_RANGE, null, signal);
     out.set(symbol, read.result);
   }
   return out;
@@ -444,7 +454,7 @@ const computeSectorPoints = (
  */
 const recordAndSend = async (
   repository: SectorRotationRepository,
-  context: ApiContext,
+  priceAlertsNtfy: PriceAlertsNtfyConfig | null,
   transition: SectorRotationTransition,
   line: string,
   now: Date
@@ -457,7 +467,7 @@ const recordAndSend = async (
   if (!(await repository.recordAlert({ ...key, createdAt: now, line })))
     return null;
   const delivery = await sendPriceAlertsNtfy(
-    context.priceAlertsNtfy ?? null,
+    priceAlertsNtfy,
     { body: line, title: NOTIFICATION_TITLE },
     `sector-rotation:${key.symbol}:${key.quadrant}:${key.enteredOn}`,
     now,
@@ -465,6 +475,104 @@ const recordAndSend = async (
   );
   await repository.recordDelivery({ ...key, delivery });
   return { ...transition, delivery, line };
+};
+
+export class SectorRotationCollectError extends Error {
+  override readonly name = "SectorRotationCollectError";
+}
+
+const DIRECT_LEASE_TTL_MS = 600_000;
+
+export type ExecuteSectorRotationCollectInput = Readonly<{
+  dryRun: boolean;
+  marketHistory: DeployStatusConfig | null | undefined;
+  priceAlertsNtfy: PriceAlertsNtfyConfig | null | undefined;
+  repository: SectorRotationRepository;
+  signal?: AbortSignal | undefined;
+}>;
+
+/** Direct-Postgres sector rotation collector service (used by background worker and legacy RPC). */
+export const executeSectorRotationCollect = async (
+  input: ExecuteSectorRotationCollectInput
+) => {
+  const now = clock();
+  const fetched = await collectCloses(
+    [SECTOR_ROTATION_BENCHMARK, ...SECTOR_SYMBOLS],
+    input.marketHistory,
+    input.signal
+  );
+  if (input.signal?.aborted) {
+    throw new SectorRotationCollectError("Collection aborted");
+  }
+  const benchmark = fetched.get(SECTOR_ROTATION_BENCHMARK) as BarsResult;
+  if (!benchmark.ok)
+    throw new SectorRotationCollectError(
+      `${SECTOR_ROTATION_BENCHMARK}: ${benchmark.reason}`
+    );
+  const { asOf, daily, fetchErrors, records } = computeSectorPoints(
+    fetched,
+    benchmark.bars.closes,
+    now
+  );
+  if (asOf === undefined)
+    throw new SectorRotationCollectError("No sector has enough price history");
+  const stored = input.dryRun
+    ? { daily: 0, weekly: 0 }
+    : {
+        daily: await input.repository.upsertPoints(records.daily),
+        weekly: await input.repository.upsertPoints(records.weekly),
+      };
+  const transitions: SectorRotationTransition[] = [];
+  const alerts: SectorRotationAlert[] = [];
+  const alertFrom = daysBefore(asOf, ALERT_LOOKBACK_DAYS);
+  for (const { name, symbol } of SECTOR_ROTATION_SECTORS) {
+    if (input.signal?.aborted) {
+      throw new SectorRotationCollectError("Collection aborted");
+    }
+    const points = daily.get(symbol) ?? [];
+    for (const change of quadrantChanges(points))
+      if (change.date === asOf) transitions.push({ ...change, name, symbol });
+    // Alert the current Leading or Lagging streak when it began inside the look-back window, so a
+    // missed run still alerts and an entry that already reversed does not.
+    const latest = latestOf(points);
+    if (
+      latest === null ||
+      latest.date !== asOf ||
+      latest.since < alertFrom ||
+      !ALERT_QUADRANTS.includes(latest.quadrant)
+    )
+      continue;
+    // A short history (new listing) can start inside the window with no point before the streak.
+    const before = points.at(-1 - latest.periods);
+    if (before === undefined) continue;
+    const transition = {
+      date: latest.since,
+      from: before.quadrant,
+      name,
+      symbol,
+      to: latest.quadrant,
+    };
+    const line = sectorRotationAlertLine(transition, latest);
+    const alert = input.dryRun
+      ? { ...transition, delivery: "dry-run" as const, line }
+      : await recordAndSend(
+          input.repository,
+          input.priceAlertsNtfy ?? null,
+          transition,
+          line,
+          now
+        );
+    if (alert === null) continue;
+    alerts.push(alert);
+  }
+  return {
+    alerts,
+    asOf,
+    dryRun: input.dryRun,
+    fetchErrors,
+    stored,
+    transitions,
+  };
 };
 
 const collect = api.sectorRotation.collect
@@ -477,73 +585,56 @@ const collect = api.sectorRotation.collect
         message: "sectorRotation.collect needs an agent API key",
       });
     const repository = repositoryFor(context, failures);
-    const now = clock();
-    const fetched = await collectCloses(
-      [SECTOR_ROTATION_BENCHMARK, ...SECTOR_SYMBOLS],
-      context.marketHistory
-    );
-    const benchmark = fetched.get(SECTOR_ROTATION_BENCHMARK) as BarsResult;
-    if (!benchmark.ok)
+    const leaseOwner = `web:${context.requestId}`.slice(0, 128);
+    const lease =
+      context.collectorJobs === undefined
+        ? null
+        : await context.collectorJobs.acquireDirectLease({
+            collector: "sector_rotation",
+            leaseOwner,
+            leaseTtlMs: DIRECT_LEASE_TTL_MS,
+            payload: { dryRun: input.dryRun },
+            requestedBy:
+              context.session?.user.email ?? context.principal.userId,
+            trigger: "api",
+          });
+    if (lease !== null && !lease.acquired) {
       throw failures.UNAVAILABLE({
-        message: `${SECTOR_ROTATION_BENCHMARK}: ${benchmark.reason}`,
+        message: "Sector rotation collection is already running",
       });
-    const { asOf, daily, fetchErrors, records } = computeSectorPoints(
-      fetched,
-      benchmark.bars.closes,
-      now
-    );
-    if (asOf === undefined)
-      throw failures.UNAVAILABLE({
-        message: "No sector has enough price history",
-      });
-    const stored = input.dryRun
-      ? { daily: 0, weekly: 0 }
-      : {
-          daily: await repository.upsertPoints(records.daily),
-          weekly: await repository.upsertPoints(records.weekly),
-        };
-    const transitions: SectorRotationTransition[] = [];
-    const alerts: SectorRotationAlert[] = [];
-    const alertFrom = daysBefore(asOf, ALERT_LOOKBACK_DAYS);
-    for (const { name, symbol } of SECTOR_ROTATION_SECTORS) {
-      const points = daily.get(symbol) ?? [];
-      for (const change of quadrantChanges(points))
-        if (change.date === asOf) transitions.push({ ...change, name, symbol });
-      // Alert the current Leading or Lagging streak when it began inside the look-back window, so a
-      // missed run still alerts and an entry that already reversed does not.
-      const latest = latestOf(points);
-      if (
-        latest === null ||
-        latest.date !== asOf ||
-        latest.since < alertFrom ||
-        !ALERT_QUADRANTS.includes(latest.quadrant)
-      )
-        continue;
-      // A short history (new listing) can start inside the window with no point before the streak.
-      const before = points.at(-1 - latest.periods);
-      if (before === undefined) continue;
-      const transition = {
-        date: latest.since,
-        from: before.quadrant,
-        name,
-        symbol,
-        to: latest.quadrant,
-      };
-      const line = sectorRotationAlertLine(transition, latest);
-      const alert = input.dryRun
-        ? { ...transition, delivery: "dry-run" as const, line }
-        : await recordAndSend(repository, context, transition, line, now);
-      if (alert === null) continue;
-      alerts.push(alert);
     }
-    return {
-      alerts,
-      asOf,
-      dryRun: input.dryRun,
-      fetchErrors,
-      stored,
-      transitions,
-    };
+    try {
+      const output = await executeSectorRotationCollect({
+        dryRun: input.dryRun,
+        marketHistory: context.marketHistory,
+        priceAlertsNtfy: context.priceAlertsNtfy,
+        repository,
+      });
+      if (lease !== null && context.collectorJobs !== undefined) {
+        await context.collectorJobs.complete({
+          jobId: lease.job.id,
+          leaseOwner,
+          result: {
+            alerts: output.alerts.length,
+            asOf: output.asOf,
+            storedDaily: output.stored.daily,
+            storedWeekly: output.stored.weekly,
+          },
+        });
+      }
+      return output;
+    } catch (error) {
+      if (lease !== null && context.collectorJobs !== undefined) {
+        await context.collectorJobs.fail({
+          error: error instanceof Error ? error.message : String(error),
+          jobId: lease.job.id,
+          leaseOwner,
+        });
+      }
+      if (error instanceof SectorRotationCollectError)
+        throw failures.UNAVAILABLE({ message: error.message });
+      throw error;
+    }
   });
 
 const recordChatDelivery = api.sectorRotation.recordChatDelivery

@@ -22,6 +22,7 @@ const driver = vi.hoisted(() => {
   const pools: Array<{
     options: unknown;
     end: ReturnType<typeof vi.fn>;
+    on: ReturnType<typeof vi.fn>;
   }> = [];
   const databases: Array<{
     client: unknown;
@@ -70,6 +71,7 @@ const driver = vi.hoisted(() => {
   class Pool {
     options: unknown;
     end = vi.fn(async () => undefined);
+    on = vi.fn(() => this);
 
     constructor(options: unknown) {
       this.options = options;
@@ -1365,6 +1367,24 @@ describe("database client factories", () => {
     const poolFailure = new Error("pool close failed");
     driver.pools[0]!.end.mockRejectedValueOnce(poolFailure);
     return await expect(poolResource.close()).rejects.toBe(poolFailure);
+  });
+
+  it("forwards queryTimeoutMillis and attaches onError on createNodeDatabase pools", async () => {
+    const onError = vi.fn();
+    const resource = createNodeDatabase({
+      connectionString: CONNECTION_STRING,
+      maxConnections: 4,
+      onError,
+      queryTimeoutMillis: 30_000,
+    });
+    expect(driver.pools).toHaveLength(1);
+    expect(driver.pools[0]?.options).toMatchObject({
+      connectionString: CONNECTION_STRING,
+      max: 4,
+      query_timeout: 30_000,
+    });
+    expect(driver.pools[0]?.on).toHaveBeenCalledWith("error", onError);
+    await resource.close();
   });
 
   return it("propagates migration-provider failures without rewriting them", async () => {

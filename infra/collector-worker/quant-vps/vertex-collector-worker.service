@@ -1,0 +1,38 @@
+# Vertex background collector worker (research only: sector_rotation, sector_breadth, flow).
+# Claims queued collector_jobs rows from Postgres and writes results directly to Postgres so
+# multi-minute batch fetches never hold vertex-web HTTP slots or block restart-when-idle.sh.
+# No order, arming, risk-gate, or live trading paths.
+# See docs/vertex-rebuild/designs/vertex-arch-f8x9-p2-async-collectors/design.md.
+[Unit]
+Description=Vertex background collector worker (research only)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/vertex-collector-worker/worker.env
+WorkingDirectory=/opt/vertex-collector-worker
+ExecStart=/opt/vertex-autopilot/bin/node /opt/vertex-collector-worker/vertex-collector-worker.mjs
+Restart=on-failure
+RestartSec=10s
+TimeoutStopSec=30
+Nice=10
+DynamicUser=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictNamespaces=yes
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target

@@ -76,14 +76,70 @@ type TickResult = Readonly<{
   lines: string[];
 }>;
 
+const EnqueueSchema = z.object({
+  json: z.object({
+    deduplicated: z.boolean(),
+    job: z.object({
+      id: z.string(),
+      status: z.string(),
+    }),
+  }),
+});
+
 const tick = async (io: FlowTickIo): Promise<TickResult> => {
   const unknown = io.argv.filter(
-    (argument) => argument !== "--dry-run" && argument !== "--seed"
+    (argument) =>
+      argument !== "--dry-run" &&
+      argument !== "--seed" &&
+      argument !== "--enqueue"
   );
   if (unknown.length > 0)
     throw new Error(`unknown argument: ${unknown.join(" ")}`);
   const apiKey = required(io.env, "VERTEX_AGENT_API_KEY");
   const origin = new URL(required(io.env, "VERTEX_ORIGIN")).origin;
+  const enqueueMode =
+    io.argv.includes("--enqueue") ||
+    io.env["VERTEX_COLLECTOR_ENQUEUE"]?.trim() === "1";
+  if (
+    enqueueMode &&
+    !io.argv.includes("--dry-run") &&
+    !io.argv.includes("--seed")
+  ) {
+    const response = await io
+      .post(`${origin}/api/orpc/collectorJobs/enqueue`, {
+        body: JSON.stringify({ json: { collector: "flow" } }),
+        headers: {
+          "content-type": "application/json",
+          origin,
+          "x-api-key": apiKey,
+        },
+        method: "POST",
+      })
+      .catch((error: unknown) => {
+        throw new TransientError(
+          `collectorJobs.enqueue unreachable: ${messageOf(error)}`
+        );
+      });
+    const text = await response.text();
+    if (TRANSIENT_STATUSES.has(response.status))
+      throw new TransientError(
+        `collectorJobs.enqueue returned HTTP ${response.status}: ${text.slice(0, 300)}`
+      );
+    if (!response.ok)
+      throw new Error(
+        `collectorJobs.enqueue returned HTTP ${response.status}: ${text.slice(0, 300)}`
+      );
+    const parsed = EnqueueSchema.safeParse(JSON.parse(text));
+    if (!parsed.success)
+      throw new Error("collectorJobs.enqueue returned an unexpected shape");
+    const { deduplicated, job } = parsed.data.json;
+    return {
+      exitCode: 0,
+      lines: [
+        `enqueued flow job=${job.id} status=${job.status} deduplicated=${String(deduplicated)}`,
+      ],
+    };
+  }
   const response = await io
     .post(`${origin}/api/orpc/flow/collect`, {
       body: JSON.stringify({

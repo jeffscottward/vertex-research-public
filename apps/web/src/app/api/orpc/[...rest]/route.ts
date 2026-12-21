@@ -42,6 +42,7 @@ import {
 import {
   type BackgroundTaskScheduler,
   type ContactThrottleResult,
+  createCollectorJobsRepository,
   createContactThrottleRepository,
   createMasterRulesRepository,
   createRepositories,
@@ -445,6 +446,7 @@ const handleOrpcRuntimeRequestInner = async (
             contact = admitted;
           }
           const context = createApiContext(effectiveRequest, {
+            collectorJobs: createCollectorJobsRepository(scope.db),
             masterRules: createMasterRulesRepository(scope.db),
             repositories: createRepositories(scope.db),
             ...vertexContextDependencies(scope, effectiveRequest, (internal) =>

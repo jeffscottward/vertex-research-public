@@ -180,6 +180,8 @@ export type FlowCollectDeps = Readonly<{
     | null;
   /** Milliseconds since the run started (the budget line). */
   elapsedMs: () => number;
+  /** Optional abort signal checked between source/symbol steps. */
+  signal?: AbortSignal | undefined;
 }>;
 
 export type Run = FlowCollectOutput["runs"][number];

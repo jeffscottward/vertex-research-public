@@ -946,6 +946,150 @@ describe("SectorRotationWorkspace", () => {
     return expect(container.textContent).not.toContain("stale failure");
   });
 
+  it("reloads stored sector rotation and sector breadth when background collector jobs finish", async () => {
+    vi.useFakeTimers();
+    const mapCalls = vi.fn(async () => mapFixture());
+    const breadthCalls = vi.fn(async () => {
+      throw new Error("not collected");
+    });
+    let poll = 0;
+    const queuedSr = {
+      collector: "sector_rotation" as const,
+      createdAt: "2026-12-21T05:00:00.000Z",
+      error: null,
+      finishedAt: null,
+      id: "sr-1",
+      requestedBy: "op@vertex.test",
+      result: null,
+      startedAt: null,
+      status: "queued" as const,
+      trigger: "operator" as const,
+      updatedAt: "2026-12-21T05:00:00.000Z",
+    };
+    const collectorJobsGateway = {
+      enqueue: vi.fn(async () => ({ deduplicated: false, job: queuedSr })),
+      latest: vi.fn(async () => {
+        poll += 1;
+        if (poll === 1) {
+          return {
+            jobs: { flow: null, sector_breadth: null, sector_rotation: null },
+          };
+        }
+        return {
+          jobs: {
+            flow: null,
+            sector_breadth: {
+              ...queuedSr,
+              collector: "sector_breadth" as const,
+              finishedAt: "2026-12-21T05:00:05.000Z",
+              id: "sb-1",
+              status: "succeeded" as const,
+            },
+            sector_rotation: {
+              ...queuedSr,
+              finishedAt: "2026-12-21T05:00:04.000Z",
+              status: "succeeded" as const,
+            },
+          },
+        };
+      }),
+    };
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    roots.push(root);
+    await act(async () => {
+      root.render(
+        <SectorRotationWorkspace
+          breadthGateway={{ calendar: breadthCalls }}
+          collectorJobsGateway={collectorJobsGateway}
+          gateway={{
+            map: mapCalls,
+            universes: async () => [SECTORS_PRESET],
+          }}
+        />
+      );
+      await flush();
+    });
+    const beforeMap = mapCalls.mock.calls.length;
+    const beforeBreadth = breadthCalls.mock.calls.length;
+    const btn = container.querySelector(
+      "[data-collector-enqueue='sector_rotation']"
+    ) as HTMLButtonElement;
+    await act(async () => {
+      btn.click();
+      await flush();
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3100);
+      await flush();
+    });
+    expect(mapCalls.mock.calls.length).toBeGreaterThan(beforeMap);
+    expect(breadthCalls.mock.calls.length).toBeGreaterThan(beforeBreadth);
+
+    // On a custom universe, sector_rotation completion does not refetch custom tickers
+    let customPoll = 0;
+    const customMap = vi.fn(async () => mapFixture({ universe: "custom" }));
+    const customContainer = document.createElement("div");
+    document.body.append(customContainer);
+    const customRoot = createRoot(customContainer);
+    roots.push(customRoot);
+    await act(async () => {
+      customRoot.render(
+        <SectorRotationWorkspace
+          breadthGateway={{ calendar: breadthCalls }}
+          collectorJobsGateway={{
+            enqueue: vi.fn(async () => ({
+              deduplicated: false,
+              job: queuedSr,
+            })),
+            latest: vi.fn(async () => {
+              customPoll += 1;
+              return {
+                jobs: {
+                  flow: null,
+                  sector_breadth: null,
+                  sector_rotation:
+                    customPoll === 1
+                      ? null
+                      : {
+                          ...queuedSr,
+                          finishedAt: "2026-12-21T05:00:08.000Z",
+                          id: "sr-custom",
+                          status: "succeeded" as const,
+                        },
+                },
+              };
+            }),
+          }}
+          gateway={{
+            map: customMap,
+            universes: async () => [SECTORS_PRESET, WATCHLIST],
+          }}
+          initial={{
+            tailLength: 10,
+            timeframe: "weekly",
+            universeId: "watchlist",
+          }}
+        />
+      );
+      await flush();
+    });
+    const customBefore = customMap.mock.calls.length;
+    const customBtn = customContainer.querySelector(
+      "[data-collector-enqueue='sector_rotation']"
+    ) as HTMLButtonElement;
+    await act(async () => {
+      customBtn.click();
+      await flush();
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3100);
+      await flush();
+    });
+    expect(customMap.mock.calls.length).toBe(customBefore);
+  });
+
   return it("creates the browser gateway when none is supplied", async () => {
     vi.stubGlobal(
       "fetch",

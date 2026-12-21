@@ -126,7 +126,9 @@ import {
   VERTEX_VIZ_VARS,
 } from "../../../features/viz/vertex-viz-tokens.ts";
 import { loadFailedLabel } from "../../status-time.ts";
+import type { CollectorJobsGateway } from "../../../features/collector-jobs/polling.ts";
 import { OperatorAccessRequired } from "../agent-ops-client.tsx";
+import { CollectorJobControl } from "../collector-job-control.tsx";
 import { describeApiFailure } from "../api-failure.ts";
 import { SegmentedPills, tablistNextIndex } from "../terminal-controls.tsx";
 import { WallDriftBadge } from "../wall-drift-badge.tsx";
@@ -962,10 +964,17 @@ const SnapshotView = ({ snapshot }: Readonly<{ snapshot: FlowSnapshot }>) => (
 );
 
 export const FlowWorkspace = ({
+  collectorJobsGateway,
   gateway: supplied,
   refreshMs = FLOW_REFRESH_MS,
-}: Readonly<{ gateway?: FlowGateway; refreshMs?: number }>) => {
+}: Readonly<{
+  collectorJobsGateway?: CollectorJobsGateway | undefined;
+  gateway?: FlowGateway;
+  refreshMs?: number;
+}>) => {
   const [gateway] = useState(() => supplied ?? createBrowserFlowGateway());
+  const showCollectorControl =
+    supplied === undefined || collectorJobsGateway !== undefined;
   const [activeTab, setActiveTab] = useState<FlowDeskTab>("overview");
   const [symbol, setSymbol] = useState<FlowSymbol>("SPY");
   const [minutes, setMinutes] =
@@ -1527,6 +1536,16 @@ export const FlowWorkspace = ({
             <RotateCcw aria-hidden="true" className="size-4" />
             Refresh
           </Button>
+          {showCollectorControl ? (
+            <CollectorJobControl
+              collector="flow"
+              gateway={collectorJobsGateway}
+              onCompleted={() => {
+                void load();
+              }}
+              trackedCollectors={["flow"]}
+            />
+          ) : null}
           <p
             aria-live="polite"
             className="min-h-8 content-center text-muted-foreground text-xs"

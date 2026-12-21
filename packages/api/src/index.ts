@@ -427,6 +427,7 @@ export {
   type RedeploymentGateVerdict,
   validateOptionStructureLegs,
 } from "./daily-redeployment-math.ts";
+export * from "./contracts/collector-jobs.ts";
 export * from "./service-health.ts";
 export * from "./signal-alerts.ts";
 export * from "./strategy-deployment-eligibility.ts";

@@ -254,7 +254,8 @@ const isolated = (run: () => Promise<Attempt>): Promise<Attempt> =>
 
 const pruneIfDue = async (state: RunState): Promise<number> => {
   const { now, repository } = state.deps;
-  if (state.dryRun || !state.deps.pruneDue) return 0;
+  if (state.dryRun || !state.deps.pruneDue || state.deps.signal?.aborted)
+    return 0;
   const cutoff = (table: FlowPruneTable): Date =>
     new Date(now.getTime() - FLOW_RETENTION_DAYS[table] * 86_400_000);
   return await repository.prune({
@@ -295,8 +296,10 @@ export const runFlowCollect = async (
   };
   const runs: Run[] = [];
   for (const source of SOURCE_ORDER) {
+    if (deps.signal?.aborted) break;
     if (source === "options") {
       for (const symbol of requested) {
+        if (deps.signal?.aborted) break;
         const result = await isolated(() =>
           attemptOptions(state, FLOW_OPTION_STREAMS[symbol])
         );
@@ -313,6 +316,7 @@ export const runFlowCollect = async (
       continue;
     }
     for (const symbol of flowSymbols) {
+      if (deps.signal?.aborted) break;
       if (!FLOW_INSTRUMENTS[symbol].sources.includes(source)) continue;
       const result = await isolated(() =>
         attempt(state, FLOW_INSTRUMENTS[symbol], source)

@@ -2826,4 +2826,65 @@ describe("FlowWorkspace off-exchange print levels", () => {
     expect(depthTab.getAttribute("aria-selected")).toBe("true");
     expect(depthTab.getAttribute("aria-controls")).toBe("flow-panel-depth");
   });
+
+  it("reloads flow workspace when an operator-queued background flow collector job succeeds", async () => {
+    vi.useFakeTimers();
+    const { calls, gateway } = fixed(({ minutes, symbol }) =>
+      labFlowSnapshot(symbol, minutes)
+    );
+    let poll = 0;
+    const queuedFlow = {
+      collector: "flow" as const,
+      createdAt: "2026-12-21T05:00:00.000Z",
+      error: null,
+      finishedAt: null,
+      id: "flow-1",
+      requestedBy: "op@vertex.test",
+      result: null,
+      startedAt: null,
+      status: "queued" as const,
+      trigger: "operator" as const,
+      updatedAt: "2026-12-21T05:00:00.000Z",
+    };
+    const collectorJobsGateway = {
+      enqueue: vi.fn(async () => ({ deduplicated: false, job: queuedFlow })),
+      latest: vi.fn(async () => {
+        poll += 1;
+        if (poll === 1) {
+          return {
+            jobs: { flow: null, sector_breadth: null, sector_rotation: null },
+          };
+        }
+        return {
+          jobs: {
+            flow: {
+              ...queuedFlow,
+              finishedAt: "2026-12-21T05:00:03.000Z",
+              status: "succeeded" as const,
+            },
+            sector_breadth: null,
+            sector_rotation: null,
+          },
+        };
+      }),
+    };
+    const container = await render(
+      <FlowWorkspace
+        collectorJobsGateway={collectorJobsGateway}
+        gateway={gateway}
+      />
+    );
+    const beforeCalls = calls.length;
+    const btn = container.querySelector(
+      "[data-collector-enqueue='flow']"
+    ) as HTMLButtonElement;
+    await act(async () => {
+      btn.click();
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3100);
+    });
+    expect(calls.length).toBeGreaterThan(beforeCalls);
+  });
 });

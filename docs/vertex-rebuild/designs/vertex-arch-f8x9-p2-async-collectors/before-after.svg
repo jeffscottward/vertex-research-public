@@ -1,0 +1,864 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="1200"
+  height="680"
+  viewBox="0 0 1200 680"
+  role="img"
+  aria-label="Before and after architecture for moving slow synchronous web collectors to background workers with Postgres job state and async UI polling"
+>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0b0f17" />
+      <stop offset="100%" stop-color="#111827" />
+    </linearGradient>
+    <marker
+      id="arrowRed"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#f87171" />
+    </marker>
+    <marker
+      id="arrowGreen"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+    </marker>
+    <marker
+      id="arrowGold"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#eab308" />
+    </marker>
+    <marker
+      id="arrowBlue"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#60a5fa" />
+    </marker>
+  </defs>
+
+  <rect width="1200" height="680" fill="url(#bg)" />
+
+  <!-- Header -->
+  <text
+    x="44"
+    y="48"
+    fill="#f8fafc"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="24"
+    font-weight="700"
+  >
+    Vertex P2-2: Background Collector Workers &amp; Durable Postgres Job State
+  </text>
+  <text
+    x="44"
+    y="74"
+    fill="#94a3b8"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="14"
+  >
+    Moving sectorRotation, sectorBreadth, and flow collectors out of vertex-web
+    HTTP requests (research only, no order paths)
+  </text>
+
+  <!-- BEFORE Panel -->
+  <rect
+    x="44"
+    y="96"
+    width="1112"
+    height="248"
+    rx="12"
+    fill="#161b26"
+    stroke="#7f1d1d"
+    stroke-width="1.5"
+  />
+  <rect x="64" y="112" width="88" height="24" rx="6" fill="#7f1d1d" />
+  <text
+    x="108"
+    y="129"
+    text-anchor="middle"
+    fill="#fecaca"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    BEFORE
+  </text>
+  <text
+    x="166"
+    y="129"
+    fill="#fca5a5"
+    font-family="system-ui, sans-serif"
+    font-size="14"
+    font-weight="600"
+  >
+    Synchronous HTTP collectors block vertex-web (up to 299 s) + volatile
+    in-process mutex/prune state
+  </text>
+
+  <!-- Before nodes -->
+  <rect
+    x="68"
+    y="156"
+    width="210"
+    height="72"
+    rx="8"
+    fill="#1e293b"
+    stroke="#475569"
+  />
+  <text
+    x="173"
+    y="182"
+    text-anchor="middle"
+    fill="#f1f5f9"
+    font-family="system-ui, sans-serif"
+    font-size="13"
+    font-weight="600"
+  >
+    QuantVPS Timers
+  </text>
+  <text
+    x="173"
+    y="201"
+    text-anchor="middle"
+    fill="#94a3b8"
+    font-family="monospace"
+    font-size="11"
+  >
+    sector-rotation (299s+240s)
+  </text>
+  <text
+    x="173"
+    y="217"
+    text-anchor="middle"
+    fill="#94a3b8"
+    font-family="monospace"
+    font-size="11"
+  >
+    flow-tick (every 60s, 170s)
+  </text>
+
+  <line
+    x1="278"
+    y1="192"
+    x2="364"
+    y2="192"
+    stroke="#f87171"
+    stroke-width="2.5"
+    marker-end="url(#arrowRed)"
+  />
+  <text
+    x="321"
+    y="183"
+    text-anchor="middle"
+    fill="#fca5a5"
+    font-family="monospace"
+    font-size="11"
+  >
+    HTTP POST
+  </text>
+  <text
+    x="321"
+    y="210"
+    text-anchor="middle"
+    fill="#fca5a5"
+    font-family="monospace"
+    font-size="10"
+  >
+    holds slot 170-299s
+  </text>
+
+  <rect
+    x="370"
+    y="148"
+    width="330"
+    height="172"
+    rx="8"
+    fill="#1f1722"
+    stroke="#ef4444"
+    stroke-width="1.5"
+  />
+  <text
+    x="535"
+    y="172"
+    text-anchor="middle"
+    fill="#fecaca"
+    font-family="system-ui, sans-serif"
+    font-size="14"
+    font-weight="700"
+  >
+    vertex-web (8 DB slots)
+  </text>
+  <rect
+    x="388"
+    y="184"
+    width="294"
+    height="34"
+    rx="6"
+    fill="#3b1822"
+    stroke="#f87171"
+    stroke-dasharray="4 3"
+  />
+  <text
+    x="535"
+    y="205"
+    text-anchor="middle"
+    fill="#fca5a5"
+    font-family="monospace"
+    font-size="11"
+  >
+    let collectingSince / lastPruneAt (RAM)
+  </text>
+  <rect
+    x="388"
+    y="226"
+    width="294"
+    height="34"
+    rx="6"
+    fill="#2a1c28"
+    stroke="#fb923c"
+  />
+  <text
+    x="535"
+    y="247"
+    text-anchor="middle"
+    fill="#fed7aa"
+    font-family="monospace"
+    font-size="11"
+  >
+    Blocks restart-when-idle.sh quiet window
+  </text>
+  <rect
+    x="388"
+    y="268"
+    width="294"
+    height="36"
+    rx="6"
+    fill="#1e293b"
+    stroke="#475569"
+  />
+  <text
+    x="535"
+    y="290"
+    text-anchor="middle"
+    fill="#cbd5e1"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+  >
+    Interactive UI RPCs compete for 8 slots
+  </text>
+
+  <line
+    x1="700"
+    y1="192"
+    x2="790"
+    y2="192"
+    stroke="#f87171"
+    stroke-width="2"
+    marker-end="url(#arrowRed)"
+  />
+  <text
+    x="745"
+    y="182"
+    text-anchor="middle"
+    fill="#94a3b8"
+    font-family="monospace"
+    font-size="10"
+  >
+    IBKR/Yahoo/QD
+  </text>
+
+  <rect
+    x="796"
+    y="156"
+    width="150"
+    height="72"
+    rx="8"
+    fill="#1e293b"
+    stroke="#475569"
+  />
+  <text
+    x="871"
+    y="185"
+    text-anchor="middle"
+    fill="#f1f5f9"
+    font-family="system-ui, sans-serif"
+    font-size="13"
+    font-weight="600"
+  >
+    Market Feeds
+  </text>
+  <text
+    x="871"
+    y="205"
+    text-anchor="middle"
+    fill="#94a3b8"
+    font-family="monospace"
+    font-size="11"
+  >
+    vertex-history
+  </text>
+  <text
+    x="871"
+    y="219"
+    text-anchor="middle"
+    fill="#94a3b8"
+    font-family="monospace"
+    font-size="11"
+  >
+    Yahoo · QuantData
+  </text>
+
+  <line
+    x1="700"
+    y1="274"
+    x2="982"
+    y2="274"
+    stroke="#f87171"
+    stroke-width="2"
+    marker-end="url(#arrowRed)"
+  />
+  <rect
+    x="988"
+    y="236"
+    width="144"
+    height="74"
+    rx="8"
+    fill="#1e293b"
+    stroke="#475569"
+  />
+  <text
+    x="1060"
+    y="267"
+    text-anchor="middle"
+    fill="#f1f5f9"
+    font-family="system-ui, sans-serif"
+    font-size="13"
+    font-weight="600"
+  >
+    Postgres
+  </text>
+  <text
+    x="1060"
+    y="287"
+    text-anchor="middle"
+    fill="#94a3b8"
+    font-family="monospace"
+    font-size="11"
+  >
+    no job table
+  </text>
+  <text
+    x="1060"
+    y="301"
+    text-anchor="middle"
+    fill="#94a3b8"
+    font-family="monospace"
+    font-size="11"
+  >
+    no durable lease
+  </text>
+
+  <!-- AFTER Panel -->
+  <rect
+    x="44"
+    y="366"
+    width="1112"
+    height="278"
+    rx="12"
+    fill="#0f1d1c"
+    stroke="#10b981"
+    stroke-width="1.5"
+  />
+  <rect x="64" y="382" width="88" height="24" rx="6" fill="#065f46" />
+  <text
+    x="108"
+    y="399"
+    text-anchor="middle"
+    fill="#d1fae5"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    AFTER
+  </text>
+  <text
+    x="166"
+    y="399"
+    fill="#6ee7b7"
+    font-family="system-ui, sans-serif"
+    font-size="14"
+    font-weight="600"
+  >
+    Direct-Postgres background workers + durable collector_jobs leases + fast
+    (&lt;50 ms) async UI enqueue/poll
+  </text>
+
+  <!-- Interactive UI path (top lane) -->
+  <rect
+    x="68"
+    y="424"
+    width="210"
+    height="78"
+    rx="8"
+    fill="#1e293b"
+    stroke="#60a5fa"
+  />
+  <text
+    x="173"
+    y="448"
+    text-anchor="middle"
+    fill="#e0f2fe"
+    font-family="system-ui, sans-serif"
+    font-size="13"
+    font-weight="600"
+  >
+    Portal UI (/sector-rotation, /flow)
+  </text>
+  <text
+    x="173"
+    y="467"
+    text-anchor="middle"
+    fill="#93c5fd"
+    font-family="monospace"
+    font-size="11"
+  >
+    Queue refresh → jobId
+  </text>
+  <text
+    x="173"
+    y="485"
+    text-anchor="middle"
+    fill="#93c5fd"
+    font-family="monospace"
+    font-size="11"
+  >
+    Poll 3s only while active
+  </text>
+
+  <line
+    x1="278"
+    y1="463"
+    x2="364"
+    y2="463"
+    stroke="#60a5fa"
+    stroke-width="2.2"
+    marker-end="url(#arrowBlue)"
+  />
+  <text
+    x="321"
+    y="454"
+    text-anchor="middle"
+    fill="#93c5fd"
+    font-family="monospace"
+    font-size="10"
+  >
+    enqueue / latest
+  </text>
+  <text
+    x="321"
+    y="479"
+    text-anchor="middle"
+    fill="#6ee7b7"
+    font-family="monospace"
+    font-size="10"
+  >
+    &lt;50 ms RPC
+  </text>
+
+  <rect
+    x="370"
+    y="424"
+    width="248"
+    height="78"
+    rx="8"
+    fill="#132a27"
+    stroke="#34d399"
+  />
+  <text
+    x="494"
+    y="448"
+    text-anchor="middle"
+    fill="#d1fae5"
+    font-family="system-ui, sans-serif"
+    font-size="13"
+    font-weight="700"
+  >
+    vertex-web (Short RPCs only)
+  </text>
+  <text
+    x="494"
+    y="468"
+    text-anchor="middle"
+    fill="#a7f3d0"
+    font-family="monospace"
+    font-size="11"
+  >
+    collectorJobs.enqueue/status
+  </text>
+  <text
+    x="494"
+    y="486"
+    text-anchor="middle"
+    fill="#a7f3d0"
+    font-family="monospace"
+    font-size="11"
+  >
+    Zero batch HTTP wait
+  </text>
+
+  <line
+    x1="618"
+    y1="463"
+    x2="704"
+    y2="463"
+    stroke="#34d399"
+    stroke-width="2.2"
+    marker-end="url(#arrowGreen)"
+  />
+  <text
+    x="661"
+    y="454"
+    text-anchor="middle"
+    fill="#6ee7b7"
+    font-family="monospace"
+    font-size="10"
+  >
+    INSERT / SELECT
+  </text>
+
+  <!-- Postgres Job State box -->
+  <rect
+    x="710"
+    y="424"
+    width="234"
+    height="196"
+    rx="8"
+    fill="#172536"
+    stroke="#eab308"
+    stroke-width="1.5"
+  />
+  <text
+    x="827"
+    y="449"
+    text-anchor="middle"
+    fill="#fef08a"
+    font-family="system-ui, sans-serif"
+    font-size="14"
+    font-weight="700"
+  >
+    Postgres (Durable State)
+  </text>
+  <rect
+    x="726"
+    y="463"
+    width="202"
+    height="58"
+    rx="6"
+    fill="#1e293b"
+    stroke="#ca8a04"
+  />
+  <text
+    x="827"
+    y="483"
+    text-anchor="middle"
+    fill="#fde047"
+    font-family="monospace"
+    font-size="11"
+  >
+    collector_jobs
+  </text>
+  <text
+    x="827"
+    y="500"
+    text-anchor="middle"
+    fill="#cbd5e1"
+    font-family="monospace"
+    font-size="10"
+  >
+    1 running / collector (UNIQUE)
+  </text>
+  <text
+    x="827"
+    y="514"
+    text-anchor="middle"
+    fill="#cbd5e1"
+    font-family="monospace"
+    font-size="10"
+  >
+    lease_expires_at + SKIP LOCKED
+  </text>
+
+  <rect
+    x="726"
+    y="531"
+    width="202"
+    height="36"
+    rx="6"
+    fill="#1e293b"
+    stroke="#ca8a04"
+  />
+  <text
+    x="827"
+    y="547"
+    text-anchor="middle"
+    fill="#fde047"
+    font-family="monospace"
+    font-size="11"
+  >
+    pruned_at + 14d retention
+  </text>
+  <text
+    x="827"
+    y="561"
+    text-anchor="middle"
+    fill="#cbd5e1"
+    font-family="monospace"
+    font-size="10"
+  >
+    partial queued &amp; pruned indexes
+  </text>
+
+  <rect
+    x="726"
+    y="577"
+    width="202"
+    height="30"
+    rx="6"
+    fill="#1e293b"
+    stroke="#475569"
+  />
+  <text
+    x="827"
+    y="596"
+    text-anchor="middle"
+    fill="#94a3b8"
+    font-family="monospace"
+    font-size="10"
+  >
+    sector_* &amp; flow_* data tables
+  </text>
+
+  <!-- Background worker path (bottom lane) -->
+  <rect
+    x="68"
+    y="530"
+    width="210"
+    height="90"
+    rx="8"
+    fill="#1e293b"
+    stroke="#34d399"
+  />
+  <text
+    x="173"
+    y="553"
+    text-anchor="middle"
+    fill="#d1fae5"
+    font-family="system-ui, sans-serif"
+    font-size="13"
+    font-weight="600"
+  >
+    Single Persistent Worker
+  </text>
+  <text
+    x="173"
+    y="572"
+    text-anchor="middle"
+    fill="#6ee7b7"
+    font-family="monospace"
+    font-size="11"
+  >
+    vertex-collector-worker
+  </text>
+  <text
+    x="173"
+    y="589"
+    text-anchor="middle"
+    fill="#94a3b8"
+    font-family="monospace"
+    font-size="11"
+  >
+    60s lease · 20s heartbeat
+  </text>
+  <text
+    x="173"
+    y="606"
+    text-anchor="middle"
+    fill="#94a3b8"
+    font-family="monospace"
+    font-size="11"
+  >
+    thin --enqueue timers (&lt;50ms)
+  </text>
+
+  <line
+    x1="278"
+    y1="575"
+    x2="364"
+    y2="575"
+    stroke="#34d399"
+    stroke-width="2.2"
+    marker-end="url(#arrowGreen)"
+  />
+  <text
+    x="321"
+    y="566"
+    text-anchor="middle"
+    fill="#6ee7b7"
+    font-family="monospace"
+    font-size="10"
+  >
+    execute*Collect
+  </text>
+
+  <rect
+    x="370"
+    y="530"
+    width="248"
+    height="90"
+    rx="8"
+    fill="#132a27"
+    stroke="#34d399"
+  />
+  <text
+    x="494"
+    y="554"
+    text-anchor="middle"
+    fill="#d1fae5"
+    font-family="system-ui, sans-serif"
+    font-size="13"
+    font-weight="600"
+  >
+    Direct Collector Services
+  </text>
+  <text
+    x="494"
+    y="573"
+    text-anchor="middle"
+    fill="#a7f3d0"
+    font-family="monospace"
+    font-size="11"
+  >
+    executeSectorRotationCollect
+  </text>
+  <text
+    x="494"
+    y="590"
+    text-anchor="middle"
+    fill="#a7f3d0"
+    font-family="monospace"
+    font-size="11"
+  >
+    executeSectorBreadthCollect
+  </text>
+  <text
+    x="494"
+    y="607"
+    text-anchor="middle"
+    fill="#a7f3d0"
+    font-family="monospace"
+    font-size="11"
+  >
+    executeFlowCollect (QD cap 48)
+  </text>
+
+  <line
+    x1="618"
+    y1="575"
+    x2="704"
+    y2="575"
+    stroke="#eab308"
+    stroke-width="2.2"
+    marker-end="url(#arrowGold)"
+  />
+  <text
+    x="661"
+    y="566"
+    text-anchor="middle"
+    fill="#fde047"
+    font-family="monospace"
+    font-size="10"
+  >
+    Claim &amp; Write
+  </text>
+
+  <line
+    x1="944"
+    y1="522"
+    x2="988"
+    y2="522"
+    stroke="#34d399"
+    stroke-width="2"
+    marker-end="url(#arrowGreen)"
+  />
+  <rect
+    x="994"
+    y="476"
+    width="142"
+    height="92"
+    rx="8"
+    fill="#1e293b"
+    stroke="#475569"
+  />
+  <text
+    x="1065"
+    y="504"
+    text-anchor="middle"
+    fill="#f1f5f9"
+    font-family="system-ui, sans-serif"
+    font-size="13"
+    font-weight="600"
+  >
+    External Feeds
+  </text>
+  <text
+    x="1065"
+    y="524"
+    text-anchor="middle"
+    fill="#94a3b8"
+    font-family="monospace"
+    font-size="11"
+  >
+    vertex-history
+  </text>
+  <text
+    x="1065"
+    y="540"
+    text-anchor="middle"
+    fill="#94a3b8"
+    font-family="monospace"
+    font-size="11"
+  >
+    Yahoo · QuantData
+  </text>
+  <text
+    x="1065"
+    y="556"
+    text-anchor="middle"
+    fill="#94a3b8"
+    font-family="monospace"
+    font-size="11"
+  >
+    ntfy · Discord
+  </text>
+</svg>

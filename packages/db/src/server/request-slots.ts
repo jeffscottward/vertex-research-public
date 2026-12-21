@@ -11,9 +11,9 @@ export const REQUEST_DATABASE_CAPACITY_WAIT_MILLISECONDS = 2000;
 
 /**
  * A request holds its slot at most this long: then it ends its own client (client.ts). Longer
- * than every live request seen on QuantVPS (sectorRotation/collect 299 s) and than an order
- * placement (two order-bridge calls of 160 s each plus 30 s, `vertex-orders.ts#PLACEMENT_LEASE_MS`
- * = 350 s).
+ * than an order placement (two order-bridge calls of 160 s each plus 30 s,
+ * `vertex-orders.ts#PLACEMENT_LEASE_MS` = 350 s). Batch collectors (`sectorRotation`,
+ * `sectorBreadth`, `flow`) now run out-of-band in `vertex-collector-worker` via `collector_jobs`.
  */
 export const REQUEST_DATABASE_SLOT_MAX_AGE_MILLISECONDS = 420_000;
 
