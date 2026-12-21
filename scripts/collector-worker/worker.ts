@@ -406,6 +406,16 @@ const runWithLeaseHeartbeat = async (
   leaseRenewMs: number
 ): Promise<void> => {
   const { io, runtime } = deps;
+  if (shutdown.aborted) {
+    await runtime.collectorJobs
+      .fail({
+        error: "Worker stopped before completion",
+        jobId: job.id,
+        leaseOwner,
+      })
+      .catch(() => undefined);
+    return;
+  }
   const controller = new AbortController();
   let leaseLost = false;
   let consecutiveRenewErrors = 0;

@@ -1084,6 +1084,39 @@ describe("runCollectorWorker", () => {
       expect(await p10).toBe(0);
       expect(r10.collectorJobs.enqueue).not.toHaveBeenCalled();
       expect(r10.collectorJobs.pruneTerminalJobs).not.toHaveBeenCalled();
+
+      // 11. SIGTERM arriving during in-flight claimNext immediately fails claimed job without executing it
+      const preListeners: Record<string, () => void> = {};
+      let preClaimed = false;
+      const r11 = makeRuntime({
+        claimNext: vi.fn(async () => {
+          if (preClaimed) return null;
+          preClaimed = true;
+          preListeners["SIGTERM"]?.();
+          return makeJob({ collector: "sector_breadth", id: "j-pre-abort" });
+        }),
+        fail: vi.fn(async () => {
+          throw new Error("pg closed");
+        }),
+      });
+      const runBreadth11 = vi.fn();
+      const io11 = makeIo({
+        argv: ["--once", "--allow-unconfigured"],
+        openRuntime: () => r11,
+        registerSignal: (sig, fn) => {
+          preListeners[sig] = fn;
+          return () => undefined;
+        },
+        runBreadth: runBreadth11,
+      });
+      expect(await runCollectorWorker(io11)).toBe(0);
+      expect(runBreadth11).not.toHaveBeenCalled();
+      expect(r11.collectorJobs.fail).toHaveBeenCalledWith(
+        expect.objectContaining({
+          error: "Worker stopped before completion",
+          jobId: "j-pre-abort",
+        })
+      );
     } finally {
       vi.useRealTimers();
     }
