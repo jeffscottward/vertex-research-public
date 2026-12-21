@@ -1,5 +1,7 @@
+import { getTableConfig } from "drizzle-orm/pg-core";
 import { describe, expect, it, vi } from "vitest";
 
+import { masterRuleKbs, masterRules } from "../schema/master-rules.ts";
 import type { DatabaseExecutor } from "./client.ts";
 import {
   buildMasterRuleSearchTexts,
@@ -88,6 +90,29 @@ const createMockDb = (steps: readonly QueryStep[]) => {
   };
 };
 
+describe("master-rules Drizzle schema", () => {
+  it("declares master_rule_kbs and master_rules tables, tsvector column, GIN indexes and checks", () => {
+    const kbsConfig = getTableConfig(masterRuleKbs);
+    expect(kbsConfig.name).toBe("master_rule_kbs");
+    expect(kbsConfig.checks.map((c) => c.name)).toEqual([
+      "master_rule_kbs_fields_check",
+    ]);
+
+    const rulesConfig = getTableConfig(masterRules);
+    expect(rulesConfig.name).toBe("master_rules");
+    expect(rulesConfig.indexes.map((i) => i.config.name)).toEqual([
+      "master_rules_search_vector_idx",
+      "master_rules_kbs_idx",
+      "master_rules_cls_idx",
+    ]);
+    expect(rulesConfig.checks.map((c) => c.name)).toEqual([
+      "master_rules_fields_check",
+      "master_rules_sources_check",
+    ]);
+    expect(masterRules.searchVector.getSQLType()).toBe("tsvector");
+  });
+});
+
 describe("masterRuleSearchWords and buildMasterRuleSearchTexts", () => {
   it("lower-cases, splits on punctuation, preserves numeric tokens and drops plain plural s", () => {
     expect(
@@ -166,13 +191,27 @@ describe("createMasterRulesRepository.importPack", () => {
     const repository = createMasterRulesRepository(mock.database, fixedNow);
     const result = await repository.importPack({
       kbTiers: { "kb-one": "top" },
-      rows: [makeRow({ id: "C001" })],
+      rows: [
+        makeRow({ id: "C001" }),
+        makeRow({
+          consensus: null,
+          id: "X01",
+          sources: [
+            {
+              kb: "kb-one",
+              recordId: "kb-one:debate:1",
+              statement: "No public link.",
+              url: null,
+            },
+          ],
+        }),
+      ],
     });
     expect(result).toEqual({
       kbsDeleted: 1,
       kbsUpserted: 1,
       rulesDeleted: 1,
-      rulesUpserted: 1,
+      rulesUpserted: 2,
     });
     expect(mock.remaining()).toBe(0);
   });
@@ -233,6 +272,10 @@ describe("createMasterRulesRepository.importPack", () => {
       {
         kbTiers: {},
         rows: [makeRow({ consensus: -1, id: "C1" })],
+      },
+      {
+        kbTiers: {},
+        rows: [makeRow({ consensus: 1.5, id: "C1" })],
       },
       {
         kbTiers: {},
@@ -416,7 +459,7 @@ describe("createMasterRulesRepository.search", () => {
     ]);
     expect(
       await createMasterRulesRepository(withKb.database).search({
-        cls: null,
+        cls: [],
         kb: "kb-missing",
         limit: 5,
         query: "curve 2s10s",

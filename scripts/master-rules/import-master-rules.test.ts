@@ -254,6 +254,22 @@ describe("runMasterRulesImport and openMasterRulesStore", () => {
       prune: true,
     });
 
+    const explicitResearchBuf = createBuffers();
+    expect(
+      await runMasterRulesImport(
+        ["--from-research", "--dry-run"],
+        explicitResearchBuf.io(),
+        {
+          home: "/tmp",
+          researchDir: join(process.cwd(), "research/master-rules"),
+        }
+      )
+    ).toBe(0);
+    expect(JSON.parse(explicitResearchBuf.stdout())).toMatchObject({
+      dryRun: true,
+      prune: true,
+    });
+
     const loadFailBuf = createBuffers();
     expect(
       await runMasterRulesImport(
