@@ -8,6 +8,8 @@ import type {
   VertexOrderInput,
   VertexOrderReview,
 } from "../contracts/vertex-orders.ts";
+import { formatDay, parseDay } from "../options-engine/calendar.ts";
+import { isNyseTradingDay } from "../strategy-dsl-compile.ts";
 import { utcClock } from "./status-time.ts";
 
 // Pure order rules for the owner order screen. The server applies them on preview AND again on
@@ -89,6 +91,26 @@ export const parseExpiry = (expiry: string): Date | null => {
     date.getUTCDate() === day
     ? date
     : null;
+};
+
+const NY_DATE = new Intl.DateTimeFormat("en-CA", {
+  day: "2-digit",
+  month: "2-digit",
+  timeZone: "America/New_York",
+  year: "numeric",
+});
+const NY_HOUR = new Intl.DateTimeFormat("en-US", {
+  hour: "2-digit",
+  hourCycle: "h23",
+  timeZone: "America/New_York",
+});
+
+/** Active NYSE session day in YYYYMMDD (New York time; rolls to next trading day at 16:00 ET). */
+const nySessionDayYyyymmdd = (now: Date): string => {
+  const today = parseDay(NY_DATE.format(now));
+  let day = Number(NY_HOUR.format(now)) < 16 ? today : today + 1;
+  while (!isNyseTradingDay(day)) day += 1;
+  return formatDay(day).replaceAll("-", "");
 };
 
 export const daysToExpiry = (expiry: string, now: Date): number | null => {
@@ -225,6 +247,8 @@ const missingNlvReason = (nlv: number | null, now: Date): string =>
     : `Net liquidation reported as ${nlv} (not above zero): premium caps cannot be checked · no opening order`;
 
 export type OrderEvaluationOptions = Readonly<{
+  /** Strictly for isolated paper paths; live callers keep false so 0DTE opening combos fail closed. */
+  allowZeroDte?: boolean | undefined;
   requireAttachedExits?: boolean | undefined;
 }>;
 
@@ -514,11 +538,16 @@ export const evaluateOpeningCombo = (
     );
   if (workingCombo(account, order.symbol))
     reasons.push(WORKING_COMBO(order.symbol));
+  const sessionDay = nySessionDayYyyymmdd(now);
   for (const leg of order.legs) {
     const label = `${leg.expiry} ${leg.strike}${leg.right}`;
     const days = daysToExpiry(leg.expiry, now);
-    if (days === null || days < 1)
+    if (options?.allowZeroDte === true) {
+      if (days === null || leg.expiry < sessionDay)
+        reasons.push(`Leg ${label}: expiry must not be in the past.`);
+    } else if (days === null || days < 1 || leg.expiry <= sessionDay) {
       reasons.push(`Leg ${label}: expiry must be after today.`);
+    }
     if (
       account.openOrders.some(
         (o) =>

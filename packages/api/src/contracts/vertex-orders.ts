@@ -100,6 +100,7 @@ export const VertexFinalGateSchema = z.object({
     "debit-vertical",
     "credit-vertical",
     "debit-calendar",
+    "iron-butterfly",
     "risk-reducing",
     "rejected",
   ]),

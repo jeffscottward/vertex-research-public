@@ -435,16 +435,25 @@ const reviewSinglePaperOrder = (
   };
 };
 
+const comboWingWidth = (order: VertexComboInput): number => {
+  if (order.legs.length === 4) {
+    const strikes = order.legs.map((leg) => leg.strike);
+    return (Math.max(...strikes) - Math.min(...strikes)) / 2;
+  }
+  const first = order.legs[0] as VertexComboInput["legs"][number];
+  const second = order.legs[1] as VertexComboInput["legs"][number];
+  return Math.abs(first.strike - second.strike);
+};
+
 const computeComboCollateralDelta = (
   order: VertexComboInput,
   structure: StructureKind,
   state: PaperLedgerState
 ): number => {
-  const first = order.legs[0] as VertexComboInput["legs"][number];
-  const second = order.legs[1] as VertexComboInput["legs"][number];
-  const width = Math.abs(first.strike - second.strike);
+  const width = comboWingWidth(order);
   const notionalWidth = round2(width * order.quantity * CONTRACT_MULTIPLIER);
-  if (structure === "credit-vertical") return notionalWidth;
+  if (structure === "credit-vertical" || structure === "iron-butterfly")
+    return notionalWidth;
   if (structure === "risk-reducing") {
     const closesCreditSpread =
       order.limitPrice > 0 &&
@@ -500,8 +509,12 @@ const reviewComboPaperOrder = (
       structure: "risk-reducing" as StructureKind,
     };
   }
-  const openReview = evaluateOpeningCombo(order, account, now);
-  const classified = classifyStructure(gateOrder);
+  const openReview = evaluateOpeningCombo(order, account, now, {
+    allowZeroDte: true,
+  });
+  const classified = classifyStructure(gateOrder, {
+    allowIronButterfly: true,
+  });
   const reasons = [...openReview.reasons];
   for (const r of classified.reasons) reasons.push(r);
   const required = classified.maxLoss ?? 0;

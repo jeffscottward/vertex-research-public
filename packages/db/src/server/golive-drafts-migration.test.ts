@@ -47,6 +47,10 @@ describe(`${TAG} migration`, () => {
     ),
     "utf8"
   );
+  const ironButterfly = readFileSync(
+    new URL("../../migrations/0124_golive_iron_butterfly.sql", import.meta.url),
+    "utf8"
+  );
   const journal = JSON.parse(
     readFileSync(
       new URL("../../migrations/meta/_journal.json", import.meta.url),
@@ -133,7 +137,7 @@ describe(`${TAG} migration`, () => {
     expect(plans).toContain(`"exit_rule" = '${GOLIVE_EXIT_RULE_VALUE}'`);
     const drafts = tableBody("golive_drafts");
     expect(drafts).toContain(`"kind" ${list(GOLIVE_DRAFT_KINDS)}`);
-    expect(calendarSpread).toContain(`"structure" ${list(GOLIVE_STRUCTURES)}`);
+    expect(ironButterfly).toContain(`"structure" ${list(GOLIVE_STRUCTURES)}`);
     expect(drafts).toContain(`"state" ${list(GOLIVE_DRAFT_STATES)}`);
     expect(drafts).toContain(`"entry_basis" ${list(GOLIVE_ENTRY_BASES)}`);
     expect(drafts).toContain(`"exit_reason" ${list(GOLIVE_EXIT_REASONS)}`);
@@ -404,5 +408,50 @@ describe("0117_golive_calendar_spread migration", () => {
       'DROP CONSTRAINT "golive_drafts_far_expiry_check";'
     );
     expect(rollback).toContain('DROP COLUMN "far_expiry";');
+  });
+});
+
+describe("0124_golive_iron_butterfly migration", () => {
+  const migration = readFileSync(
+    new URL("../../migrations/0124_golive_iron_butterfly.sql", import.meta.url),
+    "utf8"
+  );
+  const rollback = readFileSync(
+    new URL(
+      "../../rollback/0124_golive_iron_butterfly.down.sql",
+      import.meta.url
+    ),
+    "utf8"
+  );
+  const journal = JSON.parse(
+    readFileSync(
+      new URL("../../migrations/meta/_journal.json", import.meta.url),
+      "utf8"
+    )
+  ) as { entries: { idx: number; tag: string; when: number }[] };
+
+  it("adds ironButterfly with strict long_strike < short_strike check", () => {
+    expect(migration).not.toMatch(/^\s*(TRUNCATE|UPDATE|DELETE|INSERT)\s/im);
+    expect(migration).toContain(
+      `("golive_drafts"."structure" = 'ironButterfly' and "golive_drafts"."long_strike" < "golive_drafts"."short_strike")`
+    );
+    expect(migration).toContain(
+      `("golive_drafts"."structure" not in ('callCalendar', 'putCalendar', 'ironButterfly') and "golive_drafts"."long_strike" <> "golive_drafts"."short_strike")`
+    );
+    expect(
+      journal.entries.filter(
+        (entry) => entry.tag === "0124_golive_iron_butterfly"
+      )
+    ).toHaveLength(1);
+  });
+
+  it("rolls back only when no ironButterfly drafts or plan sleeves exist and never cascades", () => {
+    expect(rollback).toContain(
+      'LOCK TABLE "public"."golive_drafts", "public"."golive_plans" IN ACCESS EXCLUSIVE MODE;'
+    );
+    expect(rollback).toContain(`WHERE "structure" = 'ironButterfly'`);
+    expect(rollback).toContain(`WHERE s->>'structure' = 'ironButterfly'`);
+    expect(rollback).toContain("RAISE EXCEPTION");
+    expect(rollback).not.toMatch(/CASCADE|TRUNCATE|IF EXISTS "/u);
   });
 });

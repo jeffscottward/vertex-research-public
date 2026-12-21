@@ -11,6 +11,7 @@ import { appContract } from "../contract.ts";
 import {
   GOLIVE_CALENDAR_STRUCTURES,
   GOLIVE_DRAFT_LIST_MAX,
+  GOLIVE_IRON_BUTTERFLY_STRUCTURES,
   type GoLiveDraftOutput,
   GoLiveDraftSchema,
   GoLivePlanSchema,
@@ -312,6 +313,7 @@ const withLiveQuotes = async (
   const proposed = records.filter(
     (record) =>
       record.state === "proposed" &&
+      !GOLIVE_IRON_BUTTERFLY_STRUCTURES.has(record.structure) &&
       (!GOLIVE_CALENDAR_STRUCTURES.has(record.structure) ||
         (record.farExpiry !== null && record.farExpiry > record.expiry))
   );

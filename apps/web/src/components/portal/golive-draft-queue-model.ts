@@ -2,6 +2,8 @@ import {
   AGENT_OPS_API_ERRORS,
   GOLIVE_CALENDAR_STRUCTURES,
   type GOLIVE_DRAFT_STATE_VALUES,
+  GOLIVE_IRON_BUTTERFLY_STRUCTURES,
+  GOLIVE_PAPER_ONLY_PLAN_IDS,
   type GOLIVE_EXIT_REASON_VALUES,
   type GOLIVE_NODE_BADGE_VALUES,
   type GOLIVE_NOT_APPROVABLE_VALUES,
@@ -171,6 +173,8 @@ export const STRUCTURE_WORDS: Readonly<Record<GoLiveStructure, string>> =
       "Long call calendar spread (near short / far long, max loss = debit)",
     callCreditVertical: "Call credit vertical (bear call spread)",
     callDebitVertical: "Call debit vertical (bull call spread)",
+    ironButterfly:
+      "Iron butterfly (ATM short straddle + symmetric wings, paper-only)",
     longCall: "Long call (single option, max loss = premium)",
     longPut: "Long put (single option, max loss = premium)",
     putCalendar:
@@ -722,11 +726,22 @@ export const groupDrafts = (
 const dollars = (value: number): string => `$${price(value)}`;
 
 export const strikesText = (
-  draft: Pick<GoLiveDraftOutput, "longStrike" | "shortStrike">
-): string =>
-  draft.shortStrike === null
-    ? `long ${dollars(draft.longStrike)} (no short leg)`
-    : `long ${dollars(draft.longStrike)} / short ${dollars(draft.shortStrike)}`;
+  draft: Pick<GoLiveDraftOutput, "longStrike" | "shortStrike"> & {
+    readonly structure?: GoLiveStructure;
+  }
+): string => {
+  if (draft.shortStrike === null)
+    return `long ${dollars(draft.longStrike)} (no short leg)`;
+  if (
+    draft.structure !== undefined &&
+    GOLIVE_IRON_BUTTERFLY_STRUCTURES.has(draft.structure)
+  ) {
+    const wing = draft.shortStrike - draft.longStrike;
+    const upper = Math.round((draft.shortStrike + wing) * 100) / 100;
+    return `wings ${dollars(draft.longStrike)}P / ${dollars(upper)}C · short ${dollars(draft.shortStrike)}P+C`;
+  }
+  return `long ${dollars(draft.longStrike)} / short ${dollars(draft.shortStrike)}`;
+};
 
 /**
  * The quote source with its date and time in New York, so an old quote is seen as old. An IBKR
@@ -1664,15 +1679,25 @@ export const SEND_APPROVED_SENTENCE =
 export const canSendApproved = (
   draft: Pick<
     GoLiveDraftOutput,
-    "approvedOrder" | "kind" | "send" | "state" | "structure"
+    | "approvedOrder"
+    | "expiry"
+    | "kind"
+    | "planId"
+    | "send"
+    | "state"
+    | "structure"
+    | "tradingDay"
   >
 ): boolean =>
   draft.kind === "entry" &&
   draft.state === "approved" &&
   draft.approvedOrder !== null &&
-  // A single long option or calendar spread is approved and recorded; the combo send path sends verticals only.
+  // Single legs, calendars, iron butterflies, 0DTE drafts, and paper-only plans stay off the live send path.
   draft.approvedOrder.legs.length >= 2 &&
   !GOLIVE_CALENDAR_STRUCTURES.has(draft.structure) &&
+  !GOLIVE_IRON_BUTTERFLY_STRUCTURES.has(draft.structure) &&
+  !GOLIVE_PAPER_ONLY_PLAN_IDS.has(draft.planId) &&
+  draft.expiry > draft.tradingDay.replaceAll("-", "") &&
   GOLIVE_SENDABLE_STATES.some((state) => state === draft.send);
 
 /** The rows of the send dialog: the stored order and the room its approval holds. */

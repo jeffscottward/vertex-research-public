@@ -234,20 +234,22 @@ const defaultOrderLabel = (order: VertexPaperOrderRow): string => {
   return `${order.symbol} combo x${order.quantity}: ${legs}`;
 };
 
-// Allocates positive leg average prices for an opening 2-leg combo so that
+// Allocates positive leg average prices for an opening combo (2-leg or balanced 4-leg) so that
 // sum(signedLegQty * legPrice * 100) equals fillPrice * quantity * 100 (NLV-neutral at entry).
 const openingLegPrice = (
   kind: PaperOrderKind,
   side: "BUY" | "SELL",
-  fillPrice: number
+  fillPrice: number,
+  legCount = 2
 ): number => {
   if (kind === "single") return round4(Math.abs(fillPrice));
-  const absNet = Math.abs(fillPrice);
-  const base = round4(Math.max(0.01, absNet * 0.25));
+  const pairs = Math.max(1, legCount / 2);
+  const absNetPerPair = Math.abs(fillPrice) / pairs;
+  const base = round4(Math.max(0.01, absNetPerPair * 0.25));
   if (fillPrice >= 0) {
-    return side === "BUY" ? round4(base + absNet) : base;
+    return side === "BUY" ? round4(base + absNetPerPair) : base;
   }
-  return side === "SELL" ? round4(base + absNet) : base;
+  return side === "SELL" ? round4(base + absNetPerPair) : base;
 };
 
 const validateFillPrice = (
@@ -355,7 +357,12 @@ const applyOpeningLeg = async (
     timestamp,
     userId,
   } = params;
-  const legPrice = openingLegPrice(order.kind, leg.side, fillPrice);
+  const legPrice = openingLegPrice(
+    order.kind,
+    leg.side,
+    fillPrice,
+    order.legsJson.length
+  );
   if (existing === undefined) {
     await tx.insert(vertexPaperPositions).values({
       id: generateId(),

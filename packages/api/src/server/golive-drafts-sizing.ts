@@ -1,5 +1,6 @@
 import {
   GOLIVE_CALENDAR_STRUCTURES,
+  GOLIVE_IRON_BUTTERFLY_STRUCTURES,
   GOLIVE_QUOTE_MAX_SPREAD_SHARE,
   GOLIVE_QUOTE_SPREAD_FLOOR,
   GOLIVE_SINGLE_LEG_STRUCTURES,
@@ -253,6 +254,48 @@ export const buildCombo = (
   limitPrice: number
 ): VertexComboInput => {
   assertStrikesFitStructure(draft);
+  if (
+    GOLIVE_IRON_BUTTERFLY_STRUCTURES.has(draft.structure) &&
+    draft.shortStrike !== null
+  ) {
+    const center = draft.shortStrike;
+    const wing = center - draft.longStrike;
+    return {
+      legs: [
+        {
+          expiry: draft.expiry,
+          ratio: 1,
+          right: "P",
+          side: "SELL",
+          strike: center,
+        },
+        {
+          expiry: draft.expiry,
+          ratio: 1,
+          right: "C",
+          side: "SELL",
+          strike: center,
+        },
+        {
+          expiry: draft.expiry,
+          ratio: 1,
+          right: "P",
+          side: "BUY",
+          strike: draft.longStrike,
+        },
+        {
+          expiry: draft.expiry,
+          ratio: 1,
+          right: "C",
+          side: "BUY",
+          strike: round2(center + wing),
+        },
+      ],
+      limitPrice,
+      quantity,
+      symbol: draft.symbol,
+    };
+  }
   const right =
     draft.structure === "callDebitVertical" ||
     draft.structure === "callCreditVertical" ||
@@ -327,7 +370,9 @@ export const limitFromQuote = (
   quote: QuotePrices | null,
   width: number
 ): number | null => {
-  if (quote === null) return null;
+  // 4-leg iron butterflies cannot be priced from a 2-leg spread quote: fail closed.
+  if (quote === null || GOLIVE_IRON_BUTTERFLY_STRUCTURES.has(structure))
+    return null;
   const long = mid(quote.longBid, quote.longAsk);
   const short = GOLIVE_SINGLE_LEG_STRUCTURES.has(structure)
     ? 0
