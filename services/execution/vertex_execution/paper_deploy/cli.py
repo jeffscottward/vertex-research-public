@@ -25,6 +25,15 @@ from .forward_runner import ForwardPaperRunner, QuoteLoadError, load_market_snap
 from .nautilus_ledger import NautilusLedgerMismatchError, NautilusSandboxUnavailable
 from .scenario import ScenarioError, load_scenario_from_file
 from .snapshot import SnapshotError, load_snapshot_from_file
+from .spx_0dte_variants import (
+    Spx0dteError,
+    Spx0dteLedgerStore,
+    default_approved_variants,
+    load_sessions_from_cache_db,
+    load_spx_0dte_suite_config,
+    run_parallel_optimization_loop,
+    run_parallel_variants,
+)
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -57,6 +66,25 @@ def _build_parser() -> argparse.ArgumentParser:
 
     p_status = sub.add_parser("status", help="Inspect latest checkpoint metadata, open positions, and daily MTM.")
     p_status.add_argument("--checkpoint", required=True, help="Path to SQLite checkpoint database.")
+
+    p_spx = sub.add_parser("spx0dte", help="Broker-free SPX 0DTE parallel paper variants and optimization loop.")
+    spx_sub = p_spx.add_subparsers(dest="spx_command", required=True)
+
+    p_spx_val = spx_sub.add_parser("validate", help="Validate an SPX 0DTE YAML variant suite config.")
+    p_spx_val.add_argument("--config", required=True, help="Path to SPX 0DTE YAML suite config.")
+
+    p_spx_run = spx_sub.add_parser("run", help="Run SPX 0DTE paper variants in parallel (and optional optimization loop).")
+    p_spx_run.add_argument("--config", required=False, help="Optional YAML suite config (defaults to approved 3 variants).")
+    p_spx_run.add_argument("--cache-db", required=True, help="Path to read-only SPX 0DTE SQLite cache database.")
+    p_spx_run.add_argument("--checkpoint-dir", required=True, help="Directory for per-variant SQLite checkpoints.")
+    p_spx_run.add_argument("--nlv", type=float, default=100_000.0, help="Starting paper NLV in USD (default: 100000).")
+    p_spx_run.add_argument("--cost-mult", type=float, default=1.0, help="Friction multiplier (default: 1.0).")
+    p_spx_run.add_argument("--start-day", default="2026-06-18", help="Start session YYYY-MM-DD.")
+    p_spx_run.add_argument("--end-day", default="2026-12-18", help="End session YYYY-MM-DD.")
+    p_spx_run.add_argument("--optimize", action="store_true", help="Run 3-round sealed-holdout parallel optimization loop.")
+
+    p_spx_status = spx_sub.add_parser("status", help="Inspect a saved SPX 0DTE SQLite checkpoint.")
+    p_spx_status.add_argument("--checkpoint", required=True, help="Path to SPX 0DTE SQLite checkpoint.")
     return parser
 
 
@@ -188,6 +216,78 @@ def _cmd_status(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int
     return 0
 
 
+def _cmd_spx0dte(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
+    if args.spx_command == "validate":
+        suite = load_spx_0dte_suite_config(args.config)
+        stdout.write(
+            json.dumps(
+                {
+                    "valid": True,
+                    "name": suite.name,
+                    "startingNlv": suite.starting_nlv,
+                    "costMult": suite.cost_mult,
+                    "variants": [v.to_dict() for v in suite.variants],
+                },
+                indent=2,
+            )
+            + "\n"
+        )
+        return 0
+    if args.spx_command == "status":
+        db_path = Path(args.checkpoint)
+        if not db_path.is_file():
+            stderr.write(f"error: checkpoint does not exist at {db_path}\n")
+            return 2
+        with Spx0dteLedgerStore(db_path) as store:
+            stdout.write(json.dumps(store.load_summary(), indent=2) + "\n")
+        return 0
+    if args.spx_command == "run":
+        if args.config:
+            suite = load_spx_0dte_suite_config(args.config)
+            variants = suite.variants
+            nlv = suite.starting_nlv if args.nlv == 100_000.0 else args.nlv
+            cost_mult = suite.cost_mult if args.cost_mult == 1.0 else args.cost_mult
+        else:
+            variants = default_approved_variants()
+            nlv = args.nlv
+            cost_mult = args.cost_mult
+        sessions = load_sessions_from_cache_db(
+            args.cache_db,
+            start_day=args.start_day,
+            end_day=args.end_day,
+        )
+        if args.optimize:
+            report = run_parallel_optimization_loop(
+                sessions,
+                starting_nlv=nlv,
+                checkpoint_dir=args.checkpoint_dir,
+            )
+            stdout.write(json.dumps(report.to_dict(), indent=2) + "\n")
+            return 0
+        runs = run_parallel_variants(
+            variants,
+            sessions,
+            starting_nlv=nlv,
+            cost_mult=cost_mult,
+            checkpoint_dir=args.checkpoint_dir,
+        )
+        stdout.write(
+            json.dumps(
+                {
+                    "sessionsLoaded": len(sessions),
+                    "startingNlv": nlv,
+                    "costMult": cost_mult,
+                    "runs": [r.to_summary_dict() for r in runs],
+                },
+                indent=2,
+            )
+            + "\n"
+        )
+        return 0
+    stderr.write(f"error: unknown spx0dte command {args.spx_command!r}\n")
+    return 2
+
+
 def main(
     argv: list[str] | None = None,
     *,
@@ -206,9 +306,11 @@ def main(
             return _cmd_run(args, out, err)
         if args.command == "status":
             return _cmd_status(args, out, err)
+        if args.command == "spx0dte":
+            return _cmd_spx0dte(args, out, err)
         err.write(f"error: unknown command {args.command!r}\n")
         return 2
-    except (ScenarioError, SnapshotError, QuoteLoadError, CheckpointError, ValueError) as error:
+    except (ScenarioError, SnapshotError, QuoteLoadError, CheckpointError, Spx0dteError, ValueError) as error:
         err.write(f"error: {error}\n")
         return 2
     except (BrokerClientForbiddenError, NautilusSandboxUnavailable, NautilusLedgerMismatchError) as error:

@@ -1,0 +1,56 @@
+# Strictly paper-only SPX 0DTE parallel variant suite (vertex-reel-dhn6hagl45).
+# Parsed by stdlib-only parse_simple_yaml (no PyYAML dependency).
+# Enforces defined-risk structures only, hard 2% running-NLV max-loss gate, ex-FOMC,
+# NYSE early-close exclusion, and zero broker coupling.
+name: spx-0dte-reel-dhn6hagl45-paper-variants
+starting_nlv: "100000"
+cost_mult: "1.0"
+
+variants:
+  - variant_id: variant_a_mrr075_cash1600
+    plan_id: spx-0dte-regime-switch-mrr075-paper
+    label: "Variant A Primary: E1(MRR2<=0.75, Fly20) + E2(20D/20w) Cash 16:00 ET"
+    portfolio_mode: regime_switch
+    exit_mode: cash_1600
+    edge1_mrr2_max: "0.75"
+    edge1_wing_pts: "20"
+    edge1_entry_min: 780
+    edge2_short_delta: "0.20"
+    edge2_wing_pts: "20"
+    edge2_min_efficiency: "0.45"
+    edge2_entry_min: 630
+    exclude_fomc: true
+    max_loss_pct_nlv: "0.02"
+    paper_only: true
+
+  - variant_id: variant_a_mrr090_cash1600
+    plan_id: spx-0dte-regime-switch-mrr090-paper
+    label: "Variant A Expanded: E1(MRR2<=0.90, Fly20) + E2(20D/20w) Cash 16:00 ET"
+    portfolio_mode: regime_switch
+    exit_mode: cash_1600
+    edge1_mrr2_max: "0.90"
+    edge1_wing_pts: "20"
+    edge1_entry_min: 780
+    edge2_short_delta: "0.20"
+    edge2_wing_pts: "20"
+    edge2_min_efficiency: "0.45"
+    edge2_entry_min: 630
+    exclude_fomc: true
+    max_loss_pct_nlv: "0.02"
+    paper_only: true
+
+  - variant_id: variant_b_e2_1545
+    plan_id: spx-0dte-edge2-standalone-1545-paper
+    label: "Variant B Standalone: Edge 2 (20D/20w) 15:45 ET Standing Exit"
+    portfolio_mode: edge2_only
+    exit_mode: close_1545
+    edge1_mrr2_max: "0.75"
+    edge1_wing_pts: "20"
+    edge1_entry_min: 780
+    edge2_short_delta: "0.20"
+    edge2_wing_pts: "20"
+    edge2_min_efficiency: "0.45"
+    edge2_entry_min: 630
+    exclude_fomc: true
+    max_loss_pct_nlv: "0.02"
+    paper_only: true
