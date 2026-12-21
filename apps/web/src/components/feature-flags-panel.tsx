@@ -278,6 +278,7 @@ export const FeatureFlagsPanel = ({
             >
               {AREA_TABS.map((tab) => (
                 <TabsTrigger
+                  className="flex-none"
                   data-tab-value={tab.value}
                   key={tab.value}
                   value={tab.value}
