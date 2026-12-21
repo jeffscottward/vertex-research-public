@@ -4,12 +4,7 @@ import {
 } from "@darkfactory/storage";
 import { sql } from "drizzle-orm";
 import type { Database, Transaction } from "./client.ts";
-import { required as requirePresent } from "./required.ts";
-import { invalidateTransactionRows } from "./vertex-transaction-read-cache.ts";
-import {
-  type HistoricalBarModeledOutcome,
-  verifyHistoricalBarResult,
-} from "./vertex-historical-bar-proof.ts";
+import { required } from "./required.ts";
 import { createNativeFactOperations } from "./vertex-native-fact-store.ts";
 import { createOutboxOperations } from "./vertex-outbox-store.ts";
 import {
@@ -68,12 +63,16 @@ import {
   createVertexWorkerCredentials,
   type WorkerServiceIdentity,
 } from "./vertex-worker-credentials.ts";
-
+import { forgetPredecessorWalkReads } from "./vertex-research-chat-predecessor-walk.ts";
+import { invalidateTransactionRows } from "./vertex-transaction-read-cache.ts";
+import {
+  type HistoricalBarModeledOutcome,
+  verifyHistoricalBarResult,
+} from "./vertex-historical-bar-proof.ts";
 export type {
   VertexResearchChatCopyCleanupOptions,
   VertexResearchChatCopyCleanupStore,
 } from "./vertex-research-chat-copy-cleanup-service.ts";
-import { forgetPredecessorWalkReads } from "./vertex-research-chat-predecessor-walk.ts";
 export { createVertexResearchChatCopyCleanupStore } from "./vertex-research-chat-copy-cleanup-service.ts";
 export type { WorkerServiceIdentity } from "./vertex-worker-credentials.ts";
 
@@ -460,15 +459,13 @@ const backtestRecipeValue = (
             decode(envelope["bytes"])
           )
         );
-        result[requirePresent(names[index], "names[index]")] =
+        result[required(names[index], "names[index]")] =
           name === "HistoricalBarLineage" ? array(parsed, 32) : object(parsed);
       } catch {
         return fail("integrity");
       }
     } else {
-      result[requirePresent(names[index], "names[index]")] = child(
-        fields[field]
-      );
+      result[required(names[index], "names[index]")] = child(fields[field]);
     }
   }
   if (name === "HistoricalBarLineage") {
@@ -879,7 +876,7 @@ const createBacktestReadProof = (
   ): Promise<void> => {
     const hypothesis = object(handoff["hypothesis"]);
     const citations = array(hypothesis["citations"], 64).map(object);
-    const required = new Map<string, VertexRecord[]>();
+    const requiredCitations = new Map<string, VertexRecord[]>();
     const rechecks: ((now: string) => Promise<unknown>)[] = [];
     for (const citation of citations) {
       const locator = string(citation["locator"]);
@@ -889,13 +886,13 @@ const createBacktestReadProof = (
           locator
         );
       if (!match) fail("integrity");
-      const digest = requirePresent(
-        requirePresent(match, "match")[5],
-        "match![5]"
-      );
-      required.set(digest, [...(required.get(digest) ?? []), citation]);
+      const digest = required(required(match, "match")[5], "match![5]");
+      requiredCitations.set(digest, [
+        ...(requiredCitations.get(digest) ?? []),
+        citation,
+      ]);
     }
-    if (required.size !== pins.length) fail("integrity");
+    if (requiredCitations.size !== pins.length) fail("integrity");
     const checked = new Set<string>();
     for (const pin of pins) {
       if (
@@ -974,7 +971,7 @@ const createBacktestReadProof = (
       const sourceIdentity = object(evidence["sourceIdentity"]);
       const digest = digestString(evidence["contentHash"]);
       if (
-        !required.has(digest) ||
+        !requiredCitations.has(digest) ||
         checked.has(digest) ||
         evidence["evidenceId"] !== pin["evidenceId"] ||
         evidence["collectionId"] !== collection ||
@@ -1150,7 +1147,7 @@ const createBacktestReadProof = (
           (candidate) => candidate["artifactSha256"] === claim["evidenceHash"]
         );
         if (matches.length !== 1) fail("integrity");
-        const dependencyPin = requirePresent(matches[0], "matches[0]");
+        const dependencyPin = required(matches[0], "matches[0]");
         const dependency = await experimentDependency(
           tx,
           principal,
@@ -1232,7 +1229,7 @@ const createBacktestReadProof = (
       if (
         (await ctx.hash(projected)) !==
         (await ctx.hash(
-          requirePresent(required.get(digest), "required.get(digest)")
+          required(requiredCitations.get(digest), "required.get(digest)")
         ))
       )
         fail("integrity");
@@ -1298,7 +1295,7 @@ const createBacktestReadProof = (
       return fail("denied");
     const sources = array(record["sources"], 1).map(object);
     if (sources.length !== 1) return fail("integrity");
-    const source = requirePresent(sources[0], "sources[0]");
+    const source = required(sources[0], "sources[0]");
     const load = async (
       artifactId: string,
       digest: string,
@@ -2089,7 +2086,7 @@ const createBacktestReadProof = (
     const ownedModule = object(ownership["module"]);
     const selectedModules = array(selected["modules"], 128)
       .map(object)
-      .filter((module) => module["moduleId"] === ownedModule["moduleId"]);
+      .filter((entry) => entry["moduleId"] === ownedModule["moduleId"]);
     if (
       ownedModule["moduleId"] !== ownershipRow["module_id"] ||
       ownedModule["version"] !== ownershipRow["module_version"] ||
@@ -2098,8 +2095,7 @@ const createBacktestReadProof = (
       fail("integrity");
     if (
       selectedModules.length !== 1 ||
-      requirePresent(selectedModules[0], "selectedModules[0]")["enabled"] !==
-        true ||
+      required(selectedModules[0], "selectedModules[0]")["enabled"] !== true ||
       (await ctx.hash(selectedModules[0])) !== (await ctx.hash(ownedModule))
     )
       fail("integrity");
@@ -2132,15 +2128,15 @@ const createBacktestReadProof = (
       );
     if (
       selectedRecipes.length !== 1 ||
-      object(
-        requirePresent(selectedRecipes[0], "selectedRecipes[0]")["artifact"]
-      )["schemaVersion"] !== "1.0.0" ||
-      object(
-        requirePresent(selectedRecipes[0], "selectedRecipes[0]")["artifact"]
-      )["artifactId"] !== recipe.artifactId ||
-      object(
-        requirePresent(selectedRecipes[0], "selectedRecipes[0]")["artifact"]
-      )["artifactSha256"] !== recipe.artifactSha256
+      object(required(selectedRecipes[0], "selectedRecipes[0]")["artifact"])[
+        "schemaVersion"
+      ] !== "1.0.0" ||
+      object(required(selectedRecipes[0], "selectedRecipes[0]")["artifact"])[
+        "artifactId"
+      ] !== recipe.artifactId ||
+      object(required(selectedRecipes[0], "selectedRecipes[0]")["artifact"])[
+        "artifactSha256"
+      ] !== recipe.artifactSha256
     )
       fail("denied");
     // This private reader is only used with graph-derived refs or the exact
@@ -2550,10 +2546,7 @@ const createBacktestReadProof = (
         object(item.record["sourceIdentity"])["sourceId"] === results.artifactId
     );
     if (resultCaptures.length !== 1) return fail("denied");
-    const resultEvidence = requirePresent(
-      resultCaptures[0],
-      "resultCaptures[0]"
-    );
+    const resultEvidence = required(resultCaptures[0], "resultCaptures[0]");
     const resultEvidenceId = resultEvidence.ref.artifactId;
     if (
       (await ctx.hash([...resultEvidence.parents].sort())) !==
@@ -2606,7 +2599,7 @@ const createBacktestReadProof = (
         plannedSha256: plannedRun.artifactSha256,
         strategy: strategy.record,
         strategySha256: strategyRef.artifactSha256,
-        dataset: requirePresent(historicalSources[0], "historicalSources[0]"),
+        dataset: required(historicalSources[0], "historicalSources[0]"),
         evidence: historicalReviews,
         admittedAt: string(admitted["admitted_at"]),
       });
@@ -2810,7 +2803,7 @@ const createBacktestReadProof = (
         (id) => !dependencyIds.includes(id)
       );
       if (bindingIds.length !== 1) return fail("denied");
-      const bindingId = requirePresent(bindingIds[0], "bindingIds[0]");
+      const bindingId = required(bindingIds[0], "bindingIds[0]");
       const bindingMetadata = await ctx.artifact(
         tx,
         principal,
@@ -2942,7 +2935,7 @@ const createBacktestReadProof = (
           item.record["sourceLocator"]
     );
     if (receipts.length !== 1) return fail("denied");
-    const receiptEvidence = requirePresent(receipts[0], "receipts[0]");
+    const receiptEvidence = required(receipts[0], "receipts[0]");
     const receipt = {
       artifactId: identifier(receiptEvidence.record["sourceLocator"]),
       artifactSha256: digestString(receiptEvidence.record["contentHash"]),
@@ -2963,7 +2956,7 @@ const createBacktestReadProof = (
     );
     if (isolationEvidence.length !== 1 || parentEvidence.length !== 3)
       return fail("denied");
-    const isolationWrapper = requirePresent(
+    const isolationWrapper = required(
       isolationEvidence[0],
       "isolationEvidence[0]"
     );
@@ -3257,7 +3250,7 @@ export const createVertexWorkerStore = (
         );
     }
     if (matches.length !== 1) return fail("denied");
-    return requirePresent(matches[0], "matches[0]");
+    return required(matches[0], "matches[0]");
   };
   const result = async (
     row: Row,
@@ -3915,12 +3908,10 @@ export const createVertexWorkerStore = (
         sql`job_id = ${jobId} and collection_key = ${collectionKey(collection)} and content_sha256 = ${record["contentHash"]} and canonical_sha256 is null`
       );
       if (!source) fail("integrity");
-      const sourceDescriptor = object(
-        requirePresent(source, "source")["payload"]
-      );
+      const sourceDescriptor = object(required(source, "source")["payload"]);
       if (
         (await ctx.hash(sourceDescriptor)) !==
-          requirePresent(source, "source")["request_hash"] ||
+          required(source, "source")["request_hash"] ||
         sourceDescriptor["rightsPolicyId"] !== rights.policyId ||
         sourceDescriptor["rightsVersion"] !== rights.version
       )
@@ -3931,7 +3922,7 @@ export const createVertexWorkerStore = (
         "content",
         digestString(record["contentHash"])
       );
-      if (requirePresent(source, "source")["object_key"] !== sourceKey)
+      if (required(source, "source")["object_key"] !== sourceKey)
         fail("integrity");
       await objectRead(scope, sourceKey, record["contentHash"]);
     }
@@ -4150,7 +4141,7 @@ export const createVertexWorkerStore = (
         fail("integrity");
     }
     const collectionPolicy = JSON.parse(
-      requirePresent([...profiles][0], "[...profiles][0]")
+      required([...profiles][0], "[...profiles][0]")
     )[0] as string;
     const expectedPolicies = new Map([
       ["collection", collectionPolicy],
@@ -4184,10 +4175,7 @@ export const createVertexWorkerStore = (
     const canonicalSources = new Map<string, string>();
     const duplicates: VertexRecord[] = [];
     for (const sourceId of [...sources.keys()].sort()) {
-      const hash = requirePresent(
-        sources.get(sourceId),
-        "sources.get(sourceId)"
-      );
+      const hash = required(sources.get(sourceId), "sources.get(sourceId)");
       if (canonicalSources.has(hash)) {
         duplicates.push({
           sourceId,
@@ -4243,7 +4231,7 @@ export const createVertexWorkerStore = (
     )
       fail("unavailable");
     for (const pin of array(
-      requirePresent(reconstruction, "reconstruction")["rights_pins"],
+      required(reconstruction, "reconstruction")["rights_pins"],
       1024
     ).map(object)) {
       await currentRights(
@@ -4262,17 +4250,15 @@ export const createVertexWorkerStore = (
       principal,
       scope,
       identifier(
-        requirePresent(reconstruction, "reconstruction")[
-          "reconstruction_artifact_id"
-        ]
+        required(reconstruction, "reconstruction")["reconstruction_artifact_id"]
       ),
       collection,
       at,
-      string(requirePresent(reconstruction, "reconstruction")["job_id"])
+      string(required(reconstruction, "reconstruction")["job_id"])
     );
     if (
       index["canonical_sha256"] !==
-      requirePresent(reconstruction, "reconstruction")["reconstruction_sha256"]
+      required(reconstruction, "reconstruction")["reconstruction_sha256"]
     )
       fail("integrity");
     const indexBytes = await objectRead(
@@ -4290,9 +4276,7 @@ export const createVertexWorkerStore = (
     }
     if (
       (await ctx.hash(reconstructed)) !==
-        requirePresent(reconstruction, "reconstruction")[
-          "reconstruction_sha256"
-        ] ||
+        required(reconstruction, "reconstruction")["reconstruction_sha256"] ||
       reconstructed["collectionId"] !== collection ||
       reconstructed["snapshotId"] !== snapshotId
     )
@@ -4302,11 +4286,9 @@ export const createVertexWorkerStore = (
       principal,
       scope,
       collection,
-      string(requirePresent(reconstruction, "reconstruction")["job_id"]),
+      string(required(reconstruction, "reconstruction")["job_id"]),
       reconstructed,
-      string(
-        requirePresent(reconstruction, "reconstruction")["manifest_sha256"]
-      ),
+      string(required(reconstruction, "reconstruction")["manifest_sha256"]),
       at
     );
     const shards = await rows(
@@ -4314,8 +4296,7 @@ export const createVertexWorkerStore = (
       sql`select * from vertex_collection_shards where ${scopeWhere(scope)} and collection_id = ${collection} and snapshot_id = ${snapshotId} order by shard_ordinal limit 65`
     );
     if (
-      shards.length !==
-        requirePresent(generation, "generation")["shard_count"] ||
+      shards.length !== required(generation, "generation")["shard_count"] ||
       shards.length < 1 ||
       shards.length > 64
     )
@@ -4338,27 +4319,27 @@ export const createVertexWorkerStore = (
       )
         fail("integrity");
       importArtifacts.push({
-        artifactId: requirePresent(metadata, "metadata").artifactId,
-        artifactSha256: requirePresent(metadata, "metadata").artifactSha256,
+        artifactId: required(metadata, "metadata").artifactId,
+        artifactSha256: required(metadata, "metadata").artifactSha256,
       });
     }
     return {
       status: "available",
       collectionId: collection,
       snapshotId,
-      previousSnapshotId: requirePresent(generation, "generation")[
+      previousSnapshotId: required(generation, "generation")[
         "previous_snapshot_id"
       ],
       importArtifacts,
       reconstructionArtifact: {
-        artifactId: requirePresent(reconstruction, "reconstruction")[
+        artifactId: required(reconstruction, "reconstruction")[
           "reconstruction_artifact_id"
         ],
-        artifactSha256: requirePresent(reconstruction, "reconstruction")[
+        artifactSha256: required(reconstruction, "reconstruction")[
           "reconstruction_sha256"
         ],
       },
-      manifestSha256: requirePresent(reconstruction, "reconstruction")[
+      manifestSha256: required(reconstruction, "reconstruction")[
         "manifest_sha256"
       ],
     };
@@ -4581,7 +4562,7 @@ export const createVertexWorkerStore = (
         if (!commandRow) fail("denied");
         bootstrapCommand = await parse(
           "WorkerBootstrapCommand",
-          requirePresent(commandRow, "commandRow")["payload"]
+          required(commandRow, "commandRow")["payload"]
         );
         if (
           (await options.authorizeNativeBootstrap(
@@ -4736,9 +4717,7 @@ export const createVertexWorkerStore = (
               object(item["artifact"])["contractName"] === "HostBacktestRecipe"
           );
         if (recipes.length !== 1) return fail("denied");
-        const ref = object(
-          requirePresent(recipes[0], "recipes[0]")["artifact"]
-        );
+        const ref = object(required(recipes[0], "recipes[0]")["artifact"]);
         const stage = await staged(
           tx,
           principal,
@@ -4824,7 +4803,7 @@ export const createVertexWorkerStore = (
           );
         if (entries.length === 0)
           return ctx.artifact(tx, principal, scope, collection, id, use, now);
-        const entry = requirePresent(entries[0], "entries[0]");
+        const entry = required(entries[0], "entries[0]");
         if (
           entries.length !== 1 ||
           Object.keys(entry).sort().join(",") !==
@@ -4901,7 +4880,7 @@ export const createVertexWorkerStore = (
           fail("integrity");
         const pins = array(entry["reviewPins"], 1).map(object);
         if (pins.length !== 1) fail("denied");
-        const pin = requirePresent(pins[0], "pins[0]");
+        const pin = required(pins[0], "pins[0]");
         const wholePins = array(recipe["reviewPins"], 32).map(object);
         if (
           !(
@@ -5000,7 +4979,7 @@ export const createVertexWorkerStore = (
         finalChecks.push(async () => {
           await bootstrapSelection();
         });
-        return requirePresent(pins[0], "pins[0]");
+        return required(pins[0], "pins[0]");
       };
       const authorizeBootstrapRead = async (
         artifactId: string,
@@ -5114,7 +5093,7 @@ export const createVertexWorkerStore = (
         )
           return fail("denied");
         const check = async (now: string): Promise<void> => {
-          const phaseOne = await requirePresent(
+          const phaseOne = await required(
             options.chatWorker,
             "options.chatWorker"
           ).copies.readNativePhaseForTransaction(
@@ -5143,7 +5122,7 @@ export const createVertexWorkerStore = (
             string(job["job_id"])
           );
           if (!nativePhaseReceipt) return;
-          const phase = await requirePresent(
+          const phase = await required(
             options.chatWorker,
             "options.chatWorker"
           ).copies.readNativePhaseForTransaction(
@@ -5174,7 +5153,7 @@ export const createVertexWorkerStore = (
           } finally {
             response.fill(0);
           }
-          const current = await requirePresent(
+          const current = await required(
             options.chatWorker,
             "options.chatWorker"
           ).copies.readCurrentOriginalForTransaction(
@@ -5300,14 +5279,14 @@ export const createVertexWorkerStore = (
         if (chat) {
           if (!(options.chatOutput && governedBytes))
             return fail("unavailable");
-          for (const required of [
+          for (const requiredRight of [
             "stageArtifact",
             "publishAgent",
             "complete",
           ]) {
-            await grant(tx, identity, required, ctx.now());
+            await grant(tx, identity, requiredRight, ctx.now());
             finalChecks.push(async (now) => {
-              await grant(tx, identity, required, now);
+              await grant(tx, identity, requiredRight, now);
             });
           }
           const ownedCollection = identifier(chat.plan["collectionId"]),
@@ -5503,7 +5482,7 @@ export const createVertexWorkerStore = (
               tx,
               principal,
               scope,
-              requirePresent(experiment, "experiment"),
+              required(experiment, "experiment"),
               at
             );
             finalChecks.push(async (now) => {
@@ -5511,7 +5490,7 @@ export const createVertexWorkerStore = (
                 tx,
                 principal,
                 scope,
-                requirePresent(experiment, "experiment"),
+                required(experiment, "experiment"),
                 now
               );
             });
@@ -5770,7 +5749,7 @@ export const createVertexWorkerStore = (
         // This closed historical branch has one genuine capture. Extra unrelated
         // review pins cannot manufacture collection or source qualification.
         if (reviews.length !== 1) return fail("denied");
-        const reviewPin = requirePresent(reviews[0], "reviews[0]");
+        const reviewPin = required(reviews[0], "reviews[0]");
         const reviewCollection = identifier(reviewPin["collectionId"]);
         if (collection !== null && collection !== reviewCollection)
           return fail("denied");
@@ -5895,7 +5874,7 @@ export const createVertexWorkerStore = (
           );
         if (selectedRecipes.length !== 1) return fail("denied");
         const recipeRef = object(
-          requirePresent(selectedRecipes[0], "selectedRecipes[0]")["artifact"]
+          required(selectedRecipes[0], "selectedRecipes[0]")["artifact"]
         );
         if (recipeRef["schemaVersion"] !== "1.0.0") return fail("denied");
         const recipe = await originalStage(recipeRef, undefined, null);
@@ -5944,10 +5923,7 @@ export const createVertexWorkerStore = (
           );
         if (selectedDatasets.length !== 1) return fail("denied");
         if (historicalConsumer) {
-          const entry = requirePresent(
-            selectedDatasets[0],
-            "selectedDatasets[0]"
-          );
+          const entry = required(selectedDatasets[0], "selectedDatasets[0]");
           if (
             Object.keys(entry).sort().join(",") !==
               "collectionId,content,contentFormat,declaredEvents,manifest,reviewPins" ||
@@ -6088,16 +6064,14 @@ export const createVertexWorkerStore = (
         const source = object(array(record["sources"], 1)[0]);
         if (
           sourceRows.length !== 1 ||
-          requirePresent(sourceRows[0], "sourceRows[0]")["source_ordinal"] !==
-            0 ||
-          requirePresent(sourceRows[0], "sourceRows[0]")["source_id"] !==
+          required(sourceRows[0], "sourceRows[0]")["source_ordinal"] !== 0 ||
+          required(sourceRows[0], "sourceRows[0]")["source_id"] !==
             source["sourceId"] ||
-          requirePresent(sourceRows[0], "sourceRows[0]")[
-            "source_snapshot_id"
-          ] !== source["snapshotId"] ||
-          requirePresent(sourceRows[0], "sourceRows[0]")["provider"] !==
+          required(sourceRows[0], "sourceRows[0]")["source_snapshot_id"] !==
+            source["snapshotId"] ||
+          required(sourceRows[0], "sourceRows[0]")["provider"] !==
             source["provider"] ||
-          requirePresent(sourceRows[0], "sourceRows[0]")["content_hash"] !==
+          required(sourceRows[0], "sourceRows[0]")["content_hash"] !==
             source["contentHash"]
         )
           return fail("integrity");
@@ -6269,7 +6243,7 @@ export const createVertexWorkerStore = (
           module["version"] !== ownershipRow["module_version"] ||
           module["codeSha256"] !== ownershipRow["code_sha256"] ||
           modules.length !== 1 ||
-          requirePresent(modules[0], "modules[0]")["enabled"] !== true ||
+          required(modules[0], "modules[0]")["enabled"] !== true ||
           (await ctx.hash(modules[0])) !== (await ctx.hash(module))
         )
           return fail("integrity");
@@ -6365,20 +6339,19 @@ export const createVertexWorkerStore = (
           );
         if (
           capability.length !== 1 ||
-          requirePresent(capability[0], "capability[0]")["state"] !== "ready" ||
-          requirePresent(capability[0], "capability[0]")["rightsPolicyId"] !==
+          required(capability[0], "capability[0]")["state"] !== "ready" ||
+          required(capability[0], "capability[0]")["rightsPolicyId"] !==
             metadata.rights.policyId ||
-          requirePresent(capability[0], "capability[0]")[
-            "rightsPolicyVersion"
-          ] !== metadata.rights.version ||
-          time(requirePresent(capability[0], "capability[0]")["observedAt"]) >
+          required(capability[0], "capability[0]")["rightsPolicyVersion"] !==
+            metadata.rights.version ||
+          time(required(capability[0], "capability[0]")["observedAt"]) >
             time(graph.request.descriptor["createdAt"]) ||
-          time(requirePresent(capability[0], "capability[0]")["expiresAt"]) <=
+          time(required(capability[0], "capability[0]")["expiresAt"]) <=
             time(graph.capture.descriptor["createdAt"])
         )
           return fail("denied");
         const selectedContent = object(
-          requirePresent(selectedDatasets[0], "selectedDatasets[0]")["content"]
+          required(selectedDatasets[0], "selectedDatasets[0]")["content"]
         );
         if (
           selectedContent["artifactId"] !== graph.content.ref.artifactId ||
@@ -6570,9 +6543,9 @@ export const createVertexWorkerStore = (
             if (
               !entry?.contentBinding ||
               entry.allocation.copyId !==
-                requirePresent(reference, "reference")["copyId"] ||
+                required(reference, "reference")["copyId"] ||
               entry.allocation.reservationSha256 !==
-                requirePresent(reference, "reference")["reservationSha256"]
+                required(reference, "reference")["reservationSha256"]
             )
               return fail("denied");
             // Frozen recipe placeholders never change; current bound inventory
@@ -6791,7 +6764,7 @@ export const createVertexWorkerStore = (
                 .map((pin) => digestString(pin["artifactSha256"]))
             );
             if (hashes.size !== 1) return fail("denied");
-            return requirePresent([...hashes][0], "[...hashes][0]");
+            return required([...hashes][0], "[...hashes][0]");
           };
           nativeArtifactSha256 = await expectedPin(ctx.now());
           finalChecks.push(async (now) => {
@@ -7232,7 +7205,7 @@ export const createVertexWorkerStore = (
           if (lease["kind"] === "native-bootstrap") {
             const proof = object(parsed);
             const commandPayload = object(
-              requirePresent(bootstrapCommand, "bootstrapCommand")["payload"]
+              required(bootstrapCommand, "bootstrapCommand")["payload"]
             );
             const expectedFormat = string(value["artifactId"]).startsWith(
               "native-outbox-evidence-"
@@ -7671,7 +7644,7 @@ export const createVertexWorkerStore = (
         )
           fail("integrity");
         const strategyRecord = object(
-          requirePresent(strategyDependency, "strategyDependency")["record"]
+          required(strategyDependency, "strategyDependency")["record"]
         );
         if (
           `${strategyRecord["strategyId"]}:${strategyRecord["version"]}` !==
@@ -7689,7 +7662,7 @@ export const createVertexWorkerStore = (
               object(candidate["record"])["datasetId"] === dataset["datasetId"]
           );
           if (matches.length !== 1) fail("integrity");
-          const [id, dependency] = requirePresent(matches[0], "matches[0]");
+          const [id, dependency] = required(matches[0], "matches[0]");
           const manifest = object(dependency["record"]);
           // Narrow supported frozen snapshot: original manifest clocks and all
           // source snapshot IDs agree. No inferred availability or vintage.
@@ -7716,7 +7689,7 @@ export const createVertexWorkerStore = (
               ] === citation["sourceId"]
           );
           if (matches.length !== 1) fail("integrity");
-          used.add(requirePresent(matches[0], "matches[0]")[0]);
+          used.add(required(matches[0], "matches[0]")[0]);
         }
         if (used.size !== pins.length) fail("integrity");
         const lineage = [...used].sort();
@@ -7733,7 +7706,7 @@ export const createVertexWorkerStore = (
             tx,
             principal,
             scope,
-            requirePresent(predecessor, "predecessor"),
+            required(predecessor, "predecessor"),
             at,
             ["read", "store", "derive", "export"]
           );
@@ -7742,15 +7715,13 @@ export const createVertexWorkerStore = (
               tx,
               principal,
               scope,
-              requirePresent(predecessor, "predecessor"),
+              required(predecessor, "predecessor"),
               now,
               ["read", "store", "derive", "export"]
             );
           });
           lineage.push(
-            identifier(
-              requirePresent(predecessor, "predecessor")["artifact_id"]
-            )
+            identifier(required(predecessor, "predecessor")["artifact_id"])
           );
         }
         const prior = await one(
@@ -8133,7 +8104,7 @@ export const createVertexWorkerStore = (
                   tx,
                   principal,
                   scope,
-                  requirePresent(collection, "collection"),
+                  required(collection, "collection"),
                   strategyId,
                   pin,
                   now
@@ -8164,7 +8135,7 @@ export const createVertexWorkerStore = (
             )
               fail("integrity");
             const strategyRecord = object(
-              requirePresent(strategy, "strategy")["record"]
+              required(strategy, "strategy")["record"]
             );
             if (
               `${strategyRecord["strategyId"]}:${strategyRecord["version"]}` !==
@@ -8196,8 +8167,7 @@ export const createVertexWorkerStore = (
               if (
                 !target ||
                 target["collection_key"] !== collection ||
-                target["artifact_id"] !==
-                  requirePresent(matches[0], "matches[0]")[0]
+                target["artifact_id"] !== required(matches[0], "matches[0]")[0]
               )
                 fail("integrity");
             }
@@ -8215,7 +8185,7 @@ export const createVertexWorkerStore = (
                 tx,
                 principal,
                 scope,
-                requirePresent(collection, "collection"),
+                required(collection, "collection"),
                 strategyId,
                 bindingPin,
                 now
@@ -8543,7 +8513,7 @@ export const createVertexWorkerStore = (
             if (!source) fail("integrity");
             const bytes = await objectRead(
               scope,
-              string(requirePresent(source, "source")["object_key"]),
+              string(required(source, "source")["object_key"]),
               string(record["contentHash"])
             );
             let content: unknown = null;
@@ -8621,7 +8591,7 @@ export const createVertexWorkerStore = (
                 fail("stale");
               if (
                 pin["rightsPolicyId"] !==
-                requirePresent(current, "current").artifact.rights.policyId
+                required(current, "current").artifact.rights.policyId
               )
                 fail("denied");
               await ctx.authorize(
@@ -8635,7 +8605,7 @@ export const createVertexWorkerStore = (
               await ctx.authorize(
                 {
                   actorId: identifier(
-                    requirePresent(current, "current").review["actorId"]
+                    required(current, "current").review["actorId"]
                   ),
                 },
                 scope,
@@ -8735,23 +8705,19 @@ export const createVertexWorkerStore = (
                 );
               if (
                 capabilities.length !== 1 ||
-                requirePresent(capabilities[0], "capabilities[0]")["state"] !==
+                required(capabilities[0], "capabilities[0]")["state"] !==
                   "ready" ||
-                requirePresent(capabilities[0], "capabilities[0]")[
+                required(capabilities[0], "capabilities[0]")[
                   "rightsPolicyId"
                 ] !== record["entitlementPolicyId"] ||
-                requirePresent(capabilities[0], "capabilities[0]")[
+                required(capabilities[0], "capabilities[0]")[
                   "rightsPolicyVersion"
                 ] !== graph.capture.descriptor["rightsVersion"] ||
                 time(
-                  requirePresent(capabilities[0], "capabilities[0]")[
-                    "observedAt"
-                  ]
+                  required(capabilities[0], "capabilities[0]")["observedAt"]
                 ) > time(now) ||
                 time(
-                  requirePresent(capabilities[0], "capabilities[0]")[
-                    "expiresAt"
-                  ]
+                  required(capabilities[0], "capabilities[0]")["expiresAt"]
                 ) <= time(now)
               )
                 fail("denied");
@@ -8909,7 +8875,7 @@ export const createVertexWorkerStore = (
             tx,
             principal,
             scope,
-            requirePresent(collection, "collection"),
+            required(collection, "collection"),
             string(job["job_id"]),
             index,
             digestString(value["manifestSha256"]),
@@ -8989,7 +8955,7 @@ export const createVertexWorkerStore = (
             {
               principal,
               scope,
-              collectionId: requirePresent(collection, "collection"),
+              collectionId: required(collection, "collection"),
               expectedActiveSnapshotId:
                 value["expectedActiveSnapshotId"] === null
                   ? null
@@ -9019,7 +8985,7 @@ export const createVertexWorkerStore = (
             tx,
             principal,
             scope,
-            requirePresent(collection, "collection"),
+            required(collection, "collection"),
             publication.snapshotId,
             at
           );
@@ -9056,12 +9022,11 @@ export const createVertexWorkerStore = (
               object(object(chat.recipe["copies"])["advisory"])["copyId"] ||
             (await ctx.hash(value["reviewPins"])) !==
               (await ctx.hash(chat.plan["reviewPins"])) ||
-            requirePresent(admission, "admission")["request_hash"] !==
+            required(admission, "admission")["request_hash"] !==
               chat.origin["recipeSha256"] ||
-            requirePresent(admission, "admission")["lease_epoch"] !==
+            required(admission, "admission")["lease_epoch"] !==
               value["leaseEpoch"] ||
-            time(requirePresent(admission, "admission")["admitted_at"]) >
-              time(at)
+            time(required(admission, "admission")["admitted_at"]) > time(at)
           )
             return fail("denied");
           const source = await options.chatOutput.inspectForTransaction(
@@ -9303,7 +9268,7 @@ export const createVertexWorkerStore = (
           (await ctx.hash(admission["payload"])) !== admission["record_hash"]
         )
           fail("integrity");
-        const paper = object(requirePresent(admission, "admission")["payload"]);
+        const paper = object(required(admission, "admission")["payload"]);
         if (
           paper["actorId"] !== principal.actorId ||
           paper["intentSha256"] !== value["intentSha256"]
@@ -9320,15 +9285,11 @@ export const createVertexWorkerStore = (
           reviewRow["artifact_id"] !== value["intentArtifactId"]
         )
           fail("denied");
-        const review = object(
-          requirePresent(reviewRow, "reviewRow")["payload"]
-        );
+        const review = object(required(reviewRow, "reviewRow")["payload"]);
         await ctx.authorize(
           { actorId: identifier(review["actorId"]) },
           scope,
-          collectionId(
-            requirePresent(reviewRow, "reviewRow")["collection_key"]
-          ),
+          collectionId(required(reviewRow, "reviewRow")["collection_key"]),
           identifier(value["intentArtifactId"]),
           "review",
           at
@@ -9370,7 +9331,7 @@ export const createVertexWorkerStore = (
             artifactId: value["intentArtifactId"],
             artifactSha256: value["intentSha256"],
           },
-          intent: requirePresent(intentRow, "intentRow")["payload"],
+          intent: required(intentRow, "intentRow")["payload"],
         });
       }
       if (
@@ -9841,10 +9802,9 @@ export const createVertexWorkerStore = (
     } finally {
       bytes?.fill(0);
       if (sourceInputs)
-        requirePresent(
-          options.chatOutput,
-          "options.chatOutput"
-        ).disposeSourceInputs(sourceInputs.token);
+        required(options.chatOutput, "options.chatOutput").disposeSourceInputs(
+          sourceInputs.token
+        );
     }
   };
   return Object.freeze({

@@ -125,7 +125,14 @@ describe("auth form surface", () => {
     expect(html).toContain("We will send a verification link");
     expect(html).toContain('href="/sign-in"');
     expect(html.match(/required=""/g)).toHaveLength(4);
-    return expect(html.match(/aria-required="true"/g)).toHaveLength(4);
+    expect(html.match(/aria-required="true"/g)).toHaveLength(4);
+
+    const guestHtml = markup(
+      createElement(SignUpForm, { auth: client, guestMode: true })
+    );
+    expect(guestHtml).toContain("isolated $100,000 paper account");
+    expect(guestHtml).toContain("No email verification is required.");
+    return expect(guestHtml).not.toContain("We will send a verification link");
   });
 
   it("renders forgot and verification email actions as enumeration-safe forms", () => {
