@@ -132,14 +132,20 @@ describe("research chat runtime package facade", () => {
       new URL("./vertex-worker-store.ts", import.meta.url),
       "utf8"
     );
+    const workerTypes = await readFile(
+      new URL("./vertex-worker-store-types.ts", import.meta.url),
+      "utf8"
+    );
     const port = await readFile(
       new URL("./vertex-research-chat-output-ports.ts", import.meta.url),
       "utf8"
     );
-    expect(worker).toContain('from "./vertex-research-chat-output-ports.ts"');
-    expect(worker).not.toContain(
-      "api/src/server/vertex-research-chat-output-runtime"
-    );
+    for (const source of [worker, workerTypes]) {
+      expect(source).toContain('from "./vertex-research-chat-output-ports.ts"');
+      expect(source).not.toContain(
+        "api/src/server/vertex-research-chat-output-runtime"
+      );
+    }
     return expect(port).not.toMatch(/from\s+["'][^"']*api(?:\/|["'])/u);
   });
 });
