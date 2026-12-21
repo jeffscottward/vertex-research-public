@@ -76,6 +76,25 @@ const SAMPLE_SNAPSHOT: MarketHealthSnapshotOutput = {
       unit: "price",
     },
     {
+      asOf: "2026-12-03T15:58:00.000Z",
+      dayChange: 6.5,
+      dayChangePct: 1.02,
+      dayHigh: 655.06,
+      dayLow: 640.93,
+      group: "macro",
+      href: "/stock/BWET",
+      lastPrice: 645,
+      name: "Tanker Freight / Shipping (Breakwave ETF)",
+      note: "Yahoo Finance delayed quote",
+      previousClose: 638.5,
+      rangePosition: 0.29,
+      source: "yahoo",
+      sparkline: [638.5, 641.2, 645],
+      status: "yahoo_delayed",
+      symbol: "BWET",
+      unit: "price",
+    },
+    {
       asOf: null,
       dayChange: null,
       dayChangePct: null,
@@ -194,10 +213,11 @@ const SAMPLE_SNAPSHOT: MarketHealthSnapshotOutput = {
 
 describe("MarketHealthBoard", () => {
   it("summarizes board status honestly without claiming Live over delayed quotes", () => {
-    const [es, spy, dxy, tnx, us02y] = SAMPLE_SNAPSHOT.tickers;
+    const [es, spy, bwet, dxy, tnx, us02y] = SAMPLE_SNAPSHOT.tickers;
     if (
       es === undefined ||
       spy === undefined ||
+      bwet === undefined ||
       dxy === undefined ||
       tnx === undefined ||
       us02y === undefined
@@ -207,7 +227,7 @@ describe("MarketHealthBoard", () => {
     expect(summarizeHealthBoardStatus([])).toBe("error");
     expect(summarizeHealthBoardStatus([dxy])).toBe("error");
     expect(summarizeHealthBoardStatus(SAMPLE_SNAPSHOT.tickers)).toBe("partial");
-    expect(summarizeHealthBoardStatus([es, spy])).toBe("stale");
+    expect(summarizeHealthBoardStatus([es, spy, bwet])).toBe("stale");
     expect(summarizeHealthBoardStatus([us02y])).toBe("stale");
     expect(summarizeHealthBoardStatus([tnx, us02y])).toBe("stale");
     expect(summarizeHealthBoardStatus([tnx])).toBe("ready");
@@ -234,6 +254,13 @@ describe("MarketHealthBoard", () => {
     expect(text).toContain("Volatility & Cross-Asset Macro");
     expect(text).toContain("6,042.50");
     expect(text).toContain("$602.40");
+    expect(text).toContain("BWET");
+    expect(text).toContain("Tanker Freight / Shipping (Breakwave ETF)");
+    expect(text).toContain("$645.00");
+    expect(
+      host.querySelector('p[title="Tanker Freight / Shipping (Breakwave ETF)"]')
+        ?.textContent
+    ).toBe("Tanker Freight / Shipping (Breakwave ETF)");
     expect(text).toContain("4.22%");
     expect(text).toContain("US02Y");
     expect(text).toContain("4.20%");
@@ -266,6 +293,7 @@ describe("MarketHealthBoard", () => {
     expect(links.map((a) => a.getAttribute("href"))).toEqual([
       "/charts?symbol=ES&secType=CONTFUT&exchange=CME",
       "/stock/SPY",
+      "/stock/BWET",
     ]);
 
     expect(onStatusChange).toHaveBeenCalledWith("partial");

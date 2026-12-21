@@ -111,7 +111,7 @@ describe("marketHealth service", () => {
     resetIbkrPacing();
   });
 
-  it("defines the 15 universe tickers and stored-daily US02Y + 10Y-2Y spread", () => {
+  it("defines the 16 universe tickers including BWET and stored-daily US02Y + 10Y-2Y spread", () => {
     expect(MARKET_HEALTH_UNIVERSE.map((t) => t.symbol)).toEqual([
       "ES",
       "NQ",
@@ -124,6 +124,7 @@ describe("marketHealth service", () => {
       "VIX",
       "GC",
       "CL",
+      "BWET",
       "DXY",
       "US10Y",
       "US02Y",
@@ -132,6 +133,17 @@ describe("marketHealth service", () => {
     const ym = quoteSpecBySymbol("YM");
     expect(ym.ibkr?.exchange).toBe("CBOT");
     expect(ym.href).toBe("/charts?symbol=YM&secType=CONTFUT&exchange=CBOT");
+    const bwet = quoteSpecBySymbol("BWET");
+    expect(bwet).toEqual({
+      group: "macro",
+      href: "/stock/BWET",
+      ibkr: { exchange: "SMART", secType: "STK", symbol: "BWET", useRTH: true },
+      kind: "quote",
+      name: "Tanker Freight / Shipping (Breakwave ETF)",
+      symbol: "BWET",
+      unit: "price",
+      yahooSymbol: "BWET",
+    });
     const dxy = quoteSpecBySymbol("DXY");
     expect(dxy.href).toBeNull();
     expect(dxy.yahooSymbol).toBe("DX-Y.NYB");
@@ -236,6 +248,9 @@ describe("marketHealth service", () => {
         if (url.includes("%5EMOVE")) {
           return jsonResponse(yahooChartPayload(95.4, 94.1, 96, 93.8));
         }
+        if (url.includes("/BWET?")) {
+          return jsonResponse(yahooChartPayload(645, 638.5, 655.06, 640.93));
+        }
         return jsonResponse(yahooChartPayload(500, 495, 502, 494));
       }
       return new Response("unexpected", { status: 404 });
@@ -285,6 +300,16 @@ describe("marketHealth service", () => {
     expect(spy?.status).toBe("yahoo_delayed");
     expect(spy?.source).toBe("yahoo");
     expect(spy?.lastPrice).toBe(500);
+
+    const bwet = snapshot.tickers.find((t) => t.symbol === "BWET");
+    expect(bwet?.status).toBe("yahoo_delayed");
+    expect(bwet?.source).toBe("yahoo");
+    expect(bwet?.group).toBe("macro");
+    expect(bwet?.name).toBe("Tanker Freight / Shipping (Breakwave ETF)");
+    expect(bwet?.href).toBe("/stock/BWET");
+    expect(bwet?.lastPrice).toBe(645);
+    expect(bwet?.previousClose).toBe(638.5);
+    expect(bwet?.dayChange).toBe(6.5);
 
     const move = snapshot.tickers.find((t) => t.symbol === "MOVE");
     expect(move?.status).toBe("yahoo_delayed");
