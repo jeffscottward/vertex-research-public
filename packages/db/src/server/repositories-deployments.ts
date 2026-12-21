@@ -36,6 +36,7 @@ import {
   resolveDeploymentParams,
   type DeploymentRequestAction,
 } from "./deployment-requests.ts";
+import type { CreateDeploymentRequestGroupInput } from "./repositories.ts";
 import {
   resolveDependencies,
   mapAgentOpsReadError,
@@ -77,14 +78,6 @@ export type CreateDeploymentRequestInput = Readonly<{
   options?: unknown;
   requestedBy: string;
 }>;
-
-// One draft per symbol with the same fields; options.group must list exactly these symbols.
-export type CreateDeploymentRequestGroupInput = Readonly<
-  Omit<CreateDeploymentRequestInput, "symbol" | "options"> & {
-    symbols: readonly string[];
-    options: unknown;
-  }
->;
 
 export type UpdateDeploymentRequestInput = Readonly<{
   id: string;

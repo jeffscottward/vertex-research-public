@@ -244,6 +244,7 @@ import {
   createStrategyLibraryRepository,
 } from "./repositories-strategies.ts";
 import {
+  type CreateDeploymentRequestInput,
   type DeploymentRequestsRepository,
   createDeploymentRequestsRepository,
 } from "./repositories-deployments.ts";
@@ -257,7 +258,6 @@ export {
   validateAgentMetrics,
   validateAgentLinks,
 } from "./repositories-shared.ts";
-// biome-ignore lint/performance/noBarrelFile: ADR-017 pure-move split re-export preserving public module surface.
 export type {
   UpsertProfileInput,
   OptimisticProfileInput,
@@ -273,13 +273,11 @@ export type {
   UserThemePreference,
   UserPreferencesRepository,
 } from "./repositories-account.ts";
-// biome-ignore lint/performance/noBarrelFile: ADR-017 pure-move split re-export preserving public module surface.
 export {
   createProfileRepository,
   createAddressRepository,
   createUserPreferencesRepository,
 } from "./repositories-account.ts";
-// biome-ignore lint/performance/noBarrelFile: ADR-017 pure-move split re-export preserving public module surface.
 export type {
   FeatureMutationContext,
   CreateFeatureItemInput,
@@ -287,9 +285,7 @@ export type {
   FeatureListFilters,
   FeatureItemRepository,
 } from "./repositories-feature-items.ts";
-// biome-ignore lint/performance/noBarrelFile: ADR-017 pure-move split re-export preserving public module surface.
 export { createFeatureItemRepository } from "./repositories-feature-items.ts";
-// biome-ignore lint/performance/noBarrelFile: ADR-017 pure-move split re-export preserving public module surface.
 export type {
   WatchlistBuyZone,
   UpdateWatchlistItemInput,
@@ -299,7 +295,6 @@ export type {
   UpdateTodoInput,
   TodoRepository,
 } from "./repositories-watchlist-todos.ts";
-// biome-ignore lint/performance/noBarrelFile: ADR-017 pure-move split re-export preserving public module surface.
 export {
   normalizeWatchlistSymbol,
   createWatchlistRepository,
@@ -307,7 +302,6 @@ export {
   normalizeTodoTags,
   createTodoRepository,
 } from "./repositories-watchlist-todos.ts";
-// biome-ignore lint/performance/noBarrelFile: ADR-017 pure-move split re-export preserving public module surface.
 export type {
   AddResearchPaperInput,
   UpdateResearchPaperInput,
@@ -323,7 +317,6 @@ export type {
   OptimizationRunsRepository,
   OptimizationRunTotals,
 } from "./repositories-research-runs.ts";
-// biome-ignore lint/performance/noBarrelFile: ADR-017 pure-move split re-export preserving public module surface.
 export {
   createResearchPapersRepository,
   ARXIV_BASE_ID_PATTERN,
@@ -332,7 +325,6 @@ export {
   OPTIMIZATION_RUNS_MAX_LISTED,
   createOptimizationRunsRepository,
 } from "./repositories-research-runs.ts";
-// biome-ignore lint/performance/noBarrelFile: ADR-017 pure-move split re-export preserving public module surface.
 export type {
   StrategyListFilters,
   StrategyListRow,
@@ -343,34 +335,28 @@ export type {
   RemoveStrategyPresetInput,
   StrategyLibraryRepository,
 } from "./repositories-strategies.ts";
-// biome-ignore lint/performance/noBarrelFile: ADR-017 pure-move split re-export preserving public module surface.
 export {
   STRATEGIES_MAX_LISTED,
   createStrategyLibraryRepository,
 } from "./repositories-strategies.ts";
-// biome-ignore lint/performance/noBarrelFile: ADR-017 pure-move split re-export preserving public module surface.
 export type {
   DeploymentRequestRow,
   DeploymentRequestListFilters,
   CreateDeploymentRequestInput,
-  CreateDeploymentRequestGroupInput,
   UpdateDeploymentRequestInput,
   TransitionDeploymentRequestInput,
   DeploymentRequestsRepository,
 } from "./repositories-deployments.ts";
-// biome-ignore lint/performance/noBarrelFile: ADR-017 pure-move split re-export preserving public module surface.
 export {
   DEPLOYMENT_REQUESTS_MAX_LISTED,
   createDeploymentRequestsRepository,
 } from "./repositories-deployments.ts";
-// biome-ignore lint/performance/noBarrelFile: ADR-017 pure-move split re-export preserving public module surface.
 export type {
   AssistantUsageTotals,
   AppendAssistantMessageInput,
   ReserveAssistantRequestInput,
   AssistantRepository,
 } from "./repositories-assistant.ts";
-// biome-ignore lint/performance/noBarrelFile: ADR-017 pure-move split re-export preserving public module surface.
 export {
   ASSISTANT_THREADS_MAX_LISTED,
   ASSISTANT_MESSAGES_MAX_LISTED,
@@ -745,6 +731,14 @@ export const createAgentOpsRepository = (
     },
   };
 };
+
+// One draft per symbol with the same fields; options.group must list exactly these symbols.
+export type CreateDeploymentRequestGroupInput = Readonly<
+  Omit<CreateDeploymentRequestInput, "symbol" | "options"> & {
+    symbols: readonly string[];
+    options: unknown;
+  }
+>;
 
 export type Repositories = Readonly<{
   profiles: ProfileRepository;
