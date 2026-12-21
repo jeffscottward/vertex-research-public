@@ -1452,4 +1452,19 @@ describe("sector rotation closes from IBKR history", () => {
       { reason: "Too little price history", symbol: "AAPL" },
     ]);
   });
+
+  it("rethrows unexpected storage errors from sectorRotation.collect", async () => {
+    useYahoo();
+    const { repository } = memoryRepository();
+    repository.upsertPoints = vi.fn(async () => {
+      throw new Error("unexpected db write failure");
+    });
+    const client = clientFor({
+      apiKey: PLAINTEXT,
+      repository,
+    });
+    await expect(
+      client.sectorRotation.collect({ dryRun: false })
+    ).rejects.toThrow("Internal server error");
+  });
 });

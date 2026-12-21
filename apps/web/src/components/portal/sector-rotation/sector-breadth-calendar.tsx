@@ -222,10 +222,13 @@ const Ready = ({ calendar }: { readonly calendar: Calendar }) => {
 
 export interface SectorBreadthCalendarProps {
   readonly gateway?: SectorBreadthGateway | undefined;
+  /** Increment to trigger a reload (for example after a background collector completes). */
+  readonly refreshKey?: number | undefined;
 }
 
 export const SectorBreadthCalendarCard = ({
   gateway: supplied,
+  refreshKey = 0,
 }: SectorBreadthCalendarProps) => {
   const [gateway] = useState(
     () => supplied ?? createBrowserSectorBreadthGateway()
@@ -249,8 +252,9 @@ export const SectorBreadthCalendarCard = ({
     }
   }, [gateway]);
   useEffect(() => {
+    void refreshKey;
     void load();
-  }, [load]);
+  }, [load, refreshKey]);
   return (
     <Panel
       contentClassName="space-y-4"

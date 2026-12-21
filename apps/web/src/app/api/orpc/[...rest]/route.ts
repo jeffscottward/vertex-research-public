@@ -42,6 +42,7 @@ import {
 import {
   type BackgroundTaskScheduler,
   type ContactThrottleResult,
+  createCollectorJobsRepository,
   createContactThrottleRepository,
   createRepositories,
 } from "@darkfactory/db/server";
@@ -444,6 +445,7 @@ const handleOrpcRuntimeRequestInner = async (
             contact = admitted;
           }
           const context = createApiContext(effectiveRequest, {
+            collectorJobs: createCollectorJobsRepository(scope.db),
             repositories: createRepositories(scope.db),
             ...vertexContextDependencies(scope, effectiveRequest, (internal) =>
               handleOrpcRuntimeRequest(internal, waitUntil, scope.requestId)

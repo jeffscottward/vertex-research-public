@@ -338,6 +338,87 @@ const sectorCells = (
   }));
 };
 
+export class SectorBreadthCollectError extends Error {
+  override readonly name = "SectorBreadthCollectError";
+}
+
+export type ExecuteSectorBreadthCollectInput = Readonly<{
+  acceptMembershipChanges?: Readonly<{ revisionId: number }> | undefined;
+  budgetMs: number;
+  repository: SectorBreadthRepository;
+}>;
+
+/** Direct-Postgres sector breadth collector service (used by background worker and legacy RPC). */
+export const executeSectorBreadthCollect = async (
+  input: ExecuteSectorBreadthCollectInput
+): Promise<SectorBreadthCollectOutput> => {
+  const now = clock();
+  const lastStartAt = now.getTime() + input.budgetMs - BUDGET_MARGIN_MS;
+  const membership = await refreshMembership(
+    input.repository,
+    await input.repository.getStatus(),
+    await input.repository.listMembers(),
+    now,
+    input.acceptMembershipChanges
+  );
+  const status = await input.repository.getStatus();
+  const launchSession = status?.launchSession ?? null;
+  if (launchSession === null)
+    throw new SectorBreadthCollectError(
+      `No S&P 500 member list is stored and none was accepted: ${String(membership.reason)}`
+    );
+  const target = targetSession(now);
+  const have = await input.repository.symbolsWithRow(target);
+  const due = (await input.repository.listMembers()).filter(
+    (member) => member.active && !have.has(member.symbol)
+  );
+  const tally = await fetchMembers(
+    input.repository,
+    due,
+    {
+      launchSession,
+      oldest: calendarSessions(
+        target,
+        SECTOR_BREADTH_CALENDAR_SESSIONS
+      )[0] as string,
+      target,
+    },
+    lastStartAt
+  );
+  const notReached = due.length - tally.requested;
+  const counts = await input.repository.countCells({
+    launchSession,
+    sessions: [target],
+  });
+  const lowCoverageSectors = sectorCells(counts, [target])
+    .filter((sector) => sector.cells[0]?.status !== "ok")
+    .map((sector) => sector.symbol);
+  const runStatus = tally.throttled
+    ? "throttled"
+    : notReached > 0
+      ? "partial"
+      : "complete";
+  await input.repository.recordCollect({
+    at: clock(),
+    status: runStatus,
+    summary: `${target}: ${tally.fetched} of ${due.length} due members read, ${tally.failed} failed, ${notReached} not reached; ${lowCoverageSectors.length} sectors under 90%`,
+  });
+  return {
+    failed: tally.failed,
+    failures: tally.failures,
+    fetched: tally.fetched,
+    lowCoverageSectors,
+    membership,
+    notReached,
+    requested: tally.requested,
+    rowsInserted: tally.rowsInserted,
+    status: runStatus,
+    targetSession: target,
+    throttled: tally.throttled,
+    timeouts: tally.timeouts,
+  };
+};
+
 const collect = api.sectorBreadth.collect
   .use(requireOperator)
   .handler(async ({ context, input, errors }) => {
@@ -348,71 +429,17 @@ const collect = api.sectorBreadth.collect
         message: "sectorBreadth.collect needs an agent API key",
       });
     const repository = repositoryFor(context, failures);
-    const now = clock();
-    const lastStartAt = now.getTime() + input.budgetMs - BUDGET_MARGIN_MS;
-    const membership = await refreshMembership(
-      repository,
-      await repository.getStatus(),
-      await repository.listMembers(),
-      now,
-      input.acceptMembershipChanges
-    );
-    const status = await repository.getStatus();
-    const launchSession = status?.launchSession ?? null;
-    if (launchSession === null)
-      throw failures.UNAVAILABLE({
-        message: `No S&P 500 member list is stored and none was accepted: ${String(membership.reason)}`,
+    try {
+      return await executeSectorBreadthCollect({
+        acceptMembershipChanges: input.acceptMembershipChanges,
+        budgetMs: input.budgetMs,
+        repository,
       });
-    const target = targetSession(now);
-    const have = await repository.symbolsWithRow(target);
-    const due = (await repository.listMembers()).filter(
-      (member) => member.active && !have.has(member.symbol)
-    );
-    const tally = await fetchMembers(
-      repository,
-      due,
-      {
-        launchSession,
-        oldest: calendarSessions(
-          target,
-          SECTOR_BREADTH_CALENDAR_SESSIONS
-        )[0] as string,
-        target,
-      },
-      lastStartAt
-    );
-    const notReached = due.length - tally.requested;
-    const counts = await repository.countCells({
-      launchSession,
-      sessions: [target],
-    });
-    const lowCoverageSectors = sectorCells(counts, [target])
-      .filter((sector) => sector.cells[0]?.status !== "ok")
-      .map((sector) => sector.symbol);
-    const runStatus = tally.throttled
-      ? "throttled"
-      : notReached > 0
-        ? "partial"
-        : "complete";
-    await repository.recordCollect({
-      at: clock(),
-      status: runStatus,
-      summary: `${target}: ${tally.fetched} of ${due.length} due members read, ${tally.failed} failed, ${notReached} not reached; ${lowCoverageSectors.length} sectors under 90%`,
-    });
-    return {
-      failed: tally.failed,
-      failures: tally.failures,
-      fetched: tally.fetched,
-      lowCoverageSectors,
-      membership,
-      notReached,
-      requested: tally.requested,
-      rowsInserted: tally.rowsInserted,
-      status: runStatus,
-      targetSession: target,
-      throttled: tally.throttled,
-      timeouts: tally.timeouts,
-    };
+    } catch (error) {
+      if (error instanceof SectorBreadthCollectError)
+        throw failures.UNAVAILABLE({ message: error.message });
+      throw error;
+    }
   });
 
 /** Reads the sector breadth calendar directly from storage; returns null when uninitialized. */

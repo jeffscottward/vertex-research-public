@@ -18,6 +18,7 @@ import { appContract } from "../contract.ts";
 import {
   FLOW_OPTION_BUBBLES_MAX_BUBBLES,
   FLOW_PUT_CALL_RATIO_MAX_DAYS,
+  type FlowCollectOutput,
   type FlowControl,
   type FlowControlInput,
   type FlowHedgingPressure,
@@ -27,6 +28,7 @@ import {
   type FlowLiveDomStreamParsedInput,
   type FlowOffExchangeLevelsParsedInput,
   type FlowOptionBubblesParsedInput,
+  type FlowOptionPrintSymbol,
   type FlowOptionPrintsParsedInput,
   type FlowPutCallRatioInput,
   type FlowSnapshot,
@@ -129,11 +131,12 @@ import {
 } from "./market-data.ts";
 import { newYorkTime } from "./merged-bars.ts";
 import { requireOperator } from "./operator-access.ts";
+import type { DeployStatusConfig } from "./deploy-status.ts";
 import {
   buildOptionsAnalytics,
   quantDataClientFor,
 } from "./options-analytics.ts";
-import { withCallerReserve } from "./quantdata-client.ts";
+import { type QuantDataClient, withCallerReserve } from "./quantdata-client.ts";
 
 const api = implement(appContract).$context<ApiContext>();
 
@@ -204,6 +207,106 @@ const instrumentInput = (instrument: FlowInstrument) => ({
     : { exchange: instrument.exchange }),
 });
 
+export type ExecuteFlowCollectInput = Readonly<{
+  dryRun: boolean;
+  /** Last prune timestamp (from Postgres collector_jobs or in-process fallback). */
+  lastPruneAt: Date | null;
+  marketHistory: DeployStatusConfig | null;
+  now?: () => Date;
+  /** Dedicated or caller-reserved QuantDataClient (never double-wrapped here). */
+  quantData: QuantDataClient | null;
+  repository: FlowRepository;
+  seed: boolean;
+  symbols?: readonly FlowOptionPrintSymbol[] | undefined;
+}>;
+
+export type ExecuteFlowCollectOutcome = Readonly<{
+  output: FlowCollectOutput;
+  prunedAt: Date | null;
+}>;
+
+/** Direct-Postgres flow collector service (used by background worker and legacy RPC). */
+export const executeFlowCollect = async (
+  input: ExecuteFlowCollectInput
+): Promise<ExecuteFlowCollectOutcome> => {
+  const nowFn = input.now ?? clock;
+  const now = nowFn();
+  const lastPruneMs =
+    input.lastPruneAt === null
+      ? Number.NEGATIVE_INFINITY
+      : input.lastPruneAt.getTime();
+  const pruneDue =
+    !input.dryRun && now.getTime() - lastPruneMs >= FLOW_PRUNE_INTERVAL_MS;
+  const started = now.getTime();
+  const client = input.quantData;
+  const history = input.marketHistory;
+  const output = await runFlowCollect(
+    {
+      dryRun: input.dryRun,
+      seed: input.seed,
+      ...(input.symbols === undefined ? {} : { symbols: [...input.symbols] }),
+    },
+    {
+      analytics:
+        client === null
+          ? null
+          : (ticker) =>
+              buildOptionsAnalytics(
+                { flowHours: 1, symbol: ticker },
+                { client, now: () => now }
+              ),
+      depth: (instrument) =>
+        fetchMarketDepth(history, {
+          ...instrumentInput(instrument),
+          rows: FLOW_DEPTH_ROWS,
+        }),
+      depthHistory: (instrument, since) =>
+        fetchMarketDepthHistory(history, {
+          since,
+          symbol: instrument.symbol,
+        }),
+      elapsedMs: () => nowFn().getTime() - started,
+      now,
+      pacing: () => fetchMarketHistoryPacing(history),
+      pruneDue,
+      quantData: client,
+      repository: input.repository,
+      tape: (instrument, since) =>
+        fetchMarketTape(history, { since, symbol: instrument.symbol }),
+      tapeHistory: (instrument) =>
+        fetchMarketTicks(history, {
+          ...instrumentInput(instrument),
+          count: FLOW_TICKS_COUNT,
+          quotes: false,
+          useRTH: false,
+        }),
+      ticks: (instrument) =>
+        fetchMarketTicks(history, {
+          ...instrumentInput(instrument),
+          count: FLOW_TICKS_COUNT,
+          quotes: true,
+          useRTH: false,
+        }),
+    }
+  );
+  return { output, prunedAt: pruneDue ? now : null };
+};
+
+const busyFlowResponse = (now: Date, dryRun: boolean) => ({
+  at: now.toISOString(),
+  budget: {
+    ibkrLimit: FLOW_IBKR_LIMIT,
+    ibkrRecent: null,
+    quantDataFree: null,
+    quantDataReserve: FLOW_QUANTDATA_CALLER_RESERVE,
+    runSeconds: 0,
+  },
+  busy: true,
+  dryRun,
+  pruned: 0,
+  runs: [],
+});
+
 const collect = api.flow.collect
   .use(requireOperator)
   .handler(async ({ context, input, errors }) => {
@@ -226,72 +329,68 @@ const collect = api.flow.collect
             FLOW_QUANTDATA_CALLER_RESERVE
           );
     const now = clock();
+    if (context.collectorJobs !== undefined) {
+      const leaseOwner = `web:${context.requestId}`;
+      const lease = await context.collectorJobs.acquireDirectLease({
+        collector: "flow",
+        leaseOwner,
+        leaseTtlMs: COLLECT_STALE_MS,
+        payload: { dryRun: input.dryRun, seed: input.seed },
+        requestedBy: context.session?.user.email ?? context.principal.userId,
+        trigger: "api",
+      });
+      if (!lease.acquired) return busyFlowResponse(now, input.dryRun);
+      try {
+        const lastPruned = await context.collectorJobs.lastPruneAt("flow");
+        const { output, prunedAt } = await executeFlowCollect({
+          dryRun: input.dryRun,
+          lastPruneAt: lastPruned,
+          marketHistory: history,
+          quantData: client,
+          repository,
+          seed: input.seed,
+          symbols: input.symbols,
+        });
+        await context.collectorJobs.complete({
+          jobId: lease.job.id,
+          leaseOwner,
+          prunedAt,
+          result: {
+            at: output.at,
+            pruned: output.pruned,
+            runs: output.runs.length,
+          },
+        });
+        return output;
+      } catch (error) {
+        await context.collectorJobs.fail({
+          error: error instanceof Error ? error.message : String(error),
+          jobId: lease.job.id,
+          leaseOwner,
+        });
+        throw error;
+      }
+    }
     if (
       collectingSince !== null &&
       now.getTime() - collectingSince < COLLECT_STALE_MS
     )
-      return {
-        at: now.toISOString(),
-        budget: {
-          ibkrLimit: FLOW_IBKR_LIMIT,
-          ibkrRecent: null,
-          quantDataFree: null,
-          quantDataReserve: FLOW_QUANTDATA_CALLER_RESERVE,
-          runSeconds: 0,
-        },
-        busy: true,
-        dryRun: input.dryRun,
-        pruned: 0,
-        runs: [],
-      };
-    const pruneDue =
-      !input.dryRun && now.getTime() - lastPruneAt >= FLOW_PRUNE_INTERVAL_MS;
+      return busyFlowResponse(now, input.dryRun);
     const started = now.getTime();
     collectingSince = started;
     try {
-      const output = await runFlowCollect(input, {
-        analytics:
-          client === null
-            ? null
-            : (ticker) =>
-                buildOptionsAnalytics(
-                  { flowHours: 1, symbol: ticker },
-                  { client, now: () => now }
-                ),
-        depth: (instrument) =>
-          fetchMarketDepth(history, {
-            ...instrumentInput(instrument),
-            rows: FLOW_DEPTH_ROWS,
-          }),
-        depthHistory: (instrument, since) =>
-          fetchMarketDepthHistory(history, {
-            since,
-            symbol: instrument.symbol,
-          }),
-        elapsedMs: () => clock().getTime() - started,
-        now,
-        pacing: () => fetchMarketHistoryPacing(history),
-        pruneDue,
+      const { output, prunedAt } = await executeFlowCollect({
+        dryRun: input.dryRun,
+        lastPruneAt: Number.isFinite(lastPruneAt)
+          ? new Date(lastPruneAt)
+          : null,
+        marketHistory: history,
         quantData: client,
         repository,
-        tape: (instrument, since) =>
-          fetchMarketTape(history, { since, symbol: instrument.symbol }),
-        tapeHistory: (instrument) =>
-          fetchMarketTicks(history, {
-            ...instrumentInput(instrument),
-            count: FLOW_TICKS_COUNT,
-            quotes: false,
-            useRTH: false,
-          }),
-        ticks: (instrument) =>
-          fetchMarketTicks(history, {
-            ...instrumentInput(instrument),
-            count: FLOW_TICKS_COUNT,
-            quotes: true,
-            useRTH: false,
-          }),
+        seed: input.seed,
+        symbols: input.symbols,
       });
-      if (pruneDue) lastPruneAt = started;
+      if (prunedAt !== null) lastPruneAt = prunedAt.getTime();
       return output;
     } finally {
       if (collectingSince === started) collectingSince = null;

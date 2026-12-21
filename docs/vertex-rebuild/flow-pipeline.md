@@ -60,8 +60,7 @@ Code:
   (`flow-tape-speed.v1`), table `flow_tape_seconds`, migration
   `packages/db/migrations/0091_flow_tape_seconds.sql` (rollback file
   `packages/db/rollback/0091_flow_tape_seconds.down.sql`).
-- Scheduler: `scripts/flow/tick.ts` (`bun run vertex:flow:tick [--dry-run]`) and the QuantVPS timer in
-  `infra/flow/quant-vps/`.
+- Scheduler and background worker: `scripts/flow/tick.ts` (`bun run vertex:flow:tick [--enqueue] [--dry-run]`), the persistent background worker `scripts/collector-worker/worker.ts` (`bun run vertex:collector-worker`, `infra/collector-worker/quant-vps/`), and the QuantVPS timer in `infra/flow/quant-vps/`. With `--enqueue` (or `VERTEX_COLLECTOR_ENQUEUE=1`), the timer enqueues a `flow` job in Postgres `collector_jobs` in under 50 ms so multi-minute sweeps run out-of-band in `vertex-collector-worker` (with a dedicated 48 req/min `QuantDataClient` and durable Postgres leasing/pruning).
 - Tape speed panel: `apps/web/src/components/portal/flow/flow-tape-speed-panel.tsx`, view-model
   `apps/web/src/features/flow/tape-speed-view-model.ts`.
 - Hedging pressure (section "Hedging pressure (SPY, ES)"): rules

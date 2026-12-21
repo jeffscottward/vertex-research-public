@@ -1,5 +1,6 @@
 import type { SafeAuthSession } from "@darkfactory/auth/server";
 import type {
+  CollectorJobsRepository,
   FlowRepository,
   OpenbbRepository,
   Repositories,
@@ -492,6 +493,109 @@ describe("flow.collect", () => {
     expect(ticks[0]).toContain("quotes=0");
     expect(output.runs.find((run) => run.source === "ticks")?.message).toMatch(
       /; history check failed \(MarketDataError UPSTREAM_ERROR\)$/
+    );
+  });
+
+  it("uses durable Postgres collectorJobs lease and lastPruneAt when wired", async () => {
+    setFlowClockForTesting(() => OPEN);
+    const makeJob = (id: string) => ({
+      collector: "flow" as const,
+      createdAt: OPEN,
+      error: null,
+      finishedAt: null,
+      id,
+      leaseExpiresAt: new Date(OPEN.getTime() + 60_000),
+      leaseOwner: "web:request-flow",
+      payload: {},
+      prunedAt: null,
+      requestedBy: "user-operator",
+      result: null,
+      startedAt: OPEN,
+      status: "running" as const,
+      trigger: "api" as const,
+      updatedAt: OPEN,
+    });
+
+    // Busy when another worker holds the durable lease
+    const busyCollectorJobs: CollectorJobsRepository = {
+      acquireDirectLease: vi.fn(async () => ({
+        acquired: false as const,
+        activeJob: makeJob("job-active"),
+      })),
+      claimNext: vi.fn(),
+      complete: vi.fn(),
+      enqueue: vi.fn(),
+      fail: vi.fn(),
+      lastPruneAt: vi.fn(async () => null),
+      latestByCollector: vi.fn(),
+      pruneTerminalJobs: vi.fn(),
+      renewLease: vi.fn(),
+    };
+    const busy = await clientFor(fakeRepository(), {
+      collectorJobs: busyCollectorJobs,
+    }).collect({ dryRun: true });
+    expect(busy.busy).toBe(true);
+
+    // Acquired: completes and records prunedAt from Postgres lastPruneAt
+    const okCollectorJobs: CollectorJobsRepository = {
+      ...busyCollectorJobs,
+      acquireDirectLease: vi.fn(async () => ({
+        acquired: true as const,
+        job: makeJob("job-1"),
+      })),
+      complete: vi.fn(async () => makeJob("job-1")),
+      lastPruneAt: vi.fn(async () => new Date(OPEN.getTime() - 7_200_000)),
+    };
+    const ok = await clientFor(fakeRepository(), {
+      collectorJobs: okCollectorJobs,
+    }).collect({ dryRun: false, symbols: ["SPY"] });
+    expect(ok.busy).toBe(false);
+    expect(okCollectorJobs.complete).toHaveBeenCalledWith(
+      expect.objectContaining({
+        jobId: "job-1",
+        leaseOwner: "web:request-flow",
+        prunedAt: OPEN,
+      })
+    );
+
+    // Failure records error (both Error and string) via collectorJobs.fail and rethrows
+    const failCollectorJobs: CollectorJobsRepository = {
+      ...busyCollectorJobs,
+      acquireDirectLease: vi.fn(async () => ({
+        acquired: true as const,
+        job: makeJob("job-err"),
+      })),
+      fail: vi.fn(async () => makeJob("job-err")),
+    };
+    await expect(
+      clientFor(
+        fakeRepository({
+          latestSamples: vi.fn(async () => {
+            throw new Error("db reset");
+          }),
+        }),
+        { collectorJobs: failCollectorJobs }
+      ).collect({ dryRun: true, symbols: ["SPY"] })
+    ).rejects.toThrow("db reset");
+    expect(failCollectorJobs.fail).toHaveBeenCalledWith(
+      expect.objectContaining({ error: "db reset", jobId: "job-err" })
+    );
+
+    await expect(
+      clientFor(
+        fakeRepository({
+          latestSamples: vi.fn(async () => {
+            throw "non-error-failure";
+          }),
+        }),
+        { collectorJobs: failCollectorJobs }
+      ).collect({ dryRun: true, symbols: ["SPY"] })
+    ).rejects.toBe("non-error-failure");
+    expect(failCollectorJobs.fail).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        error: "non-error-failure",
+        jobId: "job-err",
+      })
     );
   });
 });

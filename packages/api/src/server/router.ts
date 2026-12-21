@@ -58,6 +58,7 @@ import { backtestRunsRouter } from "./backtest-runs.ts";
 import { basketsRouter } from "./baskets.ts";
 import { breadth90Router } from "./breadth-90.ts";
 import { clickLogRouter } from "./click-log.ts";
+import { collectorJobsRouter } from "./collector-jobs.ts";
 import { congressTradesRouter } from "./congress-trades.ts";
 import { connectivityRouter } from "./connectivity.ts";
 import {
@@ -1798,6 +1799,7 @@ export const appRouter = api.router({
   baskets: basketsRouter,
   breadth90: breadth90Router,
   clickLog: clickLogRouter,
+  collectorJobs: collectorJobsRouter,
   congressTrades: congressTradesRouter,
   connectivity: connectivityRouter,
   contact: { submit: contactSubmit },

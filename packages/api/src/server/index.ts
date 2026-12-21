@@ -100,7 +100,27 @@ export {
   type PriceAlertsNtfyConfig,
   resolvePriceAlertsNtfyConfig,
 } from "./price-alerts.ts";
-export { resolveQuantDataConfig } from "./quantdata-client.ts";
+export {
+  createQuantDataClient,
+  type QuantDataClient,
+  type QuantDataConfig,
+  resolveQuantDataConfig,
+} from "./quantdata-client.ts";
+export {
+  type ExecuteFlowCollectInput,
+  type ExecuteFlowCollectOutcome,
+  executeFlowCollect,
+} from "./flow.ts";
+export {
+  type ExecuteSectorBreadthCollectInput,
+  executeSectorBreadthCollect,
+  SectorBreadthCollectError,
+} from "./sector-breadth.ts";
+export {
+  type ExecuteSectorRotationCollectInput,
+  executeSectorRotationCollect,
+  SectorRotationCollectError,
+} from "./sector-rotation.ts";
 export { resolveLseDataConfig } from "./lse-data-client.ts";
 export type { LseDataConfig, LseDataPort } from "./lse-data-port.ts";
 export { setResearchContactEmail } from "./research-contact.ts";

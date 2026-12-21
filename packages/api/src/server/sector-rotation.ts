@@ -38,6 +38,7 @@ import { newYorkClock } from "../signal-alerts.ts";
 import { staplesRelative } from "../staples-relative.ts";
 import type { ApiContext } from "./context.ts";
 import type { DeployStatusConfig, DeployStatusFetch } from "./deploy-status.ts";
+import type { PriceAlertsNtfyConfig } from "./service-config.ts";
 import {
   DAILY_HISTORY_DURATION,
   FallbackFailure,
@@ -444,7 +445,7 @@ const computeSectorPoints = (
  */
 const recordAndSend = async (
   repository: SectorRotationRepository,
-  context: ApiContext,
+  priceAlertsNtfy: PriceAlertsNtfyConfig | null,
   transition: SectorRotationTransition,
   line: string,
   now: Date
@@ -457,7 +458,7 @@ const recordAndSend = async (
   if (!(await repository.recordAlert({ ...key, createdAt: now, line })))
     return null;
   const delivery = await sendPriceAlertsNtfy(
-    context.priceAlertsNtfy ?? null,
+    priceAlertsNtfy,
     { body: line, title: NOTIFICATION_TITLE },
     `sector-rotation:${key.symbol}:${key.quadrant}:${key.enteredOn}`,
     now,
@@ -465,6 +466,94 @@ const recordAndSend = async (
   );
   await repository.recordDelivery({ ...key, delivery });
   return { ...transition, delivery, line };
+};
+
+export class SectorRotationCollectError extends Error {
+  override readonly name = "SectorRotationCollectError";
+}
+
+export type ExecuteSectorRotationCollectInput = Readonly<{
+  dryRun: boolean;
+  marketHistory: DeployStatusConfig | null | undefined;
+  priceAlertsNtfy: PriceAlertsNtfyConfig | null | undefined;
+  repository: SectorRotationRepository;
+}>;
+
+/** Direct-Postgres sector rotation collector service (used by background worker and legacy RPC). */
+export const executeSectorRotationCollect = async (
+  input: ExecuteSectorRotationCollectInput
+) => {
+  const now = clock();
+  const fetched = await collectCloses(
+    [SECTOR_ROTATION_BENCHMARK, ...SECTOR_SYMBOLS],
+    input.marketHistory
+  );
+  const benchmark = fetched.get(SECTOR_ROTATION_BENCHMARK) as BarsResult;
+  if (!benchmark.ok)
+    throw new SectorRotationCollectError(
+      `${SECTOR_ROTATION_BENCHMARK}: ${benchmark.reason}`
+    );
+  const { asOf, daily, fetchErrors, records } = computeSectorPoints(
+    fetched,
+    benchmark.bars.closes,
+    now
+  );
+  if (asOf === undefined)
+    throw new SectorRotationCollectError("No sector has enough price history");
+  const stored = input.dryRun
+    ? { daily: 0, weekly: 0 }
+    : {
+        daily: await input.repository.upsertPoints(records.daily),
+        weekly: await input.repository.upsertPoints(records.weekly),
+      };
+  const transitions: SectorRotationTransition[] = [];
+  const alerts: SectorRotationAlert[] = [];
+  const alertFrom = daysBefore(asOf, ALERT_LOOKBACK_DAYS);
+  for (const { name, symbol } of SECTOR_ROTATION_SECTORS) {
+    const points = daily.get(symbol) ?? [];
+    for (const change of quadrantChanges(points))
+      if (change.date === asOf) transitions.push({ ...change, name, symbol });
+    // Alert the current Leading or Lagging streak when it began inside the look-back window, so a
+    // missed run still alerts and an entry that already reversed does not.
+    const latest = latestOf(points);
+    if (
+      latest === null ||
+      latest.date !== asOf ||
+      latest.since < alertFrom ||
+      !ALERT_QUADRANTS.includes(latest.quadrant)
+    )
+      continue;
+    // A short history (new listing) can start inside the window with no point before the streak.
+    const before = points.at(-1 - latest.periods);
+    if (before === undefined) continue;
+    const transition = {
+      date: latest.since,
+      from: before.quadrant,
+      name,
+      symbol,
+      to: latest.quadrant,
+    };
+    const line = sectorRotationAlertLine(transition, latest);
+    const alert = input.dryRun
+      ? { ...transition, delivery: "dry-run" as const, line }
+      : await recordAndSend(
+          input.repository,
+          input.priceAlertsNtfy ?? null,
+          transition,
+          line,
+          now
+        );
+    if (alert === null) continue;
+    alerts.push(alert);
+  }
+  return {
+    alerts,
+    asOf,
+    dryRun: input.dryRun,
+    fetchErrors,
+    stored,
+    transitions,
+  };
 };
 
 const collect = api.sectorRotation.collect
@@ -477,73 +566,18 @@ const collect = api.sectorRotation.collect
         message: "sectorRotation.collect needs an agent API key",
       });
     const repository = repositoryFor(context, failures);
-    const now = clock();
-    const fetched = await collectCloses(
-      [SECTOR_ROTATION_BENCHMARK, ...SECTOR_SYMBOLS],
-      context.marketHistory
-    );
-    const benchmark = fetched.get(SECTOR_ROTATION_BENCHMARK) as BarsResult;
-    if (!benchmark.ok)
-      throw failures.UNAVAILABLE({
-        message: `${SECTOR_ROTATION_BENCHMARK}: ${benchmark.reason}`,
+    try {
+      return await executeSectorRotationCollect({
+        dryRun: input.dryRun,
+        marketHistory: context.marketHistory,
+        priceAlertsNtfy: context.priceAlertsNtfy,
+        repository,
       });
-    const { asOf, daily, fetchErrors, records } = computeSectorPoints(
-      fetched,
-      benchmark.bars.closes,
-      now
-    );
-    if (asOf === undefined)
-      throw failures.UNAVAILABLE({
-        message: "No sector has enough price history",
-      });
-    const stored = input.dryRun
-      ? { daily: 0, weekly: 0 }
-      : {
-          daily: await repository.upsertPoints(records.daily),
-          weekly: await repository.upsertPoints(records.weekly),
-        };
-    const transitions: SectorRotationTransition[] = [];
-    const alerts: SectorRotationAlert[] = [];
-    const alertFrom = daysBefore(asOf, ALERT_LOOKBACK_DAYS);
-    for (const { name, symbol } of SECTOR_ROTATION_SECTORS) {
-      const points = daily.get(symbol) ?? [];
-      for (const change of quadrantChanges(points))
-        if (change.date === asOf) transitions.push({ ...change, name, symbol });
-      // Alert the current Leading or Lagging streak when it began inside the look-back window, so a
-      // missed run still alerts and an entry that already reversed does not.
-      const latest = latestOf(points);
-      if (
-        latest === null ||
-        latest.date !== asOf ||
-        latest.since < alertFrom ||
-        !ALERT_QUADRANTS.includes(latest.quadrant)
-      )
-        continue;
-      // A short history (new listing) can start inside the window with no point before the streak.
-      const before = points.at(-1 - latest.periods);
-      if (before === undefined) continue;
-      const transition = {
-        date: latest.since,
-        from: before.quadrant,
-        name,
-        symbol,
-        to: latest.quadrant,
-      };
-      const line = sectorRotationAlertLine(transition, latest);
-      const alert = input.dryRun
-        ? { ...transition, delivery: "dry-run" as const, line }
-        : await recordAndSend(repository, context, transition, line, now);
-      if (alert === null) continue;
-      alerts.push(alert);
+    } catch (error) {
+      if (error instanceof SectorRotationCollectError)
+        throw failures.UNAVAILABLE({ message: error.message });
+      throw error;
     }
-    return {
-      alerts,
-      asOf,
-      dryRun: input.dryRun,
-      fetchErrors,
-      stored,
-      transitions,
-    };
   });
 
 const recordChatDelivery = api.sectorRotation.recordChatDelivery

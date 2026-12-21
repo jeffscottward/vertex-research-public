@@ -330,12 +330,20 @@ const collectRotation = async (io: SectorRotationTickIo): Promise<number> => {
 export const runSectorRotationTick = async (
   io: SectorRotationTickIo
 ): Promise<number> => {
-  const unknown = io.argv.filter((argument) => argument !== "--dry-run");
+  const unknown = io.argv.filter(
+    (argument) => argument !== "--dry-run" && argument !== "--enqueue"
+  );
   if (unknown.length > 0) {
     io.stderr.write(
       `sector rotation tick failed: unknown argument: ${unknown.join(" ")}\n`
     );
     return 1;
+  }
+  const enqueueMode =
+    io.argv.includes("--enqueue") ||
+    io.env["VERTEX_COLLECTOR_ENQUEUE"]?.trim() === "1";
+  if (enqueueMode && !io.argv.includes("--dry-run")) {
+    return await enqueueRotation(io);
   }
   const now = io.now ?? Date.now;
   const startedAt = now();

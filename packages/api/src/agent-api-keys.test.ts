@@ -267,6 +267,8 @@ describe("agent API key scope", () => {
     ]);
     expect(AGENT_API_KEY_PROCEDURE_PATHS).toEqual([
       "autopilot.campaigns.tick",
+      "collectorJobs.enqueue",
+      "collectorJobs.latest",
       "sectorBreadth.calendar",
       "sectorBreadth.collect",
       "sectorRotation.collect",
