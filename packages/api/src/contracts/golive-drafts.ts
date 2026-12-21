@@ -273,7 +273,7 @@ export const GoLivePlanSleeveSchema = z
           "widthSigma",
         ]);
       if (sleeve.widthPoints !== undefined)
-        issue("A calendar spread sleeve must not set widthPoints", [
+        issue("A calendar spread sleeve omits widthPoints (same strike)", [
           "widthPoints",
         ]);
       if (sleeve.dteMin > 400)
