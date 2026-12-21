@@ -93,5 +93,5 @@ export const createCollectorWorkerCliIo = (
 });
 
 export const runCollectorWorkerCli = (
-  overrides: Partial<CollectorWorkerIo> = {}
+  overrides?: Partial<CollectorWorkerIo>
 ): Promise<number> => runCollectorWorker(createCollectorWorkerCliIo(overrides));
