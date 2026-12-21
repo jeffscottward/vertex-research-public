@@ -298,7 +298,7 @@ describe("watchlist migration source", () =>
       "utf8"
     );
     const schema = readFileSync(
-      new URL("../schema/index.ts", import.meta.url),
+      new URL("../schema/watchlist-baskets.ts", import.meta.url),
       "utf8"
     );
     expect(migration).toContain('CREATE TABLE IF NOT EXISTS "watchlist_items"');
