@@ -537,25 +537,24 @@ describe("typed auth operations", () => {
       status: "error",
     });
 
-    for (const code of [
-      "EMAIL_AND_PASSWORD_SIGN_UP_IS_DISABLED",
-      "SIGN_UP_DISABLED",
-    ]) {
-      await expect(
-        submitSignUp(
-          authClient({
-            signUpEmail: vi.fn().mockResolvedValue({
-              data: null,
-              error: { code, message: "disabled", status: 400 },
-            }),
+    await expect(
+      submitSignUp(
+        authClient({
+          signUpEmail: vi.fn().mockResolvedValue({
+            data: null,
+            error: {
+              code: "EMAIL_PASSWORD_SIGN_UP_DISABLED",
+              message: "disabled",
+              status: 400,
+            },
           }),
-          input
-        )
-      ).resolves.toEqual({
-        message: "Account creation is currently disabled.",
-        status: "error",
-      });
-    }
+        }),
+        input
+      )
+    ).resolves.toEqual({
+      message: "Account creation is currently disabled.",
+      status: "error",
+    });
   });
 
   it("asks for another password when the new one is in a known breach", async () => {

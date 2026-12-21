@@ -361,10 +361,7 @@ export const submitSignUp = async (
           status: "error",
         };
       }
-      if (
-        result.error.code === "EMAIL_AND_PASSWORD_SIGN_UP_IS_DISABLED" ||
-        result.error.code === "SIGN_UP_DISABLED"
-      ) {
+      if (result.error.code === "EMAIL_PASSWORD_SIGN_UP_DISABLED") {
         return {
           message: "Account creation is currently disabled.",
           status: "error",
