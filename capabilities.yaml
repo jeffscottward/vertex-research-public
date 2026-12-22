@@ -6,7 +6,7 @@ project:
   framework_implementation: vinext
   build_tool: vite
   language: typescript
-  runtime: cloudflare-workers
+  runtime: node
 
 workspace:
   package_manager: pnpm
@@ -15,8 +15,8 @@ workspace:
 
 deployment:
   web:
-    provider: cloudflare
-    deployer: "@vinext/cloudflare"
+    provider: quantvps
+    deployer: quantvps-node
   ancillary_resources:
     provider: cloudflare
     infrastructure: alchemy

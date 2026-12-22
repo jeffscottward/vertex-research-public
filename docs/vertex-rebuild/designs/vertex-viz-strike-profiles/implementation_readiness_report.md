@@ -333,7 +333,7 @@ It also has phasing and file-list gaps.
 
 **19. 🟢 Nit — Rollout, lines 233–237. The deploy steps and rollback are incomplete.**
 
-- **Problem:** The rollout names `restart-when-idle.sh` but not the build stage (`infra/quant-vps/web/stage-build.sh`, `--deploy <sha>`) and gives no rollback. The sibling design `vertex-viz-hedging-pressure/design.md` (lines 328–331) states both.
+- **Problem:** The rollout names `restart-when-idle.sh` but not the build stage (*infra/quant-vps/web/stage-build.sh*, `--deploy <sha>`) and gives no rollback. The sibling design `vertex-viz-hedging-pressure/design.md` (lines 328–331) states both.
 - **Fix:** Add "stage with `stage-build.sh`, restart with `restart-when-idle.sh --deploy <sha>`; rollback: deploy the previous build, nothing stored changes".
 
 ## egm-style

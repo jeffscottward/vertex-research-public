@@ -608,7 +608,7 @@ cboe-option-iv run:
 2. Deploy the web app on the QuantVPS per `infra/quant-vps/web/README.md`: build the merged SHA in a
    rig worktree (`pnpm install --frozen-lockfile && bun run build`, record
    `apps/web/dist/DEPLOYED_SHA`), copy `dist/` and `.wrangler/deploy/config.json`, run
-   `infra/quant-vps/web/stage-runtime.sh`, then `infra/quant-vps/web/restart-when-idle.sh` (waits for idle,
+   *infra/quant-vps/web/stage-runtime.sh*, then `infra/quant-vps/web/restart-when-idle.sh` (waits for idle,
    restarts only `vertex-web`, checks health, rolls back a failed build). Operator rule: no
    deploy during market hours (after 16:00 ET or before 08:30 ET). No migration in this change;
    the old fetcher works with the new server, so this order is safe.

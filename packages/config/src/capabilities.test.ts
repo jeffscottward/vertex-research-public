@@ -34,67 +34,33 @@ const captureManifestError = (
 };
 
 const expectedManifest = {
-  project: {
-    name: projectName,
-    slug: "darkfactory",
-    version: "0.3.1",
-    framework_api: "next-app-router",
-    framework_implementation: "vinext",
-    build_tool: "vite",
-    language: "typescript",
-    runtime: "cloudflare-workers",
-  },
-  workspace: {
-    package_manager: "pnpm",
-    script_runtime: "bun",
-    orchestration: "turborepo",
-  },
-  deployment: {
-    web: { provider: "cloudflare", deployer: "@vinext/cloudflare" },
-    ancillary_resources: {
-      provider: "cloudflare",
-      infrastructure: "alchemy",
-      enabled: false,
-    },
-  },
+  ai: { provider: "groq" },
+  analytics: { adapter_required: true, provider: "posthog" },
+  api: { openapi: true, provider: "orpc", style: "contract-first" },
+  auth: { provider: "better-auth" },
   database: {
     engine: "postgres",
+    extensions_first: true,
     orm: "drizzle",
     provider: "postgres",
-    extensions_first: true,
   },
-  api: { provider: "orpc", style: "contract-first", openapi: true },
-  auth: { provider: "better-auth" },
-  ui: {
-    styling: "tailwind",
-    components: "shadcn",
-    typography: "sans-serif",
-    public_reference: "https://www.squarespace.com/",
-    portal_reference: "https://ui.shadcn.com/blocks",
+  deployment: {
+    ancillary_resources: {
+      enabled: false,
+      infrastructure: "alchemy",
+      provider: "cloudflare",
+    },
+    web: { deployer: "quantvps-node", provider: "quantvps" },
   },
-  ai: { provider: "groq" },
-  email: { provider: "resend", local_transport: "preview" },
-  analytics: { provider: "posthog", adapter_required: true },
-  telemetry: { provider: "opentelemetry" },
-  logging: { provider: "evlog" },
-  quality: {
-    formatter_linter: "ultracite",
-    git_hooks: "husky",
-    unit_tests: "vitest",
-    browser_tests: "playwright",
-  },
-  developer_context: { code_graph: { provider: "graphify", enabled: true } },
-  examples: {
-    feature_stub: { enabled: true, removable: true, generator_source: true },
-  },
+  developer_context: { code_graph: { enabled: true, provider: "graphify" } },
   development: {
     https: {
-      enabled: true,
-      provider: "portless",
-      service_name: "darkfactory",
       canonical_url: "https://darkfactory.localhost",
       certificate_fallback: "mkcert",
+      enabled: true,
       fallback_hostnames: ["localhost", "*.localhost", "127.0.0.1", "::1"],
+      provider: "portless",
+      service_name: "darkfactory",
     },
     seeded_accounts: {
       enabled: true,
@@ -102,43 +68,77 @@ const expectedManifest = {
       users: ["admin", "alice", "bob"],
     },
   },
-  state: { workflows: "xstate", client_local: "zustand" },
+  email: { local_transport: "preview", provider: "resend" },
+  examples: {
+    feature_stub: { enabled: true, generator_source: true, removable: true },
+  },
   integrations: {
-    native_quant: {
-      provider: "nautilus-trader",
+    browser_watch: {
       enabled: false,
-      runtime_state: "disabled",
-    },
-    research: {
-      provider: "agno-vllm",
-      enabled: false,
-      runtime_state: "disabled",
-    },
-    rust_kernel: {
-      provider: "vertex-rust-kernel",
-      enabled: false,
-      runtime_state: "disabled",
-    },
-    market_data: {
-      provider: "quantdata-financialdatasets",
-      enabled: false,
+      provider: "jev",
       runtime_state: "disabled",
     },
     charts: {
-      provider: "tanstack-charts-alpha",
       enabled: false,
+      provider: "tanstack-charts-alpha",
+      runtime_state: "disabled",
+    },
+    market_data: {
+      enabled: false,
+      provider: "quantdata-financialdatasets",
+      runtime_state: "disabled",
+    },
+    native_quant: {
+      enabled: false,
+      provider: "nautilus-trader",
       runtime_state: "disabled",
     },
     notifications: {
+      enabled: false,
       provider: "ntfy-resend",
-      enabled: false,
       runtime_state: "disabled",
     },
-    browser_watch: {
-      provider: "jev",
+    research: {
       enabled: false,
+      provider: "agno-vllm",
       runtime_state: "disabled",
     },
+    rust_kernel: {
+      enabled: false,
+      provider: "vertex-rust-kernel",
+      runtime_state: "disabled",
+    },
+  },
+  logging: { provider: "evlog" },
+  project: {
+    build_tool: "vite",
+    framework_api: "next-app-router",
+    framework_implementation: "vinext",
+    language: "typescript",
+    name: projectName,
+    runtime: "node",
+    slug: "darkfactory",
+    version: "0.3.1",
+  },
+  quality: {
+    browser_tests: "playwright",
+    formatter_linter: "ultracite",
+    git_hooks: "husky",
+    unit_tests: "vitest",
+  },
+  state: { client_local: "zustand", workflows: "xstate" },
+  telemetry: { provider: "opentelemetry" },
+  ui: {
+    components: "shadcn",
+    portal_reference: "https://ui.shadcn.com/blocks",
+    public_reference: "https://www.squarespace.com/",
+    styling: "tailwind",
+    typography: "sans-serif",
+  },
+  workspace: {
+    orchestration: "turborepo",
+    package_manager: "pnpm",
+    script_runtime: "bun",
   },
 } as const;
 
@@ -146,6 +146,27 @@ describe("capability manifest", () => {
   it("loads the exact provider and capability contract", async () => {
     return expect(loadCapabilityManifest(await readManifest())).toEqual(
       expectedManifest
+    );
+  });
+
+  it("accepts the paired Cloudflare Workers template profile and rejects mismatched runtime/provider combinations", async () => {
+    const cloudflareSource = (await readManifest())
+      .replace("  runtime: node", "  runtime: cloudflare-workers")
+      .replace("    provider: quantvps", "    provider: cloudflare")
+      .replace(
+        "    deployer: quantvps-node",
+        '    deployer: "@vinext/cloudflare"'
+      );
+    expect(loadCapabilityManifest(cloudflareSource).project.runtime).toBe(
+      "cloudflare-workers"
+    );
+
+    const mismatchedSource = (await readManifest()).replace(
+      "    provider: quantvps",
+      "    provider: cloudflare"
+    );
+    expect(captureManifestError(mismatchedSource).message).toContain(
+      "deployment.web"
     );
   });
 
@@ -165,14 +186,14 @@ describe("capability manifest", () => {
       );
 
     return expect(loadCapabilityManifest(source)).toMatchObject({
+      database: { provider: "planetscale" },
+      development: {
+        https: { canonical_url: "https://acme-widgets.localhost" },
+      },
       project: {
         name: "Acme Widgets",
         slug: "acme-widgets",
         version: "1.0.0-rc.1+build.7",
-      },
-      database: { provider: "planetscale" },
-      development: {
-        https: { canonical_url: "https://acme-widgets.localhost" },
       },
     });
   });
@@ -196,8 +217,8 @@ describe("capability manifest", () => {
       expect(error.issues).toEqual([
         {
           code: "invalid_manifest",
-          path,
           message: "Manifest value is invalid",
+          path,
         },
       ]);
       return expect(JSON.stringify(error)).not.toContain(
@@ -341,8 +362,8 @@ describe("capability manifest", () => {
     return expect(error.issues).toEqual([
       {
         code: "invalid_yaml",
-        path: "yaml",
         message: "Manifest must contain valid, unique-key YAML",
+        path: "yaml",
       },
     ]);
   });
@@ -352,8 +373,8 @@ describe("capability manifest", () => {
     return expect(error.issues).toEqual([
       {
         code: "invalid_yaml",
-        path: "yaml",
         message: "Manifest must contain valid, unique-key YAML",
+        path: "yaml",
       },
     ]);
   });
@@ -365,8 +386,8 @@ describe("capability manifest", () => {
     return expect(error.issues).toEqual([
       {
         code: "invalid_yaml",
-        path: "yaml",
         message: "Manifest must contain valid, unique-key YAML",
+        path: "yaml",
       },
     ]);
   });
@@ -417,8 +438,8 @@ describe("capability manifest", () => {
       expect(error.issues).toEqual([
         {
           code: "resource_limit",
-          path: "yaml",
           message: "Manifest exceeds safe parsing limits",
+          path: "yaml",
         },
       ]);
     }
@@ -434,8 +455,8 @@ describe("capability manifest", () => {
     expect(error.issues).toEqual([
       {
         code: "unknown_key",
-        path: "manifest",
         message: "Manifest contains an unknown key",
+        path: "manifest",
       },
     ]);
     expect(String(error)).not.toContain(attackerKey);
@@ -464,16 +485,16 @@ describe("capability manifest", () => {
     const validation = vi
       .spyOn(capabilityManifestSchema, "safeParse")
       .mockReturnValue({
-        success: false,
         error: {
           issues: [
             {
               code: "invalid_type",
-              path: [privatePath],
               message: privateValue,
+              path: [privatePath],
             },
           ],
         },
+        success: false,
       } as never);
     let failure: unknown;
     try {
@@ -486,8 +507,8 @@ describe("capability manifest", () => {
       issues: [
         {
           code: "missing_requirement",
-          path: "manifest",
           message: "Required manifest value is missing",
+          path: "manifest",
         },
       ],
     });
@@ -502,8 +523,8 @@ describe("capability manifest", () => {
       expect(captureManifestError(source).issues).toEqual([
         {
           code: "invalid_yaml",
-          path: "yaml",
           message: "Manifest must contain valid, unique-key YAML",
+          path: "yaml",
         },
       ]);
     }
@@ -516,8 +537,8 @@ describe("capability manifest", () => {
     expect(captureManifestError(source).issues).toEqual([
       {
         code: "resource_limit",
-        path: "yaml",
         message: "Manifest exceeds safe parsing limits",
+        path: "yaml",
       },
     ])
   );
@@ -526,8 +547,8 @@ describe("capability manifest", () => {
     expect(captureManifestError("value: .inf\n").issues).toEqual([
       {
         code: "invalid_yaml",
-        path: "yaml",
         message: "Manifest must contain valid, unique-key YAML",
+        path: "yaml",
       },
     ]));
 
@@ -549,8 +570,8 @@ describe("capability manifest", () => {
 
       expect(error.issues).toContainEqual({
         code: "invalid_type",
-        path: "auth.provider",
         message: "Manifest value has an invalid type",
+        path: "auth.provider",
       });
       return expect(JSON.stringify(error)).not.toContain(secretValue);
     }
@@ -564,8 +585,8 @@ describe("capability manifest", () => {
 
     return expect(captureManifestError(source).issues).toContainEqual({
       code: "invalid_type",
-      path: "auth.provider",
       message: "Manifest value has an invalid type",
+      path: "auth.provider",
     });
   });
 
@@ -592,8 +613,8 @@ describe("capability manifest", () => {
 
       expect(error.issues).toContainEqual({
         code: "unsupported_value",
-        path,
         message: "Manifest value is not supported",
+        path,
       });
       return expect(JSON.stringify(error)).not.toContain(secretValue);
     }
@@ -608,8 +629,8 @@ describe("capability manifest", () => {
 
     return expect(error.issues).toContainEqual({
       code: "invalid_manifest",
-      path: "development.https.fallback_hostnames",
       message: "Manifest value is invalid",
+      path: "development.https.fallback_hostnames",
     });
   });
 
@@ -621,8 +642,8 @@ describe("capability manifest", () => {
 
     return expect(captureManifestError(source).issues).toContainEqual({
       code: "invalid_manifest",
-      path: "development.seeded_accounts.users.2",
       message: "Manifest value is invalid",
+      path: "development.seeded_accounts.users.2",
     });
   });
 
@@ -639,8 +660,8 @@ describe("capability manifest", () => {
     expect(error.issues).toEqual([
       {
         code: "invalid_type",
-        path: "manifest",
         message: "Manifest value has an invalid type",
+        path: "manifest",
       },
     ]);
     expect(String(error)).not.toContain(privateComment);
@@ -651,8 +672,8 @@ describe("capability manifest", () => {
     expect(captureManifestError("value: !untrusted tagged\n").issues).toEqual([
       {
         code: "invalid_yaml",
-        path: "yaml",
         message: "Manifest must contain valid, unique-key YAML",
+        path: "yaml",
       },
     ]));
 
@@ -678,12 +699,12 @@ describe("capability manifest", () => {
         ...actual,
         parseDocument() {
           return {
-            errors: [],
-            warnings: [],
             contents: { privateDetail },
+            errors: [],
             toJS() {
               return {};
             },
+            warnings: [],
           };
         },
       };
@@ -702,14 +723,14 @@ describe("capability manifest", () => {
     }
 
     expect(failure).toMatchObject({
-      name: "CapabilityManifestValidationError",
       issues: [
         {
           code: "invalid_yaml",
-          path: "yaml",
           message: "Manifest must contain valid, unique-key YAML",
+          path: "yaml",
         },
       ],
+      name: "CapabilityManifestValidationError",
     });
     expect(String(failure)).not.toContain(privateDetail);
     return expect(JSON.stringify(failure)).not.toContain(privateDetail);
@@ -742,14 +763,14 @@ describe("capability manifest", () => {
     }
 
     expect(failure).toMatchObject({
-      name: "CapabilityManifestValidationError",
       issues: [
         {
           code: "invalid_yaml",
-          path: "yaml",
           message: "Manifest must contain valid, unique-key YAML",
+          path: "yaml",
         },
       ],
+      name: "CapabilityManifestValidationError",
     });
     expect(String(failure)).not.toContain(privateDetail);
     return expect(JSON.stringify(failure)).not.toContain(privateDetail);

@@ -34,13 +34,13 @@ const WITHOUT_GRAPH_OR_HTTPS = MANIFEST.replace(
 const TEST_CWD = "/workspace/darkfactory";
 const PINNED_BUN_VERSION = "1.4.2";
 const PINNED_MANIFESTS: Readonly<Record<string, string>> = {
-  "node_modules/typescript/package.json": "7.0.2",
-  "node_modules/turbo/package.json": "2.11.10",
-  "node_modules/vitest/package.json": "5.0.5",
-  "node_modules/@playwright/test/package.json": "1.64.1",
-  "apps/web/node_modules/vinext/package.json": "1.4.0",
   "apps/web/node_modules/@vinext/cloudflare/package.json": "1.3.0",
+  "apps/web/node_modules/vinext/package.json": "1.4.0",
   "apps/web/node_modules/vite/package.json": "8.3.5",
+  "node_modules/@playwright/test/package.json": "1.64.1",
+  "node_modules/turbo/package.json": "2.11.10",
+  "node_modules/typescript/package.json": "7.0.2",
+  "node_modules/vitest/package.json": "5.0.5",
 };
 
 const files = (
@@ -65,7 +65,6 @@ const healthyDependencies = (
   overrides: Partial<DoctorDependencies> = {}
 ): DoctorDependencies => ({
   bunVersion: PINNED_BUN_VERSION,
-  workingDirectory: TEST_CWD,
   environmentHas: (name) =>
     new Set([
       "DATABASE_URL",
@@ -78,19 +77,19 @@ const healthyDependencies = (
   process: {
     run: async (command, arguments_) => {
       if (command === "node" && arguments_.join(" ") === "--version") {
-        return { exitCode: 0, stdout: "v24.21.0\n", stderr: "" };
+        return { exitCode: 0, stderr: "", stdout: "v24.21.0\n" };
       }
       if (command === "bun" && arguments_.join(" ") === "--version") {
-        return { exitCode: 0, stdout: `${PINNED_BUN_VERSION}\n`, stderr: "" };
+        return { exitCode: 0, stderr: "", stdout: `${PINNED_BUN_VERSION}\n` };
       }
       if (command === "pnpm" && arguments_.join(" ") === "--version") {
-        return { exitCode: 0, stdout: "11.16.0\n", stderr: "" };
+        return { exitCode: 0, stderr: "", stdout: "11.16.0\n" };
       }
       if (command === "uv") {
-        return { exitCode: 0, stdout: "uv 0.11.32\n", stderr: "" };
+        return { exitCode: 0, stderr: "", stdout: "uv 0.11.32\n" };
       }
       if (command === "bunx" && arguments_.includes("portless")) {
-        return { exitCode: 0, stdout: "0.15.6\n", stderr: "" };
+        return { exitCode: 0, stderr: "", stdout: "0.15.6\n" };
       }
       if (
         command === "docker" &&
@@ -99,27 +98,28 @@ const healthyDependencies = (
       ) {
         return {
           exitCode: 0,
-          stdout: '[{"Service":"postgres","State":"running"}]',
           stderr: "",
+          stdout: '[{"Service":"postgres","State":"running"}]',
         };
       }
       if (command === "portless" && arguments_[0] === "list") {
         return {
           exitCode: 0,
-          stdout: "https://darkfactory.localhost -> localhost:4775\n",
           stderr: "",
+          stdout: "https://darkfactory.localhost -> localhost:4775\n",
         };
       }
       if (command === "portless" && arguments_[0] === "get") {
         return {
           exitCode: 0,
-          stdout: "https://darkfactory.localhost\n",
           stderr: "",
+          stdout: "https://darkfactory.localhost\n",
         };
       }
-      return { exitCode: 0, stdout: "1.0.0\n", stderr: "" };
+      return { exitCode: 0, stderr: "", stdout: "1.0.0\n" };
     },
   },
+  workingDirectory: TEST_CWD,
   ...overrides,
 });
 
@@ -169,7 +169,7 @@ describe("manifest probes", () => {
     }
     return expect(report.capabilities.required).toEqual([
       "postgres",
-      "cloudflare",
+      "quantvps",
     ]);
   });
 });
@@ -244,13 +244,13 @@ describe("doctor", () => {
         ({ name }) => name === "Capability deployment.ancillary_resources"
       )
     ).toEqual({
+      detail: "deployment.ancillary_resources is disabled",
       name: "Capability deployment.ancillary_resources",
       status: "disabled",
-      detail: "deployment.ancillary_resources is disabled",
     });
     return expect(report.capabilities).toEqual({
-      required: ["postgres", "cloudflare", "graphify", "portless"],
       disabled,
+      required: ["postgres", "quantvps", "graphify", "portless"],
     });
   });
 
@@ -271,8 +271,8 @@ describe("doctor", () => {
               return command === "node"
                 ? Promise.resolve({
                     exitCode: 0,
-                    stdout: `v${nodeVersion}\n`,
                     stderr: "",
+                    stdout: `v${nodeVersion}\n`,
                   })
                 : base.process.run(command, arguments_, options);
             },
@@ -299,8 +299,8 @@ describe("doctor", () => {
             return command === "bun"
               ? Promise.resolve({
                   exitCode: 0,
-                  stdout: `${bunVersion}\n`,
                   stderr: "",
+                  stdout: `${bunVersion}\n`,
                 })
               : base.process.run(command, arguments_, options);
           },
@@ -323,8 +323,8 @@ describe("doctor", () => {
     return expect(
       report.checks.find(({ name }) => name === "Bun")
     ).toMatchObject({
-      status: "fail",
       detail: expect.stringContaining(".bun-version"),
+      status: "fail",
     });
   });
 
@@ -337,8 +337,8 @@ describe("doctor", () => {
     return expect(
       report.checks.find(({ name }) => name === "Bun")
     ).toMatchObject({
-      status: "fail",
       detail: expect.stringContaining("Executing Bun"),
+      status: "fail",
     });
   });
 
@@ -349,16 +349,16 @@ describe("doctor", () => {
         process: {
           run: async (command, arguments_, options) => {
             if (command === "node") {
-              return { exitCode: 0, stdout: "not-a-semver\n", stderr: "" };
+              return { exitCode: 0, stderr: "", stdout: "not-a-semver\n" };
             }
             if (command === "pnpm" && arguments_.join(" ") === "--version") {
-              return { exitCode: 0, stdout: "11.15.0\n", stderr: "" };
+              return { exitCode: 0, stderr: "", stdout: "11.15.0\n" };
             }
             if (command === "pnpm" && arguments_.includes("vinext")) {
-              return { exitCode: 0, stdout: "", stderr: "" };
+              return { exitCode: 0, stderr: "", stdout: "" };
             }
             if (command === "uv") {
-              return { exitCode: 0, stdout: "   \n", stderr: "" };
+              return { exitCode: 0, stderr: "", stdout: "   \n" };
             }
             return base.process.run(command, arguments_, options);
           },
@@ -404,10 +404,10 @@ describe("doctor", () => {
 
   it("fails truthfully when required prerequisites are missing", async () => {
     const dependencies = healthyDependencies({
+      probeHttps: async () => ({ error: "untrusted", ok: false }),
       process: {
-        run: async () => ({ exitCode: 127, stdout: "", stderr: "missing" }),
+        run: async () => ({ exitCode: 127, stderr: "missing", stdout: "" }),
       },
-      probeHttps: async () => ({ ok: false, error: "untrusted" }),
     });
 
     const report = await runDoctor(dependencies);
@@ -436,10 +436,10 @@ describe("doctor", () => {
             return command === "uv"
               ? {
                   exitCode: 1,
-                  stdout: "",
                   stderr: "tool exploded with token=secret",
+                  stdout: "",
                 }
-              : { exitCode: 0, stdout: "11.16.0", stderr: "" };
+              : { exitCode: 0, stderr: "", stdout: "11.16.0" };
           },
         },
       })
@@ -461,13 +461,13 @@ describe("doctor", () => {
       healthyDependencies({
         process: {
           run: async (command, arguments_, options) => {
-            calls.push({ command, arguments_: [...arguments_], options });
+            calls.push({ arguments_: [...arguments_], command, options });
             if (command === "uv") throw new Error("private command failure");
             if (command === "bunx" && arguments_.includes("portless")) {
-              return { exitCode: 0, stdout: oversized, stderr: "" };
+              return { exitCode: 0, stderr: "", stdout: oversized };
             }
             if (command === "bunx" && arguments_.includes("playwright")) {
-              return { exitCode: 0, stdout: "version", stderr: oversized };
+              return { exitCode: 0, stderr: oversized, stdout: "version" };
             }
             return base.process.run(command, arguments_, options);
           },
@@ -488,8 +488,8 @@ describe("doctor", () => {
         return command === "portless" && arguments_[0] === "list";
       })?.options
     ).toEqual({
-      timeoutMs: 10_000,
       maxOutputBytes: 1_048_576,
+      timeoutMs: 10_000,
     });
   });
 
@@ -502,7 +502,7 @@ describe("doctor", () => {
           run: async (command, arguments_, options) => {
             if (command === "docker") commands.push(arguments_.join(" "));
             if (command === "docker" && arguments_[0] === "--version") {
-              return { exitCode: 1, stdout: "", stderr: "missing" };
+              return { exitCode: 1, stderr: "missing", stdout: "" };
             }
             return base.process.run(command, arguments_, options);
           },
@@ -521,7 +521,7 @@ describe("doctor", () => {
         process: {
           run: async (command, arguments_, options) => {
             if (command === "docker" && arguments_[0] === "info") {
-              return { exitCode: 0, stdout: " \n", stderr: "" };
+              return { exitCode: 0, stderr: "", stdout: " \n" };
             }
             return base.process.run(command, arguments_, options);
           },
@@ -543,7 +543,7 @@ describe("doctor", () => {
         process: {
           run: async (command, arguments_, options) => {
             if (command === "docker" && arguments_.includes("config")) {
-              return { exitCode: 1, stdout: "", stderr: "invalid" };
+              return { exitCode: 1, stderr: "invalid", stdout: "" };
             }
             if (command === "docker" && arguments_.includes("ps"))
               inspectedProcesses = true;
@@ -555,8 +555,8 @@ describe("doctor", () => {
     expect(
       invalidConfig.checks.find(({ name }) => name === "Postgres")
     ).toMatchObject({
-      status: "fail",
       detail: expect.stringMatching(/configuration/i),
+      status: "fail",
     });
     expect(inspectedProcesses).toBe(false);
 
@@ -565,7 +565,7 @@ describe("doctor", () => {
         process: {
           run: async (command, arguments_, options) => {
             return command === "docker" && arguments_.includes("ps")
-              ? { exitCode: 1, stdout: "", stderr: "unavailable" }
+              ? { exitCode: 1, stderr: "unavailable", stdout: "" }
               : base.process.run(command, arguments_, options);
           },
         },
@@ -574,8 +574,8 @@ describe("doctor", () => {
     expect(
       failedStatus.checks.find(({ name }) => name === "Postgres")
     ).toMatchObject({
-      status: "fail",
       detail: expect.stringMatching(/inspection failed/i),
+      status: "fail",
     });
 
     const singleton = await runDoctor(
@@ -585,8 +585,8 @@ describe("doctor", () => {
             return command === "docker" && arguments_.includes("ps")
               ? {
                   exitCode: 0,
-                  stdout: '{"Name":"postgres","State":"healthy"}',
                   stderr: "",
+                  stdout: '{"Name":"postgres","State":"healthy"}',
                 }
               : base.process.run(command, arguments_, options);
           },
@@ -610,7 +610,7 @@ describe("doctor", () => {
           process: {
             run: async (command, arguments_, options) => {
               return command === "docker" && arguments_.includes("ps")
-                ? { exitCode: 0, stdout, stderr: "" }
+                ? { exitCode: 0, stderr: "", stdout }
                 : base.process.run(command, arguments_, options);
             },
           },
@@ -619,8 +619,8 @@ describe("doctor", () => {
       expect(
         report.checks.find(({ name }) => name === "Postgres")
       ).toMatchObject({
-        status: "fail",
         detail: expect.stringMatching(detail),
+        status: "fail",
       });
     }
   });
@@ -634,6 +634,7 @@ describe("doctor", () => {
             return command === "docker" && arguments_.includes("ps")
               ? {
                   exitCode: 0,
+                  stderr: "",
                   stdout: JSON.stringify([
                     null,
                     42,
@@ -643,7 +644,6 @@ describe("doctor", () => {
                       State: "healthy",
                     },
                   ]),
-                  stderr: "",
                 }
               : base.process.run(command, arguments_, options);
           },
@@ -673,8 +673,8 @@ describe("doctor", () => {
     expect(
       report.checks.find(({ name }) => name === "Cloudflare config")
     ).toMatchObject({
-      status: "fail",
       detail: expect.stringMatching(/missing or malformed/i),
+      status: "fail",
     });
     expect(
       report.checks.find(({ name }) => name === "DATABASE_URL")
@@ -689,8 +689,8 @@ describe("doctor", () => {
     expect(
       report.checks.find(({ name }) => name === "AI provider")
     ).toMatchObject({
-      status: "optional",
       detail: "GROQ_API_KEY, GROQ_MODEL not fully configured",
+      status: "optional",
     });
     return expect(
       report.checks.find(({ name }) => name === "portless trust")
@@ -702,13 +702,6 @@ describe("doctor", () => {
   it("rejects malformed and oversized configuration artifacts and passes complete provider groups", async () => {
     const malformed = await runDoctor(
       healthyDependencies({
-        files: files({
-          "apps/web/wrangler.jsonc": JSON.stringify({
-            name: "wrong-web",
-            main: "wrong-handler",
-          }),
-          "node_modules/vitest/package.json": "x".repeat(262_145),
-        }),
         environmentHas: (name) =>
           new Set([
             "DATABASE_URL",
@@ -720,14 +713,21 @@ describe("doctor", () => {
             "POSTHOG_HOST",
             "OTEL_EXPORTER_OTLP_ENDPOINT",
           ]).has(name),
+        files: files({
+          "apps/web/wrangler.jsonc": JSON.stringify({
+            main: "wrong-handler",
+            name: "wrong-web",
+          }),
+          "node_modules/vitest/package.json": "x".repeat(262_145),
+        }),
       })
     );
 
     expect(
       malformed.checks.find(({ name }) => name === "Cloudflare config")
     ).toMatchObject({
-      status: "fail",
       detail: expect.stringMatching(/malformed/i),
+      status: "fail",
     });
     expect(
       malformed.checks.find(({ name }) => name === "Pinned toolchain")
@@ -787,8 +787,8 @@ describe("doctor", () => {
     );
 
     expect(report.capabilities).toEqual({
-      required: [],
       disabled: [],
+      required: [],
     });
     return expect(
       report.checks.some(({ name }) => name.startsWith("Capability "))
@@ -821,7 +821,7 @@ describe("doctor", () => {
         process: {
           run: async (command, arguments_, options) => {
             return command === "mkcert"
-              ? { exitCode: 1, stdout: "", stderr: "not installed" }
+              ? { exitCode: 1, stderr: "not installed", stdout: "" }
               : base.process.run(command, arguments_, options);
           },
         },
@@ -832,9 +832,9 @@ describe("doctor", () => {
     return expect(
       report.checks.find(({ name }) => name === "mkcert fallback")
     ).toEqual({
+      detail: "mkcert fallback is unavailable or incompatible",
       name: "mkcert fallback",
       status: "fail",
-      detail: "mkcert fallback is unavailable or incompatible",
     });
   });
 
@@ -843,8 +843,8 @@ describe("doctor", () => {
     await expect(
       runDoctorCli([], {
         doctor: healthyDependencies(),
-        writeOutput: (value) => output.push(value),
         writeError: () => undefined,
+        writeOutput: (value) => output.push(value),
       })
     ).resolves.toBe(0);
     const base = healthyDependencies();
@@ -856,22 +856,22 @@ describe("doctor", () => {
               return command === "node"
                 ? Promise.resolve({
                     exitCode: 0,
-                    stdout: "v18.0.0\n",
                     stderr: "",
+                    stdout: "v18.0.0\n",
                   })
                 : base.process.run(command, arguments_, options);
             },
           },
         }),
-        writeOutput: (value) => output.push(value),
         writeError: () => undefined,
+        writeOutput: (value) => output.push(value),
       })
     ).resolves.toBe(1);
     return await expect(
       runDoctorCli(["--unknown"], {
         doctor: healthyDependencies(),
-        writeOutput: (value) => output.push(value),
         writeError: () => undefined,
+        writeOutput: (value) => output.push(value),
       })
     ).resolves.toBe(2);
   });
@@ -881,8 +881,8 @@ describe("doctor", () => {
     const stderr: string[] = [];
     const dependencies = {
       doctor: healthyDependencies(),
-      writeOutput: (value: string) => stdout.push(value),
       writeError: (value: string) => stderr.push(value),
+      writeOutput: (value: string) => stdout.push(value),
     };
 
     await expect(runDoctorCli(["--json"], dependencies)).resolves.toBe(0);

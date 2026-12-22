@@ -26,6 +26,9 @@ BEGIN
   END IF;
 
   ALTER ROLE vertex_web LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+  -- Defense-in-depth for persistent pg.Pool connections: bound runaway queries and idle transactions.
+  ALTER ROLE vertex_web SET statement_timeout = '15s';
+  ALTER ROLE vertex_web SET idle_in_transaction_session_timeout = '15s';
   -- Since PostgreSQL 16 a REVOKE removes only the grant of the named grantor.
   FOR member_of IN
     SELECT r.rolname AS role_name, g.rolname AS grantor_name

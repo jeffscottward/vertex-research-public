@@ -1,20 +1,22 @@
 #!/usr/bin/env bash
-# Installs the committed vertex-web.service on QuantVPS (roadmap P0-2). Run on the rig from a
-# checkout of the commit to install:
+# Installs the committed vertex-web.service on QuantVPS (roadmap P0-2, audit P0-1).
+# Run on the rig from a checkout of the commit to install:
 #   infra/quant-vps/web/install-web-unit.sh --check           read-only: prerequisites and the unit diff
 #   infra/quant-vps/web/install-web-unit.sh                   back up the installed unit, install, daemon-reload
 #   infra/quant-vps/web/install-web-unit.sh --rollback <TS>   restore the unit saved as unit-backup-<TS>
 #
 # It never starts, stops or restarts a unit: the restart goes through restart-when-idle.sh. It
 # changes nothing when a prerequisite fails (exit 3). Prerequisites on the host:
-#   - user vertex-web: a system account (UID below 1000) with a nologin shell;
-#   - /opt/vertex-web and /opt/vertex-web/app owned by root and not writable by others;
-#     /opt/vertex-web/bin/node owned by root, executable, and not writable by others;
-#   - /opt/vertex-web/app/private owned by root with mode 0711 or 0755;
-#   - /opt/vertex-web/app/private/basic-app-named owned by vertex-web (mode 0700), with .prod.vars
-#     (mode 0600) owned by vertex-web; apps/web/.wrangler/state owned by vertex-web;
-#   - apps/web/dist and apps/web/dist/server, the build output dist/server/wrangler.json and the
-#     runner, all owned by root and not writable by others;
+#   - user vertex-web: a system account (UID 1-999) with a nologin shell;
+#   - /opt/vertex-web, /opt/vertex-web/shared, and /opt/vertex-web/releases owned by root and not
+#     writable by others; /opt/vertex-web/bin/node owned by root, executable, and not writable;
+#   - /opt/vertex-web/shared/private owned by root with mode 0711 or 0755;
+#   - /opt/vertex-web/shared/private/basic-app-named owned by vertex-web (mode 0700), with
+#     .prod.vars (mode 0600) owned by vertex-web;
+#   - /opt/vertex-web/current is a root-owned symlink resolving strictly inside
+#     /opt/vertex-web/releases/, whose release directory holds root-owned, non-world-writable
+#     RELEASE_SHA, apps/web/dist/server/index.js, apps/web/dist/client,
+#     infra/quant-vps/web/run-server.mjs, node_modules/vinext, and node_modules/pg;
 #   - no drop-in directory /etc/systemd/system/vertex-web.service.d.
 # Backups: /var/lib/vertex-web/unit-backup-<TS>/vertex-web.service (root, 0700 directory).
 #
@@ -43,8 +45,10 @@ web_owner="${VERTEX_WEB_OWNER:-vertex-web}"
 unit="$prefix/etc/systemd/system/vertex-web.service"
 backups="$prefix/var/lib/vertex-web"
 opt="$prefix/opt/vertex-web"
-app="$opt/app"
-state="$app/private/basic-app-named"
+shared="$opt/shared"
+releases="$opt/releases"
+current="$opt/current"
+state="$shared/private/basic-app-named"
 problems=0
 problem() { echo "prerequisite: $*"; problems=$((problems + 1)); }
 owned() { # owned <path> <owner> <mode regex>
@@ -70,7 +74,8 @@ elif ! [[ "$uid" =~ ^[0-9]+$ ]] || [ "$uid" -ge 1000 ] || [ "$uid" -eq 0 ]; then
 elif [[ "$shell" != */nologin && "$shell" != */false ]]; then
   problem "user vertex-web must have a nologin shell, not $shell"
 fi
-for dir in "$opt" "$app"; do
+
+for dir in "$opt" "$shared" "$releases"; do
   owned "$dir" "$root_owner" '7[05][05]' || problem "$dir must be a directory owned by $root_owner and not writable by others"
 done
 if owned "$opt/bin/node" "$root_owner" '7[05][05]'; then
@@ -78,16 +83,31 @@ if owned "$opt/bin/node" "$root_owner" '7[05][05]'; then
 else
   problem "$opt/bin/node must be an executable owned by $root_owner and not writable by others"
 fi
-owned "$app/private" "$root_owner" '7[15][15]' || problem "$app/private must be owned by $root_owner and searchable by the service user (mode 0711 or 0755)"
+owned "$shared/private" "$root_owner" '7[15][15]' || problem "$shared/private must be owned by $root_owner and searchable by the service user (mode 0711 or 0755)"
 owned "$state" "$web_owner" 700 || problem "$state must be owned by $web_owner with mode 0700"
 owned "$state/.prod.vars" "$web_owner" 600 || problem "$state/.prod.vars must be owned by $web_owner with mode 0600"
-owned "$app/apps/web/.wrangler/state" "$web_owner" '7[0-7][0-7]' || problem "$app/apps/web/.wrangler/state must be owned by $web_owner"
-for dir in apps/web/dist apps/web/dist/server; do
-  owned "$app/$dir" "$root_owner" '7[05][05]' || problem "$app/$dir must be a directory owned by $root_owner and not writable by others"
-done
-for file in apps/web/dist/server/wrangler.json infra/quant-vps/web/run-preview.mjs; do
-  owned "$app/$file" "$root_owner" '6[04][04]' || problem "$app/$file must be a file owned by $root_owner and not writable by others"
-done
+
+if [ ! -L "$current" ]; then
+  problem "$current must be a symlink pointing inside $releases"
+elif [ "$(stat -c '%U' "$current")" != "$root_owner" ]; then
+  problem "$current symlink must be owned by $root_owner"
+else
+  releases_real="$(readlink -f "$releases" 2>/dev/null || true)"
+  target_real="$(readlink -f "$current" 2>/dev/null || true)"
+  if [ -z "$releases_real" ] || [ -z "$target_real" ] || [[ "$target_real" != "$releases_real"/* ]] || [ ! -d "$target_real" ]; then
+    problem "$current must resolve to a release directory strictly inside $releases"
+  else
+    for dir in "" apps/web/dist apps/web/dist/server apps/web/dist/client node_modules/vinext node_modules/pg; do
+      p="${target_real}${dir:+/$dir}"
+      owned "$p" "$root_owner" '7[05][05]' || problem "$p must be a directory owned by $root_owner and not writable by others"
+    done
+    for file in RELEASE_SHA apps/web/dist/server/index.js infra/quant-vps/web/run-server.mjs; do
+      p="$target_real/$file"
+      owned "$p" "$root_owner" '6[04][04]' || problem "$p must be a file owned by $root_owner and not writable by others"
+    done
+  fi
+fi
+
 [ ! -e "$unit.d" ] || problem "$unit.d exists; a drop-in would change the installed unit"
 "${analyze_cmd[@]}" verify "$src/vertex-web.service" || problem "systemd-analyze verify failed for the committed unit"
 
@@ -125,7 +145,6 @@ case "${1:-}" in
   *) usage ;;
 esac
 
-# Install only the committed unit: a local edit must not reach the host.
 if [ "${VERTEX_WEB_UNIT_ALLOW_DIRTY:-}" = 1 ]; then
   echo "WARNING: VERTEX_WEB_UNIT_ALLOW_DIRTY=1: the unit file is not checked against HEAD (tests only)" >&2
 fi

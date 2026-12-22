@@ -22,7 +22,7 @@
 **Fix:** Replace line 84 with explicit steps:
 
 1. `git revert -m 1 <merge-sha>` and merge it.
-2. On the rig, stage the revert commit with `infra/quant-vps/web/stage-build.sh`.
+2. On the rig, stage the revert commit with *infra/quant-vps/web/stage-build.sh*.
 3. Off-hours, run `infra/quant-vps/web/restart-when-idle.sh --deploy <revert-sha>`. Do not redeploy the old SHA, because the version guard refuses it.
 4. Expect this effect: the five adapters fail in workerd again, as they did before. No data or schema effect.
 
@@ -218,13 +218,13 @@ I checked every factual claim in lines 1-67 and every step in lines 68-84 agains
 ##### F10 — Low — line 11
 
 - **Problem:** `run-preview.mjs` is given without its path.
-- **Fix:** write `infra/quant-vps/web/run-preview.mjs`.
+- **Fix:** write *infra/quant-vps/web/run-preview.mjs*.
 
 #### Claims I checked and found correct
 
 - **Line 7:** base `b101b659` matches `origin/vertex/rebuild-darkfactory-20260921`.
 - **Line 22:** `8909e65c3e60717edbd3872f1f383cc359c19275` is the merge of PR #491 (2026-11-27 19:35 −05:00, which is 00:35 UTC on 11-28). It is an ancestor of the base.
-- **Lines 11 and 25:** `apps/web/wrangler.jsonc` has compatibility date `2026-07-22` and flag `nodejs_compat`. `workerd@1.20261023.1` is installed. `infra/quant-vps/web/run-preview.mjs` exists.
+- **Lines 11 and 25:** `apps/web/wrangler.jsonc` has compatibility date `2026-07-22` and flag `nodejs_compat`. `workerd@1.20261023.1` is installed. *infra/quant-vps/web/run-preview.mjs* exists.
 - **Lines 26 and 58:** `COOLDOWN_MS = 300_000` and `MAX_FAILURES_BEFORE_COOLDOWN = 3` (consecutive `UNAVAILABLE`). A fetch exception gives "Nasdaq options could not be reached". `nasdaqSkipReason` in `options-chain-merge.ts` matches the Yahoo-positive-OI condition.
 - **Line 27:** `arxiv.ts:336` and `deploy-status.ts:220` already have the workerd comment.
 - **Line 46:** Swinglytics and Yahoo share `boundedRead` (`!response.ok` gives `provider-http`). `readChart` already used `"manual"`.

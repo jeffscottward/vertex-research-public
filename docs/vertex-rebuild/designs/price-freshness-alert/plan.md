@@ -251,7 +251,7 @@ Order: **Database migration first, then QuantVPS `vertex-web`, then QuantVPS `ve
 
 1. `[Rig]` Confirm outside market hours (after 16:00 ET, before 08:30 ET, or weekend) and claim `deploy:quantvps-web`.
 2. `[QuantVPS]` Apply migration `0092_price_freshness_state.sql` on QuantVPS Postgres and verify `price_freshness_state` table and `vertex_research` grants.
-3. `[Rig]` From a clean detached worktree at `<merged-sha>`: run `bun run build`, write `git rev-parse HEAD > apps/web/dist/DEPLOYED_SHA`, run `infra/quant-vps/web/stage-build.sh` and `infra/quant-vps/web/stage-runtime.sh`, then run `infra/quant-vps/web/restart-when-idle.sh --deploy <merged-sha>`.
+3. `[Rig]` From a clean detached worktree at `<merged-sha>`: run `bun run build`, write `git rev-parse HEAD > apps/web/dist/DEPLOYED_SHA`, run *infra/quant-vps/web/stage-build.sh* and *infra/quant-vps/web/stage-runtime.sh*, then run `infra/quant-vps/web/restart-when-idle.sh --deploy <merged-sha>`.
 4. `[Rig]` Call live `openbb.priceFreshness` and verify `dailySeriesCount: 31`, `dailyBarsCount: 14`, `stale: []`, `expectedSession` equals the current expected NYSE session, and `ntfyConfigured` matches `.prod.vars`.
 5. `[QuantVPS]` Create mode `0600` `/etc/vertex-openbb-freshness/alert.env` with `VERTEX_ALERT_POST_URL=http://127.0.0.1:47821/post` and `VERTEX_ALERT_CHANNEL=omp-alerts`.
 6. `[Rig]` Run `infra/openbb/freshness/install.sh` from the clean detached checkout at `<merged-sha>`.

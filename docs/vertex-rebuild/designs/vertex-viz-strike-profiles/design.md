@@ -366,7 +366,7 @@ HTML table with CSS bars (R1 rejected), strike on the vertical axis.
 ## Rollout
 
 The change ships with the web app. On the QuantVPS the build is staged with
-`infra/quant-vps/web/stage-build.sh` and `vertex-web` is restarted only through
+*infra/quant-vps/web/stage-build.sh* and `vertex-web` is restarted only through
 `infra/quant-vps/web/restart-when-idle.sh`, after 16:00 ET or before 08:30 ET (the script refuses the
 hours in between). No trading unit is touched. Rollback: deploy the previous build the same way;
 nothing stored changes.
