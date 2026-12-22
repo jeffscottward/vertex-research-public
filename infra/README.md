@@ -34,5 +34,5 @@ Every deployment unit, systemd template, Docker Compose file, and host runbook l
 Do not move or rename these paths without coordinating a live host unit update:
 
 - **`infra/quant-lab/ssrn-search.sh`** — referenced directly by `ExecStart=%h/Github/trading/vertex-research-platform/infra/quant-lab/ssrn-search.sh 10` in `infra/quant-lab/vertex-quantlab-ssrn.service`.
-- **`infra/quant-vps/web/run-preview.mjs`** — referenced by `ExecStart=/opt/vertex-web/bin/node /opt/vertex-web/app/infra/quant-vps/web/run-preview.mjs` in `infra/quant-vps/web/vertex-web.service` (update installed unit via `infra/quant-vps/web/install-web-unit.sh`).
+- **`infra/quant-vps/web/run-server.mjs`** — referenced by `ExecStart=/opt/vertex-web/bin/node /opt/vertex-web/current/infra/quant-vps/web/run-server.mjs` in `infra/quant-vps/web/vertex-web.service` (update installed unit via `infra/quant-vps/web/install-web-unit.sh`).
 - **`infra/quant-vps/exec-node/`** and **`infra/golive-drafts/`** — owner-decision trading/execution paths; never reorganize in structure-only sweeps.

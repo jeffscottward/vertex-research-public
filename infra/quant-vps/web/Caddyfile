@@ -1,6 +1,6 @@
 # vertex-web-tailnet: Vertex Research web app ONLY on the VPS tailnet address.
 # 2026-10-18: first version (app origin http://vertex.localhost, Host/Origin rewrite).
-# 2026-10-21 (audit P0-1): the app is a production build (`vite preview`, infra/quant-vps/web/run-preview.mjs)
+# 2026-12-21 (audit P0-1): the app is a persistent Node HTTP server (infra/quant-vps/web/run-server.mjs)
 # whose APP_URL/BETTER_AUTH_URL is this tailnet origin, so nothing is rewritten any more. This proxy:
 #  - serves https://<VERTEX_TAILNET_HOST>:3451 with the Tailscale certificate,
 #  - rejects any request whose Origin header is present and is not exactly that URL (defence in
@@ -48,7 +48,7 @@ https://{$VERTEX_TAILNET_HOST:unset-vertex-tailnet-host.invalid}:3451 {
   handle @foreign_origin {
     respond "forbidden origin" 403
   }
-  # `vite preview` serves a Workers devtools launcher at /__debug; never expose it.
+  # Defense-in-depth: never expose /__debug (also blocked in run-server.mjs).
   handle /__debug* {
     respond 404
   }

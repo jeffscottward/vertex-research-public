@@ -1,0 +1,316 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1200 660"
+  width="1200"
+  height="660"
+  role="img"
+  aria-label="Before and after architecture for vertex-web runtime migration from vite preview and workerd to persistent Node HTTP server with pg.Pool and atomic symlink releases"
+>
+  <defs>
+    <style>
+    .bg {
+      fill: #0d1117;
+    }
+    .panel {
+      fill: #161b22;
+      stroke: #30363d;
+      stroke-width: 1.5;
+      rx: 12;
+    }
+    .panel-after {
+      fill: #121c18;
+      stroke: #238636;
+      stroke-width: 1.5;
+      rx: 12;
+    }
+    .box {
+      fill: #21262d;
+      stroke: #3d444d;
+      stroke-width: 1.2;
+      rx: 8;
+    }
+    .box-warn {
+      fill: #2d1b1e;
+      stroke: #da3633;
+      stroke-width: 1.3;
+      rx: 8;
+    }
+    .box-ok {
+      fill: #13281d;
+      stroke: #2ea043;
+      stroke-width: 1.3;
+      rx: 8;
+    }
+    .box-gold {
+      fill: #272013;
+      stroke: #d29922;
+      stroke-width: 1.3;
+      rx: 8;
+    }
+    .title {
+      fill: #f0f6fc;
+      font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+      font-size: 22px;
+      font-weight: 700;
+    }
+    .sub {
+      fill: #8b949e;
+      font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+      font-size: 13px;
+    }
+    .hdr-before {
+      fill: #ff7b72;
+      font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+      font-size: 16px;
+      font-weight: 700;
+    }
+    .hdr-after {
+      fill: #3fb950;
+      font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+      font-size: 16px;
+      font-weight: 700;
+    }
+    .lbl {
+      fill: #f0f6fc;
+      font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .meta {
+      fill: #8b949e;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+    }
+    .meta-ok {
+      fill: #7ee787;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+    }
+    .meta-warn {
+      fill: #ffa198;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+    }
+    .meta-gold {
+      fill: #e3b341;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+    }
+    .arrow {
+      stroke: #8b949e;
+      stroke-width: 2;
+      fill: none;
+      marker-end: url(#ah);
+    }
+    .arrow-ok {
+      stroke: #3fb950;
+      stroke-width: 2;
+      fill: none;
+      marker-end: url(#ah-ok);
+    }
+    .arrow-warn {
+      stroke: #f85149;
+      stroke-width: 2;
+      fill: none;
+      marker-end: url(#ah-warn);
+    }
+    .badge-warn {
+      fill: #490202;
+      stroke: #f85149;
+      stroke-width: 1;
+      rx: 6;
+    }
+    .badge-ok {
+      fill: #033a16;
+      stroke: #3fb950;
+      stroke-width: 1;
+      rx: 6;
+    }
+    .badge-gold {
+      fill: #341a00;
+      stroke: #d29922;
+      stroke-width: 1;
+      rx: 6;
+    }
+    </style>
+    <marker
+      id="ah"
+      markerWidth="8"
+      markerHeight="6"
+      refX="7"
+      refY="3"
+      orient="auto"
+    >
+      <polygon points="0 0, 8 3, 0 6" fill="#8b949e" />
+    </marker>
+    <marker
+      id="ah-ok"
+      markerWidth="8"
+      markerHeight="6"
+      refX="7"
+      refY="3"
+      orient="auto"
+    >
+      <polygon points="0 0, 8 3, 0 6" fill="#3fb950" />
+    </marker>
+    <marker
+      id="ah-warn"
+      markerWidth="8"
+      markerHeight="6"
+      refX="7"
+      refY="3"
+      orient="auto"
+    >
+      <polygon points="0 0, 8 3, 0 6" fill="#f85149" />
+    </marker>
+  </defs>
+
+  <rect class="bg" width="1200" height="660" />
+
+  <!-- Header -->
+  <text x="36" y="42" class="title">Vertex Web Runtime Migration (P0-1)</text>
+  <text x="36" y="64" class="sub">
+    QuantVPS 127.0.0.1:3450 behind Tailnet Caddy :3451 — Trading engines
+    (Nautilus, IB Gateway, Order Bridge) untouched
+  </text>
+
+  <!-- BEFORE Panel -->
+  <rect x="28" y="84" width="556" height="456" class="panel" />
+  <text x="48" y="114" class="hdr-before">
+    BEFORE: Cloudflare Workers Tax on QuantVPS
+  </text>
+
+  <!-- Caddy Before -->
+  <rect x="48" y="132" width="516" height="48" class="box" />
+  <text x="64" y="153" class="lbl">Tailnet Caddy :3451 -> 127.0.0.1:3450</text>
+  <text x="64" y="170" class="meta">
+    X-Forwarded-Proto: https | blocks /__debug | Origin allowlist
+  </text>
+  <path d="M 306 180 L 306 202" class="arrow-warn" />
+
+  <!-- 3-Process Chain -->
+  <rect x="48" y="204" width="516" height="106" class="box-warn" />
+  <text x="64" y="226" class="lbl">
+    3 Processes (~1.3 GB RAM) — vertex-web.service
+  </text>
+  <rect x="64" y="238" width="144" height="54" class="box" />
+  <text x="76" y="258" class="lbl">run-preview.mjs</text>
+  <text x="76" y="276" class="meta-warn">writes .dev.vars</text>
+  <path d="M 208 265 L 228 265" class="arrow-warn" />
+  <rect x="230" y="238" width="144" height="54" class="box" />
+  <text x="242" y="258" class="lbl">vite preview</text>
+  <text x="242" y="276" class="meta-warn">--configLoader</text>
+  <path d="M 374 265 L 394 265" class="arrow-warn" />
+  <rect x="396" y="238" width="152" height="54" class="box" />
+  <text x="408" y="258" class="lbl">workerd (V8)</text>
+  <text x="408" y="276" class="meta-warn">cancelled timers</text>
+  <path d="M 306 310 L 306 332" class="arrow-warn" />
+
+  <!-- DB Before -->
+  <rect x="48" y="334" width="516" height="72" class="box-warn" />
+  <text x="64" y="356" class="lbl">
+    Per-Request pg.Client + 8-Slot Workerd Lease Queue
+  </text>
+  <text x="64" y="374" class="meta-warn">
+    1 TCP+auth handshake per req | 8-slot cap -> 503 DATABASE_CAPACITY
+  </text>
+  <text x="64" y="392" class="meta">
+    420 s max lease + 1 s unadopted-lease workerd reclaim | vertex-postgres (max
+    32)
+  </text>
+
+  <!-- Deploy Before -->
+  <rect x="48" y="422" width="516" height="100" class="box" />
+  <text x="64" y="444" class="lbl">
+    Non-Atomic 8-Step File Swap (/opt/vertex-web/app)
+  </text>
+  <text x="64" y="463" class="meta-warn">
+    stage-build (126 MB) + stage-runtime (88,555 files / 1.1 GB)
+  </text>
+  <text x="64" y="481" class="meta">
+    45-unit mv -T loop + PATHS/DONE/UNDONE crash-recovery playbooks
+  </text>
+  <text x="64" y="499" class="meta">
+    3 ReadWritePaths + root ExecStartPre=+ | capabilities.yaml:
+    cloudflare-workers
+  </text>
+
+  <!-- AFTER Panel -->
+  <rect x="616" y="84" width="556" height="456" class="panel-after" />
+  <text x="636" y="114" class="hdr-after">
+    AFTER: Persistent Node HTTP + pg.Pool + Atomic Releases
+  </text>
+
+  <!-- Caddy After -->
+  <rect x="636" y="132" width="516" height="48" class="box" />
+  <text x="652" y="153" class="lbl">Tailnet Caddy :3451 -> 127.0.0.1:3450</text>
+  <text x="652" y="170" class="meta">
+    Unchanged front door | X-Forwarded-Proto: https | Origin + CSP
+  </text>
+  <path d="M 894 180 L 894 202" class="arrow-ok" />
+
+  <!-- 1-Process Server -->
+  <rect x="636" y="204" width="516" height="106" class="box-ok" />
+  <text x="652" y="226" class="lbl">
+    1 Process (~200 MB RAM) — /opt/vertex-web/bin/node (v24.21)
+  </text>
+  <text x="652" y="246" class="meta-ok">
+    run-server.mjs -> vinext/server/prod-server (startProdServer)
+  </text>
+  <text x="652" y="265" class="meta-gold">
+    Preserved: ROLE_QUERY least-privilege DB guard (vertex_web only)
+  </text>
+  <text x="652" y="284" class="meta">
+    In-memory bindings (zero .dev.vars on disk) | Host allowlist | SIGTERM drain
+  </text>
+  <path d="M 894 310 L 894 332" class="arrow-ok" />
+
+  <!-- DB After -->
+  <rect x="636" y="334" width="516" height="72" class="box-ok" />
+  <text x="652" y="356" class="lbl">
+    Persistent pg.Pool (VERTEX_WEB_DB_POOL=1)
+  </text>
+  <text x="652" y="374" class="meta-ok">
+    Shared warm pool (max=12, clamped 1..20) | zero per-request handshake
+  </text>
+  <text x="652" y="392" class="meta">
+    idleTimeout=30s | query_timeout=10s | 20 slots free in vertex-postgres (max
+    32)
+  </text>
+
+  <!-- Deploy After -->
+  <rect x="636" y="422" width="516" height="100" class="box-gold" />
+  <text x="652" y="444" class="lbl">
+    Atomic Symlink Release (/opt/vertex-web/releases/&lt;sha&gt;-&lt;ts&gt;)
+  </text>
+  <text x="652" y="463" class="meta-ok">
+    stage-release.sh (~138 MB hardlinked: dist/ + run-server.mjs + vinext/pg)
+  </text>
+  <text x="652" y="481" class="meta-ok">
+    1-syscall cutover &amp; rollback: ln -sfn ... current.next &amp;&amp; mv -Tf
+    current.next current
+  </text>
+  <text x="652" y="499" class="meta">
+    1 ReadWritePath (shared/private) | no ExecStartPre=+ | capabilities.yaml:
+    node / quantvps
+  </text>
+
+  <!-- Bottom Metrics Strip -->
+  <rect x="28" y="556" width="1144" height="80" class="panel" />
+  <text x="48" y="582" class="lbl">Measured Impact Targets</text>
+
+  <rect x="48" y="594" width="205" height="30" class="badge-ok" />
+  <text x="60" y="613" class="meta-ok">Processes: 3 -> 1 (no workerd)</text>
+
+  <rect x="267" y="594" width="215" height="30" class="badge-ok" />
+  <text x="279" y="613" class="meta-ok">Stage tree: 1.1 GB -> ~138 MB</text>
+
+  <rect x="496" y="594" width="215" height="30" class="badge-ok" />
+  <text x="508" y="613" class="meta-ok">Swap ops: 45 mv -> 1 mv -Tf</text>
+
+  <rect x="725" y="594" width="215" height="30" class="badge-gold" />
+  <text x="737" y="613" class="meta-gold">DB guard: ROLE_QUERY kept</text>
+
+  <rect x="954" y="594" width="202" height="30" class="badge-gold" />
+  <text x="966" y="613" class="meta-gold">Exec engines: 0 touched</text>
+</svg>

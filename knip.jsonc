@@ -20,8 +20,8 @@
         "tests/integration/semantic-layer/record.ts",
         // Public surface of the Quant VPS host-release library (run on the VPS, not imported here).
         "infra/quant-vps/index.ts",
-        // QuantVPS vertex-web production runner, started by infra/quant-vps/web/vertex-web.service.
-        "infra/quant-vps/web/run-preview.mjs",
+        // QuantVPS vertex-web persistent Node server, started by infra/quant-vps/web/vertex-web.service.
+        "infra/quant-vps/web/run-server.mjs",
         // Daily engine comparison driver, run by infra/engine-comparison-driver/vertex-engine-comparison-driver-run.
         "scripts/vertex-engine-comparison-driver.ts",
         // QuantVPS deploy migration guard checker, run by infra/quant-vps/web/restart-when-idle.sh.

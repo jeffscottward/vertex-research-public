@@ -13,31 +13,31 @@ const directives = (key: string): string[] =>
     .map((line) => line.slice(key.length + 1));
 
 describe("vertex-web.service", () => {
-  it("runs the runner as the dedicated service user from /opt, with no path under /home", () => {
+  it("runs the persistent Node server as vertex-web from the atomic current symlink, with no /home path", () => {
     expect(directives("User")).toEqual(["vertex-web"]);
     expect(directives("Group")).toEqual(["vertex-web"]);
     expect(directives("WorkingDirectory")).toEqual([
-      "/opt/vertex-web/app/private/basic-app-named",
+      "/opt/vertex-web/shared/private/basic-app-named",
     ]);
     expect(directives("ExecStart")).toEqual([
-      "/opt/vertex-web/bin/node /opt/vertex-web/app/infra/quant-vps/web/run-preview.mjs",
+      "/opt/vertex-web/bin/node /opt/vertex-web/current/infra/quant-vps/web/run-server.mjs",
     ]);
     expect(unit).not.toMatch(/\/home\/|\/root\/|mise\/installs/u);
   });
 
-  it("needs no Docker access: the runner waits for PostgreSQL itself", () => {
+  it("needs no Docker access and bounds startup and graceful stop timeouts", () => {
     expect(directives("Requires")).toEqual([]);
     expect(directives("Wants")).toEqual(["docker.service"]);
     expect(directives("After")).toEqual(["docker.service"]);
     expect(unit).not.toMatch(/docker exec|pg_isready/u);
-    // Type=simple: this limits only the ExecStartPre step.
     expect(directives("TimeoutStartSec")).toEqual(["150"]);
+    expect(directives("TimeoutStopSec")).toEqual(["20"]);
   });
 
-  it("creates the bindings copy as root and nothing else", () => {
-    expect(directives("ExecStartPre")).toEqual([
-      "+/usr/bin/install -o vertex-web -g vertex-web -m 0600 /dev/null /opt/vertex-web/app/apps/web/dist/server/.dev.vars",
-    ]);
+  it("requires no root ExecStartPre helper and writes no .dev.vars copy", () => {
+    expect(directives("ExecStartPre")).toEqual([]);
+    expect(unit).not.toContain(".dev.vars");
+    expect(unit).not.toContain(".wrangler");
   });
 
   it("applies the sandbox directives", () => {
@@ -75,15 +75,13 @@ describe("vertex-web.service", () => {
     expect(directives("RestrictAddressFamilies")).toEqual([
       "AF_INET AF_INET6 AF_UNIX AF_NETLINK",
     ]);
-    // The JavaScript engines need writable executable memory.
+    // V8 needs writable executable memory.
     expect(directives("MemoryDenyWriteExecute")).toEqual([]);
   });
 
-  it("writes only to its state, the bindings copy and the Worker cache state", () => {
+  it("writes ONLY to shared private state (releases stay 100% read-only)", () => {
     expect(directives("ReadWritePaths")).toEqual([
-      "/opt/vertex-web/app/private/basic-app-named",
-      "/opt/vertex-web/app/apps/web/dist/server",
-      "/opt/vertex-web/app/apps/web/.wrangler/state",
+      "/opt/vertex-web/shared/private/basic-app-named",
     ]);
   });
 });

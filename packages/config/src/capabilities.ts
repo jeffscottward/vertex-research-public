@@ -28,96 +28,55 @@ export const PENDING_RUNTIME_STATES = [
 export type PendingRuntimeState = (typeof PENDING_RUNTIME_STATES)[number];
 const pendingIntegration = <Provider extends string>(provider: Provider) =>
   strict({
-    provider: z.literal(provider),
     enabled: z.literal(false),
+    provider: z.literal(provider),
     runtime_state: z.enum(PENDING_RUNTIME_STATES),
   });
 
 export const capabilityManifestSchema = strict({
-  project: strict({
-    name: nonEmpty,
-    slug: z.string().regex(SLUG_PATTERN),
-    version: z.string().regex(SEMVER_PATTERN),
-    framework_api: z.enum(["next-app-router"]),
-    framework_implementation: z.enum(["vinext"]),
-    build_tool: z.enum(["vite"]),
-    language: z.enum(["typescript"]),
-    runtime: z.enum(["cloudflare-workers"]),
-  }),
-  workspace: strict({
-    package_manager: z.enum(["pnpm"]),
-    script_runtime: z.enum(["bun"]),
-    orchestration: z.enum(["turborepo"]),
-  }),
-  deployment: strict({
-    web: strict({
-      provider: z.enum(["cloudflare"]),
-      deployer: z.enum(["@vinext/cloudflare"]),
-    }),
-    // Reserved, not installed: see docs/adr/0001-vinext-alchemy-boundary.md.
-    ancillary_resources: strict({
-      provider: z.enum(["cloudflare"]),
-      infrastructure: z.enum(["alchemy"]),
-      enabled: z.boolean(),
-    }),
-  }),
-  database: strict({
-    engine: z.enum(["postgres"]),
-    orm: z.enum(["drizzle"]),
-    provider: z.enum(DATABASE_PROVIDERS),
-    extensions_first: z.boolean(),
+  ai: strict({ provider: z.enum(AI_ADAPTERS) }),
+  analytics: strict({
+    adapter_required: z.boolean(),
+    provider: z.enum(ANALYTICS_ADAPTERS),
   }),
   api: strict({
+    openapi: z.boolean(),
     provider: z.enum(["orpc"]),
     style: z.enum(["contract-first"]),
-    openapi: z.boolean(),
   }),
   auth: strict({ provider: z.enum(["better-auth"]) }),
-  ui: strict({
-    styling: z.enum(["tailwind"]),
-    components: z.enum(["shadcn"]),
-    typography: nonEmpty,
-    public_reference: httpsUrl,
-    portal_reference: httpsUrl,
+  database: strict({
+    engine: z.enum(["postgres"]),
+    extensions_first: z.boolean(),
+    orm: z.enum(["drizzle"]),
+    provider: z.enum(DATABASE_PROVIDERS),
   }),
-  ai: strict({ provider: z.enum(AI_ADAPTERS) }),
-  email: strict({
-    provider: z.enum(EMAIL_ADAPTERS),
-    local_transport: z.enum(["preview"]),
-  }),
-  analytics: strict({
-    provider: z.enum(ANALYTICS_ADAPTERS),
-    adapter_required: z.boolean(),
-  }),
-  telemetry: strict({ provider: z.enum(["opentelemetry"]) }),
-  logging: strict({ provider: z.enum(["evlog"]) }),
-  quality: strict({
-    formatter_linter: z.enum(["ultracite"]),
-    git_hooks: z.enum(["husky"]),
-    unit_tests: z.enum(["vitest"]),
-    browser_tests: z.enum(["playwright"]),
+  deployment: strict({
+    // Reserved, not installed: see docs/adr/0001-vinext-alchemy-boundary.md.
+    ancillary_resources: strict({
+      enabled: z.boolean(),
+      infrastructure: z.enum(["alchemy"]),
+      provider: z.enum(["cloudflare"]),
+    }),
+    web: strict({
+      deployer: z.enum(["quantvps-node", "@vinext/cloudflare"]),
+      provider: z.enum(["quantvps", "cloudflare"]),
+    }),
   }),
   developer_context: strict({
     code_graph: strict({
+      enabled: z.boolean(),
       provider: z.enum(["graphify"]),
-      enabled: z.boolean(),
-    }),
-  }),
-  examples: strict({
-    feature_stub: strict({
-      enabled: z.boolean(),
-      removable: z.boolean(),
-      generator_source: z.boolean(),
     }),
   }),
   development: strict({
     https: strict({
-      enabled: z.boolean(),
-      provider: z.enum(["portless"]),
-      service_name: z.string().regex(SLUG_PATTERN),
       canonical_url: httpsUrl,
       certificate_fallback: z.enum(["mkcert"]),
+      enabled: z.boolean(),
       fallback_hostnames: z.array(nonEmpty).min(1),
+      provider: z.enum(["portless"]),
+      service_name: z.string().regex(SLUG_PATTERN),
     }),
     seeded_accounts: strict({
       enabled: z.boolean(),
@@ -126,19 +85,77 @@ export const capabilityManifestSchema = strict({
       users: z.array(z.string().regex(SLUG_PATTERN)).min(1),
     }),
   }),
-  state: strict({
-    workflows: z.enum(["xstate"]),
-    client_local: z.enum(["zustand"]),
+  email: strict({
+    local_transport: z.enum(["preview"]),
+    provider: z.enum(EMAIL_ADAPTERS),
+  }),
+  examples: strict({
+    feature_stub: strict({
+      enabled: z.boolean(),
+      generator_source: z.boolean(),
+      removable: z.boolean(),
+    }),
   }),
   integrations: strict({
+    browser_watch: pendingIntegration("jev"),
+    charts: pendingIntegration("tanstack-charts-alpha"),
+    market_data: pendingIntegration("quantdata-financialdatasets"),
     native_quant: pendingIntegration("nautilus-trader"),
+    notifications: pendingIntegration("ntfy-resend"),
     research: pendingIntegration("agno-vllm"),
     rust_kernel: pendingIntegration("vertex-rust-kernel"),
-    market_data: pendingIntegration("quantdata-financialdatasets"),
-    charts: pendingIntegration("tanstack-charts-alpha"),
-    notifications: pendingIntegration("ntfy-resend"),
-    browser_watch: pendingIntegration("jev"),
   }),
+  logging: strict({ provider: z.enum(["evlog"]) }),
+  project: strict({
+    build_tool: z.enum(["vite"]),
+    framework_api: z.enum(["next-app-router"]),
+    framework_implementation: z.enum(["vinext"]),
+    language: z.enum(["typescript"]),
+    name: nonEmpty,
+    runtime: z.enum(["node", "cloudflare-workers"]),
+    slug: z.string().regex(SLUG_PATTERN),
+    version: z.string().regex(SEMVER_PATTERN),
+  }),
+  quality: strict({
+    browser_tests: z.enum(["playwright"]),
+    formatter_linter: z.enum(["ultracite"]),
+    git_hooks: z.enum(["husky"]),
+    unit_tests: z.enum(["vitest"]),
+  }),
+  state: strict({
+    client_local: z.enum(["zustand"]),
+    workflows: z.enum(["xstate"]),
+  }),
+  telemetry: strict({ provider: z.enum(["opentelemetry"]) }),
+  ui: strict({
+    components: z.enum(["shadcn"]),
+    portal_reference: httpsUrl,
+    public_reference: httpsUrl,
+    styling: z.enum(["tailwind"]),
+    typography: nonEmpty,
+  }),
+  workspace: strict({
+    orchestration: z.enum(["turborepo"]),
+    package_manager: z.enum(["pnpm"]),
+    script_runtime: z.enum(["bun"]),
+  }),
+}).superRefine((manifest, context) => {
+  const isNodeQuantVps =
+    manifest.project.runtime === "node" &&
+    manifest.deployment.web.provider === "quantvps" &&
+    manifest.deployment.web.deployer === "quantvps-node";
+  const isCloudflareWorkers =
+    manifest.project.runtime === "cloudflare-workers" &&
+    manifest.deployment.web.provider === "cloudflare" &&
+    manifest.deployment.web.deployer === "@vinext/cloudflare";
+  if (!(isNodeQuantVps || isCloudflareWorkers)) {
+    context.addIssue({
+      code: "custom",
+      message:
+        'project.runtime and deployment.web must pair ("node", "quantvps", "quantvps-node") or ("cloudflare-workers", "cloudflare", "@vinext/cloudflare")',
+      path: ["deployment", "web"],
+    });
+  }
 });
 
 export type CapabilityManifest = z.infer<typeof capabilityManifestSchema>;

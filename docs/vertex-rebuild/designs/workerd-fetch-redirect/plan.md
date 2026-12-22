@@ -12,7 +12,7 @@
 ## Terms
 
 - **QuantVPS host:** the server that runs `vertex-web.service`. The rig is the separate build machine that deploys to it.
-- **workerd:** the Cloudflare Workers runtime. `vertex-web.service` runs the web app and its oRPC server code in workerd through `infra/quant-vps/web/run-preview.mjs`, with compatibility date `2026-07-22` and flag `nodejs_compat` (`apps/web/wrangler.jsonc`).
+- **workerd:** the Cloudflare Workers runtime. `vertex-web.service` runs the web app and its oRPC server code in workerd through *infra/quant-vps/web/run-preview.mjs*, with compatibility date `2026-07-22` and flag `nodejs_compat` (`apps/web/wrangler.jsonc`).
 - **Redirect mode:** the `redirect` field of the `fetch` options. `"follow"` follows a 3xx response, `"manual"` returns the 3xx response to the caller, `"error"` makes `fetch` fail on a 3xx response.
 - **Adapter:** a module that calls one external HTTP service (for example Nasdaq, PostHog, Resend, ntfy).
 - **Acceptance (email and ntfy):** the adapter result for one send. `accepted` means the provider confirmed the message; `rejected` means the provider refused it; `unknown` means the result is not known, and the message is never sent again.

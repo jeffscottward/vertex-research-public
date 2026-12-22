@@ -66,7 +66,7 @@ Deploy after 16:00 or before 08:30 New York time, or on a weekend (owner rule 20
    ROLLBACK;
    ```
 
-4. Deploy the web app of the merged commit with steps 1 to 8 of [infra/quant-vps/web/README.md](../../infra/quant-vps/web/README.md#deploy-a-new-web-build) (build, `stage-build.sh`, `stage-runtime.sh`, `restart-when-idle.sh --deploy <sha>`, Caddyfile reload, CSP check, backup prunes). Keep the claim of step 1 until step 8 below.
+4. Deploy the web app of the merged commit with the steps of [infra/quant-vps/web/README.md](../../infra/quant-vps/web/README.md#deploy-a-new-web-build) (build, `stage-release.sh`, `restart-when-idle.sh --deploy <sha>`, Caddyfile reload, CSP check, `prune-releases.sh --apply`). Keep the claim of step 1 until step 8 below.
 5. Call `openbb.priceFreshness` with a read key: `dailySeriesCount` is 31 and `dailyBarsCount` is 14.
 6. Create `/etc/vertex-openbb-freshness/alert.env` (mode 0600, owner root) with `VERTEX_ALERT_POST_URL=http://127.0.0.1:47821/post` and `VERTEX_ALERT_CHANNEL=omp-alerts`.
 7. From a clean checkout of the merged commit on the rig, run `infra/openbb/freshness/install.sh`. It enables and starts `vertex-openbb-freshness.timer`, so the check is live after this step.

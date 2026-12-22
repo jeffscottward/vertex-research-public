@@ -428,10 +428,6 @@ export const RUNTIME_JSON_READERS: Readonly<Record<string, readonly string[]>> =
       "markets.json",
       "status.json",
     ],
-    "infra/quant-vps/web/restart-when-idle.sh": [
-      ".wrangler/deploy/config.json",
-    ],
-    "infra/quant-vps/web/run-preview.mjs": [".wrangler/deploy/config.json"],
     "infra/rig/engine-status/market_context.py": [
       "gex.json",
       "macro.json",

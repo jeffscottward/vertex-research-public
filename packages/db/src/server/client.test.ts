@@ -1387,7 +1387,7 @@ describe("database client factories", () => {
     await resource.close();
   });
 
-  return it("propagates migration-provider failures without rewriting them", async () => {
+  it("propagates migration-provider failures without rewriting them", async () => {
     const resource = createNodeDatabase({
       connectionString: CONNECTION_STRING,
     });
@@ -1401,5 +1401,29 @@ describe("database client factories", () => {
         migrationsFolder: expect.stringMatching(/packages\/db\/migrations$/),
       })
     );
+  });
+
+  it("delegates createRequestDatabase to the persistent pg.Pool when VERTEX_WEB_DB_POOL=1 or usePool=true", async () => {
+    process.env["VERTEX_WEB_DB_POOL"] = "1";
+    try {
+      const pooled = await createRequestDatabase({
+        connectionString: CONNECTION_STRING,
+      });
+      expect(driver.pools).toHaveLength(1);
+      expect(driver.clients).toHaveLength(0);
+      await pooled.close();
+      expect(driver.pools[0]?.end).not.toHaveBeenCalled();
+
+      // Explicit usePool: false overrides VERTEX_WEB_DB_POOL=1.
+      const single = await createRequestDatabase({
+        connectionString: CONNECTION_STRING,
+        usePool: false,
+      });
+      expect(driver.clients).toHaveLength(1);
+      await single.close();
+    } finally {
+      delete process.env["VERTEX_WEB_DB_POOL"];
+      await globalThis.__VERTEX_CLOSE_DB_POOLS__?.();
+    }
   });
 });
