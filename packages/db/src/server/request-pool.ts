@@ -1,7 +1,7 @@
 // What: Persistent process-level pg.Pool cache for Node.js web request scopes (QuantVPS P0-1).
 // Used by: packages/db/src/server/client.ts#createRequestDatabase when VERTEX_WEB_DB_POOL=1 or usePool=true.
 // See: docs/vertex-rebuild/designs/vertex-web-node-runtime/design.md (Section 2).
-import { createHash } from "node:crypto";
+import { timingSafeEqual } from "node:crypto";
 import { Pool } from "pg";
 import { normalizePlanetScaleSystemRoot } from "./connection-string.ts";
 import {
@@ -36,8 +36,13 @@ declare global {
 }
 
 type SharedPoolEntry = Readonly<{
-  pool: Pool;
   db: Database;
+  matches: (
+    connectionString: string,
+    maxConnections: number,
+    connectionTimeoutMillis: number
+  ) => boolean;
+  pool: Pool;
 }>;
 
 export type PooledRequestDatabaseOptions = Readonly<{
@@ -47,7 +52,16 @@ export type PooledRequestDatabaseOptions = Readonly<{
   signal?: AbortSignal | undefined;
 }>;
 
-const sharedPools = new Map<string, SharedPoolEntry>();
+const sharedPools: SharedPoolEntry[] = [];
+
+const sameConnectionString = (left: string, right: string): boolean => {
+  const leftBytes = Buffer.from(left, "utf8");
+  const rightBytes = Buffer.from(right, "utf8");
+  return (
+    leftBytes.length === rightBytes.length &&
+    timingSafeEqual(leftBytes, rightBytes)
+  );
+};
 
 export const parseRequestPoolMaxConnections = (
   explicit: number | undefined,
@@ -80,21 +94,9 @@ export const parseRequestPoolMaxConnections = (
   return parsed;
 };
 
-const poolCacheKey = (
-  connectionString: string,
-  maxConnections: number,
-  connectionTimeoutMillis: number
-): string =>
-  createHash("sha256")
-    .update(
-      `${connectionString}\0${maxConnections}\0${connectionTimeoutMillis}`
-    )
-    .digest("hex");
-
 /** Closes every cached request pool during graceful shutdown or test cleanup. */
 export const closeAllPooledRequestDatabases = async (): Promise<void> => {
-  const entries = [...sharedPools.values()];
-  sharedPools.clear();
+  const entries = sharedPools.splice(0);
   await Promise.allSettled(entries.map((entry) => entry.pool.end()));
 };
 
@@ -127,15 +129,11 @@ export const acquirePooledRequestDatabase = (
   const connectionTimeoutMillis =
     options.connectionTimeoutMillis ??
     DEFAULT_REQUEST_POOL_CONNECTION_TIMEOUT_MILLISECONDS;
-  const key = poolCacheKey(
-    connectionString,
-    maxConnections,
-    connectionTimeoutMillis
+  let entry = sharedPools.find((candidate) =>
+    candidate.matches(connectionString, maxConnections, connectionTimeoutMillis)
   );
-
-  let entry = sharedPools.get(key);
   if (entry === undefined) {
-    if (sharedPools.size >= MAX_CACHED_REQUEST_POOLS) {
+    if (sharedPools.length >= MAX_CACHED_REQUEST_POOLS) {
       throw new RangeError(
         `Request database pool cache limit (${MAX_CACHED_REQUEST_POOLS}) exceeded`
       );
@@ -151,8 +149,15 @@ export const acquirePooledRequestDatabase = (
     pool.on("error", () => {
       process.stderr.write("VERTEX_DB_POOL_IDLE_ERROR\n");
     });
-    entry = Object.freeze({ db: drizzleDatabase(pool), pool });
-    sharedPools.set(key, entry);
+    entry = Object.freeze({
+      db: drizzleDatabase(pool),
+      matches: (candidateUrl, candidateMax, candidateTimeout) =>
+        candidateMax === maxConnections &&
+        candidateTimeout === connectionTimeoutMillis &&
+        sameConnectionString(candidateUrl, connectionString),
+      pool,
+    });
+    sharedPools.push(entry);
     globalThis.__VERTEX_CLOSE_DB_POOLS__ = closeAllPooledRequestDatabases;
   }
 
