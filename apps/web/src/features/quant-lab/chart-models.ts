@@ -12,6 +12,13 @@ import type { QuantLabSection } from "./inventory.ts";
 import { avellanedaStoikov, classificationMetrics } from "./models.ts";
 import { blackScholes, gammaScalping, putCallParity } from "./options.ts";
 import {
+  deltaNeutralHedgeAnalysis,
+  earningsIvCrushAnalysis,
+  optionScalingPlanAnalysis,
+  pmccDiagonalAnalysis,
+  vixTailHedgeComparison,
+} from "./options-desk.ts";
+import {
   correlationMatrix,
   efficientFrontier,
   riskParity,
@@ -356,8 +363,8 @@ const buildFoundationsChart = (
       paths: readNumber(v, "paths", "Sample paths"),
       seed: readNumber(v, "seed", "Random seed"),
       startPrice: readNumber(v, "start", "Start price"),
-      stepVolatility: readNumber(v, "vol", "Step volatility"),
       steps: readNumber(v, "steps", "Steps"),
+      stepVolatility: readNumber(v, "vol", "Step volatility"),
     });
     return {
       ariaLabel: "Random walk paths and square root of time cone",
@@ -1434,6 +1441,205 @@ const buildPricingChart = (
   return null;
 };
 
+const buildOptionsDeskChart = (
+  section: QuantLabSection,
+  v: FieldValues
+): QuantLabChartModel | null => {
+  if (section === "pmcc-diagonal") {
+    const r = pmccDiagonalAnalysis({
+      accountNlv: readNumber(v, "nlv", "Account NLV"),
+      contracts: readNumber(v, "contracts", "Contracts"),
+      dividendYield: readNumber(v, "dividend", "Dividend yield"),
+      earningsInShortWindow: readNumber(
+        v,
+        "earnings",
+        "Earnings in short window"
+      ),
+      leveragedEtf: readNumber(v, "leveraged", "3x leveraged ETF"),
+      longDays: readNumber(v, "longDays", "Long LEAPS days"),
+      longIv: readNumber(v, "longIv", "Long IV"),
+      longStrike: readNumber(v, "longStrike", "Long call strike"),
+      rate: readNumber(v, "rate", "Risk-free rate"),
+      shortDays: readNumber(v, "shortDays", "Short call days"),
+      shortIv: readNumber(v, "shortIv", "Short IV"),
+      shortStrike: readNumber(v, "shortStrike", "Short call strike"),
+      spot: readNumber(v, "spot", "Spot"),
+    });
+    const spot = readNumber(v, "spot", "Spot");
+    const longStrike = readNumber(v, "longStrike", "Long call strike");
+    const shortStrike = readNumber(v, "shortStrike", "Short call strike");
+    const longDays = readNumber(v, "longDays", "Long LEAPS days");
+    const shortDays = readNumber(v, "shortDays", "Short call days");
+    const remYears = Math.max(1, longDays - shortDays) / 365;
+    const points: ChartPoint[] = [];
+    for (let i = 0; i <= 20; i += 1) {
+      const s = spot * (0.75 + (i * 0.5) / 20);
+      const longVal = blackScholes({
+        dividendYield: readNumber(v, "dividend", "Dividend yield"),
+        rate: readNumber(v, "rate", "Risk-free rate"),
+        spot: s,
+        strike: longStrike,
+        volatility: readNumber(v, "longIv", "Long IV"),
+        years: remYears,
+      }).call.price;
+      const shortIntrinsic = Math.max(0, s - shortStrike);
+      points.push({
+        x: s,
+        y: (longVal - shortIntrinsic - r.netDebitPerShare) * 100,
+      });
+    }
+    return {
+      ariaLabel: "PMCC diagonal P&L at short-call expiry",
+      highlights: [],
+      kind: "multi-line",
+      references: [
+        { axis: "y", label: "Breakeven", token: "muted", value: 0 },
+        {
+          axis: "x",
+          label: `Short K ${shortStrike}`,
+          token: "chart-2",
+          value: shortStrike,
+        },
+      ],
+      series: [
+        {
+          area: true,
+          label: "P&L per contract ($)",
+          points,
+          token: r.rallySafe ? "success" : "warning",
+        },
+      ],
+      subtitle: r.rallySafe
+        ? `Upside rally safe (+$${r.upsideSafetyMargin.toFixed(2)}/sh margin)`
+        : `Upside risk ($${r.upsideSafetyMargin.toFixed(2)}/sh deficit)`,
+      title: "PMCC diagonal payoff at short expiry",
+      xLabel: "Underlying price ($)",
+      yLabel: "P&L per contract ($)",
+    };
+  }
+  if (section === "delta-neutral-hedge") {
+    const r = deltaNeutralHedgeAnalysis({
+      accountNlv: readNumber(v, "nlv", "Account NLV"),
+      hedgeSpreadDebit: readNumber(v, "debit", "Hedge spread debit"),
+      hedgeSpreadNetDelta: readNumber(v, "spreadDelta", "Spread net delta"),
+      hedgeSpreadWidth: readNumber(v, "width", "Hedge spread width"),
+      portfolioBetaDelta: readNumber(v, "betaDelta", "Portfolio beta-delta"),
+      portfolioGamma: readNumber(v, "gamma", "Portfolio gamma"),
+      portfolioTheta: readNumber(v, "theta", "Portfolio theta"),
+      portfolioVega: readNumber(v, "vega", "Portfolio vega"),
+      spySpot: readNumber(v, "spySpot", "SPY spot"),
+    });
+    const initialDelta = readNumber(v, "betaDelta", "Portfolio beta-delta");
+    return {
+      ariaLabel:
+        "Portfolio SPY beta-delta before and after defined-risk option hedge",
+      items: [
+        { label: "Unhedged delta", token: "warning", value: initialDelta },
+        {
+          label: "Hedge offset",
+          token: "chart-1",
+          value: r.residualBetaDelta - initialDelta,
+        },
+        {
+          label: "Residual delta",
+          token: "success",
+          value: r.residualBetaDelta,
+        },
+      ],
+      kind: "bars",
+      primaryLegend: "SPY-equivalent delta shares",
+      subtitle: `${r.recommendedContracts} defined-risk spread contract(s) · cost $${r.hedgeCostDollars.toFixed(0)}`,
+      title: "Beta-weighted delta neutralization",
+      yLabel: "SPY beta-delta (sh)",
+    };
+  }
+  if (section === "tail-hedge-compare") {
+    const r = vixTailHedgeComparison({
+      budgetPct: readNumber(v, "budgetPct", "Hedge budget fraction"),
+      hedgeDays: readNumber(v, "days", "Hedge window days"),
+      portfolioValue: readNumber(v, "portfolio", "Portfolio value"),
+      rate: readNumber(v, "rate", "Risk-free rate"),
+      spyIv: readNumber(v, "spyIv", "SPY IV"),
+      spySpot: readNumber(v, "spySpot", "SPY spot"),
+      vix3m: readNumber(v, "vix3m", "VIX3M"),
+      vixSpot: readNumber(v, "vixSpot", "VIX spot"),
+    });
+    return {
+      ariaLabel: "Crash-hedge payoff comparison at -20% and -30% SPY shocks",
+      items: r.strategies.map((s) => ({
+        label: s.label,
+        secondaryValue: s.payoffAt30Drop,
+        token: s.label === r.bestAt20Drop ? "success" : "chart-1",
+        value: s.payoffAt20Drop,
+      })),
+      kind: "bars",
+      primaryLegend: "Payoff at -20% SPY ($)",
+      secondaryLegend: "Payoff at -30% SPY ($)",
+      subtitle: `VIX ${r.regime} (${r.vixRatio.toFixed(2)}) · budget $${r.budgetDollars.toFixed(0)}`,
+      title: "Defined-risk tail-hedge crash payoffs",
+      yLabel: "Payoff ($)",
+    };
+  }
+  if (section === "earnings-iv-crush") {
+    const r = earningsIvCrushAnalysis({
+      accountNlv: readNumber(v, "nlv", "Account NLV"),
+      daysToExpiry: readNumber(v, "days", "Days to expiry"),
+      dividendYield: readNumber(v, "dividend", "Dividend yield"),
+      historicalMovesPct: readSeries(
+        v,
+        "histMoves",
+        "Historical earnings moves (%)"
+      ),
+      postEarningsIv: readNumber(v, "postIv", "Post-earnings IV"),
+      preEarningsIv: readNumber(v, "preIv", "Pre-earnings IV"),
+      rate: readNumber(v, "rate", "Risk-free rate"),
+      spot: readNumber(v, "spot", "Spot"),
+    });
+    return {
+      ariaLabel:
+        "Post-earnings IV-crush debit spread P&L by realized move multiple",
+      items: r.scenarios.map((s) => ({
+        label: `+${s.moveMultiple.toFixed(1)}x move`,
+        token: s.debitSpreadPnlPct >= 0 ? "success" : "destructive",
+        value: s.debitSpreadPnlPct * 100,
+      })),
+      kind: "bars",
+      primaryLegend: "Debit spread post-crush return (%)",
+      subtitle: `Implied ±${r.impliedMovePct.toFixed(1)}% vs median ±${r.historicalMedianMovePct.toFixed(1)}% (short options blocked)`,
+      title: "Post-earnings IV-crush debit spread scenarios",
+      yLabel: "Return (%)",
+    };
+  }
+  if (section === "option-scaling-plan") {
+    const r = optionScalingPlanAnalysis({
+      accountNlv: readNumber(v, "nlv", "Account NLV"),
+      daysToExpiry: readNumber(v, "days", "Days to expiry"),
+      entryPrice: readNumber(v, "entry", "Option entry price"),
+      riskBudgetPct: readNumber(v, "budgetPct", "Risk budget fraction"),
+      stopPrice: readNumber(v, "stop", "Option stop price"),
+      target1Price: readNumber(v, "target1", "Target 1 price"),
+      target2Price: readNumber(v, "target2", "Target 2 price"),
+      trailingStopPct: readNumber(v, "trailPct", "Trailing stop fraction"),
+    });
+    return {
+      ariaLabel: "Tranche allocation and planned stop risk per scaling tranche",
+      items: r.tranches.map((t) => ({
+        label: `Tranche ${t.tranche} (${t.contracts} ct)`,
+        secondaryValue: t.stopRiskDollars,
+        token: "chart-1",
+        value: t.entryCostDollars,
+      })),
+      kind: "bars",
+      primaryLegend: "Entry premium ($)",
+      secondaryLegend: "Stop risk ($)",
+      subtitle: `${r.totalContracts} total contract(s) · gap risk <= ${(r.effectiveBudgetPct * 100).toFixed(2)}% NLV`,
+      title: "Multi-tranche defined-risk option scaling",
+      yLabel: "Dollars ($)",
+    };
+  }
+  return null;
+};
+
 /** Builds a domain-specific chart model for any Quant Lab calculator, or null if inputs are invalid. */
 export const buildQuantLabChartModel = (
   section: QuantLabSection,
@@ -1445,7 +1651,8 @@ export const buildQuantLabChartModel = (
       buildRiskPortfolioChart(section, values) ??
       buildStatsValidationChart(section, values) ??
       buildPricingChart(section, values) ??
-      buildFixedIncomeAndTreeChart(section, values)
+      buildFixedIncomeAndTreeChart(section, values) ??
+      buildOptionsDeskChart(section, values)
     );
   } catch {
     return null;

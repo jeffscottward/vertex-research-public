@@ -13,6 +13,13 @@ import type { QuantLabSection } from "./inventory.ts";
 import { avellanedaStoikov, classificationMetrics } from "./models.ts";
 import { blackScholes, gammaScalping, putCallParity } from "./options.ts";
 import {
+  deltaNeutralHedgeAnalysis,
+  earningsIvCrushAnalysis,
+  optionScalingPlanAnalysis,
+  pmccDiagonalAnalysis,
+  vixTailHedgeComparison,
+} from "./options-desk.ts";
+import {
   correlationMatrix,
   efficientFrontier,
   riskParity,
@@ -815,8 +822,8 @@ export const CALCULATORS: readonly Calculator[] = Object.freeze([
         paths: readNumber(v, "paths", "Sample paths"),
         seed: readNumber(v, "seed", "Random seed"),
         startPrice: readNumber(v, "start", "Start price"),
-        stepVolatility: readNumber(v, "vol", "Step volatility"),
         steps: readNumber(v, "steps", "Steps"),
+        stepVolatility: readNumber(v, "vol", "Step volatility"),
       });
       return [
         {
@@ -1384,6 +1391,284 @@ export const CALCULATORS: readonly Calculator[] = Object.freeze([
     ],
     section: "roadmap-report",
     title: "Portfolio optimizer and risk report",
+  },
+  {
+    compute: (v) => {
+      const r = pmccDiagonalAnalysis({
+        accountNlv: readNumber(v, "nlv", "Account NLV"),
+        contracts: readNumber(v, "contracts", "Contracts"),
+        dividendYield: readNumber(v, "dividend", "Dividend yield"),
+        earningsInShortWindow: readNumber(
+          v,
+          "earnings",
+          "Earnings in short window"
+        ),
+        leveragedEtf: readNumber(v, "leveraged", "3x leveraged ETF"),
+        longDays: readNumber(v, "longDays", "Long LEAPS days"),
+        longIv: readNumber(v, "longIv", "Long IV"),
+        longStrike: readNumber(v, "longStrike", "Long call strike"),
+        rate: readNumber(v, "rate", "Risk-free rate"),
+        shortDays: readNumber(v, "shortDays", "Short call days"),
+        shortIv: readNumber(v, "shortIv", "Short IV"),
+        shortStrike: readNumber(v, "shortStrike", "Short call strike"),
+        spot: readNumber(v, "spot", "Spot"),
+      });
+      return [
+        {
+          label: "Net debit · total spend",
+          value: `$${fixed(r.netDebitPerShare, 2)}/sh · $${fixed(r.totalDebitDollars, 0)} (${pct(r.debitNlvPct)} NLV)`,
+        },
+        {
+          label: "Upside rally safety margin",
+          value: `${r.rallySafe ? "Safe" : "At risk"} (${r.upsideSafetyMargin >= 0 ? "+" : ""}$${fixed(r.upsideSafetyMargin, 2)}/sh)`,
+        },
+        {
+          label: "Long intrinsic · extrinsic",
+          value: `$${fixed(r.longIntrinsic, 2)} · $${fixed(r.longExtrinsic, 2)}`,
+        },
+        {
+          label: "IV term spread · annualized short yield",
+          value: `${r.ivTermSpread >= 0 ? "+" : ""}${pct(r.ivTermSpread)} · ${pct(r.annualizedShortYield)}`,
+        },
+        {
+          label: "Net Delta · Theta/d · Vega",
+          value: `${fixed(r.netDelta, 2)} · $${fixed(r.netThetaPerDay, 2)}/d · $${fixed(r.netVega, 2)}`,
+        },
+        {
+          label: "Vertex policy check",
+          value: r.policyPassed
+            ? `Pass (${r.isLeaps ? "LEAPS <=6%" : "Short <=2%"} & <=2% max-loss)`
+            : r.policyReasons.join(" "),
+        },
+      ];
+    },
+    description:
+      "Poor Man's Covered Call (PMCC) diagonal and calendar term-structure analyzer. Checks upside rally safety margin, IV differential, Greeks, and Vertex defined-risk / earnings-week / 3x-ETF exclusions.",
+    fields: [
+      field("spot", "Spot", "100"),
+      field("longStrike", "Long call strike (deep ITM)", "80"),
+      field("longDays", "Long LEAPS days", "400"),
+      field("longIv", "Long IV (annual)", "0.24"),
+      field("shortStrike", "Short call strike (OTM)", "110"),
+      field("shortDays", "Short call days", "30"),
+      field("shortIv", "Short IV (annual)", "0.27"),
+      field("rate", "Risk-free rate", "0.04"),
+      field("dividend", "Dividend yield", "0"),
+      field("nlv", "Account NLV ($)", "250000"),
+      field("contracts", "Contracts", "1"),
+      field("earnings", "Earnings in short window (0=no, 1=yes)", "0"),
+      field("leveraged", "3x leveraged ETF (0=no, 1=yes)", "0"),
+    ],
+    section: "pmcc-diagonal",
+    title: "PMCC diagonal & calendar term structure",
+  },
+  {
+    compute: (v) => {
+      const r = deltaNeutralHedgeAnalysis({
+        accountNlv: readNumber(v, "nlv", "Account NLV"),
+        hedgeSpreadDebit: readNumber(v, "debit", "Hedge spread debit"),
+        hedgeSpreadNetDelta: readNumber(v, "spreadDelta", "Spread net delta"),
+        hedgeSpreadWidth: readNumber(v, "width", "Hedge spread width"),
+        portfolioBetaDelta: readNumber(v, "betaDelta", "Portfolio beta-delta"),
+        portfolioGamma: readNumber(v, "gamma", "Portfolio gamma"),
+        portfolioTheta: readNumber(v, "theta", "Portfolio theta"),
+        portfolioVega: readNumber(v, "vega", "Portfolio vega"),
+        spySpot: readNumber(v, "spySpot", "SPY spot"),
+      });
+      return [
+        {
+          label: "Defined-risk hedge structure",
+          value:
+            r.direction === "balanced"
+              ? "Balanced (no hedge needed)"
+              : `${r.direction === "put-debit-spread" ? "SPY Put Debit Spread" : "SPY Call Debit Spread"} · ${r.recommendedContracts} contract(s)`,
+        },
+        {
+          label: "Hedge debit · max payoff",
+          value: `$${fixed(r.hedgeCostDollars, 0)} (${pct(r.hedgeCostNlvPct)} NLV) · max +$${fixed(r.maxHedgePayoffDollars, 0)}`,
+        },
+        {
+          label: "Residual SPY beta-delta",
+          value: `${fixed(r.residualBetaDelta, 1)} sh (${pct(r.hedgeEfficiencyPct, 0)} neutralized)`,
+        },
+        {
+          label: "SPY-equivalent exposure",
+          value: `$${fixed(r.spyNotionalExposure, 0)}`,
+        },
+        {
+          label: "2% NLV max-loss gate",
+          value: r.cappedByRiskGate
+            ? `Capped from ${r.rawContracts} to ${r.capContracts} contract(s) (no shares ever)`
+            : `Within 2% NLV cap (max ${r.capContracts} contracts; no shares ever)`,
+        },
+      ];
+    },
+    description:
+      "Aggregates SPY beta-weighted portfolio Greeks and sizes a defined-risk vertical debit spread hedge inside the 2% NLV max-loss gate. Never proposes short shares.",
+    fields: [
+      field("spySpot", "SPY spot ($)", "580"),
+      field("betaDelta", "Portfolio SPY beta-delta (sh)", "250"),
+      field("gamma", "Portfolio gamma", "4.5"),
+      field("theta", "Portfolio theta ($/day)", "-45"),
+      field("vega", "Portfolio vega ($/1% IV)", "180"),
+      field("width", "Hedge spread width ($)", "15"),
+      field("debit", "Hedge spread debit ($)", "4.5"),
+      field("spreadDelta", "Hedge spread |net delta|", "0.25"),
+      field("nlv", "Account NLV ($)", "250000"),
+    ],
+    section: "delta-neutral-hedge",
+    title: "Portfolio Greeks & defined-risk delta hedge",
+  },
+  {
+    compute: (v) => {
+      const r = vixTailHedgeComparison({
+        budgetPct: readNumber(v, "budgetPct", "Hedge budget fraction"),
+        hedgeDays: readNumber(v, "days", "Hedge window days"),
+        portfolioValue: readNumber(v, "portfolio", "Portfolio value"),
+        rate: readNumber(v, "rate", "Risk-free rate"),
+        spyIv: readNumber(v, "spyIv", "SPY IV"),
+        spySpot: readNumber(v, "spySpot", "SPY spot"),
+        vix3m: readNumber(v, "vix3m", "VIX3M"),
+        vixSpot: readNumber(v, "vixSpot", "VIX spot"),
+      });
+      return [
+        {
+          label: "VIX curve regime",
+          value: `${r.regime} (VIX/VIX3M ${fixed(r.vixRatio, 2)})`,
+        },
+        {
+          label: "Effective hedge budget",
+          value: `$${fixed(r.budgetDollars, 0)} (${pct(r.effectiveBudgetPct)} NLV${r.budgetCappedByPolicy ? ", capped at 2%" : ""})`,
+        },
+        {
+          label: "Strongest at -20% SPY crash",
+          value: r.bestAt20Drop,
+        },
+        ...r.strategies.map((s) => ({
+          label: s.label,
+          value: `${s.contracts} ct ($${fixed(s.spendDollars, 0)}) · -20% payoff $${fixed(s.payoffAt20Drop, 0)} (${fixed(s.multipleAt20Drop, 1)}x) · -30% $${fixed(s.payoffAt30Drop, 0)}`,
+        })),
+      ];
+    },
+    description:
+      "Classifies VIX contango/backwardation and compares three defined-risk crash hedges inside a <=2% NLV budget across -10%, -20%, and -30% SPY shocks.",
+    fields: [
+      field("portfolio", "Portfolio value ($)", "250000"),
+      field("budgetPct", "Hedge budget (fraction of NLV)", "0.015"),
+      field("vixSpot", "VIX spot", "16"),
+      field("vix3m", "VIX3M (3-month vol)", "19"),
+      field("spySpot", "SPY spot ($)", "580"),
+      field("spyIv", "SPY IV (annual)", "0.17"),
+      field("days", "Hedge horizon (days)", "60"),
+      field("rate", "Risk-free rate", "0.04"),
+    ],
+    section: "tail-hedge-compare",
+    title: "VIX term-structure & tail-hedge comparator",
+  },
+  {
+    compute: (v) => {
+      const r = earningsIvCrushAnalysis({
+        accountNlv: readNumber(v, "nlv", "Account NLV"),
+        daysToExpiry: readNumber(v, "days", "Days to expiry"),
+        dividendYield: readNumber(v, "dividend", "Dividend yield"),
+        historicalMovesPct: readSeries(
+          v,
+          "histMoves",
+          "Historical earnings moves (%)"
+        ),
+        postEarningsIv: readNumber(v, "postIv", "Post-earnings IV"),
+        preEarningsIv: readNumber(v, "preIv", "Pre-earnings IV"),
+        rate: readNumber(v, "rate", "Risk-free rate"),
+        spot: readNumber(v, "spot", "Spot"),
+      });
+      return [
+        {
+          label: "Implied vs median historical move",
+          value: `±${fixed(r.impliedMovePct, 2)}% vs ±${fixed(r.historicalMedianMovePct, 2)}% (${fixed(r.impliedToRealizedRatio, 2)}x · ${r.pricingStance})`,
+        },
+        {
+          label: "ATM straddle · historical mean",
+          value: `$${fixed(r.atmStraddlePrice, 2)} · ±${fixed(r.historicalMeanMovePct, 2)}%`,
+        },
+        {
+          label: "Long debit spread cost · 2% NLV max size",
+          value: `$${fixed(r.debitSpreadEntryCost, 2)}/sh · max ${r.maxContractsWithin2PctNlv} contract(s)`,
+        },
+        {
+          label: "Short options / credit spreads",
+          value: `${r.shortOptionsPolicyStatus}: no short options during earnings week (2026-12-12)`,
+        },
+        ...r.scenarios.map((s) => ({
+          label: `Post-crush debit spread at +${fixed(s.moveMultiple, 1)}x implied`,
+          value: `Spot $${fixed(s.spotAfter, 2)} · value $${fixed(s.debitSpreadValue, 2)} (${s.debitSpreadPnlPct >= 0 ? "+" : ""}${pct(s.debitSpreadPnlPct, 1)})`,
+        })),
+      ];
+    },
+    description:
+      "Compares ATM straddle implied move against historical realized earnings moves and models post-earnings IV crush on a defined-risk debit spread. Blocks short options during earnings week per owner policy.",
+    fields: [
+      field("spot", "Spot ($)", "200"),
+      field("days", "Days to expiry", "5"),
+      field("preIv", "Pre-earnings IV (annual)", "0.85"),
+      field("postIv", "Post-earnings IV (annual)", "0.35"),
+      field(
+        "histMoves",
+        "Historical absolute earnings moves (%)",
+        "4.2 6.8 3.1 8.5 5.4 6.1",
+        "series"
+      ),
+      field("rate", "Risk-free rate", "0.04"),
+      field("dividend", "Dividend yield", "0"),
+      field("nlv", "Account NLV ($)", "250000"),
+    ],
+    section: "earnings-iv-crush",
+    title: "Earnings implied-move & IV-crush analyzer",
+  },
+  {
+    compute: (v) => {
+      const r = optionScalingPlanAnalysis({
+        accountNlv: readNumber(v, "nlv", "Account NLV"),
+        daysToExpiry: readNumber(v, "days", "Days to expiry"),
+        entryPrice: readNumber(v, "entry", "Option entry price"),
+        riskBudgetPct: readNumber(v, "budgetPct", "Risk budget fraction"),
+        stopPrice: readNumber(v, "stop", "Option stop price"),
+        target1Price: readNumber(v, "target1", "Target 1 price"),
+        target2Price: readNumber(v, "target2", "Target 2 price"),
+        trailingStopPct: readNumber(v, "trailPct", "Trailing stop fraction"),
+      });
+      return [
+        {
+          label: "Total contracts · full premium (gap risk)",
+          value: `${r.totalContracts} contract(s) · $${fixed(r.totalPremiumDollars, 0)} (${pct(r.effectiveBudgetPct)} NLV${r.cappedBy2PctGate ? ", capped at 2%" : ""})`,
+        },
+        {
+          label: "Planned stop risk · trailing trigger",
+          value: `$${fixed(r.totalStopRiskDollars, 0)} · trail stop $${fixed(r.trailingStopTriggerPrice, 2)}`,
+        },
+        {
+          label: "Loser exit deadline (3d before expiry)",
+          value: `${r.loserExitDte} trading day(s) remaining max hold`,
+        },
+        ...r.tranches.map((t) => ({
+          label: `Tranche ${t.tranche}`,
+          value: `${t.contracts} ct ($${fixed(t.entryCostDollars, 0)}) · target $${fixed(t.targetPrice, 2)} (${fixed(t.rMultiple, 2)}R)`,
+        })),
+      ];
+    },
+    description:
+      "Plans 3-tranche defined-risk option scaling, partial profit targets, and trailing stop while enforcing the 2% NLV gap-risk cap and 3-days-before-expiry loser exit rule.",
+    fields: [
+      field("nlv", "Account NLV ($)", "250000"),
+      field("budgetPct", "Risk budget (fraction of NLV)", "0.02"),
+      field("entry", "Option entry price ($)", "4.00"),
+      field("stop", "Option stop price ($)", "2.50"),
+      field("target1", "Target 1 price ($)", "6.00"),
+      field("target2", "Target 2 price ($)", "8.50"),
+      field("trailPct", "Trailing stop from T2 (fraction)", "0.20"),
+      field("days", "Days to expiry", "45"),
+    ],
+    section: "option-scaling-plan",
+    title: "Fixed-risk option scaling & trailing planner",
   },
 ]);
 

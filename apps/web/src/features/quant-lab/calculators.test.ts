@@ -210,6 +210,39 @@ describe("quant lab calculators", () => {
     expect(rows("roadmap-report", { maxWeight: "0.2" })).toContain(
       "at least 1.0"
     );
+    expect(
+      rows("pmcc-diagonal", {
+        contracts: "3",
+        earnings: "1",
+        longDays: "200",
+        longIv: "0.35",
+        nlv: "100000",
+        shortIv: "0.25",
+        shortStrike: "95",
+      })
+    ).toContain("At risk");
+    expect(
+      rows("pmcc-diagonal", {
+        contracts: "1",
+        longDays: "200",
+        nlv: "500000",
+      })
+    ).toContain("Short <=2%");
+    expect(rows("delta-neutral-hedge", { betaDelta: "0" })).toContain(
+      "Balanced"
+    );
+    expect(rows("delta-neutral-hedge", { betaDelta: "-100" })).toContain(
+      "SPY Call Debit Spread"
+    );
+    expect(
+      rows("delta-neutral-hedge", { betaDelta: "1500", nlv: "50000" })
+    ).toContain("Capped from");
+    expect(rows("tail-hedge-compare", { budgetPct: "0.05" })).toContain(
+      "capped at 2%"
+    );
+    expect(rows("option-scaling-plan", { budgetPct: "0.05" })).toContain(
+      "capped at 2%"
+    );
   });
 
   it("maps every Quant Roadmap chapter to a registered Quant Lab section", () => {

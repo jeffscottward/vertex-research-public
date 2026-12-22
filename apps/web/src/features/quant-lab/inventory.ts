@@ -40,6 +40,11 @@ export type QuantLabSection =
   | "market-making"
   | "model-evaluation"
   | "heston"
+  | "pmcc-diagonal"
+  | "delta-neutral-hedge"
+  | "tail-hedge-compare"
+  | "earnings-iv-crush"
+  | "option-scaling-plan"
   | "bond-pricing"
   | "forward-pricing"
   | "yield-curve";
