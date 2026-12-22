@@ -561,10 +561,6 @@ server.on("request", (req, res) => {
   }
 });
 
-emit(
-  `VERTEX_WEB_SERVER_READY host=127.0.0.1 port=${actualPort} db_pool=pg.Pool pool_max=${poolMax}`
-);
-
 let shuttingDown = false;
 const bounded = (promise, ms) =>
   Promise.race([promise.catch(() => undefined), sleep(ms)]);
@@ -611,3 +607,7 @@ for (const signal of ["SIGTERM", "SIGINT"]) {
     void shutdown(signal);
   });
 }
+
+emit(
+  `VERTEX_WEB_SERVER_READY host=127.0.0.1 port=${actualPort} db_pool=pg.Pool pool_max=${poolMax}`
+);

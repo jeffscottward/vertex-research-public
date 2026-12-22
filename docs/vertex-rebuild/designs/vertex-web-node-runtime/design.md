@@ -172,7 +172,7 @@ Scripts and contracts:
 - `knip.jsonc`: update *infra/quant-vps/web/run-preview.mjs* -> `infra/quant-vps/web/run-server.mjs`.
 - `scripts/ci/json-data-allowlist.ts`: shrink by removing `infra/quant-vps/web/restart-when-idle.sh` and *infra/quant-vps/web/run-preview.mjs* entries (Rule 13).
 - Update live docs & comments (`AGENTS.md` / `CLAUDE.md`, `ARCHITECTURE.md`, `.env.example`, `infra/README.md`, `infra/quant-vps/web/README.md`, `infra/quant-vps/web/Caddyfile`, `infra/research-worker/README.md`, `packages/config/src/database.ts`, `packages/config/src/server.ts`, `scripts/deployment/database.ts`, `docs/vertex-rebuild/quantvps-status-endpoint.md`, `docs/vertex-rebuild/ui-lab.md`, `docs/vertex-rebuild/openbb-price-freshness.md`).
-- Move superseded QuantVPS `vite preview` / `.build-next` / `.runtime-bak` design docs into `docs/archive/` (or italicize retired script paths in historical design docs) so `bun run docs:check` passes with 0 broken paths.
+- Move superseded QuantVPS `vite preview` / `.build-next` / `.runtime-bak` design docs into the docs archive (or italicize retired script paths in historical design docs) so `bun run docs:check` passes with 0 broken paths.
 
 ## File Plan
 
