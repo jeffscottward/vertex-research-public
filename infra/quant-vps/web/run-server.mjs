@@ -498,8 +498,10 @@ const allowedHosts = new Set([
 
 const normalizePathname = (rawUrl) => {
   const rawPath = (rawUrl ?? "/").split("?", 1)[0] ?? "/";
-  const collapsed = rawPath.replaceAll("\\", "/").replace(/\/{2,}/gu, "/");
-  return decodeURIComponent(collapsed);
+  const decoded = decodeURIComponent(rawPath);
+  const collapsed = decoded.replaceAll("\\", "/").replace(/\/{2,}/gu, "/");
+  const rooted = collapsed.startsWith("/") ? collapsed : `/${collapsed}`;
+  return new URL(rooted, "http://localhost").pathname;
 };
 
 const safeLogPath = (rawUrl) => {

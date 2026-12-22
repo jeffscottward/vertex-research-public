@@ -5,9 +5,10 @@
 #          and outside the 02:15-03:30 UTC maintenance window:
 #          1. Under vertex-web-restart.lock (no wait), rename up to LIMIT (default 3) expired
 #             release directories to `.prune-<id>` after re-checking `current`, `.staged-release`,
-#             and `/proc/<pid>/(cwd|exe|fd/*|maps|cmdline)` active references (fail closed if /proc
-#             is unreadable).
-#          2. Release the lock, then delete `.prune-*` directories with `nice` and `ionice -c3`.
+#             systemd `ExecStart`/`WorkingDirectory`, and `/proc/<pid>/(cwd|exe|fd/*|maps|cmdline)`
+#             active references in one pass (fail closed if /proc is unreadable).
+#          2. Release the lock, re-check active references, then delete `.prune-*` directories
+#             with `nice` and `ionice -c3`.
 #
 # Retention policy:
 #   - Keep newest 5 healthy releases (directories matching <40-hex>-<YYYYMMDDTHHMMSSZ> with
@@ -16,11 +17,12 @@
 #   - Never delete: `current` symlink target, `.staged-release` target, `*.staging`, directories
 #     referenced by any running process or systemd unit, or non-matching names.
 #
+# Audit log: ${XDG_STATE_HOME:-$HOME/.local/state}/vertex-release-prune.log on QuantVPS.
 # Usage: infra/quant-vps/web/prune-releases.sh [--apply]
 # Exit codes: 0 done/preview/trading-hours skip; 2 usage; 3 precondition failed; 8 restart lock
 #   held; 11 lock file error; 13 partial/unknown during rename or delete.
 # Test hooks: VERTEX_WEB_SSH, VERTEX_WEB_ROOT, VERTEX_RESTART_LOCK, VERTEX_PRUNE_NY_TIME,
-#   VERTEX_PRUNE_UTC_TIME, VERTEX_PRUNE_LIMIT, VERTEX_PRUNE_PROC_DIR.
+#   VERTEX_PRUNE_UTC_TIME, VERTEX_PRUNE_LIMIT, VERTEX_PRUNE_PROC_DIR, VERTEX_PRUNE_LOG.
 set -uo pipefail
 
 APPLY=0
@@ -37,6 +39,7 @@ KEEP_HEALTHY=5
 KEEP_FAILED=2
 LIMIT="${VERTEX_PRUNE_LIMIT:-3}"
 PROC_DIR="${VERTEX_PRUNE_PROC_DIR:-/proc}"
+LOG_PATH="${VERTEX_PRUNE_LOG:-}"
 
 remote() { timeout "${2:-120}" "${SSH_CMD[@]}" "$1"; }
 
@@ -70,15 +73,44 @@ if [ "$APPLY" = 1 ]; then
   check_window || exit 0
 fi
 
-# Collect remote state and classify releases deterministically.
+# Single-pass active release collector (runs remotely in PLAN_CMD, RENAME_CMD, and DEL_CMD).
+# Avoids O(releases * pids * fds) fork loops; fails closed if $PROC_DIR is unreadable.
+ACTIVE_LIB="
+load_active_releases() {
+  [ -d '$PROC_DIR' ] && [ -r '$PROC_DIR' ] || { echo 'ERR proc unavailable' >&2; return 3; }
+  local rel_root cur staged
+  rel_root=\$(readlink -f '$WEB_ROOT/releases' 2>/dev/null || true)
+  [ -n \"\$rel_root\" ] || { echo 'ERR missing releases dir' >&2; return 3; }
+  ACTIVE_TEXT=''
+  cur=\$(readlink -f '$WEB_ROOT/current' 2>/dev/null || true)
+  [ -z \"\$cur\" ] || ACTIVE_TEXT+=\"\$cur\"\$'\\n'
+  staged=\$(cat '$WEB_ROOT/.staged-release' 2>/dev/null || true)
+  [ -z \"\$staged\" ] || ACTIVE_TEXT+=\"\$rel_root/\$staged\"\$'\\n'
+  if command -v systemctl >/dev/null 2>&1; then
+    ACTIVE_TEXT+=\$(systemctl show vertex-web -p ExecStart -p WorkingDirectory --value 2>/dev/null || true)\$'\\n'
+  fi
+  # Single pass over /proc/[0-9]*/{cwd,exe,fd/*} via find -printf '%l\n' (zero per-FD forks).
+  ACTIVE_TEXT+=\$(find '$PROC_DIR' -maxdepth 3 \\( -path '$PROC_DIR/[0-9]*/cwd' -o -path '$PROC_DIR/[0-9]*/exe' -o -path '$PROC_DIR/[0-9]*/fd/*' \\) -printf '%l\\n' 2>/dev/null | grep -F \"\$rel_root/\" || true)\$'\\n'
+  # Single pass over maps and cmdline for processes referencing releases/.
+  ACTIVE_TEXT+=\$(grep -hF \"\$rel_root/\" '$PROC_DIR'/[0-9]*/maps 2>/dev/null || true)\$'\\n'
+  ACTIVE_TEXT+=\$(for c in '$PROC_DIR'/[0-9]*/cmdline; do
+    pid=\${c#'$PROC_DIR'/}; pid=\${pid%/cmdline}
+    [ \"\$pid\" = \"\$\$\" ] || [ \"\$pid\" = \"\${BASHPID:-0}\" ] && continue
+    tr '\\0' ' ' <\"\$c\" 2>/dev/null | grep -F \"\$rel_root/\" || true
+  done)\$'\\n'
+}
+is_release_in_use() {
+  local target=\"\$1\"
+  [ -n \"\$target\" ] || return 1
+  grep -qF \"\$target\" <<<\"\$ACTIVE_TEXT\"
+}
+"
+
 PLAN_CMD=": plan; set -eu
 cd '$WEB_ROOT'
 [ -d releases ] && [ ! -L releases ] || { echo 'ERR missing releases dir'; exit 3; }
-[ -d '$PROC_DIR' ] && [ -r '$PROC_DIR' ] || { echo 'ERR proc unavailable'; exit 3; }
-cur=\$(readlink -f current 2>/dev/null || true)
-staged=\$(cat .staged-release 2>/dev/null || true)
-echo \"CUR \${cur:-none}\"
-echo \"STAGED \${staged:-none}\"
+$ACTIVE_LIB
+load_active_releases || exit 3
 for d in releases/* releases/.prune-*; do
   [ -e \"\$d\" ] || [ -L \"\$d\" ] || continue
   base=\${d#releases/}
@@ -94,21 +126,7 @@ for d in releases/* releases/.prune-*; do
     fi
   fi
   in_use=0
-  if [ -n \"\$real\" ]; then
-    if [ \"\$real\" = \"\$cur\" ] || [ \"\$base\" = \"\$staged\" ]; then in_use=1; fi
-    if [ \"\$in_use\" = 0 ]; then
-      for p in '$PROC_DIR'/[0-9]*; do
-        [ -d \"\$p\" ] || continue
-        for lnk in \"\$p/cwd\" \"\$p/exe\" \"\$p\"/fd/*; do
-          t=\$(readlink -f \"\$lnk\" 2>/dev/null || true)
-          case \"\$t\" in \"\$real\"|\"\$real\"/*) in_use=1; break 2 ;; esac
-        done
-        if grep -qF \"\$real\" \"\$p/maps\" 2>/dev/null || tr '\\0' ' ' <\"\$p/cmdline\" 2>/dev/null | grep -qF \"\$real\"; then
-          in_use=1; break
-        fi
-      done
-    fi
-  fi
+  if [ -n \"\$real\" ] && is_release_in_use \"\$real\"; then in_use=1; fi
   echo \"ENTRY \$base \$kind \$in_use\"
 done"
 
@@ -117,7 +135,6 @@ raw_plan="$(remote "$PLAN_CMD" 120 2>&1)" || {
   exit 3
 }
 
-# Build keep/delete/skip decisions (sorted newest timestamp first per family).
 healthy_list=()
 failed_list=()
 pre_pruned=()
@@ -137,7 +154,6 @@ while IFS=' ' read -r tag name kind in_use; do
 done <<<"$raw_plan"
 
 sort_newest() {
-  # Sort by trailing timestamp (YYYYMMDDTHHMMSSZ) descending.
   if [ $# -eq 0 ]; then return; fi
   printf '%s\n' "$@" | awk -F'-' '{ print $NF "\t" $0 }' | sort -r | cut -f2-
 }
@@ -191,7 +207,6 @@ if [ "$APPLY" = 0 ]; then
   exit 0
 fi
 
-# Phase 1: under vertex-web-restart.lock (no wait), rename up to (LIMIT - leftovers) candidates.
 LOCK="${VERTEX_RESTART_LOCK:-${XDG_STATE_HOME:-$HOME/.local/state}/vertex-web-restart.lock}"
 mkdir -p "$(dirname "$LOCK")"
 { exec 9>"$LOCK"; } 2>/dev/null || { echo "NOT PRUNED: cannot open lock file $LOCK"; exit 11; }
@@ -204,7 +219,6 @@ to_delete=("${pre_pruned[@]}")
 remaining=$((LIMIT - ${#to_delete[@]}))
 to_rename=()
 if [ "$remaining" -gt 0 ] && [ "${#delete_candidates[@]}" -gt 0 ]; then
-  # Delete oldest first (reverse of newest-first list).
   for ((i=${#delete_candidates[@]}-1; i>=0 && ${#to_rename[@]}<remaining; i--)); do
     to_rename+=("${delete_candidates[$i]}")
   done
@@ -216,13 +230,19 @@ if [ "${#to_rename[@]}" -gt 0 ]; then
   names_arg="$(printf "'%s' " "${to_rename[@]}")"
   RENAME_CMD=": rename; set -eu
 cd '$WEB_ROOT/releases'
-cur=\$(readlink -f ../current 2>/dev/null || true)
-staged=\$(cat ../.staged-release 2>/dev/null || true)
+$ACTIVE_LIB
+load_active_releases || exit 3
+log_file='${LOG_PATH}'
+[ -n \"\$log_file\" ] || log_file=\"\${XDG_STATE_HOME:-\$HOME/.local/state}/vertex-release-prune.log\"
+mkdir -p \"\$(dirname \"\$log_file\")\" 2>/dev/null || true
+now=\$(date -u +%Y-%m-%dT%H:%M:%SZ)
 for name in $names_arg; do
   [ -d \"\$name\" ] && [ ! -L \"\$name\" ] || continue
   real=\$(readlink -f \"\$name\" 2>/dev/null || true)
-  if [ \"\$real\" = \"\$cur\" ] || [ \"\$name\" = \"\$staged\" ]; then echo \"SKIP_INUSE \$name\"; continue; fi
+  if [ -n \"\$real\" ] && is_release_in_use \"\$real\"; then echo \"SKIP_INUSE \$name\"; continue; fi
+  sha=\$(cat \"\$name/RELEASE_SHA\" 2>/dev/null || echo none)
   mv -T \"\$name\" \".prune-\$name\"
+  printf '%s rename %s %s\\n' \"\$now\" \"\$name\" \"\$sha\" >>\"\$log_file\" 2>/dev/null || true
   echo \"RENAMED .prune-\$name\"
 done"
   if ren_out="$(remote "$RENAME_CMD" 60 2>&1)"; then
@@ -230,6 +250,8 @@ done"
       if [ "$tag" = "RENAMED" ]; then
         to_delete+=("$p")
         renamed_ok=$((renamed_ok + 1))
+      elif [ "$tag" = "SKIP_INUSE" ]; then
+        echo "skip $p (in use under lock)"
       fi
     done <<<"$ren_out"
   else
@@ -248,6 +270,10 @@ for item in "${to_delete[@]}"; do
   DEL_CMD=": delete; set -eu
 cd '$WEB_ROOT/releases'
 [ -d '$item' ] && [ ! -L '$item' ] || exit 0
+$ACTIVE_LIB
+load_active_releases || exit 3
+real=\$(readlink -f '$item' 2>/dev/null || true)
+if [ -n \"\$real\" ] && is_release_in_use \"\$real\"; then echo 'SKIP_INUSE'; exit 2; fi
 if command -v ionice >/dev/null 2>&1; then nice -n 19 ionice -c3 rm -rf -- '$item'; else nice -n 19 rm -rf -- '$item'; fi"
   if remote "$DEL_CMD" 300 >/dev/null 2>&1; then
     echo "deleted $item"
@@ -258,8 +284,12 @@ if command -v ionice >/dev/null 2>&1; then nice -n 19 ionice -c3 rm -rf -- '$ite
   fi
 done
 
+leftover_folders=$((${#to_delete[@]} - deleted_ok))
+[ "$leftover_folders" -ge 0 ] || leftover_folders=0
 over_after=$((total_candidates - deleted_ok))
 [ "$over_after" -ge 0 ] || over_after=0
-echo "summary: mode=apply renamed=$renamed_ok deleted=$deleted_ok over_after=$over_after leftover_folders=0"
+remote ": log-run; log_file='${LOG_PATH}'; [ -n \"\$log_file\" ] || log_file=\"\${XDG_STATE_HOME:-\$HOME/.local/state}/vertex-release-prune.log\"; mkdir -p \"\$(dirname \"\$log_file\")\" 2>/dev/null || true; printf '%s run renamed=%d deleted=%d keep=%d keep_failed=%d leftover=%d rc=%d\\n' \"\$(date -u +%Y-%m-%dT%H:%M:%SZ)\" '$renamed_ok' '$deleted_ok' '$KEEP_HEALTHY' '$KEEP_FAILED' '$leftover_folders' '$partial' >>\"\$log_file\" 2>/dev/null || true" 30 >/dev/null 2>&1 || true
+
+echo "summary: mode=apply renamed=$renamed_ok deleted=$deleted_ok over_after=$over_after leftover_folders=$leftover_folders"
 [ "$partial" = 0 ] || exit 13
 exit 0

@@ -289,12 +289,21 @@ describe("restart-when-idle.sh atomic symlink deploy & rollback", () => {
     expect(res.output).toContain("refusing self-rollback");
   });
 
-  it("restores previous symlink and exits 3 when ActiveEnterTimestamp did not change", () => {
+  it("restores PREV_TARGET (even when --backup names an older release) and exits 3 when ActiveEnterTimestamp did not change", () => {
     const h = makeHarness({ skipTimestampBump: true });
-    const res = h.run(["--deploy", h.newSha]);
+    const older = mkRelease(h.webRoot, h.oldSha, "20261219T010000Z");
+    const res = h.run(["--deploy", h.newSha, "--backup", older.id]);
     expect(res.status, res.output).toBe(3);
     expect(res.current).toBe(`releases/${h.prev.id}`);
     expect(res.output).toContain("ActiveEnterTimestamp did not change");
+  });
+
+  it("refuses self-referencing --backup before restarting", () => {
+    const h = makeHarness();
+    const res = h.run(["--deploy", h.newSha, "--backup", h.next.id]);
+    expect(res.status, res.output).toBe(3);
+    expect(res.output).toContain("equals the target release");
+    expect(res.current).toBe(`releases/${h.prev.id}`);
   });
 
   it("enforces market hours guard (exit 14), bash version guard (exit 2), version guard (exit 9), migration guard (exit 15), and container guard (exit 7)", () => {

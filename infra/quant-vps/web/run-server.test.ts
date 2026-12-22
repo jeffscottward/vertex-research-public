@@ -362,6 +362,9 @@ describe("run-server.mjs", () => {
         "/__debug/worker",
         "//__debug",
         "/%5f%5fdebug",
+        "/%2f__debug",
+        "/%5c__debug",
+        "/a/../__debug",
       ]) {
         const res = await httpGet(srv.port, debugPath);
         expect(res.status).toBe(404);

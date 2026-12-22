@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -100,7 +101,8 @@ describe("prune-releases.sh", () => {
     expect(preview.output).toContain(`delete failed ${f1.id}`);
     expect(preview.output).toContain(`skip ${stg.id} (staging)`);
 
-    const apply = run(ctx, ["--apply"]);
+    const auditLog = join(ctx.base, "prune.log");
+    const apply = run(ctx, ["--apply"], { VERTEX_PRUNE_LOG: auditLog });
     expect(apply.status, apply.output).toBe(0);
     expect(existsSync(h1.dir)).toBe(true);
     expect(existsSync(h2.dir)).toBe(false);
@@ -113,6 +115,11 @@ describe("prune-releases.sh", () => {
     expect(existsSync(f2.dir)).toBe(true);
     expect(existsSync(f3.dir)).toBe(true);
     expect(existsSync(stg.dir)).toBe(true);
+    const logText = readFileSync(auditLog, "utf8");
+    expect(logText).toContain(`rename ${h2.id}`);
+    expect(logText).toContain(
+      "run renamed=2 deleted=2 keep=5 keep_failed=2 leftover=0 rc=0"
+    );
   });
 
   it("skips deletion during US trading hours and UTC maintenance window", () => {

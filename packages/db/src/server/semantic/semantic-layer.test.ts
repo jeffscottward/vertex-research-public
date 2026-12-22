@@ -676,6 +676,8 @@ describe("semantic layer persistence errors", () => {
         close: connection.close,
         db: { $client: connection.client },
       };
+      const previousPoolFlag = process.env["VERTEX_WEB_DB_POOL"];
+      process.env["VERTEX_WEB_DB_POOL"] = "1";
       try {
         const reader = createSemanticReader(READER_URL);
         await expect(
@@ -683,12 +685,18 @@ describe("semantic layer persistence errors", () => {
         ).resolves.toMatchObject({ rows: [{ a: 1 }], status: "ok" });
       } finally {
         requestDatabase.resource = undefined;
+        if (previousPoolFlag === undefined) {
+          delete process.env["VERTEX_WEB_DB_POOL"];
+        } else {
+          process.env["VERTEX_WEB_DB_POOL"] = previousPoolFlag;
+        }
       }
       expect(requestDatabase.calls).toEqual([
         {
           connectionString: READER_URL,
           connectionTimeoutMillis: 5000,
           route: "semantic-layer/reader",
+          usePool: false,
         },
       ]);
       expect(fake.calls.at(-1)).toBe("close");

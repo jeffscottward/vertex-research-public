@@ -608,6 +608,10 @@ release_guard || exit 3
 # Resolve rollback target (must never equal the release being deployed/restarted).
 ROLLBACK_TARGET=""
 if [ -n "$BACKUP" ]; then
+  if [ "$BACKUP" = "$RELEASE_ID" ]; then
+    echo "NOT RESTARTED: requested --backup $BACKUP equals the target release $RELEASE_ID; choose a distinct release"
+    exit 3
+  fi
   if [ "$FALLBACK_ID" = "$BACKUP" ]; then
     ROLLBACK_TARGET="releases/$BACKUP"
   else
@@ -731,8 +735,10 @@ if h="$(wait_healthy)"; then
   echo "healthy: $h"
   check_starts; rc=$?
   if [ "$rc" = 2 ] || [ "$WEB_RESTARTED" = no ]; then
-    if [ "$DEPLOY_ACTION" = swap ] && [ -n "$ROLLBACK_TARGET" ]; then
-      remote ": unswap; cd '$WEB_ROOT' && ln -sfn '$ROLLBACK_TARGET' current.next && mv -Tf current.next current" 60 >/dev/null 2>&1 ||
+    if [ "$DEPLOY_ACTION" = swap ] &&
+      [[ "$PREV_TARGET" =~ ^releases/[0-9a-f]{40}-[0-9]{8}T[0-9]{6}Z$ ]] &&
+      [ "$PREV_TARGET" != "releases/$RELEASE_ID" ]; then
+      remote ": unswap; cd '$WEB_ROOT' && ln -sfn '$PREV_TARGET' current.next && mv -Tf current.next current" 60 >/dev/null 2>&1 ||
         alert "⚠️ **vertex-web restart did not happen and symlink restore failed** (QuantVPS). Check $WEB_ROOT/current."
     fi
     echo "NOT RESTARTED: $UNIT ActiveEnterTimestamp did not change; the old process still serves"

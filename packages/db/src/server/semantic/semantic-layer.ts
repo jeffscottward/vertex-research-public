@@ -285,6 +285,9 @@ const openReaderConnection = async (
     connectionTimeoutMillis: 5000,
     // Named in request-database.slot-reclaimed if this slot is ever reclaimed.
     route: "semantic-layer/reader",
+    // Semantic reader runs BEGIN READ ONLY / SET LOCAL / ROLLBACK / DISCARD ALL
+    // on one dedicated session and must never share a pooled pg.Pool.
+    usePool: false,
   });
   const client = (resource.db as unknown as { $client: SemanticReaderClient })
     .$client;
