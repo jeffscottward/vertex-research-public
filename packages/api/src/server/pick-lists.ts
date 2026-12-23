@@ -5,6 +5,7 @@ import {
   DatabasePersistenceError,
   equalBasketWeights,
   InvalidRepositoryInputError,
+  type PickListBucketSectorRow,
   type PickListMemberRow,
   type PickListRepository,
   type PickListWithLatest,
@@ -227,6 +228,33 @@ const sameBucketState = (
       Number(entry.weight) === Number(target.weight)
     );
   });
+};
+
+/**
+ * Newest known sector per symbol: the latest snapshot's, else the one stored at the last Make or
+ * Refresh bucket. A blank sector counts as unknown, not as "no sector".
+ */
+const knownSectors = ({
+  bucketSectors,
+  latest,
+}: PickListWithLatest): Map<string, string> => {
+  const sectors = new Map(
+    bucketSectors.map(({ symbol, sector }) => [symbol, sector])
+  );
+  for (const { symbol, sector } of latest.members)
+    if (sector !== null) sectors.set(symbol, sector);
+  return sectors;
+};
+
+const sameSectors = (
+  stored: readonly PickListBucketSectorRow[],
+  next: readonly PickListBucketSectorRow[]
+): boolean => {
+  const current = new Map(stored.map(({ symbol, sector }) => [symbol, sector]));
+  return (
+    current.size === next.length &&
+    next.every(({ symbol, sector }) => current.get(symbol) === sector)
+  );
 };
 
 type ImportMember = PickListImportInput["members"][number];
@@ -556,6 +584,11 @@ const syncBucket = api.pickLists.syncBucket
         symbol: member,
         weight: weights[index] as string,
       }));
+      const known = knownSectors(found);
+      const sectors = kept.flatMap((member) => {
+        const sector = known.get(member);
+        return sector === undefined ? [] : [{ sector, symbol: member }];
+      });
       const name = found.list.name;
       const owned = await baskets.listByUser(userId);
       const existing = owned.find((entry) => entry.basket.symbol === symbol);
@@ -565,24 +598,27 @@ const syncBucket = api.pickLists.syncBucket
         if (existing.basket.id !== found.list.bucketBasketId)
           throw failures.CONFLICT();
         // Skip basket writes when name and equal-weight members are unchanged so the basket keeps
-        // its fixed baseDate and return history across daily adapter syncs.
+        // its fixed baseDate and return history across daily adapter syncs. Changed sectors are
+        // stored on the list only.
         if (
           found.list.bucketSymbol === symbol &&
           sameBucketState(existing, name, members)
         ) {
-          return {
-            basketId: existing.basket.id,
-            list: toPickListOutput(found),
-            memberCount: kept.length,
-            omitted,
-          };
-        }
-        basket = await baskets.update({
-          id: existing.basket.id,
-          members,
-          name,
-          userId,
-        });
+          if (sameSectors(found.bucketSectors, sectors))
+            return {
+              basketId: existing.basket.id,
+              list: toPickListOutput(found),
+              memberCount: kept.length,
+              omitted,
+            };
+          basket = existing;
+        } else
+          basket = await baskets.update({
+            id: existing.basket.id,
+            members,
+            name,
+            userId,
+          });
       }
       let created: BasketWithMembers | null = null;
       if (basket === null) {
@@ -602,7 +638,8 @@ const syncBucket = api.pickLists.syncBucket
           input.id,
           userId,
           symbol,
-          basket.basket.id
+          basket.basket.id,
+          sectors
         );
       } catch (error) {
         await discardCreated();
@@ -722,9 +759,7 @@ const proposal = api.pickLists.proposal
             ? undefined
             : basketById.get(entry.list.bucketBasketId);
         if (symbol === null || basket === undefined) return [];
-        const sectors = new Map(
-          entry.latest.members.map((member) => [member.symbol, member.sector])
-        );
+        const sectors = knownSectors(entry);
         return [
           {
             bucketSymbol: symbol,

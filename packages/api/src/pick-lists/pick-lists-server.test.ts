@@ -11,6 +11,7 @@ import {
   DatabasePersistenceError,
   type ImportPickListSnapshotInput,
   InvalidRepositoryInputError,
+  type PickListBucketSectorRow,
   type PickListMemberRow,
   type PickListRepository,
   type PickListWithLatest,
@@ -60,8 +61,10 @@ const pickList = (
   members: PickListMemberRow[],
   bucketSymbol: string | null = null,
   userId = "operator",
-  bucketBasketId = bucketSymbol === null ? null : `basket-${bucketSymbol}`
+  bucketBasketId = bucketSymbol === null ? null : `basket-${bucketSymbol}`,
+  bucketSectors: PickListBucketSectorRow[] = []
 ): PickListWithLatest => ({
+  bucketSectors,
   latest: {
     asOf: "2026-11-01",
     id: `${id}-snap`,
@@ -130,7 +133,8 @@ const pickListRepository = (seed: PickListWithLatest[] = []) => {
         id: string,
         userId: string,
         bucketSymbol: string,
-        bucketBasketId: string
+        bucketBasketId: string,
+        sectors: readonly PickListBucketSectorRow[]
       ) => {
         if (id === "unrecorded")
           throw new InvalidRepositoryInputError("bucket");
@@ -141,6 +145,7 @@ const pickListRepository = (seed: PickListWithLatest[] = []) => {
         if (current === undefined || id === "vanishes") return null;
         const next = {
           ...current,
+          bucketSectors: [...sectors],
           list: { ...current.list, bucketBasketId, bucketSymbol },
         };
         rows[index] = next;
@@ -404,6 +409,15 @@ const yahooWith = (specs: Readonly<Record<string, ChartSpec>>) =>
 const rising = (count: number, start = 100, step = 0.1) =>
   Array.from({ length: count }, (_, index) => start + step * index);
 
+/** 120 closes that rise slowly for 90 bars, then move by `step` per bar. */
+const bending = (step: number) => [
+  ...rising(90),
+  ...rising(30, 109 + step, step),
+];
+/** Leading against a steadily rising SPY, and all three gates pass. */
+const OWN_LEADING = bending(0.4);
+const SECTOR_LAGGING = bending(-0.4);
+
 afterEach(() => {
   setPickListOptionsForTesting({});
 });
@@ -645,7 +659,8 @@ describe("pickLists.syncBucket", () => {
       "core",
       "operator",
       "CORE",
-      "basket-new-1"
+      "basket-new-1",
+      []
     );
     expect(result).toMatchObject({
       basketId: "basket-new-1",
@@ -741,6 +756,93 @@ describe("pickLists.syncBucket", () => {
       id: "core",
     });
     expect(reweighted.update).toHaveBeenCalledTimes(1);
+  });
+
+  it("stores the sectors of the bucket members and keeps one a re-import left blank", async () => {
+    const lists = pickListRepository([
+      pickList(
+        "core",
+        [
+          row("AAA", { sector: "Technology" }),
+          row("BBB", { sector: null }),
+          row("CCC"),
+        ],
+        "CORE",
+        "operator",
+        "basket-CORE",
+        [
+          { sector: "Utilities", symbol: "AAA" },
+          { sector: "Energy", symbol: "BBB" },
+          { sector: "Materials", symbol: "OLD" },
+        ]
+      ),
+    ]);
+    const baskets = basketRepository([
+      basket("CORE", [{ symbol: "OLD", weight: "1" }]),
+    ]);
+    await operator(lists, baskets).syncBucket({
+      bucketSymbol: "CORE",
+      id: "core",
+    });
+    expect(lists.setBucket).toHaveBeenCalledWith(
+      "core",
+      "operator",
+      "CORE",
+      "basket-CORE",
+      [
+        { sector: "Technology", symbol: "AAA" },
+        { sector: "Energy", symbol: "BBB" },
+      ]
+    );
+  });
+
+  it("stores changed sectors without writing an unchanged basket", async () => {
+    const lists = pickListRepository([
+      pickList(
+        "core",
+        [row("AAA", { sector: "Technology" }), row("BBB")],
+        "CORE"
+      ),
+    ]);
+    const unchanged = basket("CORE", [
+      { symbol: "AAA", weight: "0.5" },
+      { symbol: "BBB", weight: "0.5" },
+    ]);
+    unchanged.basket.name = "core picks";
+    const baskets = basketRepository([unchanged]);
+    const client = operator(lists, baskets);
+    const input = { bucketSymbol: "CORE", id: "core" };
+    expect(await client.syncBucket(input)).toMatchObject({
+      basketId: "basket-CORE",
+      memberCount: 2,
+      omitted: [],
+    });
+    expect(lists.setBucket).toHaveBeenCalledWith(
+      "core",
+      "operator",
+      "CORE",
+      "basket-CORE",
+      [{ sector: "Technology", symbol: "AAA" }]
+    );
+    // The next sync finds the same sectors and writes nothing.
+    await client.syncBucket(input);
+    expect(lists.setBucket).toHaveBeenCalledTimes(1);
+
+    // Same number of sectors, one renamed: stored again.
+    const renamed = pickListRepository([
+      pickList(
+        "core",
+        [row("AAA", { sector: "Technology" }), row("BBB")],
+        "CORE",
+        "operator",
+        "basket-CORE",
+        [{ sector: "Energy", symbol: "AAA" }]
+      ),
+    ]);
+    await operator(renamed, baskets).syncBucket(input);
+    expect(renamed.setBucket).toHaveBeenCalledTimes(1);
+    expect(baskets.update).not.toHaveBeenCalled();
+    expect(baskets.create).not.toHaveBeenCalled();
   });
 
   it("allows an operator write API key to sync a bucket and refuses read-only keys", async () => {
@@ -1259,6 +1361,59 @@ describe("pickLists.proposal", () => {
     expect(bbb).toMatchObject({ buckets: ["WISH"], tier: "none" });
     expect(result.totalMaxLossPct).toBe(aaa?.maxLossPctNlv);
     expect(result.notProposed).toEqual([]);
+  });
+
+  it("keeps a bucket member's sector and size after a same-date re-import drops it", async () => {
+    // OLD leads SPY on its own, its sector ETF (XLE) does not: without the sector it would be
+    // sized full instead of half.
+    const specs = {
+      NEW: { closes: rising(120) },
+      OLD: { closes: OWN_LEADING },
+      SPY: { closes: rising(120, 400, 1) },
+      XLE: { closes: SECTOR_LAGGING },
+      XLK: { closes: OWN_LEADING },
+    };
+    const lists = pickListRepository([
+      pickList("core", [row("OLD", { sector: "Energy" })]),
+    ]);
+    const baskets = basketRepository();
+    const client = operator(lists, baskets);
+    await client.syncBucket({ bucketSymbol: "CORE", id: "core" });
+    const proposalOf = async () => {
+      useYahoo(specs);
+      return (await client.proposal({})).rows;
+    };
+    const before = await proposalOf();
+    expect(before).toHaveLength(1);
+    expect(before[0]).toMatchObject({
+      quadrant: "leading",
+      sectorEtf: "XLE",
+      sectorQuadrant: "lagging",
+      symbol: "OLD",
+      tier: "half",
+    });
+
+    // The re-import replaced the only snapshot that had OLD; the bucket was not refreshed.
+    const synced = await lists.get("core", "operator");
+    if (synced === null) throw new Error("list not found");
+    const reimported = (members: PickListMemberRow[]) => {
+      const entry = {
+        ...synced,
+        latest: { ...synced.latest, id: "core-snap-2", members },
+      };
+      lists.listByUser = vi.fn(async () => [entry]);
+    };
+    reimported([row("NEW", { sector: "Technology" })]);
+    expect(await proposalOf()).toEqual(before);
+    // The member is still there but the re-import has no sector for it.
+    reimported([row("OLD")]);
+    expect(await proposalOf()).toEqual(before);
+    // A named sector in the latest snapshot is newer than the stored one.
+    reimported([row("OLD", { sector: "Technology" })]);
+    expect((await proposalOf())[0]).toMatchObject({
+      sectorEtf: "XLK",
+      tier: "full",
+    });
   });
 
   it("proposes the first 60 members and reports the rest", async () => {

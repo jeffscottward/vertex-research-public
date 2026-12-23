@@ -3,6 +3,7 @@ import { PgDialect } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
 
 import {
+  pickListBucketSectors,
   pickListMembers,
   pickListSnapshots,
   pickLists,
@@ -381,6 +382,26 @@ describe("pick list repository", () => {
     expect(sqlOf(double.operations[0]?.where)).toContain('"user_id" = $1');
   });
 
+  it("reads stored member sectors only for lists with a bucket", async () => {
+    const double = createDouble([
+      [
+        listRow({ bucketBasketId: "basket-1", bucketSymbol: "WISH" }),
+        listRow({ id: "list-2", slug: "other" }),
+      ],
+      [snapshotRow(), snapshotRow({ id: "snap-2", pickListId: "list-2" })],
+      [memberRow("MSFT"), memberRow("TSLA", { snapshotId: "snap-2" })],
+      [{ pickListId: "list-1", sector: "Energy", symbol: "OLD" }],
+    ]);
+    const result = await repositoryFor(double).listByUser("user-a");
+    expect(result.map((item) => item.bucketSectors)).toEqual([
+      [{ sector: "Energy", symbol: "OLD" }],
+      [],
+    ]);
+    const read = double.operations[3];
+    expect(read?.table).toBe(pickListBucketSectors);
+    expect(dialect.sqlToQuery(read?.where as SQL).params).toEqual(["list-1"]);
+  });
+
   it("returns an empty list without further reads and skips member reads without snapshots", async () => {
     const empty = createDouble([[]]);
     expect(await repositoryFor(empty).listByUser("user-a")).toEqual([]);
@@ -509,18 +530,22 @@ describe("pick list repository", () => {
     ).toBeNull();
   });
 
-  it("sets the bucket symbol or returns null when missing", async () => {
+  it("sets the bucket, replaces its member sectors, or returns null when missing", async () => {
     const double = createDouble([
       [{ id: "list-1" }],
+      [],
+      [],
       [listRow({ bucketBasketId: "basket-1", bucketSymbol: "WISH" })],
       [snapshotRow()],
       [memberRow("A")],
+      [{ pickListId: "list-1", sector: "Energy", symbol: "A" }],
     ]);
     const result = await repositoryFor(double).setBucket(
       "list-1",
       "user-a",
       " wish ",
-      "basket-1"
+      "basket-1",
+      [{ sector: "Energy", symbol: "A" }]
     );
     expect(result?.list.bucketSymbol).toBe("WISH");
     expect(result?.list.bucketBasketId).toBe("basket-1");
@@ -529,12 +554,44 @@ describe("pick list repository", () => {
       bucketSymbol: "WISH",
       updatedAt: NOW,
     });
+    const [, remove, insert] = double.operations;
+    expect(remove).toMatchObject({
+      kind: "delete",
+      table: pickListBucketSectors,
+    });
+    expect(sqlOf(remove?.where)).toBe(
+      '"pick_list_bucket_sectors"."pick_list_id" = $1'
+    );
+    expect(insert).toMatchObject({
+      kind: "insert",
+      table: pickListBucketSectors,
+      values: [{ pickListId: "list-1", sector: "Energy", symbol: "A" }],
+    });
+    expect(result?.bucketSectors).toEqual([{ sector: "Energy", symbol: "A" }]);
+
+    // Members without a known sector: the old rows go, nothing is inserted.
+    const blank = createDouble([[{ id: "list-1" }], [], [listRow()]]);
+    await repositoryFor(blank).setBucket(
+      "list-1",
+      "user-a",
+      "WISH",
+      "basket-1",
+      []
+    );
+    expect(blank.operations.map((operation) => operation.kind)).toEqual([
+      "update",
+      "delete",
+      "select",
+      "select",
+    ]);
+
     expect(
       await repositoryFor(createDouble([[]])).setBucket(
         "list-1",
         "user-a",
         "WISH",
-        "basket-1"
+        "basket-1",
+        []
       )
     ).toBeNull();
   });
@@ -542,23 +599,24 @@ describe("pick list repository", () => {
   it("validates and maps errors for setBucket", async () => {
     const repository = repositoryFor(createDouble([]));
     await expect(
-      repository.setBucket(" ", "user-a", "WISH", "basket-1")
+      repository.setBucket(" ", "user-a", "WISH", "basket-1", [])
     ).rejects.toThrow("id");
     await expect(
-      repository.setBucket("list-1", " ", "WISH", "basket-1")
+      repository.setBucket("list-1", " ", "WISH", "basket-1", [])
     ).rejects.toThrow("userId");
     await expect(
-      repository.setBucket("list-1", "user-a", "1WISH", "basket-1")
+      repository.setBucket("list-1", "user-a", "1WISH", "basket-1", [])
     ).rejects.toThrow("bucket symbol");
     await expect(
-      repository.setBucket("list-1", "user-a", "WISH", " ")
+      repository.setBucket("list-1", "user-a", "WISH", " ", [])
     ).rejects.toThrow("basketId");
     await expect(
       repositoryFor(createDouble([pgError("23514")])).setBucket(
         "list-1",
         "user-a",
         "WISH",
-        "basket-1"
+        "basket-1",
+        []
       )
     ).rejects.toBeInstanceOf(InvalidRepositoryInputError);
   });
