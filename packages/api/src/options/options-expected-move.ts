@@ -121,7 +121,7 @@ const basisDescription = (basis: ExpectedMoveBasis): string => {
     return "1σ expected move = ATM straddle midpoint × √(π/2) (~1.253×); breakeven = ±1× straddle.";
   if (basis === "atm_straddle_last")
     return "1σ expected move = ATM straddle (using last trade where two-sided quotes are absent) × √(π/2) (~1.253×).";
-  return "Estimated from spot × ATM IV × √T (ACT/365 to 16:00 New York); no two-sided ATM straddle quotes available.";
+  return "Estimated from spot × ATM IV × √T (ACT/365 to the NYSE close); no two-sided ATM straddle quotes available.";
 };
 
 const quoteEnvelope = (chain: OptionsChainOutput) => ({
@@ -245,7 +245,7 @@ export const computeOptionsExpectedMove = (
   if (!(years > 0))
     return unavailable(
       chain,
-      `Expiry ${chain.expiry} has already closed (16:00 New York).`
+      `Expiry ${chain.expiry} has already closed (NYSE close: 16:00 New York, 13:00 on an early close).`
     );
   const pair = findAtmPairRow(chain.rows, chain.spot);
   if (pair === null)

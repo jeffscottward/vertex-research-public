@@ -4,6 +4,8 @@
 // 1 volatility point (0.01); rho per 1 rate point (0.01); lambda (% option move per 1%
 // underlying move; null when option price is non-positive or missing). Display values, not trading inputs.
 
+import { isNyseEarlyClose, utcDayOfIso } from "../nyse-calendar.ts";
+
 export type OptionRight = "call" | "put";
 
 export type BlackScholesInput = Readonly<{
@@ -269,6 +271,8 @@ export const blackScholes = (
 };
 
 const MS_PER_YEAR = DAYS_PER_YEAR * 86_400_000;
+// 13:00 instead of 16:00.
+const EARLY_CLOSE_SHIFT_MS = 3 * 60 * 60_000;
 
 // Day of month of the nth Sunday in a UTC month (month is 0-based).
 const nthSunday = (year: number, month: number, nth: number): number =>
@@ -286,11 +290,17 @@ const usDaylightTime = (expiry: string): boolean => {
   return month > 3 && month < 11;
 };
 
-/** 16:00 New York on an ISO expiry date (YYYY-MM-DD), as epoch milliseconds. */
+/**
+ * The NYSE close on an ISO expiry date (YYYY-MM-DD), as epoch milliseconds: 16:00 New York, or
+ * 13:00 on an early close. Index options that settle on the opening price expire earlier.
+ */
 export const expiryCloseMs = (expiry: string): number => {
   // 16:00 New York is 20:00 UTC in daylight time and 21:00 UTC in standard time.
   const closeUtc = usDaylightTime(expiry) ? "20:00" : "21:00";
-  return Date.parse(`${expiry}T${closeUtc}:00Z`);
+  const regularClose = Date.parse(`${expiry}T${closeUtc}:00Z`);
+  return isNyseEarlyClose(utcDayOfIso(expiry))
+    ? regularClose - EARLY_CLOSE_SHIFT_MS
+    : regularClose;
 };
 
 /** Years (ACT/365) from `now` to the expiry close; zero or less once it has passed. */

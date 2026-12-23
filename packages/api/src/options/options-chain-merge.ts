@@ -500,7 +500,7 @@ const chainNotes = (facts: NoteFacts): string[] => {
     ),
     `Greeks are calculated here with Black-Scholes (European exercise) from the chosen IV: risk-free rate ${percent(OPTIONS_CHAIN_RISK_FREE_RATE)} (fixed assumption), dividend yield ${percent(facts.dividendYield)} (${
       facts.hasDividendData ? "trailing" : "no dividend data"
-    }), time to 16:00 New York on the expiry day.${deltaNote}`,
+    }), time to the NYSE close on the expiry day.${deltaNote}`,
     "US stock options are American-style. The model does not include early exercise.",
     ...optional(
       missingIv > 0,
@@ -532,7 +532,7 @@ const shownStrikes = (
     .sort((a, b) => a - b);
 };
 
-// The union of `dates`: expiries that have not closed yet (16:00 New York), plus the expiry
+// The union of `dates`: expiries that have not closed yet (NYSE close), plus the expiry
 // being shown, ascending; at most OPTIONS_CHAIN_MAX_EXPIRIES (the nearest ones and the expiry
 // being shown).
 const shownExpiries = (

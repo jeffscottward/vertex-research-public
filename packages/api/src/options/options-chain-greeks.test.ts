@@ -237,6 +237,16 @@ describe("expiry time", () => {
     expect(close("2027-01-15")).toBe("2027-01-15T21:00:00.000Z");
   });
 
+  it("uses the 13:00 close of an NYSE early close", () => {
+    const close = (day: string) => new Date(expiryCloseMs(day)).toISOString();
+    expect(close("2026-11-27")).toBe("2026-11-27T18:00:00.000Z");
+    expect(close("2026-12-24")).toBe("2026-12-24T18:00:00.000Z");
+    expect(close("2028-07-03")).toBe("2028-07-03T17:00:00.000Z");
+    // Half an hour before the 13:00 close.
+    const now = new Date("2026-12-24T17:30:00Z");
+    expect(yearsToExpiry("2026-12-24", now)).toBeCloseTo(0.5 / 24 / 365, 12);
+  });
+
   it("measures years and days to expiry", () => {
     const now = new Date("2026-12-17T21:00:00Z");
     expect(yearsToExpiry("2026-12-18", now)).toBeCloseTo(1 / 365, 9);
