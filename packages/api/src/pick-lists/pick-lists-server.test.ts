@@ -1364,8 +1364,8 @@ describe("pickLists.proposal", () => {
   });
 
   it("keeps a bucket member's sector and size after a same-date re-import drops it", async () => {
-    // OLD leads SPY on its own, its sector ETF (XLE) does not: without the sector it would be
-    // sized full instead of half.
+    // OLD leads SPY on its own, its sector ETF (XLE) does not: half size with the sector, full
+    // size without it.
     const specs = {
       NEW: { closes: rising(120) },
       OLD: { closes: OWN_LEADING },
@@ -1388,6 +1388,7 @@ describe("pickLists.proposal", () => {
     expect(before[0]).toMatchObject({
       quadrant: "leading",
       sectorEtf: "XLE",
+      maxLossPctNlv: 0.25,
       sectorQuadrant: "lagging",
       symbol: "OLD",
       tier: "half",
@@ -1396,15 +1397,25 @@ describe("pickLists.proposal", () => {
     // The re-import replaced the only snapshot that had OLD; the bucket was not refreshed.
     const synced = await lists.get("core", "operator");
     if (synced === null) throw new Error("list not found");
-    const reimported = (members: PickListMemberRow[]) => {
+    const reimported = (
+      members: PickListMemberRow[],
+      bucketSectors = synced.bucketSectors
+    ) => {
       const entry = {
         ...synced,
+        bucketSectors,
         latest: { ...synced.latest, id: "core-snap-2", members },
       };
       lists.listByUser = vi.fn(async () => [entry]);
     };
     reimported([row("NEW", { sector: "Technology" })]);
     expect(await proposalOf()).toEqual(before);
+    reimported([row("NEW", { sector: "Technology" })], []);
+    expect((await proposalOf())[0]).toMatchObject({
+      maxLossPctNlv: 0.5,
+      sectorEtf: null,
+      tier: "full",
+    });
     // The member is still there but the re-import has no sector for it.
     reimported([row("OLD")]);
     expect(await proposalOf()).toEqual(before);
