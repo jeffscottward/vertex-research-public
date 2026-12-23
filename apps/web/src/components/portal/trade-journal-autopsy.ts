@@ -28,7 +28,7 @@ export type SessionBucketId =
   | "midday"
   | "power-hour"
   | "after-hours"
-  | "unknown";
+  | "unparsed";
 
 export type SessionBucketRow = Readonly<{
   id: SessionBucketId;
@@ -139,7 +139,7 @@ const SESSION_LABELS: Readonly<Record<SessionBucketId, string>> = {
   open: "Open (09:30-10:30)",
   "power-hour": "Power hour (14:30-16:00)",
   premarket: "Premarket (<09:30)",
-  unknown: "Unparsed time",
+  unparsed: "Unparsed time",
 };
 
 const SESSION_ORDER: readonly SessionBucketId[] = [
@@ -148,7 +148,7 @@ const SESSION_ORDER: readonly SessionBucketId[] = [
   "midday",
   "power-hour",
   "after-hours",
-  "unknown",
+  "unparsed",
 ];
 
 const POST_MORTEM_RULES: Readonly<Record<PostMortemCategory, string>> = {
@@ -274,7 +274,7 @@ const addCalendarDaysIso = (dayEpochMs: number, days: number): string => {
 };
 
 const sessionBucketOf = (clock: ParsedClock | null): SessionBucketId => {
-  if (clock === null) return "unknown";
+  if (clock === null) return "unparsed";
   const mins = clock.minutesFromMidnight;
   if (mins < 9 * 60 + 30) return "premarket";
   if (mins < 10 * 60 + 30) return "open";

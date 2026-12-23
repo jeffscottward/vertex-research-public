@@ -191,7 +191,7 @@ describe("buildTradeJournalAutopsy", () => {
       "midday",
       "power-hour",
       "after-hours",
-      "unknown",
+      "unparsed",
     ]);
 
     // Tilt flags: rapid-reentry (o2), streak-creep (m1), size-escalation (u1 after ah1)

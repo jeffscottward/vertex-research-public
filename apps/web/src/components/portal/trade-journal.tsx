@@ -294,7 +294,7 @@ const JournalAutopsySection = ({
               label="Profit factor"
               value={
                 autopsy.profitFactor === null
-                  ? "—"
+                  ? "Needs wins & losses"
                   : autopsy.profitFactor.toFixed(2)
               }
             />
