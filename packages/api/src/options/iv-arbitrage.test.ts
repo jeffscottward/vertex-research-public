@@ -268,6 +268,17 @@ describe("arbitrage check of an IV chain", () => {
       `calendar ${expiryIn(30)} call 110`,
       `calendar ${expiryIn(40)} call 110`,
     ]);
+    // Three expiries that all contradict each other: none can be trusted, also next to good ones.
+    const three = { 30: flat(0.9), 60: flat(0.4), 90: flat(0.2) };
+    const expected = [30, 60, 90].flatMap((day) =>
+      [100, 110, 120].map(
+        (strike) => `calendar ${expiryIn(day)} call ${strike}`
+      )
+    );
+    expect(check(sparse(three)).sort()).toEqual(expected);
+    expect(
+      check(sparse({ ...three, 200: flat(0.4), 300: flat(0.4) })).sort()
+    ).toEqual(expected);
     // Three against two: the majority stands, and two breaks that share no expiry stay apart.
     return expect(
       check(
@@ -495,6 +506,23 @@ describe("IV views without the flagged contracts", () => {
     return expect(views.termStructure).toEqual([
       { atmIv: 0.7, dte: 90, expiry: expiryIn(90) },
     ]);
+  });
+
+  it("does not take a far contract that has the same IV as the flagged one", () => {
+    const rows = [30, 60].flatMap((day) =>
+      [90, 95, 100, 105].map(
+        (strike): ChainRow => ({
+          delta: null,
+          expiry: expiryIn(day),
+          iv: day === 30 ? 0.9 : 0.4,
+          right: "call",
+          strike,
+        })
+      )
+    );
+    const views = screenedVolatility(rows, 100, TODAY);
+    expect(views.termStructure).toEqual([]);
+    return expect(views.arbitrage.hiddenTerm).toHaveLength(2);
   });
 
   it("takes a clean contract of the same strike for a flagged ATM contract", () => {

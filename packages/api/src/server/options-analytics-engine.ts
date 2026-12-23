@@ -143,7 +143,26 @@ const groupByExpiry = (rows: readonly ChainRow[]): Map<string, ChainRow[]> => {
   return groups;
 };
 
-// ATM IV per expiry: the row closest to spot, with |delta| closest to 0.5 as tie-break weight.
+// The ATM contract of one expiry: the row closest to spot, with |delta| closest to 0.5 as
+// tie-break weight.
+export const atmContract = (
+  group: readonly ChainRow[],
+  spot: number | null
+): (ChainRow & { readonly iv: number }) | null => {
+  let best: { score: number; row: ChainRow & { iv: number } } | null = null;
+  for (const row of group) {
+    const { iv } = row;
+    if (iv === null) continue;
+    const distance = spot === null ? 0 : Math.abs(row.strike - spot);
+    const deltaDistance =
+      row.delta === null ? 1 : Math.abs(Math.abs(row.delta) - 0.5);
+    const score = distance + deltaDistance;
+    if (best === null || score < best.score)
+      best = { row: { ...row, iv }, score };
+  }
+  return best?.row ?? null;
+};
+
 export const termStructure = (
   rows: readonly ChainRow[],
   spot: number | null,
@@ -151,18 +170,10 @@ export const termStructure = (
 ): VolatilitySection["termStructure"] => {
   const points: VolatilitySection["termStructure"] = [];
   for (const [expiry, group] of groupByExpiry(rows)) {
-    let best: { score: number; iv: number } | null = null;
-    for (const row of group) {
-      if (row.iv === null) continue;
-      const distance = spot === null ? 0 : Math.abs(row.strike - spot);
-      const deltaDistance =
-        row.delta === null ? 1 : Math.abs(Math.abs(row.delta) - 0.5);
-      const score = distance + deltaDistance;
-      if (best === null || score < best.score) best = { iv: row.iv, score };
-    }
-    if (best !== null)
+    const atm = atmContract(group, spot);
+    if (atm !== null)
       points.push({
-        atmIv: best.iv,
+        atmIv: atm.iv,
         dte: Math.max(0, daysUntil(expiry, today)),
         expiry,
       });

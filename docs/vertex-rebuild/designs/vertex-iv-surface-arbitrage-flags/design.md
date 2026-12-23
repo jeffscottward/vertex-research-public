@@ -29,7 +29,7 @@ The QuantData chain has an IV and a delta per contract, and no bid or ask. Each 
 |Butterfly|In one expiry, the call price is convex in the strike: a price may not lie above the straight line between its neighbours. Strike 0 (worth the spot price) and a worthless call close the two ends.|
 |Calendar|At one strike, IV² × time may not fall from one expiry to the next.|
 
-- **Which contract is wrong.** A break names two or three contracts. The check keeps the largest set of contracts that holds the limit and flags the rest. When two sets have the same size, the butterfly check flags the strike further from the money, and the calendar check flags the side further from its own smile. When both sides of a calendar break fit their smile, or a contract has no smile to compare with, both sides are flagged.
+- **Which contract is wrong.** A break names two or three contracts. The check keeps the largest set of contracts that holds the limit and flags the rest. When two sets have the same size, the butterfly check flags the strike further from the money, and the calendar check flags the side further from its own smile. When the sides of a calendar break fit their smiles equally well, or a contract has no smile to compare with, every side is flagged.
 - **Long runs.** Up to 24 wrong contracts in a row are recognised between good ones. Past that, the check can flag the good ones instead.
 - **Stand-in contracts.** A view takes the next contract that is close enough: 2.5 % of the target strike for the surface, 18 delta points for the skew, and for the term structure 5 % of spot or the strike nearest spot.
 - **Tolerance.** A break must be larger than $0.01 per share and larger than 1 IV point. Smaller breaks come from IV rounding, the zero rate or the dividend.
@@ -58,15 +58,15 @@ The table has the 2,216 of them that are out of the money or at most 5 % in the 
 |Below 10 %|7 of 972 (0.7 %)|
 |10-25 %|22 of 401 (5.5 %)|
 |25-50 %|46 of 255 (18.0 %)|
-|50-100 %|61 of 205 (29.8 %)|
+|50-100 %|62 of 205 (30.2 %)|
 |Above 100 %|103 of 228 (45.2 %)|
 |No bid|98 of 155 (63.2 %)|
 
 - Median spread: 143 % of mid for flagged contracts, 10 % for the others.
-- 284 flags are butterfly breaks and 60 are calendar breaks.
+- 284 flags are butterfly breaks and 61 are calendar breaks.
 - Of 519 skew cells, 51 now show another contract (34 of them moved by more than 5 IV points) and 13 say `flagged`.
 
-**Speed.** On an index chain of 26,638 rows, all three views take about 0.07 s when it is clean, 0.1 s with 2 % wrong IVs and 0.2 s with 10 % (wrong = 0.5 to 2 times the true IV; 8-core cloud sandbox).
+**Speed.** On an index chain of 26,638 rows, all three views take about 0.05 s when it is clean, 0.1 s with 2 % wrong IVs and 0.15 s with 10 % (wrong = 0.5 to 2 times the true IV; 8-core cloud sandbox).
 
 **Not tested:** a live QuantData chain. The study data has the same fields, but its IVs come from another provider and its strikes are further apart. The flag rate on QuantData can differ; the page shows the count for each symbol.
 

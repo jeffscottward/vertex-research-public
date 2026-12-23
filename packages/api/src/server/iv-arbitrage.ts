@@ -14,6 +14,7 @@
 import type { VolatilitySection } from "../contracts/options-analytics.ts";
 import { normalCdf, normalPdf } from "../options/options-chain-greeks.ts";
 import {
+  atmContract,
   type ChainRow,
   daysUntil,
   ivSurface,
@@ -236,36 +237,7 @@ const calendar: Rule = (near, far) =>
 const conflict = (a: Quote, b: Quote): number =>
   a.row.expiry < b.row.expiry ? calendarBreak(a, b) : calendarBreak(b, a);
 
-// Quotes left out and the kept quotes they conflict with.
-type Dispute = Readonly<{ kept: readonly Quote[]; out: readonly Quote[] }>;
-
-const disputesOf = (
-  out: readonly Quote[],
-  kept: readonly Quote[]
-): Dispute[] => {
-  let disputes: Dispute[] = [];
-  for (const quote of out) {
-    const against = kept.filter((other) => conflict(quote, other) > 0);
-    const joined = disputes.filter((dispute) =>
-      dispute.kept.some((other) => against.includes(other))
-    );
-    disputes = [
-      ...disputes.filter((dispute) => !joined.includes(dispute)),
-      {
-        kept: [
-          ...new Set([
-            ...joined.flatMap((dispute) => dispute.kept),
-            ...against,
-          ]),
-        ],
-        out: [...joined.flatMap((dispute) => dispute.out), quote],
-      },
-    ];
-  }
-  return disputes;
-};
-
-// The largest distance from the smile on one side of a dispute; null when one has no smile.
+// The largest distance from the smile among the quotes; null when one of them has no smile.
 const worstOffSmile = (quotes: readonly Quote[]): number | null =>
   quotes.reduce<number | null>(
     (worst, { offSmile }) =>
@@ -273,37 +245,32 @@ const worstOffSmile = (quotes: readonly Quote[]): number | null =>
     0
   );
 
-// The wrong quotes of one strike, with dollars beyond the limit. Most expiries win. When the
-// other side of a dispute is as large and would hold the limit too, the side that leaves the line
-// of its own smile is wrong; when the smiles do not tell, neither side can be trusted.
+// The wrong quotes of one strike, with dollars beyond the limit. Most expiries win. A kept quote
+// that conflicts with one left out is still in doubt when as many expiries hold the limit without
+// it: then the side that leaves the line of its own smile is wrong, and when the smiles do not
+// tell, neither side can be trusted.
 const calendarFlags = (column: readonly Quote[]): Map<Quote, number> => {
-  const kept = largestValid(column, calendar, (quote) => quote.offSmile ?? 0);
-  const flagged = new Map<Quote, number>();
-  const flag = (quotes: readonly Quote[], against: readonly Quote[]): void => {
-    for (const quote of quotes)
-      flagged.set(
-        quote,
-        Math.max(...against.map((other) => conflict(quote, other)))
-      );
-  };
+  const doubt = (quote: Quote): number => quote.offSmile ?? 0;
+  const kept = largestValid(column, calendar, doubt);
   const out = column.filter((quote) => !kept.includes(quote));
-  for (const dispute of disputesOf(out, kept)) {
-    flag(dispute.out, dispute.kept);
-    const swapped = column.filter(
-      (quote) =>
-        dispute.out.includes(quote) ||
-        (kept.includes(quote) && !dispute.kept.includes(quote))
+  const inDoubt = kept.filter((quote) => {
+    if (out.every((other) => conflict(quote, other) === 0)) return false;
+    const others = largestValid(
+      column.filter((other) => other !== quote),
+      calendar,
+      doubt
     );
-    const outside = worstOffSmile(dispute.out);
-    const inside = worstOffSmile(dispute.kept);
-    if (
-      dispute.out.length === dispute.kept.length &&
-      isValid(swapped, calendar) &&
-      (outside === null || inside === null || outside - inside < BLAME_MARGIN)
-    )
-      flag(dispute.kept, dispute.out);
-  }
-  return flagged;
+    if (others.length < kept.length) return false;
+    const theirs = worstOffSmile(others.filter((item) => !kept.includes(item)));
+    const ours = worstOffSmile(kept.filter((item) => !others.includes(item)));
+    return theirs === null || ours === null || theirs - ours < BLAME_MARGIN;
+  });
+  const worstConflict = (quote: Quote, against: readonly Quote[]): number =>
+    Math.max(...against.map((other) => conflict(quote, other)));
+  return new Map([
+    ...out.map((quote) => [quote, worstConflict(quote, kept)] as const),
+    ...inDoubt.map((quote) => [quote, worstConflict(quote, out)] as const),
+  ]);
 };
 
 // The contracts of one expiry and right that are not deep in the money, one per strike.
@@ -389,42 +356,33 @@ const MAX_LISTED_FLAGS = 50;
 type IvViews = Pick<VolatilitySection, "skew" | "surface" | "termStructure">;
 type Arbitrage = VolatilitySection["arbitrage"];
 
-// The ATM IVs without the flagged contracts. termStructure takes the nearest strike however far
-// it is; one that stands in for a flagged contract must be near the money or as near as any.
+// The ATM IVs without the flagged contracts. atmContract takes the nearest strike however far it
+// is; one that stands in for a flagged contract must be near the money or as near as any.
 const screenedTerm = (
   raw: IvViews["termStructure"],
   rows: readonly ChainRow[],
-  clean: readonly ChainRow[],
-  spot: number,
-  today: string
+  isFlagged: (row: ChainRow) => boolean,
+  spot: number
 ): Pick<IvViews, "termStructure"> & Pick<Arbitrage, "hiddenTerm"> => {
-  const unflagged = new Map(
-    termStructure(clean, spot, today).map((point) => [
-      point.expiry,
-      point.atmIv,
-    ])
-  );
   const fromSpot = (row: ChainRow): number => Math.abs(row.strike - spot);
   const shown: IvViews["termStructure"] = [];
   const hiddenTerm: Arbitrage["hiddenTerm"] = [];
-  for (const point of raw) {
-    const { atmIv, dte, expiry } = point;
-    if (unflagged.get(expiry) === atmIv) {
-      shown.push(point);
-      continue;
-    }
+  for (const { dte, expiry } of raw) {
     const own = rows.filter((row) => row.expiry === expiry && hasIv(row));
     const limit = Math.max(
       spot * NEAR_MONEY_BAND,
       Math.min(...own.map(fromSpot))
     );
-    const [next] = termStructure(
-      clean.filter((row) => row.expiry === expiry && fromSpot(row) <= limit),
-      spot,
-      today
-    );
-    if (next === undefined) hiddenTerm.push({ dte, expiry });
-    else shown.push(next);
+    const first = atmContract(own, spot);
+    const next =
+      first !== null && isFlagged(first)
+        ? atmContract(
+            own.filter((row) => !isFlagged(row) && fromSpot(row) <= limit),
+            spot
+          )
+        : first;
+    if (next === null) hiddenTerm.push({ dte, expiry });
+    else shown.push({ atmIv: next.iv, dte, expiry });
   }
   return { hiddenTerm, termStructure: shown };
 };
@@ -516,13 +474,13 @@ export const screenedVolatility = (
   const contract = ({ expiry, right, strike }: ChainRow): string =>
     `${expiry} ${right} ${strike}`;
   const flagged = new Set(flags.map((flag) => contract(flag.row)));
-  const clean = rows.filter((row) => !flagged.has(contract(row)));
+  const isFlagged = (row: ChainRow): boolean => flagged.has(contract(row));
+  const clean = rows.filter((row) => !isFlagged(row));
   const { hiddenTerm, termStructure: term } = screenedTerm(
     raw.termStructure,
     rows,
-    clean,
-    spot,
-    today
+    isFlagged,
+    spot
   );
   const { hiddenSkew, skew: points } = screenedSkew(raw.skew, clean, flags);
   const { hiddenSurface, surface } = screenedSurface(
