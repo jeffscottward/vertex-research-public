@@ -216,6 +216,7 @@ describe("Portfolio tab", () => {
         "P&L",
         "Allocation",
         "Options",
+        "Risk",
         "Projection",
         "Vertex orders",
         "Paper orders",
@@ -418,6 +419,7 @@ describe("Portfolio tab", () => {
         "P&L",
         "Allocation",
         "Options",
+        "Risk",
         "Projection",
         "Paper orders",
       ]);
@@ -520,6 +522,39 @@ describe("Portfolio tab", () => {
       expect(bar?.className).toContain("sticky");
       expect(bar?.getAttribute("aria-label")).toBe("Portfolio views");
       expect(panel?.textContent).toContain("Positions (");
+    });
+  });
+
+  it("opens the read-only Risk tab with the supplied risk gateway", async () => {
+    const riskGateway = {
+      report: vi.fn(async () => {
+        throw Object.assign(new Error("not configured"), {
+          code: "NOT_CONFIGURED",
+          message: "ibkr-monitor endpoint not configured",
+        });
+      }),
+    };
+    await withRoot(async (container, root) => {
+      await act(async () =>
+        root.render(
+          <PortfolioTabs
+            gateway={{ snapshot: vi.fn(async () => fixtureSnapshot()) }}
+            operator
+            projection={<p>Projection body</p>}
+            riskGateway={riskGateway}
+          />
+        )
+      );
+      expect(riskGateway.report).not.toHaveBeenCalled();
+      await act(async () => {
+        tabNamed(container, "Risk").click();
+      });
+      expect(container.querySelector("[data-risk-report]")).not.toBeNull();
+      expect(riskGateway.report).toHaveBeenCalledTimes(1);
+      expect(window.location.search).toBe("?tab=risk");
+      expect(window.localStorage.getItem(PORTFOLIO_VIEW_STORAGE_KEY)).toBe(
+        '"risk"'
+      );
     });
   });
 
