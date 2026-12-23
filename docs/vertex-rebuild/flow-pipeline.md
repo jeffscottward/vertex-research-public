@@ -526,8 +526,9 @@ pattern. It is never an order, a draft or a trade signal.
   `flow_tape_seconds`. It finds sweeps of the previous-day, overnight or session high and low that a 5-minute candle closed
   back inside within 3 candles, from 09:35 to 16:25 New York.
 - **Session.** The page keeps the finished session until the next 09:30. Holidays and half-days do not run the rule.
-- **Gaps.** The newest stored minute is never used. A signal after a missing regular minute is `provisional`. Levels of
-  another contract, or of a previous day with more than 10 missing minutes, are left out with a note.
+- **Gaps.** The newest stored minute is never used. A signal after a missing minute from 09:30 on is
+  `provisional`. Levels are left out with a note when their contract differs or its name is not stored, when the previous day
+  misses more than 10 minutes, or when less than 95% of the night is stored.
 - **Page.** The NQ heatmap (symbols NQ and QQQ) draws a triangle at the close and a dashed line at the swept level, and
   lists the session below the chart next to the study result. The toggle is "Failed breaks".
 - **Code.** Rules in `packages/api/src/flow/flow-failed-break-rules.ts`, the twin of

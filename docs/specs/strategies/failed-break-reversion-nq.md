@@ -236,8 +236,8 @@ The mean was negative in every year from 2005 to 2026, and the whole interval is
 
 The runner (`--live`) put the live tape rows of `flow_minutes` and the IBKR bars through the same rules and levels, for the 16 sessions since 2026-11-16 that
 the tape recorded in full. Both gave the same 60 signals. 7 of 6,237 regular minutes had a different high, low or close.
-The endpoint is stricter than this check: it leaves out the levels of a previous day with missing minutes. On these sessions
-that rule would remove 4 of the 60 signals.
+The endpoint is stricter than this check: it leaves out the levels of a previous day with missing minutes, so the page can
+show fewer signals than this check.
 
 ### What would change the verdict
 

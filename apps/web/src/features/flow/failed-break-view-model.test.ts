@@ -119,7 +119,7 @@ describe("failed-break view-model", () => {
     expect(
       failedBreakStatusLine({
         ...withSignals(high),
-        levelNote: "contract_roll",
+        levelNotes: ["contract_roll"],
         minutes: { expected: 390, recorded: 300 },
         state: "partial",
       })
@@ -130,7 +130,7 @@ describe("failed-break view-model", () => {
     expect(
       failedBreakStatusLine({
         ...withSignals(),
-        levelNote: "night_incomplete",
+        levelNotes: ["night_incomplete"],
         minutes: { expected: 390, recorded: 390 },
         state: "partial",
       })

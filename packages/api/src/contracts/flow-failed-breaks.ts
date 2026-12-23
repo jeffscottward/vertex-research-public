@@ -68,8 +68,10 @@ export const FlowFailedBreaksSchema = z
   .object({
     /** End of the newest stored minute of the session that the rules may use, or null. */
     asOf: timestamp.nullable(),
-    /** Why a previous-day or overnight level is missing, or null. */
-    levelNote: z.enum(FLOW_FAILED_BREAK_LEVEL_NOTES).nullable(),
+    /** Every reason why a previous-day or overnight level is missing. */
+    levelNotes: z
+      .array(z.enum(FLOW_FAILED_BREAK_LEVEL_NOTES))
+      .max(FLOW_FAILED_BREAK_LEVEL_NOTES.length),
     levels: z
       .object({
         onh: price.nullable(),

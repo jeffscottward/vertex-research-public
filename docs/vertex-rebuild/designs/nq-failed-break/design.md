@@ -99,7 +99,7 @@ every `GET` procedure. It is **not** on the guest list: guest access is an owner
 | `minutes` | `recorded` and `expected` regular-session minutes; `expected` runs to the server clock |
 | `levels` | `pdh`, `pdl`, `onh`, `onl`, each a price or null |
 | `priorSession` | date behind `pdh` and `pdl`, or null |
-| `levelNote` | why a level is missing: `prior_incomplete`, `contract_not_stored`, `contract_roll`, `night_incomplete` (first match wins), or null |
+| `levelNotes` | every reason why a level is missing: `prior_incomplete`, `contract_not_stored`, `contract_roll`, `night_incomplete`; empty when none is missing |
 | `signals` | at most 83 rows, one per candle, so the list is never cut: `t` (end of the confirmation candle), `side` (`long`: back above a low, `short`: back below a high), `levels` (all confirmed names), `level` (the price nearest to the extreme), `extreme`, `extremeAt` (start of its minute), `close`, `provisional` |
 | `rulesVersion` | `flow-failed-break-rules.v1`; the verdict belongs to exactly this version |
 
@@ -134,7 +134,7 @@ every `GET` procedure. It is **not** on the guest list: guest access is an owner
 - **Missing minutes:** the collector can fill gaps later, and that can add, change or remove a signal. Each signal after the
   first missing minute from 09:30 on, also after 16:00, carries `provisional: true`, and the page shows it. A minute that the
   tape covered only in part counts as stored: its row can still change without that flag.
-- **Limits for levels:** the previous day may miss at most 10 minutes (of 390, or of 210 on a half-day), and the night needs
+- **Limits for levels:** the previous day may miss at most 10 minutes (of 390, or of the 210 before 13:00 on a half-day), and the night needs
   95% of its 930 minutes. The study is looser for the previous day (200 minutes), but its bars have no such gaps. The study
   skips sessions with more than 10 missing minutes; the page still shows their signals, marked.
 
@@ -183,7 +183,7 @@ every `GET` procedure. It is **not** on the guest list: guest access is an owner
 1. **Study code:** `failed_break.py`, `failed_break_run.py`, `services/research/tests/test_failed_break.py` (listed in
    `services/research/tests/ci-suites.txt`), and the shared fixture.
 2. **Study run on the rig** (from `services/research`), only after the review findings are fixed:
-   `python -m strategies.failed_break_run --nq <bars> --book <book.csv.gz> --qqq <QQQ.csv.gz> --ndx <ndx.json>
+   `python -m strategies.failed_break_run --nq <bars> --book <book.csv.gz> --live <minutes.csv.gz> --qqq <QQQ.csv.gz> --ndx <ndx.json>
    --qqq-daily <qqq.json> --out <results.json>`. Write the results table into the spec.
 3. **Rules in TypeScript:** `flow-failed-break-rules.ts` and its test with the shared fixture.
 4. **Endpoint, in one commit:** `contracts/flow-failed-breaks.ts`; route and `flowContract` entry in `contracts/flow.ts`;

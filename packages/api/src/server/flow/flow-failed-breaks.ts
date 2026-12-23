@@ -156,9 +156,13 @@ const NO_LEVELS: FailedBreakLevels = {
 };
 
 /** False when the previous session misses minutes: its true high or low may not be stored. */
-const priorComplete = (prior: Prior): boolean =>
-  prior.rows.length + MAX_MISSING_MINUTES >=
-  nyseCloseMinute(utcDayOfIso(prior.day), CASH_CLOSE_MINUTE) - OPEN_MINUTE;
+const priorComplete = (prior: Prior): boolean => {
+  const close = nyseCloseMinute(utcDayOfIso(prior.day), CASH_CLOSE_MINUTE);
+  // NQ trades on after an early close; those minutes do not stand in for missing ones.
+  const closeAt = newYorkTime(prior.day, close);
+  const stored = prior.rows.filter((row) => row.minute < closeAt).length;
+  return stored + MAX_MISSING_MINUTES >= close - OPEN_MINUTE;
+};
 
 /**
  * Levels on the price scale of the newest contract. After a contract roll the older contract's
@@ -170,7 +174,7 @@ const levelsOf = (
   night: readonly FailedBreakBar[]
 ): Readonly<{
   levels: FailedBreakLevels;
-  note: FlowFailedBreaks["levelNote"];
+  notes: FlowFailedBreaks["levelNotes"];
 }> => {
   const { first, newest } = contracts;
   const whole = priorComplete(prior);
@@ -181,13 +185,12 @@ const levelsOf = (
   const before = rangeOf(
     newest !== null && contracts.prior === newest && whole ? prior.rows : []
   );
-  const note = ((): FlowFailedBreaks["levelNote"] => {
-    if (!whole) return "prior_incomplete";
-    if (newest === null || first === null || contracts.prior === null)
-      return "contract_not_stored";
-    if (first !== newest || contracts.prior !== newest) return "contract_roll";
-    return wholeNight ? null : "night_incomplete";
-  })();
+  const names = [first, newest, contracts.prior];
+  const notes: FlowFailedBreaks["levelNotes"] = [];
+  if (!whole) notes.push("prior_incomplete");
+  if (names.includes(null)) notes.push("contract_not_stored");
+  else if (new Set(names).size > 1) notes.push("contract_roll");
+  if (!wholeNight) notes.push("night_incomplete");
   return {
     levels: {
       onh: overnight.high,
@@ -195,7 +198,7 @@ const levelsOf = (
       pdh: before.high,
       pdl: before.low,
     },
-    note,
+    notes,
   };
 };
 
@@ -217,7 +220,7 @@ export const buildFlowFailedBreaks = (
 ): FlowFailedBreaks => {
   const base: FlowFailedBreaks = {
     asOf: null,
-    levelNote: null,
+    levelNotes: [],
     levels: NO_LEVELS,
     minutes: { expected: 0, recorded: 0 },
     priorSession: null,
@@ -256,14 +259,15 @@ export const buildFlowFailedBreaks = (
     (bar) => bar.minute >= 0 && bar.minute < regularMinutes
   ).length;
   const expected = clamp(minuteOf(now), regularMinutes);
-  const { levels, note } = levelsOf(rows.contracts, rows.prior, night);
+  const { levels, notes } = levelsOf(rows.contracts, rows.prior, night);
   const gap = firstGap(bars);
-  const complete = note === null && recorded + MAX_MISSING_MINUTES >= expected;
+  const complete =
+    notes.length === 0 && recorded + MAX_MISSING_MINUTES >= expected;
   const newestUsed = bars.at(-1);
   return {
     ...base,
     asOf: newestUsed === undefined ? null : at(newestUsed.minute + 1),
-    levelNote: note,
+    levelNotes: notes,
     levels,
     minutes: { expected, recorded },
     priorSession: levels.pdh === null ? null : rows.prior.day,

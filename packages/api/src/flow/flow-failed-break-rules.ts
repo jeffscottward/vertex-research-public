@@ -140,13 +140,13 @@ const agedPrice = (extreme: Extreme | null, start: number): number | null =>
     : null;
 
 const toSignal = (candle: Candle, done: readonly Finished[]): FailedBreak => {
-  const [first, ...rest] = done as readonly [Finished, ...Finished[]];
-  const { sign } = first.tracker;
-  let { extreme, level } = first.found;
-  for (const { found } of rest) {
-    if (beyond(sign, found.extreme, extreme)) extreme = found.extreme;
-    if (sign * (found.level - level) > 0) level = found.level;
-  }
+  const { sign } = (done as readonly [Finished, ...Finished[]])[0].tracker;
+  // The farthest extreme and the level nearest to it; the first of equal ones wins.
+  const [{ found }] = [...done].sort(
+    (a, b) => sign * (b.found.extreme.price - a.found.extreme.price)
+  ) as [Finished, ...Finished[]];
+  const { extreme } = found;
+  const level = sign * Math.max(...done.map((item) => sign * item.found.level));
   return {
     close: candle.close,
     extreme: extreme.price,

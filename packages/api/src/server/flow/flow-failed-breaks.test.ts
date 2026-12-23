@@ -126,7 +126,7 @@ describe("flow.failedBreaks assembly", () => {
     const document = await load(repository);
     expect(document).toMatchObject({
       asOf: "2026-12-15T15:29:00.000Z",
-      levelNote: null,
+      levelNotes: [],
       levels: { onh: 106, onl: 94, pdh: 110, pdl: 90 },
       minutes: { expected: 60, recorded: 59 },
       priorSession: MONDAY,
@@ -183,7 +183,7 @@ describe("flow.failedBreaks assembly", () => {
     );
     // Monday evening traded the old contract too, so the night is dropped with the day.
     expect(rolled).toMatchObject({
-      levelNote: "contract_roll",
+      levelNotes: ["contract_roll"],
       levels: { onh: null, onl: null, pdh: null, pdl: null },
       priorSession: null,
       state: "partial",
@@ -193,7 +193,7 @@ describe("flow.failedBreaks assembly", () => {
       repositoryOf(stored, (at) => (at.getTime() < evening ? "NQZ6" : "NQH7"))
     );
     expect(atNight).toMatchObject({
-      levelNote: "contract_roll",
+      levelNotes: ["contract_roll"],
       levels: { onh: 101, onl: 99, pdh: null, pdl: null },
     });
   });
@@ -203,7 +203,7 @@ describe("flow.failedBreaks assembly", () => {
     // The collector stores the bare symbol when IBKR did not name the contract.
     for (const name of [null, "NQ"])
       expect(await load(repositoryOf(stored, () => name))).toMatchObject({
-        levelNote: "contract_not_stored",
+        levelNotes: ["contract_not_stored"],
         levels: { onh: null, pdh: null },
         state: "partial",
       });
@@ -211,7 +211,7 @@ describe("flow.failedBreaks assembly", () => {
     const some = await load(
       repositoryOf(stored, (at) => (at.getTime() < open ? null : "NQH7"))
     );
-    expect(some.levelNote).toBe("contract_not_stored");
+    expect(some.levelNotes).toEqual(["contract_not_stored"]);
   });
 
   it("drops the previous day when it misses minutes, but accepts an early close", async () => {
@@ -221,7 +221,7 @@ describe("flow.failedBreaks assembly", () => {
     ];
     const document = await load(repositoryOf(short));
     expect(document).toMatchObject({
-      levelNote: "prior_incomplete",
+      levelNotes: ["prior_incomplete"],
       levels: { onh: 101, pdh: null, pdl: null },
       priorSession: null,
       state: "partial",
@@ -278,9 +278,32 @@ describe("flow.failedBreaks assembly", () => {
     expect(
       await load(repositoryOf([...monday, ...session(TUESDAY, -400, 60)]))
     ).toMatchObject({
-      levelNote: "night_incomplete",
+      levelNotes: ["night_incomplete"],
       levels: { onh: null, onl: null, pdh: 110, pdl: 90 },
       state: "partial",
+    });
+  });
+
+  it("names every reason when several levels are missing", async () => {
+    const stored = [...session(MONDAY, 0, 300), ...session(TUESDAY, -400, 60)];
+    expect(await load(repositoryOf(stored))).toMatchObject({
+      levelNotes: ["prior_incomplete", "night_incomplete"],
+      levels: { onh: null, onl: null, pdh: null, pdl: null },
+    });
+  });
+
+  it("does not let trading after an early close hide missing minutes", async () => {
+    const monday30 = session("2026-11-30", -930, 60);
+    const friday = session("2026-11-27", 0, 225, { 5: [120, 80, 100] });
+    expect(await load(repositoryOf([...friday, ...monday30]))).toMatchObject({
+      levels: { pdh: 120 },
+      state: "ok",
+    });
+    expect(
+      await load(repositoryOf([...friday.slice(24), ...monday30]))
+    ).toMatchObject({
+      levelNotes: ["prior_incomplete"],
+      levels: { pdh: null },
     });
   });
 
@@ -290,7 +313,7 @@ describe("flow.failedBreaks assembly", () => {
     const document = await load(
       repositoryOf(stored, (at) => (at.getTime() === newest ? null : "NQH7"))
     );
-    expect(document).toMatchObject({ levelNote: null, state: "ok" });
+    expect(document).toMatchObject({ levelNotes: [], state: "ok" });
   });
 
   it("has no time when the started session has no stored minute", async () => {

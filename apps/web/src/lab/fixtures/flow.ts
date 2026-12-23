@@ -1230,7 +1230,7 @@ export const labFlowFailedBreaks = (): FlowFailedBreaks => {
     new Date(LAB_NOW.getTime() - minutesAgo * 60_000).toISOString();
   return {
     asOf: at(1),
-    levelNote: null,
+    levelNotes: [],
     levels: { onh: 20_668.5, onl: 20_561.25, pdh: 20_642.5, pdl: 20_540.75 },
     minutes: { expected: 390, recorded: 388 },
     priorSession: "2026-10-29",

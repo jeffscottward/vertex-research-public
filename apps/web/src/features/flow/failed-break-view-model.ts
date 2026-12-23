@@ -149,7 +149,7 @@ export const failedBreakMarks = (
 };
 
 const LEVEL_NOTES: Readonly<
-  Record<NonNullable<FlowFailedBreaks["levelNote"]>, string>
+  Record<FlowFailedBreaks["levelNotes"][number], string>
 > = Object.freeze({
   contract_roll:
     "The futures contract changed, so levels of the old contract are not used.",
@@ -181,7 +181,7 @@ export const failedBreakStatusLine = (document: FlowFailedBreaks): string => {
     parts.push(
       `Data is incomplete: ${recorded} of ${expected} regular minutes stored.`
     );
-  if (document.levelNote !== null) parts.push(LEVEL_NOTES[document.levelNote]);
+  parts.push(...document.levelNotes.map((note) => LEVEL_NOTES[note]));
   if (document.signals.some((signal) => signal.provisional))
     parts.push(
       "Provisional rows follow a missing minute and can change when it is filled."
