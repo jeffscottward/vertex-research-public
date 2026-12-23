@@ -64,7 +64,7 @@ describe("company tickers", () => {
 });
 
 describe("planFrames", () => {
-  it("reads three years of fiscal periods and the last six quarter ends", () => {
+  it("reads three years of fiscal periods and the last ten quarter ends", () => {
     const plan = planFrames("2026-12-23");
     expect(plan.annual).toEqual(["CY2024", "CY2025", "CY2026"]);
     expect(plan.quarters).toHaveLength(12);
@@ -77,9 +77,13 @@ describe("planFrames", () => {
       "CY2025Q4I",
       "CY2025Q3I",
       "CY2025Q2I",
+      "CY2025Q1I",
+      "CY2024Q4I",
+      "CY2024Q3I",
+      "CY2024Q2I",
     ]);
     expect(describePlan(plan)).toBe(
-      "CY2024-CY2026, CY2024Q1-CY2026Q4, CY2025Q2I-CY2026Q3I"
+      "CY2024-CY2026, CY2024Q1-CY2026Q4, CY2024Q2I-CY2026Q3I"
     );
   });
 
@@ -88,7 +92,9 @@ describe("planFrames", () => {
     expect(plan.annual).toEqual(["CY2024", "CY2025"]);
     expect(plan.quarters.at(-1)).toBe("CY2025Q4");
     expect(plan.instants[0]).toBe("CY2025Q4I");
-    expect(plan.instants.at(-1)).toBe("CY2024Q3I");
+    // Ten quarter ends reach into the year before the oldest duration frame.
+    expect(plan.instants).toHaveLength(10);
+    expect(plan.instants.at(-1)).toBe("CY2023Q3I");
   });
 
   it("fetches revenue and net income as durations, equity and debt as instants", () => {

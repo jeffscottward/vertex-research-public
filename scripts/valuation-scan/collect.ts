@@ -4,7 +4,8 @@
 // SEC CIKs (company_tickers.json), reads revenue, net income, equity and long-term debt for every
 // filer from the SEC XBRL frames API (sequential, at most 5 requests a second) and pushes one row
 // per stock to valuationScan.collect with an operator agent WRITE key. The server applies the four
-// valuation rules and stores the run. --dry-run fetches and computes, prints counts and sample
+// valuation rules and stores the run. asOf is the last completed NYSE session (a catch-up run on a
+// weekend or holiday keeps the date of the session before). --dry-run fetches and computes, prints counts and sample
 // rows, and pushes nothing. Research only: no orders, nothing here can place or change an order.
 // The key is never printed.
 
@@ -14,6 +15,7 @@ import {
   type ValuationScanCollectRow,
 } from "../../packages/api/src/contracts/valuation-scan.ts";
 import { classifyValuation } from "../../packages/api/src/valuation-screen.ts";
+import { closeMinutes, isTradingDay, nyTime } from "../breadth-90/calendar.ts";
 import {
   addFrame,
   cikFor,
@@ -84,14 +86,24 @@ const okJson = (response: Response, label: string): Promise<unknown> => {
   return response.json();
 };
 
-/** New York calendar date (YYYY-MM-DD) of an instant. */
-export const newYorkDate = (ms: number): string =>
-  new Intl.DateTimeFormat("en-CA", {
-    day: "2-digit",
-    month: "2-digit",
-    timeZone: "America/New_York",
-    year: "numeric",
-  }).format(ms);
+const DAY_MS = 864e5;
+
+/**
+ * Date of the last completed NYSE session at an instant: the New York date once that day's
+ * session has closed (13:00 on an early close), else the trading day before it. A catch-up run on
+ * a weekend or a holiday reads the prices of the session before.
+ */
+export const lastSessionDate = (ms: number): string => {
+  const { date, minutes } = nyTime(new Date(ms));
+  if (isTradingDay(date) && minutes >= closeMinutes(date)) return date;
+  let day = date;
+  do {
+    day = new Date(Date.parse(`${day}T12:00:00Z`) - DAY_MS)
+      .toISOString()
+      .slice(0, 10);
+  } while (!isTradingDay(day));
+  return day;
+};
 
 const collect = async (
   io: ValuationScanCollectIo
@@ -117,7 +129,7 @@ const collect = async (
   });
 
   const now = io.now();
-  const asOf = newYorkDate(now);
+  const asOf = lastSessionDate(now);
   const universe = parseNasdaqScreener(
     await okJson(
       await send(io, NASDAQ_SCREENER_URL, get(NASDAQ_HEADERS)),

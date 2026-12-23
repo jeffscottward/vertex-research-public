@@ -1,19 +1,19 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  newYorkDate,
+  lastSessionDate,
   runValuationScanCollect,
   type ValuationScanCollectIo,
 } from "./collect.ts";
 import { DURATION_TAGS, INSTANT_TAGS } from "./sec.ts";
 
-// 2026-12-23 17:00 New York: annual CY2024-CY2026, quarters CY2024Q1-CY2026Q4, instants
-// CY2025Q2I-CY2026Q3I.
+// 2026-12-23 17:00 New York, after the close: annual CY2024-CY2026, quarters CY2024Q1-CY2026Q4,
+// instants CY2024Q2I-CY2026Q3I.
 const NOW = Date.parse("2026-12-23T22:00:00Z");
 const KEY = "test-write-key-never-printed";
 const ORIGIN = "https://vertex.test";
 const PUSH_URL = `${ORIGIN}/api/orpc/valuationScan/collect`;
-const FRAME_COUNT = DURATION_TAGS.length * 15 + INSTANT_TAGS.length * 6;
+const FRAME_COUNT = DURATION_TAGS.length * 15 + INSTANT_TAGS.length * 10;
 
 type Fact = Readonly<{ cik: number; start?: string; end: string; val: number }>;
 type Step = Response | Error | string | (() => Response);
@@ -179,10 +179,33 @@ const pushed = (run: Harness) => {
   return push.map((request) => JSON.parse(String(request.init.body)).json);
 };
 
-describe("newYorkDate", () => {
-  it("is the New York calendar date", () => {
-    expect(newYorkDate(Date.parse("2026-12-24T03:00:00Z"))).toBe("2026-12-23");
-    expect(newYorkDate(Date.parse("2026-12-24T06:00:00Z"))).toBe("2026-12-24");
+describe("lastSessionDate", () => {
+  const at = (iso: string) => lastSessionDate(Date.parse(iso));
+
+  it("is the New York date once its session has closed", () => {
+    // 16:00 and 23:00 New York on Wednesday 2026-12-23.
+    expect(at("2026-12-23T21:00:00Z")).toBe("2026-12-23");
+    expect(at("2026-12-24T04:00:00Z")).toBe("2026-12-23");
+  });
+
+  it("is the session before while the market is open or not yet open", () => {
+    // 15:59 and 08:00 New York on 2026-12-23.
+    expect(at("2026-12-23T20:59:00Z")).toBe("2026-12-22");
+    expect(at("2026-12-23T13:00:00Z")).toBe("2026-12-22");
+    // 01:00 New York on Monday 2026-12-21: the Friday before.
+    expect(at("2026-12-21T06:00:00Z")).toBe("2026-12-18");
+  });
+
+  it("closes at 13:00 on an early close", () => {
+    expect(at("2026-12-24T17:59:00Z")).toBe("2026-12-23");
+    expect(at("2026-12-24T18:00:00Z")).toBe("2026-12-24");
+  });
+
+  it("walks back over a holiday and a weekend", () => {
+    // Christmas 2026-12-25 (Friday) and the weekend after: the early-close session of 12-24.
+    expect(at("2026-12-25T23:00:00Z")).toBe("2026-12-24");
+    expect(at("2026-12-26T20:00:00Z")).toBe("2026-12-24");
+    expect(at("2026-12-28T14:00:00Z")).toBe("2026-12-24");
   });
 });
 
@@ -196,7 +219,7 @@ describe("runValuationScanCollect", () => {
       asOf: "2026-12-23",
       collectedAt: "2026-12-23T22:00:00.000Z",
       source:
-        "Nasdaq screener; SEC XBRL frames CY2024-CY2026, CY2024Q1-CY2026Q4, CY2025Q2I-CY2026Q3I; company_tickers",
+        "Nasdaq screener; SEC XBRL frames CY2024-CY2026, CY2024Q1-CY2026Q4, CY2024Q2I-CY2026Q3I; company_tickers",
       universe: 5,
     });
     expect(body.rows).toEqual([

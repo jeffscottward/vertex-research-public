@@ -11,7 +11,8 @@ Type=oneshot
 EnvironmentFile=/etc/vertex-autopilot/autopilot.env
 WorkingDirectory=/opt/vertex-valuation-scan
 ExecStart=/opt/vertex-autopilot/bin/node /opt/vertex-valuation-scan/vertex-valuation-scan-collect.mjs
-# About 200 SEC frame requests at most 5 a second plus the downloads, with one 5-second retry each.
+# About 241 SEC requests (6 duration tags x 15 frames, 15 instant tags x 10 frames, company_tickers)
+# at most 5 a second (under a minute), plus the Nasdaq download and the push, each retried once.
 TimeoutStartSec=1800
 Nice=10
 NoNewPrivileges=yes

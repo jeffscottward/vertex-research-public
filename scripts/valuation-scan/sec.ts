@@ -84,14 +84,18 @@ export const cikFor = (
 const DAY_MS = 864e5;
 /** A duration frame can hold a period once half of it has passed (frames take the best-fitting period). */
 const QUARTER_HALF_DAYS = 45;
-const INSTANT_FRAMES = 6;
+/**
+ * Quarter ends of balance-sheet instants. The debt rule looks for a debt tag in the 400 days
+ * before the balance date, so a filer a quarter or more behind still needs that history.
+ */
+const INSTANT_FRAMES = 10;
 
 export type FramePlan = Readonly<{
   /** CY{Y-2}…CY{Y}: fiscal years; rows become 10-K facts. */
   annual: readonly string[];
   /** CY{Y-2}Q1…CY{Y}Q4: fiscal quarters; rows become 10-Q facts. */
   quarters: readonly string[];
-  /** CY{yyyy}Q{n}I: the last 6 quarter ends; balance-sheet instants. */
+  /** CY{yyyy}Q{n}I: the last 10 quarter ends; balance-sheet instants. */
   instants: readonly string[];
 }>;
 
@@ -110,7 +114,7 @@ export const planFrames = (asOf: string): FramePlan => {
       )
       .map((q) => `CY${y}Q${q}`)
   );
-  const instants = [...years]
+  const instants = [year - 3, ...years]
     .reverse()
     .flatMap((y) =>
       [4, 3, 2, 1]
