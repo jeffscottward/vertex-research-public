@@ -40,7 +40,7 @@ class FillLastCloseTest(unittest.TestCase):
     def test_empty_close_comes_from_the_quote_metadata(self):
         raw = [bar("2026-12-21", 731.48), bar("2026-12-22", NAN, open=730.0, high=732.0, low=NAN)]
         rows, note = self.fill(raw, quote("2026-12-22", "16:00", 728.7), cboe=cboe_must_not_run)
-        self.assertEqual(rows[-1], {"date": "2026-12-22", "open": 730.0, "high": 732.0, "low": 728.7,
+        self.assertEqual(rows[-1], {"date": "2026-12-22", "open": 728.7, "high": 728.7, "low": 728.7,
                                     "close": 728.7, "adj_close": 728.7})
         self.assertEqual(note, {"dates": ["2026-12-22"], "source": "yahoo quote metadata"})
 
@@ -62,13 +62,15 @@ class FillLastCloseTest(unittest.TestCase):
             self.assertEqual((rows, note), (raw, None))
 
     def test_open_session_takes_the_previous_close(self):
-        """USO and TNX as Yahoo served them on 2026-12-23 at 10:13 New York. The USO bar is a partial one."""
+        """USO and TNX as Yahoo served them on 2026-12-23 at 10:13 New York.
+
+        The prices of the empty USO bar are those of the session in progress and must not be written."""
         for close, opened, high, low, previous in ((137.94, 137.45, 137.58, 136.5, 142.59),
                                                    (5.01, 5.022, 5.032, 5.011000156, 5.011)):
             raw = [bar("2026-12-21", close), bar("2026-12-22", NAN, open=opened, high=high, low=low)]
             rows, note = self.fill(raw, {**quote(TODAY, "10:13", high), "previousClose": previous})
-            self.assertEqual(rows[1:], [{"date": "2026-12-22", "open": opened, "high": max(high, previous),
-                                         "low": min(low, previous), "close": previous, "adj_close": previous}])
+            self.assertEqual(rows[1:], [{"date": "2026-12-22", "open": previous, "high": previous, "low": previous,
+                                         "close": previous, "adj_close": previous}])
             self.assertEqual(note, {"dates": ["2026-12-22"], "source": "yahoo previous close"})
 
     def test_an_uncertain_previous_close_is_refused(self):

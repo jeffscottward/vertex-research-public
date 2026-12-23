@@ -16,7 +16,8 @@ yield (IRX 3-month, TNX 10-year) only when nothing else reaches the start.
 Late Yahoo close: before the open Yahoo sometimes serves the last session's daily bar with an empty close (seen
 2026-12-16 and 2026-12-23), while its quote metadata already holds that close. ``fill_last_close`` takes it from
 there, else from the CBOE CSV or the quote's previousClose (the symbol already trades today), for completed
-sessions only and never for futures; SOURCES.json notes it as ``last_close_filled``.
+sessions only and never for futures. Open, high and low then repeat the close. SOURCES.json notes the fill as
+``last_close_filled``.
 
 Output (not committed: the IBKR, Yahoo, CBOE and Shiller terms do not allow redistribution):
 - <SYMBOL>.csv, header `date,open,high,low,close,adj_close`: daily bars for the Core 7 ETF twins
@@ -90,7 +91,7 @@ def _previous_close(meta: Mapping, last_close: float, empty_day: str, today: str
     """The quote's previousClose, when it is certain to be the close of ``empty_day``.
 
     The quote must be of ``today`` and ``empty_day`` the weekday before it. The value must differ from the last
-    usable close: an equal one may be a day old. The empty bar's range is no check: it can be a partial bar."""
+    usable close: an equal one may be a day old. The empty bar's range is no check: it can be the live bar of today."""
     trade, value = _last_trade(meta), meta.get("previousClose")
     if trade is None or value is None or trade[0].strftime("%Y-%m-%d") != today:
         return None
@@ -120,9 +121,9 @@ def fill_last_close(raw: Sequence[Mapping], meta: Mapping, end: str | None, toda
 
     def filled(day: str, close: float, source: str) -> tuple[list[dict], dict]:
         bar = empty.get(day, {})
-        prices = {key: bar[key] if _usable(bar.get(key, 0.0)) else close for key in ("open", "high", "low")}
-        # The bar can be a partial one (USO 2026-12-22: high 137.58, close 142.59): keep the close in its range.
-        prices["high"], prices["low"] = max(*prices.values(), close), min(*prices.values(), close)
+        # Never the open, high and low of the empty bar: in the session Yahoo puts today's live bar there
+        # (2026-12-23). They repeat the close, as with_pending_days of golive/generator.py does.
+        prices = dict.fromkeys(("open", "high", "low"), close)
         # Yahoo scales every row before an ex-dividend date: the last usable row carries that factor, except when
         # the filled day is the ex-date itself.
         factor = 1.0 if bar.get("dividend", 0.0) > 0 else rows[-1]["adj_close"] / rows[-1]["close"]
