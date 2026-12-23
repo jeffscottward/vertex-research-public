@@ -108,6 +108,8 @@ describe("evaluatePostTradeReview", () => {
     expect(res.planAdherencePct).toBe(50);
     expect(res.netPnlDollars).toBeCloseTo(38.5, 2);
     expect(res.averageSlippageBps).toBeCloseTo(250, 1);
+    // $0.05 per share worse on 2 and on 3 contracts of 100 shares.
+    expect(res.totalSlippageDollars).toBe(25);
     expect(res.repeatedMistakes[0]).toEqual({ count: 2, tag: "chased-entry" });
     expect(res.oneLesson).toContain("chased-entry");
   });
@@ -122,6 +124,7 @@ describe("evaluatePostTradeReview", () => {
           deviationTags: [],
           fees: 1,
           inSpec: true,
+          multiplier: 1,
           plannedEntry: 10,
           plannedExit: 11,
           plannedRiskDollars: 100,
@@ -135,6 +138,8 @@ describe("evaluatePostTradeReview", () => {
     expect(res.planAdherencePct).toBe(100);
     expect(res.repeatedMistakes).toEqual([]);
     expect(res.oneLesson).toContain("slippage");
+    // One share: the multiplier of the fill replaces the option default.
+    expect(res.totalSlippageDollars).toBe(0.1);
   });
 
   it("deduplicates per-fill deviation tags so a single fill cannot count twice", () => {

@@ -245,6 +245,8 @@ export const PostTradeFillSchema = z.object({
   deviationTags: z.array(z.string().trim().min(1).max(64)).max(10),
   fees: z.number().min(0),
   inSpec: z.boolean(),
+  // Underlying units per contract: 100 for a US option (when absent), 1 for a share.
+  multiplier: z.number().int().positive().optional(),
   plannedEntry: z.number().positive(),
   plannedExit: z.number().positive(),
   plannedRiskDollars: z.number().positive(),
