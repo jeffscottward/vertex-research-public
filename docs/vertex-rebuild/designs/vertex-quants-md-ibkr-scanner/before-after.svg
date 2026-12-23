@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="760" viewBox="0 0 1400 760" font-family="Public Sans, Helvetica, Arial, sans-serif">
+<rect width="1400" height="760" fill="#111214"/>
+<text x="50" y="58" fill="#f4f1e8" font-size="30" font-weight="700">From typed-in names to names the market ranks</text>
+<g id="before">
+<text x="50" y="116" fill="#9a9da3" font-size="20" font-weight="700">BEFORE</text>
+<rect x="50" y="136" width="1300" height="170" rx="16" fill="#191b1e" stroke="#33363b"/>
+<g stroke="#9a9da3" stroke-width="4" fill="none"><rect x="110" y="180" width="80" height="60" rx="6"/><path d="M124 200h10M144 200h10M164 200h10M124 220h52M95 252h110"/></g>
+<text x="150" y="284" fill="#c9cbd0" font-size="17" text-anchor="middle">typed or pasted</text>
+<path d="M240 212h170" stroke="#6b6f76" stroke-width="4"/><path d="M410 202l18 10-18 10z" fill="#6b6f76"/>
+<g fill="#26292e" stroke="#9a9da3" stroke-width="3"><rect x="470" y="172" width="100" height="84" rx="8"/></g><path d="M488 194h64M488 214h64M488 234h40" stroke="#9a9da3" stroke-width="4"/>
+<text x="520" y="284" fill="#c9cbd0" font-size="17" text-anchor="middle">pick list</text>
+<g fill="none" stroke="#55585e" stroke-width="4" stroke-dasharray="8 8"><circle cx="980" cy="206" r="44"/><path d="M980 206l28-26"/></g>
+<text x="980" y="284" fill="#8d9096" font-size="17" text-anchor="middle">IBKR market ranking: not read</text>
+<path d="M760 180l40 52M800 180l-40 52" stroke="#c0564b" stroke-width="6"/>
+</g>
+<g id="after">
+<text x="50" y="358" fill="#d9b25f" font-size="20" font-weight="700">AFTER</text>
+<rect x="50" y="378" width="1300" height="330" rx="16" fill="#191b1e" stroke="#d9b25f"/>
+<g fill="none" stroke="#d9b25f" stroke-width="4"><circle cx="150" cy="520" r="56"/><circle cx="150" cy="520" r="34"/><circle cx="150" cy="520" r="12"/><path d="M150 520l40-40"/></g><circle cx="176" cy="548" r="6" fill="#d9b25f"/><circle cx="122" cy="496" r="6" fill="#d9b25f"/>
+<text x="150" y="610" fill="#f4f1e8" font-size="18" text-anchor="middle" font-weight="700">IBKR scan</text>
+<text x="150" y="634" fill="#c9cbd0" font-size="16" text-anchor="middle">8 factors, on click</text>
+<path d="M226 520h110" stroke="#d9b25f" stroke-width="4"/><path d="M336 510l18 10-18 10z" fill="#d9b25f"/>
+<g><rect x="390" y="446" width="180" height="26" rx="5" fill="#d9b25f"/><rect x="390" y="482" width="130" height="26" rx="5" fill="#a98a4a"/><rect x="390" y="518" width="80" height="26" rx="5" fill="#7a6740"/><rect x="390" y="554" width="44" height="26" rx="5" fill="#4a4d53"/></g>
+<text x="480" y="610" fill="#f4f1e8" font-size="18" text-anchor="middle" font-weight="700">Themes</text>
+<text x="480" y="634" fill="#c9cbd0" font-size="16" text-anchor="middle">names per sector</text>
+<path d="M600 500C680 500 690 450 760 450M600 530C680 530 690 590 760 590" stroke="#d9b25f" stroke-width="4" fill="none"/><path d="M760 440l18 10-18 10zM760 580l18 10-18 10z" fill="#d9b25f"/>
+<g fill="#26292e" stroke="#f4f1e8" stroke-width="3"><rect x="800" y="410" width="80" height="80" rx="8"/><rect x="800" y="550" width="80" height="80" rx="8"/></g>
+<path d="M816 432h48M816 450h48M816 468h30" stroke="#f4f1e8" stroke-width="4"/>
+<path d="M814 612l16-22 14 12 20-32" stroke="#6fbf8b" stroke-width="5" fill="none"/>
+<text x="904" y="444" fill="#f4f1e8" font-size="18" font-weight="700">Dated pick list</text>
+<text x="904" y="470" fill="#c9cbd0" font-size="16">then: Run screen, Make bucket</text>
+<text x="904" y="584" fill="#f4f1e8" font-size="18" font-weight="700">Research screen</text>
+<text x="904" y="610" fill="#c9cbd0" font-size="16">stored action and score per name</text>
+<g transform="translate(1250 520)" fill="none" stroke="#c9cbd0" stroke-width="4"><rect x="-26" y="-6" width="52" height="42" rx="6"/><path d="M-16-6v-14a16 16 0 0 1 32 0v14"/></g>
+<text x="1250" y="592" fill="#c9cbd0" font-size="16" text-anchor="middle">read-only</text>
+<text x="1250" y="614" fill="#c9cbd0" font-size="16" text-anchor="middle">no orders</text>
+</g>
+</svg>

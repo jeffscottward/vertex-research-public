@@ -1,6 +1,6 @@
 # Pick lists
 
-Updated: 2026-12-17. Research only. A pick list is a dated snapshot of an external stock-pick list (a newsletter's picks, a strategy's holdings, the owner's wish list), stored with provenance on every row. A list can become a bucket (an equal-weight basket), a daily screen reports trend gates and rotation quadrants per member, and a read-only buy proposal suggests one defined-risk option structure per bucket member. No procedure places an order, creates an intent or touches a broker; a pick, a passing gate or a quadrant never authorizes a trade.
+Updated: 2026-12-23. Research only. A pick list is a dated snapshot of an external stock-pick list (a newsletter's picks, a strategy's holdings, the owner's wish list), stored with provenance on every row. A list can become a bucket (an equal-weight basket), a daily screen reports trend gates and rotation quadrants per member, and a read-only buy proposal suggests one defined-risk option structure per bucket member. No procedure places an order, creates an intent or touches a broker; a pick, a passing gate or a quadrant never authorizes a trade.
 
 ## Parts
 
@@ -13,6 +13,7 @@ Updated: 2026-12-17. Research only. A pick list is a dated snapshot of an extern
 | Data-source port, registry and adapters | `packages/api/src/pick-lists/pick-list-sources.ts` |
 | Tables `pick_lists`, `pick_list_snapshots`, `pick_list_members` and repository | `packages/db/src/schema/index.ts`, `packages/db/src/server/pick-list-repository.ts`, migration `0048_pick_lists`, rollback in `packages/db/rollback/` |
 | Portal page `/pick-lists` | `apps/web/src/app/(portal)/pick-lists/page.tsx`, `apps/web/src/components/portal/pick-lists/pick-lists-workspace.tsx`, `apps/web/src/components/portal/pick-lists/pick-list-proposal-panel.tsx` |
+| IBKR scanner panel, themes and list mapping | `apps/web/src/components/portal/ibkr-scanner/`, `packages/api/src/pick-lists/ibkr-scanner-list.ts` |
 | Importer | `scripts/pick-lists/import.ts`, `scripts/vertex-pick-lists.ts`, `bun run vertex:pick-lists` |
 
 ## Provenance
@@ -85,6 +86,30 @@ VERTEX_ORIGIN=https://vertex.example VERTEX_AGENT_API_KEY=... \
 - Each request uses `x-api-key` and `redirect: "error"`. The key is never printed.
 - `--dry-run` validates snapshots and `--sync-bucket` mappings, prints the JSON array, and sends nothing (no settings needed).
 - Exit codes: 0 success, 2 usage error, 1 any other failure.
+
+## IBKR scanner
+
+The "IBKR scanner" panel finds names for a list. A click on "Run scan" reads `ibkrMonitor.scanner { preset }`: the up to 50 US-listed names that IBKR ranks highest for one factor, through the read-only `GET /api/scanner` of ibkr-monitor on QuantVPS. Nothing runs before the click and nothing repeats on a timer.
+
+| Preset | Factor | IBKR scan code | Price above | Volume above |
+| --- | --- | --- | ---: | ---: |
+| `top-momentum` | Momentum | `TOP_PERC_GAIN` | 10 | 500,000 |
+| `volume-breakout` | Volume | `HOT_BY_VOLUME` | 10 | 1,000,000 |
+| `52w-high-leaders` | Trend | `HIGH_VS_52W_HL` | 15 | 500,000 |
+| `oversold-pullback` | Reversal | `TOP_PERC_LOSE` | 15 | 500,000 |
+| `options-volume-leaders` | Option activity | `OPT_VOLUME_MOST_ACTIVE` | 10 | 500,000 |
+| `high-iv-options` | Volatility | `HIGH_OPT_IMP_VOLAT` | 10 | 500,000 |
+| `iv-hv-premium` | Volatility premium | `HIGH_OPT_IMP_VOLAT_OVER_HIST` | 10 | 500,000 |
+| `dividend-value` | Income | `HIGH_DIVIDEND_YIELD_IB` | 15 | 300,000 |
+
+- **Themes:** the names per sector. IBKR usually sends no sector with a scan row, so `valuationScan.sectors { symbols }` reads it from the newest stored [valuation scan](designs/valuation-screen/design.md). A name that the scan does not have (for example an ETF) is in "No stored sector". When the lookup fails, the scan stays and the page says that the sectors were not read.
+- **Save as pick list** calls `pickLists.import` with source `ibkr-scanner`, method `adapter`, one list per preset and the New York date of the scan. A second save on the same date replaces that snapshot. The saved list is a normal pick list: Run screen, Make bucket and the buy proposal work on it.
+- **No prices:** the scan gives rank and name only. "Run screen" on the saved list reads the bars.
+- **Errors:** when IBKR did not run the scan, the page shows the cause (bridge down, account mode mismatch, IBKR error). It does not show an empty result. ibkr-monitor runs at most 2 scans at a time and answers the next one with HTTP 503; wait some seconds and run the scan again.
+- **Access:** operators only, and the agent viewer can read. Guests and agent API keys cannot run a scan.
+- The same panel on `/research/screen` shows for each name the action and score of its stored report, or "No report", and has no save control. A scan is never an input of a score, an action or an order.
+
+Design: [IBKR scanner discovery](designs/vertex-quants-md-ibkr-scanner/plan.md).
 
 ## Data sources and design
 
