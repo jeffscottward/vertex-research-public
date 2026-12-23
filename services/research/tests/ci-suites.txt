@@ -105,6 +105,7 @@ tests/test_nautilus_backtest_batch_crash.py
 tests/test_qc_ports_options.py
 tests/test_qc_ports_calendar.py
 tests/test_qc_ports_data.py
+tests/test_qc_ports_last_close.py
 tests/test_qc_ports_book.py
 tests/test_qc_ports_ledger.py
 tests/test_qc_ports_nautilus.py
