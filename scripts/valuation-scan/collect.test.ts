@@ -310,7 +310,7 @@ describe("runValuationScanCollect", () => {
       "x-api-key": KEY,
     });
     const sec = run.requests.filter((request) =>
-      request.url.includes("sec.gov")
+      ["www.sec.gov", "data.sec.gov"].includes(new URL(request.url).hostname)
     );
     expect(sec).toHaveLength(1 + FRAME_COUNT);
     for (const request of sec)
