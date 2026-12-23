@@ -3,15 +3,16 @@ import {
   AuthAuthorizationError,
   type SafeAuthSession,
 } from "@darkfactory/auth/server";
-import type {
-  OpenbbRepository,
-  Repositories,
-  ValuationScanRepository,
-  ValuationScanRowFilter,
-  ValuationScanRowRecord,
-  ValuationScanRun,
-  ValuationScanRunRecord,
-  ValuationScanStoredRow,
+import {
+  DatabasePersistenceError,
+  type OpenbbRepository,
+  type Repositories,
+  type ValuationScanRepository,
+  type ValuationScanRowFilter,
+  type ValuationScanRowRecord,
+  type ValuationScanRun,
+  type ValuationScanRunRecord,
+  type ValuationScanStoredRow,
 } from "@darkfactory/db/server";
 import { ORPCError } from "@orpc/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -255,10 +256,10 @@ const push = (): ValuationScanCollectInput => ({
     // P/S 1.5, wide (debt), insider purchase, large cap.
     row("CAKE", {
       cik: "887596",
+      equity: 50,
       longTermDebt: 40,
       marketCap: 6e9,
       revenueTtm: 4e9,
-      equity: 50,
     }),
     // P/S 0.8, full, no insider purchase.
     row("MNST", { cik: "865752", marketCap: 80 }),
@@ -429,6 +430,73 @@ describe("valuationScan.list", () => {
   it("answers STORAGE_ERROR without a repository", async () => {
     await expectCode(
       clientFor({}).valuationScan.list({}),
+      "STORAGE_ERROR",
+      503
+    );
+  });
+
+  it("marks a cluster that starts before the 30-day window and reads 10 days before it", async () => {
+    const openbb = createOpenbb();
+    const insiderPurchases = vi.mocked(openbb.insiderPurchases);
+    insiderPurchases.mockResolvedValue({
+      owners: [owner("e1", "1"), owner("e2", "2"), owner("i1", "3")],
+      purchases: [
+        purchase("e1", "2026-11-18", "90168"),
+        purchase("e2", "2026-11-19", "90168"),
+        purchase("i1", "2026-11-24", "90168"),
+      ],
+    });
+    const result = await (await seeded(openbb)).valuationScan.list({});
+    expect(insiderPurchases).toHaveBeenCalledWith(
+      new Date("2026-11-13T15:00:00.000Z")
+    );
+    expect(result.rows[0]?.insider).toMatchObject({
+      buyers: 1,
+      cluster: true,
+      filings: 1,
+    });
+  });
+
+  it("maps database failures to STORAGE_ERROR and keeps other failures", async () => {
+    const failing = (error: Error): ValuationScanRepository => ({
+      latestRun: () => Promise.reject(error),
+      replaceRun: () => Promise.reject(error),
+      rowsOf: () => Promise.reject(error),
+    });
+    const storageFailure = failing(new DatabasePersistenceError("select"));
+    await expectCode(
+      clientFor({ repository: storageFailure }).valuationScan.list({}),
+      "STORAGE_ERROR",
+      503
+    );
+    await expectCode(
+      clientFor({
+        apiKey: PLAINTEXT,
+        repository: storageFailure,
+      }).valuationScan.collect(push()),
+      "STORAGE_ERROR",
+      503
+    );
+    await expectCode(
+      clientFor({ repository: failing(new Error("bug")) }).valuationScan.list(
+        {}
+      ),
+      "INTERNAL_SERVER_ERROR",
+      500
+    );
+  });
+
+  it("maps a failed row read to STORAGE_ERROR", async () => {
+    const memory = createMemoryRepository();
+    await clientFor({
+      apiKey: PLAINTEXT,
+      repository: memory.repository,
+    }).valuationScan.collect(push());
+    memory.repository.rowsOf.mockRejectedValueOnce(
+      new DatabasePersistenceError("select")
+    );
+    await expectCode(
+      clientFor({ repository: memory.repository }).valuationScan.list({}),
       "STORAGE_ERROR",
       503
     );

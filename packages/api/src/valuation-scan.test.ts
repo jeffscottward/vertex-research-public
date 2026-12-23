@@ -5,7 +5,10 @@ import type {
 } from "@darkfactory/db/server";
 import { describe, expect, it } from "vitest";
 
-import type { ValuationScanCollectRow } from "./contracts/valuation-scan.ts";
+import {
+  type ValuationScanCollectRow,
+  ValuationScanListInputSchema,
+} from "./contracts/valuation-scan.ts";
 import {
   insiderBuyingByCik,
   listCounts,
@@ -194,5 +197,26 @@ describe("scanRowOutput", () => {
       scanRowOutput(stored({ cik: null }), new Map([["90168", flag]])).insider
     ).toBeNull();
     expect(scanRowOutput(stored(), new Map()).insider).toBeNull();
+  });
+});
+
+describe("ValuationScanListInputSchema", () => {
+  it("reads smallCapOnly from a query string or a boolean and fills the defaults", () => {
+    expect(ValuationScanListInputSchema.parse({})).toEqual({
+      insider: "any",
+      limit: 500,
+      list: "fullAndWide",
+      priceToSalesUnder: "2",
+      smallCapOnly: false,
+    });
+    expect(
+      ValuationScanListInputSchema.parse({ smallCapOnly: "true" }).smallCapOnly
+    ).toBe(true);
+    expect(
+      ValuationScanListInputSchema.parse({ smallCapOnly: "false" }).smallCapOnly
+    ).toBe(false);
+    expect(
+      ValuationScanListInputSchema.parse({ smallCapOnly: true }).smallCapOnly
+    ).toBe(true);
   });
 });

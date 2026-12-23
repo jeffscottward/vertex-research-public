@@ -78,7 +78,7 @@ export const ValuationScanCollectInputSchema = z
       .max(VALUATION_SCAN_MAX_ROWS),
     /** Data sources and SEC frame periods, for the page note. */
     source: text(300),
-    /** Stocks in the universe before the SEC match (rows pushed can be fewer). */
+    /** Screener rows read; rows pushed are fewer (warrants, units and preferreds are left out). */
     universe: z.number().int().min(0).max(100_000),
   })
   .refine(

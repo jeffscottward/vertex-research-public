@@ -1,12 +1,16 @@
-import type {
-  OpenbbRepository,
-  ValuationScanListValue,
-  ValuationScanRepository,
+import {
+  DatabasePersistenceError,
+  type OpenbbRepository,
+  type ValuationScanListValue,
+  type ValuationScanRepository,
 } from "@darkfactory/db/server";
 import { implement } from "@orpc/server";
 
 import { appContract } from "../contract.ts";
-import { SEC_FORM4_DEFAULT_DAYS } from "../contracts/openbb.ts";
+import {
+  OPENBB_INSIDER_CLUSTER_SPAN_DAYS,
+  SEC_FORM4_DEFAULT_DAYS,
+} from "../contracts/openbb.ts";
 import {
   VALUATION_SCAN_INSIDER_DAYS,
   VALUATION_SCAN_KEEP_RUNS,
@@ -51,6 +55,17 @@ const repositoryFor = (
       message: storageNotConfiguredMessage("Valuation scan"),
     });
   return repository;
+};
+
+/** Maps a database failure to the contract's STORAGE_ERROR ("request not confirmed"). */
+const storage = async <T>(failures: Failures, work: () => Promise<T>) => {
+  try {
+    return await work();
+  } catch (error) {
+    if (error instanceof DatabasePersistenceError)
+      throw failures.STORAGE_ERROR();
+    throw error;
+  }
 };
 
 const LISTS: Readonly<
@@ -101,9 +116,14 @@ const readInsider = async (
   )
     .toISOString()
     .slice(0, 10);
+  // The cluster rule looks 10 days back from each filing, so read that much before the window
+  // (as openbb.insiderClusters does); the tallies still count only filings from `since`.
+  const from = new Date(
+    since.getTime() - OPENBB_INSIDER_CLUSTER_SPAN_DAYS * DAY_MS
+  );
   try {
     const [{ purchases, owners }, [runs], days] = await Promise.all([
-      openbb.insiderPurchases(since),
+      openbb.insiderPurchases(from),
       openbb.lastRunsFor(["sec-form4"]),
       openbb.form4IndexDays(indexFrom),
     ]);
@@ -136,16 +156,18 @@ const collect = api.valuationScan.collect
     const repository = repositoryFor(context, failures);
     const records = input.rows.map(scanRecordOf);
     const counts = listCounts(records);
-    const { stored } = await repository.replaceRun(
-      {
-        asOf: input.asOf,
-        collectedAt: new Date(input.collectedAt),
-        counts,
-        source: input.source,
-        universe: input.universe,
-      },
-      records,
-      VALUATION_SCAN_KEEP_RUNS
+    const { stored } = await storage(failures, () =>
+      repository.replaceRun(
+        {
+          asOf: input.asOf,
+          collectedAt: new Date(input.collectedAt),
+          counts,
+          source: input.source,
+          universe: input.universe,
+        },
+        records,
+        VALUATION_SCAN_KEEP_RUNS
+      )
     );
     return { asOf: input.asOf, counts, stored };
   });
@@ -153,19 +175,22 @@ const collect = api.valuationScan.collect
 const list = api.valuationScan.list
   .use(requireOperator)
   .handler(async ({ context, input, errors }) => {
-    const repository = repositoryFor(context, errors as unknown as Failures);
+    const failures = errors as unknown as Failures;
+    const repository = repositoryFor(context, failures);
     const now = new Date();
     const [run, insider] = await Promise.all([
-      repository.latestRun(),
+      storage(failures, () => repository.latestRun()),
       readInsider(context.repositories.openbb, now),
     ]);
     if (run === null)
       return { insider: insider.coverage, matched: 0, rows: [], run: null };
-    const stored = await repository.rowsOf(run.asOf, {
-      lists: LISTS[input.list],
-      marketCapUnder: input.smallCapOnly ? VALUATION_SMALL_CAP_LIMIT : null,
-      priceToSalesUnder: Number(input.priceToSalesUnder),
-    });
+    const stored = await storage(failures, () =>
+      repository.rowsOf(run.asOf, {
+        lists: LISTS[input.list],
+        marketCapUnder: input.smallCapOnly ? VALUATION_SMALL_CAP_LIMIT : null,
+        priceToSalesUnder: Number(input.priceToSalesUnder),
+      })
+    );
     const rows = stored
       .map((row) => scanRowOutput(row, insider.byCik))
       .filter((row) =>

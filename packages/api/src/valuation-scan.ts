@@ -131,7 +131,11 @@ export const insiderBuyingByCik = (
   return out;
 };
 
-/** The output row: the stored inputs, the rules recomputed from them, and the insider flag. */
+/**
+ * The output row: the stored inputs and list, the rules recomputed from the inputs (the same
+ * deterministic classifyValuation that stored the list, so they agree unless the rule code changes
+ * between a collect and a read; the next daily collect stores the new list), and the insider flag.
+ */
 export const scanRowOutput = (
   stored: ValuationScanStoredRow,
   insider: ReadonlyMap<string, ValuationScanInsider> | null
