@@ -263,7 +263,7 @@ describe("wyckoff-phase", () => {
       bar(18, 125, 134, 124, 131, 200), // buying climax at 134
       bar(19, 131, 132, 124, 125),
       bar(20, 125, 126, 117, 119), // reaction to 117
-      ...Array.from({ length: 9 }, (_, k) => bar(21 + k, 121, 125, 120, 123)),
+      ...Array.from({ length: 9 }, (_, k) => bar(21 + k, 121, 126, 120, 123)),
     ];
     const res = detectWyckoffPhase(top);
     expect(res.schematic).toBe("distribution");
@@ -297,23 +297,72 @@ describe("wyckoff-phase", () => {
     expect(detectWyckoffPhase(candles).schematic).toBe("none");
   });
 
-  it("does not call a V-shaped reversal a range", () => {
-    const closes = Array.from({ length: 25 }, (_, i) => 200 - i * 2);
-    for (const move of [-3, 3, 3, 3, -2, -1, 4, 3, 3, 3, 3, 3, 3, 3, 3])
-      closes.push((closes.at(-1) ?? 0) + move);
-    const candles = closes.map((close, i) => {
-      const open = closes[i - 1] ?? close;
+  // Down by 1.5 a bar for 30 bars, up for `rally` bars, a small dip, then up again.
+  const reversal = (rally: number, sign: 1 | -1) => {
+    const moves = [
+      ...Array.from({ length: 30 }, () => -1.5),
+      ...Array.from({ length: rally }, () => 1.5),
+      -0.7,
+      -0.7,
+      ...Array.from({ length: 20 }, () => 1.5),
+    ];
+    let close = 300;
+    return moves.map((move, i) => {
+      const open = close;
+      close += move * sign;
       return bar(
         i,
         open,
-        Math.max(open, close) + 0.5,
-        Math.min(open, close) - 0.5,
-        close,
-        i === 25 ? 300 : 100
+        Math.max(open, close) + 0.3,
+        Math.min(open, close) - 0.3,
+        close
       );
     });
-    for (let end = 26; end <= candles.length; end += 1)
+  };
+
+  it.each([
+    [3, 1],
+    [6, 1],
+    [8, 1],
+    [20, 1],
+    [8, -1],
+    [20, -1],
+  ] as const)(
+    "does not call a V-shaped reversal a range (%i-bar reaction, side %i)",
+    (rally, sign) => {
+      const candles = reversal(rally, sign);
+      for (let end = 30; end <= candles.length; end += 1)
+        expect(detectWyckoffPhase(candles.slice(0, end)).schematic).toBe(
+          "none"
+        );
+    }
+  );
+
+  it("ignores a range that price has left before it is known", () => {
+    // Bars 7 and 8 return to the middle, then two closes pass 114 by bar 12.
+    const candles = [
+      ...rangeAfterClimax().slice(0, 9),
+      bar(9, 108, 113, 107, 112),
+      bar(10, 112, 116, 111, 115),
+      bar(11, 115, 117, 114, 116),
+      ...Array.from({ length: 6 }, (_, k) => bar(12 + k, 116, 118, 115, 117)),
+    ];
+    for (let end = 12; end <= candles.length; end += 1)
       expect(detectWyckoffPhase(candles.slice(0, end)).schematic).toBe("none");
+
+    // The same when the first return to the middle comes after the breakout.
+    const lateReturn = [
+      ...rangeAfterClimax().slice(0, 7),
+      ...Array.from({ length: 8 }, (_, k) => bar(7 + k, 111, 113, 109, 112)),
+      bar(15, 112, 116, 111, 115),
+      bar(16, 115, 117, 114, 116),
+      bar(17, 116, 116, 105, 106),
+      ...Array.from({ length: 4 }, (_, k) => bar(18 + k, 106, 109, 105, 108)),
+    ];
+    for (let end = 12; end <= lateReturn.length; end += 1)
+      expect(detectWyckoffPhase(lateReturn.slice(0, end)).schematic).toBe(
+        "none"
+      );
   });
 
   it("needs a real decline, a real reaction and time inside the range", () => {

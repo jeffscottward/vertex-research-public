@@ -53,7 +53,7 @@ const BAR_LABEL_OFFSET_PX = 13;
 const LABEL_ROW_PX = 15;
 const BAR_LABEL_ROWS = 4;
 // Upper estimate for the 9.5 px label font: a canvas is not at hand to measure it.
-const LABEL_CHAR_PX = 5.8;
+const LABEL_CHAR_PX = 7;
 const LABEL_PADDING_PX = 10;
 
 export const STRUCTURE_STUDY_KEYS: readonly StructureStudyKey[] = Object.freeze(

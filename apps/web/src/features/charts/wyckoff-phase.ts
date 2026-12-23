@@ -55,8 +55,8 @@ type Schematic = Exclude<WyckoffSchematic, "none">;
 // Bars of context before a climax, and the trend it must end (in ATR).
 const TREND_BARS = 20;
 const MIN_TREND_ATR = 3;
-// The reaction off the climax must open a real range, and price must respect
-// the climax for this many bars before the range is reported.
+// The reaction off the climax must open a real range. The range is reported after
+// this many bars at the earliest, and not before price returns to its middle.
 const MIN_REACTION_ATR = 1.5;
 const MIN_RANGE_BARS = 10;
 // A range fails after this many closes in a row beyond the climax, or after one
@@ -169,6 +169,17 @@ const findFailure = (
   return null;
 };
 
+/** The first bar after the reaction that trades back to the middle of the range. */
+const findReturn = (
+  view: SideView,
+  arIndex: number,
+  midpoint: number
+): number | null => {
+  for (let i = arIndex + 1; i < view.bars.length; i += 1)
+    if (itemAt(view.bars, i).low <= midpoint) return i;
+  return null;
+};
+
 /** True when two closes in a row pass the reaction level in the given bars. */
 const brokeOut = (
   view: SideView,
@@ -197,7 +208,15 @@ const seedFromClimax = (
     if (pivot.kind === "low" && pivot.price < climax.price) return null;
     const height = pivot.price - climax.price;
     if (pivot.kind === "low" || height < minHeight) continue;
+    // Without a return to the middle there is a V-shaped reversal, not a range.
+    const returnIndex = findReturn(
+      view,
+      pivot.barIndex,
+      climax.price + height / 2
+    );
+    if (returnIndex === null) return null;
     const qualifiedIndex = Math.max(
+      returnIndex,
       pivot.barIndex + PIVOT_BARS,
       climax.barIndex + MIN_RANGE_BARS
     );
@@ -210,7 +229,7 @@ const seedFromClimax = (
     if (
       qualifiedIndex >= view.bars.length ||
       (failedIndex !== null && failedIndex <= qualifiedIndex) ||
-      // Price never settled into a range: this is a V-shaped reversal.
+      // Price had left before the range was known.
       brokeOut(view, pivot.barIndex, qualifiedIndex, pivot.price)
     )
       return null;

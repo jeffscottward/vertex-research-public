@@ -1022,7 +1022,7 @@ describe("structure-studies-overlay", () => {
     )
       .filter((figure) => figure.type === "text")
       .map(({ attrs }) => {
-        const width = attrs.text.length * 5.8 + 10;
+        const width = attrs.text.length * 7 + 10;
         const left =
           attrs.align === "left"
             ? attrs.x
