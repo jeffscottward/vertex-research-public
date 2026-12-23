@@ -33,13 +33,16 @@ def _object(properties: dict[str, Any]) -> dict[str, Any]:
 
 
 def _schema(tools: tuple[str, ...]) -> dict[str, Any]:
+    # minItems mirrors agents.evidence.check_output/check_claim, which refuse the
+    # whole reply for zero claims or an uncited claim. These exact bytes are also
+    # built by packages/api/src/server/vertex-research-chat-inputs.ts.
     text = {"type": "string"}
     citation = _object({key: text for key in ("evidence_id", "source_id", "source_snapshot_id", "content_hash", "excerpt_digest", "quote")})
     claim = _object({"text": text, "kind": {"type": "string", "enum": ["fact", "hypothesis", "limitation"]},
-                     "citations": {"type": "array", "items": citation, "maxItems": 8}})
+                     "citations": {"type": "array", "items": citation, "minItems": 1, "maxItems": 8}})
     proposal = _object({"proposal_id": text, "kind": {"type": "string", "enum": ["strategy-hypothesis", "backtest-request"]},
                         "title": text, "rationale": claim, "execution_authorized": {"const": False}})
-    output = _object({"claims": {"type": "array", "items": claim, "maxItems": 12},
+    output = _object({"claims": {"type": "array", "items": claim, "minItems": 1, "maxItems": 12},
                       "proposals": {"type": "array", "items": proposal, "maxItems": 8}, "execution_authorized": {"const": False}})
     argument_schemas = {
         "read-evidence": _object({"evidence_id": text}),

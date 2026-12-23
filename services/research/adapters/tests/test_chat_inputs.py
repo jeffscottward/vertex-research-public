@@ -97,6 +97,20 @@ def test_exact_body_keys_prompt_and_integer_nanoseconds():
     assert prepared.fields == {"runId": "run", "traceId": "trace", "expiresAt": args["identity"].expires_at}
 
 
+@pytest.mark.parametrize("tools", [(), ("propose-strategy", "write-research-artifact")])
+def test_schema_requires_a_claim_per_reply_and_a_citation_per_claim(tools):
+    # Same lower bounds as agents.evidence.check_output and check_claim.
+    schema = _schema(tools)
+    output = schema["properties"]["output"]["anyOf"][0]["properties"]
+    claims, proposals = output["claims"], output["proposals"]
+    assert (claims["minItems"], claims["maxItems"]) == (1, 12)
+    for claim in (claims["items"], proposals["items"]["properties"]["rationale"]):
+        citations = claim["properties"]["citations"]
+        assert (citations["minItems"], citations["maxItems"]) == (1, 8)
+    # A reply without proposals or tool requests is valid.
+    assert "minItems" not in proposals and "minItems" not in schema["properties"]["tool_requests"]
+
+
 @pytest.mark.parametrize("value", [1.0, -0.0, 0.5, float("nan"), float("inf"), {"x": 1.0}, "\ud800"])
 def test_rejects_float_type_or_invalid_unicode(value):
     with pytest.raises(AgentFault):
