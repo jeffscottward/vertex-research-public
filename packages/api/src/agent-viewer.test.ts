@@ -403,6 +403,7 @@ const REVIEWED_READS: readonly string[] = [
   "strategyLibrary.list",
   "systemStatus.overview",
   "todos.list",
+  "valuationScan.list",
   "vertex.experience.agent",
   "vertex.experience.agents",
   "vertex.experience.audit",

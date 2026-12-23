@@ -141,13 +141,14 @@ const clusterOf = (window: readonly Filing[]): OpenbbInsiderCluster => {
  * Cluster buys whose newest filing was accepted at or after `since`. For each issuer, the newest
  * filing in the lookback whose 10-day window (acceptance minus 10 days to acceptance) holds at
  * least 3 person keys gives the cluster; it lists every purchase filing in that window. Sorted by
- * newest acceptance, at most OPENBB_INSIDER_CLUSTER_MAX.
+ * newest acceptance, at most `max` (OPENBB_INSIDER_CLUSTER_MAX by default).
  */
 export const insiderClusters = (
   purchases: readonly OpenbbInsiderPurchase[],
   owners: readonly OpenbbForm4Owner[],
   since: Date,
-  symbol?: string
+  symbol?: string,
+  max = OPENBB_INSIDER_CLUSTER_MAX
 ): OpenbbInsiderCluster[] => {
   const byIssuer = new Map<string, Filing[]>();
   for (const filing of filingsOf(purchases, owners)) {
@@ -184,5 +185,5 @@ export const insiderClusters = (
         b.lastAcceptedAt.localeCompare(a.lastAcceptedAt) ||
         a.issuerCik.localeCompare(b.issuerCik)
     )
-    .slice(0, OPENBB_INSIDER_CLUSTER_MAX);
+    .slice(0, max);
 };

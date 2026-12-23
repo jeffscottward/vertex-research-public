@@ -272,6 +272,15 @@ describe("classifyValuation", () => {
     ]);
   });
 
+  it("uses a market cap from the data source over price x shares", () => {
+    const result = classifyValuation({ ...base, marketCap: 500 });
+    expect(result.marketCap).toBe(500);
+    expect(result.rules[0]).toMatchObject({ status: "pass", value: 0.5 });
+    expect(
+      classifyValuation({ ...base, marketCap: Number.NaN }).marketCap
+    ).toBe(1000);
+  });
+
   it("puts a P/S pass with a failed rule in the wide list (indebted retailer shape)", () => {
     expect(classifyValuation({ ...base, longTermDebt: 400 }).list).toBe("wide");
   });

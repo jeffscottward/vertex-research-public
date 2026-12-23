@@ -199,6 +199,8 @@ const VERTEX_PRIMARY_KEYS: Readonly<Record<string, string>> = {
   strategy_specs: "id",
   todos: "id",
   ui_click_events: "id",
+  valuation_scan_rows: "as_of,symbol",
+  valuation_scan_runs: "as_of",
   vertex_account_aliases: "account_alias,environment",
   vertex_accounts: "account_id",
   vertex_agent_versions: "account_alias,environment,artifact_id",

@@ -12,6 +12,7 @@ Every deployment unit, systemd template, Docker Compose file, and host runbook l
 | `infra/openbb/overdue/` | QuantVPS | OpenBB & Smart Money source-overdue alert timer (installs to `/opt/vertex-openbb-overdue`) |
 | `infra/flow/quant-vps/` | QuantVPS | SPY/ES sampled flow collector timer (installs to `/opt/vertex-flow`) |
 | `infra/research-screen/quant-vps/` | QuantVPS | Scheduled research screen tick (installs to `/opt/vertex-research-screen`) |
+| `infra/valuation-scan/quant-vps/` | QuantVPS | Weekday whole-market valuation scan collector (installs to `/opt/vertex-valuation-scan`) |
 | `infra/sector-rotation/quant-vps/` | QuantVPS | Live sector rotation collector timer (installs to `/opt/vertex-sector-rotation`) |
 | `infra/sector-rotation/` | Rig (inactive) | Legacy rig user-unit template (disabled; QuantVPS `quant-vps/` is live) |
 | `infra/autopilot/` | QuantVPS / Rig | Autopilot tick timer aligned to `:00` with `vertex-flow.timer` |

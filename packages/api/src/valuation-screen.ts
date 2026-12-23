@@ -136,6 +136,13 @@ const OTHER_DEBT = [
   ),
 ];
 const ALL_DEBT = [...LONG_TERM_DEBT, ...OTHER_DEBT, ...CURRENT_DEBT];
+/** Every us-gaap tag the rules read (the whole-market collector fetches these SEC frames). */
+export const VALUATION_FACT_TAGS = {
+  debt: ALL_DEBT,
+  equity: EQUITY,
+  netIncome: NET_INCOME,
+  revenue: REVENUE,
+} as const;
 // A debt tag last reported this long before the balance date counts as debt paid off.
 const STALE_DEBT_DAYS = 400;
 
@@ -203,6 +210,8 @@ export const valuationFactsFromCompanyFacts = (
 };
 
 export type ValuationInput = Readonly<{
+  /** A market cap from the data source; when known it is used instead of price x shares. */
+  marketCap?: number | null;
   price?: number | null;
   sharesOutstanding?: number | null;
   revenueTtm?: number | null;
@@ -232,8 +241,9 @@ const status = (
 
 /** Rule values, statuses and the list for one ticker. Negative or zero equity fails P/B and LT debt/equity. */
 export const classifyValuation = (input: ValuationInput): ValuationMetrics => {
-  const marketCap =
-    known(input.price) && known(input.sharesOutstanding)
+  const marketCap = known(input.marketCap)
+    ? input.marketCap
+    : known(input.price) && known(input.sharesOutstanding)
       ? input.price * input.sharesOutstanding
       : null;
   const equity = known(input.equity) ? input.equity : null;

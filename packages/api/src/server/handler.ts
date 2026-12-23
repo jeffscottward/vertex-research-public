@@ -60,6 +60,8 @@ export const AGENT_API_KEY_PROCEDURE_ROOTS: readonly string[] = Object.freeze([
 // (academy.backtest, research only, no order path); the other academy.* procedures stay session-only.
 // The research screen timer on QuantVPS works one share of a run per call with a write key
 // (researchScreen.tick, research only, no order path); researchScreen.status stays session-only.
+// The whole-market valuation scan collector stores its daily run with a write key
+// (valuationScan.collect) and research agents read the scan with a read key (valuationScan.list).
 // Research agents read the congress trade feed with a read key (congressTrades.feed, MCP tool
 // openbb_congress_trades); it only reads Postgres. They read the smart money ranking the same way
 // (smartMoney.ranking, MCP tool openbb_smart_money_ranking).
@@ -112,6 +114,8 @@ export const AGENT_API_KEY_PROCEDURE_PATHS: readonly string[] = Object.freeze([
   "marketNotes.recordChecks",
   "marketNotes.review",
   "researchScreen.tick",
+  "valuationScan.collect",
+  "valuationScan.list",
   "congressTrades.feed",
   "smartMoney.ranking",
   "marketRegime.get",

@@ -38,12 +38,16 @@ import {
   VALUATION_LIMITS,
   VALUATION_RULE_IDS,
   type ValuationList,
+  type ValuationScanInsider,
+  type ValuationScanListOutput,
+  type ValuationScanRow,
   type ValuationScreenRow,
   type VolatilitySeries,
 } from "@darkfactory/api";
 
 import type { SectorRotationUniversePreset } from "../../components/portal/sector-rotation/sector-rotation-client.ts";
 import type { SmartMoneySettings } from "../../components/portal/smart-money/smart-money-params.ts";
+import type { ValuationScanGateway } from "../../components/portal/valuation-scan-client.ts";
 import type { ValuationScreenGateway } from "../../components/portal/valuation-screen-client.ts";
 import {
   createSeededRandom,
@@ -1107,4 +1111,75 @@ export const labValuationScreenGateway: ValuationScreenGateway = {
   favorites: () => Promise.resolve(null),
   saveFavorites: () => Promise.resolve(),
   screen: (symbol) => Promise.resolve(labValuationRow(symbol)),
+};
+
+// Whole-market valuation scan: fake rows built on the per-symbol fake rows (SIF and WGO land in
+// the full list, GIII in the wide net).
+const labScanRow = (
+  symbol: string,
+  insider: ValuationScanInsider | null
+): ValuationScanRow => {
+  const row = labValuationRow(symbol);
+  return {
+    balanceDate: row.balanceDate,
+    cik: null,
+    equity: row.equity,
+    industry: "Demo industry (fake)",
+    insider,
+    list: row.list,
+    longTermDebt: row.longTermDebt,
+    longTermDebtReported: row.longTermDebtReported,
+    marketCap: row.marketCap,
+    name: `${symbol} Demo Co (fake)`,
+    netIncomeTtm: row.netIncomeTtm,
+    price: row.price,
+    revenueTtm: row.revenueTtm,
+    rules: row.rules,
+    sector: "Demo sector (fake)",
+    symbol,
+    ttmThrough: row.ttmThrough,
+    underFiveBillion: row.underFiveBillion,
+  };
+};
+
+export const LAB_VALUATION_SCAN: ValuationScanListOutput = {
+  insider: {
+    available: true,
+    days: 30,
+    lastOkAt: "2026-12-14T12:00:00.000Z",
+    newestCompleteDay: "2026-12-13",
+    overdue: false,
+  },
+  matched: 3,
+  rows: [
+    labScanRow("SIF", {
+      buyers: 3,
+      cluster: true,
+      filings: 4,
+      lastAcceptedAt: "2026-12-12T21:05:00.000Z",
+      value: 412_000,
+      valueIncomplete: false,
+    }),
+    labScanRow("WGO", null),
+    labScanRow("GIII", {
+      buyers: 1,
+      cluster: false,
+      filings: 1,
+      lastAcceptedAt: "2026-12-02T20:30:00.000Z",
+      value: 95_000,
+      valueIncomplete: true,
+    }),
+  ],
+  run: {
+    asOf: "2026-12-14",
+    collectedAt: "2026-12-14T23:00:00.000Z",
+    counts: { full: 2, outside: 4100, undecided: 900, wide: 1 },
+    source: "Demo scan (fake data)",
+    stored: 5003,
+    universe: 5600,
+  },
+};
+
+export const labValuationScanGateway: ValuationScanGateway = {
+  list: () => Promise.resolve(LAB_VALUATION_SCAN),
 };

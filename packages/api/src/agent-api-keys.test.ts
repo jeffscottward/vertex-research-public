@@ -302,6 +302,8 @@ describe("agent API key scope", () => {
       "marketNotes.recordChecks",
       "marketNotes.review",
       "researchScreen.tick",
+      "valuationScan.collect",
+      "valuationScan.list",
       "congressTrades.feed",
       "smartMoney.ranking",
       "marketRegime.get",

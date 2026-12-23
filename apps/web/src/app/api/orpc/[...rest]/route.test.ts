@@ -98,11 +98,11 @@ vi.mock("@darkfactory/api/server", async () => ({
   ).bufferBoundedRequest,
   createApiContext: mocks.createApiContext,
   createVertexLocalSetupService: vi.fn(() => undefined),
-  createVertexViewerGrantService: mocks.createVertexViewerGrantService,
   createVertexPlatformRequestDependencies: vi.fn(() => ({
     contextDependencies: {},
   })),
   createVertexRuntimeConfiguredOptions: vi.fn(() => ({ options: {} })),
+  createVertexViewerGrantService: mocks.createVertexViewerGrantService,
   resolveDeployStatusConfig: vi.fn(() => null),
   resolveJevConfig: vi.fn(() => null),
   resolveLseDataConfig: vi.fn(() => null),
@@ -144,6 +144,8 @@ const verifyOwnPassword = vi.hoisted(() => vi.fn(async () => true));
 vi.mock("../../../../lib/verify-own-password.ts", () => ({
   verifyOwnPassword,
 }));
+
+import { VALUATION_SCAN_REQUEST_MAX_BYTES } from "@darkfactory/api";
 
 import { CONTACT_REQUEST_MAX_BYTES } from "./contact-runtime.ts";
 import {
@@ -355,6 +357,46 @@ describe("oRPC Worker route composition", () => {
     expect((await forwarded.arrayBuffer()).byteLength).toBe(
       ORPC_REQUEST_MAX_BYTES
     );
+  });
+
+  it("accepts a whole-market scan on the collect path only, up to its own limit", async () => {
+    // 7,000 rows with typical text lengths, as the QuantVPS collector pushes them.
+    const rows = Array.from({ length: 7000 }, (_, index) => ({
+      balanceDate: "2026-09-30",
+      cik: String(1_000_000 + index),
+      equity: 1_234_567_890,
+      industry: "Industrial Machinery/Components",
+      longTermDebt: 234_567_890,
+      longTermDebtReported: true,
+      marketCap: 12_345_678_901,
+      name: "Example Industries Holdings Inc. Common Stock",
+      netIncomeTtm: 123_456_789,
+      price: 123.45,
+      revenueTtm: 2_345_678_901,
+      sector: "Consumer Discretionary",
+      symbol: "EXAMP",
+      ttmThrough: "2026-09-30",
+    }));
+    const body = JSON.stringify({ json: { rows } });
+    expect(body.length).toBeGreaterThan(ORPC_REQUEST_MAX_BYTES);
+    const send = (path: string, content: BodyInit) =>
+      POST(
+        new Request(`${ORIGIN}/api/orpc/${path}`, {
+          body: content,
+          headers: { "content-type": "application/json", origin: ORIGIN },
+          method: "POST",
+        })
+      );
+    expect((await send("valuationScan/collect", body)).status).toBe(202);
+    expect((await send("valuationScan/list", body)).status).toBe(413);
+    expect(
+      (
+        await send(
+          "valuationScan/collect",
+          new Uint8Array(VALUATION_SCAN_REQUEST_MAX_BYTES + 1)
+        )
+      ).status
+    ).toBe(413);
   });
 
   it("serves every exported HTTP method through the same scope", async () => {
@@ -585,12 +627,12 @@ describe("oRPC contact submission admission", () => {
     const request = new Request(
       "https://darkfactory.localhost/api/orpc/vertex/viewerGrants/grant",
       {
-        method: "POST",
+        body: "{}",
         headers: {
           "content-type": "application/json",
           origin: "https://untrusted.example",
         },
-        body: "{}",
+        method: "POST",
       }
     );
     const response = await POST(request);

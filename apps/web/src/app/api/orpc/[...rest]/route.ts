@@ -9,6 +9,7 @@ import { createPostHogAnalyticsPort } from "@darkfactory/analytics/server/postho
 import {
   CONTACT_ERRORS,
   CONTACT_LIMIT_CHECK_FAILED_MESSAGE,
+  valuationScanRequestMaxBytes,
   vertexWorkerRequestMaxBytes,
 } from "@darkfactory/api";
 import {
@@ -407,11 +408,12 @@ const handleOrpcRuntimeRequestInner = async (
     return forbiddenOriginResponse();
 
   // Cheap rejections and body bounding run before the scope opens a connection.
+  const { pathname } = new URL(request.url);
   const isContactSubmission =
-    method === "POST" &&
-    new URL(request.url).pathname === "/api/orpc/contact/submit";
+    method === "POST" && pathname === "/api/orpc/contact/submit";
   const maximumRequestBytes =
-    vertexWorkerRequestMaxBytes(new URL(request.url).pathname) ??
+    vertexWorkerRequestMaxBytes(pathname) ??
+    valuationScanRequestMaxBytes(pathname) ??
     ORPC_REQUEST_MAX_BYTES;
   const boundedRequest = BODY_BEARING_ORPC_METHODS.includes(method)
     ? isContactSubmission
