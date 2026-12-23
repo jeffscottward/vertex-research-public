@@ -26,8 +26,9 @@ export const FLOW_FAILED_BREAK_STATES = [
 ] as const;
 export const FLOW_FAILED_BREAK_LEVEL_NOTES = [
   "contract_roll",
-  "contract_unknown",
+  "contract_not_stored",
   "prior_incomplete",
+  "night_incomplete",
 ] as const;
 /** One signal per 5-minute candle from 09:30 to 16:25 at most, so the list is never cut. */
 export const FLOW_FAILED_BREAK_MAX_SIGNALS = 83;
@@ -65,7 +66,7 @@ export const FlowFailedBreakSignalSchema = z
 
 export const FlowFailedBreaksSchema = z
   .object({
-    /** End of the newest minute that the rules used, or null. */
+    /** End of the newest stored minute of the session that the rules may use, or null. */
     asOf: timestamp.nullable(),
     /** Why a previous-day or overnight level is missing, or null. */
     levelNote: z.enum(FLOW_FAILED_BREAK_LEVEL_NOTES).nullable(),

@@ -39,6 +39,7 @@ const MAX_MISSING_MINUTES = 10;
 /** 18:00 to 09:30 New York; a quiet night has some minutes without a trade. */
 const NIGHT_MINUTES = 930;
 const MIN_NIGHT_COVERAGE = 0.95;
+const CONTRACT_MINUTES = 5;
 
 type Repository = Pick<
   FlowRepository,
@@ -48,7 +49,7 @@ type Repository = Pick<
 type Prior = Readonly<{ day: string; rows: readonly FlowMinuteRecord[] }>;
 
 export type FlowFailedBreaksRows = Readonly<{
-  /** Contract of the first and the newest minute of the session and of the prior session's end. */
+  /** Contract at the start and the end of the session's rows and at the prior session's end. */
   contracts: Readonly<{
     first: string | null;
     newest: string | null;
@@ -91,19 +92,19 @@ export const readFlowFailedBreaksRows = async (
   if (!runsRules(session))
     return { contracts: empty, newest, prior: null, rows: [], session };
   const priorDay = previousNyseTradingDay(utcDayOfIso(session));
-  // The bare symbol is stored when IBKR did not name the contract: that is no proof of a match.
-  const contractAt = async (
-    row: FlowMinuteRecord | undefined
-  ): Promise<string | null> => {
-    if (row === undefined) return null;
-    const [found] = await repository.readTapeSeconds({
-      from: row.minute,
+  // The collector stores a minute before its contract name, so a few minutes are searched. The bare
+  // symbol is stored when IBKR did not name the contract: that is no proof of a match.
+  const contractsOf = async (
+    few: readonly FlowMinuteRecord[]
+  ): Promise<readonly string[]> => {
+    const [from, to] = [few[0], few.at(-1)];
+    if (from === undefined || to === undefined) return [];
+    const stored = await repository.readTapeSeconds({
+      from: from.minute,
       symbol,
-      to: new Date(row.minute.getTime() + MINUTE_MS),
+      to: new Date(to.minute.getTime() + MINUTE_MS),
     });
-    return found === undefined || found.contract === symbol
-      ? null
-      : found.contract;
+    return stored.map((row) => row.contract).filter((name) => name !== symbol);
   };
   const [rows, priorRows] = await Promise.all([
     repository.readMinutes({
@@ -118,12 +119,16 @@ export const readFlowFailedBreaksRows = async (
     }),
   ]);
   const [first, last, before] = await Promise.all([
-    contractAt(rows[0]),
-    contractAt(rows.at(-1)),
-    contractAt(priorRows.at(-1)),
+    contractsOf(rows.slice(0, CONTRACT_MINUTES)),
+    contractsOf(rows.slice(-CONTRACT_MINUTES)),
+    contractsOf(priorRows.slice(-CONTRACT_MINUTES)),
   ]);
   return {
-    contracts: { first, newest: last, prior: before },
+    contracts: {
+      first: first[0] ?? null,
+      newest: last.at(-1) ?? null,
+      prior: before.at(-1) ?? null,
+    },
     newest,
     prior: { day: priorDay, rows: priorRows },
     rows,
@@ -169,17 +174,19 @@ const levelsOf = (
 }> => {
   const { first, newest } = contracts;
   const whole = priorComplete(prior);
-  const overnight = rangeOf(newest !== null && first === newest ? night : []);
+  const wholeNight = night.length >= NIGHT_MINUTES * MIN_NIGHT_COVERAGE;
+  const overnight = rangeOf(
+    newest !== null && first === newest && wholeNight ? night : []
+  );
   const before = rangeOf(
     newest !== null && contracts.prior === newest && whole ? prior.rows : []
   );
   const note = ((): FlowFailedBreaks["levelNote"] => {
     if (!whole) return "prior_incomplete";
     if (newest === null || first === null || contracts.prior === null)
-      return "contract_unknown";
-    return first === newest && contracts.prior === newest
-      ? null
-      : "contract_roll";
+      return "contract_not_stored";
+    if (first !== newest || contracts.prior !== newest) return "contract_roll";
+    return wholeNight ? null : "night_incomplete";
   })();
   return {
     levels: {
@@ -251,13 +258,11 @@ export const buildFlowFailedBreaks = (
   const expected = clamp(minuteOf(now), regularMinutes);
   const { levels, note } = levelsOf(rows.contracts, rows.prior, night);
   const gap = firstGap(bars);
-  const complete =
-    note === null &&
-    recorded + MAX_MISSING_MINUTES >= expected &&
-    night.length >= NIGHT_MINUTES * MIN_NIGHT_COVERAGE;
+  const complete = note === null && recorded + MAX_MISSING_MINUTES >= expected;
+  const newestUsed = bars.at(-1);
   return {
     ...base,
-    asOf: at(through),
+    asOf: newestUsed === undefined ? null : at(newestUsed.minute + 1),
     levelNote: note,
     levels,
     minutes: { expected, recorded },

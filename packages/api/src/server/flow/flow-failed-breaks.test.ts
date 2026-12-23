@@ -48,22 +48,26 @@ const repositoryOf = (
   readMinutes: vi.fn(async ({ from, to }: Query) =>
     stored.filter((item) => item.minute >= from && item.minute < to)
   ),
-  readTapeSeconds: vi.fn(async ({ from }: Query) => {
-    const contract = contractOf(from);
-    return contract === null
-      ? []
-      : [
-          {
-            contract,
-            contracts: [],
-            covered: "1".repeat(60),
-            minute: from,
-            symbol: "NQ" as const,
-            totalTrades: 1,
-            trades: [],
-          },
-        ];
-  }),
+  readTapeSeconds: vi.fn(async ({ from, to }: Query) =>
+    stored
+      .filter((item) => item.minute >= from && item.minute < to)
+      .flatMap(({ minute }) => {
+        const contract = contractOf(minute);
+        return contract === null
+          ? []
+          : [
+              {
+                contract,
+                contracts: [],
+                covered: "1".repeat(60),
+                minute,
+                symbol: "NQ" as const,
+                totalTrades: 1,
+                trades: [],
+              },
+            ];
+      })
+  ),
 });
 
 /** Minutes [from, to) after 09:30 New York of a December day (UTC-5). */
@@ -199,7 +203,7 @@ describe("flow.failedBreaks assembly", () => {
     // The collector stores the bare symbol when IBKR did not name the contract.
     for (const name of [null, "NQ"])
       expect(await load(repositoryOf(stored, () => name))).toMatchObject({
-        levelNote: "contract_unknown",
+        levelNote: "contract_not_stored",
         levels: { onh: null, pdh: null },
         state: "partial",
       });
@@ -207,7 +211,7 @@ describe("flow.failedBreaks assembly", () => {
     const some = await load(
       repositoryOf(stored, (at) => (at.getTime() < open ? null : "NQH7"))
     );
-    expect(some.levelNote).toBe("contract_unknown");
+    expect(some.levelNote).toBe("contract_not_stored");
   });
 
   it("drops the previous day when it misses minutes, but accepts an early close", async () => {
@@ -270,11 +274,35 @@ describe("flow.failedBreaks assembly", () => {
     });
   });
 
-  it("is partial when much of the night is missing", async () => {
+  it("drops the overnight levels when much of the night is missing", async () => {
     expect(
-      (await load(repositoryOf([...monday, ...session(TUESDAY, -400, 60)])))
-        .state
-    ).toBe("partial");
+      await load(repositoryOf([...monday, ...session(TUESDAY, -400, 60)]))
+    ).toMatchObject({
+      levelNote: "night_incomplete",
+      levels: { onh: null, onl: null, pdh: 110, pdl: 90 },
+      state: "partial",
+    });
+  });
+
+  it("finds the contract when the newest minute has no name yet", async () => {
+    const stored = [...monday, ...session(TUESDAY, -930, 60)];
+    const newest = stored.at(-1)?.minute.getTime();
+    const document = await load(
+      repositoryOf(stored, (at) => (at.getTime() === newest ? null : "NQH7"))
+    );
+    expect(document).toMatchObject({ levelNote: null, state: "ok" });
+  });
+
+  it("has no time when the started session has no stored minute", async () => {
+    // Only Wednesday night is stored: the page still shows Tuesday, which has no rows.
+    expect(
+      await load(repositoryOf(session("2026-12-16", -930, -100)))
+    ).toMatchObject({
+      asOf: null,
+      minutes: { expected: 390, recorded: 0 },
+      session: TUESDAY,
+      state: "partial",
+    });
   });
 
   it("does not run the rule on a holiday or an early close", async () => {
