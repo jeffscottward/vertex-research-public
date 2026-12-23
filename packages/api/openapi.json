@@ -28974,6 +28974,217 @@
                             }
                           ]
                         },
+                        "uncertainty": {
+                          "properties": {
+                            "advisoryOnly": {
+                              "const": true
+                            },
+                            "bayesian": {
+                              "anyOf": [
+                                {
+                                  "properties": {
+                                    "annualizedPosteriorMean": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "ci90Lower": {
+                                      "type": "number"
+                                    },
+                                    "ci90Upper": {
+                                      "type": "number"
+                                    },
+                                    "ci95Lower": {
+                                      "type": "number"
+                                    },
+                                    "ci95Upper": {
+                                      "type": "number"
+                                    },
+                                    "degreesOfFreedom": {
+                                      "type": "number"
+                                    },
+                                    "n": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "posteriorMean": {
+                                      "type": "number"
+                                    },
+                                    "posteriorStdError": {
+                                      "type": "number"
+                                    },
+                                    "predictive90Lower": {
+                                      "type": "number"
+                                    },
+                                    "predictive90Upper": {
+                                      "type": "number"
+                                    },
+                                    "priorMean": {
+                                      "type": "number"
+                                    },
+                                    "priorStrength": {
+                                      "type": "number"
+                                    },
+                                    "probPositiveMean": {
+                                      "type": "number"
+                                    },
+                                    "probPositiveNext": {
+                                      "type": "number"
+                                    },
+                                    "sampleMean": {
+                                      "type": "number"
+                                    },
+                                    "shrinkageFactor": {
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "n",
+                                    "priorMean",
+                                    "priorStrength",
+                                    "shrinkageFactor",
+                                    "sampleMean",
+                                    "posteriorMean",
+                                    "annualizedPosteriorMean",
+                                    "posteriorStdError",
+                                    "degreesOfFreedom",
+                                    "ci90Lower",
+                                    "ci90Upper",
+                                    "ci95Lower",
+                                    "ci95Upper",
+                                    "probPositiveMean",
+                                    "predictive90Lower",
+                                    "predictive90Upper",
+                                    "probPositiveNext"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "bayesianReason": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "conformal": {
+                              "anyOf": [
+                                {
+                                  "properties": {
+                                    "calibrationWindow": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "coverageGap": {
+                                      "type": "number"
+                                    },
+                                    "covered": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "empiricalCoverage": {
+                                      "type": "number"
+                                    },
+                                    "evaluated": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "forecastWindow": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "latestLower": {
+                                      "type": "number"
+                                    },
+                                    "latestPointForecast": {
+                                      "type": "number"
+                                    },
+                                    "latestRadius": {
+                                      "type": "number"
+                                    },
+                                    "latestUpper": {
+                                      "type": "number"
+                                    },
+                                    "meanIntervalWidth": {
+                                      "type": "number"
+                                    },
+                                    "n": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "status": {
+                                      "enum": [
+                                        "calibrated",
+                                        "undercovered",
+                                        "overcovered"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "targetCoverage": {
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "n",
+                                    "forecastWindow",
+                                    "calibrationWindow",
+                                    "targetCoverage",
+                                    "evaluated",
+                                    "covered",
+                                    "empiricalCoverage",
+                                    "coverageGap",
+                                    "meanIntervalWidth",
+                                    "latestPointForecast",
+                                    "latestRadius",
+                                    "latestLower",
+                                    "latestUpper",
+                                    "status"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "conformalReason": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "advisoryOnly",
+                            "bayesian",
+                            "bayesianReason",
+                            "conformal",
+                            "conformalReason"
+                          ],
+                          "type": "object"
+                        },
                         "volatility": {
                           "properties": {
                             "garch": {
@@ -29149,7 +29360,8 @@
                         "volatility",
                         "significance",
                         "quitRules",
-                        "concentration"
+                        "concentration",
+                        "uncertainty"
                       ],
                       "type": "object"
                     },
@@ -33046,6 +33258,217 @@
                                 }
                               ]
                             },
+                            "uncertainty": {
+                              "properties": {
+                                "advisoryOnly": {
+                                  "const": true
+                                },
+                                "bayesian": {
+                                  "anyOf": [
+                                    {
+                                      "properties": {
+                                        "annualizedPosteriorMean": {
+                                          "anyOf": [
+                                            {
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "ci90Lower": {
+                                          "type": "number"
+                                        },
+                                        "ci90Upper": {
+                                          "type": "number"
+                                        },
+                                        "ci95Lower": {
+                                          "type": "number"
+                                        },
+                                        "ci95Upper": {
+                                          "type": "number"
+                                        },
+                                        "degreesOfFreedom": {
+                                          "type": "number"
+                                        },
+                                        "n": {
+                                          "maximum": 9007199254740991,
+                                          "minimum": -9007199254740991,
+                                          "type": "integer"
+                                        },
+                                        "posteriorMean": {
+                                          "type": "number"
+                                        },
+                                        "posteriorStdError": {
+                                          "type": "number"
+                                        },
+                                        "predictive90Lower": {
+                                          "type": "number"
+                                        },
+                                        "predictive90Upper": {
+                                          "type": "number"
+                                        },
+                                        "priorMean": {
+                                          "type": "number"
+                                        },
+                                        "priorStrength": {
+                                          "type": "number"
+                                        },
+                                        "probPositiveMean": {
+                                          "type": "number"
+                                        },
+                                        "probPositiveNext": {
+                                          "type": "number"
+                                        },
+                                        "sampleMean": {
+                                          "type": "number"
+                                        },
+                                        "shrinkageFactor": {
+                                          "type": "number"
+                                        }
+                                      },
+                                      "required": [
+                                        "n",
+                                        "priorMean",
+                                        "priorStrength",
+                                        "shrinkageFactor",
+                                        "sampleMean",
+                                        "posteriorMean",
+                                        "annualizedPosteriorMean",
+                                        "posteriorStdError",
+                                        "degreesOfFreedom",
+                                        "ci90Lower",
+                                        "ci90Upper",
+                                        "ci95Lower",
+                                        "ci95Upper",
+                                        "probPositiveMean",
+                                        "predictive90Lower",
+                                        "predictive90Upper",
+                                        "probPositiveNext"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "bayesianReason": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "conformal": {
+                                  "anyOf": [
+                                    {
+                                      "properties": {
+                                        "calibrationWindow": {
+                                          "maximum": 9007199254740991,
+                                          "minimum": -9007199254740991,
+                                          "type": "integer"
+                                        },
+                                        "coverageGap": {
+                                          "type": "number"
+                                        },
+                                        "covered": {
+                                          "maximum": 9007199254740991,
+                                          "minimum": -9007199254740991,
+                                          "type": "integer"
+                                        },
+                                        "empiricalCoverage": {
+                                          "type": "number"
+                                        },
+                                        "evaluated": {
+                                          "maximum": 9007199254740991,
+                                          "minimum": -9007199254740991,
+                                          "type": "integer"
+                                        },
+                                        "forecastWindow": {
+                                          "maximum": 9007199254740991,
+                                          "minimum": -9007199254740991,
+                                          "type": "integer"
+                                        },
+                                        "latestLower": {
+                                          "type": "number"
+                                        },
+                                        "latestPointForecast": {
+                                          "type": "number"
+                                        },
+                                        "latestRadius": {
+                                          "type": "number"
+                                        },
+                                        "latestUpper": {
+                                          "type": "number"
+                                        },
+                                        "meanIntervalWidth": {
+                                          "type": "number"
+                                        },
+                                        "n": {
+                                          "maximum": 9007199254740991,
+                                          "minimum": -9007199254740991,
+                                          "type": "integer"
+                                        },
+                                        "status": {
+                                          "enum": [
+                                            "calibrated",
+                                            "undercovered",
+                                            "overcovered"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "targetCoverage": {
+                                          "type": "number"
+                                        }
+                                      },
+                                      "required": [
+                                        "n",
+                                        "forecastWindow",
+                                        "calibrationWindow",
+                                        "targetCoverage",
+                                        "evaluated",
+                                        "covered",
+                                        "empiricalCoverage",
+                                        "coverageGap",
+                                        "meanIntervalWidth",
+                                        "latestPointForecast",
+                                        "latestRadius",
+                                        "latestLower",
+                                        "latestUpper",
+                                        "status"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "conformalReason": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "advisoryOnly",
+                                "bayesian",
+                                "bayesianReason",
+                                "conformal",
+                                "conformalReason"
+                              ],
+                              "type": "object"
+                            },
                             "volatility": {
                               "properties": {
                                 "garch": {
@@ -33221,7 +33644,8 @@
                             "volatility",
                             "significance",
                             "quitRules",
-                            "concentration"
+                            "concentration",
+                            "uncertainty"
                           ],
                           "type": "object"
                         },
@@ -155242,6 +155666,303 @@
                       "type": "string",
                       "x-native-type": "date"
                     },
+                    "diagnostics": {
+                      "properties": {
+                        "advisoryOnly": {
+                          "const": true
+                        },
+                        "adwin": {
+                          "anyOf": [
+                            {
+                              "properties": {
+                                "bound": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "changeAt": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "confidenceDelta": {
+                                  "type": "number"
+                                },
+                                "detected": {
+                                  "type": "boolean"
+                                },
+                                "meanDelta": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "priorMean": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "recentMean": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "sample": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "splitIndex": {
+                                  "anyOf": [
+                                    {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "bound",
+                                "changeAt",
+                                "confidenceDelta",
+                                "detected",
+                                "meanDelta",
+                                "priorMean",
+                                "recentMean",
+                                "sample",
+                                "splitIndex"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "adwinReason": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "distribution": {
+                          "anyOf": [
+                            {
+                              "properties": {
+                                "baselineSamples": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "forwardSamples": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "ksPValue": {
+                                  "type": "number"
+                                },
+                                "ksStatistic": {
+                                  "type": "number"
+                                },
+                                "level": {
+                                  "enum": [
+                                    "ok",
+                                    "warn",
+                                    "alert"
+                                  ],
+                                  "type": "string"
+                                },
+                                "normalizedWasserstein": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "psi": {
+                                  "type": "number"
+                                },
+                                "psiBand": {
+                                  "enum": [
+                                    "stable",
+                                    "moderate",
+                                    "significant"
+                                  ],
+                                  "type": "string"
+                                },
+                                "psiBins": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "wasserstein": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "baselineSamples",
+                                "forwardSamples",
+                                "ksPValue",
+                                "ksStatistic",
+                                "level",
+                                "normalizedWasserstein",
+                                "psi",
+                                "psiBand",
+                                "psiBins",
+                                "wasserstein"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "distributionReason": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "pageHinkley": {
+                          "anyOf": [
+                            {
+                              "properties": {
+                                "changeAt": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "changeIndex": {
+                                  "anyOf": [
+                                    {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "delta": {
+                                  "type": "number"
+                                },
+                                "detected": {
+                                  "type": "boolean"
+                                },
+                                "direction": {
+                                  "enum": [
+                                    "degradation",
+                                    "improvement",
+                                    "none"
+                                  ],
+                                  "type": "string"
+                                },
+                                "maxDownwardScore": {
+                                  "type": "number"
+                                },
+                                "maxUpwardScore": {
+                                  "type": "number"
+                                },
+                                "sample": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "scaleStd": {
+                                  "type": "number"
+                                },
+                                "threshold": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "changeAt",
+                                "changeIndex",
+                                "delta",
+                                "detected",
+                                "direction",
+                                "maxDownwardScore",
+                                "maxUpwardScore",
+                                "sample",
+                                "scaleStd",
+                                "threshold"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "pageHinkleyReason": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "advisoryOnly",
+                        "adwin",
+                        "adwinReason",
+                        "distribution",
+                        "distributionReason",
+                        "pageHinkley",
+                        "pageHinkleyReason"
+                      ],
+                      "type": "object"
+                    },
                     "id": {
                       "type": "string"
                     },
@@ -155466,6 +156187,7 @@
                     "alerts",
                     "baseline",
                     "checks",
+                    "diagnostics",
                     "points",
                     "trades"
                   ],
@@ -156106,6 +156828,303 @@
                       "type": "string",
                       "x-native-type": "date"
                     },
+                    "diagnostics": {
+                      "properties": {
+                        "advisoryOnly": {
+                          "const": true
+                        },
+                        "adwin": {
+                          "anyOf": [
+                            {
+                              "properties": {
+                                "bound": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "changeAt": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "confidenceDelta": {
+                                  "type": "number"
+                                },
+                                "detected": {
+                                  "type": "boolean"
+                                },
+                                "meanDelta": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "priorMean": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "recentMean": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "sample": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "splitIndex": {
+                                  "anyOf": [
+                                    {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "bound",
+                                "changeAt",
+                                "confidenceDelta",
+                                "detected",
+                                "meanDelta",
+                                "priorMean",
+                                "recentMean",
+                                "sample",
+                                "splitIndex"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "adwinReason": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "distribution": {
+                          "anyOf": [
+                            {
+                              "properties": {
+                                "baselineSamples": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "forwardSamples": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "ksPValue": {
+                                  "type": "number"
+                                },
+                                "ksStatistic": {
+                                  "type": "number"
+                                },
+                                "level": {
+                                  "enum": [
+                                    "ok",
+                                    "warn",
+                                    "alert"
+                                  ],
+                                  "type": "string"
+                                },
+                                "normalizedWasserstein": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "psi": {
+                                  "type": "number"
+                                },
+                                "psiBand": {
+                                  "enum": [
+                                    "stable",
+                                    "moderate",
+                                    "significant"
+                                  ],
+                                  "type": "string"
+                                },
+                                "psiBins": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "wasserstein": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "baselineSamples",
+                                "forwardSamples",
+                                "ksPValue",
+                                "ksStatistic",
+                                "level",
+                                "normalizedWasserstein",
+                                "psi",
+                                "psiBand",
+                                "psiBins",
+                                "wasserstein"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "distributionReason": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "pageHinkley": {
+                          "anyOf": [
+                            {
+                              "properties": {
+                                "changeAt": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "changeIndex": {
+                                  "anyOf": [
+                                    {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "delta": {
+                                  "type": "number"
+                                },
+                                "detected": {
+                                  "type": "boolean"
+                                },
+                                "direction": {
+                                  "enum": [
+                                    "degradation",
+                                    "improvement",
+                                    "none"
+                                  ],
+                                  "type": "string"
+                                },
+                                "maxDownwardScore": {
+                                  "type": "number"
+                                },
+                                "maxUpwardScore": {
+                                  "type": "number"
+                                },
+                                "sample": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "scaleStd": {
+                                  "type": "number"
+                                },
+                                "threshold": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "changeAt",
+                                "changeIndex",
+                                "delta",
+                                "detected",
+                                "direction",
+                                "maxDownwardScore",
+                                "maxUpwardScore",
+                                "sample",
+                                "scaleStd",
+                                "threshold"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "pageHinkleyReason": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "advisoryOnly",
+                        "adwin",
+                        "adwinReason",
+                        "distribution",
+                        "distributionReason",
+                        "pageHinkley",
+                        "pageHinkleyReason"
+                      ],
+                      "type": "object"
+                    },
                     "id": {
                       "type": "string"
                     },
@@ -156330,6 +157349,7 @@
                     "alerts",
                     "baseline",
                     "checks",
+                    "diagnostics",
                     "points",
                     "trades"
                   ],
@@ -157038,6 +158058,303 @@
                           "type": "string",
                           "x-native-type": "date"
                         },
+                        "diagnostics": {
+                          "properties": {
+                            "advisoryOnly": {
+                              "const": true
+                            },
+                            "adwin": {
+                              "anyOf": [
+                                {
+                                  "properties": {
+                                    "bound": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "changeAt": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "confidenceDelta": {
+                                      "type": "number"
+                                    },
+                                    "detected": {
+                                      "type": "boolean"
+                                    },
+                                    "meanDelta": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "priorMean": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "recentMean": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "sample": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "splitIndex": {
+                                      "anyOf": [
+                                        {
+                                          "maximum": 9007199254740991,
+                                          "minimum": -9007199254740991,
+                                          "type": "integer"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "bound",
+                                    "changeAt",
+                                    "confidenceDelta",
+                                    "detected",
+                                    "meanDelta",
+                                    "priorMean",
+                                    "recentMean",
+                                    "sample",
+                                    "splitIndex"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "adwinReason": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "distribution": {
+                              "anyOf": [
+                                {
+                                  "properties": {
+                                    "baselineSamples": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "forwardSamples": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "ksPValue": {
+                                      "type": "number"
+                                    },
+                                    "ksStatistic": {
+                                      "type": "number"
+                                    },
+                                    "level": {
+                                      "enum": [
+                                        "ok",
+                                        "warn",
+                                        "alert"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "normalizedWasserstein": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "psi": {
+                                      "type": "number"
+                                    },
+                                    "psiBand": {
+                                      "enum": [
+                                        "stable",
+                                        "moderate",
+                                        "significant"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "psiBins": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "wasserstein": {
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "baselineSamples",
+                                    "forwardSamples",
+                                    "ksPValue",
+                                    "ksStatistic",
+                                    "level",
+                                    "normalizedWasserstein",
+                                    "psi",
+                                    "psiBand",
+                                    "psiBins",
+                                    "wasserstein"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "distributionReason": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "pageHinkley": {
+                              "anyOf": [
+                                {
+                                  "properties": {
+                                    "changeAt": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "changeIndex": {
+                                      "anyOf": [
+                                        {
+                                          "maximum": 9007199254740991,
+                                          "minimum": -9007199254740991,
+                                          "type": "integer"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "delta": {
+                                      "type": "number"
+                                    },
+                                    "detected": {
+                                      "type": "boolean"
+                                    },
+                                    "direction": {
+                                      "enum": [
+                                        "degradation",
+                                        "improvement",
+                                        "none"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "maxDownwardScore": {
+                                      "type": "number"
+                                    },
+                                    "maxUpwardScore": {
+                                      "type": "number"
+                                    },
+                                    "sample": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "scaleStd": {
+                                      "type": "number"
+                                    },
+                                    "threshold": {
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "changeAt",
+                                    "changeIndex",
+                                    "delta",
+                                    "detected",
+                                    "direction",
+                                    "maxDownwardScore",
+                                    "maxUpwardScore",
+                                    "sample",
+                                    "scaleStd",
+                                    "threshold"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "pageHinkleyReason": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "advisoryOnly",
+                            "adwin",
+                            "adwinReason",
+                            "distribution",
+                            "distributionReason",
+                            "pageHinkley",
+                            "pageHinkleyReason"
+                          ],
+                          "type": "object"
+                        },
                         "id": {
                           "type": "string"
                         },
@@ -157262,6 +158579,7 @@
                         "alerts",
                         "baseline",
                         "checks",
+                        "diagnostics",
                         "points",
                         "trades"
                       ],
@@ -158021,6 +159339,303 @@
                       "type": "string",
                       "x-native-type": "date"
                     },
+                    "diagnostics": {
+                      "properties": {
+                        "advisoryOnly": {
+                          "const": true
+                        },
+                        "adwin": {
+                          "anyOf": [
+                            {
+                              "properties": {
+                                "bound": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "changeAt": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "confidenceDelta": {
+                                  "type": "number"
+                                },
+                                "detected": {
+                                  "type": "boolean"
+                                },
+                                "meanDelta": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "priorMean": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "recentMean": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "sample": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "splitIndex": {
+                                  "anyOf": [
+                                    {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "bound",
+                                "changeAt",
+                                "confidenceDelta",
+                                "detected",
+                                "meanDelta",
+                                "priorMean",
+                                "recentMean",
+                                "sample",
+                                "splitIndex"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "adwinReason": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "distribution": {
+                          "anyOf": [
+                            {
+                              "properties": {
+                                "baselineSamples": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "forwardSamples": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "ksPValue": {
+                                  "type": "number"
+                                },
+                                "ksStatistic": {
+                                  "type": "number"
+                                },
+                                "level": {
+                                  "enum": [
+                                    "ok",
+                                    "warn",
+                                    "alert"
+                                  ],
+                                  "type": "string"
+                                },
+                                "normalizedWasserstein": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "psi": {
+                                  "type": "number"
+                                },
+                                "psiBand": {
+                                  "enum": [
+                                    "stable",
+                                    "moderate",
+                                    "significant"
+                                  ],
+                                  "type": "string"
+                                },
+                                "psiBins": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "wasserstein": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "baselineSamples",
+                                "forwardSamples",
+                                "ksPValue",
+                                "ksStatistic",
+                                "level",
+                                "normalizedWasserstein",
+                                "psi",
+                                "psiBand",
+                                "psiBins",
+                                "wasserstein"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "distributionReason": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "pageHinkley": {
+                          "anyOf": [
+                            {
+                              "properties": {
+                                "changeAt": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "changeIndex": {
+                                  "anyOf": [
+                                    {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "delta": {
+                                  "type": "number"
+                                },
+                                "detected": {
+                                  "type": "boolean"
+                                },
+                                "direction": {
+                                  "enum": [
+                                    "degradation",
+                                    "improvement",
+                                    "none"
+                                  ],
+                                  "type": "string"
+                                },
+                                "maxDownwardScore": {
+                                  "type": "number"
+                                },
+                                "maxUpwardScore": {
+                                  "type": "number"
+                                },
+                                "sample": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "scaleStd": {
+                                  "type": "number"
+                                },
+                                "threshold": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "changeAt",
+                                "changeIndex",
+                                "delta",
+                                "detected",
+                                "direction",
+                                "maxDownwardScore",
+                                "maxUpwardScore",
+                                "sample",
+                                "scaleStd",
+                                "threshold"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "pageHinkleyReason": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "advisoryOnly",
+                        "adwin",
+                        "adwinReason",
+                        "distribution",
+                        "distributionReason",
+                        "pageHinkley",
+                        "pageHinkleyReason"
+                      ],
+                      "type": "object"
+                    },
                     "id": {
                       "type": "string"
                     },
@@ -158245,6 +159860,7 @@
                     "alerts",
                     "baseline",
                     "checks",
+                    "diagnostics",
                     "points",
                     "trades"
                   ],

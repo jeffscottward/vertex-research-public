@@ -197,6 +197,18 @@ const monitorOf = (
     label: "TEST 1d smaCross",
     seriesSha256: "b".repeat(64),
   },
+  diagnostics: {
+    advisoryOnly: true,
+    adwin: null,
+    adwinReason:
+      "ADWIN mean-shift detection needs at least 10 forward returns (has 2).",
+    distribution: null,
+    distributionReason:
+      "Distribution drift needs at least 10 baseline returns (has 1) and 10 forward returns (has 2).",
+    pageHinkley: null,
+    pageHinkleyReason:
+      "Page-Hinkley change-point detection needs at least 10 forward returns (has 2).",
+  },
   checks: [
     checkOf("drawdown", { level: "alert", ratio: 1.6 }),
     checkOf("losingStreak", { forward: 3, level: "warn" }),
@@ -839,5 +851,141 @@ describe("ForwardDriftWorkspace", () => {
       await expect(call()).rejects.toBeDefined();
     expect(fetchSpy).toHaveBeenCalledTimes(8);
     fetchSpy.mockRestore();
+  });
+
+  it("renders populated statistical distribution drift and online change-point diagnostics", async () => {
+    const withDiag = monitorOf({
+      diagnostics: {
+        advisoryOnly: true,
+        adwin: {
+          bound: 0.012,
+          changeAt: Date.UTC(2026, 9, 20),
+          confidenceDelta: 0.02,
+          detected: true,
+          meanDelta: -0.025,
+          priorMean: 0.008,
+          recentMean: -0.017,
+          sample: 40,
+          splitIndex: 20,
+        },
+        adwinReason: null,
+        distribution: {
+          baselineSamples: 60,
+          forwardSamples: 40,
+          ksPValue: 0.0004,
+          ksStatistic: 0.42,
+          level: "alert",
+          normalizedWasserstein: 1.35,
+          psi: 0.31,
+          psiBand: "significant",
+          psiBins: 8,
+          wasserstein: 0.018,
+        },
+        distributionReason: null,
+        pageHinkley: {
+          changeAt: Date.UTC(2026, 9, 21),
+          changeIndex: 21,
+          delta: 0.05,
+          detected: true,
+          direction: "degradation",
+          maxDownwardScore: 14.2,
+          maxUpwardScore: 1.1,
+          sample: 40,
+          scaleStd: 0.01,
+          threshold: 10,
+        },
+        pageHinkleyReason: null,
+      },
+    });
+    const gateway: ForwardDriftGateway = {
+      acknowledge: async () => alertOf("a1"),
+      create: async () => withDiag,
+      get: async () => withDiag,
+      list: async () => ({ monitors: [summaryOf("m1")], openAlerts: [] }),
+      paperSet: async () => withDiag,
+      paperTick: async () => null,
+      record: async () => ({ monitor: withDiag, raised: [] }),
+      runs: async () => [runOf("r1")],
+    };
+    const { container } = await mount(
+      <ForwardDriftWorkspace gateway={gateway} />
+    );
+    await click(buttonNamed("Monitor m1"));
+    expect(
+      container.querySelector("[data-statistical-drift]")?.textContent
+    ).toContain("0.420 (<0.001)");
+    expect(
+      container.querySelector("[data-distribution-drift]")?.textContent
+    ).toContain("1.35σ");
+    expect(
+      container.querySelector("[data-page-hinkley-drift]")?.textContent
+    ).toContain("degradation");
+    expect(
+      container.querySelector("[data-adwin-drift]")?.textContent
+    ).toContain("2026-10-20");
+
+    // Also cover non-detected / null normalizedWasserstein / normal p-value formatting branches
+    const calmDiag = monitorOf({
+      diagnostics: {
+        advisoryOnly: true,
+        adwin: {
+          bound: null,
+          changeAt: null,
+          confidenceDelta: 0.02,
+          detected: false,
+          meanDelta: null,
+          priorMean: null,
+          recentMean: null,
+          sample: 20,
+          splitIndex: null,
+        },
+        adwinReason: null,
+        distribution: {
+          baselineSamples: 20,
+          forwardSamples: 20,
+          ksPValue: 0.42,
+          ksStatistic: 0.12,
+          level: "ok",
+          normalizedWasserstein: null,
+          psi: 0.03,
+          psiBand: "stable",
+          psiBins: 4,
+          wasserstein: 0.002,
+        },
+        distributionReason: null,
+        pageHinkley: {
+          changeAt: null,
+          changeIndex: null,
+          delta: 0.05,
+          detected: false,
+          direction: "none",
+          maxDownwardScore: 1.2,
+          maxUpwardScore: 0.9,
+          sample: 20,
+          scaleStd: 0.01,
+          threshold: 10,
+        },
+        pageHinkleyReason: null,
+      },
+    });
+    const calmGateway: ForwardDriftGateway = {
+      ...gateway,
+      get: async () => calmDiag,
+    };
+    const calmMount = await mount(
+      <ForwardDriftWorkspace gateway={calmGateway} />
+    );
+    await click(
+      [...calmMount.container.querySelectorAll("button")].find(
+        (node) => node.textContent === "Monitor m1"
+      )
+    );
+    expect(
+      calmMount.container.querySelector("[data-distribution-drift]")
+        ?.textContent
+    ).toContain("0.120 (0.420)");
+    expect(
+      calmMount.container.querySelector("[data-adwin-drift]")?.textContent
+    ).toContain("none");
   });
 });

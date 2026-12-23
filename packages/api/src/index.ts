@@ -420,6 +420,13 @@ export {
   type NewDecisionLedgerInput,
   verifyDecisionLedger,
 } from "./quant-lab/quant-decision-ledger.ts";
+export {
+  type AdwinResult,
+  type DistributionDriftResult,
+  evaluateStatisticalDrift,
+  type PageHinkleyResult,
+  type StatisticalDriftDiagnostics,
+} from "./quant-lab/quant-drift-stats.ts";
 export { inspectFinancialTextForInjection } from "./quant-lab/quant-info-injection-guard.ts";
 export {
   analyzeMicrostructure,
@@ -440,6 +447,12 @@ export {
   evaluatePaperToLiveReadiness,
   evaluatePostTradeReview,
 } from "./quant-lab/quant-paper-readiness.ts";
+export {
+  type BayesianReturnUncertainty,
+  type ConformalReturnIntervals,
+  type UncertaintyDiagnostics,
+  uncertaintyDiagnostics,
+} from "./quant-lab/quant-uncertainty.ts";
 export { OWNER_RISK_CAPS, suggestAllocation } from "./risk-allocator.ts";
 export {
   type AggregateGreeks,

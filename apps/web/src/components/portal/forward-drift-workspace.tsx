@@ -507,6 +507,144 @@ const RecordForm = ({
   );
 };
 
+const formatDriftTimestamp = (ms: number | null): string =>
+  ms === null ? "No shift" : new Date(ms).toISOString().slice(0, 10);
+
+const formatDriftPercent = (value: number | null): string =>
+  value === null ? "No shift" : `${(value * 100).toFixed(2)}%`;
+
+const StatisticalDriftPanel = ({
+  diagnostics,
+}: Readonly<{ diagnostics: ForwardDriftMonitor["diagnostics"] }>) => {
+  const {
+    adwin,
+    adwinReason,
+    distribution,
+    distributionReason,
+    pageHinkley,
+    pageHinkleyReason,
+  } = diagnostics;
+
+  return (
+    <section
+      aria-label="Statistical distribution drift and online change-point diagnostics"
+      className="grid grid-cols-1 gap-3 rounded-lg border border-border bg-card p-3"
+      data-statistical-drift
+    >
+      <div className="space-y-1">
+        <h3 className="font-semibold text-sm">
+          Statistical drift &amp; online change-point diagnostics
+        </h3>
+        <p className="text-muted-foreground text-xs">
+          Advisory research diagnostics comparing baseline and paper return
+          distributions (KS, PSI, Wasserstein-1) and scanning paper returns
+          causally for regime shifts (Page-Hinkley, ADWIN). Paper data only.
+        </p>
+      </div>
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+        <div
+          className="space-y-1 rounded-md border border-border/70 p-2.5 text-xs"
+          data-distribution-drift
+        >
+          <p className="font-medium text-foreground">
+            Distribution drift (KS · PSI · W1)
+          </p>
+          {distribution === null ? (
+            <p className="text-muted-foreground">{distributionReason}</p>
+          ) : (
+            <dl className="grid grid-cols-2 gap-x-2 gap-y-1 font-mono">
+              <dt className="text-muted-foreground">Status</dt>
+              <dd className="text-right font-semibold uppercase">
+                {distribution.level}
+              </dd>
+              <dt className="text-muted-foreground">KS D (p)</dt>
+              <dd className="text-right">
+                {distribution.ksStatistic.toFixed(3)} (
+                {distribution.ksPValue < 0.001
+                  ? "<0.001"
+                  : distribution.ksPValue.toFixed(3)}
+                )
+              </dd>
+              <dt className="text-muted-foreground">
+                PSI ({distribution.psiBins} bins)
+              </dt>
+              <dd className="text-right">
+                {distribution.psi.toFixed(3)} ({distribution.psiBand})
+              </dd>
+              <dt className="text-muted-foreground">Wasserstein-1</dt>
+              <dd className="text-right">
+                {formatDriftPercent(distribution.wasserstein)}
+                {distribution.normalizedWasserstein === null
+                  ? ""
+                  : ` (${distribution.normalizedWasserstein.toFixed(2)}σ)`}
+              </dd>
+            </dl>
+          )}
+        </div>
+        <div
+          className="space-y-1 rounded-md border border-border/70 p-2.5 text-xs"
+          data-page-hinkley-drift
+        >
+          <p className="font-medium text-foreground">
+            Page-Hinkley stream test
+          </p>
+          {pageHinkley === null ? (
+            <p className="text-muted-foreground">{pageHinkleyReason}</p>
+          ) : (
+            <dl className="grid grid-cols-2 gap-x-2 gap-y-1 font-mono">
+              <dt className="text-muted-foreground">Shift</dt>
+              <dd className="text-right font-semibold uppercase">
+                {pageHinkley.detected ? pageHinkley.direction : "none"}
+              </dd>
+              <dt className="text-muted-foreground">Down / Up score</dt>
+              <dd className="text-right">
+                {pageHinkley.maxDownwardScore.toFixed(2)} /{" "}
+                {pageHinkley.maxUpwardScore.toFixed(2)}
+              </dd>
+              <dt className="text-muted-foreground">Threshold</dt>
+              <dd className="text-right">{pageHinkley.threshold.toFixed(1)}</dd>
+              <dt className="text-muted-foreground">Detected at</dt>
+              <dd className="text-right">
+                {formatDriftTimestamp(pageHinkley.changeAt)}
+              </dd>
+            </dl>
+          )}
+        </div>
+        <div
+          className="space-y-1 rounded-md border border-border/70 p-2.5 text-xs"
+          data-adwin-drift
+        >
+          <p className="font-medium text-foreground">ADWIN adaptive window</p>
+          {adwin === null ? (
+            <p className="text-muted-foreground">{adwinReason}</p>
+          ) : (
+            <dl className="grid grid-cols-2 gap-x-2 gap-y-1 font-mono">
+              <dt className="text-muted-foreground">Mean shift</dt>
+              <dd className="text-right font-semibold uppercase">
+                {adwin.detected ? "detected" : "none"}
+              </dd>
+              <dt className="text-muted-foreground">Prior / Recent</dt>
+              <dd className="text-right">
+                {formatDriftPercent(adwin.priorMean)} /{" "}
+                {formatDriftPercent(adwin.recentMean)}
+              </dd>
+              <dt className="text-muted-foreground">Delta / Bound</dt>
+              <dd className="text-right">
+                {formatDriftPercent(adwin.meanDelta)} /{" "}
+                {formatDriftPercent(adwin.bound)}
+              </dd>
+              <dt className="text-muted-foreground">Split date</dt>
+              <dd className="text-right">
+                {formatDriftTimestamp(adwin.changeAt)}
+              </dd>
+            </dl>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+};
+
 /** One-line summary of a paper tick for the status line. */
 const describeTick = (result: PaperForwardTickResult | null): string =>
   result === null
@@ -676,6 +814,7 @@ const DriftPanel = ({
           Dashed: backtest baseline. Solid: paper. Both start at 1.
         </figcaption>
       </figure>
+      <StatisticalDriftPanel diagnostics={monitor.diagnostics} />
       <PaperRunner
         gateway={gateway}
         key={`paper-${monitor.id}`}

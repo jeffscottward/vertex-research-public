@@ -56,6 +56,16 @@ Rules for division and missing data:
 
 `create` accepts per-check overrides of the thresholds. For "higher is worse" checks the alert threshold must be at or above the warn threshold; for "lower is worse" checks it must be at or below.
 
+## Statistical drift and online change-point diagnostics
+
+Implemented in `packages/api/src/quant-lab/quant-drift-stats.ts` and returned as `monitor.diagnostics` (`advisoryOnly: true`). These diagnostics do not alter the five ratio checks or alert rules and remain paper-only research output.
+
+| Diagnostic | Method | Minimum data |
+| --- | --- | --- |
+| Distribution drift (KS, PSI, Wasserstein-1) | Compares simple per-period returns from `baseline.equity` and paper `points`: two-sample Kolmogorov-Smirnov statistic `D` with Stephens-adjusted asymptotic p-value, Population Stability Index across adaptive baseline quantile bins (Laplace-smoothed), and exact 1D Wasserstein-1 distance plus baseline-standard-deviation effect size. Advisory status: `alert` when KS `p < 0.01` or `PSI >= 0.25`; `warn` when KS `p < 0.05` or `PSI >= 0.10`; else `ok`. | 10 baseline returns and 10 forward returns |
+| Page-Hinkley stream test | Strictly causal sequential mean-shift test (Page 1954) on forward returns standardized by baseline return standard deviation (`delta = 0.05`, `threshold = 10`). Tracks both downward degradation and upward improvement scores and records the first crossing timestamp. | 10 forward returns with non-zero volatility |
+| ADWIN adaptive window | Strictly causal adaptive-window mean-shift scan (Bifet and Gavalda 2007 Bernstein cut bound, `confidenceDelta = 0.02`, `minSubWindow = 5`) across trailing prefixes up to 250 returns. Reports the first split date, prior and recent means, and bound. | 10 forward returns |
+
 ## Alerts
 
 After each recording, a check raises one alert when its level is warn or alert and more severe than its level after the previous recording. An unchanged level, or a fall from alert to warn, raises nothing. A check that returns to ok or insufficient and crosses again raises a new alert.
