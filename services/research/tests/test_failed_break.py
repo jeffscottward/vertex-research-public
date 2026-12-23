@@ -320,6 +320,16 @@ def test_short_sessions_are_skipped_but_keep_levels(tmp_path):
     assert built[-1].levels == Levels(2002, 1990, None, None)
 
 
+def test_a_hole_in_the_bars_stops_the_run(tmp_path, capsys):
+    days = weekdays(date(2026, 2, 17), 20)
+    write_contract(tmp_path, "202603", [d for d in days if d != days[17]], 1000, lambda _d: 5)
+    assert run.build_nq_days(run.load_contracts(str(tmp_path)))[1]["missing"] == [days[17].isoformat()]
+    with pytest.raises(SystemExit):
+        run.main(["--nq", str(tmp_path), "--out", str(tmp_path / "out.json")])
+    assert days[17].isoformat() in capsys.readouterr().err
+    assert run.build_nq_days({}) == ([], {"sessions": 0, "missing": [], "first": None, "last": None, "skipped": [], "rolls": []})
+
+
 def yahoo(path, days, value):
     stamps = [epoch(d, 0) for d in days]
     path.write_text(json.dumps({"chart": {"result": [{"timestamp": stamps, "indicators": {

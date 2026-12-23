@@ -53,6 +53,7 @@ SMA_SESSIONS = 20
 SPLIT = date(2026, 1, 1)
 END = date(2026, 12, 22)  # the last session of the frozen study; later files never extend it
 REEL_EXAMPLE = date(2026, 6, 29)
+SPECIAL_CLOSURES = frozenset({date(2025, 1, 9)})  # national day of mourning; the calendar has the regular holidays only
 MIN_GRADED = 100
 BIASES = ("sma20", "prevday", "mom5")
 
@@ -113,12 +114,21 @@ def _bias(closes: Sequence[float], previous: Sequence[Bar]) -> dict[str, int]:
     }
 
 
+def trading_days(ordered: Sequence[date]) -> list[date]:
+    """Every NYSE trading day from the first to the last stored session."""
+    if not ordered:
+        return []
+    span = (ordered[-1] - ordered[0]).days + 1
+    days = (ordered[0] + timedelta(days=i) for i in range(span))
+    return [d for d in days if d.weekday() < 5 and not is_nyse_holiday(d) and d not in SPECIAL_CLOSURES]
+
+
 def build_nq_days(contracts: dict[str, dict[date, list[Bar]]]) -> tuple[list[Day], dict]:
     """The front contract of a session has the most RTH volume in the previous session (rule 1)."""
     volume: dict[date, dict[str, float]] = defaultdict(dict)
     for name, days in contracts.items():
         for day, bars in days.items():
-            if day > END or is_nyse_holiday(day):
+            if day > END or is_nyse_holiday(day) or day in SPECIAL_CLOSURES:
                 continue  # a holiday has a short Globex session that is no RTH session
             regular = rth(bars)
             if len(regular) >= MIN_LEVEL_MINUTES:
@@ -152,7 +162,8 @@ def build_nq_days(contracts: dict[str, dict[date, list[Bar]]]) -> tuple[list[Day
                                                 max((b.high for b in night), default=None),
                                                 min((b.low for b in night), default=None)),
                        sum(ranges[-RANGE_SESSIONS:]) / RANGE_SESSIONS, _bias(closes, previous)))
-    return out, {"sessions": len(out), "first": out[0].day.isoformat() if out else None,
+    missing = [day.isoformat() for day in trading_days(ordered) if day not in volume]
+    return out, {"sessions": len(out), "missing": missing, "first": out[0].day.isoformat() if out else None,
                  "last": out[-1].day.isoformat() if out else None, "skipped": skipped, "rolls": rolls}
 
 
@@ -343,6 +354,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--out", required=True)
     a = ap.parse_args(argv)
     days, info = build_nq_days(load_contracts(a.nq))
+    if info["missing"]:
+        ap.error(f"no bars for {len(info['missing'])} trading days, fetch them first: {info['missing'][:10]}")
     result = {"spec": "docs/specs/strategies/failed-break-reversion-nq.md", "data": info,
               "nq": study(days, a.resamples, load_book(a.book) if a.book else None)}
     if a.qqq:
