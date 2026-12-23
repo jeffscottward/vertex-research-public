@@ -264,7 +264,10 @@ const sameSectors = (
   );
 };
 
-/** The newer sector of a bucket member; a blank snapshot sector counts as unknown. */
+/**
+ * A bucket member's sector from the newest snapshot that has it or from the last bucket sync,
+ * whichever is newer. A blank snapshot sector counts as unknown, so the stored one is used.
+ */
 const newestSector = (
   snapshot: Readonly<{ asOf: string; sector: string | null }> | undefined,
   stored: PickListBucketSectorRow | undefined
@@ -739,8 +742,9 @@ const listMemberKey = (listId: string, symbol: string): string =>
  * (what /baskets shows), not the latest snapshot: a re-import changes the bucket only after Make
  * or Refresh bucket. Each member's sector comes from the newest snapshot of its list that has the
  * member, so a member that a re-import dropped keeps its sector ETF. The sector stored at the last
- * Make or Refresh bucket is used when it is newer or no snapshot names one: a same-date re-import
- * deletes the snapshot it replaces. A list whose bucket basket was deleted (bucketBasketId null)
+ * Make or Refresh bucket is used when it is newer (a same-date re-import deletes the snapshot it
+ * replaces), or when that newest snapshot is missing or has the member without a sector; snapshots
+ * before a blank one are not read. A list whose bucket basket was deleted (bucketBasketId null)
  * has no bucket.
  */
 const proposalBuckets = async (
