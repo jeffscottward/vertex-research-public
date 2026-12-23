@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import type {
-  VertexComboInput,
-  VertexComboPreviewOutput,
-  VertexOrderPreviewOutput,
-  VertexOrdersStatus,
+import {
+  parsePositionOptionContract,
+  type VertexComboInput,
+  type VertexComboPreviewOutput,
+  type VertexOrderPreviewOutput,
+  type VertexOrdersStatus,
 } from "@darkfactory/api";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -22,7 +23,6 @@ import {
   defaultLimit,
   draftFor,
   estimatedAmount,
-  parseOptionContract,
   shareContract,
   spreadGroup,
   toComboInput,
@@ -240,17 +240,20 @@ const click = async (el: HTMLElement) => {
 describe("position action model", () => {
   it("parses the server feed form and OCC symbols; refuses other rows", () => {
     // Exact form built by describePosition in packages/api/src/server/portfolio-monitor.ts.
-    expect(parseOptionContract(call)).toEqual({
+    expect(parsePositionOptionContract(call)).toEqual({
       symbol: "MOCKA",
       expiry: "20261218",
       strike: 50,
       right: "C",
     });
     expect(
-      parseOptionContract({ ...call, description: "MOCKA 20261218 52.5 CALL" })
+      parsePositionOptionContract({
+        ...call,
+        description: "MOCKA 20261218 52.5 CALL",
+      })
     ).toMatchObject({ strike: 52.5, right: "C" });
     expect(
-      parseOptionContract({
+      parsePositionOptionContract({
         ...call,
         symbol: "",
         description: "MOCKO 270115C00012500",
@@ -261,12 +264,15 @@ describe("position action model", () => {
       strike: 12.5,
       right: "C",
     });
-    expect(parseOptionContract(put)).toMatchObject({ right: "P" });
+    expect(parsePositionOptionContract(put)).toMatchObject({ right: "P" });
     expect(
-      parseOptionContract({ ...call, description: "MOCKO 270115P00012500" })
+      parsePositionOptionContract({
+        ...call,
+        description: "MOCKO 270115P00012500",
+      })
     ).toMatchObject({ right: "P", strike: 12.5 });
-    expect(parseOptionContract(shares)).toBeNull();
-    expect(parseOptionContract(odd)).toBeNull();
+    expect(parsePositionOptionContract(shares)).toBeNull();
+    expect(parsePositionOptionContract(odd)).toBeNull();
     expect(actionsUnavailableReason({ secType: "FUT" })).toBe(
       "Not supported here (FUT)"
     );
@@ -283,14 +289,14 @@ describe("position action model", () => {
     expect(shareContract(call)).toBeNull();
     // Structured IBKR fields win over an unrecognized description.
     expect(
-      parseOptionContract({
+      parsePositionOptionContract({
         ...odd,
         symbol: "SOXX",
         option: { expiry: "20261120", strike: 240, right: "P" },
       })
     ).toEqual({ symbol: "SOXX", expiry: "20261120", strike: 240, right: "P" });
     expect(
-      parseOptionContract({
+      parsePositionOptionContract({
         ...odd,
         option: { expiry: "", strike: 240, right: "P" },
       })
@@ -312,7 +318,7 @@ describe("position action model", () => {
     expect(defaultLimit(0.005, "SELL", true)).toBe(0.01);
     expect(defaultLimit(null, "BUY", false)).toBeNull();
     expect(defaultLimit(0, "BUY", false)).toBeNull();
-    const contract = parseOptionContract(call);
+    const contract = parsePositionOptionContract(call);
     if (contract === null) throw new Error("contract");
     const draft = draftFor(contract, call, "close", true);
     expect(draft).toMatchObject({ side: "SELL", quantity: 3, limitPrice: 1.9 });

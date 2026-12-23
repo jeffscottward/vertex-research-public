@@ -7,11 +7,7 @@ import {
 } from "@darkfactory/db/server";
 import { implement } from "@orpc/server";
 
-import {
-  barDate,
-  computeBasketIndex,
-  type DailyClose,
-} from "../basket-index.ts";
+import { computeBasketIndex, type DailyClose } from "../basket-index.ts";
 import { appContract } from "../contract.ts";
 import {
   BASKET_BENCHMARK_SYMBOL,
@@ -19,17 +15,13 @@ import {
   type BasketValuationOutput,
 } from "../contracts/baskets.ts";
 import {
-  loadBasketCloses,
+  type DailyClosesFetchOptions,
+  loadDailyCloses,
   resetBasketHistoryCache,
   type SymbolCloses,
 } from "./basket-history.ts";
 import type { ApiContext } from "./context.ts";
 import type { DeployStatusConfig } from "./deploy-status.ts";
-import {
-  type FetchMarketBarsOptions,
-  fetchMarketBars,
-  type MarketDataError,
-} from "./market-data.ts";
 import { requireOperator } from "./operator-access.ts";
 
 // Tracking only. Owner is the authenticated operator; inputs never carry a user id.
@@ -114,26 +106,13 @@ const toBasketOutput = ({
   updatedAt: basket.updatedAt,
 });
 
-type BasketFetchOptions = FetchMarketBarsOptions &
-  Readonly<{
-    // Milliseconds clock and sleep for the history time budget (default: real time).
-    clock?: () => number;
-    sleep?: (ms: number) => Promise<void>;
-  }>;
-
-let basketFetchOptions: BasketFetchOptions = {};
+let basketFetchOptions: DailyClosesFetchOptions = {};
 export const setBasketFetchOptionsForTesting = (
-  options: BasketFetchOptions
+  options: DailyClosesFetchOptions
 ): void => {
   basketFetchOptions = options;
   resetBasketHistoryCache();
 };
-
-// The project's TypeScript lib predates Promise.withResolvers, so the executor form is used.
-const sleep = (ms: number): Promise<void> =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
 
 // Earliest fetch time over the members; null when any member has no known fetch time.
 const earliestFetch = (loaded: readonly SymbolCloses[]): Date | null => {
@@ -145,45 +124,6 @@ const earliestFetch = (loaded: readonly SymbolCloses[]): Date | null => {
     }
   }
   return earliest;
-};
-
-const loadCloses = async (
-  config: DeployStatusConfig | null,
-  symbol: string
-): Promise<SymbolCloses> => {
-  try {
-    const result = await fetchMarketBars(
-      config,
-      {
-        symbol,
-        secType: "STK",
-        currency: "USD",
-        barSize: "1 day",
-        duration: "1 Y",
-        whatToShow: "TRADES",
-        useRTH: true,
-      },
-      basketFetchOptions
-    );
-    return {
-      symbol,
-      closes: result.bars.map((bar) => ({
-        date: barDate(bar.t),
-        close: bar.c,
-      })),
-      // The schema accepts only ISO UTC times, so this is a valid date.
-      fetchedAt: new Date(result.fetchedAt),
-      reason: null,
-    };
-  } catch (error) {
-    return {
-      symbol,
-      closes: null,
-      fetchedAt: null,
-      // fetchMarketBars reports every failure as a MarketDataError with a safe message.
-      reason: (error as MarketDataError).message,
-    };
-  }
 };
 
 const valueBasket = async (
@@ -201,16 +141,11 @@ const valueBasket = async (
     ]),
   ];
   // createApiContext normalizes an absent history config to null.
-  const config = context.marketHistory as DeployStatusConfig | null;
-  const loaded =
-    config === null
-      ? // Not configured: no request is made, so nothing needs pacing or caching.
-        await Promise.all(symbols.map((symbol) => loadCloses(null, symbol)))
-      : await loadBasketCloses(config.url, symbols, {
-          fetchCloses: (symbol) => loadCloses(config, symbol),
-          clock: basketFetchOptions.clock ?? Date.now,
-          sleep: basketFetchOptions.sleep ?? sleep,
-        });
+  const loaded = await loadDailyCloses(
+    context.marketHistory as DeployStatusConfig | null,
+    symbols,
+    basketFetchOptions
+  );
   const closes = Object.fromEntries(
     loaded.map((entry) => [entry.symbol, entry.closes])
   );
