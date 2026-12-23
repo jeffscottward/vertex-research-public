@@ -51,35 +51,25 @@ export const OPENBB_CATALYST_MAX_LIMIT = 500;
 export const OPENBB_NO_SHARES_RESEARCH_NOTE =
   "Research context only; Vertex does not open share positions or place orders from catalyst or squeeze scores.";
 
+const PG_INT4_MAX = 2_147_483_647;
+
 const isoDate = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/u)
   .refine((value) => {
-    const [year, month, day] = value.split("-").map(Number);
-    if (
-      year === undefined ||
-      month === undefined ||
-      day === undefined ||
-      month < 1 ||
-      month > 12 ||
-      day < 1 ||
-      day > 31
-    ) {
-      return false;
-    }
-    const d = new Date(Date.UTC(year, month - 1, day));
+    const parsed = new Date(`${value}T00:00:00Z`);
     return (
-      d.getUTCFullYear() === year &&
-      d.getUTCMonth() === month - 1 &&
-      d.getUTCDate() === day
+      !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(value)
     );
   }, "Expected a real YYYY-MM-DD calendar date");
 
 const finite = z.number().refine(Number.isFinite, "Expected a finite number");
+const nonNegInt4 = z.number().int().min(0).max(PG_INT4_MAX);
+const posInt4 = z.number().int().min(1).max(PG_INT4_MAX);
 const sha256 = z.string().regex(/^[0-9a-f]{64}$/u);
 const httpsUrl = z
   .string()
-  .regex(/^https:\/\/\S{1,492}$/u)
+  .regex(/^https:\/\/[\x21-\x7e]{1,492}$/u)
   .max(500);
 const symbol = z.string().regex(/^[A-Z0-9.^=-]{1,16}$/u);
 const inputSymbol = z.preprocess(
@@ -89,7 +79,14 @@ const inputSymbol = z.preprocess(
 const cik = z.string().regex(/^[0-9]{1,10}$/u);
 const accession = z.string().regex(/^\d{10}-\d{2}-\d{6}$/u);
 const dotHorizon = z.string().regex(/^(?:[0-9]{4}|longer_run)$/u);
-const trimmedLabel = (max: number) => z.string().max(max).trim().min(1);
+const utf16Safe = (max: number) =>
+  z
+    .string()
+    .refine(
+      (value) => value.length <= max && !value.includes("\0"),
+      `Expected UTF-16 length <= ${max} without NUL bytes`
+    );
+const trimmedLabel = (max: number) => utf16Safe(max).trim().min(1);
 
 // ── Ingest row schemas ──────────────────────────────────────────────────────
 
@@ -103,7 +100,7 @@ export const OpenbbFomcStatementRowSchema = z
     targetRateHigh: finite.min(0).max(30).nullable(),
     targetRateLow: finite.min(0).max(30).nullable(),
     title: trimmedLabel(300),
-    wordCount: z.number().int().min(1),
+    wordCount: posInt4,
   })
   .refine(
     (row) => (row.targetRateLow === null) === (row.targetRateHigh === null),
@@ -138,25 +135,25 @@ export const OpenbbFomcDotPlotRowSchema = z
 
 export const OpenbbSecForensicSectionRowSchema = z.strictObject({
   accessionNumber: accession,
-  auditorChangeHits: z.number().int().min(0),
+  auditorChangeHits: nonNegInt4,
   cik,
-  excerpt: z.string().max(8000),
+  excerpt: utf16Safe(8000),
   filedOn: isoDate,
   formType: z.enum(OPENBB_SEC_FORENSIC_FORMS),
-  goingConcernHits: z.number().int().min(0),
-  liquidityStressHits: z.number().int().min(0),
-  materialWeaknessHits: z.number().int().min(0),
-  offBalanceSheetHits: z.number().int().min(0),
-  relatedPartyHits: z.number().int().min(0),
+  goingConcernHits: nonNegInt4,
+  liquidityStressHits: nonNegInt4,
+  materialWeaknessHits: nonNegInt4,
+  offBalanceSheetHits: nonNegInt4,
+  relatedPartyHits: nonNegInt4,
   reportDate: isoDate.nullable(),
-  restatementHits: z.number().int().min(0),
-  secInquiryHits: z.number().int().min(0),
+  restatementHits: nonNegInt4,
+  secInquiryHits: nonNegInt4,
   sectionKey: z.enum(OPENBB_SEC_FORENSIC_SECTIONS),
   sectionSha256: sha256,
   source: z.literal("sec_edgar"),
   sourceUrl: httpsUrl,
   symbol,
-  wordCount: z.number().int().min(0),
+  wordCount: nonNegInt4,
 });
 
 export const OpenbbSecEquityCatalystRowSchema = z

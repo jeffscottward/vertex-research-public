@@ -1024,9 +1024,9 @@ const shortSqueezeDilution = api.openbb.shortSqueezeDilution
         openbb.ftd(input.symbol, from60d, SHORTS_FTD_LIMIT),
         openbb.companyFundamentals(input.symbol, null, 200),
         openbb.secEquityCatalysts({
-          fromDate: null,
+          fromDate: nyDate(-365),
           kinds: null,
-          limit: 100,
+          limit: 200,
           symbol: input.symbol,
           toDate: null,
         }),

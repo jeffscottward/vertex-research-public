@@ -669,7 +669,7 @@ by three keyless primary-source collectors (`docs/vertex-rebuild/designs/free-ed
   sections, hashes full section text, stores bounded excerpts, and counts 8 deterministic forensic
   red-flag categories. Combined with `openbb_company_fundamentals` (Sloan accruals ratio and YoY
   share dilution) through `openbb.secForensicDiff` / MCP `openbb_sec_forensic_diff`.
-- `sec-equity-catalysts` -> `openbb_sec_equity_catalysts`: scans SEC EDGAR S-1/S-1A/F-1/424B4 IPO
+- `sec-equity-catalysts` -> `openbb_sec_equity_catalysts`: scans SEC EDGAR S-1/S-1/A/F-1/424B4 IPO
   prospectuses (explicit prospectus lockup days vs labeled `assumed_180d`) and S-3/S-3ASR/424B5/F-3
   shelf, ATM, secondary, and resale filings via `sec_guard` (Stage 9). Served through
   `openbb.ipoLockupCalendar` / MCP `openbb_ipo_lockup_calendar`.

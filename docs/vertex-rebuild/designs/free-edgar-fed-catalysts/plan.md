@@ -37,3 +37,30 @@ research capabilities identified in the quants.md 94-skill audit:
   constraints, and role-guarded `GRANT SELECT, INSERT, UPDATE, DELETE ... TO "vertex_research"`.
 - Rollback `packages/db/rollback/0125_openbb_edgar_fed_catalysts.down.sql` refuses to drop tables while any
   row exists.
+
+## Fresh-context review
+
+Round 1 (on `dbd244c7`) found 3 major (P1), 7 minor (P2), and 4 nit (P3) findings. All 14 were
+fixed and regression-tested:
+
+1. Tracked HTML `rowspan` + `colspan` in `fomc_text.py`'s `_TableParser` 2D grid so Fed SEP
+   `<th rowspan="2">Variable</th>` headers align every projection year accurately (`2026`, `2027`,
+   `2028`, `longer_run`).
+2. Anchored SEC forensic section heading regexes to line starts (`re.MULTILINE`) and preferred
+   terminated spans over unterminated fallbacks so in-body cross-references never hijack Item 1A.
+3. Ordered unbounded `secEquityCatalysts` queries newest/upcoming-first (`desc(coalesce(event_date, filed_on))`)
+   and bounded `shortSqueezeDilution`'s catalyst lookup to `fromDate: nyDate(-365)` (`limit: 200`).
+4. Ignored HTML5 void tags when tracking `_article_depth` in `_StatementParser`.
+5. Respected `meetingDate` and `compareMeetingDate` for `dotPlotShift` in `computeFomcDiff`.
+6. Required both squeeze and dilution scores to be measured before classifying `"squeeze_with_low_dilution"`
+   or `"quiet"` (falling back to `"insufficient_data"` when a required counterpart dimension is null).
+7. Capped PG `integer` (`int4`) columns at `2_147_483_647` in both Zod and `rows.py`, enforced
+   UTF-16 length + NUL-byte rejection + ASCII printable HTTPS URLs, and simplified `isoDate`.
+8. Validated `primaryDocument` path segments against traversal/query/fragment, passed explicit
+   `max_bytes` caps to `http_text`, and stripped HTML before scanning text.
+9. Treated HTTP 404 on SEC catalyst documents as an upstream failure instead of misclassifying
+   empty text into orphaned rows.
+10. Returned `severity: "insufficient_data"` in `computeSecForensicDiff` when no forensic sections
+    exist and no XBRL risk fired, omitted `delta +N` without a prior section, used `values.cut()`,
+    widened lockup regex to 4 digits, preferred the last EFTS ticker token, deduplicated CIKs/accessions
+    in tracked-symbol scans, and fixed the `S-1/A` typo in `openbb.md`.

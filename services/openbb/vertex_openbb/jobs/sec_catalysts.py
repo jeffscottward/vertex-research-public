@@ -17,9 +17,9 @@ from typing import Any
 
 from ..context import Context
 from ..upstream import UpstreamError
-from ..values import iso_date, rounded
+from ..values import cut, iso_date, rounded
 from .fundamentals import COMPANY_TICKERS_URL, parse_ticker_ciks
-from .sec_forensic import ARCHIVES_URL, SUBMISSIONS_URL, strip_html_to_text
+from .sec_forensic import ARCHIVES_URL, SUBMISSIONS_URL, is_safe_sec_doc, strip_html_to_text
 
 EFTS_IPO_URL = (
     "https://efts.sec.gov/LATEST/search-index"
@@ -32,13 +32,13 @@ CATALYST_FORMS = frozenset(
     ("S-1", "S-1/A", "F-1", "424B4", "S-3", "S-3ASR", "S-3/A", "F-3", "424B5", "EFFECT")
 )
 
-_MAX_DOC_SCAN_CHARS = 120_000
+_MAX_SEC_HTML_BYTES = 15_000_000
 _MAX_FILINGS_PER_SYMBOL = 6
 _MAX_EFTS_HITS = 25
 
 _LOCKUP_DAYS_RE = re.compile(
-    r"(?:lock[- ]?up(?:\s+agreements?|\s+period)?[^.]{0,160}?\b(\d{2,3})\s*(?:calendar\s+)?days\b|"
-    r"\b(\d{2,3})\s*(?:calendar\s+)?days\b[^.]{0,120}?lock[- ]?up)",
+    r"(?:lock[- ]?up(?:\s+agreements?|\s+period)?[^.]{0,160}?\b(\d{2,4})\s*(?:calendar\s+)?days\b|"
+    r"\b(\d{2,4})\s*(?:calendar\s+)?days\b[^.]{0,120}?lock[- ]?up)",
     re.IGNORECASE,
 )
 _ATM_RE = re.compile(
@@ -70,7 +70,7 @@ def _clean(text: str | None, limit: int) -> str | None:
     normalized = re.sub(r"\s+", " ", text.replace("\x00", "")).strip()
     if not normalized:
         return None
-    return normalized[:limit].rstrip() if len(normalized) > limit else normalized
+    return cut(normalized, limit).rstrip()
 
 
 def parse_lockup_days(text: str) -> int | None:
@@ -244,7 +244,7 @@ def pick_catalyst_filings(
         if not _ACCESSION.match(accn):
             continue
         doc = str(primary_docs[i]).strip()
-        if not doc:
+        if not is_safe_sec_doc(doc):
             continue
         picked.append(
             {
@@ -296,14 +296,14 @@ def parse_efts_ipo_hits(
         cik_int = int(cik_digits)
         names = src.get("display_names") or []
         raw_name = str(names[0]) if isinstance(names, list) and names else f"CIK {cik_int}"
-        # EFTS display_names often look like "ACME CORP (ACME) (CIK 0001234567)"
-        name_clean = re.sub(r"\s*\(CIK\s+\d+\)\s*$", "", raw_name, flags=re.IGNORECASE)
-        ticker_match = re.search(r"\(([A-Z0-9.^=-]{1,16})\)", name_clean)
-        sym = cik_to_ticker.get(cik_int) or (ticker_match.group(1) if ticker_match else None)
-        company_only = re.sub(r"\s*\([A-Z0-9.^=-]{1,16}\)\s*", " ", name_clean).strip() or name_clean
+        # EFTS display_names often look like "ACME CORP (DE) (ACME) (CIK 0001234567)"
+        name_clean = re.sub(r"\s*\(CIK\s+\d+\)\s*$", "", raw_name, flags=re.IGNORECASE).strip()
+        paren_tokens = re.findall(r"\(([A-Z0-9.^=-]{1,16})\)", name_clean)
+        sym = cik_to_ticker.get(cik_int) or (paren_tokens[-1] if paren_tokens else None)
+        company_only = re.sub(r"\s*\([A-Z0-9.^=-]{1,16}\)\s*$", "", name_clean).strip() or name_clean
         raw_id = str(hit.get("_id") or "")
-        doc = raw_id.split(":", 1)[1] if ":" in raw_id else ""
-        if not doc:
+        doc = raw_id.split(":", 1)[1].strip() if ":" in raw_id else ""
+        if not is_safe_sec_doc(doc):
             continue
         seen.add(accn)
         out.append(
@@ -331,7 +331,7 @@ async def sec_equity_catalysts(ctx: Context) -> dict[str, list[dict[str, Any]]]:
     rows = ctx.table("sec_equity_catalysts")
 
     try:
-        tickers_text = await ctx.up.http_text(COMPANY_TICKERS_URL)
+        tickers_text = await ctx.up.http_text(COMPANY_TICKERS_URL, max_bytes=_MAX_SEC_HTML_BYTES)
         if not tickers_text:
             ctx.failed("sec company_tickers", UpstreamError("error", "empty SEC company tickers response"))
             return {"sec_equity_catalysts": rows}
@@ -346,6 +346,7 @@ async def sec_equity_catalysts(ctx: Context) -> dict[str, list[dict[str, Any]]]:
 
     cik_to_ticker = {cik: sym for sym, cik in ticker_map.items()}
     seen_accessions: set[str] = set()
+    seen_ciks: set[int] = set()
 
     # 1. Tracked symbols: shelf registrations, ATMs, secondaries, and lockups via submissions.
     for sym in symbols:
@@ -353,9 +354,12 @@ async def sec_equity_catalysts(ctx: Context) -> dict[str, list[dict[str, Any]]]:
         if cik_int is None:
             ctx.warn(f"sec-equity-catalysts {sym}: ticker not in SEC company tickers index")
             continue
+        if cik_int in seen_ciks:
+            continue
+        seen_ciks.add(cik_int)
         sub_url = SUBMISSIONS_URL.format(cik=cik_int)
         try:
-            sub_text = await ctx.up.http_text(sub_url)
+            sub_text = await ctx.up.http_text(sub_url, max_bytes=_MAX_SEC_HTML_BYTES)
             if not sub_text:
                 ctx.failed(f"sec submissions {sym}", UpstreamError("not_found", f"HTTP 404 for {sym}"))
                 continue
@@ -368,12 +372,17 @@ async def sec_equity_catalysts(ctx: Context) -> dict[str, list[dict[str, Any]]]:
 
         for filing in filings:
             accn = filing["accessionNumber"]
+            if accn in seen_accessions:
+                continue
             seen_accessions.add(accn)
             accn_nodash = accn.replace("-", "")
             doc_url = ARCHIVES_URL.format(cik=cik_int, accn_nodash=accn_nodash, doc=filing["primaryDocument"])
             try:
-                html = await ctx.up.http_text(doc_url)
-                doc_text = strip_html_to_text(html[:_MAX_DOC_SCAN_CHARS]) if html else ""
+                html = await ctx.up.http_text(doc_url, max_bytes=_MAX_SEC_HTML_BYTES)
+                if not html:
+                    ctx.failed(f"sec catalyst {sym} {accn}", UpstreamError("not_found", f"HTTP 404 for {accn}"))
+                    continue
+                doc_text = strip_html_to_text(html)
                 ctx.take(
                     f"sec catalyst {sym} {accn}",
                     [doc_url],
@@ -404,7 +413,7 @@ async def sec_equity_catalysts(ctx: Context) -> dict[str, list[dict[str, Any]]]:
     if ctx.symbols is None:
         efts_url = EFTS_IPO_URL.format(start=first_iso, end=end_iso)
         try:
-            efts_text = await ctx.up.http_text(efts_url)
+            efts_text = await ctx.up.http_text(efts_url, max_bytes=_MAX_SEC_HTML_BYTES)
             if efts_text:
                 efts_hits = parse_efts_ipo_hits(efts_text, cik_to_ticker, first_iso)
                 ctx.ok()
@@ -417,8 +426,11 @@ async def sec_equity_catalysts(ctx: Context) -> dict[str, list[dict[str, Any]]]:
                     accn_nodash = accn.replace("-", "")
                     doc_url = ARCHIVES_URL.format(cik=cik_int, accn_nodash=accn_nodash, doc=hit["primaryDocument"])
                     try:
-                        html = await ctx.up.http_text(doc_url)
-                        doc_text = strip_html_to_text(html[:_MAX_DOC_SCAN_CHARS]) if html else ""
+                        html = await ctx.up.http_text(doc_url, max_bytes=_MAX_SEC_HTML_BYTES)
+                        if not html:
+                            ctx.failed(f"sec ipo lockup {accn}", UpstreamError("not_found", f"HTTP 404 for {accn}"))
+                            continue
+                        doc_text = strip_html_to_text(html)
                         ctx.take(
                             f"sec ipo lockup {accn}",
                             [doc_url],

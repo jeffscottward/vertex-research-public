@@ -254,7 +254,7 @@ def test_sec_catalysts_parsing_and_efts() -> None:
 
 def test_fed_fomc_text_rejects_symbols_and_handles_upstream_failure() -> None:
     class FailingUp(Upstream):
-        async def http_text(self, url: str, *, headers=None, timeout=None) -> str | None:
+        async def http_text(self, url: str, *, headers=None, timeout=None, max_bytes=None) -> str | None:
             raise UpstreamError("error", "boom")
 
     err = io.StringIO()
@@ -269,3 +269,122 @@ def test_fed_fomc_text_rejects_symbols_and_handles_upstream_failure() -> None:
 def test_sec_catalyst_jobs_require_contact_email(job: str) -> None:
     rc = cli.run([job, "--symbols", "AAPL"], env={}, stdout=io.StringIO(), stderr=io.StringIO(), today=date(2026, 12, 22))
     assert rc == cli.EXIT_ARGS
+
+
+def test_fomc_rowspan_header_alignment_and_void_tag_article_depth() -> None:
+    sep_html = '''<table>
+    <tr><th rowspan="2">Variable</th><th colspan="3">Median</th><th colspan="3">Range</th></tr>
+    <tr><th>2026</th><th>2027</th><th>Longer run</th><th>2026</th><th>2027</th><th>Longer run</th></tr>
+    <tr><td>Federal funds rate</td><td>4.4</td><td>3.9</td><td>3.1</td><td>3.9-4.9</td><td>3.4-4.4</td><td>2.6-3.9</td></tr>
+    </table>'''
+    rows = parse_sep_projection_table(
+        sep_html, "2026-12-16", "https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20261216.htm"
+    )
+    by_h = {r["horizon"]: (r["median"], r["rangeLow"], r["rangeHigh"]) for r in rows}
+    assert by_h == {
+        "2026": (4.4, 3.9, 4.9),
+        "2027": (3.9, 3.4, 4.4),
+        "longer_run": (3.1, 2.6, 3.9),
+    }
+
+    # Void tags (<br>, <hr>, <img>) inside #article must not leak depth to trailing sidebar
+    stmt_html = '''<html><body>
+    <div id="article"><p>Main FOMC statement text.<br><hr><img src="x.png"></p></div>
+    <div id="sidebar"><p>Related press releases and sidebar links should be excluded.</p></div>
+    </body></html>'''
+    stmt_rows = parse_fomc_statement(
+        stmt_html, "2026-12-16", "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261216a.htm"
+    )
+    assert len(stmt_rows) == 1
+    assert "Main FOMC statement text." in stmt_rows[0]["bodyText"]
+    assert "sidebar links" not in stmt_rows[0]["bodyText"]
+
+
+def test_sec_forensic_ignores_in_body_cross_references_and_unsafe_doc_paths() -> None:
+    text = "\n".join([
+        "Item 1A. Risk Factors",
+        "True risk factor paragraph discussing supply chain and competition risks.",
+        "Item 1B. Unresolved Staff Comments",
+        "None.",
+        "Item 7. Management's Discussion and Analysis",
+        "For additional details, please see Item 1A. Risk Factors elsewhere in this report.",
+        "Revenue grew steadily across all segments." * 50,
+        "Item 7A. Quantitative and Qualitative Disclosures About Market Risk",
+    ])
+    sections = extract_forensic_sections(text, "10-K")
+    assert "True risk factor paragraph" in sections["risk_factors"]
+    assert "Revenue grew steadily" not in sections["risk_factors"]
+
+    bad_sub = json.dumps({
+        "filings": {
+            "recent": {
+                "form": ["10-K", "10-K", "10-K"],
+                "accessionNumber": [
+                    "0000111111-26-000001",
+                    "0000111111-26-000002",
+                    "0000111111-26-000003",
+                ],
+                "filingDate": ["2026-11-01", "2026-11-02", "2026-11-03"],
+                "reportDate": ["2026-09-30", "2026-09-30", "2026-09-30"],
+                "primaryDocument": ["../../secret.htm", "bad.htm?x=1#y", "good-10k.htm"],
+            }
+        }
+    })
+    picked = pick_recent_10k_10q(bad_sub, "2026-01-01")
+    assert [p["primaryDocument"] for p in picked] == ["good-10k.htm"]
+
+
+def test_sec_catalysts_404_fails_1095d_lockup_and_efts_state_qualifier() -> None:
+    assert parse_lockup_days("Subject to a lock-up period of 1095 calendar days.") == 1095
+    efts_payload = json.dumps({
+        "hits": {
+            "hits": [
+                {
+                    "_id": "0001888888-26-000002:ipo424b4.htm",
+                    "_source": {
+                        "adsh": "0001888888-26-000002",
+                        "form": "424B4",
+                        "file_date": "2026-09-15",
+                        "ciks": ["0001888888"],
+                        "display_names": ["ACME CORP (DE) (ACME) (CIK 0001888888)"],
+                    },
+                }
+            ]
+        }
+    })
+    hits = parse_efts_ipo_hits(efts_payload, {}, "2026-01-01")
+    assert len(hits) == 1
+    assert hits[0]["symbol"] == "ACME"
+
+    # HTTP 404 on document must fail the source instead of emitting a misclassified row
+    class NotFoundDocUp(Upstream):
+        async def http_text(self, url: str, *, headers=None, timeout=None, max_bytes=None) -> str | None:
+            if "company_tickers" in url:
+                return json.dumps({"0": {"cik_str": 1999999, "ticker": "EXMP", "title": "Example"}})
+            if "submissions" in url:
+                return json.dumps({
+                    "name": "Example",
+                    "filings": {
+                        "recent": {
+                            "form": ["424B4"],
+                            "accessionNumber": ["0001999999-26-000099"],
+                            "filingDate": ["2026-10-01"],
+                            "primaryDocument": ["missing.htm"],
+                        }
+                    },
+                })
+            return None
+
+    out = io.StringIO()
+    rc = cli.run(
+        ["sec-equity-catalysts", "--since", "2026-01-01", "--symbols", "EXMP"],
+        env={"VERTEX_RESEARCH_CONTACT_EMAIL": "research@example.test"},
+        up=NotFoundDocUp(),
+        stdout=out,
+        stderr=io.StringIO(),
+        today=date(2026, 12, 22),
+    )
+    assert rc == cli.EXIT_OK  # submissions ok, doc failed -> partial with 0 misclassified rows
+    doc = json.loads(out.getvalue())
+    assert doc["tables"][0]["rows"] == []
+    assert any("HTTP 404" in w for w in doc["warnings"])

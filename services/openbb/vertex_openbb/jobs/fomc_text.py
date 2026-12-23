@@ -17,7 +17,7 @@ from typing import Any
 
 from ..context import ArgumentError, Context
 from ..upstream import UpstreamError
-from ..values import iso_date, rounded
+from ..values import cut, iso_date, rounded
 
 FOMC_CALENDARS_URL = "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
 FED_ORIGIN = "https://www.federalreserve.gov"
@@ -25,6 +25,7 @@ FED_ORIGIN = "https://www.federalreserve.gov"
 MAX_STATEMENTS = 16
 MAX_SEPS = 8
 MAX_BODY_CHARS = 32_000
+MAX_FED_HTML_BYTES = 2_000_000
 
 _STATEMENT_HREF = re.compile(
     r"(?:https?://www\.federalreserve\.gov)?(/newsevents/pressreleases/monetary(\d{8})a\.htm)",
@@ -57,6 +58,9 @@ _PRIOR_ROW_MARKERS = (
     "december projection",
     "prior projection",
     "previous projection",
+)
+_VOID_TAGS = frozenset(
+    ("area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr")
 )
 
 
@@ -162,8 +166,17 @@ class _StatementParser(HTMLParser):
         if not self._in_article and attr_map.get("id", "").lower() == "article":
             self._in_article = True
             self._article_depth = 1
-        elif self._in_article:
+        elif self._in_article and lower not in _VOID_TAGS:
             self._article_depth += 1
+        if lower in self._BLOCK_TAGS:
+            if self._in_article:
+                self.article_parts.append("\n")
+            self.fallback_parts.append("\n")
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        lower = tag.lower()
+        if self._skip_depth > 0:
+            return
         if lower in self._BLOCK_TAGS:
             if self._in_article:
                 self.article_parts.append("\n")
@@ -181,7 +194,7 @@ class _StatementParser(HTMLParser):
             self._in_title = False
         if lower in ("h1", "h3"):
             self._in_h3_title = False
-        if self._in_article:
+        if self._in_article and lower not in _VOID_TAGS:
             self._article_depth -= 1
             if self._article_depth <= 0:
                 self._in_article = False
@@ -207,13 +220,11 @@ def parse_fomc_statement(html: str, meeting_date: str, url: str) -> list[dict[st
     body = "\n".join(p for p in paragraphs if p)
     if not body:
         return []
-    if len(body) > MAX_BODY_CHARS:
-        body = body[:MAX_BODY_CHARS].rstrip()
+    body = cut(body, MAX_BODY_CHARS).rstrip()
     title = _clean_text("".join(parser.heading_parts)) or _clean_text("".join(parser.title_parts))
     if not title:
         title = f"Federal Reserve FOMC statement ({meeting_date})"
-    if len(title) > 300:
-        title = title[:300].rstrip()
+    title = cut(title, 300).rstrip()
 
     low, high = parse_fomc_target_rate(body)
     words = [w for w in re.split(r"\s+", body) if w]
@@ -234,7 +245,7 @@ def parse_fomc_statement(html: str, meeting_date: str, url: str) -> list[dict[st
 
 
 class _TableParser(HTMLParser):
-    """Extract tables as lists of rows of (text, colspan) tuples."""
+    """Extract tables as lists of rows of (text, colspan, rowspan) tuples."""
 
     _SKIP_TAGS = frozenset(("script", "style", "noscript"))
 
@@ -244,10 +255,11 @@ class _TableParser(HTMLParser):
         self._in_table = 0
         self._in_cell = False
         self._cell_colspan = 1
+        self._cell_rowspan = 1
         self._cell_buf: list[str] = []
-        self._cur_row: list[tuple[str, int]] = []
-        self._cur_table: list[list[tuple[str, int]]] = []
-        self.tables: list[list[list[tuple[str, int]]]] = []
+        self._cur_row: list[tuple[str, int, int]] = []
+        self._cur_table: list[list[tuple[str, int, int]]] = []
+        self.tables: list[list[list[tuple[str, int, int]]]] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         lower = tag.lower()
@@ -266,10 +278,15 @@ class _TableParser(HTMLParser):
             self._in_cell = True
             self._cell_buf = []
             colspan = 1
+            rowspan = 1
             for k, v in attrs:
-                if k.lower() == "colspan" and v and v.isdigit():
+                kl = k.lower()
+                if kl == "colspan" and v and v.isdigit():
                     colspan = max(1, min(int(v), 20))
+                elif kl == "rowspan" and v and v.isdigit():
+                    rowspan = max(1, min(int(v), 20))
             self._cell_colspan = colspan
+            self._cell_rowspan = rowspan
 
     def handle_endtag(self, tag: str) -> None:
         lower = tag.lower()
@@ -281,7 +298,7 @@ class _TableParser(HTMLParser):
             return
         if self._in_table == 1 and lower in ("th", "td") and self._in_cell:
             text = _clean_text("".join(self._cell_buf))
-            self._cur_row.append((text, self._cell_colspan))
+            self._cur_row.append((text, self._cell_colspan, self._cell_rowspan))
             self._in_cell = False
         elif self._in_table == 1 and lower == "tr":
             if self._cur_row:
@@ -296,6 +313,51 @@ class _TableParser(HTMLParser):
     def handle_data(self, data: str) -> None:
         if self._skip == 0 and self._in_cell:
             self._cell_buf.append(data)
+
+
+def _expand_table_grid(raw_table: list[list[tuple[str, int, int]]]) -> list[list[str]]:
+    """Expand HTML colspan and rowspan attributes into a 2D aligned cell grid."""
+    grid: list[list[str]] = []
+    # pending[col] = (remaining_rows, cell_text)
+    pending: dict[int, tuple[int, str]] = {}
+
+    for raw_row in raw_table:
+        row: list[str] = []
+        col = 0
+        next_pending: dict[int, tuple[int, str]] = {}
+
+        def _flush_pending() -> None:
+            nonlocal col
+            while col in pending:
+                rem, text = pending.pop(col)
+                row.append(text)
+                if rem > 1:
+                    next_pending[col] = (rem - 1, text)
+                col += 1
+
+        for text, colspan, rowspan in raw_row:
+            _flush_pending()
+            for offset in range(colspan):
+                row.append(text)
+                if rowspan > 1:
+                    next_pending[col + offset] = (rowspan - 1, text)
+            col += colspan
+
+        _flush_pending()
+        # Carry any remaining pending cells beyond the row's own columns
+        for rem_col in sorted(pending):
+            while col < rem_col:
+                row.append("")
+                col += 1
+            rem, text = pending[rem_col]
+            row.append(text)
+            if rem > 1:
+                next_pending[rem_col] = (rem - 1, text)
+            col += 1
+
+        pending = next_pending
+        grid.append(row)
+    return grid
 
 
 def _normalize_horizon(cell: str) -> str | None:
@@ -333,31 +395,22 @@ def _parse_range_pair(cell: str) -> tuple[float | None, float | None]:
     return (low, high)
 
 
-def _expand_cells(row: list[tuple[str, int]]) -> list[str]:
-    out: list[str] = []
-    for text, span in row:
-        out.extend([text] * span)
-    return out
-
-
 def parse_sep_projection_table(html: str, meeting_date: str, url: str) -> list[dict[str, Any]]:
     """Parse Fed SEP Table 1 HTML (`fomcprojtablYYYYMMDD.htm`) into `fomc_dot_plot` rows."""
     parser = _TableParser()
     parser.feed(html)
 
-    for table in parser.tables:
-        # Locate the header row with repeated horizon sequences (Median, [Central tendency], [Range]).
+    for raw_table in parser.tables:
+        grid = _expand_table_grid(raw_table)
         horizon_row_idx: int | None = None
         median_cols: list[tuple[int, str]] = []
         range_cols: dict[str, int] = {}
 
-        for idx, raw_row in enumerate(table[:5]):
-            cells = _expand_cells(raw_row)
+        for idx, cells in enumerate(grid[:5]):
             horizons = [(c_idx, _normalize_horizon(val)) for c_idx, val in enumerate(cells)]
             valid = [(c_idx, h) for c_idx, h in horizons if h is not None]
             if len(valid) < 2:
                 continue
-            # Split into contiguous blocks by repeating first horizon (Median -> Central tendency -> Range).
             first_h = valid[0][1]
             blocks: list[list[tuple[int, str]]] = []
             current: list[tuple[int, str]] = []
@@ -382,8 +435,7 @@ def parse_sep_projection_table(html: str, meeting_date: str, url: str) -> list[d
 
         rows: list[dict[str, Any]] = []
         seen: set[tuple[str, str]] = set()
-        for raw_row in table[horizon_row_idx + 1 :]:
-            cells = _expand_cells(raw_row)
+        for cells in grid[horizon_row_idx + 1 :]:
             if not cells:
                 continue
             variable = _match_sep_variable(cells[0])
@@ -432,7 +484,7 @@ async def fomc_text(ctx: Context) -> dict[str, list[dict[str, Any]]]:
     dot_rows = ctx.table("fomc_dot_plot")
 
     try:
-        cal_html = await ctx.up.http_text(FOMC_CALENDARS_URL)
+        cal_html = await ctx.up.http_text(FOMC_CALENDARS_URL, max_bytes=MAX_FED_HTML_BYTES)
         if not cal_html:
             ctx.failed("fomc calendars", UpstreamError("error", "empty FOMC calendars HTML"))
             return {"fomc_statements": stmt_rows, "fomc_dot_plot": dot_rows}
@@ -444,7 +496,7 @@ async def fomc_text(ctx: Context) -> dict[str, list[dict[str, Any]]]:
     ctx.ok()
     for meeting_date, url in stmt_links:
         try:
-            html = await ctx.up.http_text(url)
+            html = await ctx.up.http_text(url, max_bytes=MAX_FED_HTML_BYTES)
             if not html:
                 ctx.failed(f"fomc statement {meeting_date}", UpstreamError("not_found", f"HTTP 404 for {meeting_date}"))
                 continue
@@ -459,7 +511,7 @@ async def fomc_text(ctx: Context) -> dict[str, list[dict[str, Any]]]:
 
     for meeting_date, url in sep_links:
         try:
-            html = await ctx.up.http_text(url)
+            html = await ctx.up.http_text(url, max_bytes=MAX_FED_HTML_BYTES)
             if not html:
                 ctx.failed(f"fomc sep {meeting_date}", UpstreamError("not_found", f"HTTP 404 for {meeting_date}"))
                 continue

@@ -209016,7 +209016,7 @@
                             },
                             "currentSourceUrl": {
                               "maxLength": 500,
-                              "pattern": "^https:\\/\\/\\S{1,492}$",
+                              "pattern": "^https:\\/\\/[\\x21-\\x7e]{1,492}$",
                               "type": "string"
                             },
                             "previousMeetingDate": {
@@ -209034,7 +209034,7 @@
                               "anyOf": [
                                 {
                                   "maxLength": 500,
-                                  "pattern": "^https:\\/\\/\\S{1,492}$",
+                                  "pattern": "^https:\\/\\/[\\x21-\\x7e]{1,492}$",
                                   "type": "string"
                                 },
                                 {
@@ -209164,7 +209164,7 @@
                             },
                             "currentSourceUrl": {
                               "maxLength": 500,
-                              "pattern": "^https:\\/\\/\\S{1,492}$",
+                              "pattern": "^https:\\/\\/[\\x21-\\x7e]{1,492}$",
                               "type": "string"
                             },
                             "currentTitle": {
@@ -209200,7 +209200,7 @@
                               "anyOf": [
                                 {
                                   "maxLength": 500,
-                                  "pattern": "^https:\\/\\/\\S{1,492}$",
+                                  "pattern": "^https:\\/\\/[\\x21-\\x7e]{1,492}$",
                                   "type": "string"
                                 },
                                 {
@@ -212878,7 +212878,6 @@
                                   "type": "string"
                                 },
                                 "bodyText": {
-                                  "maxLength": 32000,
                                   "minLength": 1,
                                   "type": "string"
                                 },
@@ -212891,7 +212890,7 @@
                                 },
                                 "sourceUrl": {
                                   "maxLength": 500,
-                                  "pattern": "^https:\\/\\/\\S{1,492}$",
+                                  "pattern": "^https:\\/\\/[\\x21-\\x7e]{1,492}$",
                                   "type": "string"
                                 },
                                 "targetRateHigh": {
@@ -212919,12 +212918,11 @@
                                   ]
                                 },
                                 "title": {
-                                  "maxLength": 300,
                                   "minLength": 1,
                                   "type": "string"
                                 },
                                 "wordCount": {
-                                  "maximum": 9007199254740991,
+                                  "maximum": 2147483647,
                                   "minimum": 1,
                                   "type": "integer"
                                 }
@@ -212999,7 +212997,7 @@
                                 },
                                 "sourceUrl": {
                                   "maxLength": 500,
-                                  "pattern": "^https:\\/\\/\\S{1,492}$",
+                                  "pattern": "^https:\\/\\/[\\x21-\\x7e]{1,492}$",
                                   "type": "string"
                                 },
                                 "variable": {
@@ -213051,7 +213049,7 @@
                                   "type": "string"
                                 },
                                 "auditorChangeHits": {
-                                  "maximum": 9007199254740991,
+                                  "maximum": 2147483647,
                                   "minimum": 0,
                                   "type": "integer"
                                 },
@@ -213060,7 +213058,6 @@
                                   "type": "string"
                                 },
                                 "excerpt": {
-                                  "maxLength": 8000,
                                   "type": "string"
                                 },
                                 "filedOn": {
@@ -213075,27 +213072,27 @@
                                   "type": "string"
                                 },
                                 "goingConcernHits": {
-                                  "maximum": 9007199254740991,
+                                  "maximum": 2147483647,
                                   "minimum": 0,
                                   "type": "integer"
                                 },
                                 "liquidityStressHits": {
-                                  "maximum": 9007199254740991,
+                                  "maximum": 2147483647,
                                   "minimum": 0,
                                   "type": "integer"
                                 },
                                 "materialWeaknessHits": {
-                                  "maximum": 9007199254740991,
+                                  "maximum": 2147483647,
                                   "minimum": 0,
                                   "type": "integer"
                                 },
                                 "offBalanceSheetHits": {
-                                  "maximum": 9007199254740991,
+                                  "maximum": 2147483647,
                                   "minimum": 0,
                                   "type": "integer"
                                 },
                                 "relatedPartyHits": {
-                                  "maximum": 9007199254740991,
+                                  "maximum": 2147483647,
                                   "minimum": 0,
                                   "type": "integer"
                                 },
@@ -213111,12 +213108,12 @@
                                   ]
                                 },
                                 "restatementHits": {
-                                  "maximum": 9007199254740991,
+                                  "maximum": 2147483647,
                                   "minimum": 0,
                                   "type": "integer"
                                 },
                                 "secInquiryHits": {
-                                  "maximum": 9007199254740991,
+                                  "maximum": 2147483647,
                                   "minimum": 0,
                                   "type": "integer"
                                 },
@@ -213137,7 +213134,7 @@
                                 },
                                 "sourceUrl": {
                                   "maxLength": 500,
-                                  "pattern": "^https:\\/\\/\\S{1,492}$",
+                                  "pattern": "^https:\\/\\/[\\x21-\\x7e]{1,492}$",
                                   "type": "string"
                                 },
                                 "symbol": {
@@ -213145,7 +213142,7 @@
                                   "type": "string"
                                 },
                                 "wordCount": {
-                                  "maximum": 9007199254740991,
+                                  "maximum": 2147483647,
                                   "minimum": 0,
                                   "type": "integer"
                                 }
@@ -213214,7 +213211,6 @@
                                   "type": "string"
                                 },
                                 "companyName": {
-                                  "maxLength": 240,
                                   "minLength": 1,
                                   "type": "string"
                                 },
@@ -213301,13 +213297,12 @@
                                 },
                                 "sourceUrl": {
                                   "maxLength": 500,
-                                  "pattern": "^https:\\/\\/\\S{1,492}$",
+                                  "pattern": "^https:\\/\\/[\\x21-\\x7e]{1,492}$",
                                   "type": "string"
                                 },
                                 "summary": {
                                   "anyOf": [
                                     {
-                                      "maxLength": 500,
                                       "minLength": 1,
                                       "type": "string"
                                     },
@@ -214489,7 +214484,7 @@
                           },
                           "sourceUrl": {
                             "maxLength": 500,
-                            "pattern": "^https:\\/\\/\\S{1,492}$",
+                            "pattern": "^https:\\/\\/[\\x21-\\x7e]{1,492}$",
                             "type": "string"
                           },
                           "summary": {
@@ -218351,7 +218346,7 @@
                             },
                             "sourceUrl": {
                               "maxLength": 500,
-                              "pattern": "^https:\\/\\/\\S{1,492}$",
+                              "pattern": "^https:\\/\\/[\\x21-\\x7e]{1,492}$",
                               "type": "string"
                             }
                           },
@@ -218423,7 +218418,7 @@
                             },
                             "sourceUrl": {
                               "maxLength": 500,
-                              "pattern": "^https:\\/\\/\\S{1,492}$",
+                              "pattern": "^https:\\/\\/[\\x21-\\x7e]{1,492}$",
                               "type": "string"
                             }
                           },

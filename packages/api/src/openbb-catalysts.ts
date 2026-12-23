@@ -221,9 +221,19 @@ export const computeFomcDiff = (
   const sepDates = [...sepByDate.keys()].sort((a, b) => b.localeCompare(a));
 
   let dotPlotShift: OpenbbFomcDiffOutput["dotPlotShift"] = null;
-  if (sepDates.length > 0) {
-    const currSepDate = sepDates[0] as string;
-    const prevSepDate = sepDates[1] ?? null;
+  const currSepDate =
+    options.meetingDate === undefined
+      ? (sepDates[0] ?? null)
+      : (sepDates.find((day) => day <= (options.meetingDate as string)) ??
+        null);
+  if (currSepDate !== null) {
+    const prevSepDate =
+      options.compareMeetingDate === undefined
+        ? (sepDates.find((day) => day < currSepDate) ?? null)
+        : (sepDates.find(
+            (day) =>
+              day <= (options.compareMeetingDate as string) && day < currSepDate
+          ) ?? null);
     const currRows = sepByDate.get(currSepDate) as OpenbbFomcDotPlotRow[];
     const prevRows =
       prevSepDate === null
@@ -520,11 +530,19 @@ export const computeSecForensicDiff = (
         if (currHits > 0) {
           const isNew = prevRow !== undefined && prevHits === 0;
           rawRisk += isNew ? spec.weight : Math.round(spec.weight * 0.65);
+          const hitText = `${currHits} hit${currHits === 1 ? "" : "s"}`;
+          let detail: string;
+          if (isNew) {
+            detail = `NEW ${spec.label} disclosure in ${currRow.sectionKey} (${hitText}).`;
+          } else if (prevRow === undefined) {
+            detail = `${spec.label} present in ${currRow.sectionKey} (${hitText}, no prior section to compare).`;
+          } else {
+            const deltaText = delta >= 0 ? `+${delta}` : String(delta);
+            detail = `${spec.label} present in ${currRow.sectionKey} (${hitText}, delta ${deltaText}).`;
+          }
           redFlags.push({
             code: `${currRow.sectionKey}:${spec.category}`,
-            detail: isNew
-              ? `NEW ${spec.label} disclosure in ${currRow.sectionKey} (${currHits} hit${currHits === 1 ? "" : "s"}).`
-              : `${spec.label} present in ${currRow.sectionKey} (${currHits} hit${currHits === 1 ? "" : "s"}, delta ${delta >= 0 ? `+${delta}` : String(delta)}).`,
+            detail,
             severity: spec.weight >= 18 ? "high" : "warning",
           });
         }
@@ -576,7 +594,7 @@ export const computeSecForensicDiff = (
 
   const forensicRiskScore = Math.min(100, Math.max(0, Math.round(rawRisk)));
   let severity: OpenbbSecForensicDiffOutput["severity"];
-  if (current === null && quant.periodEnd === null) {
+  if (current === null && rawRisk === 0) {
     severity = "insufficient_data";
   } else if (forensicRiskScore >= 60) {
     severity = "high";
@@ -1013,21 +1031,20 @@ export const computeShortSqueezeDilution = ({
   const dilutionBand = scoreBand(dilutionScore);
 
   let quadrant: OpenbbShortSqueezeDilutionOutput["quadrant"];
-  if (squeezeScore === null && dilutionScore === null) {
-    quadrant = "insufficient_data";
-  } else if (
-    squeezeScore !== null &&
-    dilutionScore !== null &&
-    squeezeScore >= 45 &&
-    dilutionScore >= 45
-  ) {
-    quadrant = "squeeze_capped_by_dilution";
-  } else if (squeezeScore !== null && squeezeScore >= 45) {
-    quadrant = "squeeze_with_low_dilution";
+  if (squeezeScore !== null && dilutionScore !== null) {
+    if (squeezeScore >= 45 && dilutionScore >= 45) {
+      quadrant = "squeeze_capped_by_dilution";
+    } else if (squeezeScore >= 45) {
+      quadrant = "squeeze_with_low_dilution";
+    } else if (dilutionScore >= 45) {
+      quadrant = "dilution_overhang";
+    } else {
+      quadrant = "quiet";
+    }
   } else if (dilutionScore !== null && dilutionScore >= 45) {
     quadrant = "dilution_overhang";
   } else {
-    quadrant = "quiet";
+    quadrant = "insufficient_data";
   }
 
   const confidence: OpenbbShortSqueezeDilutionOutput["confidence"] =

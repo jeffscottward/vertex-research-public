@@ -78,7 +78,8 @@ AIS_COVERAGE_REGIONS = ("baltic_nordic",)
 _CURRENCY = re.compile(r"^[A-Z]{3}$", re.ASCII)
 _MMSI = re.compile(r"^[0-9]{9}$", re.ASCII)
 _SHA256 = re.compile(r"^[0-9a-f]{64}$", re.ASCII)
-_HTTPS_URL = re.compile(r"^https://\S{1,492}$", re.ASCII)
+_HTTPS_URL = re.compile(r"^https://[\x21-\x7e]{1,492}$", re.ASCII)
+_PG_INT4_MAX = 2_147_483_647
 _DOT_HORIZON = re.compile(r"^(?:[0-9]{4}|longer_run)$", re.ASCII)
 FOMC_DOT_VARIABLES = (
     "fed_funds_rate",
@@ -349,7 +350,7 @@ TABLES: dict[str, dict[str, Field]] = {
         "targetRateHigh": Field("finite", nullable=True, min=0, max=30),
         "targetRateLow": Field("finite", nullable=True, min=0, max=30),
         "title": _label(300),
-        "wordCount": Field("int", min=1),
+        "wordCount": Field("int", min=1, max=_PG_INT4_MAX),
     },
     "fomc_dot_plot": {
         "horizon": Field("regex", pattern=_DOT_HORIZON),
@@ -363,25 +364,25 @@ TABLES: dict[str, dict[str, Field]] = {
     },
     "sec_forensic_sections": {
         "accessionNumber": Field("regex", pattern=_ACCESSION),
-        "auditorChangeHits": Field("int", min=0),
+        "auditorChangeHits": Field("int", min=0, max=_PG_INT4_MAX),
         "cik": Field("regex", pattern=_CIK),
         "excerpt": Field("text", max=8_000),
         "filedOn": D,
         "formType": Field("enum", values=SEC_FORENSIC_FORMS),
-        "goingConcernHits": Field("int", min=0),
-        "liquidityStressHits": Field("int", min=0),
-        "materialWeaknessHits": Field("int", min=0),
-        "offBalanceSheetHits": Field("int", min=0),
-        "relatedPartyHits": Field("int", min=0),
+        "goingConcernHits": Field("int", min=0, max=_PG_INT4_MAX),
+        "liquidityStressHits": Field("int", min=0, max=_PG_INT4_MAX),
+        "materialWeaknessHits": Field("int", min=0, max=_PG_INT4_MAX),
+        "offBalanceSheetHits": Field("int", min=0, max=_PG_INT4_MAX),
+        "relatedPartyHits": Field("int", min=0, max=_PG_INT4_MAX),
         "reportDate": Field("date", nullable=True),
-        "restatementHits": Field("int", min=0),
-        "secInquiryHits": Field("int", min=0),
+        "restatementHits": Field("int", min=0, max=_PG_INT4_MAX),
+        "secInquiryHits": Field("int", min=0, max=_PG_INT4_MAX),
         "sectionKey": Field("enum", values=SEC_FORENSIC_SECTIONS),
         "sectionSha256": Field("regex", pattern=_SHA256),
         "source": Field("enum", values=("sec_edgar",)),
         "sourceUrl": Field("regex", pattern=_HTTPS_URL),
         "symbol": SYM,
-        "wordCount": Field("int", min=0),
+        "wordCount": Field("int", min=0, max=_PG_INT4_MAX),
     },
     "sec_equity_catalysts": {
         "accessionNumber": Field("regex", pattern=_ACCESSION),

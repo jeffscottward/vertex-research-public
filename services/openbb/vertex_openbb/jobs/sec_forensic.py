@@ -18,17 +18,24 @@ from typing import Any
 
 from ..context import Context
 from ..upstream import UpstreamError
-from ..values import iso_date
+from ..values import cut, iso_date
 from .fundamentals import COMPANY_TICKERS_URL, parse_ticker_ciks
 
 SUBMISSIONS_URL = "https://data.sec.gov/submissions/CIK{cik:010d}" + ".json"
 ARCHIVES_URL = "https://www.sec.gov/Archives/edgar/data/{cik}/{accn_nodash}/{doc}"
 
 _ACCESSION = re.compile(r"^\d{10}-\d{2}-\d{6}$", re.ASCII)
+_SAFE_DOC_PATH = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,160}$", re.ASCII)
 _ALLOWED_FORMS = frozenset(("10-K", "10-Q"))
-_MAX_HTML_CHARS = 1_500_000
+_MAX_SEC_HTML_BYTES = 15_000_000
 _MAX_EXCERPT_CHARS = 8_000
 _MAX_FILINGS_PER_FORM = 2
+
+
+def is_safe_sec_doc(doc: str) -> bool:
+    """Validate an SEC EDGAR primary document path segment (no traversal, query, or fragment)."""
+    return bool(_SAFE_DOC_PATH.fullmatch(doc)) and ".." not in doc and "//" not in doc
+
 
 # Deterministic forensic red-flag patterns scanned on full extracted section text.
 RED_FLAG_PATTERNS: dict[str, re.Pattern[str]] = {
@@ -71,42 +78,44 @@ RED_FLAG_PATTERNS: dict[str, re.Pattern[str]] = {
     ),
 }
 
-_RISK_START = re.compile(r"\bitem\s+1a[\.\:\-\s]+risk\s+factors\b", re.IGNORECASE)
+# Line-anchored heading regexes prevent in-body cross-references ("see Item 1A. Risk Factors")
+# from hijacking section extraction.
+_RISK_START = re.compile(r"^\s*item\s+1a[\.\:\-\s]+risk\s+factors\b", re.IGNORECASE | re.MULTILINE)
 _RISK_END = re.compile(
-    r"\bitem\s+(?:1b|1c|2)[\.\:\-\s]+(?:unresolved\s+staff|cybersecurity|properties|unregistered|legal)\b",
-    re.IGNORECASE,
+    r"^\s*item\s+(?:1b|1c|2)[\.\:\-\s]+(?:unresolved\s+staff|cybersecurity|properties|unregistered|legal)\b",
+    re.IGNORECASE | re.MULTILINE,
 )
 _MDA_10K_START = re.compile(
-    r"\bitem\s+7[\.\:\-\s]+management['’]?s\s+discussion\s+and\s+analysis\b",
-    re.IGNORECASE,
+    r"^\s*item\s+7[\.\:\-\s]+management['’]?s\s+discussion\s+and\s+analysis\b",
+    re.IGNORECASE | re.MULTILINE,
 )
 _MDA_10K_END = re.compile(
-    r"\bitem\s+(?:7a|8)[\.\:\-\s]+(?:quantitative\s+and\s+qualitative|financial\s+statements)\b",
-    re.IGNORECASE,
+    r"^\s*item\s+(?:7a|8)[\.\:\-\s]+(?:quantitative\s+and\s+qualitative|financial\s+statements)\b",
+    re.IGNORECASE | re.MULTILINE,
 )
 _MDA_10Q_START = re.compile(
-    r"\bitem\s+2[\.\:\-\s]+management['’]?s\s+discussion\s+and\s+analysis\b",
-    re.IGNORECASE,
+    r"^\s*item\s+2[\.\:\-\s]+management['’]?s\s+discussion\s+and\s+analysis\b",
+    re.IGNORECASE | re.MULTILINE,
 )
 _MDA_10Q_END = re.compile(
-    r"\bitem\s+(?:3|4)[\.\:\-\s]+(?:quantitative\s+and\s+qualitative|controls\s+and\s+procedures)\b",
-    re.IGNORECASE,
+    r"^\s*item\s+(?:3|4)[\.\:\-\s]+(?:quantitative\s+and\s+qualitative|controls\s+and\s+procedures)\b",
+    re.IGNORECASE | re.MULTILINE,
 )
 _CONTROLS_10K_START = re.compile(
-    r"\b(?:item\s+9a[\.\:\-\s]+controls\s+and\s+procedures|report\s+of\s+independent\s+registered\s+public\s+accounting\s+firm)\b",
-    re.IGNORECASE,
+    r"^\s*(?:item\s+9a[\.\:\-\s]+controls\s+and\s+procedures|report\s+of\s+independent\s+registered\s+public\s+accounting\s+firm)\b",
+    re.IGNORECASE | re.MULTILINE,
 )
 _CONTROLS_10K_END = re.compile(
-    r"\bitem\s+(?:9b|10)[\.\:\-\s]+(?:other\s+information|directors)\b",
-    re.IGNORECASE,
+    r"^\s*item\s+(?:9b|10)[\.\:\-\s]+(?:other\s+information|directors)\b",
+    re.IGNORECASE | re.MULTILINE,
 )
 _CONTROLS_10Q_START = re.compile(
-    r"\bitem\s+4[\.\:\-\s]+controls\s+and\s+procedures\b",
-    re.IGNORECASE,
+    r"^\s*item\s+4[\.\:\-\s]+controls\s+and\s+procedures\b",
+    re.IGNORECASE | re.MULTILINE,
 )
 _CONTROLS_10Q_END = re.compile(
-    r"\bpart\s+ii[\.\:\-\s]+other\s+information\b|\bitem\s+1[\.\:\-\s]+legal\s+proceedings\b",
-    re.IGNORECASE,
+    r"^\s*(?:part\s+ii[\.\:\-\s]+other\s+information|item\s+1[\.\:\-\s]+legal\s+proceedings)\b",
+    re.IGNORECASE | re.MULTILINE,
 )
 
 
@@ -147,26 +156,31 @@ class _FilingTextParser(HTMLParser):
 
 
 def strip_html_to_text(html: str) -> str:
-    """Convert SEC EDGAR filing HTML into clean, newline-delimited plain text."""
-    bounded = html[:_MAX_HTML_CHARS] if len(html) > _MAX_HTML_CHARS else html
+    """Convert SEC EDGAR filing HTML into clean, newline-delimited plain text (strips ix:hidden first)."""
     parser = _FilingTextParser()
-    parser.feed(bounded)
+    parser.feed(html)
     return parser.text()
 
 
 def _extract_span(
     text: str, start_re: re.Pattern[str], end_re: re.Pattern[str], max_span: int = 120_000
 ) -> str:
-    """Pick the longest substantive section span matching start_re .. end_re (skips ToC entries)."""
-    best = ""
+    """Pick the longest terminated heading span (falling back to unterminated only if none terminated)."""
+    best_terminated = ""
+    best_unterminated = ""
     for match in start_re.finditer(text):
         start_pos = match.start()
         tail = text[match.end() : match.end() + max_span]
         end_match = end_re.search(tail)
-        candidate = text[start_pos : match.end() + end_match.start()] if end_match else text[start_pos : start_pos + max_span]
-        if len(candidate) > len(best):
-            best = candidate
-    return best.strip()
+        if end_match is not None:
+            candidate = text[start_pos : match.end() + end_match.start()].strip()
+            if len(candidate) > len(best_terminated):
+                best_terminated = candidate
+        else:
+            candidate = text[start_pos : start_pos + max_span].strip()
+            if len(candidate) > len(best_unterminated):
+                best_unterminated = candidate
+    return best_terminated or best_unterminated
 
 
 def extract_forensic_sections(plain_text: str, form_type: str) -> dict[str, str]:
@@ -179,8 +193,6 @@ def extract_forensic_sections(plain_text: str, form_type: str) -> dict[str, str]
         mda = _extract_span(plain_text, _MDA_10Q_START, _MDA_10Q_END)
         controls = _extract_span(plain_text, _CONTROLS_10Q_START, _CONTROLS_10Q_END)
 
-    # Always fold any going-concern / material-weakness / restatement / auditor-change paragraphs
-    # from the full filing into auditor_controls if the controls heading was missed or brief.
     if len(controls) < 120:
         matched_lines = [
             line
@@ -239,7 +251,7 @@ def pick_recent_10k_10q(
         if not _ACCESSION.match(accn):
             continue
         doc = str(primary_docs[i]).strip()
-        if not doc or not doc.lower().endswith((".htm", ".html", ".txt")):
+        if not is_safe_sec_doc(doc) or not doc.lower().endswith((".htm", ".html", ".txt")):
             continue
         report_date = iso_date(report_dates[i]) if i < len(report_dates) else None
         counts[form] += 1
@@ -273,7 +285,7 @@ def parse_forensic_filing(
         hits = count_red_flags(text)
         words = [w for w in re.split(r"\s+", text) if w]
         digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
-        excerpt = text[:_MAX_EXCERPT_CHARS].rstrip() if len(text) > _MAX_EXCERPT_CHARS else text
+        excerpt = cut(text, _MAX_EXCERPT_CHARS).rstrip()
         rows.append(
             {
                 "accessionNumber": filing["accessionNumber"],
@@ -309,7 +321,7 @@ async def sec_forensic_filings(ctx: Context) -> dict[str, list[dict[str, Any]]]:
     rows = ctx.table("sec_forensic_sections")
 
     try:
-        tickers_text = await ctx.up.http_text(COMPANY_TICKERS_URL)
+        tickers_text = await ctx.up.http_text(COMPANY_TICKERS_URL, max_bytes=_MAX_SEC_HTML_BYTES)
         if not tickers_text:
             ctx.failed("sec company_tickers", UpstreamError("error", "empty SEC company tickers response"))
             return {"sec_forensic_sections": rows}
@@ -329,7 +341,7 @@ async def sec_forensic_filings(ctx: Context) -> dict[str, list[dict[str, Any]]]:
             continue
         sub_url = SUBMISSIONS_URL.format(cik=cik_int)
         try:
-            sub_text = await ctx.up.http_text(sub_url)
+            sub_text = await ctx.up.http_text(sub_url, max_bytes=_MAX_SEC_HTML_BYTES)
             if not sub_text:
                 ctx.failed(f"sec submissions {sym}", UpstreamError("not_found", f"HTTP 404 for {sym}"))
                 continue
@@ -344,7 +356,7 @@ async def sec_forensic_filings(ctx: Context) -> dict[str, list[dict[str, Any]]]:
             accn_nodash = filing["accessionNumber"].replace("-", "")
             doc_url = ARCHIVES_URL.format(cik=cik_int, accn_nodash=accn_nodash, doc=filing["primaryDocument"])
             try:
-                html = await ctx.up.http_text(doc_url)
+                html = await ctx.up.http_text(doc_url, max_bytes=_MAX_SEC_HTML_BYTES)
                 if not html:
                     ctx.failed(
                         f"sec forensic {sym} {filing['accessionNumber']}",

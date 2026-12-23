@@ -350,11 +350,29 @@ describe("computeFomcDiff", () => {
       [
         makeDot({ horizon: "2027", median: 3.5, meetingDate: "2026-09-16" }),
         makeDot({ horizon: "2027", median: 3.5, meetingDate: "2026-12-16" }),
-      ],
-      { meetingDate: "2025-01-01" }
+      ]
     );
-    expect(unchanged.statementDiff).toBeNull();
     expect(unchanged.dotPlotShift?.stance).toBe("unchanged");
+
+    // Historical meetingDate before all stored SEPs yields null statementDiff & null dotPlotShift
+    const preHistory = computeFomcDiff(
+      [dovishCurr],
+      [
+        makeDot({ horizon: "2027", median: 3.5, meetingDate: "2026-09-16" }),
+        makeDot({ horizon: "2027", median: 3.5, meetingDate: "2026-12-16" }),
+      ],
+      { compareMeetingDate: "2024-01-01", meetingDate: "2025-01-01" }
+    );
+    expect(preHistory.statementDiff).toBeNull();
+    expect(preHistory.dotPlotShift).toBeNull();
+
+    // Explicit meetingDate with compareMeetingDate before all stored SEPs gives null prevSepDate
+    const noPriorSep = computeFomcDiff(
+      [dovishCurr],
+      [makeDot({ horizon: "2027", median: 3.5, meetingDate: "2026-12-16" })],
+      { compareMeetingDate: "2025-01-01", meetingDate: "2026-12-16" }
+    );
+    expect(noPriorSep.dotPlotShift?.previousMeetingDate).toBeNull();
   });
 });
 
@@ -851,7 +869,50 @@ describe("computeShortSqueezeDilution", () => {
       symbol: "LNG",
     });
     expect(longRunway.dilutionScore).toBe(0);
-    expect(longRunway.quadrant).toBe("quiet");
+    // Unmeasured squeeze cannot claim 'quiet'
+    expect(longRunway.quadrant).toBe("insufficient_data");
+
+    // High dilution alone (unmeasured squeeze) still flags dilution_overhang
+    const highDilAlone = computeShortSqueezeDilution({
+      asOfDate: "2026-12-23",
+      catalysts: [
+        makeCatalyst({
+          catalystKind: "atm_offering",
+          eventDate: "2026-11-01",
+          filedOn: "2026-11-01",
+          formType: "424B5",
+        }),
+      ],
+      ftd: [],
+      fundamentals: [],
+      shortInterest: [],
+      shortVolume: [],
+      symbol: "ATMO",
+    });
+    expect(highDilAlone.quadrant).toBe("dilution_overhang");
+
+    // High squeeze alone (unmeasured dilution) must NOT claim squeeze_with_low_dilution
+    const highSqzAlone = computeShortSqueezeDilution({
+      asOfDate: "2026-12-23",
+      catalysts: [],
+      ftd: [],
+      fundamentals: [],
+      shortInterest: [
+        {
+          avgDailyVolume: 500_000,
+          daysToCover: 12,
+          previousShortInterest: null,
+          settlementDate: "2026-12-15",
+          shortInterest: 6_000_000,
+          symbol: "NOSC",
+        },
+      ],
+      shortVolume: [],
+      symbol: "NOSC",
+    });
+    expect(highSqzAlone.squeezeScore).toBe(100);
+    expect(highSqzAlone.dilutionScore).toBeNull();
+    expect(highSqzAlone.quadrant).toBe("insufficient_data");
   });
 });
 
@@ -999,5 +1060,71 @@ describe("openbb-catalysts boundary edge cases", () => {
     });
     expect(out2.metrics.shortInterestChangePct).toBeNull();
     expect(out2.metrics.shareCountYoYGrowthPct).toBeNull();
+  });
+});
+
+describe("review regression checks", () => {
+  it("rejects PG int4 overflow, NUL bytes, and non-ASCII URLs in catalyst schemas", () => {
+    expect(
+      OpenbbFomcStatementRowSchema.safeParse({
+        bodySha256: SHA_A,
+        bodyText: "Has\u0000nul byte",
+        meetingDate: "2026-12-16",
+        source: "federal_reserve",
+        sourceUrl: "https://www.federalreserve.gov/a.htm",
+        targetRateHigh: null,
+        targetRateLow: null,
+        title: "FOMC",
+        wordCount: 3,
+      }).success
+    ).toBe(false);
+
+    expect(
+      OpenbbFomcStatementRowSchema.safeParse({
+        bodySha256: SHA_A,
+        bodyText: "Valid body",
+        meetingDate: "2026-12-16",
+        source: "federal_reserve",
+        sourceUrl: "https://www.federalreserve.gov/é.htm",
+        targetRateHigh: null,
+        targetRateLow: null,
+        title: "FOMC",
+        wordCount: 3,
+      }).success
+    ).toBe(false);
+
+    expect(
+      OpenbbFomcStatementRowSchema.safeParse({
+        bodySha256: SHA_A,
+        bodyText: "Valid body",
+        meetingDate: "2026-12-16",
+        source: "federal_reserve",
+        sourceUrl: "https://www.federalreserve.gov/a.htm",
+        targetRateHigh: null,
+        targetRateLow: null,
+        title: "FOMC",
+        wordCount: 2_147_483_648,
+      }).success
+    ).toBe(false);
+  });
+
+  it("returns insufficient_data when forensic sections are absent even if clean XBRL fundamentals exist, and omits delta when no prior section exists", () => {
+    const cleanXbrlOnly = computeSecForensicDiff(
+      "AAPL",
+      null,
+      [],
+      [makeFundamental({ metric: "net_income", value: 100_000_000 })]
+    );
+    expect(cleanXbrlOnly.severity).toBe("insufficient_data");
+
+    const singleFilingFlag = computeSecForensicDiff(
+      "AAPL",
+      "10-K",
+      [makeSection({ materialWeaknessHits: 2 })],
+      []
+    );
+    expect(singleFilingFlag.redFlags[0]?.detail).toContain(
+      "no prior section to compare"
+    );
   });
 });

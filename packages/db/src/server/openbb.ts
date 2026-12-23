@@ -1499,7 +1499,13 @@ export const createOpenbbRepository = (
       .from(openbbSecEquityCatalysts)
       .where(filters.length > 0 ? and(...filters) : undefined)
       .orderBy(
-        asc(openbbSecEquityCatalysts.eventDate),
+        fromDate === null
+          ? desc(
+              sql`coalesce(${openbbSecEquityCatalysts.eventDate}, ${openbbSecEquityCatalysts.filedOn})`
+            )
+          : asc(
+              sql`coalesce(${openbbSecEquityCatalysts.eventDate}, ${openbbSecEquityCatalysts.filedOn})`
+            ),
         desc(openbbSecEquityCatalysts.filedOn),
         asc(openbbSecEquityCatalysts.accessionNumber)
       )
