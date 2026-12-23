@@ -6,6 +6,10 @@ import type {
 } from "../schema/index.ts";
 import { valuationScanRows, valuationScanRuns } from "../schema/index.ts";
 import { type DatabaseExecutor, withTransaction } from "./client.ts";
+import {
+  DatabasePersistenceError,
+  databaseErrorDetails,
+} from "./repository-errors.ts";
 
 // Whole-market valuation scan store (valuationScan.*). A collect replaces the run of its market
 // date (rows cascade with the run) and deletes runs beyond the newest `keepRuns`, in one
@@ -73,76 +77,92 @@ const batches = <T>(items: readonly T[]): T[][] => {
   return out;
 };
 
+/** Postgres failures become DatabasePersistenceError (STORAGE_ERROR, 503 at the API). */
+const orPersistenceError = async <T>(work: () => Promise<T>): Promise<T> => {
+  try {
+    return await work();
+  } catch (error) {
+    if (typeof databaseErrorDetails(error).code === "string")
+      throw new DatabasePersistenceError("valuation scan");
+    throw error;
+  }
+};
+
 export const createValuationScanRepository = (
   database: DatabaseExecutor
 ): ValuationScanRepository => ({
-  latestRun: async () => {
-    const [row] = await database
-      .select()
-      .from(valuationScanRuns)
-      .orderBy(desc(valuationScanRuns.asOf))
-      .limit(1);
-    if (row === undefined) return null;
-    return {
-      asOf: row.asOf,
-      collectedAt: row.collectedAt,
-      counts: {
-        full: row.full,
-        outside: row.outside,
-        undecided: row.undecided,
-        wide: row.wide,
-      },
-      source: row.source,
-      stored: row.stored,
-      universe: row.universe,
-    };
-  },
-  replaceRun: (run, rows, keepRuns) =>
-    withTransaction(database, async (transaction) => {
-      await transaction
-        .delete(valuationScanRuns)
-        .where(eq(valuationScanRuns.asOf, run.asOf));
-      await transaction.insert(valuationScanRuns).values({
-        asOf: run.asOf,
-        collectedAt: run.collectedAt,
-        full: run.counts.full,
-        outside: run.counts.outside,
-        source: run.source,
-        stored: rows.length,
-        undecided: run.counts.undecided,
-        universe: run.universe,
-        wide: run.counts.wide,
-      });
-      for (const batch of batches(rows))
-        await transaction
-          .insert(valuationScanRows)
-          .values(batch.map((row) => ({ ...row, asOf: run.asOf })));
-      const kept = transaction
-        .select({ asOf: valuationScanRuns.asOf })
+  latestRun: () =>
+    orPersistenceError(async () => {
+      const [row] = await database
+        .select()
         .from(valuationScanRuns)
         .orderBy(desc(valuationScanRuns.asOf))
-        .limit(keepRuns);
-      await transaction
-        .delete(valuationScanRuns)
-        .where(notInArray(valuationScanRuns.asOf, kept));
-      return { stored: rows.length };
+        .limit(1);
+      if (row === undefined) return null;
+      return {
+        asOf: row.asOf,
+        collectedAt: row.collectedAt,
+        counts: {
+          full: row.full,
+          outside: row.outside,
+          undecided: row.undecided,
+          wide: row.wide,
+        },
+        source: row.source,
+        stored: row.stored,
+        universe: row.universe,
+      };
     }),
+  replaceRun: (run, rows, keepRuns) =>
+    orPersistenceError(() =>
+      withTransaction(database, async (transaction) => {
+        await transaction
+          .delete(valuationScanRuns)
+          .where(eq(valuationScanRuns.asOf, run.asOf));
+        await transaction.insert(valuationScanRuns).values({
+          asOf: run.asOf,
+          collectedAt: run.collectedAt,
+          full: run.counts.full,
+          outside: run.counts.outside,
+          source: run.source,
+          stored: rows.length,
+          undecided: run.counts.undecided,
+          universe: run.universe,
+          wide: run.counts.wide,
+        });
+        for (const batch of batches(rows))
+          await transaction
+            .insert(valuationScanRows)
+            .values(batch.map((row) => ({ ...row, asOf: run.asOf })));
+        const kept = transaction
+          .select({ asOf: valuationScanRuns.asOf })
+          .from(valuationScanRuns)
+          .orderBy(desc(valuationScanRuns.asOf))
+          .limit(keepRuns);
+        await transaction
+          .delete(valuationScanRuns)
+          .where(notInArray(valuationScanRuns.asOf, kept));
+        return { stored: rows.length };
+      })
+    ),
   rowsOf: (asOf, filter) =>
-    database
-      .select()
-      .from(valuationScanRows)
-      .where(
-        and(
-          eq(valuationScanRows.asOf, asOf),
-          inArray(valuationScanRows.list, [...filter.lists]),
-          lt(valuationScanRows.priceToSales, filter.priceToSalesUnder),
-          filter.marketCapUnder === null
-            ? undefined
-            : lt(valuationScanRows.marketCap, filter.marketCapUnder)
+    orPersistenceError(() =>
+      database
+        .select()
+        .from(valuationScanRows)
+        .where(
+          and(
+            eq(valuationScanRows.asOf, asOf),
+            inArray(valuationScanRows.list, [...filter.lists]),
+            lt(valuationScanRows.priceToSales, filter.priceToSalesUnder),
+            filter.marketCapUnder === null
+              ? undefined
+              : lt(valuationScanRows.marketCap, filter.marketCapUnder)
+          )
         )
-      )
-      .orderBy(
-        asc(valuationScanRows.priceToSales),
-        asc(valuationScanRows.symbol)
-      ),
+        .orderBy(
+          asc(valuationScanRows.priceToSales),
+          asc(valuationScanRows.symbol)
+        )
+    ),
 });

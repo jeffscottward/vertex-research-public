@@ -38,4 +38,13 @@ CREATE TABLE "valuation_scan_runs" (
 );
 --> statement-breakpoint
 ALTER TABLE "valuation_scan_rows" ADD CONSTRAINT "valuation_scan_rows_as_of_valuation_scan_runs_as_of_fk" FOREIGN KEY ("as_of") REFERENCES "public"."valuation_scan_runs"("as_of") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-CREATE INDEX "valuation_scan_rows_as_of_list_idx" ON "valuation_scan_rows" USING btree ("as_of","list");
+CREATE INDEX "valuation_scan_rows_as_of_list_idx" ON "valuation_scan_rows" USING btree ("as_of","list");--> statement-breakpoint
+-- App-role privileges: the valuation_scan repository replaces a run (DELETE, INSERT), prunes old
+-- runs (DELETE; rows cascade) and reads runs and rows (SELECT).
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'vertex_research') THEN
+    GRANT SELECT, INSERT, DELETE ON TABLE "valuation_scan_runs", "valuation_scan_rows" TO "vertex_research";
+  END IF;
+END
+$$;

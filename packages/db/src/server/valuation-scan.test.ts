@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { valuationScanRows, valuationScanRuns } from "../schema/index.ts";
 import type { Database } from "./client.ts";
+import { DatabasePersistenceError } from "./repository-errors.ts";
 import {
   createValuationScanRepository,
   VALUATION_SCAN_INSERT_BATCH,
@@ -189,5 +190,54 @@ describe("valuation scan repository", () => {
     const open = query(operations[1]?.where);
     expect(open.sql).not.toContain("market_cap");
     expect(open.params).toEqual(["2026-12-22", "full", 2]);
+  });
+
+  it("turns Postgres failures into DatabasePersistenceError and keeps other errors", async () => {
+    const failing = (error: unknown) => {
+      const reject = () => Promise.reject(error);
+      const chain: Record<string, unknown> = {};
+      for (const name of ["from", "limit", "orderBy", "values", "where"])
+        chain[name] = () => chain;
+      chain["then"] = (
+        resolve: unknown,
+        rejectWith: (reason: unknown) => unknown
+      ) => reject().then(resolve as never, rejectWith);
+      return {
+        delete: () => chain,
+        insert: () => chain,
+        select: () => chain,
+        transaction: () => reject(),
+      } as unknown as Database;
+    };
+    const pg = createValuationScanRepository(
+      failing(Object.assign(new Error("terminating"), { code: "57P01" }))
+    );
+    await expect(pg.latestRun()).rejects.toBeInstanceOf(
+      DatabasePersistenceError
+    );
+    await expect(
+      pg.rowsOf("2026-12-22", {
+        lists: ["full"],
+        marketCapUnder: null,
+        priceToSalesUnder: 2,
+      })
+    ).rejects.toBeInstanceOf(DatabasePersistenceError);
+    await expect(
+      pg.replaceRun(
+        {
+          asOf: "2026-12-22",
+          collectedAt: new Date("2026-12-22T23:00:00.000Z"),
+          counts: { full: 0, outside: 0, undecided: 0, wide: 0 },
+          source: "s",
+          universe: 0,
+        },
+        [],
+        10
+      )
+    ).rejects.toBeInstanceOf(DatabasePersistenceError);
+    const bug = new Error("bug");
+    await expect(
+      createValuationScanRepository(failing(bug)).latestRun()
+    ).rejects.toBe(bug);
   });
 });
