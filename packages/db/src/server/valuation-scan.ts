@@ -50,6 +50,11 @@ export type ValuationScanRowFilter = Readonly<{
   marketCapUnder: number | null;
 }>;
 
+export type ValuationScanSectorRow = Pick<
+  ValuationScanStoredRow,
+  "industry" | "sector" | "symbol"
+>;
+
 export type ValuationScanRepository = Readonly<{
   /** Replaces the run of `run.asOf` with `rows` and keeps the newest `keepRuns` runs. */
   replaceRun: (
@@ -64,6 +69,11 @@ export type ValuationScanRepository = Readonly<{
     asOf: string,
     filter: ValuationScanRowFilter
   ) => Promise<ValuationScanStoredRow[]>;
+  /** Sector and industry of the given stored symbols in the run at `asOf`. */
+  sectorsOf: (
+    asOf: string,
+    symbols: readonly string[]
+  ) => Promise<ValuationScanSectorRow[]>;
 }>;
 
 const batches = <T>(items: readonly T[]): T[][] => {
@@ -163,6 +173,22 @@ export const createValuationScanRepository = (
         .orderBy(
           asc(valuationScanRows.priceToSales),
           asc(valuationScanRows.symbol)
+        )
+    ),
+  sectorsOf: (asOf, symbols) =>
+    orPersistenceError(() =>
+      database
+        .select({
+          industry: valuationScanRows.industry,
+          sector: valuationScanRows.sector,
+          symbol: valuationScanRows.symbol,
+        })
+        .from(valuationScanRows)
+        .where(
+          and(
+            eq(valuationScanRows.asOf, asOf),
+            inArray(valuationScanRows.symbol, [...symbols])
+          )
         )
     ),
 });

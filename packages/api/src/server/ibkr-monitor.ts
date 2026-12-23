@@ -9,6 +9,14 @@ import {
   RoundHandleCheckOutputSchema,
 } from "../contracts/ibkr-monitor.ts";
 import {
+  IBKR_SCANNER_MAX_ROWS,
+  IBKR_SCANNER_PRESET_INFO,
+  IBKR_SCANNER_SYMBOL_PATTERN,
+  type IbkrScannerOutput,
+  IbkrScannerOutputSchema,
+  type IbkrScannerPreset,
+} from "../contracts/ibkr-scanner.ts";
+import {
   PORTFOLIO_MONITOR_MAX_MESSAGES,
   PORTFOLIO_MONITOR_MAX_ROWS,
   type PortfolioGatewayState,
@@ -41,6 +49,7 @@ export const IBKR_MONITOR_ALLOWED_PATHS = Object.freeze([
   "/api/snapshot",
   "/api/health",
   "/api/volatility",
+  "/api/scanner",
 ] as const);
 type IbkrMonitorPath = (typeof IBKR_MONITOR_ALLOWED_PATHS)[number];
 
@@ -60,6 +69,8 @@ type FetchIbkrMonitorOptions = Readonly<{
   timeoutMs?: number;
   maxBytes?: number;
   now?: () => Date;
+  /** Query of the request; the path stays on the allow-list. */
+  query?: Readonly<Record<string, string>>;
 }>;
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
@@ -446,7 +457,8 @@ export const fetchIbkrMonitorJson = async (
       "NOT_CONFIGURED",
       "ibkr-monitor endpoint not configured (IBKR_MONITOR_URL)"
     );
-  const url = buildIbkrMonitorUrl(base, path);
+  const search = new URLSearchParams(options.query).toString();
+  const url = `${buildIbkrMonitorUrl(base, path)}${search === "" ? "" : `?${search}`}`;
   const doFetch: DeployStatusFetch =
     options.fetch ?? ((target, init) => globalThis.fetch(target, init));
   const controller = new AbortController();
@@ -668,6 +680,80 @@ export const fetchIbkrMonitorVolatility = async (
     await fetchIbkrMonitorJson(base, "/api/volatility", options)
   );
 
+// GET /api/scanner. A scan that did not run is a 200 with `error`, no items and `stale: true`.
+const UpstreamScannerSchema = z.object({
+  asOf: z.iso.datetime(),
+  error: z.string().max(2000).nullable(),
+  items: z
+    .array(
+      z.object({
+        exchange: str.nullable(),
+        industry: str.nullable(),
+        rank: z.number().int().min(1).max(IBKR_SCANNER_MAX_ROWS),
+        sector: str.nullable(),
+        symbol: z.string().regex(IBKR_SCANNER_SYMBOL_PATTERN),
+      })
+    )
+    .max(IBKR_SCANNER_MAX_ROWS),
+  status: z.object({ stale: z.boolean() }),
+});
+
+const textOrNull = (value: string | null, max: number): string | null =>
+  value === null ? null : scrubPortfolioText(value, max) || null;
+
+export const toIbkrScannerOutput = (
+  raw: unknown,
+  preset: IbkrScannerPreset,
+  receivedAt: Date
+): IbkrScannerOutput => {
+  const parsed = UpstreamScannerSchema.safeParse(raw);
+  if (!parsed.success)
+    throw upstreamFailure(
+      "ibkr-monitor scanner response has an unexpected shape"
+    );
+  const { asOf, error, items, status } = parsed.data;
+  const { minPrice, minVolume, scanCode } = IBKR_SCANNER_PRESET_INFO[preset];
+  return IbkrScannerOutputSchema.parse({
+    asOf,
+    error:
+      textOrNull(error, 400) ??
+      (status.stale ? "ibkr-monitor marked the scan as stale" : null),
+    filters: { minPrice, minVolume, rows: IBKR_SCANNER_MAX_ROWS },
+    items: items.map((item) => ({
+      exchange: textOrNull(item.exchange, 40),
+      industry: textOrNull(item.industry, 80),
+      rank: item.rank,
+      sector: textOrNull(item.sector, 60),
+      symbol: item.symbol,
+    })),
+    preset,
+    receivedAt: receivedAt.toISOString(),
+    scanCode,
+  });
+};
+
+export const fetchIbkrScanner = async (
+  base: string | null,
+  preset: IbkrScannerPreset,
+  options: FetchIbkrMonitorOptions = {}
+): Promise<IbkrScannerOutput> => {
+  const { minPrice, minVolume } = IBKR_SCANNER_PRESET_INFO[preset];
+  const raw = await fetchIbkrMonitorJson(base, "/api/scanner", {
+    ...options,
+    query: {
+      abovePrice: String(minPrice),
+      aboveVolume: String(minVolume),
+      preset,
+      rows: String(IBKR_SCANNER_MAX_ROWS),
+    },
+  });
+  return toIbkrScannerOutput(
+    raw,
+    preset,
+    (options.now ?? (() => new Date()))()
+  );
+};
+
 const api = implement(appContract).$context<ApiContext>();
 
 type IbkrMonitorErrorFactories = Readonly<
@@ -747,9 +833,22 @@ const ibkrMonitorRiskReport = api.ibkrMonitor.riskReport
     )
   );
 
+const ibkrMonitorScanner = api.ibkrMonitor.scanner
+  .use(requireOperator)
+  .handler(({ context, errors, input }) =>
+    viaProxy(context, errors, () =>
+      fetchIbkrScanner(
+        context.ibkrMonitor ?? null,
+        input.preset,
+        ibkrMonitorFetchOptions
+      )
+    )
+  );
+
 export const ibkrMonitorRouter = {
   riskReport: ibkrMonitorRiskReport,
   roundHandles: ibkrMonitorRoundHandles,
+  scanner: ibkrMonitorScanner,
   snapshot: ibkrMonitorSnapshot,
   volatility: ibkrMonitorVolatility,
 };
