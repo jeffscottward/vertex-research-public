@@ -143556,21 +143556,18 @@
                         }
                       ]
                     },
-                    "levelNote": {
-                      "anyOf": [
-                        {
-                          "enum": [
-                            "contract_roll",
-                            "contract_not_stored",
-                            "prior_incomplete",
-                            "night_incomplete"
-                          ],
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
+                    "levelNotes": {
+                      "items": {
+                        "enum": [
+                          "contract_roll",
+                          "contract_not_stored",
+                          "prior_incomplete",
+                          "night_incomplete"
+                        ],
+                        "type": "string"
+                      },
+                      "maxItems": 4,
+                      "type": "array"
                     },
                     "levels": {
                       "additionalProperties": false,
@@ -143760,7 +143757,7 @@
                   },
                   "required": [
                     "asOf",
-                    "levelNote",
+                    "levelNotes",
                     "levels",
                     "minutes",
                     "priorSession",
