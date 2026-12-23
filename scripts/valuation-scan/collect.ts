@@ -15,7 +15,12 @@ import {
   type ValuationScanCollectRow,
 } from "../../packages/api/src/contracts/valuation-scan.ts";
 import { classifyValuation } from "../../packages/api/src/valuation-screen.ts";
-import { closeMinutes, isTradingDay, nyTime } from "../breadth-90/calendar.ts";
+import {
+  closeMinutes,
+  isTradingDay,
+  nyTime,
+  OPEN_MINUTES,
+} from "../breadth-90/calendar.ts";
 import {
   addFrame,
   cikFor,
@@ -103,6 +108,16 @@ export const lastSessionDate = (ms: number): string => {
       .slice(0, 10);
   } while (!isTradingDay(day));
   return day;
+};
+
+/** True while an NYSE session is open: Nasdaq prices are intraday, not the close of `asOf`. */
+export const sessionOpen = (ms: number): boolean => {
+  const { date, minutes } = nyTime(new Date(ms));
+  return (
+    isTradingDay(date) &&
+    minutes >= OPEN_MINUTES &&
+    minutes < closeMinutes(date)
+  );
 };
 
 const collect = async (
@@ -290,6 +305,14 @@ export const runValuationScanCollect = async (
       "valuation scan collect: VERTEX_ORIGIN and VERTEX_AGENT_API_KEY are required (or use --dry-run)\n"
     );
     return 1;
+  }
+  // A manual run or a boot catch-up during the session would store intraday prices under the
+  // previous session's date and replace its after-close run: skip it (the timer runs after the close).
+  if (!dryRun && sessionOpen(io.now())) {
+    io.stdout.write(
+      "valuation scan collect: the NYSE session is open; nothing pushed (the scan runs after the close)\n"
+    );
+    return 0;
   }
   try {
     const origin = dryRun ? "" : new URL(originText).origin;

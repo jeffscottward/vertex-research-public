@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   lastSessionDate,
   runValuationScanCollect,
+  sessionOpen,
   type ValuationScanCollectIo,
 } from "./collect.ts";
 import { DURATION_TAGS, INSTANT_TAGS } from "./sec.ts";
@@ -123,6 +124,8 @@ const harness = (
     steps?: Record<string, Step[]>;
     nasdaq?: unknown;
     pushes?: Step[];
+    /** Start time of the run (default NOW, after the close). */
+    start?: number;
   }> = {}
 ): Harness => {
   const out: string[] = [];
@@ -134,7 +137,7 @@ const harness = (
     Object.entries(options.steps ?? {}).map(([url, list]) => [url, [...list]])
   );
   steps.set(PUSH_URL, [...(options.pushes ?? [])]);
-  let clock = NOW;
+  let clock = options.start ?? NOW;
   const answer = (url: string): Response => {
     if (url.startsWith("https://api.nasdaq.com/"))
       return Response.json(options.nasdaq ?? nasdaq);
@@ -209,7 +212,35 @@ describe("lastSessionDate", () => {
   });
 });
 
+describe("sessionOpen", () => {
+  const at = (iso: string) => sessionOpen(Date.parse(iso));
+
+  it("is true from the open to the close of a trading day only", () => {
+    // 09:29, 09:30, 15:59 and 16:00 New York on 2026-12-23.
+    expect(at("2026-12-23T14:29:00Z")).toBe(false);
+    expect(at("2026-12-23T14:30:00Z")).toBe(true);
+    expect(at("2026-12-23T20:59:00Z")).toBe(true);
+    expect(at("2026-12-23T21:00:00Z")).toBe(false);
+    // Early close 13:00 on 2026-12-24, Christmas and a Saturday.
+    expect(at("2026-12-24T18:00:00Z")).toBe(false);
+    expect(at("2026-12-25T16:00:00Z")).toBe(false);
+    expect(at("2026-12-26T16:00:00Z")).toBe(false);
+  });
+});
+
 describe("runValuationScanCollect", () => {
+  it("pushes nothing while the session is open, but a dry run still reads", async () => {
+    const start = Date.parse("2026-12-23T16:00:00Z");
+    const run = harness({ start });
+    expect(await runValuationScanCollect(run.io)).toBe(0);
+    expect(run.requests).toEqual([]);
+    expect(run.out.join("")).toContain("the NYSE session is open");
+    const dry = harness({ argv: ["--dry-run"], start });
+    expect(await runValuationScanCollect(dry.io)).toBe(0);
+    expect(dry.requests.length).toBeGreaterThan(0);
+    expect(pushed(dry)).toEqual([]);
+  });
+
   it("pushes one row per stock with the SEC fields of its CIK", async () => {
     const run = harness({ pushes: [ok()] });
     expect(await runValuationScanCollect(run.io)).toBe(0);
