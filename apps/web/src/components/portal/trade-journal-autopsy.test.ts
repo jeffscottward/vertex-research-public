@@ -30,11 +30,30 @@ const makeFill = (
 });
 
 describe("parseIbkrClock", () => {
-  it("parses valid IBKR timestamps and returns null on malformed strings", () => {
-    const parsed = parseIbkrClock("20261015 09:45:30 US/Eastern");
-    expect(parsed).not.toBeNull();
-    expect(parsed?.dateIso).toBe("2026-10-15");
-    expect(parsed?.minutesFromMidnight).toBe(9 * 60 + 45);
+  it("parses Eastern, UTC, non-Eastern IANA, and fallback zones accurately into America/New_York session time", () => {
+    const eastern = parseIbkrClock("20261015 09:45:30 US/Eastern");
+    expect(eastern).not.toBeNull();
+    expect(eastern?.dateIso).toBe("2026-10-15");
+    expect(eastern?.minutesFromMidnight).toBe(9 * 60 + 45);
+
+    // 14:00:00 UTC in October (EDT = UTC-4) is 10:00:00 America/New_York
+    const utc = parseIbkrClock("20261015 14:00:00 UTC");
+    expect(utc?.dateIso).toBe("2026-10-15");
+    expect(utc?.minutesFromMidnight).toBe(10 * 60);
+
+    // 09:00:00 America/Chicago (CDT = UTC-5) is 10:00:00 America/New_York (EDT = UTC-4)
+    const chicago = parseIbkrClock("20261015 09:00:00 America/Chicago");
+    expect(chicago?.minutesFromMidnight).toBe(10 * 60);
+    expect(chicago?.epochMs).toBe(utc?.epochMs);
+
+    // Unknown zone falls back to America/New_York without throwing
+    const fallback = parseIbkrClock("20261015 10:00:00 MARS/OLYMPUS");
+    expect(fallback?.minutesFromMidnight).toBe(10 * 60);
+
+    // No timezone suffix defaults to America/New_York
+    const bare = parseIbkrClock("20261015 10:00:00");
+    expect(bare?.minutesFromMidnight).toBe(10 * 60);
+
     expect(parseIbkrClock("not-a-timestamp")).toBeNull();
   });
 });
@@ -286,7 +305,7 @@ describe("buildTradeJournalAutopsy", () => {
         execId: "rebuy-30",
         permId: 12,
         realized: 0,
-        side: "BOT",
+        side: "BUY",
         symbol: "AAPL",
         time: "20261031 10:00:00 US/Eastern",
       }),
@@ -299,6 +318,7 @@ describe("buildTradeJournalAutopsy", () => {
       lossDate: "2026-10-01",
       repurchaseDate: "2026-10-31",
       symbol: "AAPL",
+      tradeKey: "perm:10",
     });
     expect(day30.washSaleAtRiskLoss).toBe(200);
     expect(day30.topLeaks.some((l) => l.id === "wash-sale")).toBe(true);
@@ -537,15 +557,16 @@ describe("buildTradeJournalAutopsy", () => {
     expect(res.washSaleFlags).toEqual([]);
     expect(res.postMortems[0]?.category).toBe("clean-process-loss");
 
-    // Plan matched via orderRef (no permId) falls back to contractLabel matching
+    // Plan matched via orderRef (no permId): 1 contract * |$5 - $4| * 100 = $100 planned stop risk.
+    // -$80 is inside the $100 stop (clean), while -$150 breaches the $100 stop (plan-breach).
     const orderRefPlan: JournalAttachedTradePlan = {
       attachedExitPlan: {
-        entryThesis: "OrderRef stop breach",
-        profitTargetPrice: 8,
+        entryThesis: "OrderRef credit/debit stop breach",
+        profitTargetPrice: 1,
         stopLossPrice: 4,
       },
       contractLabel: "IWM 261030C220",
-      entryPrice: 5,
+      entryPrice: -2,
       id: "plan-ref",
       orderRef: "ref-99",
       permId: null,
@@ -553,20 +574,39 @@ describe("buildTradeJournalAutopsy", () => {
       status: "closed",
       symbol: "IWM",
     };
-    const refRes = buildTradeJournalAutopsy(
+    // Credit spread: |-2| = 2, stop = 4 -> $2/sh * 1 * 100 = $200 planned stop risk.
+    const withinCreditStop = buildTradeJournalAutopsy(
       [
         makeFill({
-          execId: "ref-loss",
+          execId: "ref-within",
           localSymbol: "IWM 261030C220",
           orderRef: "ref-99",
           permId: null,
-          realized: -80,
+          realized: -150,
           symbol: "IWM",
           time: "20261001 10:00:00 US/Eastern",
         }),
       ],
       [orderRefPlan]
     );
-    expect(refRes.postMortems[0]?.category).toBe("plan-breach");
+    expect(withinCreditStop.postMortems[0]?.category).toBe(
+      "clean-process-loss"
+    );
+
+    const breachCreditStop = buildTradeJournalAutopsy(
+      [
+        makeFill({
+          execId: "ref-breach",
+          localSymbol: "IWM 261030C220",
+          orderRef: "ref-99",
+          permId: null,
+          realized: -250,
+          symbol: "IWM",
+          time: "20261001 10:00:00 US/Eastern",
+        }),
+      ],
+      [orderRefPlan]
+    );
+    expect(breachCreditStop.postMortems[0]?.category).toBe("plan-breach");
   });
 });

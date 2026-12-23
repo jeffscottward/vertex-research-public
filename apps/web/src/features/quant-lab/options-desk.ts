@@ -28,6 +28,10 @@ const requireNonNegative = (value: number, label: string): void => {
     throw new RangeError(`${label} must be >= 0.`);
 };
 
+const requireFinite = (value: number, label: string): void => {
+  if (!Number.isFinite(value)) throw new RangeError(`${label} must be finite.`);
+};
+
 const requireFlag = (value: number, label: string): boolean => {
   if (value !== 0 && value !== 1)
     throw new RangeError(`${label} must be 0 (no) or 1 (yes).`);
@@ -208,6 +212,10 @@ export type HedgeStructureDirection =
 export type DeltaNeutralHedgeReport = Readonly<{
   direction: HedgeStructureDirection;
   spyNotionalExposure: number;
+  portfolioGamma: number;
+  portfolioTheta: number;
+  portfolioVega: number;
+  onePctSpyDeltaShift: number;
   rawContracts: number;
   capContracts: number;
   recommendedContracts: number;
@@ -223,6 +231,10 @@ export const deltaNeutralHedgeAnalysis = (
   input: DeltaNeutralHedgeInput
 ): DeltaNeutralHedgeReport => {
   requirePositive(input.spySpot, "SPY spot");
+  requireFinite(input.portfolioBetaDelta, "Portfolio beta-delta");
+  requireFinite(input.portfolioGamma, "Portfolio gamma");
+  requireFinite(input.portfolioTheta, "Portfolio theta");
+  requireFinite(input.portfolioVega, "Portfolio vega");
   requirePositive(input.hedgeSpreadWidth, "Hedge spread width");
   requirePositive(input.hedgeSpreadDebit, "Hedge spread debit");
   requirePositive(input.hedgeSpreadNetDelta, "Hedge spread net delta");
@@ -241,13 +253,11 @@ export const deltaNeutralHedgeAnalysis = (
         : "balanced";
 
   const deltaPerContract = input.hedgeSpreadNetDelta * CONTRACT_MULTIPLIER;
+  // Exposures smaller than half a spread contract stay at 0 rather than flipping exposure sign.
   const rawContracts =
     direction === "balanced"
       ? 0
-      : Math.max(
-          1,
-          Math.round(Math.abs(input.portfolioBetaDelta) / deltaPerContract)
-        );
+      : Math.round(Math.abs(input.portfolioBetaDelta) / deltaPerContract);
   const maxRiskDollars = input.accountNlv * VERTEX_MAX_LOSS_NLV_PCT;
   const debitPerContract = input.hedgeSpreadDebit * CONTRACT_MULTIPLIER;
   const capContracts = Math.floor(maxRiskDollars / debitPerContract);
@@ -269,7 +279,11 @@ export const deltaNeutralHedgeAnalysis = (
   const hedgeEfficiencyPct =
     direction === "balanced"
       ? 1
-      : Math.min(1, hedgedDelta / Math.abs(input.portfolioBetaDelta));
+      : Math.max(
+          0,
+          1 - Math.abs(residualBetaDelta) / Math.abs(input.portfolioBetaDelta)
+        );
+  const onePctSpyDeltaShift = input.portfolioGamma * (input.spySpot * 0.01);
 
   return {
     capContracts,
@@ -279,6 +293,10 @@ export const deltaNeutralHedgeAnalysis = (
     hedgeCostNlvPct,
     hedgeEfficiencyPct,
     maxHedgePayoffDollars,
+    onePctSpyDeltaShift,
+    portfolioGamma: input.portfolioGamma,
+    portfolioTheta: input.portfolioTheta,
+    portfolioVega: input.portfolioVega,
     rawContracts,
     recommendedContracts,
     residualBetaDelta,
@@ -566,7 +584,9 @@ export const earningsIvCrushAnalysis = (
   }
 
   const yearsPre = input.daysToExpiry / DAYS_PER_YEAR;
-  const yearsPost = Math.max(1, input.daysToExpiry - 1) / DAYS_PER_YEAR;
+  const postDays =
+    input.daysToExpiry > 1 ? input.daysToExpiry - 1 : input.daysToExpiry * 0.5;
+  const yearsPost = postDays / DAYS_PER_YEAR;
 
   const preAtm = blackScholes({
     dividendYield: input.dividendYield,
@@ -689,6 +709,7 @@ export type OptionScalingTranche = Readonly<{
 
 export type OptionScalingPlanReport = Readonly<{
   effectiveBudgetPct: number;
+  actualPremiumNlvPct: number;
   cappedBy2PctGate: boolean;
   maxGapRiskDollars: number;
   totalContracts: number;
@@ -762,7 +783,10 @@ export const optionScalingPlanAnalysis = (
     input.daysToExpiry - VERTEX_LOSER_EXIT_DAYS_BEFORE_EXPIRY
   );
 
+  const totalPremiumDollars = totalContracts * costPerContract;
+
   return {
+    actualPremiumNlvPct: totalPremiumDollars / input.accountNlv,
     cappedBy2PctGate,
     effectiveBudgetPct,
     loserExitDte,
@@ -770,7 +794,7 @@ export const optionScalingPlanAnalysis = (
     policyNote:
       "Defined-risk options only: full premium capped <= 2% NLV for gap risk; close losing options 3 trading days before expiry and winners by 15:45 ET on expiry day.",
     totalContracts,
-    totalPremiumDollars: totalContracts * costPerContract,
+    totalPremiumDollars,
     totalStopRiskDollars: totalContracts * stopRiskPerContract,
     trailingStopTriggerPrice,
     tranches,

@@ -6,7 +6,12 @@ import {
   QuantRoadmapRiskReportInputSchema,
 } from "@darkfactory/api";
 
-import { type FieldValues, readNumber, readSeries } from "./calculators.ts";
+import {
+  type FieldValues,
+  readNumber,
+  readPercentPointsSeries,
+  readSeries,
+} from "./calculators.ts";
 import { hestonSurface } from "./heston.ts";
 import type { QuantLabSection } from "./inventory.ts";
 import { avellanedaStoikov, classificationMetrics } from "./models.ts";
@@ -1585,7 +1590,7 @@ const buildOptionsDeskChart = (
       accountNlv: readNumber(v, "nlv", "Account NLV"),
       daysToExpiry: readNumber(v, "days", "Days to expiry"),
       dividendYield: readNumber(v, "dividend", "Dividend yield"),
-      historicalMovesPct: readSeries(
+      historicalMovesPct: readPercentPointsSeries(
         v,
         "histMoves",
         "Historical earnings moves (%)"

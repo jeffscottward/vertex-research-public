@@ -120,6 +120,20 @@ export const readSeries = (
   return series;
 };
 
+/** Reads percentage-point values ("4.2 6.8" or "4.2% 6.8%") without dividing by 100. */
+export const readPercentPointsSeries = (
+  values: FieldValues,
+  key: string,
+  label: string
+): number[] => {
+  const stripped = (values[key] ?? "").replaceAll("%", "");
+  const series = parseNumberList(stripped);
+  if (series === null || series.length === 0) {
+    throw new CalculatorInputError(`${label} must be a list of numbers.`);
+  }
+  return series;
+};
+
 const pct = (x: number, digits = 2) => `${(x * 100).toFixed(digits)}%`;
 const fixed = (x: number, digits = 4) => x.toFixed(digits);
 const list = (xs: readonly number[], format: (x: number) => string) =>
@@ -1492,8 +1506,12 @@ export const CALCULATORS: readonly Calculator[] = Object.freeze([
           value: `${fixed(r.residualBetaDelta, 1)} sh (${pct(r.hedgeEfficiencyPct, 0)} neutralized)`,
         },
         {
-          label: "SPY-equivalent exposure",
-          value: `$${fixed(r.spyNotionalExposure, 0)}`,
+          label: "SPY-equivalent exposure · +1% SPY Δ shift",
+          value: `$${fixed(r.spyNotionalExposure, 0)} · ${r.onePctSpyDeltaShift >= 0 ? "+" : ""}${fixed(r.onePctSpyDeltaShift, 1)} sh`,
+        },
+        {
+          label: "Portfolio Gamma · Theta/d · Vega",
+          value: `${fixed(r.portfolioGamma, 2)} · $${fixed(r.portfolioTheta, 0)}/d · $${fixed(r.portfolioVega, 0)}`,
         },
         {
           label: "2% NLV max-loss gate",
@@ -1571,7 +1589,7 @@ export const CALCULATORS: readonly Calculator[] = Object.freeze([
         accountNlv: readNumber(v, "nlv", "Account NLV"),
         daysToExpiry: readNumber(v, "days", "Days to expiry"),
         dividendYield: readNumber(v, "dividend", "Dividend yield"),
-        historicalMovesPct: readSeries(
+        historicalMovesPct: readPercentPointsSeries(
           v,
           "histMoves",
           "Historical earnings moves (%)"
@@ -1639,7 +1657,7 @@ export const CALCULATORS: readonly Calculator[] = Object.freeze([
       return [
         {
           label: "Total contracts · full premium (gap risk)",
-          value: `${r.totalContracts} contract(s) · $${fixed(r.totalPremiumDollars, 0)} (${pct(r.effectiveBudgetPct)} NLV${r.cappedBy2PctGate ? ", capped at 2%" : ""})`,
+          value: `${r.totalContracts} contract(s) · $${fixed(r.totalPremiumDollars, 0)} (${pct(r.actualPremiumNlvPct)} NLV${r.cappedBy2PctGate ? ", capped at 2%" : ""})`,
         },
         {
           label: "Planned stop risk · trailing trigger",

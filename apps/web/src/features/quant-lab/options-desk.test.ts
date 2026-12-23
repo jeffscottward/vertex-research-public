@@ -133,6 +133,25 @@ describe("deltaNeutralHedgeAnalysis", () => {
     expect(balanced.direction).toBe("balanced");
     expect(balanced.recommendedContracts).toBe(0);
     expect(balanced.hedgeEfficiencyPct).toBe(1);
+    expect(balanced.onePctSpyDeltaShift).toBeCloseTo(4 * 5.8, 6);
+
+    // Small delta (< half a spread contract) stays at 0 rather than flipping sign
+    const tinyDelta = deltaNeutralHedgeAnalysis({
+      ...base,
+      portfolioBetaDelta: 5,
+    });
+    expect(tinyDelta.recommendedContracts).toBe(0);
+    expect(tinyDelta.residualBetaDelta).toBe(5);
+    expect(tinyDelta.hedgeEfficiencyPct).toBe(0);
+
+    // Over-hedge (+38 rounds to 2 contracts = -50 -> -12 residual) is <100% efficient
+    const overHedge = deltaNeutralHedgeAnalysis({
+      ...base,
+      portfolioBetaDelta: 38,
+    });
+    expect(overHedge.recommendedContracts).toBe(2);
+    expect(overHedge.residualBetaDelta).toBe(-12);
+    expect(overHedge.hedgeEfficiencyPct).toBeCloseTo(1 - 12 / 38, 6);
   });
 
   it("strictly caps hedge contracts at the 2% NLV max-loss gate", () => {
@@ -148,13 +167,16 @@ describe("deltaNeutralHedgeAnalysis", () => {
     expect(hugeExposure.recommendedContracts).toBe(hugeExposure.capContracts);
   });
 
-  it("rejects invalid spread debit/width and net delta bounds", () => {
+  it("rejects invalid spread debit/width, net delta bounds, and non-finite Greeks", () => {
     expect(() =>
       deltaNeutralHedgeAnalysis({ ...base, hedgeSpreadDebit: 15 })
     ).toThrow("smaller than spread width");
     expect(() =>
       deltaNeutralHedgeAnalysis({ ...base, hedgeSpreadNetDelta: 1.2 })
     ).toThrow("<= 1");
+    expect(() =>
+      deltaNeutralHedgeAnalysis({ ...base, portfolioGamma: Number.NaN })
+    ).toThrow("must be finite");
   });
 });
 
@@ -250,6 +272,13 @@ describe("earningsIvCrushAnalysis", () => {
       zeroHist.impliedMovePct,
       6
     );
+
+    // 1-DTE earnings model still applies post-earnings time decay (0.5d < 1d)
+    const oneDte = earningsIvCrushAnalysis({
+      ...base,
+      daysToExpiry: 1,
+    });
+    expect(oneDte.scenarios[0]?.debitSpreadPnlPct).toBeLessThan(0);
   });
 
   it("rejects empty or negative historical moves", () => {

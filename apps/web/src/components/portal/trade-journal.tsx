@@ -416,6 +416,9 @@ const JournalAutopsySection = ({
               </p>
               <TableScroll label="US 30-day wash-sale flags" minWidth="36rem">
                 <Table>
+                  <TableCaption className="sr-only">
+                    US 30-day wash-sale window flags
+                  </TableCaption>
                   <TableHeader>
                     <TableRow>
                       <TableHead>Symbol</TableHead>
@@ -428,9 +431,7 @@ const JournalAutopsySection = ({
                   </TableHeader>
                   <TableBody>
                     {autopsy.washSaleFlags.map((flag) => (
-                      <TableRow
-                        key={`${flag.symbol}:${flag.lossDate}:${flag.repurchaseDate}`}
-                      >
+                      <TableRow key={flag.tradeKey}>
                         <TableCell className="font-medium">
                           {flag.symbol}
                         </TableCell>
@@ -465,6 +466,9 @@ const JournalAutopsySection = ({
               </h3>
               <TableScroll label="Losing-trade post-mortem" minWidth="42rem">
                 <Table>
+                  <TableCaption className="sr-only">
+                    Losing-trade process post-mortem
+                  </TableCaption>
                   <TableHeader>
                     <TableRow>
                       <TableHead>Symbol</TableHead>

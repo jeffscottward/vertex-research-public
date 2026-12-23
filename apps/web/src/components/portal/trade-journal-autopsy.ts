@@ -4,12 +4,12 @@
 // Read-only research and discipline aid only; never places, modifies, or authorizes orders.
 import type { PortfolioMonitorExecution } from "@darkfactory/api";
 
-import { ibkrTimeKey } from "./portfolio-monitor-model.ts";
 import {
   chronologicalFills,
   type JournalAttachedTradePlan,
   latestExecutions,
   mergeJournalPlansWithFills,
+  sideLabel,
 } from "./trade-journal-model.ts";
 
 export const DEFAULT_TILT_COOLDOWN_MINUTES = 15;
@@ -54,6 +54,7 @@ export type TiltFlag = Readonly<{
 }>;
 
 export type WashSaleFlag = Readonly<{
+  tradeKey: string;
   symbol: string;
   lossDate: string;
   lossAmount: number;
@@ -123,6 +124,7 @@ type ClosedTrade = Readonly<{
   key: string;
   symbol: string;
   underlying: string;
+  orderRef: string;
   time: string;
   clock: ParsedClock | null;
   realized: number;
@@ -157,21 +159,107 @@ const POST_MORTEM_RULES: Readonly<Record<PostMortemCategory, string>> = {
   "tilt-reentry": "Enforce a 15-minute cooldown after any realized loss.",
 };
 
-/** Parses an IBKR "YYYYMMDD HH:MM:SS" clock string into UTC-normalized date and minute fields. */
+const IBKR_CLOCK_RE =
+  /^(\d{4})(\d{2})(\d{2})[ -](\d{2}):(\d{2}):(\d{2})(?:\s+(\S.*))?$/u;
+
+const EASTERN_FORMATTER = new Intl.DateTimeFormat("en-CA", {
+  day: "2-digit",
+  hour: "2-digit",
+  hourCycle: "h23",
+  minute: "2-digit",
+  month: "2-digit",
+  second: "2-digit",
+  timeZone: "America/New_York",
+  year: "numeric",
+});
+
+const EASTERN_ZONE_ALIASES: Readonly<Record<string, true>> = {
+  "America/New_York": true,
+  EDT: true,
+  EST: true,
+  EST5EDT: true,
+  "US/Eastern": true,
+};
+
+const UTC_ZONE_ALIASES: Readonly<Record<string, true>> = {
+  "Etc/UTC": true,
+  GMT: true,
+  UTC: true,
+  Z: true,
+};
+
+const zoneOffsetMs = (utcGuessMs: number, timeZone: string): number => {
+  const formatter =
+    timeZone === "America/New_York"
+      ? EASTERN_FORMATTER
+      : new Intl.DateTimeFormat("en-CA", {
+          day: "2-digit",
+          hour: "2-digit",
+          hourCycle: "h23",
+          minute: "2-digit",
+          month: "2-digit",
+          second: "2-digit",
+          timeZone,
+          year: "numeric",
+        });
+  const map: Record<string, string> = {};
+  for (const part of formatter.formatToParts(new Date(utcGuessMs))) {
+    map[part.type] = part.value;
+  }
+  const localAsUtc = Date.UTC(
+    Number(map["year"]),
+    Number(map["month"]) - 1,
+    Number(map["day"]),
+    Number(map["hour"]),
+    Number(map["minute"]),
+    Number(map["second"])
+  );
+  return localAsUtc - utcGuessMs;
+};
+
+const toEpochMs = (wallUtcMs: number, rawZone: string | undefined): number => {
+  const zone = rawZone?.trim() ?? "";
+  if (UTC_ZONE_ALIASES[zone] === true) return wallUtcMs;
+  const resolvedZone =
+    zone === "" || EASTERN_ZONE_ALIASES[zone] === true
+      ? "America/New_York"
+      : zone;
+  try {
+    const firstOffset = zoneOffsetMs(wallUtcMs, resolvedZone);
+    const approxUtc = wallUtcMs - firstOffset;
+    const secondOffset = zoneOffsetMs(approxUtc, resolvedZone);
+    return wallUtcMs - secondOffset;
+  } catch {
+    const offset = zoneOffsetMs(wallUtcMs, "America/New_York");
+    return wallUtcMs - offset;
+  }
+};
+
+/** Parses an IBKR "YYYYMMDD HH:MM:SS [zone]" string into true UTC epochMs and America/New_York session date/minutes. */
 export const parseIbkrClock = (time: string): ParsedClock | null => {
-  const key = ibkrTimeKey(time);
-  if (key === null) return null;
-  const year = Number(key.slice(0, 4));
-  const month = Number(key.slice(4, 6));
-  const day = Number(key.slice(6, 8));
-  const hour = Number(key.slice(9, 11));
-  const minute = Number(key.slice(12, 14));
-  const second = Number(key.slice(15, 17));
-  const epochMs = Date.UTC(year, month - 1, day, hour, minute, second);
-  const dayEpochMs = Date.UTC(year, month - 1, day);
+  const match = IBKR_CLOCK_RE.exec(time.trim());
+  if (match === null) return null;
+  const wallUtcMs = Date.UTC(
+    Number(match[1]),
+    Number(match[2]) - 1,
+    Number(match[3]),
+    Number(match[4]),
+    Number(match[5]),
+    Number(match[6])
+  );
+  const epochMs = toEpochMs(wallUtcMs, match[7]);
+  const map: Record<string, string> = {};
+  for (const part of EASTERN_FORMATTER.formatToParts(new Date(epochMs))) {
+    map[part.type] = part.value;
+  }
+  const year = Number(map["year"]);
+  const month = Number(map["month"]);
+  const day = Number(map["day"]);
+  const hour = Number(map["hour"]);
+  const minute = Number(map["minute"]);
   return {
-    dateIso: `${key.slice(0, 4)}-${key.slice(4, 6)}-${key.slice(6, 8)}`,
-    dayEpochMs,
+    dateIso: `${map["year"]}-${map["month"]}-${map["day"]}`,
+    dayEpochMs: Date.UTC(year, month - 1, day),
     epochMs,
     minutesFromMidnight: hour * 60 + minute,
   };
@@ -216,6 +304,7 @@ const groupClosedTrades = (
     {
       symbol: string;
       underlying: string;
+      orderRef: string;
       time: string;
       clock: ParsedClock | null;
       realized: number;
@@ -237,6 +326,7 @@ const groupClosedTrades = (
         clock: parseIbkrClock(fill.time),
         commissions: commission,
         notional,
+        orderRef: fill.orderRef.trim(),
         permId: fill.permId,
         realized: fill.realized,
         symbol: label,
@@ -381,7 +471,7 @@ const detectWashSales = (
   orderedFills: readonly PortfolioMonitorExecution[]
 ): WashSaleFlag[] => {
   const buyEvents = orderedFills
-    .filter((fill) => fill.side === "BOT")
+    .filter((fill) => sideLabel(fill.side) === "Buy")
     .map((fill) => ({
       clock: parseIbkrClock(fill.time),
       permId: fill.permId,
@@ -425,6 +515,7 @@ const detectWashSales = (
       lossDate: lossClock.dateIso,
       repurchaseDate: repurchase.clock.dateIso,
       symbol: trade.underlying,
+      tradeKey: trade.key,
     });
   }
   return flags;
@@ -450,7 +541,10 @@ const buildPostMortems = (
     let category: PostMortemCategory;
     let reason: string;
 
-    if (breachedSymbols.has(trade.key) || breachedSymbols.has(trade.symbol)) {
+    const isPlanBreach =
+      breachedSymbols.has(trade.key) ||
+      (trade.orderRef !== "" && breachedSymbols.has(`ref:${trade.orderRef}`));
+    if (isPlanBreach) {
       category = "plan-breach";
       reason = "Closed at or beyond the attached stop plan.";
     } else if (tilt !== undefined) {
@@ -556,10 +650,14 @@ const collectBreachedPlanKeys = (
   const breached = new Set<string>();
   if (plans.length === 0) return breached;
   for (const merged of mergeJournalPlansWithFills(plans, deduped)) {
+    // AttachedExitPlan stores per-share option prices (signed negative for credit spreads) and
+    // contract counts, while IBKR realizedPnl is in dollars (100x per option contract).
+    const perShareStopDistance = Math.abs(
+      Math.abs(merged.plan.entryPrice) -
+        merged.plan.attachedExitPlan.stopLossPrice
+    );
     const plannedStopRisk =
-      Math.abs(
-        merged.plan.entryPrice - merged.plan.attachedExitPlan.stopLossPrice
-      ) * merged.plan.quantity;
+      perShareStopDistance * merged.plan.quantity * OPTION_MULTIPLIER;
     if (
       merged.outcome !== "loser" ||
       merged.realizedPnl === null ||
@@ -568,10 +666,11 @@ const collectBreachedPlanKeys = (
     ) {
       continue;
     }
+    // mergeJournalPlansWithFills only yields a non-open outcome when permId or trimmed orderRef matched.
     breached.add(
       merged.plan.permId !== null && merged.plan.permId !== undefined
         ? `perm:${merged.plan.permId}`
-        : merged.plan.contractLabel
+        : `ref:${String(merged.plan.orderRef).trim()}`
     );
   }
   return breached;

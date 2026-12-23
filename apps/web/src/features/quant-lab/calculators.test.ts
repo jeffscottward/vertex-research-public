@@ -5,6 +5,7 @@ import {
   type Calculator,
   defaultValues,
   readNumber,
+  readPercentPointsSeries,
   readSeries,
   runCalculator,
 } from "./calculators.ts";
@@ -109,13 +110,29 @@ describe("quant lab calculators", () => {
     expect(() => runCalculator(broken, {})).toThrow("boom");
   });
 
-  it("reads missing fields as invalid", () => {
+  it("reads missing fields as invalid and keeps percentage points intact for histMoves", () => {
     expect(() => readNumber({}, "x", "X")).toThrow("X must be a number.");
     expect(() => readNumber({ x: " " }, "x", "X")).toThrow(
       "X must be a number."
     );
     expect(() => readSeries({}, "x", "X")).toThrow(
       "X must be a list of numbers."
+    );
+    const earn = bySection("earnings-iv-crush");
+    const plain = runCalculator(earn, {
+      ...defaultValues(earn),
+      histMoves: "4.2 6.8 5.4",
+    });
+    const withPct = runCalculator(earn, {
+      ...defaultValues(earn),
+      histMoves: "4.2% 6.8% 5.4%",
+    });
+    expect(withPct).toEqual(plain);
+    expect(
+      runCalculator(earn, { ...defaultValues(earn), histMoves: "bad" })
+    ).toMatchObject({ ok: false });
+    expect(() => readPercentPointsSeries({}, "histMoves", "Moves")).toThrow(
+      "Moves must be a list of numbers."
     );
   });
 
@@ -231,9 +248,9 @@ describe("quant lab calculators", () => {
     expect(rows("delta-neutral-hedge", { betaDelta: "0" })).toContain(
       "Balanced"
     );
-    expect(rows("delta-neutral-hedge", { betaDelta: "-100" })).toContain(
-      "SPY Call Debit Spread"
-    );
+    expect(
+      rows("delta-neutral-hedge", { betaDelta: "-100", gamma: "-2" })
+    ).toContain("SPY Call Debit Spread");
     expect(
       rows("delta-neutral-hedge", { betaDelta: "1500", nlv: "50000" })
     ).toContain("Capped from");
