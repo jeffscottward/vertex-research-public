@@ -50,6 +50,8 @@ export type ValuationScanCollectIo = Readonly<{
   /** Current time in milliseconds (Date.now). */
   now: () => number;
   sleep: (ms: number) => Promise<void>;
+  /** Fewest rows a run may push (default MIN_ROWS); tests use a small universe. */
+  minRows?: number;
   stdout: Readonly<{ write: (text: string) => unknown }>;
   stderr: Readonly<{ write: (text: string) => unknown }>;
 }>;
@@ -60,24 +62,42 @@ const PUSH_TIMEOUT_MS = 120_000;
 const RETRY_DELAY_MS = 5000;
 /** SEC fair access allows 10 requests a second; the scan uses half. */
 const SEC_MIN_GAP_MS = 200;
+/**
+ * Floors of a usable run. The US market has several thousand listed stocks, and most of them report
+ * us-gaap revenue and equity. A run below a floor means a source answered short, so it is not pushed:
+ * it would replace the run of its date or become the newest one.
+ */
+const MIN_ROWS = 3000;
+const MIN_COVERAGE = 0.25;
 const SAMPLE_SYMBOLS = ["SIF"];
 const SAMPLE_FULL = 3;
 
 const isTransient = (status: number): boolean =>
   status >= 500 || status === 408 || status === 429;
 
-/** One request, retried once after 5 seconds on 5xx, 408, 429 or a network error. */
-const send = async (
+type Answer<T> = Readonly<{ body: T; ok: boolean; status: number }>;
+
+/**
+ * One request with its body, retried once after 5 seconds on 5xx, 408, 429 or a network error
+ * (also one while the body is read).
+ */
+const send = async <T>(
   io: ValuationScanCollectIo,
   url: string,
   init: () => RequestInit,
+  read: (response: Response) => Promise<T>,
   before?: () => Promise<void>
-): Promise<Response> => {
+): Promise<Answer<T>> => {
   for (let attempt = 1; ; attempt += 1) {
     await before?.();
     try {
       const response = await io.fetch(url, init());
-      if (attempt === 2 || !isTransient(response.status)) return response;
+      if (attempt === 2 || !isTransient(response.status))
+        return {
+          body: await read(response),
+          ok: response.ok,
+          status: response.status,
+        };
     } catch (error) {
       if (attempt === 2) throw error;
     }
@@ -85,10 +105,13 @@ const send = async (
   }
 };
 
-const okJson = (response: Response, label: string): Promise<unknown> => {
-  if (!response.ok)
-    throw new Error(`${label} returned HTTP ${response.status}`);
-  return response.json();
+/** The JSON body of a success; an error answer has no body to read. */
+const jsonBody = async (response: Response): Promise<unknown> =>
+  response.ok ? await response.json() : null;
+
+const okBody = (answer: Answer<unknown>, label: string): unknown => {
+  if (!answer.ok) throw new Error(`${label} returned HTTP ${answer.status}`);
+  return answer.body;
 };
 
 const DAY_MS = 864e5;
@@ -146,14 +169,14 @@ const collect = async (
   const now = io.now();
   const asOf = lastSessionDate(now);
   const universe = parseNasdaqScreener(
-    await okJson(
-      await send(io, NASDAQ_SCREENER_URL, get(NASDAQ_HEADERS)),
+    okBody(
+      await send(io, NASDAQ_SCREENER_URL, get(NASDAQ_HEADERS), jsonBody),
       "Nasdaq screener"
     )
   );
   const tickers = parseCompanyTickers(
-    await okJson(
-      await send(io, SEC_TICKERS_URL, get(secHeaders), paceSec),
+    okBody(
+      await send(io, SEC_TICKERS_URL, get(secHeaders), jsonBody, paceSec),
       "SEC company_tickers"
     )
   );
@@ -182,12 +205,12 @@ const collect = async (
   for (const [tag, kind, periods] of frames)
     for (const period of periods) {
       const url = frameUrl(tag, period);
-      const response = await send(io, url, get(secHeaders), paceSec);
-      if (response.status === 404) {
+      const answer = await send(io, url, get(secHeaders), jsonBody, paceSec);
+      if (answer.status === 404) {
         counts.missing += 1;
         continue;
       }
-      const body = await okJson(response, `SEC frame ${tag}/${period}`);
+      const body = okBody(answer, `SEC frame ${tag}/${period}`);
       counts.fetched += 1;
       counts.facts += addFrame(store, wanted, tag, kind, body);
     }
@@ -267,27 +290,48 @@ const push = async (
   body: ValuationScanCollectInput
 ): Promise<boolean> => {
   const payload = JSON.stringify({ json: body });
-  const response = await send(io, `${origin}/api/orpc/${PROCEDURE}`, () => ({
-    body: payload,
-    headers: {
-      "content-type": "application/json",
-      origin,
-      "x-api-key": apiKey,
-    },
-    method: "POST",
-    signal: AbortSignal.timeout(PUSH_TIMEOUT_MS),
-  }));
-  const text = (await response.text()).slice(0, 300);
-  if (response.ok) io.stdout.write(`push: ok ${text}\n`);
-  else io.stderr.write(`push: HTTP ${response.status} ${text}\n`);
-  return response.ok;
+  const answer = await send(
+    io,
+    `${origin}/api/orpc/${PROCEDURE}`,
+    () => ({
+      body: payload,
+      headers: {
+        "content-type": "application/json",
+        origin,
+        "x-api-key": apiKey,
+      },
+      method: "POST",
+      signal: AbortSignal.timeout(PUSH_TIMEOUT_MS),
+    }),
+    (response) => response.text()
+  );
+  const text = answer.body.slice(0, 300);
+  if (answer.ok) io.stdout.write(`push: ok ${text}\n`);
+  else io.stderr.write(`push: HTTP ${answer.status} ${text}\n`);
+  return answer.ok;
+};
+
+/** Why a run is too thin to push, or null when it is usable. */
+const thinRun = (
+  rows: readonly ValuationScanCollectRow[],
+  minRows: number
+): string | null => {
+  if (rows.length < minRows) return `${rows.length} rows, need ${minRows}`;
+  const need = Math.ceil(rows.length * MIN_COVERAGE);
+  for (const field of ["revenueTtm", "equity"] as const) {
+    const known = rows.filter((row) => row[field] !== null).length;
+    if (known < need)
+      return `${known} of ${rows.length} rows have ${field}, need ${need}`;
+  }
+  return null;
 };
 
 const USAGE = "usage: vertex-valuation-scan-collect [--dry-run]";
 
 /**
  * Runs one whole-market collect. Returns the process exit code: 0 on success, 1 on a failed
- * fetch, a changed response shape, missing configuration or a failed push, 2 on a bad argument.
+ * fetch, a changed response shape, missing configuration, a run too thin to push or a failed push,
+ * 2 on a bad argument.
  */
 export const runValuationScanCollect = async (
   io: ValuationScanCollectIo
@@ -322,6 +366,9 @@ export const runValuationScanCollect = async (
       for (const line of dryRunReport(input.rows)) io.stdout.write(`${line}\n`);
       return 0;
     }
+    const thin = thinRun(input.rows, io.minRows ?? MIN_ROWS);
+    if (thin !== null)
+      throw new Error(`the run is too thin, nothing pushed (${thin})`);
     return (await push(io, origin, apiKey, input)) ? 0 : 1;
   } catch (error) {
     io.stderr.write(

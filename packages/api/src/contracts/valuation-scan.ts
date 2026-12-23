@@ -19,6 +19,18 @@ import {
 
 /** Rows one collect may push: every US listed stock with margin. */
 export const VALUATION_SCAN_MAX_ROWS = 12_000;
+/**
+ * Body limit of one collect: a pushed row is about 350 bytes of JSON, so a whole-market run is over
+ * the 1 MiB limit of the other oRPC routes. 8 MiB leaves 699 bytes for each of the 12,000 rows.
+ */
+export const VALUATION_SCAN_REQUEST_MAX_BYTES = 8 * 1024 * 1024;
+/** The collect body limit for the exact collect path, else undefined (the default limit applies). */
+export const valuationScanRequestMaxBytes = (
+  pathname: string
+): number | undefined =>
+  pathname === "/api/orpc/valuationScan/collect"
+    ? VALUATION_SCAN_REQUEST_MAX_BYTES
+    : undefined;
 /** Runs kept in Postgres; a collect deletes older runs. */
 export const VALUATION_SCAN_KEEP_RUNS = 10;
 /** Insider purchases counted for the flag: the window the sec-form4 job keeps complete (30 of 40 days). */
@@ -40,7 +52,7 @@ export const VALUATION_SCAN_INSIDER_FILTERS = [
   "cluster",
 ] as const;
 
-const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const date = z.iso.date();
 const timestamp = z.iso.datetime({ offset: true });
 const money = z.number().nullable();
 const text = (max: number) => z.string().trim().min(1).max(max);

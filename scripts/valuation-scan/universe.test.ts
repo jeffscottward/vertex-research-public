@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  isNonStock,
   normaliseSymbol,
   parseAmount,
   parseNasdaqScreener,
@@ -24,6 +25,43 @@ describe("normaliseSymbol", () => {
     expect(SYMBOL_PATTERN.test("BRK-B")).toBe(true);
     expect(SYMBOL_PATTERN.test("BF.B")).toBe(true);
     expect(SYMBOL_PATTERN.test("ABR^D")).toBe(false);
+  });
+});
+
+describe("isNonStock", () => {
+  it("is true for warrants, units, rights, preferreds and notes", () => {
+    for (const [symbol, name] of [
+      ["ABC-WS", "ABC Corp"],
+      ["ABC.W", "ABC Corp"],
+      ["ABC-U", "ABC Corp"],
+      ["ABC-R", "ABC Corp"],
+      ["ABCDW", "ABCD Corp Warrant"],
+      ["ABCDZ", "ABCD Corp Warrants expiring 2030"],
+      ["ABCDU", "ABCD Acquisition Corp Units"],
+      ["ABCDR", "ABCD Acquisition Corp Right"],
+      ["ABCDP", "ABCD Corp Series A Preferred Stock"],
+      ["ABCDL", "ABCD Corp 5.00% Notes due 2030"],
+      ["ABCN", "ABC Inc. 5.25% Subordinated Notes"],
+      ["ABCM", "ABC Inc. Senior Notes due 2029"],
+      ["ABCB", "ABC LLC First Mortgage Bonds 4.875% Series"],
+      ["ABCW", "ABC Corp. Warrant"],
+      ["ABCP", "ABC Inc. Series C Perpetual Preferred Stock"],
+    ] as const)
+      expect(isNonStock(symbol, name), symbol).toBe(true);
+  });
+
+  it("keeps common stocks, share classes and partnership units", () => {
+    for (const [symbol, name] of [
+      ["BRK-B", "Berkshire Hathaway Inc"],
+      ["GOOGL", "Alphabet Inc. Class A Common Stock"],
+      ["ABCDU", "ABCD United Common Stock"],
+      ["ABCDR", "ABCD Resources Common Stock"],
+      ["EPD", "Enterprise Products Partners L.P. Common Units"],
+      ["ABCDE", "ABCDE Partners Common Units"],
+      ["OBAI", "Our Bond Inc. Common Stock"],
+      ["CIB", "Example S.A. ADS each representing four Preferred Shares"],
+    ] as const)
+      expect(isNonStock(symbol, name), symbol).toBe(false);
   });
 });
 
@@ -51,6 +89,7 @@ describe("parseNasdaqScreener", () => {
           row({ symbol: "BRK/B" }),
           row({ symbol: "ABR^D" }),
           row({ symbol: "TOOLONG" }),
+          row({ name: "Example Corp Warrant", symbol: "EXA/WS" }),
           row({ lastsale: "$9.00", symbol: "exa" }),
           row({
             industry: null,
@@ -69,8 +108,8 @@ describe("parseNasdaqScreener", () => {
         ],
       },
     });
-    expect(universe.universe).toBe(7);
-    expect(universe.skipped).toBe(3);
+    expect(universe.universe).toBe(8);
+    expect(universe.skipped).toBe(4);
     expect(universe.stocks).toEqual([
       {
         industry: "Metal Fabrications",

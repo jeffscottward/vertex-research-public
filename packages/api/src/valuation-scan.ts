@@ -114,9 +114,14 @@ export const insiderBuyingByCik = (
     tallies.set(key, tally);
   }
   const clustered = new Set(
-    insiderClusters(purchases, owners, since).map((cluster) =>
-      cikKey(cluster.issuerCik)
-    )
+    // Every cluster: the display limit of openbb.insiderClusters would drop flags in a busy month.
+    insiderClusters(
+      purchases,
+      owners,
+      since,
+      undefined,
+      Number.POSITIVE_INFINITY
+    ).map((cluster) => cikKey(cluster.issuerCik))
   );
   const out = new Map<string, ValuationScanInsider>();
   for (const [key, tally] of tallies)

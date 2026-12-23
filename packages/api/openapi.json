@@ -308103,7 +308103,7 @@
                         "newestCompleteDay": {
                           "anyOf": [
                             {
-                              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                              "format": "date",
                               "type": "string"
                             },
                             {
@@ -308135,7 +308135,7 @@
                           "balanceDate": {
                             "anyOf": [
                               {
-                                "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                "format": "date",
                                 "type": "string"
                               },
                               {
@@ -308350,7 +308350,7 @@
                           "ttmThrough": {
                             "anyOf": [
                               {
-                                "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                "format": "date",
                                 "type": "string"
                               },
                               {
@@ -308399,7 +308399,7 @@
                         {
                           "properties": {
                             "asOf": {
-                              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                              "format": "date",
                               "type": "string"
                             },
                             "collectedAt": {
@@ -308736,7 +308736,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "asOf": {
-                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                    "format": "date",
                     "type": "string"
                   },
                   "collectedAt": {
@@ -308750,7 +308750,7 @@
                         "balanceDate": {
                           "anyOf": [
                             {
-                              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                              "format": "date",
                               "type": "string"
                             },
                             {
@@ -308877,7 +308877,7 @@
                         "ttmThrough": {
                           "anyOf": [
                             {
-                              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                              "format": "date",
                               "type": "string"
                             },
                             {
@@ -308939,7 +308939,7 @@
                 "schema": {
                   "properties": {
                     "asOf": {
-                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                      "format": "date",
                       "type": "string"
                     },
                     "counts": {

@@ -123,6 +123,8 @@ const harness = (
     /** Answers by URL, used in order before the default answer. */
     steps?: Record<string, Step[]>;
     nasdaq?: unknown;
+    /** Fewest rows to push (default 1: the fixtures are small); null keeps the real floor. */
+    minRows?: number | null;
     pushes?: Step[];
     /** Start time of the run (default NOW, after the close). */
     start?: number;
@@ -165,6 +167,7 @@ const harness = (
       if (step instanceof Response) return step;
       throw step;
     },
+    ...(options.minRows === null ? {} : { minRows: options.minRows ?? 1 }),
     now: () => clock,
     sleep: async (ms) => {
       sleeps.push(ms);
@@ -562,6 +565,52 @@ describe("runValuationScanCollect", () => {
       expect(run.err.join("")).toMatch(message);
       expect(pushed(run)).toEqual([]);
     }
+  });
+
+  it("pushes nothing when a source answered short", async () => {
+    const short = harness({ minRows: null, pushes: [ok()] });
+    expect(await runValuationScanCollect(short.io)).toBe(1);
+    expect(short.err).toEqual([
+      "valuation scan collect failed: the run is too thin, nothing pushed (4 rows, need 3000)\n",
+    ]);
+    expect(pushed(short)).toEqual([]);
+
+    // Every SEC frame answers 404: no fundamentals at all.
+    const noFrames = harness({ frames: new Map(), pushes: [ok()] });
+    expect(await runValuationScanCollect(noFrames.io)).toBe(1);
+    expect(noFrames.err.join("")).toContain(
+      "0 of 4 rows have revenueTtm, need 1"
+    );
+    expect(pushed(noFrames)).toEqual([]);
+
+    const noEquity = framesWith();
+    for (const key of [...noEquity.keys()])
+      if (key.startsWith("StockholdersEquity/")) noEquity.delete(key);
+    const half = harness({ frames: noEquity, pushes: [ok()] });
+    expect(await runValuationScanCollect(half.io)).toBe(1);
+    expect(half.err.join("")).toContain("0 of 4 rows have equity, need 1");
+    expect(pushed(half)).toEqual([]);
+  });
+
+  it("retries once when the connection drops while a body is read", async () => {
+    const dropped = () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.error(new Error("terminated"));
+          },
+        })
+      );
+    const run = harness({
+      pushes: [ok()],
+      steps: {
+        "https://data.sec.gov/api/xbrl/frames/us-gaap/Revenues/USD/CY2025.json":
+          [dropped],
+      },
+    });
+    expect(await runValuationScanCollect(run.io)).toBe(0);
+    expect(run.sleeps).toContain(5000);
+    expect(pushed(run)[0].rows[0].revenueTtm).toBe(106 * M);
   });
 
   it("retries a SEC frame once after a transient answer", async () => {

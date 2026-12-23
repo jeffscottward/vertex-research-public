@@ -5,6 +5,7 @@ import type {
 } from "@darkfactory/db/server";
 import { describe, expect, it } from "vitest";
 
+import { OPENBB_INSIDER_CLUSTER_MAX } from "./contracts/openbb.ts";
 import {
   type ValuationScanCollectRow,
   ValuationScanListInputSchema,
@@ -154,6 +155,23 @@ describe("insiderBuyingByCik", () => {
       value: 0,
       valueIncomplete: true,
     });
+  });
+
+  it("marks every cluster, past the 200 that openbb.insiderClusters shows", () => {
+    const purchases: OpenbbInsiderPurchase[] = [];
+    const owners: OpenbbForm4Owner[] = [];
+    const issuers = OPENBB_INSIDER_CLUSTER_MAX + 5;
+    for (let issuer = 1; issuer <= issuers; issuer += 1)
+      for (const buyer of ["1", "2", "3"]) {
+        const accessionNumber = `${issuer}-${buyer}`;
+        purchases.push(
+          purchase({ accessionNumber, issuerCik: String(issuer) })
+        );
+        owners.push(owner(accessionNumber, buyer));
+      }
+    const flags = insiderBuyingByCik(purchases, owners, SINCE);
+    expect(flags.size).toBe(issuers);
+    expect([...flags.values()].every((flag) => flag.cluster)).toBe(true);
   });
 });
 

@@ -301,6 +301,21 @@ describe("valuationScan.collect", () => {
     );
   });
 
+  it("refuses an impossible or future asOf", async () => {
+    const memory = createMemoryRepository();
+    const client = clientFor({
+      apiKey: PLAINTEXT,
+      repository: memory.repository,
+    });
+    for (const asOf of ["2026-02-31", "2999-01-04"])
+      await expectCode(
+        client.valuationScan.collect({ ...push(), asOf }),
+        "BAD_REQUEST",
+        400
+      );
+    expect(memory.repository.replaceRun).not.toHaveBeenCalled();
+  });
+
   it("refuses a session without an agent key and duplicate symbols", async () => {
     const memory = createMemoryRepository();
     await expectCode(

@@ -37,6 +37,31 @@ const NasdaqScreenerSchema = z.object({
 /** The symbols the collect contract accepts: a class suffix like BRK-B or BF.B is allowed. */
 export const SYMBOL_PATTERN = /^[A-Z]{1,5}(?:[.-][A-Z]{1,2})?$/u;
 
+/** Warrant, unit and right suffixes after a separator: ABC/WS, ABC/U, ABC/R. */
+const NON_STOCK_SUFFIX = /[.-](?:WS|WT|W|U|UN|R|RT)$/u;
+/** A coupon ("5.25% Subordinated Notes"), a due date ("Notes due 2029") or a series name. */
+const DEBT_OR_PREFERRED =
+  /%.*\b(?:notes?|debentures?|bonds?|preferred|preference)\b|\b(?:notes?|debentures?|bonds?) due\b|\bmortgage bonds?\b|\b(?:perpetual|series [a-z]) .*\bpreferred\b/iu;
+const WARRANT = /\bwarrants?\b/iu;
+/** Nasdaq tickers with a fifth letter: the security name says what the letter stands for. */
+const FIFTH_LETTER = /^[A-Z]{5}$/u;
+const PREFERRED = /\bpreferred\b/iu;
+const UNIT = /\bunits?\b/iu;
+const RIGHT = /\brights?\b/iu;
+
+/**
+ * True for a warrant, unit, right, preferred or note. These share the issuer's CIK, so they would
+ * get the fundamentals of the common stock with a market cap of their own (a false valuation).
+ */
+export const isNonStock = (symbol: string, name: string): boolean =>
+  NON_STOCK_SUFFIX.test(symbol) ||
+  WARRANT.test(name) ||
+  DEBT_OR_PREFERRED.test(name) ||
+  (FIFTH_LETTER.test(symbol) &&
+    (PREFERRED.test(name) ||
+      (symbol.endsWith("U") && UNIT.test(name)) ||
+      (symbol.endsWith("R") && RIGHT.test(name))));
+
 export type UniverseStock = Readonly<{
   symbol: string;
   name: string;
@@ -49,7 +74,7 @@ export type UniverseStock = Readonly<{
 export type Universe = Readonly<{
   /** Rows the screener returned (before the symbol filter). */
   universe: number;
-  /** Warrants, units, preferreds (`^`) and repeated symbols left out. */
+  /** Warrants, units, rights, preferreds, notes and repeated symbols left out. */
   skipped: number;
   stocks: readonly UniverseStock[];
 }>;
@@ -87,7 +112,12 @@ export const parseNasdaqScreener = (body: unknown): Universe => {
   const stocks: UniverseStock[] = [];
   for (const row of rows) {
     const symbol = normaliseSymbol(row.symbol);
-    if (!SYMBOL_PATTERN.test(symbol) || seen.has(symbol)) continue;
+    if (
+      !SYMBOL_PATTERN.test(symbol) ||
+      seen.has(symbol) ||
+      isNonStock(symbol, row.name)
+    )
+      continue;
     seen.add(symbol);
     stocks.push({
       industry: textOrNull(row.industry, 120),

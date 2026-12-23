@@ -4,7 +4,7 @@ import {
   type ValuationScanListValue,
   type ValuationScanRepository,
 } from "@darkfactory/db/server";
-import { implement } from "@orpc/server";
+import { implement, ORPCError } from "@orpc/server";
 
 import { appContract } from "../contract.ts";
 import {
@@ -152,6 +152,11 @@ const collect = api.valuationScan.collect
     if (context.agentApiKeyPresented !== true)
       throw failures.FORBIDDEN({
         message: "valuationScan.collect needs an agent API key",
+      });
+    // A future date would stay the newest run and hide every later one.
+    if (input.asOf > NY_DATE.format(new Date()))
+      throw new ORPCError("BAD_REQUEST", {
+        message: "asOf is after today in New York",
       });
     const repository = repositoryFor(context, failures);
     const records = input.rows.map(scanRecordOf);
