@@ -143520,6 +143520,509 @@
         ]
       }
     },
+    "/flow/failed-breaks": {
+      "get": {
+        "operationId": "flow.failedBreaks",
+        "parameters": [
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "in": "query",
+            "name": "symbol",
+            "required": true,
+            "schema": {
+              "enum": [
+                "NQ"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "asOf": {
+                      "anyOf": [
+                        {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "levelNote": {
+                      "anyOf": [
+                        {
+                          "enum": [
+                            "contract_roll",
+                            "contract_unknown",
+                            "prior_incomplete"
+                          ],
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "levels": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "onh": {
+                          "anyOf": [
+                            {
+                              "exclusiveMinimum": 0,
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "onl": {
+                          "anyOf": [
+                            {
+                              "exclusiveMinimum": 0,
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "pdh": {
+                          "anyOf": [
+                            {
+                              "exclusiveMinimum": 0,
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "pdl": {
+                          "anyOf": [
+                            {
+                              "exclusiveMinimum": 0,
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "onh",
+                        "onl",
+                        "pdh",
+                        "pdl"
+                      ],
+                      "type": "object"
+                    },
+                    "minutes": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "expected": {
+                          "maximum": 390,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "recorded": {
+                          "maximum": 390,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "expected",
+                        "recorded"
+                      ],
+                      "type": "object"
+                    },
+                    "priorSession": {
+                      "anyOf": [
+                        {
+                          "format": "date",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "rulesVersion": {
+                      "const": "flow-failed-break-rules.v1"
+                    },
+                    "schemaVersion": {
+                      "const": "flow-failed-breaks.v1"
+                    },
+                    "session": {
+                      "anyOf": [
+                        {
+                          "format": "date",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "signals": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "close": {
+                            "exclusiveMinimum": 0,
+                            "type": "number"
+                          },
+                          "extreme": {
+                            "exclusiveMinimum": 0,
+                            "type": "number"
+                          },
+                          "extremeAt": {
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "level": {
+                            "exclusiveMinimum": 0,
+                            "type": "number"
+                          },
+                          "levels": {
+                            "items": {
+                              "enum": [
+                                "PDH",
+                                "PDL",
+                                "ONH",
+                                "ONL",
+                                "SH",
+                                "SL"
+                              ],
+                              "type": "string"
+                            },
+                            "maxItems": 3,
+                            "minItems": 1,
+                            "type": "array"
+                          },
+                          "provisional": {
+                            "type": "boolean"
+                          },
+                          "side": {
+                            "enum": [
+                              "long",
+                              "short"
+                            ],
+                            "type": "string"
+                          },
+                          "t": {
+                            "format": "date-time",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "close",
+                          "extreme",
+                          "extremeAt",
+                          "level",
+                          "levels",
+                          "provisional",
+                          "side",
+                          "t"
+                        ],
+                        "type": "object"
+                      },
+                      "maxItems": 83,
+                      "type": "array"
+                    },
+                    "state": {
+                      "enum": [
+                        "ok",
+                        "partial",
+                        "not_a_full_session",
+                        "empty"
+                      ],
+                      "type": "string"
+                    },
+                    "symbol": {
+                      "enum": [
+                        "NQ"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "asOf",
+                    "levelNote",
+                    "levels",
+                    "minutes",
+                    "priorSession",
+                    "rulesVersion",
+                    "schemaVersion",
+                    "session",
+                    "signals",
+                    "state",
+                    "symbol"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "BAD_REQUEST"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Invalid request",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 400
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "400"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "UNAUTHORIZED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Authentication required",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 401
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "401"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "FORBIDDEN"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Forbidden",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "403"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "STORAGE_ERROR"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Flow storage request failed; retry",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "503"
+          }
+        },
+        "summary": "NQ: sweeps of a previous-day, overnight or session level that closed back inside, from stored 1-minute tape (research input)",
+        "tags": [
+          "Flow"
+        ]
+      }
+    },
     "/flow/hedging-pressure": {
       "get": {
         "operationId": "flow.hedgingPressure",
