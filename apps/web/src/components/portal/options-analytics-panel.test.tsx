@@ -295,6 +295,14 @@ const fixture = (
   },
   symbol: "NVDA",
   volatility: {
+    arbitrage: {
+      checked: 412,
+      flagged: [],
+      flaggedCount: 0,
+      hiddenSkew: [],
+      hiddenSurface: [],
+      hiddenTerm: [],
+    },
     message: null,
     skew: [
       { delta: -40, expiry: "2026-10-23", iv: 0.33, target: -40 },
@@ -480,6 +488,170 @@ describe("OptionsAnalyticsPanel", () => {
       "Contract delta -17",
       "Contract delta -10",
     ]);
+  });
+
+  it("names the contracts that break an arbitrage limit and the cells they leave empty", async () => {
+    const base = fixture().volatility;
+    const snapshot = async () =>
+      fixture({
+        volatility: {
+          ...base,
+          arbitrage: {
+            checked: 412,
+            flagged: [
+              {
+                excess: 0.421,
+                expiry: "2026-10-23",
+                iv: 0.91,
+                limit: "butterfly",
+                right: "put",
+                strike: 95,
+              },
+              {
+                excess: 0.13,
+                expiry: "2026-11-20",
+                iv: 0.12,
+                limit: "calendar",
+                right: "call",
+                strike: 105,
+              },
+            ],
+            flaggedCount: 3,
+            hiddenSkew: [
+              { expiry: "2026-10-23", target: -25 },
+              { expiry: "2026-11-20", target: 10 },
+            ],
+            hiddenSurface: [{ expiry: "2026-10-23", moneyness: 1 }],
+            hiddenTerm: [{ dte: 8, expiry: "2026-10-30" }],
+          },
+        },
+      });
+    const view = await render({ snapshot });
+    const check = view.querySelector("[data-iv-arbitrage]");
+    expect(check?.getAttribute("data-iv-arbitrage")).toBe("flagged");
+    expect(check?.querySelector("summary")?.textContent).toContain(
+      "3 of 412 compared contracts flagged and left out of the IV views"
+    );
+    expect(
+      [...(check?.querySelectorAll("tbody tr") ?? [])].map((row) =>
+        [...row.querySelectorAll("td")].map((cell) => cell.textContent)
+      )
+    ).toEqual([
+      [
+        "2026-10-23 95 put",
+        "91.0%",
+        "0.42",
+        "butterfly (price does not fit the neighbour strikes)",
+      ],
+      [
+        "2026-11-20 105 call",
+        "12.0%",
+        "0.13",
+        "calendar (total variance falls to the later expiry)",
+      ],
+    ]);
+    expect(check?.textContent).toContain("The 2 largest breaks are listed.");
+
+    // A cell that lost its only contract says so; a cell without a contract keeps its own cause.
+    const skewRows = [...view.querySelectorAll("[data-skew] tbody tr")].map(
+      (row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent)
+    );
+    expect(skewRows).toEqual([
+      [
+        "2026-10-23",
+        "33.0%",
+        "flagged",
+        "no contract",
+        "no contract",
+        "25.0%",
+        "no contract",
+      ],
+      [
+        "2026-11-20",
+        "no contract",
+        "no contract",
+        "no contract",
+        "flagged",
+        "no contract",
+        "no contract",
+      ],
+    ]);
+    // The expiry whose ATM contract was flagged keeps its place in the term structure.
+    expect(
+      [...view.querySelectorAll("[data-term-structure] tbody tr")].map((row) =>
+        [...row.querySelectorAll("td")].map((cell) => cell.textContent)
+      )
+    ).toEqual([
+      ["2026-10-23", "1", "28.0%", ""],
+      ["2026-10-30", "8", "flagged", ""],
+      ["2026-11-20", "29", "29.0%", ""],
+    ]);
+    const surfaceCells = [
+      ...view.querySelectorAll("[data-iv-surface] tbody td"),
+    ];
+    expect(surfaceCells.map((cell) => cell.textContent)).toEqual([
+      "2026-10-23 (1)",
+      "38.0%",
+      "flagged",
+      "25.0%",
+    ]);
+    return expect(surfaceCells[2]?.getAttribute("title")).toContain(
+      "breaks an arbitrage limit"
+    );
+  });
+
+  it("says when the arbitrage check found nothing, listed everything or did not run", async () => {
+    const withCheck = (
+      arbitrage: Partial<OptionsAnalyticsOutput["volatility"]["arbitrage"]>,
+      views: Partial<OptionsAnalyticsOutput["volatility"]> = {}
+    ) => {
+      const { volatility } = fixture();
+      return async () =>
+        fixture({
+          volatility: {
+            ...volatility,
+            ...views,
+            arbitrage: { ...volatility.arbitrage, ...arbitrage },
+          },
+        });
+    };
+    const text = (view: HTMLElement) =>
+      view.querySelector("[data-iv-arbitrage]")?.textContent;
+    const noCurve = (view: HTMLElement) =>
+      view.querySelector('[data-iv-skew-chart="empty"] p')?.textContent;
+    const bare = { skew: [], termStructure: [] };
+    let view = await render({ snapshot: withCheck({}) });
+    expect(text(view)).toBe(
+      "Arbitrage check: none of 412 compared contracts breaks a butterfly or calendar limit."
+    );
+    act(() => root?.unmount());
+    view = await render({ snapshot: withCheck({ checked: 0 }, bare) });
+    expect(noCurve(view)).toContain("QuantData returned fewer than two");
+    expect(text(view)).toBe(
+      "Arbitrage check not run: it needs a spot price and two or more contracts to compare, with IV and an expiry after today."
+    );
+    act(() => root?.unmount());
+    view = await render({
+      snapshot: withCheck(
+        {
+          flagged: [
+            {
+              excess: 0.2,
+              expiry: "2026-10-23",
+              iv: 0.5,
+              limit: "butterfly",
+              right: "call",
+              strike: 110,
+            },
+          ],
+          flaggedCount: 1,
+        },
+        bare
+      ),
+    });
+    // The curve is empty because of the check, not because of the provider.
+    expect(noCurve(view)).toContain("left after the arbitrage check");
+    return expect(text(view)).not.toContain("largest breaks");
   });
 
   it("names each GEX level that has no value, by its cause", async () => {

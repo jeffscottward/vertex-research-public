@@ -1987,6 +1987,85 @@ describe("buildOptionsAnalytics", () => {
     ]);
   });
 
+  it("leaves contracts that break an arbitrage limit out of the IV views only", async () => {
+    // One expiry with a flat 30 % smile; the ATM quotes come from a second, wrong source.
+    const smile = (atm: number) =>
+      Object.fromEntries(
+        [80, 85, 90, 95, 99, 100, 101, 105, 110, 115, 120].map((strike) => {
+          const iv = strike === 100 ? atm : 30;
+          const delta = 0.5 - (strike - 100) / 60;
+          return [
+            String(strike),
+            { CALL: { delta, iv }, PUT: { delta: delta - 1, iv } },
+          ];
+        })
+      );
+    const build = (atm: number) =>
+      buildOptionsAnalytics(input, {
+        client: fakeClient({
+          openInterest: ok({ data: oiData }),
+          orderFlow: ok({ data: [] }),
+          termStructure: ok({
+            data: { "2026-11-20": smile(atm) },
+            stockPrice: 100,
+          }),
+        }),
+        now: () => NOW,
+      });
+    const clean = await build(30);
+    const wrong = await build(75);
+    expect(clean.volatility.arbitrage).toMatchObject({
+      checked: 16,
+      flaggedCount: 0,
+    });
+    expect(wrong.volatility.arbitrage).toMatchObject({
+      checked: 16,
+      flaggedCount: 2,
+      hiddenSkew: [],
+      hiddenSurface: [],
+    });
+    expect(
+      wrong.volatility.arbitrage.flagged
+        .map(({ iv, limit, right, strike }) => [right, strike, iv, limit])
+        .sort()
+    ).toEqual([
+      ["call", 100, 0.75, "butterfly"],
+      ["put", 100, 0.75, "butterfly"],
+    ]);
+    // The views are the ones of the clean chain.
+    expect(wrong.volatility.termStructure[0]?.atmIv).toBe(0.3);
+    expect(wrong.volatility.surface).toEqual(clean.volatility.surface);
+    expect(wrong.volatility.skew.every((point) => point.iv === 0.3)).toBe(true);
+    // The stored GEX history keeps its definition: every IV of the chain.
+    expect(wrong.context.iv.frontIv).toBe(0.75);
+    expect(wrong.exposure.totalGex).not.toBe(clean.exposure.totalGex);
+    expect(wrong.notes.some((note) => note.includes("arbitrage limit"))).toBe(
+      true
+    );
+
+    // Every contract flagged is not the same as no contract with IV.
+    const single = (iv: number) => ({ "60": { CALL: { delta: 0.5, iv } } });
+    const none = await buildOptionsAnalytics(input, {
+      client: fakeClient({
+        openInterest: ok({ data: oiData }),
+        orderFlow: ok({ data: [] }),
+        termStructure: ok({
+          data: { "2026-11-20": single(60), "2026-12-18": single(25) },
+          stockPrice: 62,
+        }),
+      }),
+      now: () => NOW,
+    });
+    return expect(none.volatility).toMatchObject({
+      arbitrage: { checked: 2, flaggedCount: 2 },
+      message: null,
+      skew: [],
+      status: "ok",
+      surface: { rows: [] },
+      termStructure: [],
+    });
+  });
+
   it("reports empty and unavailable sections separately", async () => {
     const empty = await buildOptionsAnalytics(input, {
       client: fakeClient({

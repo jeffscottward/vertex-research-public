@@ -1741,6 +1741,14 @@ describe("ChartsWorkspace order-flow marks", () => {
         },
         symbol: "SPY",
         volatility: {
+          arbitrage: {
+            checked: 0,
+            flagged: [],
+            flaggedCount: 0,
+            hiddenSkew: [],
+            hiddenSurface: [],
+            hiddenTerm: [],
+          },
           message: null,
           skew: [],
           status: "empty" as const,
