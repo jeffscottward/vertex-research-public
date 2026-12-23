@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="560" viewBox="0 0 1200 560" font-family="Public Sans, Helvetica, sans-serif">
+  <rect width="1200" height="560" fill="#0f1115"/>
+  <text x="40" y="52" fill="#f2f2f2" font-size="28" font-weight="700" font-family="Manrope, Helvetica, sans-serif">Valuation screen: 41 hand-picked names → the whole US market</text>
+  <text x="40" y="82" fill="#9aa0a6" font-size="16">Research only. No order, basket or plays action. The insider flag never authorizes a trade.</text>
+
+  <!-- BEFORE -->
+  <rect x="40" y="110" width="520" height="410" rx="14" fill="#171a21" stroke="#2c313a"/>
+  <text x="64" y="146" fill="#9aa0a6" font-size="15" font-weight="700" letter-spacing="2">BEFORE</text>
+  <g transform="translate(64,170)">
+    <circle cx="22" cy="22" r="22" fill="#2c313a"/>
+    <path d="M13 22h18M22 13v18" stroke="#9aa0a6" stroke-width="3"/>
+    <text x="60" y="18" fill="#e8e8e8" font-size="17">3 favorites + 38 consumer peers</text>
+    <text x="60" y="40" fill="#9aa0a6" font-size="14">one SEC download per row, in the request</text>
+  </g>
+  <g transform="translate(64,240)" fill="#2c313a">
+    <rect x="0" y="0" width="16" height="16" rx="3"/><rect x="22" y="0" width="16" height="16" rx="3"/><rect x="44" y="0" width="16" height="16" rx="3"/>
+    <rect x="66" y="0" width="16" height="16" rx="3"/><rect x="88" y="0" width="16" height="16" rx="3"/><rect x="110" y="0" width="16" height="16" rx="3"/>
+    <rect x="0" y="22" width="16" height="16" rx="3"/><rect x="22" y="22" width="16" height="16" rx="3"/><rect x="44" y="22" width="16" height="16" rx="3"/>
+    <rect x="66" y="22" width="16" height="16" rx="3"/><rect x="88" y="22" width="16" height="16" rx="3"/>
+  </g>
+  <text x="200" y="262" fill="#9aa0a6" font-size="14">41 rows</text>
+  <g transform="translate(64,320)">
+    <rect width="472" height="44" rx="8" fill="#1f232b"/>
+    <text x="16" y="28" fill="#6b7280" font-size="15">P/S &lt; 1 filter: none</text>
+  </g>
+  <g transform="translate(64,376)">
+    <rect width="472" height="44" rx="8" fill="#1f232b"/>
+    <text x="16" y="28" fill="#6b7280" font-size="15">Insider buying: not shown</text>
+  </g>
+  <g transform="translate(64,432)">
+    <rect width="472" height="44" rx="8" fill="#1f232b"/>
+    <text x="16" y="28" fill="#6b7280" font-size="15">SIFCO (SIF): not screened</text>
+  </g>
+
+  <!-- arrow -->
+  <path d="M575 315h40" stroke="#c9a227" stroke-width="4"/>
+  <path d="M612 303l18 12-18 12z" fill="#c9a227"/>
+
+  <!-- AFTER -->
+  <rect x="640" y="110" width="520" height="410" rx="14" fill="#171a21" stroke="#c9a227"/>
+  <text x="664" y="146" fill="#c9a227" font-size="15" font-weight="700" letter-spacing="2">AFTER</text>
+  <g transform="translate(664,166)" font-size="13" fill="#e8e8e8">
+    <rect width="92" height="40" rx="8" fill="#232833"/><text x="12" y="25">Nasdaq</text>
+    <rect x="104" width="92" height="40" rx="8" fill="#232833"/><text x="116" y="25">SEC frames</text>
+    <path d="M200 20h24" stroke="#9aa0a6" stroke-width="2"/><path d="M222 14l10 6-10 6z" fill="#9aa0a6"/>
+    <rect x="236" width="112" height="40" rx="8" fill="#232833"/><text x="248" y="25">QuantVPS timer</text>
+    <path d="M352 20h24" stroke="#9aa0a6" stroke-width="2"/><path d="M374 14l10 6-10 6z" fill="#9aa0a6"/>
+    <rect x="388" width="84" height="40" rx="8" fill="#232833"/><text x="400" y="25">Postgres</text>
+  </g>
+  <text x="664" y="232" fill="#9aa0a6" font-size="14">every US listed stock, weekdays 19:40 New York, newest 10 runs kept</text>
+  <g transform="translate(664,250)">
+    <rect width="472" height="44" rx="8" fill="#1f232b"/>
+    <text x="16" y="28" fill="#e8e8e8" font-size="15">Filters: Full / Wide · P/S under 2 or under 1 · under $5B</text>
+  </g>
+  <g transform="translate(664,306)">
+    <rect width="472" height="44" rx="8" fill="#1f232b"/>
+    <rect width="5" height="44" fill="#22c55e"/>
+    <text x="16" y="28" fill="#e8e8e8" font-size="15">Insider buying: Form 4 code P, last 30 days</text>
+    <rect x="350" y="11" width="62" height="22" rx="11" fill="#14532d"/><text x="360" y="27" fill="#bbf7d0" font-size="12">Cluster</text>
+  </g>
+  <g transform="translate(664,362)">
+    <rect width="472" height="96" rx="8" fill="#1f232b"/>
+    <text x="16" y="26" fill="#c9a227" font-size="14" font-weight="700">SEC frames vs company facts (real data, 2026-12-23)</text>
+    <text x="16" y="50" fill="#e8e8e8" font-size="13">SIF revenue TTM 106.76M = 106.76M · equity 51.76M = 51.76M</text>
+    <text x="16" y="70" fill="#e8e8e8" font-size="13">MNST, CAKE, DECK, AAPL: same TTM revenue and debt; VSXY within 0.02%</text>
+    <text x="16" y="88" fill="#9aa0a6" font-size="12">net income within 0.3% (rounded frame values)</text>
+  </g>
+  <text x="664" y="494" fill="#9aa0a6" font-size="13">valuationScan.collect (write key) · valuationScan.list (operator, read key)</text>
+</svg>
