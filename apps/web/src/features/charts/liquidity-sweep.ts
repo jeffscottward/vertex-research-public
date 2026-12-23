@@ -283,6 +283,7 @@ export const detectLiquiditySweeps = (
     minWickAtr,
     sweeps
   );
+  sweeps.sort((a, b) => a.barIndex - b.barIndex);
 
   const pools: LiquidityPool[] = activePools.map((pool) => ({
     brokenIndex: pool.brokenIndex,

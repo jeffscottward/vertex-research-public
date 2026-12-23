@@ -176,5 +176,20 @@ describe("liquidity-sweep", () => {
     expect(
       incRes.sweeps.some((s) => s.barIndex === 9 && s.direction === "bearish")
     ).toBe(true);
+
+    // Chronological ordering: newer SSL pool swept at bar 7 precedes older BSL pool swept at bar 8
+    const ordered = [
+      bar(0, 100, 101, 99, 100, 100),
+      bar(1, 100, 102, 99.5, 101, 100),
+      bar(2, 101, 106, 100, 103, 100), // Older BSL pool at 106
+      bar(3, 103, 104, 100, 101, 100),
+      bar(4, 101, 102, 97, 99, 100), // Newer SSL pool at 97
+      bar(5, 99, 102, 98, 101, 100),
+      bar(6, 101, 103, 99, 102, 100),
+      bar(7, 102, 103, 95, 100, 100), // Sweeps newer SSL at bar 7
+      bar(8, 100, 108, 99, 103, 100), // Sweeps older BSL at bar 8
+    ];
+    const orderedRes = detectLiquiditySweeps(ordered);
+    expect(orderedRes.sweeps.map((s) => s.barIndex)).toEqual([7, 8]);
   });
 });
