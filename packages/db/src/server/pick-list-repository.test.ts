@@ -382,10 +382,10 @@ describe("pick list repository", () => {
     expect(sqlOf(double.operations[0]?.where)).toContain('"user_id" = $1');
   });
 
-  it("reads stored member sectors only for lists with a bucket", async () => {
+  it("gives each list its own stored member sectors, also without a bucket basket", async () => {
     const double = createDouble([
       [
-        listRow({ bucketBasketId: "basket-1", bucketSymbol: "WISH" }),
+        listRow({ bucketBasketId: null, bucketSymbol: "WISH" }),
         listRow({ id: "list-2", slug: "other" }),
       ],
       [snapshotRow(), snapshotRow({ id: "snap-2", pickListId: "list-2" })],
@@ -399,7 +399,10 @@ describe("pick list repository", () => {
     ]);
     const read = double.operations[3];
     expect(read?.table).toBe(pickListBucketSectors);
-    expect(dialect.sqlToQuery(read?.where as SQL).params).toEqual(["list-1"]);
+    expect(dialect.sqlToQuery(read?.where as SQL).params).toEqual([
+      "list-1",
+      "list-2",
+    ]);
   });
 
   it("returns an empty list without further reads and skips member reads without snapshots", async () => {
@@ -409,7 +412,11 @@ describe("pick list repository", () => {
 
     const noSnapshots = createDouble([[listRow()], []]);
     expect(await repositoryFor(noSnapshots).listByUser("user-a")).toEqual([]);
-    expect(noSnapshots.operations).toHaveLength(2);
+    expect(noSnapshots.operations.map((read) => read.table)).toEqual([
+      pickLists,
+      pickListSnapshots,
+      pickListBucketSectors,
+    ]);
   });
 
   it("lists the lists of users found by email", async () => {
@@ -581,6 +588,7 @@ describe("pick list repository", () => {
     expect(blank.operations.map((operation) => operation.kind)).toEqual([
       "update",
       "delete",
+      "select",
       "select",
       "select",
     ]);

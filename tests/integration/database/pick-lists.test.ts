@@ -245,12 +245,12 @@ describe("pick list repository (Postgres)", () => {
       { sector: "Technology", symbol: "NVDA" },
     ]);
 
-    // Deleting the basket clears the link but keeps the symbol.
+    // Deleting the basket clears the link but keeps the symbol and the stored sectors.
     await database().delete(baskets);
     const unlinked = await repository.get(first.list.id, "user-a");
     expect(unlinked?.list.bucketBasketId).toBeNull();
     expect(unlinked?.list.bucketSymbol).toBe("WISH");
-    expect(unlinked?.bucketSectors).toEqual([]);
+    expect(unlinked?.bucketSectors).toEqual(refreshed?.bucketSectors);
 
     // Deleting the owner cascades through snapshots and members.
     await database().delete(users);

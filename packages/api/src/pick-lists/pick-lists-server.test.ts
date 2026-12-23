@@ -869,7 +869,10 @@ describe("pickLists.syncBucket", () => {
 
   it("creates the bucket again when it was removed", async () => {
     const lists = pickListRepository([
-      pickList("core", [row("AAA")], "CORE"),
+      // Its basket was deleted; the stored sector is kept for the new bucket.
+      pickList("core", [row("AAA")], "CORE", "operator", null, [
+        { sector: "Energy", symbol: "AAA" },
+      ]),
       pickList("gone", [row("AAA")], "GONE"),
     ]);
     const baskets = basketRepository([basket("GONE", [])]);
@@ -880,6 +883,14 @@ describe("pickLists.syncBucket", () => {
     expect(
       vi.mocked(baskets.create).mock.calls.map(([call]) => call.symbol)
     ).toEqual(["CORE", "GONE"]);
+    expect(lists.setBucket).toHaveBeenNthCalledWith(
+      1,
+      "core",
+      "operator",
+      "CORE",
+      "basket-new-1",
+      [{ sector: "Energy", symbol: "AAA" }]
+    );
   });
 
   it("refuses a symbol another basket holds", async () => {

@@ -77,7 +77,10 @@ export type PickListBucketSectorRow = Readonly<{
 export type PickListWithLatest = Readonly<{
   list: PickListRecord;
   latest: PickListSnapshotRecord;
-  /** Stored member sectors of the current bucket, by symbol; empty without a bucket. */
+  /**
+   * Stored member sectors of the last synced bucket, by symbol. They stay when its basket is
+   * deleted, so Make bucket again can keep them.
+   */
   bucketSectors: PickListBucketSectorRow[];
   snapshotCount: number;
 }>;
@@ -360,20 +363,19 @@ export const createPickListRepository = (
               asc(pickListMembers.rank),
               asc(pickListMembers.symbol)
             );
-    const bucketIds = rows
-      .filter((row) => row.bucketBasketId !== null)
-      .map((row) => row.id);
-    const sectorRows =
-      bucketIds.length === 0
-        ? []
-        : await executor
-            .select()
-            .from(pickListBucketSectors)
-            .where(inArray(pickListBucketSectors.pickListId, bucketIds))
-            .orderBy(
-              asc(pickListBucketSectors.pickListId),
-              asc(pickListBucketSectors.symbol)
-            );
+    const sectorRows = await executor
+      .select()
+      .from(pickListBucketSectors)
+      .where(
+        inArray(
+          pickListBucketSectors.pickListId,
+          rows.map((row) => row.id)
+        )
+      )
+      .orderBy(
+        asc(pickListBucketSectors.pickListId),
+        asc(pickListBucketSectors.symbol)
+      );
     const result: PickListWithLatest[] = [];
     for (const row of rows) {
       const entry = latestByList.get(row.id);
