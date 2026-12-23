@@ -1,0 +1,11 @@
+# Every 5 minutes, 09:00-16:55 America/New_York on weekdays. The server skips the stale check on NYSE
+# holidays and after an early close. No Persistent: a missed check has no value later.
+[Unit]
+Description=Vertex margin use and margin data age timer (read-only)
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 09..16:00/5:00 America/New_York
+RandomizedDelaySec=30
+
+[Install]
+WantedBy=timers.target

@@ -49,6 +49,10 @@ export const PortfolioMonitorStatusSchema = z
     // Last IBKR callback seen by the service, and the last full open-order refresh.
     dataAsOf: isoTime.nullable(),
     ordersAsOf: isoTime.nullable(),
+    // Last account value (margin, equity, cash) from IBKR. `dataAsOf` cannot stand in for it: a live
+    // connection keeps that time current also when the account values stopped. Absent from a reader
+    // that does not send it (vertex-portfolio before 1.2.0, ibkr-monitor).
+    marginAsOf: isoTime.nullable().optional(),
     // Service clock when it built the snapshot, and when this server received it.
     generatedAt: isoTime,
     receivedAt: isoTime,
@@ -207,6 +211,18 @@ export const PortfolioMonitorOutputSchema = z
     status: PortfolioMonitorStatusSchema,
     account: PortfolioMonitorAccountSchema,
     summary: PortfolioMonitorSummarySchema,
+    // Margin values of the account with the highest margin use. `summary` is the total of all
+    // accounts. Not `complete`: some account sent no margin values, so the highest use can be higher.
+    // Null: no account sent them. Absent from a reader that does not send it (like `marginAsOf`).
+    highestMarginUse: z
+      .object({
+        complete: z.boolean(),
+        equityWithLoanValue: z.number().finite(),
+        maintMarginReq: z.number().finite(),
+      })
+      .strict()
+      .nullable()
+      .optional(),
     pnl: PortfolioMonitorPnlSchema,
     positions: z
       .array(PortfolioMonitorPositionSchema)

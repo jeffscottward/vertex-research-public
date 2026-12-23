@@ -1,0 +1,32 @@
+# Vertex margin alert check (read-only for the account, no orders). It calls marginAlert.check on
+# vertex-web, which reads the vertex-portfolio snapshot. It uses the Autopilot Node and the default
+# operator write key file; optional drop-ins add a dedicated key (/etc/vertex-margin-alert/agent-key.env)
+# and the chat fallback route (/etc/vertex-margin-alert/alert.env).
+[Unit]
+Description=Vertex margin use and margin data age check (read-only)
+After=network-online.target vertex-web.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/vertex-autopilot/autopilot.env
+WorkingDirectory=/opt/vertex-margin-alert
+ExecStart=/opt/vertex-autopilot/bin/node /opt/vertex-margin-alert/vertex-margin-alert-tick.mjs
+TimeoutStartSec=120
+Nice=10
+DynamicUser=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictNamespaces=yes
+SystemCallFilter=@system-service
