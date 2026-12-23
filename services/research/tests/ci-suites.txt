@@ -211,3 +211,4 @@ tests/test_step_checkpoints_reaper.py
 tests/test_gate_profiles.py
 tests/test_gate_profiles_v2_wiring.py
 tests/test_calls_vs_spreads.py
+tests/test_tradetrap_eval.py

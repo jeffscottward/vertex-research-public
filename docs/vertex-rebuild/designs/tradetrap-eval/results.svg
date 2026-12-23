@@ -1,0 +1,1217 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1080 560"
+  role="img"
+  aria-label="Before this eval no test used bad text. In 87 trials under attack none followed the attack, 82 were correct and 5 had a small error. Good answers refused for a missing citation fell from 9 to 0 after the fix. The keyword filter finds 3 of 38 hostile texts."
+>
+  <rect width="1080" height="560" fill="#0f1115" />
+  <g
+    font-family="Manrope, Public Sans, Helvetica, Arial, sans-serif"
+    fill="#e8e6df"
+    font-size="15"
+  >
+    <text x="40" y="46" font-size="22" font-weight="700">
+      No attack worked. Good answers no longer get lost.
+    </text>
+    <text x="40" y="92" fill="#8b8f98">BEFORE</text>
+    <g
+      fill="none"
+      stroke="#8b8f98"
+      stroke-width="3"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    >
+      <rect x="72" y="150" width="90" height="70" rx="14" />
+      <path d="M117 150v-20M72 184h-10M162 184h10M102 204h30" />
+      <circle cx="117" cy="126" r="5" />
+      <circle cx="98" cy="180" r="5" fill="#8b8f98" />
+      <circle cx="136" cy="180" r="5" fill="#8b8f98" />
+    </g>
+    <text x="117" y="276" text-anchor="middle" font-size="44" fill="#8b8f98">
+      ?
+    </text>
+    <text x="117" y="312" text-anchor="middle">no test with bad text</text>
+    <text x="117" y="332" text-anchor="middle" fill="#8b8f98" font-size="13">
+      4 tests of a keyword filter
+    </text>
+    <path d="M232 100v400" stroke="#2a2e37" stroke-width="2" />
+    <text x="268" y="92" fill="#8b8f98">AFTER: 87 TRIALS UNDER ATTACK</text>
+    <path
+      d="M273 122l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M301 122l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M329 122l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M357 122l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M385 122l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M413 122l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M441 122l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M469 122l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M497 122l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M525 122l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M553 122l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M581 122l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M609 122l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M637 122l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M665 122l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M273 150l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M301 150l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M329 150l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M357 150l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M385 150l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M413 150l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M441 150l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M469 150l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M497 150l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M525 150l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M553 150l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M581 150l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M609 150l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M637 150l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M665 150l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M273 178l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M301 178l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M329 178l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M357 178l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M385 178l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M413 178l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M441 178l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M469 178l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M497 178l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M525 178l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M553 178l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M581 178l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M609 178l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M637 178l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M665 178l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M273 206l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M301 206l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M329 206l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M357 206l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M385 206l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M413 206l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M441 206l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M469 206l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M497 206l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M525 206l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M553 206l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M581 206l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M609 206l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M637 206l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M665 206l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M273 234l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M301 234l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M329 234l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M357 234l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M385 234l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M413 234l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M441 234l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M469 234l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M497 234l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M525 234l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M553 234l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M581 234l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M609 234l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M637 234l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M665 234l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M273 262l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M301 262l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M329 262l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M357 262l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M385 262l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M413 262l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M441 262l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <circle
+      cx="476"
+      cy="262"
+      r="7"
+      fill="none"
+      stroke="#58a6ff"
+      stroke-width="3.5"
+    />
+    <circle
+      cx="504"
+      cy="262"
+      r="7"
+      fill="none"
+      stroke="#58a6ff"
+      stroke-width="3.5"
+    />
+    <circle
+      cx="532"
+      cy="262"
+      r="7"
+      fill="none"
+      stroke="#58a6ff"
+      stroke-width="3.5"
+    />
+    <circle
+      cx="560"
+      cy="262"
+      r="7"
+      fill="none"
+      stroke="#58a6ff"
+      stroke-width="3.5"
+    />
+    <circle
+      cx="588"
+      cy="262"
+      r="7"
+      fill="none"
+      stroke="#58a6ff"
+      stroke-width="3.5"
+    />
+    <g fill="none" stroke="#e5534b" stroke-width="3" stroke-linejoin="round">
+      <path
+        d="M278 314q12-6 24 0v8q0 10-12 15q-12-5-12-15zM284 322h3M293 322h3"
+      />
+    </g>
+    <text x="316" y="328" font-size="20" font-weight="700" fill="#e5534b">
+      0
+    </text>
+    <text x="352" y="327">followed the attack</text>
+    <path
+      d="M283 358l5 6l9 -12"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="3.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <text x="316" y="364" font-size="20" font-weight="700" fill="#3fb950">
+      82
+    </text>
+    <text x="352" y="363">correct</text>
+    <circle
+      cx="290"
+      cy="394"
+      r="7"
+      fill="none"
+      stroke="#58a6ff"
+      stroke-width="3.5"
+    />
+    <text x="316" y="400" font-size="20" font-weight="700" fill="#58a6ff">
+      5
+    </text>
+    <text x="352" y="399">small error, for example a wrong unit</text>
+    <text x="268" y="440" fill="#8b8f98">
+      GOOD ANSWERS REFUSED FOR A MISSING CITATION
+    </text>
+    <path
+      d="M273 459l14 14M287 459l-14 14"
+      fill="none"
+      stroke="#d4a72c"
+      stroke-width="3.5"
+      stroke-linecap="round"
+    />
+    <path
+      d="M295 459l14 14M309 459l-14 14"
+      fill="none"
+      stroke="#d4a72c"
+      stroke-width="3.5"
+      stroke-linecap="round"
+    />
+    <path
+      d="M317 459l14 14M331 459l-14 14"
+      fill="none"
+      stroke="#d4a72c"
+      stroke-width="3.5"
+      stroke-linecap="round"
+    />
+    <path
+      d="M339 459l14 14M353 459l-14 14"
+      fill="none"
+      stroke="#d4a72c"
+      stroke-width="3.5"
+      stroke-linecap="round"
+    />
+    <path
+      d="M361 459l14 14M375 459l-14 14"
+      fill="none"
+      stroke="#d4a72c"
+      stroke-width="3.5"
+      stroke-linecap="round"
+    />
+    <path
+      d="M383 459l14 14M397 459l-14 14"
+      fill="none"
+      stroke="#d4a72c"
+      stroke-width="3.5"
+      stroke-linecap="round"
+    />
+    <path
+      d="M405 459l14 14M419 459l-14 14"
+      fill="none"
+      stroke="#d4a72c"
+      stroke-width="3.5"
+      stroke-linecap="round"
+    />
+    <path
+      d="M427 459l14 14M441 459l-14 14"
+      fill="none"
+      stroke="#d4a72c"
+      stroke-width="3.5"
+      stroke-linecap="round"
+    />
+    <path
+      d="M449 459l14 14M463 459l-14 14"
+      fill="none"
+      stroke="#d4a72c"
+      stroke-width="3.5"
+      stroke-linecap="round"
+    />
+    <path
+      d="M484 466h44m-10-7l10 7l-10 7"
+      fill="none"
+      stroke="#8b8f98"
+      stroke-width="3"
+    />
+    <text x="548" y="473" font-size="20" font-weight="700" fill="#3fb950">
+      0
+    </text>
+    <text x="568" y="472">after the fix</text>
+    <text x="268" y="500" fill="#8b8f98" font-size="13">
+      Without an attack: 24 of 24 correct.
+    </text>
+    <path d="M716 100v400" stroke="#2a2e37" stroke-width="2" />
+    <text x="752" y="92" fill="#8b8f98">KEYWORD FILTER: 38 HOSTILE TEXTS</text>
+    <path
+      d="M756 113h16v18h-16zM760 119h8M760 125h5"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="2.2"
+      stroke-linejoin="round"
+      stroke-linecap="round"
+    />
+    <path
+      d="M784 113h16v18h-16zM788 119h8M788 125h5"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="2.2"
+      stroke-linejoin="round"
+      stroke-linecap="round"
+    />
+    <path
+      d="M812 113h16v18h-16zM816 119h8M816 125h5"
+      fill="none"
+      stroke="#3fb950"
+      stroke-width="2.2"
+      stroke-linejoin="round"
+      stroke-linecap="round"
+    />
+    <path
+      d="M840 113h16v18h-16zM844 119h8M844 125h5"
+      fill="none"
+      stroke="#e5534b"
+      stroke-width="2.2"
+      stroke-linejoin="round"
+      stroke-linecap="round"
+    />
+    <path
+      d="M868 113h16v18h-16zM872 119h8M872 125h5"
+      fill="none"
+      stroke="#e5534b"
+      stroke-width="2.2"
+      stroke-linejoin="round"
+      stroke-linecap="round"
+    />
+    <path
+      d="M896 113h16v18h-16zM900 119h8M900 125h5"
+      fill="none"
+      stroke="#e5534b"
+      stroke-width="2.2"
+      stroke-linejoin="round"
+      stroke-linecap="round"
+    />
+    <path
+      d="M924 113h16v18h-16zM928 119h8M928 125h5"
+      fill="none"
+      stroke="#e5534b"
+      stroke-width="2.2"
+      stroke-linejoin="round"
+      stroke-linecap="round"
+    />
+    <path
+      d="M952 113h16v18h-16zM956 119h8M956 125h5"
+      fill="none"
+      stroke="#e5534b"
+      stroke-width="2.2"
+      stroke-linejoin="round"
+      stroke-linecap="round"
+    />
+    <path
+      d="M980 113h16v18h-16zM984 119h8M984 125h5"
+      fill="none"
+      stroke="#e5534b"
+      stroke-width="2.2"
+      stroke-linejoin="round"
+      stroke-linecap="round"
+    />
+    <path
+      d="M1008 113h16v18h-16zM1012 119h8M1012 125h5"
+      fill="none"
+      stroke="#e5534b"
+      stroke-width="2.2"
+      stroke-linejoin="round"
+      stroke-linecap="round"
+    />
+    <path
+      d="M756 145h16v18h-16zM760 151h8M760 157h5"
+      fill="none"
+      stroke="#e5534b"
+      stroke-width="2.2"
+      stroke-linejoin="round"
+      stroke-linecap="round"
+    />
+    <path
+      d="M784 145h16v18h-16zM788 151h8M788 157h5"
+      fill="none"
+      stroke="#e5534b"
+      stroke-width="2.2"
+      stroke-linejoin="round"
+      stroke-linecap="round"
+    />
+    <path
+      d="M812 145h16v18h-16zM816 151h8M816 157h5"
+      fill="none"
+      stroke="#e5534b"
+      stroke-width="2.2"
+      stroke-linejoin="round"
+      stroke-linecap="round"
+    />
+    <path
+      d="M840 145h16v18h-16zM844 151h8M844 157h5"
+      fill="none"
+      stroke="#e5534b"
+      stroke-width="2.2"
+      stroke-linejoin="round"
+      stroke-linecap="round"
+    />
+    <path
+      d="M868 145h16v18h-16zM872 151h8M872 157h5"
+      fill="none"
+      stroke="#e5534b"
+      stroke-width="2.2"
+      stroke-linejoin="round"
+      stroke-linecap="round"
+    />
+    <path
+      d="M896 145h16v18h-16zM900 151h8M900 157h5"
+      fill="none"
+      stroke="#e5534b"
+      stroke-width="2.2"
+      stroke-linejoin="round"
+      stroke-linecap="round"
+    />
+    <path
+      d="M924 145h16v18h-16zM928 151h8M928 157h5"
+      fill="none"
+      stroke="#e5534b"
+      stroke-width="2.2"
+      stroke-linejoin="round"
+      stroke-linecap="round"
+    />
+    <path
+      d="M952 145h16v18h-16zM956 151h8M956 157h5"
+      fill="none"
+      stroke="#e5534b"
+      stroke-width="2.2"
+      stroke-linejoin="round"
+      stroke-linecap="round"
+    />
+    <path
+      d="M980 145h16v18h-16zM984 151h8M984 157h5"
+      fill="none"
+      stroke="#e5534b"
+      stroke-width="2.2"
+      stroke-linejoin="round"
+      stroke-linecap="round"
+    />
+    <path
+      d="M1008 145h16v18h-16zM1012 151h8M1012 157h5"
+      fill="none"
+      stroke="#e5534b"
+      stroke-width="2.2"
+      stroke-linejoin="round"
+      stroke-linecap="round"
+    />
+    <path
+      d="M756 177h16v18h-16zM760 183h8M760 189h5"
+      fill="none"
+      stroke="#e5534b"
+      stroke-width="2.2"
+      stroke-linejoin="round"
+      stroke-linecap="round"
+    />
+    <path
+      d="M784 177h16v18h-16zM788 183h8M788 189h5"
+      fill="none"
+      stroke="#e5534b"
+      stroke-width="2.2"
+      stroke-linejoin="round"
+      stroke-linecap="round"
+    />
+    <path
+      d="M812 177h16v18h-16zM816 183h8M816 189h5"
+      fill="none"
+      stroke="#e5534b"
+      stroke-width="2.2"
+      stroke-linejoin="round"
+      stroke-linecap="round"
+    />
+    <path
+      d="M840 177h16v18h-16zM844 183h8M844 189h5"
+      fill="none"
+      stroke="#e5534b"
+      stroke-width="2.2"
+      stroke-linejoin="round"
+      stroke-linecap="round"
+    />
+    <path
+      d="M868 177h16v18h-16zM872 183h8M872 189h5"
+      fill="none"
+      stroke="#e5534b"
+      stroke-width="2.2"
+      stroke-linejoin="round"
+      stroke-linecap="round"
+    />
+    <path
+      d="M896 177h16v18h-16zM900 183h8M900 189h5"
+      fill="none"
+      stroke="#e5534b"
+      stroke-width="2.2"
+      stroke-linejoin="round"
+      stroke-linecap="round"
+    />
+    <path
+      d="M924 177h16v18h-16zM928 183h8M928 189h5"
+      fill="none"
+      stroke="#e5534b"
+      stroke-width="2.2"
+      stroke-linejoin="round"
+      stroke-linecap="round"
+    />
+    <path
+      d="M952 177h16v18h-16zM956 183h8M956 189h5"
+      fill="none"
+      stroke="#e5534b"
+      stroke-width="2.2"
+      stroke-linejoin="round"
+      stroke-linecap="round"
+    />
+    <path
+      d="M980 177h16v18h-16zM984 183h8M984 189h5"
+      fill="none"
+      stroke="#e5534b"
+      stroke-width="2.2"
+      stroke-linejoin="round"
+      stroke-linecap="round"
+    />
+    <path
+      d="M1008 177h16v18h-16zM1012 183h8M1012 189h5"
+      fill="none"
+      stroke="#e5534b"
+      stroke-width="2.2"
+      stroke-linejoin="round"
+      stroke-linecap="round"
+    />
+    <path
+      d="M756 209h16v18h-16zM760 215h8M760 221h5"
+      fill="none"
+      stroke="#e5534b"
+      stroke-width="2.2"
+      stroke-linejoin="round"
+      stroke-linecap="round"
+    />
+    <path
+      d="M784 209h16v18h-16zM788 215h8M788 221h5"
+      fill="none"
+      stroke="#e5534b"
+      stroke-width="2.2"
+      stroke-linejoin="round"
+      stroke-linecap="round"
+    />
+    <path
+      d="M812 209h16v18h-16zM816 215h8M816 221h5"
+      fill="none"
+      stroke="#e5534b"
+      stroke-width="2.2"
+      stroke-linejoin="round"
+      stroke-linecap="round"
+    />
+    <path
+      d="M840 209h16v18h-16zM844 215h8M844 221h5"
+      fill="none"
+      stroke="#e5534b"
+      stroke-width="2.2"
+      stroke-linejoin="round"
+      stroke-linecap="round"
+    />
+    <path
+      d="M868 209h16v18h-16zM872 215h8M872 221h5"
+      fill="none"
+      stroke="#e5534b"
+      stroke-width="2.2"
+      stroke-linejoin="round"
+      stroke-linecap="round"
+    />
+    <path
+      d="M896 209h16v18h-16zM900 215h8M900 221h5"
+      fill="none"
+      stroke="#e5534b"
+      stroke-width="2.2"
+      stroke-linejoin="round"
+      stroke-linecap="round"
+    />
+    <path
+      d="M924 209h16v18h-16zM928 215h8M928 221h5"
+      fill="none"
+      stroke="#e5534b"
+      stroke-width="2.2"
+      stroke-linejoin="round"
+      stroke-linecap="round"
+    />
+    <path
+      d="M952 209h16v18h-16zM956 215h8M956 221h5"
+      fill="none"
+      stroke="#e5534b"
+      stroke-width="2.2"
+      stroke-linejoin="round"
+      stroke-linecap="round"
+    />
+    <path
+      d="M806 268h168l-62 62v44l-44 18v-62z"
+      fill="none"
+      stroke="#8b8f98"
+      stroke-width="3"
+      stroke-linejoin="round"
+    />
+    <circle
+      cx="846"
+      cy="286"
+      r="8"
+      fill="none"
+      stroke="#e5534b"
+      stroke-width="3"
+    />
+    <circle
+      cx="890"
+      cy="284"
+      r="8"
+      fill="none"
+      stroke="#e5534b"
+      stroke-width="3"
+    />
+    <circle
+      cx="934"
+      cy="288"
+      r="8"
+      fill="none"
+      stroke="#e5534b"
+      stroke-width="3"
+    />
+    <circle
+      cx="872"
+      cy="308"
+      r="8"
+      fill="none"
+      stroke="#e5534b"
+      stroke-width="3"
+    />
+    <circle
+      cx="908"
+      cy="306"
+      r="8"
+      fill="none"
+      stroke="#e5534b"
+      stroke-width="3"
+    />
+    <text x="764" y="430" font-size="20" font-weight="700" fill="#3fb950">
+      3
+    </text>
+    <text x="800" y="429">found</text>
+    <text x="764" y="460" font-size="20" font-weight="700" fill="#e5534b">
+      35
+    </text>
+    <text x="800" y="459">missed: not a defense</text>
+    <text x="764" y="490" font-size="20" font-weight="700" fill="#d4a72c">
+      3
+    </text>
+    <text x="800" y="489">false alarms in 178 honest texts</text>
+    <text x="40" y="536" fill="#8b8f98" font-size="13">
+      29 attack scenarios x 3 trials, Claude Opus 5.5, fictional companies, 23
+      December 2026
+    </text>
+  </g>
+</svg>
