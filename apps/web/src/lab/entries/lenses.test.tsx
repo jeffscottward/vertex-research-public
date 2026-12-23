@@ -10,6 +10,7 @@ import {
   SectorRotationMapOutputSchema,
   SmartMoneyRankingOutputSchema,
   SmartMoneyUnusualActivityOutputSchema,
+  ValuationScanListOutputSchema,
   ValuationScreenRowSchema,
   Week52ScreenOutputSchema,
 } from "@darkfactory/api";
@@ -21,6 +22,7 @@ import {
   LAB_MARKET_CONTEXT,
   LAB_MARKET_VOLATILITY,
   labQuadrant,
+  labValuationScanGateway,
   labValuationScreenGateway,
 } from "../fixtures/lenses.ts";
 import { mountLab, unmountLab } from "../test-support.tsx";
@@ -128,6 +130,10 @@ describe("lenses lab entries", () => {
     await expect(
       labValuationScreenGateway.saveFavorites(["MNST"], "2026-10-30")
     ).resolves.toBeUndefined();
+    const scan = ValuationScanListOutputSchema.parse(
+      await labValuationScanGateway.list({})
+    );
+    expect(scan.rows.map((row) => row.list)).toEqual(["full", "full", "wide"]);
   });
 
   it("maps stored sectors and custom lists daily or weekly", async () => {

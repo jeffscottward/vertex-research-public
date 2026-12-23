@@ -20,6 +20,8 @@ import { useState } from "react";
 
 import { TickerLink } from "../ticker-link.tsx";
 import { useValuationScreen } from "./use-valuation-screen.ts";
+import type { ValuationScanGateway } from "./valuation-scan-client.ts";
+import { ValuationScanSection } from "./valuation-scan-section.tsx";
 import {
   createBrowserValuationScreenGateway,
   type ValuationScreenGateway,
@@ -177,7 +179,13 @@ const ScreenTable = ({
 export const ValuationScreenWorkspace = ({
   gateway: injected,
   now = () => new Date(),
-}: Readonly<{ gateway?: ValuationScreenGateway; now?: () => Date }>) => {
+  scanGateway,
+}: Readonly<{
+  gateway?: ValuationScreenGateway;
+  now?: () => Date;
+  /** The whole-market scan; the browser gateway when not given. */
+  scanGateway?: ValuationScanGateway;
+}>) => {
   const [gateway] = useState(
     () => injected ?? createBrowserValuationScreenGateway()
   );
@@ -210,7 +218,7 @@ export const ValuationScreenWorkspace = ({
   return (
     <div className="space-y-6">
       <PageHeader
-        description="Four valuation rules from a Finviz screener reel, applied to your consumer favorites and consumer peers."
+        description="Four valuation rules from a Finviz screener reel, applied to your consumer favorites, consumer peers and the whole US market."
         status={
           favorites.type === "loading" || pendingTotal > 0 ? (
             <StatusBadge status="info">Screening</StatusBadge>
@@ -242,6 +250,8 @@ export const ValuationScreenWorkspace = ({
           list never authorizes a trade.
         </p>
       </Panel>
+
+      <ValuationScanSection gateway={scanGateway} />
 
       <Panel
         actions={
