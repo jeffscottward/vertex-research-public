@@ -34,6 +34,7 @@ import { barsToDisplayCandles } from "../charts/market-bars.ts";
 import { ChartRendererBoundary } from "../charts/renderer-host.tsx";
 import type { ChartMarker } from "../charts/types.ts";
 import { useOrderflowProfiles } from "../charts/use-orderflow-profiles.ts";
+import { useStructureStudies } from "../charts/use-structure-studies.ts";
 
 // Symbol price chart for /stock/<SYMBOL>: IBKR bars for the selected interval with the reference signal chart
 // controls (interval, Overlay, Study, Volume). Loads on mount; no input is needed.
@@ -81,6 +82,7 @@ export const StockChartPanel = ({
   const [showExpectedMove, setShowExpectedMove] = useState(true);
   const [orderflowProfiles, setOrderflowProfiles] =
     useOrderflowProfiles(symbol);
+  const [structureStudies, setStructureStudies] = useStructureStudies(symbol);
   const request = INTERVAL_BARS[interval];
 
   useEffect(() => {
@@ -164,8 +166,10 @@ export const StockChartPanel = ({
             onIndicators={setIndicators}
             onInterval={onInterval}
             onProfiles={setOrderflowProfiles}
+            onStructureStudies={setStructureStudies}
             onVolume={setVolume}
             profiles={orderflowProfiles}
+            structureStudies={structureStudies}
             volume={volume}
           >
             <TerminalToggleChip
@@ -214,6 +218,7 @@ export const StockChartPanel = ({
                 markers={NO_MARKERS}
                 orderflowProfiles={orderflowProfiles}
                 pricePrecision={2}
+                structureStudies={structureStudies}
                 studies={studies}
                 symbol={symbol}
               />

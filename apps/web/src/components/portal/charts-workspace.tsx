@@ -92,6 +92,7 @@ import type {
 } from "../../features/charts/types.ts";
 import { useChartTicks } from "../../features/charts/use-chart-ticks.ts";
 import { useOrderflowProfiles } from "../../features/charts/use-orderflow-profiles.ts";
+import { useStructureStudies } from "../../features/charts/use-structure-studies.ts";
 import {
   createBrowserOpenbbGateway,
   type IvHistoryGateway,
@@ -1222,6 +1223,7 @@ export const ChartsWorkspace = ({
 
   const shown = marketLabel(data?.request ?? form);
   const [orderflowProfiles, setOrderflowProfiles] = useOrderflowProfiles(shown);
+  const [structureStudies, setStructureStudies] = useStructureStudies(shown);
   const tickInstrument = useMemo(
     () =>
       data === null
@@ -1355,8 +1357,10 @@ export const ChartsWorkspace = ({
               onIndicators={setIndicators}
               onInterval={chooseInterval}
               onProfiles={setOrderflowProfiles}
+              onStructureStudies={setStructureStudies}
               onVolume={setVolume}
               profiles={orderflowProfiles}
+              structureStudies={structureStudies}
               volume={volume}
               {...(oi.control === null ? {} : { openInterest: oi.control })}
             >
@@ -1499,6 +1503,7 @@ export const ChartsWorkspace = ({
                           pricePrecision={pricePrecisionFor(data)}
                           seriesPane={oi.pane}
                           signedTrades={chartTicks.signedTrades}
+                          structureStudies={structureStudies}
                           studies={studies}
                           symbol={data.contract.localSymbol}
                           tickSize={chartTicks.tickSize}
