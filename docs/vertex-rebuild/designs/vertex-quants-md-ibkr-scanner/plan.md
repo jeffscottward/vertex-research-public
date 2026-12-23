@@ -33,7 +33,7 @@
 
 - **Presets, not free scan codes.** The 8 presets are the allow-list of the ibkr-monitor handler. The filters come from the Vertex table and are sent on each request, so the page states what was scanned.
 - **Two requests, not one.** The proxy frees the request's database slot before it waits for IBKR (up to 10 seconds), and that slot does not come back in the same request. The sector lookup is therefore its own procedure. When it fails, the scan stays on the page with a note.
-- **Sector source.** An IBKR scan row usually has no sector. The stored valuation scan has one for US listed stocks. A name in neither (for example an ETF) is in the group "No stored sector".
+- **Sector source.** The stored valuation scan first: it has a sector for US listed stocks, and one name per sector. The sector that IBKR sent is used only for a name the stored scan does not have. A name in neither (for example an ETF) is in the group "No stored sector".
 - **No prices.** The handler sends no price, change, volume or implied volatility values, so the contract has none. "Run screen" on the saved list reads the bars.
 - **On demand only.** No timer and no polling: IBKR limits scanner subscriptions, and the handler runs at most 2 at a time.
 - **Save.** The save uses the existing `pickLists.import`, one list per preset. A second save on the same New York date replaces that day's snapshot; other dates stay.

@@ -156,7 +156,10 @@ describe("IbkrScannerPanel", () => {
     expect(host.textContent).toContain(
       "Largest gains: 3 names at Dec 22, 14:30 ET (19:30 UTC). Price above 10 USD, volume above 500,000."
     );
-    expect(themes(host)).toEqual(["Technology 2", "No stored sector 1"]);
+    expect(themes(host)).toEqual([
+      "Technology 2AAA BBB",
+      "No stored sector 1FND",
+    ]);
     expect(rowTexts(host)).toEqual([
       ["1", "AAA", "Technology", "Chips", "NASDAQ"],
       ["2", "BBB", "Technology", "Software", "NASDAQ"],
@@ -210,7 +213,7 @@ describe("IbkrScannerPanel", () => {
     );
     expect(host.textContent).not.toContain("ranked no name");
     expect(port.sectors).not.toHaveBeenCalled();
-    expect(button(host, "Save as pick list").disabled).toBe(true);
+    expect(host.textContent).not.toContain("Save as pick list");
   });
 
   it("states an empty scan and a failed request", async () => {
@@ -272,9 +275,12 @@ describe("IbkrScannerPanel", () => {
     expect(button(host, "Save as pick list").disabled).toBe(true);
     await click(host, "Run scan");
     await act(async () => answers[0]?.(SECTORS));
-    expect(themes(host)).toEqual(["Reading sector 3"]);
+    expect(themes(host)).toEqual(["Reading sector 3AAA BBB FND"]);
     await act(async () => answers[1]?.(SECTORS));
-    expect(themes(host)).toEqual(["Technology 2", "No stored sector 1"]);
+    expect(themes(host)).toEqual([
+      "Technology 2AAA BBB",
+      "No stored sector 1FND",
+    ]);
   });
 
   it("saves the scan with its sectors and names what a pick list cannot hold", async () => {
@@ -290,8 +296,10 @@ describe("IbkrScannerPanel", () => {
         save={save}
       />
     );
-    expect(button(host, "Save as pick list").disabled).toBe(true);
+    expect(host.textContent).not.toContain("Save as pick list");
     await click(host, "Run scan");
+    // Another factor on the control does not change what is saved.
+    await click(host, "Dividend yield");
     await click(host, "Save as pick list");
     expect(save.mock.calls[0]?.[0]).toMatchObject({
       asOf: "2026-12-22",
@@ -304,6 +312,23 @@ describe("IbkrScannerPanel", () => {
     expect(host.textContent).toContain(
       'Saved 1 name to "IBKR scan: Largest gains" as of 2026-12-22. Not saved, the symbol is too long for a pick list: ABCDEFGHIJK.'
     );
+  });
+
+  it("starts no scan while a save runs", async () => {
+    let finish: (list: PickListOutput) => void = () => undefined;
+    const save = (input: PickListImportInput) =>
+      new Promise<PickListOutput>((resolve) => {
+        finish = () => resolve(stored(input));
+      });
+    const host = await mount(
+      <IbkrScannerPanel gateway={gateway()} save={save} />
+    );
+    await click(host, "Run scan");
+    await click(host, "Save as pick list");
+    expect(button(host, "Run scan").disabled).toBe(true);
+    await act(async () => finish({} as PickListOutput));
+    expect(button(host, "Run scan").disabled).toBe(false);
+    expect(host.textContent).toContain("Saved 3 names");
   });
 
   it("saves without a listener and shows a refused save", async () => {

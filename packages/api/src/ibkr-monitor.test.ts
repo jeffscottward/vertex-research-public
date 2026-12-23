@@ -1357,10 +1357,20 @@ describe("ibkrMonitor scanner", () => {
       operator.ibkrMonitor.scanner({ preset: "TOP_PERC_GAIN" as never })
     ).rejects.toMatchObject({ status: 400 });
     expect(doFetch).toHaveBeenCalledTimes(1);
-    setIbkrMonitorFetchOptionsForTesting({
-      fetch: async () => jsonResponse({ error: "busy" }, { status: 503 }),
-    });
-    await expectCode(operator.ibkrMonitor.scanner(input), "UNAVAILABLE", 503);
+    for (const [status, message] of [
+      [502, "ibkr-monitor returned HTTP 502"],
+      [503, "ibkr-monitor already runs 2 scans"],
+      [504, "IBKR did not answer the scan in time"],
+    ] as const) {
+      setIbkrMonitorFetchOptionsForTesting({
+        fetch: async () => jsonResponse({ error: "x" }, { status }),
+      });
+      await expect(operator.ibkrMonitor.scanner(input)).rejects.toMatchObject({
+        code: "UNAVAILABLE",
+        message: expect.stringContaining(message),
+        status: 503,
+      });
+    }
     await expectCode(
       clientFor(session("operator"), null).ibkrMonitor.scanner(input),
       "NOT_CONFIGURED",

@@ -16,7 +16,10 @@ export const IBKR_SCANNER_SOURCE = {
   sourceLabel: "IBKR market scanner",
 } as const;
 
-/** Fills the sector and industry that IBKR did not send from the stored valuation scan. */
+/**
+ * The sector and industry of each name: the stored valuation scan first, so one sector has one
+ * name and maps to its sector ETF; the text IBKR sent only for a name the scan does not have.
+ */
 export const withScanSectors = (
   items: readonly IbkrScannerItem[],
   sectors: readonly ValuationScanSector[]
@@ -26,8 +29,8 @@ export const withScanSectors = (
     const stored = bySymbol.get(item.symbol);
     return {
       ...item,
-      industry: item.industry ?? stored?.industry ?? null,
-      sector: item.sector ?? stored?.sector ?? null,
+      industry: stored?.industry ?? item.industry,
+      sector: stored?.sector ?? item.sector,
     };
   });
 };

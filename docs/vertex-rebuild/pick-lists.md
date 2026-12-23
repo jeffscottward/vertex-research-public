@@ -102,10 +102,11 @@ The "IBKR scanner" panel finds names for a list. A click on "Run scan" reads `ib
 | `iv-hv-premium` | Volatility premium | `HIGH_OPT_IMP_VOLAT_OVER_HIST` | 10 | 500,000 |
 | `dividend-value` | Income | `HIGH_DIVIDEND_YIELD_IB` | 15 | 300,000 |
 
-- **Themes:** the names per sector. IBKR usually sends no sector with a scan row, so `valuationScan.sectors { symbols }` reads it from the newest stored [valuation scan](designs/valuation-screen/design.md). A name that the scan does not have (for example an ETF) is in "No stored sector". When the lookup fails, the scan stays and the page says that the sectors were not read.
+- **Themes:** the names per sector. `valuationScan.sectors { symbols }` reads the sector from the newest stored [valuation scan](designs/valuation-screen/design.md). For a name that the stored scan does not have, the page shows the sector that IBKR sent, if any. A name with neither (for example an ETF) is in "No stored sector". When the lookup fails, the scan stays and the page says that the sectors were not read.
 - **Save as pick list** calls `pickLists.import` with source `ibkr-scanner`, method `adapter`, one list per preset and the New York date of the scan. A second save on the same date replaces that snapshot. The saved list is a normal pick list: Run screen, Make bucket and the buy proposal work on it.
+- **Refresh the bucket after a save.** Scan names change each day. A bucket keeps its members until "Refresh bucket", but the buy proposal reads their sectors from the latest snapshot. A bucket name that the latest scan does not have loses its sector there, and its tier (`full` or `half`) then follows its own quadrant instead of the sector ETF quadrant. A scan bucket can also hold 50 of the 60 names that one proposal run screens; the other names are in `notProposed`.
 - **No prices:** the scan gives rank and name only. "Run screen" on the saved list reads the bars.
-- **Errors:** when IBKR did not run the scan, the page shows the cause (bridge down, account mode mismatch, IBKR error). It does not show an empty result. ibkr-monitor runs at most 2 scans at a time and answers the next one with HTTP 503; wait some seconds and run the scan again.
+- **Errors:** when IBKR did not run the scan, the page shows the cause (bridge down, account mode mismatch, IBKR error). It does not show an empty result. ibkr-monitor runs at most 2 scans at a time; the page then says to run the scan again in some seconds.
 - **Access:** operators only, and the agent viewer can read. Guests and agent API keys cannot run a scan.
 - The same panel on `/research/screen` shows for each name the action and score of its stored report, or "No report", and has no save control. A scan is never an input of a score, an action or an order.
 

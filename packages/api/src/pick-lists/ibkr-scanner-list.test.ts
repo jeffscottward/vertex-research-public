@@ -39,17 +39,23 @@ const scan = (
 });
 
 describe("withScanSectors", () => {
-  it("keeps the IBKR sector, fills a missing one, and leaves an unknown name empty", () => {
+  it("prefers the stored sector, keeps the IBKR one without it, and leaves an unknown name empty", () => {
     const rows = withScanSectors(
-      [item(1, "AAA", "Technology"), item(2, "BBB"), item(3, "ETF")],
       [
-        { industry: "Chips", sector: "Other", symbol: "AAA" },
-        { industry: "Banks", sector: "Finance", symbol: "BBB" },
+        item(1, "AAA", "Financial"),
+        item(2, "BBB", "Energy"),
+        item(3, "CCC", "Energy"),
+        item(4, "ETF"),
+      ],
+      [
+        { industry: "Banks", sector: "Finance", symbol: "AAA" },
+        { industry: null, sector: null, symbol: "BBB" },
       ]
     );
     expect(rows.map((row) => [row.sector, row.industry])).toEqual([
-      ["Technology", "Chips"],
       ["Finance", "Banks"],
+      ["Energy", null],
+      ["Energy", null],
       [null, null],
     ]);
   });

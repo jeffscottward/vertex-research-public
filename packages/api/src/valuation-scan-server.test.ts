@@ -161,8 +161,11 @@ const clientFor = (
     repository?: ValuationScanRepository;
     openbb?: OpenbbRepository;
     apiKey?: string;
+    /** Signed-in user; null = signed out. Only "owner" is an operator. */
+    user?: string | null;
   }>
 ) => {
+  const user = options.user === undefined ? "owner" : options.user;
   const repositories: Repositories = {
     addresses: {} as Repositories["addresses"],
     adminUsers: {} as Repositories["adminUsers"],
@@ -208,7 +211,10 @@ const clientFor = (
         requireRole: async () => {
           throw denied();
         },
-        requireSession: async () => session("owner"),
+        requireSession: async () => {
+          if (user === null) throw denied();
+          return session(user);
+        },
       });
       return handleApiRequest(request, context);
     },
@@ -563,6 +569,30 @@ describe("valuationScan.sectors", () => {
         symbols: Array.from({ length: 51 }, () => "AAA"),
       })
     ).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("is operator-only and closed to agent API keys", async () => {
+    const memory = createMemoryRepository();
+    const { repository } = memory;
+    const input = { symbols: ["AAA"] };
+    await expectCode(
+      clientFor({ repository, user: null }).valuationScan.sectors(input),
+      "UNAUTHORIZED",
+      401
+    );
+    await expectCode(
+      clientFor({ repository, user: "outsider" }).valuationScan.sectors(input),
+      "FORBIDDEN",
+      403
+    );
+    await expect(
+      clientFor({
+        apiKey: PLAINTEXT,
+        repository,
+        user: null,
+      }).valuationScan.sectors(input)
+    ).rejects.toBeInstanceOf(ORPCError);
+    expect(repository.latestRun).not.toHaveBeenCalled();
   });
 
   it("maps a database failure to STORAGE_ERROR", async () => {

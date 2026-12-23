@@ -71,6 +71,8 @@ type FetchIbkrMonitorOptions = Readonly<{
   now?: () => Date;
   /** Query of the request; the path stays on the allow-list. */
   query?: Readonly<Record<string, string>>;
+  /** Text of an UNAVAILABLE answer by HTTP status, when the path gives the status one meaning. */
+  unavailable?: Readonly<Record<number, string>>;
 }>;
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
@@ -430,7 +432,10 @@ const upstreamFailure = (message: string) =>
   new IbkrMonitorError("UPSTREAM_ERROR", message);
 
 // Only a 200 JSON answer is read; gateway errors mean the service is down.
-const assertJsonResponse = (response: Response): void => {
+const assertJsonResponse = (
+  response: Response,
+  unavailable: FetchIbkrMonitorOptions["unavailable"]
+): void => {
   if (
     response.status === 502 ||
     response.status === 503 ||
@@ -438,7 +443,8 @@ const assertJsonResponse = (response: Response): void => {
   )
     throw new IbkrMonitorError(
       "UNAVAILABLE",
-      `ibkr-monitor returned HTTP ${response.status}`
+      unavailable?.[response.status] ??
+        `ibkr-monitor returned HTTP ${response.status}`
     );
   if (response.status !== 200)
     throw upstreamFailure(`ibkr-monitor returned HTTP ${response.status}`);
@@ -483,7 +489,7 @@ export const fetchIbkrMonitorJson = async (
           : "ibkr-monitor request failed"
       );
     }
-    assertJsonResponse(response);
+    assertJsonResponse(response, options.unavailable);
     let body: string;
     try {
       body = await readCappedText(
@@ -732,6 +738,12 @@ export const toIbkrScannerOutput = (
   });
 };
 
+// Statuses of GET /api/scanner: at most 2 scans run at a time, and each has 8 seconds.
+const SCANNER_UNAVAILABLE = {
+  503: "ibkr-monitor already runs 2 scans; run the scan again in some seconds",
+  504: "IBKR did not answer the scan in time; run it again",
+} as const;
+
 export const fetchIbkrScanner = async (
   base: string | null,
   preset: IbkrScannerPreset,
@@ -746,6 +758,7 @@ export const fetchIbkrScanner = async (
       preset,
       rows: String(IBKR_SCANNER_MAX_ROWS),
     },
+    unavailable: SCANNER_UNAVAILABLE,
   });
   return toIbkrScannerOutput(
     raw,

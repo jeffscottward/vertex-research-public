@@ -30,7 +30,7 @@ import {
   TableRow,
 } from "@darkfactory/ui";
 import { Radar, Save } from "lucide-react";
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 
 import { formatScreenTime } from "../../../features/research-screen/view-model.ts";
 import { describeApiFailure } from "../api-failure.ts";
@@ -102,14 +102,16 @@ const Themes = ({ result }: Readonly<{ result: ScanResult }>) => (
   <ul aria-label="Themes" className="flex flex-wrap gap-2">
     {scannerThemes(result.items).map(({ sector, symbols }) => (
       <li
-        className="rounded-md border border-border bg-muted/40 px-2.5 py-1.5 text-sm"
+        className="max-w-full rounded-md border border-border bg-muted/40 px-2.5 py-1.5 text-sm"
         key={sector ?? ""}
-        title={symbols.join(", ")}
       >
         <span className={sector === null ? "text-muted-foreground" : ""}>
           {sector ?? missingText(result, "sector")}
         </span>{" "}
         <span className="font-mono tabular-nums">{symbols.length}</span>
+        <span className="block font-mono text-muted-foreground text-xs">
+          {symbols.join(" ")}
+        </span>
       </li>
     ))}
   </ul>
@@ -190,6 +192,43 @@ const ScanFacts = ({ result }: Readonly<{ result: ScanResult }>) => {
         ? ""
         : ` Stored sectors were not read (${sectorError}).`}
     </p>
+  );
+};
+
+/** One scan: its cause when it did not run, else its facts, themes and names. */
+const ScanResultView = ({
+  reports,
+  result,
+  saveControl,
+}: Readonly<{
+  reports: IbkrScannerPanelProps["reports"];
+  result: ScanResult;
+  saveControl: ReactNode;
+}>) => {
+  if (result.scan.error !== null)
+    return (
+      <p className="text-destructive text-sm" role="alert">
+        The scan did not run: {result.scan.error}
+      </p>
+    );
+  if (result.items.length === 0)
+    return (
+      <>
+        <ScanFacts result={result} />
+        <p className="text-muted-foreground text-sm">
+          IBKR ranked no name for this scan.
+        </p>
+      </>
+    );
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <ScanFacts result={result} />
+        {saveControl}
+      </div>
+      <Themes result={result} />
+      <ScanTable reports={reports} result={result} />
+    </>
   );
 };
 
@@ -306,34 +345,16 @@ export const IbkrScannerPanel = ({
             <span className="font-medium">{info.factor}.</span>{" "}
             {info.description}
           </p>
-          <div className="flex flex-wrap gap-2">
-            {save === undefined ? null : (
-              <Button
-                disabled={input === null}
-                loading={saved.type === "saving"}
-                loadingLabel="Saving"
-                onClick={
-                  list === null || input === null
-                    ? undefined
-                    : () => void saveList(save, input, list.skipped)
-                }
-                type="button"
-                variant="secondary"
-              >
-                <Save aria-hidden="true" className="size-4" />
-                Save as pick list
-              </Button>
-            )}
-            <Button
-              loading={state.type === "loading"}
-              loadingLabel="Scanning"
-              onClick={() => void run()}
-              type="button"
-            >
-              <Radar aria-hidden="true" className="size-4" />
-              Run scan
-            </Button>
-          </div>
+          <Button
+            disabled={saved.type === "saving"}
+            loading={state.type === "loading"}
+            loadingLabel="Scanning"
+            onClick={() => void run()}
+            type="button"
+          >
+            <Radar aria-hidden="true" className="size-4" />
+            Run scan
+          </Button>
         </div>
         {state.type === "error" ? (
           <p className="text-destructive text-sm" role="alert">
@@ -350,24 +371,30 @@ export const IbkrScannerPanel = ({
             {saved.message}
           </p>
         ) : null}
-        {result === null ? null : result.scan.error === null ? (
-          <>
-            <ScanFacts result={result} />
-            {result.items.length === 0 ? (
-              <p className="text-muted-foreground text-sm">
-                IBKR ranked no name for this scan.
-              </p>
-            ) : (
-              <>
-                <Themes result={result} />
-                <ScanTable reports={reports} result={result} />
-              </>
-            )}
-          </>
-        ) : (
-          <p className="text-destructive text-sm" role="alert">
-            The scan did not run: {result.scan.error}
-          </p>
+        {result === null ? null : (
+          <ScanResultView
+            reports={reports}
+            result={result}
+            saveControl={
+              save === undefined ? null : (
+                <Button
+                  disabled={input === null}
+                  loading={saved.type === "saving"}
+                  loadingLabel="Saving"
+                  onClick={
+                    list === null || input === null
+                      ? undefined
+                      : () => void saveList(save, input, list.skipped)
+                  }
+                  type="button"
+                  variant="secondary"
+                >
+                  <Save aria-hidden="true" className="size-4" />
+                  Save as pick list
+                </Button>
+              )
+            }
+          />
         )}
       </CardContent>
     </Card>
