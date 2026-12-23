@@ -150,9 +150,11 @@ const Stress = ({ report }: { readonly report: PortfolioRiskReportOutput }) => (
             pct(scenario.shockPct, 0),
             signed(scenario.pnl),
             ofNlv(scenario.pnlPct),
-            scenario.worst
-              .map((row) => `${row.underlying} ${signed(row.pnl)}`)
-              .join(", "),
+            scenario.worst.length === 0
+              ? "No name loses"
+              : scenario.worst
+                  .map((row) => `${row.underlying} ${signed(row.pnl)}`)
+                  .join(", "),
           ],
         ])}
       />
@@ -243,7 +245,7 @@ const Correlation = ({
 }: {
   readonly report: PortfolioRiskReportOutput;
 }) => {
-  const { flagged, limit, pairsChecked } = report.correlation;
+  const { flagged, flaggedCount, limit, pairsChecked } = report.correlation;
   return (
     <Section id="risk-correlation" title={`Correlation (above ${limit})`}>
       {flagged.length === 0 ? null : (
@@ -262,7 +264,7 @@ const Correlation = ({
         />
       )}
       <p className={NOTE}>
-        {`${flagged.length} of ${pairsChecked} pairs checked are above ${limit}.`}
+        {`${flaggedCount} of ${pairsChecked} pairs checked are above ${limit}.`}
       </p>
     </Section>
   );

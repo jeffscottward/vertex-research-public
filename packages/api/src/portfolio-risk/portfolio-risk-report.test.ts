@@ -470,6 +470,17 @@ describe("buildPortfolioRiskReport edge cases", () => {
     ]);
   });
 
+  it("lists a held benchmark without history once", () => {
+    const report = buildPortfolioRiskReport({
+      snapshot: snapshot([position({ symbol: "SPY", marketValue: 5000 })]),
+      history: [history("SPY", null, "Market history endpoint not configured")],
+      now,
+    });
+    expect(report.coverage.missingHistory).toEqual([
+      { symbol: "SPY", reason: "Market history endpoint not configured" },
+    ]);
+  });
+
   it("caps listed names, limits a stressed price and skips flat series", () => {
     const names = ["AAA", "BBB", "CCC", "DDD"];
     const report = buildPortfolioRiskReport({
@@ -502,7 +513,11 @@ describe("buildPortfolioRiskReport edge cases", () => {
     expect(
       twenty?.worst.find((row) => row.underlying === "DDD")?.pnl
     ).toBeCloseTo(-19_800, 6);
-    expect(twenty?.worst).toHaveLength(5);
+    // FLAT has beta 0, so it neither gains nor loses: only losing names are listed.
+    expect(twenty?.worst.map((row) => row.underlying).toSorted()).toEqual(
+      names
+    );
+    expect(report.correlation.flaggedCount).toBe(6);
     // FLAT has no variance, so it correlates with nothing.
     expect(report.correlation.pairsChecked).toBe(10);
   });

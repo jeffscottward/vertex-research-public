@@ -86,6 +86,7 @@ const report = (
   correlation: {
     limit: 0.8,
     pairsChecked: 3,
+    flaggedCount: 1,
     flagged: [
       { first: "MOCKA", second: "MOCKB", correlation: 0.97, observations: 120 },
     ],
@@ -201,7 +202,12 @@ describe("PortfolioRiskReport", () => {
           valueAtRisk: null,
           valueAtRiskNote: null,
           concentration: { limitPct: 10, rows: [] },
-          correlation: { limit: 0.8, pairsChecked: 0, flagged: [] },
+          correlation: {
+            limit: 0.8,
+            pairsChecked: 0,
+            flaggedCount: 0,
+            flagged: [],
+          },
           stress: { benchmark: "SPY", scenarios: [], betas: [] },
           greeks: {
             deltaDollars: 0,
@@ -244,7 +250,7 @@ describe("PortfolioRiskReport", () => {
           valueAtRiskNote: "No position has enough daily history",
           stress: {
             ...base.stress,
-            scenarios: [{ shockPct: -5, pnl: -800, pnlPct: null, worst: [] }],
+            scenarios: [{ shockPct: -5, pnl: 40, pnlPct: null, worst: [] }],
           },
         }),
     });
@@ -252,6 +258,7 @@ describe("PortfolioRiskReport", () => {
       "Not computed: No position has enough daily history."
     );
     expect(container.textContent).toContain("No NLV from IBKR");
+    expect(container.textContent).toContain("No name loses");
   });
 
   it("adds no note under a VaR that covers every name", async () => {

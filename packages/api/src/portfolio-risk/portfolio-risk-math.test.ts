@@ -3,14 +3,14 @@ import { describe, expect, it } from "vitest";
 import { blackScholes } from "../options/options-chain-greeks.ts";
 import {
   alignReturns,
-  beta,
-  correlation,
   dailyReturns,
   impliedVolatility,
   MAX_VOLATILITY,
   MIN_VOLATILITY,
   optionValue,
+  pairStats,
   RISK_FREE_RATE,
+  returnColumns,
   tailRisk,
 } from "./portfolio-risk-math.ts";
 
@@ -109,21 +109,69 @@ describe("alignReturns", () => {
   });
 });
 
-describe("correlation and beta", () => {
-  it("measures co-movement and returns null without variance", () => {
-    const market = [0.01, -0.02, 0.015, -0.005, 0.02];
+describe("returnColumns and pairStats", () => {
+  it("puts every series on one date grid with NaN gaps", () => {
+    const columns = returnColumns(
+      new Map([
+        [
+          "A",
+          new Map([
+            ["2026-01-02", 0.02],
+            ["2026-01-01", 0.01],
+          ]),
+        ],
+        ["B", new Map([["2026-01-03", 0.03]])],
+      ])
+    );
+    expect([...(columns.get("A") as Float64Array)]).toEqual([
+      0.01,
+      0.02,
+      Number.NaN,
+    ]);
+    expect([...(columns.get("B") as Float64Array)]).toEqual([
+      Number.NaN,
+      Number.NaN,
+      0.03,
+    ]);
+  });
+
+  it("measures co-movement over common dates and returns null without variance", () => {
+    const market = Float64Array.from([
+      0.01,
+      -0.02,
+      0.015,
+      -0.005,
+      0.02,
+      Number.NaN,
+    ]);
     const doubled = market.map((value) => value * 2);
-    expect(correlation(doubled, market)).toBeCloseTo(1, 12);
+    doubled[0] = Number.NaN;
+    const doubledStats = pairStats(doubled, market);
+    expect(doubledStats.observations).toBe(4);
+    expect(doubledStats.correlation).toBeCloseTo(1, 12);
+    expect(doubledStats.beta).toBeCloseTo(2, 12);
     expect(
-      correlation(
+      pairStats(
         market.map((value) => -value),
         market
-      )
+      ).correlation
     ).toBeCloseTo(-1, 12);
-    expect(beta(doubled, market)).toBeCloseTo(2, 12);
-    const flat = [0, 0, 0, 0, 0];
-    expect(correlation(flat, market)).toBeNull();
-    expect(beta(market, flat)).toBeNull();
+    const flat = new Float64Array(6);
+    expect(pairStats(flat, market)).toEqual({
+      observations: 5,
+      correlation: null,
+      beta: 0,
+    });
+    expect(pairStats(market, flat)).toMatchObject({
+      correlation: null,
+      beta: null,
+    });
+    expect(
+      pairStats(
+        Float64Array.from([1, Number.NaN]),
+        Float64Array.from([Number.NaN, 1])
+      )
+    ).toEqual({ observations: 0, correlation: null, beta: null });
   });
 });
 

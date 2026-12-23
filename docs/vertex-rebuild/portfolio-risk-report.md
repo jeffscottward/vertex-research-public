@@ -11,9 +11,9 @@ The report is research only. It never places, changes or cancels an order, and i
 |Summary|Exactly three lines: VaR and ES; stress and net Greeks; flags|
 |VaR and ES|1-day historical simulation at 95% and 99%. Each of the last 250 or fewer daily returns of every name is replayed on today's positions. Options are repriced one day closer to expiry. Losses are positive|
 |Concentration|Market value and dollar delta per underlying against net liquidation. A name over 10% on either measure is flagged|
-|Correlation|Pearson correlation of daily returns for every pair of names with 60 or more common days. A pair above 0.8 is flagged|
-|Stress|SPY falls 5%, 10% and 20%. Each name moves by its daily-return beta to SPY times that move (a price never falls below 1% of today's). Options are repriced at the same volatility and expiry|
-|Net Greeks|Dollar delta, SPY-beta weighted dollar delta, gamma (dollar delta change per 1% move), vega per volatility point, theta per day|
+|Correlation|Pearson correlation of daily returns for every pair of names with 60 or more common days. A pair above 0.8 is flagged; the report counts all of them and lists the strongest 200. All names share one date grid, so 500 names take about half a second|
+|Stress|SPY falls 5%, 10% and 20%. Each name moves by its daily-return beta to SPY times that move (a price never falls below 1% of today's). Options are repriced at the same volatility and expiry. Names without a beta are left out. The table lists up to five losing names|
+|Net Greeks|Dollar delta, SPY-beta weighted dollar delta (names without a beta count as 0), gamma (dollar delta change per 1% move), vega per volatility point, theta per day|
 |Coverage|Positions not modelled (futures, cash, unreadable or expired options, options without a mark or an underlying price) and names without enough daily history, each with its reason|
 
 Options are priced with Black-Scholes, a 4% rate and no dividends. The volatility is implied from each option's IBKR mark. A mark outside the model range (for example below intrinsic value) uses the 1% or 500% bound and the report says so.

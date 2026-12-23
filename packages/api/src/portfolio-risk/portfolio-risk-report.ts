@@ -37,14 +37,14 @@ import {
 import { parsePositionOptionContract } from "../position-option-contract.ts";
 import {
   alignReturns,
-  beta,
-  correlation,
   dailyReturns,
   impliedVolatility,
   MAX_VOLATILITY,
   MIN_VOLATILITY,
   optionValue,
+  pairStats,
   RISK_FREE_RATE,
+  returnColumns,
   tailRisk,
 } from "./portfolio-risk-math.ts";
 
@@ -244,10 +244,11 @@ const pnlOf = (
   return (moved - instrument.value) * instrument.shares;
 };
 
-const listNames = (names: readonly string[]): string => {
+// Up to LISTED_NAMES names, then "+N more" counted against `total` (the list may be capped).
+const listNames = (names: readonly string[], total = names.length): string => {
   const shown = names.slice(0, LISTED_NAMES).join(", ");
-  return names.length > LISTED_NAMES
-    ? `${shown}, +${names.length - LISTED_NAMES} more`
+  return total > LISTED_NAMES
+    ? `${shown}, +${total - LISTED_NAMES} more`
     : shown;
 };
 
@@ -291,9 +292,12 @@ const varReport = (
       note: `Only ${aligned.dates.length} daily returns are common to all names; ${PORTFOLIO_RISK_MIN_OBSERVATIONS} needed`,
       valueAtRisk: null,
     };
+  const columnOf = new Map(
+    covered.map((name, index) => [name, aligned.columns[index]])
+  );
   const scenarios = aligned.dates.map((_, day) =>
     instruments.reduce((total, instrument) => {
-      const column = aligned.columns[covered.indexOf(instrument.underlying)];
+      const column = columnOf.get(instrument.underlying);
       return column === undefined
         ? total
         : total + pnlOf(instrument, column[day] as number, ONE_DAY_YEARS);
@@ -321,33 +325,33 @@ const varReport = (
   };
 };
 
+type Columns = ReadonlyMap<string, Float64Array>;
+
 const correlationPairs = (
   names: readonly string[],
-  returns: Returns
+  columns: Columns
 ): Readonly<{
   pairsChecked: number;
+  flaggedCount: number;
   flagged: PortfolioRiskCorrelationPair[];
 }> => {
-  const usable = names.filter((name) => returns.has(name)).toSorted();
+  const usable = names.filter((name) => columns.has(name)).toSorted();
   let pairsChecked = 0;
   const flagged: PortfolioRiskCorrelationPair[] = [];
   usable.forEach((first, index) => {
+    const own = columns.get(first) as Float64Array;
     for (const second of usable.slice(index + 1)) {
-      const aligned = alignReturns([
-        returns.get(first) as ReadonlyMap<string, number>,
-        returns.get(second) as ReadonlyMap<string, number>,
-      ]);
-      if (aligned.dates.length < PORTFOLIO_RISK_MIN_OBSERVATIONS) continue;
+      const stats = pairStats(own, columns.get(second) as Float64Array);
+      if (stats.observations < PORTFOLIO_RISK_MIN_OBSERVATIONS) continue;
       pairsChecked += 1;
-      const value = correlation(
-        aligned.columns[0] as number[],
-        aligned.columns[1] as number[]
-      );
-      if (value !== null && value > PORTFOLIO_RISK_CORRELATION_LIMIT)
+      if (
+        stats.correlation !== null &&
+        stats.correlation > PORTFOLIO_RISK_CORRELATION_LIMIT
+      )
         flagged.push({
-          correlation: value,
+          correlation: stats.correlation,
           first,
-          observations: aligned.dates.length,
+          observations: stats.observations,
           second,
         });
     }
@@ -356,29 +360,27 @@ const correlationPairs = (
     flagged: flagged
       .toSorted((left, right) => right.correlation - left.correlation)
       .slice(0, PORTFOLIO_RISK_MAX_PAIRS),
+    flaggedCount: flagged.length,
     pairsChecked,
   };
 };
 
 const betaRows = (
   names: readonly string[],
-  returns: Returns
+  columns: Columns
 ): PortfolioRiskBeta[] => {
-  const market = returns.get(PORTFOLIO_RISK_BENCHMARK);
+  const market = columns.get(PORTFOLIO_RISK_BENCHMARK);
   return names.map((underlying) => {
-    const own = returns.get(underlying);
+    const own = columns.get(underlying);
     if (own === undefined || market === undefined)
       return { beta: null, observations: 0, underlying };
-    const aligned = alignReturns([own, market]);
+    const stats = pairStats(own, market);
     return {
       beta:
-        aligned.dates.length < PORTFOLIO_RISK_MIN_OBSERVATIONS
+        stats.observations < PORTFOLIO_RISK_MIN_OBSERVATIONS
           ? null
-          : beta(
-              aligned.columns[0] as number[],
-              aligned.columns[1] as number[]
-            ),
-      observations: aligned.dates.length,
+          : stats.beta,
+      observations: stats.observations,
       underlying,
     };
   });
@@ -410,6 +412,7 @@ const stressScenarios = (
           shockPct: Math.round(shock * 1000) / 10,
           worst: [...byName]
             .map(([underlying, value]) => ({ pnl: value, underlying }))
+            .filter((row) => row.pnl < 0)
             .toSorted((left, right) => left.pnl - right.pnl)
             .slice(0, PORTFOLIO_RISK_WORST_NAMES),
         };
@@ -492,6 +495,7 @@ const stressLine = (
 const flagLine = (
   rows: readonly PortfolioRiskConcentrationRow[],
   pairs: readonly PortfolioRiskCorrelationPair[],
+  pairCount: number,
   nlvKnown: boolean,
   skipped: number
 ): string => {
@@ -510,13 +514,14 @@ const flagLine = (
         )}`
     : "Concentration not checked: IBKR sent no positive net liquidation";
   const correlated =
-    pairs.length === 0
+    pairCount === 0
       ? `no pair above ${PORTFOLIO_RISK_CORRELATION_LIMIT} correlation`
-      : `${plural(pairs.length, "pair")} above ${PORTFOLIO_RISK_CORRELATION_LIMIT} correlation: ${listNames(
+      : `${plural(pairCount, "pair")} above ${PORTFOLIO_RISK_CORRELATION_LIMIT} correlation: ${listNames(
           pairs.map(
             (pair) =>
               `${pair.first}/${pair.second} ${pair.correlation.toFixed(2)}`
-          )
+          ),
+          pairCount
         )}`;
   const left =
     skipped === 0 ? "" : ` ${plural(skipped, "position")} not modelled.`;
@@ -555,8 +560,7 @@ export const buildPortfolioRiskReport = ({
   const returns = new Map<string, ReadonlyMap<string, number>>();
   const missingHistory: PortfolioRiskReportOutput["coverage"]["missingHistory"] =
     [];
-  for (const symbol of [PORTFOLIO_RISK_BENCHMARK, ...names]) {
-    if (returns.has(symbol)) continue;
+  for (const symbol of new Set([PORTFOLIO_RISK_BENCHMARK, ...names])) {
     const closes = historyBySymbol.get(symbol)?.closes ?? null;
     if (closes === null) {
       missingHistory.push({
@@ -579,9 +583,10 @@ export const buildPortfolioRiskReport = ({
 
   const { valueAtRisk, note } = varReport(instruments, returns, percent);
   const rows = concentrationRows(instruments, percent);
+  const columns = returnColumns(returns);
   const betas = betaRows(
     rows.map((row) => row.underlying),
-    returns
+    columns
   );
   const betaByName = new Map(
     betas.flatMap((row) =>
@@ -589,7 +594,7 @@ export const buildPortfolioRiskReport = ({
     )
   );
   const scenarios = stressScenarios(instruments, betaByName, percent);
-  const correlated = correlationPairs(names, returns);
+  const correlated = correlationPairs(names, columns);
   const options = instruments.filter(
     (item): item is Option => item.kind === "option"
   );
@@ -618,7 +623,7 @@ export const buildPortfolioRiskReport = ({
     assumptions: [
       `VaR and ES replay each of the last ${PORTFOLIO_RISK_MAX_OBSERVATIONS} or fewer daily returns of every name on today's positions; options are repriced one day closer to expiry.`,
       `Option volatility is implied from each IBKR option mark (Black-Scholes, ${RISK_FREE_RATE * 100}% rate, no dividends) and held constant in the stress and the Greeks.`,
-      `Stress moves each name by its daily-return beta to ${PORTFOLIO_RISK_BENCHMARK} times the ${PORTFOLIO_RISK_BENCHMARK} move; names without a beta are left out.`,
+      `Stress moves each name by its daily-return beta to ${PORTFOLIO_RISK_BENCHMARK} times the ${PORTFOLIO_RISK_BENCHMARK} move; names without a beta are left out of the stress and count as 0 in the beta-weighted delta.`,
       "Concentration compares market value and dollar delta per underlying with net liquidation.",
       ...(clamped === 0
         ? []
@@ -648,7 +653,13 @@ export const buildPortfolioRiskReport = ({
     summary: [
       varLine(valueAtRisk, note),
       stressLine(scenarios, greeks),
-      flagLine(rows, correlated.flagged, base !== null, skipped.length),
+      flagLine(
+        rows,
+        correlated.flagged,
+        correlated.flaggedCount,
+        base !== null,
+        skipped.length
+      ),
     ],
     valueAtRisk,
     valueAtRiskNote: note,

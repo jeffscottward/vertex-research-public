@@ -116,32 +116,71 @@ export const alignReturns = (
 const average = (values: readonly number[]): number =>
   values.reduce((sum, value) => sum + value, 0) / values.length;
 
-const covariance = (xs: readonly number[], ys: readonly number[]): number => {
-  const meanX = average(xs);
-  const meanY = average(ys);
-  let sum = 0;
-  for (let index = 0; index < xs.length; index += 1)
-    sum += ((xs[index] as number) - meanX) * ((ys[index] as number) - meanY);
-  return sum / (xs.length - 1);
+/**
+ * Every series on one shared ascending date grid, so pairs need no per-pair date matching.
+ * A date a series has no return for is NaN in its column.
+ */
+export const returnColumns = (
+  series: ReadonlyMap<string, ReadonlyMap<string, number>>
+): ReadonlyMap<string, Float64Array> => {
+  const dates = [
+    ...new Set([...series.values()].flatMap((returns) => [...returns.keys()])),
+  ].toSorted();
+  const slot = new Map(dates.map((date, index) => [date, index]));
+  return new Map(
+    [...series].map(([name, returns]) => {
+      const column = new Float64Array(dates.length).fill(Number.NaN);
+      for (const [date, value] of returns)
+        column[slot.get(date) as number] = value;
+      return [name, column];
+    })
+  );
 };
 
-/** Pearson correlation; null when either series has no variance. */
-export const correlation = (
-  xs: readonly number[],
-  ys: readonly number[]
-): number | null => {
-  const denominator = Math.sqrt(covariance(xs, xs) * covariance(ys, ys));
-  if (!(denominator > 0)) return null;
-  return Math.max(-1, Math.min(1, covariance(xs, ys) / denominator));
-};
+export type PairStats = Readonly<{
+  // Dates both columns have a return for.
+  observations: number;
+  // Pearson correlation; null when either side has no variance.
+  correlation: number | null;
+  // OLS beta of `xs` on `ys`; null when `ys` has no variance.
+  beta: number | null;
+}>;
 
-/** OLS beta of `xs` on `market`; null when the market series has no variance. */
-export const beta = (
-  xs: readonly number[],
-  market: readonly number[]
-): number | null => {
-  const variance = covariance(market, market);
-  return variance > 0 ? covariance(xs, market) / variance : null;
+/** Correlation and beta of two columns of returnColumns over their common dates (two passes). */
+export const pairStats = (xs: Float64Array, ys: Float64Array): PairStats => {
+  let observations = 0;
+  let sumX = 0;
+  let sumY = 0;
+  for (let index = 0; index < xs.length; index += 1) {
+    const x = xs[index] as number;
+    const y = ys[index] as number;
+    if (Number.isNaN(x) || Number.isNaN(y)) continue;
+    observations += 1;
+    sumX += x;
+    sumY += y;
+  }
+  // With no common date the means are NaN, so the second pass skips every date: both stay null.
+  const meanX = sumX / observations;
+  const meanY = sumY / observations;
+  let xx = 0;
+  let yy = 0;
+  let xy = 0;
+  for (let index = 0; index < xs.length; index += 1) {
+    const x = (xs[index] as number) - meanX;
+    const y = (ys[index] as number) - meanY;
+    if (Number.isNaN(x) || Number.isNaN(y)) continue;
+    xx += x * x;
+    yy += y * y;
+    xy += x * y;
+  }
+  return {
+    observations,
+    correlation:
+      xx > 0 && yy > 0
+        ? Math.max(-1, Math.min(1, xy / Math.sqrt(xx * yy)))
+        : null,
+    beta: yy > 0 ? xy / yy : null,
+  };
 };
 
 export type TailRisk = Readonly<{

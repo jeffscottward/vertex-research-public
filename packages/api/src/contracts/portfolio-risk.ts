@@ -142,6 +142,8 @@ export const PortfolioRiskReportOutputSchema = z
         flagged: z
           .array(PortfolioRiskCorrelationPairSchema)
           .max(PORTFOLIO_RISK_MAX_PAIRS),
+        // All pairs above the limit; `flagged` lists the strongest PORTFOLIO_RISK_MAX_PAIRS.
+        flaggedCount: z.number().int().nonnegative(),
         limit: z.number().gt(0).lt(1),
         pairsChecked: z.number().int().nonnegative(),
       })

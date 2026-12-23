@@ -166867,6 +166867,11 @@
                           "maxItems": 200,
                           "type": "array"
                         },
+                        "flaggedCount": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
                         "limit": {
                           "exclusiveMaximum": 1,
                           "exclusiveMinimum": 0,
@@ -166880,6 +166885,7 @@
                       },
                       "required": [
                         "flagged",
+                        "flaggedCount",
                         "limit",
                         "pairsChecked"
                       ],
