@@ -94,6 +94,8 @@ def _previous_close(meta: Mapping, last_close: float, empty_day: str, today: str
     trade, value = _last_trade(meta), meta.get("previousClose")
     if trade is None or value is None or trade[0].strftime("%Y-%m-%d") != today:
         return None
+    if trade[0].hour >= EVENING_SESSION_HOUR:
+        return None  # the next session trades: previousClose can already be the close of today
     day = date.fromisoformat(today)
     before = day - timedelta(days=3 if day.weekday() == 0 else 1)
     if empty_day != before.isoformat() or not _usable(float(value)):
@@ -121,7 +123,11 @@ def fill_last_close(raw: Sequence[Mapping], meta: Mapping, end: str | None, toda
         prices = {key: bar[key] if _usable(bar.get(key, 0.0)) else close for key in ("open", "high", "low")}
         # The bar can be a partial one (USO 2026-12-22: high 137.58, close 142.59): keep the close in its range.
         prices["high"], prices["low"] = max(*prices.values(), close), min(*prices.values(), close)
-        return [*rows, {"date": day, **prices, "close": close, "adj_close": close}], {"date": day, "source": source}
+        # Yahoo scales every row before an ex-dividend date: the last usable row carries that factor, except when
+        # the filled day is the ex-date itself.
+        factor = 1.0 if bar.get("dividend", 0.0) > 0 else rows[-1]["adj_close"] / rows[-1]["close"]
+        return [*rows, {"date": day, **prices, "close": close, "adj_close": close * factor}], \
+            {"dates": [day], "source": source}
 
     trade = _last_trade(meta)
     if trade is not None:
@@ -132,7 +138,9 @@ def fill_last_close(raw: Sequence[Mapping], meta: Mapping, end: str | None, toda
         return rows, None
     found = [] if cboe is None else [dict(row) for row in cboe() if row["date"] in empty and _usable(row["close"])]
     if found:
-        return rows + found, {"date": found[-1]["date"], "source": "cboe"}
+        return rows + found, {"dates": [row["date"] for row in found], "source": "cboe"}
+    if len(empty) > 1:
+        return rows, None  # an older hole: previousClose cannot be checked against the session before it
     day = max(empty)
     close = _previous_close(meta, rows[-1]["close"], day, today)
     return (rows, None) if close is None else filled(day, close, "yahoo previous close")
@@ -149,9 +157,10 @@ def _optional(what: str, read: Callable):
 
 def _yahoo_rows(yf, symbol: str, end: str | None, notes: dict, cboe_name: str | None = None) -> list[dict]:
     ticker = yf.Ticker(symbol)
-    frame = ticker.history(start=START, end=end, interval="1d", auto_adjust=False)
+    frame = ticker.history(start=START, end=end, interval="1d", auto_adjust=False, keepna=True)  # with empty bars
     raw = [{"date": stamp.strftime("%Y-%m-%d"),
-            **{key: float(row[col]) for key, col in zip(BAR_FIELDS, BAR_COLUMNS, strict=True)}}
+            **{key: float(row[col]) for key, col in zip(BAR_FIELDS, BAR_COLUMNS, strict=True)},
+            "dividend": float(row.get("Dividends", 0.0))}
            for stamp, row in frame.iterrows()]
     today = datetime.now(NEW_YORK).strftime("%Y-%m-%d")
     meta = {} if end is None else _optional(f"{symbol} quote metadata", lambda: ticker.history_metadata) or {}
@@ -166,9 +175,10 @@ def _yahoo_rows(yf, symbol: str, end: str | None, notes: dict, cboe_name: str | 
 def _note_fill(name: str, merged: ih.Merged, notes: Mapping) -> None:
     """Record the fill in the file's summary, only when the merge kept the filled Yahoo row (not an IBKR one)."""
     note = notes.get("last_close_filled")
-    if note is not None and merged.rows[-1]["date"] == note["date"] and merged.rows[-1]["source"] == "yahoo":
+    if note is not None and merged.rows[-1]["date"] == note["dates"][-1] and merged.rows[-1]["source"] == "yahoo":
         merged.notes["last_close_filled"] = note
-        print(f"{name}: Yahoo left the close of {note['date']} empty; taken from {note['source']}", file=sys.stderr)
+        days = ", ".join(note["dates"])
+        print(f"{name}: Yahoo left the close of {days} empty; taken from {note['source']}", file=sys.stderr)
 
 
 def _bars(yf, symbol: str, end: str | None) -> tuple[list[str], dict]:

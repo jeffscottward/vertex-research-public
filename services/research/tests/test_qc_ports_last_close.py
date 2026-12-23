@@ -42,7 +42,7 @@ class FillLastCloseTest(unittest.TestCase):
         rows, note = self.fill(raw, quote("2026-12-22", "16:00", 728.7), cboe=cboe_must_not_run)
         self.assertEqual(rows[-1], {"date": "2026-12-22", "open": 730.0, "high": 732.0, "low": 728.7,
                                     "close": 728.7, "adj_close": 728.7})
-        self.assertEqual(note, {"date": "2026-12-22", "source": "yahoo quote metadata"})
+        self.assertEqual(note, {"dates": ["2026-12-22"], "source": "yahoo quote metadata"})
 
     def test_missing_row_is_filled_too(self):
         rows, _ = self.fill([bar("2026-12-21", 5.01)], quote("2026-12-22", "13:59", 5.011, "America/Chicago"))
@@ -53,7 +53,7 @@ class FillLastCloseTest(unittest.TestCase):
         cboe = lambda: [bar("2026-12-21", 17.01), bar("2026-12-22", 17.35), bar(TODAY, 17.2)]  # noqa: E731
         rows, note = self.fill(raw, quote(TODAY, "07:03", 17.23), cboe=cboe)
         self.assertEqual([(row["date"], row["close"]) for row in rows], [("2026-12-21", 17.0), ("2026-12-22", 17.35)])
-        self.assertEqual(note, {"date": "2026-12-22", "source": "cboe"})
+        self.assertEqual(note, {"dates": ["2026-12-22"], "source": "cboe"})
 
     def test_a_session_in_progress_is_never_filled(self):
         raw = [bar("2026-12-22", 728.7)]
@@ -69,7 +69,7 @@ class FillLastCloseTest(unittest.TestCase):
             rows, note = self.fill(raw, {**quote(TODAY, "10:13", high), "previousClose": previous})
             self.assertEqual(rows[1:], [{"date": "2026-12-22", "open": opened, "high": max(high, previous),
                                          "low": min(low, previous), "close": previous, "adj_close": previous}])
-            self.assertEqual(note, {"date": "2026-12-22", "source": "yahoo previous close"})
+            self.assertEqual(note, {"dates": ["2026-12-22"], "source": "yahoo previous close"})
 
     def test_an_uncertain_previous_close_is_refused(self):
         cases = {
@@ -84,6 +84,28 @@ class FillLastCloseTest(unittest.TestCase):
                 meta = {**quote(today, "10:13", 730.0), "previousClose": previous}
                 self.assertEqual(self.fill(raw, meta, end=today, today=today), (raw[:1], None))
 
+    def test_an_evening_previous_close_is_refused(self):
+        """After the 18:00 reopen previousClose can already be the settlement of today."""
+        raw = [bar("2026-12-21", 3635.9), bar("2026-12-22", NAN)]
+        for clock, days in (("17:59", 2), ("18:00", 1)):
+            rows, _ = self.fill(raw, {**quote(TODAY, clock, 3595.1), "previousClose": 3607.3})
+            self.assertEqual(len(rows), days, clock)
+
+    def test_two_empty_days(self):
+        raw = [bar("2026-12-18", 17.39), bar("2026-12-21", NAN), bar("2026-12-22", NAN)]
+        meta = {**quote(TODAY, "10:13", 17.2), "previousClose": 17.35}
+        self.assertEqual(self.fill(raw, meta), (raw[:1], None))
+        rows, note = self.fill(raw, meta, cboe=lambda: [bar("2026-12-21", 17.0), bar("2026-12-22", 17.35)])
+        self.assertEqual([row["close"] for row in rows], [17.39, 17.0, 17.35])
+        self.assertEqual(note, {"dates": ["2026-12-21", "2026-12-22"], "source": "cboe"})
+
+    def test_adj_close_keeps_the_dividend_factor_of_the_series(self):
+        """An ex-date after the filled day scales it like the row before; an ex-date on the filled day does not."""
+        for dividend, adjusted in ((0.0, 99.0), (1.0, 100.0)):
+            raw = [bar("2026-12-21", 200.0, adj_close=198.0), bar("2026-12-22", NAN, dividend=dividend)]
+            rows, _ = self.fill(raw, quote("2026-12-22", "16:00", 100.0))
+            self.assertEqual((rows[-1]["close"], rows[-1]["adj_close"]), (100.0, adjusted))
+
     def test_a_past_end_ignores_the_previous_close(self):
         raw = [bar("2026-12-16", 731.0), bar("2026-12-17", NAN, low=700.0, high=740.0)]
         meta = {**quote(TODAY, "10:13", 730.0), "previousClose": 728.7}
@@ -97,7 +119,7 @@ class FillLastCloseTest(unittest.TestCase):
         self.assertEqual(rows[-1]["close"], 6805.0)
 
     def test_the_note_is_recorded_only_for_a_kept_yahoo_row(self):
-        note = {"date": "2026-12-22", "source": "yahoo quote metadata"}
+        note = {"dates": ["2026-12-22"], "source": "yahoo quote metadata"}
         for source, expected in (("yahoo", {"last_close_filled": note}), ("ibkr", {})):
             merged = fetch_data.ih.Merged([{**bar("2026-12-22", 728.7), "source": source}])
             with contextlib.redirect_stderr(io.StringIO()):
