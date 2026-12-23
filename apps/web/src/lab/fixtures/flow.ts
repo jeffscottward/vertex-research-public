@@ -9,8 +9,11 @@ import {
   buildFlowLiquidityHeatmap,
   buildFlowLiveDom,
   buildFlowTradeBubbles,
+  FLOW_FAILED_BREAK_RULES_VERSION,
+  FLOW_FAILED_BREAKS_VERSION,
   FLOW_TAPE_SPEED_RULES,
   type FlowControl,
+  type FlowFailedBreaks,
   type FlowGroupId,
   type FlowHedgingPressure,
   type FlowHedgingSymbol,
@@ -1215,6 +1218,60 @@ const buildLabHeatmapDepthSide = (
     sizes.push(Math.round(spec.sizeBase + rand() * spec.sizeRange + bonus));
   }
   return { prices, sizes };
+};
+
+/**
+ * Deterministic flow.failedBreaks fixture on the prices of the NQ lab heatmap: one signal before the
+ * drawn window, a swept previous-day and session high, and a swept session low after a missing
+ * minute (provisional).
+ */
+export const labFlowFailedBreaks = (): FlowFailedBreaks => {
+  const at = (minutesAgo: number): string =>
+    new Date(LAB_NOW.getTime() - minutesAgo * 60_000).toISOString();
+  return {
+    asOf: at(1),
+    levelNote: null,
+    levels: { onh: 20_668.5, onl: 20_561.25, pdh: 20_641, pdl: 20_540.75 },
+    minutes: { expected: 390, recorded: 388 },
+    priorSession: "2026-10-29",
+    rulesVersion: FLOW_FAILED_BREAK_RULES_VERSION,
+    schemaVersion: FLOW_FAILED_BREAKS_VERSION,
+    session: "2026-10-30",
+    signals: [
+      {
+        close: 20_612.5,
+        extreme: 20_604.25,
+        extremeAt: at(248),
+        level: 20_609,
+        levels: ["SL"],
+        provisional: false,
+        side: "long",
+        t: at(245),
+      },
+      {
+        close: 20_638.75,
+        extreme: 20_643.5,
+        extremeAt: at(41),
+        level: 20_641,
+        levels: ["PDH", "SH"],
+        provisional: false,
+        side: "short",
+        t: at(32),
+      },
+      {
+        close: 20_634.25,
+        extreme: 20_630.75,
+        extremeAt: at(19),
+        level: 20_632,
+        levels: ["SL"],
+        provisional: true,
+        side: "long",
+        t: at(13),
+      },
+    ],
+    state: "ok",
+    symbol: "NQ",
+  };
 };
 
 /**

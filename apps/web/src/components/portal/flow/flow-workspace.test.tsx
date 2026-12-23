@@ -3,6 +3,7 @@ import type {
   ApiClient,
   FlowControl,
   FlowControlInput,
+  FlowFailedBreaks,
   FlowHedgingPressure,
   FlowLiquidityHeatmap,
   FlowLiveDom,
@@ -45,6 +46,7 @@ import type { TradeBubblesRequest } from "../../../features/flow/trade-bubbles-v
 import type { FlowRequest } from "../../../features/flow/view-model.ts";
 import {
   labFlowControl,
+  labFlowFailedBreaks,
   labFlowHedgingPressure,
   labFlowLiquidityHeatmap,
   labFlowLiveDom,
@@ -255,7 +257,10 @@ const fixed = (
   offExchangeLevels: (
     request: OffExchangeLevelsRequest
   ) => FlowOffExchangeLevels | Promise<FlowOffExchangeLevels> = ({ range }) =>
-    compactOffExchangeLevels(range)
+    compactOffExchangeLevels(range),
+  failedBreaks: () =>
+    | FlowFailedBreaks
+    | Promise<FlowFailedBreaks> = labFlowFailedBreaks
 ) => {
   const calls: FlowRequest[] = [];
   const controlCalls: FlowControlInput[] = [];
@@ -267,10 +272,15 @@ const fixed = (
   const optionBubblesCalls: OptionBubblesRequest[] = [];
   const tradeBubblesCalls: TradeBubblesRequest[] = [];
   const offExchangeCalls: OffExchangeLevelsRequest[] = [];
+  const failedBreaksCalls: unknown[] = [];
   const gateway: FlowGateway = {
     control: async (input) => {
       controlCalls.push(input);
       return await control(input);
+    },
+    failedBreaks: async (request) => {
+      failedBreaksCalls.push(request);
+      return await failedBreaks();
     },
     hedgingPressure: async (request) => {
       hedgingCalls.push(request);
@@ -319,6 +329,7 @@ const fixed = (
   return {
     calls,
     controlCalls,
+    failedBreaksCalls,
     gateway,
     heatmapCalls,
     hedgingCalls,
@@ -392,6 +403,7 @@ describe("createBrowserFlowGateway", () => {
     const snapshot = vi.fn(async () => labFlowSnapshot("SPY", 60));
     const control = vi.fn(async () => labFlowControl("sp500"));
     const tapeSpeed = vi.fn(async () => labFlowTapeSpeed("NQ", 240));
+    const failedBreaks = vi.fn(async () => labFlowFailedBreaks());
     const hedgingPressure = vi.fn(async () => labFlowHedgingPressure("ES"));
     const putCallRatio = vi.fn(async () => labFlowPutCallRatio("ES"));
     const liquidityHeatmap = vi.fn(async () =>
@@ -412,6 +424,7 @@ describe("createBrowserFlowGateway", () => {
     runtime.client = {
       flow: {
         control,
+        failedBreaks,
         hedgingPressure,
         liquidityHeatmap,
         liveDomStream,
@@ -437,6 +450,10 @@ describe("createBrowserFlowGateway", () => {
       gateway.tapeSpeed({ minutes: 240, symbol: "NQ" })
     ).resolves.toMatchObject({ symbol: "NQ" });
     expect(tapeSpeed).toHaveBeenCalledWith({ minutes: 240, symbol: "NQ" });
+    await expect(gateway.failedBreaks({ symbol: "NQ" })).resolves.toMatchObject(
+      { symbol: "NQ" }
+    );
+    expect(failedBreaks).toHaveBeenCalledWith({ symbol: "NQ" });
     await expect(
       gateway.hedgingPressure({ symbol: "ES" })
     ).resolves.toMatchObject({ ticker: "SPX" });
@@ -1958,6 +1975,101 @@ describe("FlowWorkspace put/call ratio panel", () => {
     expect(putCallCalls).toHaveLength(2);
     await openTab(container, "options");
     expect(stateOf(container)).toBe("response");
+  });
+});
+
+describe("FlowWorkspace failed breaks", () => {
+  const section = (container: HTMLElement) =>
+    container.querySelector("[data-flow-failed-breaks]");
+  const withBreaks = (
+    failedBreaks: () => FlowFailedBreaks | Promise<FlowFailedBreaks>
+  ) =>
+    fixed(
+      ({ minutes, symbol }) => labFlowSnapshot(symbol, minutes),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      failedBreaks
+    );
+
+  it("asks only for NQ and QQQ, and clears when the group changes", async () => {
+    const { failedBreaksCalls, gateway } = withBreaks(labFlowFailedBreaks);
+    const container = await render(<FlowWorkspace gateway={gateway} />);
+    await openTab(container, "depth");
+    expect(failedBreaksCalls).toEqual([]);
+    expect(section(container)).toBeNull();
+    await click(button(container, "NQ"));
+    expect(failedBreaksCalls).toEqual([{ symbol: "NQ" }]);
+    expect(section(container)?.getAttribute("data-flow-failed-breaks")).toBe(
+      "ok"
+    );
+    await click(button(container, "QQQ"));
+    expect(section(container)).not.toBeNull();
+    await click(button(container, "ES"));
+    expect(section(container)).toBeNull();
+    expect(failedBreaksCalls).toHaveLength(2);
+  });
+
+  it("keeps the last document on a failure and hides the feature without access", async () => {
+    let answer: () => Promise<FlowFailedBreaks> = async () => {
+      throw new Error("offline");
+    };
+    const { gateway } = withBreaks(() => answer());
+    const container = await render(<FlowWorkspace gateway={gateway} />);
+    await openTab(container, "depth");
+    await click(button(container, "NQ"));
+    const error = () =>
+      container.querySelector("[data-flow-failed-breaks-error]");
+    expect(error()).not.toBeNull();
+    answer = async () => labFlowFailedBreaks();
+    await click(button(container, "QQQ"));
+    expect(error()).toBeNull();
+    answer = async () => {
+      throw new Error("offline");
+    };
+    await click(button(container, "NQ"));
+    expect(error()).not.toBeNull();
+    expect(section(container)?.getAttribute("data-flow-failed-breaks")).toBe(
+      "ok"
+    );
+    answer = async () => {
+      throw Object.assign(new Error("Forbidden"), {
+        code: "FORBIDDEN",
+        status: 403,
+      });
+    };
+    await click(button(container, "QQQ"));
+    expect(section(container)).toBeNull();
+    expect(container.textContent).not.toContain("Operator access");
+  });
+
+  it("ignores answers of a request that a newer one replaced", async () => {
+    const pending: Array<{
+      reject: (reason: unknown) => void;
+      resolve: (doc: FlowFailedBreaks) => void;
+    }> = [];
+    const { gateway } = withBreaks(
+      () =>
+        new Promise<FlowFailedBreaks>((resolve, reject) => {
+          pending.push({ reject, resolve });
+        })
+    );
+    const container = await render(<FlowWorkspace gateway={gateway} />);
+    await openTab(container, "depth");
+    await click(button(container, "NQ"));
+    await click(button(container, "QQQ"));
+    await click(button(container, "NQ"));
+    await act(async () => pending[0]?.resolve(labFlowFailedBreaks()));
+    await act(async () => pending[1]?.reject(new Error("stale")));
+    expect(section(container)).toBeNull();
+    await act(async () => pending[2]?.resolve(labFlowFailedBreaks()));
+    expect(section(container)).not.toBeNull();
   });
 });
 

@@ -2,6 +2,7 @@ import {
   FLOW_TAPE_SPEED_RULES,
   FlowEventsOutputSchema,
   FlowHedgingPressureSchema,
+  FlowFailedBreaksSchema,
   FlowLiveDomSchema,
   FlowOffExchangeLevelsSchema,
   FlowOptionBubblesSchema,
@@ -36,6 +37,7 @@ import {
   roundTo,
 } from "./core.ts";
 import {
+  labFlowFailedBreaks,
   labFlowHedgingPressure,
   labFlowLiveDom,
   labFlowLiveDomStream,
@@ -607,6 +609,13 @@ describe("lab IV rank / percentile history", () => {
     expect(nvda.basis).toBeNull();
     expect(nvda.points).toEqual([]);
     expect(nvda.own.sessions).toBe(0);
+  });
+});
+
+describe("lab flow failed breaks fixture", () => {
+  it("is a schema-valid document", () => {
+    const document = labFlowFailedBreaks();
+    expect(FlowFailedBreaksSchema.parse(document)).toEqual(document);
   });
 });
 

@@ -14,6 +14,8 @@ import {
   createApiClient,
   type FlowControl,
   type FlowControlInput,
+  type FlowFailedBreaks,
+  type FlowFailedBreaksInput,
   type FlowHedgingPressure,
   type FlowLiquidityHeatmap,
   type FlowLiveDomStreamEvent,
@@ -48,6 +50,10 @@ import {
   type FlowControlFailure,
   groupOfSymbol,
 } from "../../../features/flow/control-view-model.ts";
+import {
+  type FailedBreaksView,
+  hasFailedBreaks,
+} from "../../../features/flow/failed-break-view-model.ts";
 import {
   enumLabel,
   formatCount,
@@ -162,6 +168,9 @@ import {
 
 export interface FlowGateway {
   readonly control: (input: FlowControlInput) => Promise<FlowControl>;
+  readonly failedBreaks: (
+    input: FlowFailedBreaksInput
+  ) => Promise<FlowFailedBreaks>;
   readonly hedgingPressure: (
     input: HedgingPressureRequest
   ) => Promise<FlowHedgingPressure>;
@@ -199,6 +208,8 @@ export const createBrowserFlowGateway = (): FlowGateway => {
   };
   return Object.freeze({
     control: (input: FlowControlInput) => api().flow.control(input),
+    failedBreaks: (input: FlowFailedBreaksInput) =>
+      api().flow.failedBreaks(input),
     hedgingPressure: (input: HedgingPressureRequest) =>
       api().flow.hedgingPressure(input),
     liquidityHeatmap: (input: LiquidityHeatmapRequest) =>
@@ -996,6 +1007,9 @@ export const FlowWorkspace = ({
     useState<FlowLiquidityHeatmap | null>(null);
   const [liquidityHeatmapFailure, setLiquidityHeatmapFailure] =
     useState<FlowLiquidityHeatmapFailure | null>(null);
+  const [failedBreaks, setFailedBreaks] = useState<FailedBreaksView | null>(
+    null
+  );
   const [hedging, setHedging] = useState<FlowHedgingPressure | null>(null);
   const [hedgingFailure, setHedgingFailure] =
     useState<FlowHedgingPressureFailure | null>(null);
@@ -1279,6 +1293,30 @@ export const FlowWorkspace = ({
             });
         }
       );
+    // The failed-break markers exist for NQ only. A reader without access (a guest) keeps the heatmap
+    // and does not see the markers; that answer never closes the page.
+    if (hasFailedBreaks(symbol))
+      void gateway.failedBreaks({ symbol: "NQ" }).then(
+        (document) => {
+          if (request !== latest.current) return;
+          setFailedBreaks({ document, failure: null });
+        },
+        (reason: unknown) => {
+          if (request !== latest.current) return;
+          const described = describeApiFailure(reason);
+          setFailedBreaks((current) =>
+            described.kind === "forbidden"
+              ? null
+              : {
+                  document: current?.document ?? null,
+                  failure: {
+                    code: described.code,
+                    message: described.message,
+                  },
+                }
+          );
+        }
+      );
     // Hedging pressure follows the same rules in its own call. QQQ and NQ have no option prints:
     // no call and no panel.
     const hedgingSymbol = hedgingSymbolOf(symbol);
@@ -1478,6 +1516,7 @@ export const FlowWorkspace = ({
       setTapeSpeedFailure(null);
       setLiquidityHeatmap(null);
       setLiquidityHeatmapFailure(null);
+      setFailedBreaks(null);
     }
     setSymbol(option);
   };
@@ -1701,6 +1740,7 @@ export const FlowWorkspace = ({
             />
             <FlowLiquidityHeatmapPanel
               document={liquidityHeatmap}
+              failedBreaks={failedBreaks}
               failure={liquidityHeatmapFailure}
               refreshMs={refreshMs}
               symbol={symbol}
