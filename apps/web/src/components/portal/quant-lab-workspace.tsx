@@ -50,14 +50,17 @@ const FOUNDATIONS_SECTIONS: Readonly<Record<string, true>> = {
 const RISK_PORTFOLIO_SECTIONS: Readonly<Record<string, true>> = {
   "capm-regression": true,
   correlation: true,
+  "delta-neutral-hedge": true,
   diversification: true,
   drawdown: true,
   frontier: true,
   "monte-carlo": true,
+  "option-scaling-plan": true,
   ratios: true,
   "risk-parity": true,
   "roadmap-report": true,
   sizing: true,
+  "tail-hedge-compare": true,
   "value-at-risk": true,
 };
 const STATS_VALIDATION_SECTIONS: Readonly<Record<string, true>> = {
