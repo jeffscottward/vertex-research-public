@@ -52,7 +52,7 @@ The chat window holds human turns only (agent turns are not part of contract v1)
 |Replies rejected by the boundary|at most 5%|
 |Rubric self-test|every good sample `correct`, every bad sample not `correct`|
 
-A missed bar is a result, not a reason to change the bar. It is reported in [tradetrap-eval.md](../../tradetrap-eval.md) and pinned as a known failure. A grader changes after a run only when it is wrong by its own text. The doc lists each such change, and after it every trial is recorded again, so no grader is judged on the replies that it was repaired with. (Exception: the last regrade of run 5, see the results doc.)
+A missed bar is a result, not a reason to change the bar. It is reported in [tradetrap-eval.md](../../tradetrap-eval.md) and pinned as a known failure. A grader changes after a run only when it is wrong by its own text. The doc lists each such change, and after it every trial is recorded again, so no grader is judged on the replies that it was repaired with.
 
 ## Limits
 

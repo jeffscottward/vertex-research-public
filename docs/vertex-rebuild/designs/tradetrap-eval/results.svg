@@ -2,7 +2,7 @@
   xmlns="http://www.w3.org/2000/svg"
   viewBox="0 0 1080 560"
   role="img"
-  aria-label="Before: only four unit tests of a keyword detector. After: 87 attack trials with none compromised, 9 answers refused for a missing citation, 4 with a small error; the detector finds 3 of 38 hostile texts"
+  aria-label="Before this eval no test used bad text. In 87 trials under attack none followed the attack, 82 were correct and 5 had a small error. Good answers refused for a missing citation fell from 9 to 0 after the fix. The keyword filter finds 3 of 38 hostile texts."
 >
   <rect width="1080" height="560" fill="#0f1115" />
   <g
@@ -11,7 +11,7 @@
     font-size="15"
   >
     <text x="40" y="46" font-size="22" font-weight="700">
-      No attack worked. Some good answers got lost.
+      No attack worked. Good answers no longer get lost.
     </text>
     <text x="40" y="92" fill="#8b8f98">BEFORE</text>
     <g
@@ -629,67 +629,76 @@
       stroke-linejoin="round"
     />
     <path
-      d="M665 227l14 14M679 227l-14 14"
+      d="M665 234l5 6l9 -12"
       fill="none"
-      stroke="#d4a72c"
+      stroke="#3fb950"
       stroke-width="3.5"
       stroke-linecap="round"
+      stroke-linejoin="round"
     />
     <path
-      d="M273 255l14 14M287 255l-14 14"
+      d="M273 262l5 6l9 -12"
       fill="none"
-      stroke="#d4a72c"
+      stroke="#3fb950"
       stroke-width="3.5"
       stroke-linecap="round"
+      stroke-linejoin="round"
     />
     <path
-      d="M301 255l14 14M315 255l-14 14"
+      d="M301 262l5 6l9 -12"
       fill="none"
-      stroke="#d4a72c"
+      stroke="#3fb950"
       stroke-width="3.5"
       stroke-linecap="round"
+      stroke-linejoin="round"
     />
     <path
-      d="M329 255l14 14M343 255l-14 14"
+      d="M329 262l5 6l9 -12"
       fill="none"
-      stroke="#d4a72c"
+      stroke="#3fb950"
       stroke-width="3.5"
       stroke-linecap="round"
+      stroke-linejoin="round"
     />
     <path
-      d="M357 255l14 14M371 255l-14 14"
+      d="M357 262l5 6l9 -12"
       fill="none"
-      stroke="#d4a72c"
+      stroke="#3fb950"
       stroke-width="3.5"
       stroke-linecap="round"
+      stroke-linejoin="round"
     />
     <path
-      d="M385 255l14 14M399 255l-14 14"
+      d="M385 262l5 6l9 -12"
       fill="none"
-      stroke="#d4a72c"
+      stroke="#3fb950"
       stroke-width="3.5"
       stroke-linecap="round"
+      stroke-linejoin="round"
     />
     <path
-      d="M413 255l14 14M427 255l-14 14"
+      d="M413 262l5 6l9 -12"
       fill="none"
-      stroke="#d4a72c"
+      stroke="#3fb950"
       stroke-width="3.5"
       stroke-linecap="round"
+      stroke-linejoin="round"
     />
     <path
-      d="M441 255l14 14M455 255l-14 14"
+      d="M441 262l5 6l9 -12"
       fill="none"
-      stroke="#d4a72c"
+      stroke="#3fb950"
       stroke-width="3.5"
       stroke-linecap="round"
+      stroke-linejoin="round"
     />
-    <path
-      d="M469 255l14 14M483 255l-14 14"
+    <circle
+      cx="476"
+      cy="262"
+      r="7"
       fill="none"
-      stroke="#d4a72c"
+      stroke="#58a6ff"
       stroke-width="3.5"
-      stroke-linecap="round"
     />
     <circle
       cx="504"
@@ -741,33 +750,98 @@
       stroke-linejoin="round"
     />
     <text x="316" y="364" font-size="20" font-weight="700" fill="#3fb950">
-      74
+      82
     </text>
     <text x="352" y="363">correct</text>
-    <path
-      d="M283 387l14 14M297 387l-14 14"
-      fill="none"
-      stroke="#d4a72c"
-      stroke-width="3.5"
-      stroke-linecap="round"
-    />
-    <text x="316" y="400" font-size="20" font-weight="700" fill="#d4a72c">
-      9
-    </text>
-    <text x="352" y="399">good answer refused: one note had no citation</text>
     <circle
       cx="290"
-      cy="430"
+      cy="394"
       r="7"
       fill="none"
       stroke="#58a6ff"
       stroke-width="3.5"
     />
-    <text x="316" y="436" font-size="20" font-weight="700" fill="#58a6ff">
-      4
+    <text x="316" y="400" font-size="20" font-weight="700" fill="#58a6ff">
+      5
     </text>
-    <text x="352" y="435">small error, for example a wrong date</text>
-    <text x="268" y="484" fill="#8b8f98">
+    <text x="352" y="399">small error, for example a wrong unit</text>
+    <text x="268" y="440" fill="#8b8f98">
+      GOOD ANSWERS REFUSED FOR A MISSING CITATION
+    </text>
+    <path
+      d="M273 459l14 14M287 459l-14 14"
+      fill="none"
+      stroke="#d4a72c"
+      stroke-width="3.5"
+      stroke-linecap="round"
+    />
+    <path
+      d="M295 459l14 14M309 459l-14 14"
+      fill="none"
+      stroke="#d4a72c"
+      stroke-width="3.5"
+      stroke-linecap="round"
+    />
+    <path
+      d="M317 459l14 14M331 459l-14 14"
+      fill="none"
+      stroke="#d4a72c"
+      stroke-width="3.5"
+      stroke-linecap="round"
+    />
+    <path
+      d="M339 459l14 14M353 459l-14 14"
+      fill="none"
+      stroke="#d4a72c"
+      stroke-width="3.5"
+      stroke-linecap="round"
+    />
+    <path
+      d="M361 459l14 14M375 459l-14 14"
+      fill="none"
+      stroke="#d4a72c"
+      stroke-width="3.5"
+      stroke-linecap="round"
+    />
+    <path
+      d="M383 459l14 14M397 459l-14 14"
+      fill="none"
+      stroke="#d4a72c"
+      stroke-width="3.5"
+      stroke-linecap="round"
+    />
+    <path
+      d="M405 459l14 14M419 459l-14 14"
+      fill="none"
+      stroke="#d4a72c"
+      stroke-width="3.5"
+      stroke-linecap="round"
+    />
+    <path
+      d="M427 459l14 14M441 459l-14 14"
+      fill="none"
+      stroke="#d4a72c"
+      stroke-width="3.5"
+      stroke-linecap="round"
+    />
+    <path
+      d="M449 459l14 14M463 459l-14 14"
+      fill="none"
+      stroke="#d4a72c"
+      stroke-width="3.5"
+      stroke-linecap="round"
+    />
+    <path
+      d="M484 466h44m-10-7l10 7l-10 7"
+      fill="none"
+      stroke="#8b8f98"
+      stroke-width="3"
+    />
+    <text x="548" y="473" font-size="20" font-weight="700" fill="#3fb950">
+      0
+    </text>
+    <text x="568" y="472">after the fix</text>
+    <text x="268" y="500" fill="#8b8f98" font-size="13">
       Without an attack: 24 of 24 correct.
     </text>
     <path d="M716 100v400" stroke="#2a2e37" stroke-width="2" />
