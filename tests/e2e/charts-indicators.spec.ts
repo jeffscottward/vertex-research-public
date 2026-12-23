@@ -2,6 +2,7 @@ import type { Page, Route } from "@playwright/test";
 
 import { E2E_IDENTITIES, expect, signInAs, test } from "./fixtures.ts";
 import { resetDatabase } from "./helpers/database.ts";
+import { captureMockEvidence } from "./helpers/evidence.ts";
 import {
   EMPTY_GEX_CONTEXT,
   EMPTY_GREEK_HEATMAP,
@@ -27,8 +28,29 @@ const syntheticBars = (size: number) =>
     };
   });
 
-const barsResponse = () => {
-  const bars = syntheticBars(160);
+// Seeded random walk: swings, gaps and ranges for the structure studies.
+const randomWalkBars = (size: number) => {
+  let state = 11;
+  const random = () => {
+    state = (state * 16_807) % 2_147_483_647;
+    return state / 2_147_483_647;
+  };
+  let close = 100;
+  return Array.from({ length: size }, (_, index) => {
+    const open = close;
+    close += (random() + random() + random() - 1.5) * 3;
+    return {
+      c: close,
+      h: Math.max(open, close) + random(),
+      l: Math.min(open, close) - random(),
+      o: open,
+      t: START_SECONDS + index * DAY_SECONDS,
+      v: 500 + Math.round(random() * 1500),
+    };
+  });
+};
+
+const barsResponse = (bars: ReturnType<typeof syntheticBars>) => {
   const last = bars.at(-1);
   return {
     asOf: last === undefined ? null : new Date(last.t * 1000).toISOString(),
@@ -64,12 +86,13 @@ const barsResponse = () => {
   };
 };
 
-const fulfillBars = async (route: Route) =>
-  await route.fulfill({
-    body: JSON.stringify({ json: barsResponse() }),
-    contentType: "application/json",
-    status: 200,
-  });
+const fulfillBars =
+  (bars: ReturnType<typeof syntheticBars>) => async (route: Route) =>
+    await route.fulfill({
+      body: JSON.stringify({ json: barsResponse(bars) }),
+      contentType: "application/json",
+      status: 200,
+    });
 
 // The STK chart also mounts the QuantData options panel. CI has no QuantData
 // key, so its snapshot RPC gets a fictional, empty (but schema-valid) answer.
@@ -133,15 +156,14 @@ const fulfillGreekHeatmap = async (route: Route) =>
 const chartCanvases = (page: Page) =>
   page.locator("[data-chart-canvas] canvas");
 
-test.beforeAll(() => resetDatabase());
-
-test("Overlay and Study menus add and remove Vertex chart studies", async ({
-  page,
-}, testInfo) => {
+/** Signs in and opens /charts in dark mode with the given fictional bars. */
+const openCharts = async (
+  page: Page,
+  bars: ReturnType<typeof syntheticBars>
+): Promise<void> => {
   await signInAs(page, E2E_IDENTITIES.alice);
   await page.emulateMedia({ colorScheme: "dark" });
-  await page.setViewportSize({ height: 1100, width: 1440 });
-  await page.route("**/api/orpc/marketData/bars", fulfillBars);
+  await page.route("**/api/orpc/marketData/bars", fulfillBars(bars));
   await page.route(
     "**/api/orpc/optionsAnalytics/snapshot",
     fulfillOptionsSnapshot
@@ -151,6 +173,15 @@ test("Overlay and Study menus add and remove Vertex chart studies", async ({
     fulfillGreekHeatmap
   );
   await page.goto("/charts");
+};
+
+test.beforeAll(() => resetDatabase());
+
+test("Overlay and Study menus add and remove Vertex chart studies", async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ height: 1100, width: 1440 });
+  await openCharts(page, syntheticBars(160));
 
   // Signal-chart menus: Overlay (price) and Study (panes below the price).
   const menu = async (label: "Overlay" | "Study") => {
@@ -229,4 +260,70 @@ test("Overlay and Study menus add and remove Vertex chart studies", async ({
   await expect(
     (await menu("Overlay")).getByRole("checkbox", { name: "Bollinger 20, 2" })
   ).toBeChecked();
+});
+
+test("Structure menu draws the six studies and stays on screen at every width", async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ height: 1100, width: 1440 });
+  await openCharts(page, randomWalkBars(250));
+  const candlePane = chartCanvases(page).first();
+  await expect(candlePane).toBeVisible({ timeout: 20_000 });
+  const before = await candlePane.screenshot();
+
+  const trigger = page.locator('[data-chart-menu="Structure"]');
+  const group = page.getByRole("group", { name: "Structure indicators" });
+  await trigger.click();
+  const studies = [
+    "MTF Market Structure",
+    "SMC Order Blocks & FVG",
+    "Liquidity Sweeps (EQH/EQL)",
+    "Wyckoff Phase Mapper",
+    "Harmonic & Fib Confluence",
+    "Multi-Osc Divergence",
+  ];
+  for (const name of studies)
+    await group.getByRole("checkbox", { exact: true, name }).check();
+  await expect
+    .poll(async () => (await candlePane.screenshot()).equals(before))
+    .toBe(false);
+  // Daily bars: the badge and data window name the real timeframes.
+  await expect(page.locator("main")).toContainText(/MTF 1M. 1W. 1D./u);
+
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  const desktop = testInfo.outputPath("charts-structure-1440.png");
+  await captureMockEvidence(page, desktop);
+  await testInfo.attach("charts-structure-1440", {
+    contentType: "image/png",
+    path: desktop,
+  });
+
+  // The open menu fits the window at every supported width.
+  for (const width of [375, 768, 1024, 1440]) {
+    await page.setViewportSize({ height: 900, width });
+    await trigger.scrollIntoViewIfNeeded();
+    await trigger.click();
+    await expect(group).toBeVisible();
+    const box = await group.boundingBox();
+    expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
+    expect((box?.x ?? 0) + (box?.width ?? width + 1)).toBeLessThanOrEqual(
+      width
+    );
+    // The last row is reachable, so the panel does not cut the menu off.
+    const last = group.getByRole("checkbox", { name: "Multi-Osc Divergence" });
+    await last.uncheck();
+    await last.check();
+    const path = testInfo.outputPath(`charts-structure-menu-${width}.png`);
+    await page.screenshot({ animations: "disabled", path });
+    await testInfo.attach(`charts-structure-menu-${width}`, {
+      contentType: "image/png",
+      path,
+    });
+    await page.keyboard.press("Escape");
+  }
+
+  // The selection is kept per symbol after a reload.
+  await page.reload();
+  await expect(trigger).toContainText("MTF");
 });

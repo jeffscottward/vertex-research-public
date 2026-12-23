@@ -53,6 +53,12 @@ import {
   ORDERFLOW_PROFILES_GROUP_ID,
   ORDERFLOW_PROFILES_OVERLAY,
 } from "./orderflow-profiles-overlay.ts";
+import {
+  computeStructureStudies,
+  DEFAULT_STRUCTURE_STUDIES,
+  STRUCTURE_STUDIES_GROUP_ID,
+  STRUCTURE_STUDIES_OVERLAY,
+} from "./structure-studies-overlay.ts";
 import type { ExpectedMoveCone, OrderflowProfilesOverlay } from "./types.ts";
 import { VERTEX_STUDY_IDS, type VertexStudyId } from "./vertex-studies.ts";
 import {
@@ -1689,6 +1695,36 @@ describe("pinned KLine browser adapter (authored, not executed)", () => {
     expect(() =>
       renderer.setVolumeBubbles?.({ ...vbOverlay, opacity: 0 as 0.75 })
     ).toThrow(TypeError);
+    // Structure studies overlay lifecycle: template callback, valid, duplicate no-op, invalid throw, re-apply, clear
+    const stTpl = registered.find(
+      (tpl) => tpl.name === STRUCTURE_STUDIES_OVERLAY
+    );
+    expect(
+      stTpl?.createPointFigures({
+        bounding: { height: 0, width: 0 },
+        overlay: { extendData: null },
+      })
+    ).toEqual([]);
+    const stSel = { ...DEFAULT_STRUCTURE_STUDIES, mtfStructure: true };
+    const stModel = computeStructureStudies([b1, b2], stSel);
+    if (stModel === null) throw new Error("Expected structure studies model");
+    const stOverlay = { badgeRow: 0, model: stModel, selection: stSel };
+    renderer.setStructureStudies?.(stOverlay);
+    expect(fake.createOverlay).toHaveBeenCalledWith(
+      expect.objectContaining({
+        groupId: STRUCTURE_STUDIES_GROUP_ID,
+        name: STRUCTURE_STUDIES_OVERLAY,
+      })
+    );
+    fake.createOverlay.mockClear();
+    renderer.setStructureStudies?.(stOverlay);
+    expect(fake.createOverlay).not.toHaveBeenCalled();
+    expect(() =>
+      renderer.setStructureStudies?.({
+        ...stOverlay,
+        selection: DEFAULT_STRUCTURE_STUDIES,
+      })
+    ).toThrow(TypeError);
 
     // Replacing bars re-applies both active overlays; empty bars clears them.
     renderer.replace([
@@ -1702,12 +1738,18 @@ describe("pinned KLine browser adapter (authored, not executed)", () => {
     expect(fake.createOverlay).toHaveBeenCalledWith(
       expect.objectContaining({ name: VOLUME_BUBBLES_OVERLAY })
     );
+    expect(fake.createOverlay).toHaveBeenCalledWith(
+      expect.objectContaining({ name: STRUCTURE_STUDIES_OVERLAY })
+    );
     renderer.replace([]);
     expect(fake.removeOverlay).toHaveBeenCalledWith({
       groupId: FOOTPRINT_GROUP_ID,
     });
     expect(fake.removeOverlay).toHaveBeenCalledWith({
       groupId: VOLUME_BUBBLES_GROUP_ID,
+    });
+    expect(fake.removeOverlay).toHaveBeenCalledWith({
+      groupId: STRUCTURE_STUDIES_GROUP_ID,
     });
 
     // Entering and leaving footprint mode dims/restores candle bar colors and zooms/restores barSpace
@@ -1812,6 +1854,7 @@ describe("pinned KLine browser adapter (authored, not executed)", () => {
     // Clear and dispose guards
     renderer.setFootprint?.(null);
     renderer.setVolumeBubbles?.(null);
+    renderer.setStructureStudies?.(null);
     renderer.dispose();
     unsub(); // calling cleanup after dispose is a safe no-op
     expect(renderer.projectPoint?.(0, 101)).toBeNull();
@@ -1819,5 +1862,6 @@ describe("pinned KLine browser adapter (authored, not executed)", () => {
     expect(noopUnsub()).toBeUndefined();
     renderer.setFootprint?.(fpModel);
     renderer.setVolumeBubbles?.(vbOverlay);
+    renderer.setStructureStudies?.(stOverlay);
   });
 });

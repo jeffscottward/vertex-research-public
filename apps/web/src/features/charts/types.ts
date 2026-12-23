@@ -9,6 +9,11 @@ import type {
 import type { ScriptPlot, ScriptSignal } from "@darkfactory/scripting";
 import type { DeepReadonly } from "@darkfactory/shared/vertex";
 import type { BuiltinPaneId } from "./chart-indicators.ts";
+import type { HarmonicFibResult } from "./harmonic-fib.ts";
+import type { LiquiditySweepResult } from "./liquidity-sweep.ts";
+import type { MtfMarketStructureResult } from "./mtf-market-structure.ts";
+import type { MultiOscDivergenceResult } from "./multi-osc-divergence.ts";
+import type { SmcOrderBlocksFvgResult } from "./smc-order-blocks-fvg.ts";
 import type { VertexStudyId } from "./vertex-studies.ts";
 import type {
   ChartType,
@@ -16,6 +21,7 @@ import type {
   DrawingPoint,
   DrawingTool,
 } from "./workstation.ts";
+import type { WyckoffPhaseResult } from "./wyckoff-phase.ts";
 
 // Presentation-only ports. These are not wire contracts, broker authority, or a BFF.
 export interface ChartRecords {
@@ -338,6 +344,33 @@ export type VolumeBubblesOverlay = Readonly<{
   /** Offset badge vertically when the footprint badge occupies the top-right slot. */
   stackBadge: boolean;
 }>;
+// Toggle state & results for the 6 quants.md chart structure overlays.
+// Display and research only: never trading authority or order inputs.
+export type StructureStudyKey =
+  | "mtfStructure"
+  | "smcObFvg"
+  | "liquiditySweep"
+  | "wyckoff"
+  | "harmonicFib"
+  | "multiOscDiv";
+export type StructureStudiesSelection = Readonly<
+  Record<StructureStudyKey, boolean>
+>;
+export type StructureStudiesModel = Readonly<{
+  barCount: number;
+  mtfStructure: MtfMarketStructureResult | null;
+  smcObFvg: SmcOrderBlocksFvgResult | null;
+  liquiditySweep: LiquiditySweepResult | null;
+  wyckoff: WyckoffPhaseResult | null;
+  harmonicFib: HarmonicFibResult | null;
+  multiOscDiv: MultiOscDivergenceResult | null;
+}>;
+export type StructureStudiesOverlay = Readonly<{
+  model: StructureStudiesModel;
+  selection: StructureStudiesSelection;
+  /** Free badge row below the Footprint and Bubbles badges (0 = none shown). */
+  badgeRow: number;
+}>;
 export type CrosshairDetail = Readonly<{
   timestamp: number;
   dataIndex: number;
@@ -363,6 +396,8 @@ export type CandleRenderer = Readonly<{
   setFootprint?: (overlay: FootprintOverlayModel | null) => void;
   // Replace the Bookmap-style Orderflow Volume Bubbles overlay (null clears it).
   setVolumeBubbles?: (overlay: VolumeBubblesOverlay | null) => void;
+  // Replace the 6 quants.md chart structure study overlays (null clears them).
+  setStructureStudies?: (overlay: StructureStudiesOverlay | null) => void;
   // Replace all applied script layers (an empty list removes them and their panes).
   setScriptPlots?: (layers: readonly ScriptLayer[]) => void;
   // Replace the page-supplied histogram pane (null removes it and its pane).
