@@ -43,6 +43,15 @@ export type PickListMemberRow = Readonly<{
   addedOn: string | null;
 }>;
 
+/** A member's sector in the newest snapshot of one list that has the member. */
+export type PickListMemberSector = Readonly<{
+  pickListId: string;
+  symbol: string;
+  sector: string | null;
+  /** That snapshot's date (YYYY-MM-DD). */
+  asOf: string;
+}>;
+
 export type PickListRecord = Readonly<{
   id: string;
   userId: string;
@@ -111,6 +120,15 @@ export type PickListRepository = Readonly<{
     emails: readonly string[] | undefined
   ) => Promise<PickListWithLatest | null>;
   get: (id: string, userId: string) => Promise<PickListWithLatest | null>;
+  /**
+   * Sector of each symbol in the newest snapshot (max asOf) of each list that has the symbol,
+   * ordered by list, then symbol. A pair that no snapshot has gives no row. Not scoped by owner:
+   * pass only ids of lists already loaded for the caller.
+   */
+  newestMemberSectors: (
+    pickListIds: readonly string[],
+    symbols: readonly string[]
+  ) => Promise<PickListMemberSector[]>;
   /** Sets bucket_symbol and bucket_basket_id; null when the list is missing for that user. */
   setBucket: (
     id: string,
@@ -549,6 +567,40 @@ export const createPickListRepository = (
           .orderBy(asc(pickLists.source), asc(pickLists.slug))
           .limit(MAX_PICK_LISTS_LISTED);
         return await withLatest(database, rows);
+      } catch (error) {
+        return mapPickListError(error);
+      }
+    },
+
+    newestMemberSectors: async (pickListIds, symbols) => {
+      if (pickListIds.length === 0 || symbols.length === 0) return [];
+      try {
+        return await database
+          .selectDistinctOn(
+            [pickListSnapshots.pickListId, pickListMembers.symbol],
+            {
+              asOf: pickListSnapshots.asOf,
+              pickListId: pickListSnapshots.pickListId,
+              sector: pickListMembers.sector,
+              symbol: pickListMembers.symbol,
+            }
+          )
+          .from(pickListMembers)
+          .innerJoin(
+            pickListSnapshots,
+            eq(pickListMembers.snapshotId, pickListSnapshots.id)
+          )
+          .where(
+            andWhere(
+              inArray(pickListSnapshots.pickListId, [...pickListIds]),
+              inArray(pickListMembers.symbol, [...symbols])
+            )
+          )
+          .orderBy(
+            asc(pickListSnapshots.pickListId),
+            asc(pickListMembers.symbol),
+            desc(pickListSnapshots.asOf)
+          );
       } catch (error) {
         return mapPickListError(error);
       }

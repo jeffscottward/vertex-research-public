@@ -187,6 +187,14 @@ const fulfillOptionsSnapshot = async (route: Route) =>
     symbol: "SPY",
     volatility: {
       ...emptySection,
+      arbitrage: {
+        checked: 0,
+        flagged: [],
+        flaggedCount: 0,
+        hiddenSkew: [],
+        hiddenSurface: [],
+        hiddenTerm: [],
+      },
       skew: [],
       surface: { moneyness: [], rows: [] },
       termStructure: [],
