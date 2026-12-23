@@ -71,9 +71,50 @@ export const SurfaceRowSchema = z
   })
   .strict();
 
+export const ARBITRAGE_LIMITS = ["butterfly", "calendar"] as const;
+
+// Contracts whose IV breaks a static no-arbitrage limit (server/iv-arbitrage.ts). The term
+// structure, the skew and the surface leave them out.
+export const IvArbitrageSchema = z
+  .object({
+    // Contracts that were compared with at least one other; 0 without a spot price.
+    checked: z.number().int().nonnegative(),
+    // The largest breaks first, at most 50; flaggedCount counts all of them.
+    flagged: z
+      .array(
+        z
+          .object({
+            // Dollars per share beyond the limit, at zero-rate Black-Scholes prices.
+            excess: finite.nonnegative(),
+            expiry: isoDate,
+            iv: finite,
+            limit: z.enum(ARBITRAGE_LIMITS),
+            right: z.enum(["call", "put"]),
+            strike: finite,
+          })
+          .strict()
+      )
+      .max(50),
+    flaggedCount: z.number().int().nonnegative(),
+    // Cells whose contract was flagged and that have no other contract to show instead.
+    hiddenSkew: z.array(
+      z.object({ expiry: isoDate, target: z.number().int() }).strict()
+    ),
+    hiddenSurface: z.array(
+      z.object({ expiry: isoDate, moneyness: finite }).strict()
+    ),
+    hiddenTerm: z.array(
+      z
+        .object({ dte: z.number().int().nonnegative(), expiry: isoDate })
+        .strict()
+    ),
+  })
+  .strict();
+
 export const VolatilitySectionSchema = z
   .object({
     ...sectionBase,
+    arbitrage: IvArbitrageSchema,
     skew: z.array(SkewPointSchema),
     surface: z
       .object({ moneyness: z.array(finite), rows: z.array(SurfaceRowSchema) })

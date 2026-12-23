@@ -310,6 +310,7 @@ export const labOptionsAnalytics = (
     dte,
     expiry: labDaysAgo(-dte),
   }));
+  const nearExpiry = labDaysAgo(-EXPIRY_DAYS[0]);
   const strikeStep = spot > 200 ? 10 : spot > 50 ? 5 : 1;
   const atm = Math.round(spot / strikeStep) * strikeStep;
   const rawStrikes = Array.from({ length: 11 }, (_, index) => {
@@ -461,6 +462,32 @@ export const labOptionsAnalytics = (
     },
     symbol,
     volatility: {
+      // Two example breaks; the first also leaves one surface cell empty.
+      arbitrage: {
+        checked: 412,
+        flagged: [
+          {
+            excess: 0.42,
+            expiry: nearExpiry,
+            iv: roundTo(baseIv * 2.4, 4),
+            limit: "butterfly",
+            right: "put",
+            strike: atm - 2 * strikeStep,
+          },
+          {
+            excess: 0.13,
+            expiry: nearExpiry,
+            iv: roundTo(baseIv * 1.6, 4),
+            limit: "calendar",
+            right: "call",
+            strike: atm + strikeStep,
+          },
+        ],
+        flaggedCount: 2,
+        hiddenSkew: [],
+        hiddenSurface: [{ expiry: nearExpiry, moneyness: 0.9 }],
+        hiddenTerm: [],
+      },
       message: null,
       skew: expiries.slice(0, 3).flatMap(({ expiry }) =>
         SKEW_DELTAS.map((target) => {
@@ -480,7 +507,9 @@ export const labOptionsAnalytics = (
           dte,
           expiry,
           ivs: MONEYNESS.map((m) =>
-            roundTo(baseIv + Math.abs(1 - m) * 0.6 + dte / 3000, 4)
+            expiry === nearExpiry && m === 0.9
+              ? null
+              : roundTo(baseIv + Math.abs(1 - m) * 0.6 + dte / 3000, 4)
           ),
         })),
       },

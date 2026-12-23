@@ -129,6 +129,14 @@ const optionsSnapshot = (
     },
     symbol: "SPY",
     volatility: {
+      arbitrage: {
+        checked: 0,
+        flagged: [],
+        flaggedCount: 0,
+        hiddenSkew: [],
+        hiddenSurface: [],
+        hiddenTerm: [],
+      },
       message: null,
       skew: [],
       status: "empty",

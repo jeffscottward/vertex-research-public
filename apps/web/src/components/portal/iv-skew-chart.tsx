@@ -18,11 +18,17 @@ import {
 import { TerminalSelect } from "./terminal-controls.tsx";
 
 export interface IvSkewChartProps {
+  /** True when the arbitrage check left contracts out of `skew` and `termStructure`. */
+  readonly screened?: boolean;
   readonly skew: VolatilitySection["skew"];
   readonly termStructure: VolatilitySection["termStructure"];
 }
 
-export const IvSkewChart = ({ skew, termStructure }: IvSkewChartProps) => {
+export const IvSkewChart = ({
+  screened = false,
+  skew,
+  termStructure,
+}: IvSkewChartProps) => {
   const headingId = useId();
   const selectId = useId();
   const [selectedExpiry, setSelectedExpiry] = useState<string | null>(null);
@@ -39,8 +45,9 @@ export const IvSkewChart = ({ skew, termStructure }: IvSkewChartProps) => {
           IV skew / smile
         </h4>
         <p className="text-xs" style={{ color: VIZ_VAR.muted }}>
-          No IV skew curve: QuantData returned fewer than two delta points with
-          IV for this symbol.
+          {screened
+            ? "No IV skew curve: fewer than two delta points are left after the arbitrage check."
+            : "No IV skew curve: QuantData returned fewer than two delta points with IV for this symbol."}
         </p>
       </section>
     );
