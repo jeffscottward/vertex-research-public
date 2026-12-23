@@ -201,6 +201,7 @@ export * from "./contracts/paper-orders.ts";
 export * from "./contracts/pick-lists.ts";
 export * from "./contracts/plays.ts";
 export * from "./contracts/portfolio-monitor.ts";
+export * from "./contracts/portfolio-risk.ts";
 export * from "./contracts/price-alerts.ts";
 export * from "./contracts/quant-lab.ts";
 export {

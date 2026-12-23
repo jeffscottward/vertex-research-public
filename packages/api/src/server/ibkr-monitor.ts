@@ -27,6 +27,7 @@ import {
   toPortfolioAccount,
   withholdOnModeMismatch,
 } from "./portfolio-monitor.ts";
+import { loadPortfolioRiskReport } from "./portfolio-risk.ts";
 
 // Read-only proxy to the running ibkr-monitor server (IB client 195) on the Vertex host's loopback.
 // ibkr-monitor stays the single IBKR reader: this module never opens an IB connection.
@@ -730,7 +731,23 @@ const ibkrMonitorVolatility = api.ibkrMonitor.volatility
     )
   );
 
+// Read-only risk report of the same snapshot plus daily closes (server/portfolio-risk.ts).
+const ibkrMonitorRiskReport = api.ibkrMonitor.riskReport
+  .use(requireOperator)
+  .handler(({ context, errors }) =>
+    viaProxy(context, errors, async () =>
+      loadPortfolioRiskReport(
+        await fetchIbkrMonitorSnapshot(
+          context.ibkrMonitor ?? null,
+          ibkrMonitorFetchOptions
+        ),
+        context.marketHistory ?? null
+      )
+    )
+  );
+
 export const ibkrMonitorRouter = {
+  riskReport: ibkrMonitorRiskReport,
   roundHandles: ibkrMonitorRoundHandles,
   snapshot: ibkrMonitorSnapshot,
   volatility: ibkrMonitorVolatility,

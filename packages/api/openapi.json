@@ -166720,6 +166720,801 @@
         ]
       }
     },
+    "/ibkr-monitor/risk-report": {
+      "get": {
+        "operationId": "ibkrMonitor.riskReport",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "accountMode": {
+                      "anyOf": [
+                        {
+                          "enum": [
+                            "live",
+                            "paper"
+                          ],
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "asOf": {
+                      "maxLength": 40,
+                      "type": "string"
+                    },
+                    "assumptions": {
+                      "items": {
+                        "maxLength": 300,
+                        "type": "string"
+                      },
+                      "maxItems": 10,
+                      "type": "array"
+                    },
+                    "concentration": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "limitPct": {
+                          "exclusiveMinimum": 0,
+                          "type": "number"
+                        },
+                        "rows": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "deltaDollars": {
+                                "type": "number"
+                              },
+                              "deltaPct": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "flagged": {
+                                "type": "boolean"
+                              },
+                              "marketValue": {
+                                "type": "number"
+                              },
+                              "marketValuePct": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "positions": {
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991,
+                                "minimum": -9007199254740991,
+                                "type": "integer"
+                              },
+                              "underlying": {
+                                "maxLength": 24,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "deltaDollars",
+                              "deltaPct",
+                              "flagged",
+                              "marketValue",
+                              "marketValuePct",
+                              "positions",
+                              "underlying"
+                            ],
+                            "type": "object"
+                          },
+                          "maxItems": 500,
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "limitPct",
+                        "rows"
+                      ],
+                      "type": "object"
+                    },
+                    "correlation": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "flagged": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "correlation": {
+                                "maximum": 1,
+                                "minimum": -1,
+                                "type": "number"
+                              },
+                              "first": {
+                                "maxLength": 24,
+                                "type": "string"
+                              },
+                              "observations": {
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991,
+                                "minimum": -9007199254740991,
+                                "type": "integer"
+                              },
+                              "second": {
+                                "maxLength": 24,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "correlation",
+                              "first",
+                              "observations",
+                              "second"
+                            ],
+                            "type": "object"
+                          },
+                          "maxItems": 200,
+                          "type": "array"
+                        },
+                        "limit": {
+                          "exclusiveMaximum": 1,
+                          "exclusiveMinimum": 0,
+                          "type": "number"
+                        },
+                        "pairsChecked": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "flagged",
+                        "limit",
+                        "pairsChecked"
+                      ],
+                      "type": "object"
+                    },
+                    "coverage": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "missingHistory": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "reason": {
+                                "maxLength": 300,
+                                "type": "string"
+                              },
+                              "symbol": {
+                                "maxLength": 24,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "reason",
+                              "symbol"
+                            ],
+                            "type": "object"
+                          },
+                          "maxItems": 500,
+                          "type": "array"
+                        },
+                        "modelled": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "positions": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "skipped": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "id": {
+                                "maxLength": 24,
+                                "type": "string"
+                              },
+                              "reason": {
+                                "maxLength": 160,
+                                "type": "string"
+                              },
+                              "symbol": {
+                                "maxLength": 24,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "reason",
+                              "symbol"
+                            ],
+                            "type": "object"
+                          },
+                          "maxItems": 500,
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "missingHistory",
+                        "modelled",
+                        "positions",
+                        "skipped"
+                      ],
+                      "type": "object"
+                    },
+                    "dataAsOf": {
+                      "anyOf": [
+                        {
+                          "maxLength": 40,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "greeks": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "betaWeightedDeltaDollars": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "deltaDollars": {
+                          "type": "number"
+                        },
+                        "gammaDollarsPer1Pct": {
+                          "type": "number"
+                        },
+                        "optionsPriced": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "thetaPerDay": {
+                          "type": "number"
+                        },
+                        "vegaPerVolPoint": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "betaWeightedDeltaDollars",
+                        "deltaDollars",
+                        "gammaDollarsPer1Pct",
+                        "optionsPriced",
+                        "thetaPerDay",
+                        "vegaPerVolPoint"
+                      ],
+                      "type": "object"
+                    },
+                    "netLiquidation": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "stress": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "benchmark": {
+                          "maxLength": 24,
+                          "type": "string"
+                        },
+                        "betas": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "beta": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "observations": {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "underlying": {
+                                "maxLength": 24,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "beta",
+                              "observations",
+                              "underlying"
+                            ],
+                            "type": "object"
+                          },
+                          "maxItems": 500,
+                          "type": "array"
+                        },
+                        "scenarios": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "pnl": {
+                                "type": "number"
+                              },
+                              "pnlPct": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "shockPct": {
+                                "type": "number"
+                              },
+                              "worst": {
+                                "items": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "pnl": {
+                                      "type": "number"
+                                    },
+                                    "underlying": {
+                                      "maxLength": 24,
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "pnl",
+                                    "underlying"
+                                  ],
+                                  "type": "object"
+                                },
+                                "maxItems": 5,
+                                "type": "array"
+                              }
+                            },
+                            "required": [
+                              "pnl",
+                              "pnlPct",
+                              "shockPct",
+                              "worst"
+                            ],
+                            "type": "object"
+                          },
+                          "maxItems": 3,
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "benchmark",
+                        "betas",
+                        "scenarios"
+                      ],
+                      "type": "object"
+                    },
+                    "summary": {
+                      "items": {
+                        "maxLength": 400,
+                        "type": "string"
+                      },
+                      "maxItems": 3,
+                      "minItems": 3,
+                      "type": "array"
+                    },
+                    "valueAtRisk": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "from": {
+                              "maxLength": 10,
+                              "type": "string"
+                            },
+                            "levels": {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "confidence": {
+                                    "exclusiveMaximum": 1,
+                                    "exclusiveMinimum": 0,
+                                    "type": "number"
+                                  },
+                                  "expectedShortfall": {
+                                    "type": "number"
+                                  },
+                                  "expectedShortfallPct": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "valueAtRisk": {
+                                    "type": "number"
+                                  },
+                                  "valueAtRiskPct": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "confidence",
+                                  "expectedShortfall",
+                                  "expectedShortfallPct",
+                                  "valueAtRisk",
+                                  "valueAtRiskPct"
+                                ],
+                                "type": "object"
+                              },
+                              "maxItems": 2,
+                              "type": "array"
+                            },
+                            "scenarios": {
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991,
+                              "minimum": -9007199254740991,
+                              "type": "integer"
+                            },
+                            "to": {
+                              "maxLength": 10,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "from",
+                            "levels",
+                            "scenarios",
+                            "to"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "valueAtRiskNote": {
+                      "anyOf": [
+                        {
+                          "maxLength": 300,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "accountMode",
+                    "asOf",
+                    "assumptions",
+                    "concentration",
+                    "correlation",
+                    "coverage",
+                    "dataAsOf",
+                    "greeks",
+                    "netLiquidation",
+                    "stress",
+                    "summary",
+                    "valueAtRisk",
+                    "valueAtRiskNote"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "UNAUTHORIZED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Authentication required",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 401
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "401"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "FORBIDDEN"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Forbidden",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "403"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "UPSTREAM_ERROR"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Portfolio snapshot request failed",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 502
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "502"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "UNAVAILABLE"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "ibkr-monitor service did not answer; no account data was read; retry",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "NOT_CONFIGURED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "ibkr-monitor endpoint not configured",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "503"
+          }
+        },
+        "summary": "Read-only portfolio risk report: historical VaR and ES, concentration, correlation, SPY-beta stress and net Greeks",
+        "tags": [
+          "Portfolio monitor"
+        ]
+      }
+    },
     "/ibkr-monitor/round-handles": {
       "get": {
         "operationId": "ibkrMonitor.roundHandles",

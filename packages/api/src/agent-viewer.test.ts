@@ -301,6 +301,7 @@ const REVIEWED_READS: readonly string[] = [
   "flow.tapeSpeed",
   "flow.tradeBubbles",
   "goLiveDrafts.queue",
+  "ibkrMonitor.riskReport",
   "ibkrMonitor.roundHandles",
   "ibkrMonitor.snapshot",
   "ibkrMonitor.volatility",
