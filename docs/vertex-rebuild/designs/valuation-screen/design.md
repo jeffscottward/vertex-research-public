@@ -96,15 +96,37 @@ A filer that reports mainly in another currency (more non-USD rows than USD rows
 
 ## Non-goals
 
-- A scan of every US stock (the creator's 522 or 1,000 names). See Alternatives (a).
+- A scan of every US stock in v1 (the creator's 522 or 1,000 names). Built later as option (a): see "Whole-market scan".
 - A backtest of the screen.
 - An order, basket or plays action on this page. A trade idea from any research page follows the owner rules (options only, defined risk) and goes through the order screens and their gates.
+
+## Whole-market scan
+
+Added 2026-12-23 (card `vertex-valuation-screen-whole-market-insider`, owner request IG DhQLJJutEH9): option (a) above, plus an insider-buying flag and a P/S < 1 filter. Creator example: SIFCO (SIF). Research only: no order, basket or plays action; the owner rules (options only, defined risk, no shares) apply to any idea from it.
+
+```text
+QuantVPS timer vertex-valuation-scan (weekdays 19:40 New York)
+  scripts/valuation-scan ─► Nasdaq screener (every US listed stock: price, market cap, sector)
+                         ─► SEC company_tickers (ticker → CIK)
+                         ─► SEC XBRL frames (revenue, net income, equity, debt tags; annual, quarterly, instant)
+                         └─► valuationScan.collect (write key) ─► classifyValuation per row ─► valuation_scan_runs / valuation_scan_rows
+/valuation-screen "Whole market" ─► valuationScan.list ─► newest run, filtered
+                                                     └─► openbb.insiderPurchases (stored Form 4, last 30 days) ─► insider flag per CIK
+```
+
+- Data: no new vendor table or JSON file. The collector builds one synthetic SEC company-facts document per CIK from the frames (annual rows as 10-K, quarter rows as 10-Q, two- and three-quarter chains as year-to-date rows) and calls the same `valuationFactsFromCompanyFacts` as the per-symbol screen, so the trailing-twelve-month, debt and equity rules are identical. Market cap is the Nasdaq screener value (Finviz basis), not SEC shares × close; a stock without a SEC CIK is pushed with empty fundamentals and lands in `undecided`.
+- Storage: `valuation_scan_runs` (one row per New York market date, list counts, sources) and `valuation_scan_rows` (inputs, the four rule values, the list); a collect replaces its date in one transaction and keeps the newest 10 runs (migration `0125_valuation_scan`).
+- API: `valuationScan.collect` (POST, operator agent write key only) and `valuationScan.list` (GET, operator, agent viewer or read key). Filters: list (`full`, `wide`, both), P/S under 2 (the reel rule) or under 1 (the owner's stricter filter), small caps (under $5B) only, insider `any` / `buying` / `cluster`; at most 1,000 rows, lowest P/S first.
+- Insider flag: open-market purchases (Form 4 code P, non-derivative, original filings) accepted in the last 30 days, matched by issuer CIK: buyers (distinct reporting owners), filings, value and the newest acceptance; `cluster` when the insider-clusters rule holds (3 persons within 10 days). The sec-form4 job keeps 40 days complete. When the Form 4 store is missing or fails, the rows still load and the page says the insider data is unavailable; an overdue Form 4 job is shown with its newest complete day.
+- Host: the collector runs on QuantVPS like the other Node collectors (bundle and units in `infra/valuation-scan/quant-vps/`, Autopilot write key). Nasdaq answered a QuantVPS request with HTTP 200 on 2026-11-28 (`docs/vertex-rebuild/designs/workerd-fetch-redirect/plan.md`); cloud sandboxes time out on `api.nasdaq.com`. If Nasdaq blocks QuantVPS later, the same bundle runs on the rig with `VERTEX_ORIGIN` and a write key.
+- Check against company facts (2026-12-23, real SEC data, frames for a run on 2026-12-22 vs the per-symbol path): SIF, MNST, CAKE, VSXY, DECK and AAPL give the same trailing-twelve-month revenue, equity, balance date and long-term debt; net income differs by under 0.3% where a frame holds a rounded value (SIF 13,266,433 vs 13,266,000; CAKE 207.6M vs 208.0M). WGO's balance date is one quarter older, because the instant frame of a quarter that has not ended is not read.
+- Limits: the frames API reports one value per filer and period as filed (no restatement choice); a filer whose fiscal year does not align with the calendar gets the period SEC assigns. Values can differ from Finviz and from the per-symbol screen (market cap basis). The 522 / 1,000 counts of the reel stay unverified.
 
 ## Alternatives considered
 
 | Option | Why it is not v1 |
 | --- | --- |
-| (a) A rig collector that computes the four rules for every US filer each day (Nasdaq screener universe + SEC XBRL frames API, about 20 requests for the market) and writes them to a new Postgres table | It is the better end state (no SEC download in a request, the whole market, no hand-picked peers). It needs a migration, an ingest endpoint, a scheduled rig unit and monitoring: about 2-3 days. The owner asked about named consumer names, which v1 answers. Follow-up card. |
+| (a) A rig collector that computes the four rules for every US filer each day (Nasdaq screener universe + SEC XBRL frames API, about 20 requests for the market) and writes them to a new Postgres table | It is the better end state (no SEC download in a request, the whole market, no hand-picked peers). It needs a migration, an ingest endpoint, a scheduled rig unit and monitoring: about 2-3 days. The owner asked about named consumer names, which v1 answers. Built 2026-12-23 (card `vertex-valuation-screen-whole-market-insider`): see "Whole-market scan". |
 | (b) A per-symbol daily cache of extracted values | A cache that outlives a request needs an invalidation rule and storage (Postgres, per AGENTS.md). Option (a) supersedes it. |
 | (c) A batch procedure (N symbols per call) | One slow or failed symbol would hold or fail every row, and one call would parse many SEC documents in one request. |
 | (d) Add the four rules to the deep value page | The deep value page ranks a stored document on TRUE SLAP criteria; mixing two scoring systems on one table confuses both. |

@@ -20,6 +20,10 @@ The reel gives no numbers. Every proxy and cutoff is ours, not the reel's, and t
 | oRPC contract `researchLenses.rotationMatrix`, `researchLenses.deepValue`, `researchLenses.deepValueScore`, `researchLenses.valuationScreen` | `packages/api/src/contracts/research-lenses.ts` |
 | Valuation screen row schema, rules, favorites and peer constants | `packages/api/src/contracts/valuation-screen.ts` |
 | Valuation screen TTM, debt and list logic (pure) | `packages/api/src/valuation-screen.ts` |
+| Whole-market scan contract `valuationScan.collect`, `valuationScan.list` | `packages/api/src/contracts/valuation-scan.ts` |
+| Whole-market scan rows, list counts and insider flag (pure); procedures | `packages/api/src/valuation-scan.ts`, `packages/api/src/server/valuation-scan.ts` |
+| Whole-market scan tables and repository | `packages/db/src/schema/valuation-scan.ts`, `packages/db/src/server/valuation-scan.ts` |
+| Whole-market scan collector and QuantVPS timer | `scripts/valuation-scan/`, `infra/valuation-scan/quant-vps/` |
 | Valuation screen page, gateway, data hook | `apps/web/src/app/(portal)/valuation-screen/`, `apps/web/src/components/portal/{valuation-screen-workspace.tsx,valuation-screen-client.ts,valuation-screen-model.ts,use-valuation-screen.ts}` |
 | TRUE SLAP scoring (pure) | `packages/api/src/deep-value-score.ts` |
 | SEC companyfacts and Yahoo chart parsing (pure) | `packages/api/src/deep-value-facts.ts` |
