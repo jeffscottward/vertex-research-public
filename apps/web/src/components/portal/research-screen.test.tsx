@@ -543,9 +543,18 @@ describe("research screen workspace", () => {
   });
 
   it("shows the stored row of each scanned name, without a save control", async () => {
+    let answer: (value: ResearchScreenStatusOutput) => void = () => undefined;
+    const read = vi
+      .fn<ResearchScreenGateway["status"]>()
+      .mockResolvedValueOnce(status())
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          answer = resolve;
+        })
+      );
     const { host } = await mount(
       <ResearchScreenWorkspace
-        gateway={{ status: async () => status() }}
+        gateway={{ status: read }}
         scannerGateway={{
           scan: async (preset) => ({
             asOf: "2026-11-13T14:30:00.000Z",
@@ -572,10 +581,22 @@ describe("research screen workspace", () => {
       entry.textContent?.includes("Run scan")
     );
     await act(async () => run?.click());
-    const cells = [...(panel?.querySelectorAll("tbody tr") ?? [])].map(
-      (entry) => entry.children[2]?.textContent
+    const cells = () =>
+      [...(panel?.querySelectorAll("tbody tr") ?? [])].map(
+        (entry) => entry.children[2]?.textContent
+      );
+    expect(cells()).toEqual(["Status:WatchScore 71.0", "No report"]);
+
+    // A manual reload keeps the scan; the report column returns with the rows.
+    const reload = [...host.querySelectorAll("button")].find((entry) =>
+      entry.textContent?.includes("Reload")
     );
-    expect(cells).toEqual(["Status:WatchScore 71.0", "No report"]);
+    await act(async () => reload?.click());
+    expect(stateOf(host)).toBe("loading");
+    expect(panel?.textContent).toContain("AAA");
+    expect(panel?.textContent).not.toContain("No report");
+    await act(async () => answer(status({ rows: [row({ score: 80 })] })));
+    expect(cells()).toEqual(["Status:WatchScore 80.0", "No report"]);
   });
 
   it("shows the operator-only state", async () => {

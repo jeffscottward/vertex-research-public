@@ -906,10 +906,11 @@ export const ResearchScreenWorkspace = ({
         </p>
       )}
       <ScreenGate onRetry={() => void load(false)} state={state} view={view} />
-      {view !== null && (
+      {/* Mounted also while the rows reload, so a manual reload keeps the scan. */}
+      {state.type !== "forbidden" && (
         <IbkrScannerPanel
           {...(scannerGateway === undefined ? {} : { gateway: scannerGateway })}
-          reports={scannerReports(view)}
+          {...(view === null ? {} : { reports: scannerReports(view) })}
         />
       )}
     </div>
