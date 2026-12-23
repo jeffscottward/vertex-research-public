@@ -10,7 +10,7 @@
 // Advisory research diagnostics only. Paper data only: never places orders, modifies risk gates,
 // or changes alert thresholds on its own.
 
-import { at, sorted, stdev } from "./quant-arrays.ts";
+import { at, hasSpread, mean, sorted, stdev } from "./quant-arrays.ts";
 
 export const DRIFT_DIST_MIN_SAMPLES = 10;
 export const STREAM_DRIFT_MIN_OBSERVATIONS = 10;
@@ -240,7 +240,9 @@ export const distributionDrift = (
   } = computePsi(sortedBase, sortedFwd);
   const wasserstein = wasserstein1D(sortedBase, sortedFwd);
   const baseStd = stdev(base);
-  const normalizedWasserstein = baseStd > 0 ? wasserstein / baseStd : null;
+  const normalizedWasserstein = hasSpread(mean(base), baseStd)
+    ? wasserstein / baseStd
+    : null;
 
   const level: DistributionDriftLevel =
     ksPValue < 0.01 || psi >= 0.25
@@ -293,11 +295,16 @@ export const pageHinkleyDrift = (
     return null;
   }
 
-  const resolvedStd =
+  let resolvedStd: number | null =
     scaleStd !== null && Number.isFinite(scaleStd) && scaleStd > 0
       ? scaleStd
-      : stdev(clean.map((pt) => pt.r));
-  if (resolvedStd <= 0) return null;
+      : null;
+  if (resolvedStd === null) {
+    const cleanValues = clean.map((pt) => pt.r);
+    const sampleStd = stdev(cleanValues);
+    resolvedStd = hasSpread(mean(cleanValues), sampleStd) ? sampleStd : null;
+  }
+  if (resolvedStd === null) return null;
 
   let runningMean = 0;
   let downSum = 0;
@@ -416,7 +423,7 @@ export const adwinDrift = (
       if (v > maxVal) maxVal = v;
     }
     const range = maxVal - minVal;
-    if (range <= 0) continue;
+    if (!hasSpread(windowMean, range)) continue;
 
     const deltaPrime = confidenceDelta / Math.log(width + 1);
     const logTerm = Math.log(2 / deltaPrime);
@@ -476,7 +483,10 @@ export const evaluateStatisticalDrift = (
   const forwardTimed = timedReturnsFromEquity(forwardPoints);
   const baselineReturns = baselineTimed.map((pt) => pt.r);
   const forwardReturns = forwardTimed.map((pt) => pt.r);
-  const baselineStd = stdev(baselineReturns);
+  const rawBaselineStd = stdev(baselineReturns);
+  const baselineStd = hasSpread(mean(baselineReturns), rawBaselineStd)
+    ? rawBaselineStd
+    : null;
 
   const distribution = distributionDrift(baselineReturns, forwardReturns);
   const distributionReason =

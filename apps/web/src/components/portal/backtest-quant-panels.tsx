@@ -368,7 +368,7 @@ const conformalStatusTone = (
 ): string => {
   if (status === "calibrated") return "text-success-foreground";
   return status === "undercovered"
-    ? "text-destructive-foreground"
+    ? "text-destructive"
     : "text-warning-foreground";
 };
 
@@ -405,7 +405,7 @@ export const UncertaintyPanel = ({
             label="Bayesian return posterior statistics"
           >
             <Stat
-              help={`Raw sample mean ${pct(bayesian.sampleMean)}; shrinkage factor ${(bayesian.shrinkageFactor * 100).toFixed(1)}% toward 0.`}
+              help={`Raw sample mean ${pct(bayesian.sampleMean)}; sample weight ${(bayesian.shrinkageFactor * 100).toFixed(1)}% (${((1 - bayesian.shrinkageFactor) * 100).toFixed(1)}% shrunk toward 0).`}
               label="Posterior mean (per period)"
               value={pct(bayesian.posteriorMean)}
             />

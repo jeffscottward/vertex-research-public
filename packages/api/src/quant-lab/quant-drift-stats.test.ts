@@ -109,14 +109,16 @@ describe("distributionDrift", () => {
     expect(alertRes.wasserstein).toBeGreaterThan(0.02);
   });
 
-  it("handles constant baseline returns without dividing by zero", () => {
-    const flatBase = new Array<number>(15).fill(0.005);
-    const fwd = wave(15, 0.005, 0.002);
-    const res = distributionDrift(flatBase, fwd);
-    expect(res).not.toBeNull();
-    if (res === null) return;
-    expect(res.psiBins).toBe(2);
-    expect(res.normalizedWasserstein).toBeNull();
+  it("handles constant baseline returns (including IEEE-754 rounding noise) without dividing by zero", () => {
+    for (const length of [15, 20]) {
+      const flatBase = new Array<number>(length).fill(0.005);
+      const fwd = wave(15, 0.005, 0.002);
+      const res = distributionDrift(flatBase, fwd);
+      expect(res).not.toBeNull();
+      if (res === null) return;
+      expect(res.psiBins).toBe(2);
+      expect(res.normalizedWasserstein).toBeNull();
+    }
   });
 
   it("triggers warn band specifically when KS p-value is between 0.01 and 0.05", () => {
@@ -256,6 +258,18 @@ describe("evaluateStatisticalDrift", () => {
     );
     expect(flat.pageHinkley).toBeNull();
     expect(flat.pageHinkleyReason).toContain("non-zero return volatility");
+
+    // Constant non-zero 1%/period compounding curves produce IEEE-754 rounding noise (~1e-17):
+    // must not trigger false Page-Hinkley or ADWIN shift detections.
+    const steady60 = makeEquity(new Array<number>(60).fill(0.01));
+    const steadyDiag60 = evaluateStatisticalDrift(steady60, steady60);
+    expect(steadyDiag60.pageHinkley).toBeNull();
+    expect(steadyDiag60.adwin?.detected).toBe(false);
+
+    const steady300 = makeEquity(new Array<number>(300).fill(0.01));
+    const steadyDiag300 = evaluateStatisticalDrift(steady300, steady300);
+    expect(steadyDiag300.pageHinkley).toBeNull();
+    expect(steadyDiag300.adwin?.detected).toBe(false);
   });
 
   it("evaluates distribution drift, Page-Hinkley, and ADWIN together from equity curves", () => {
