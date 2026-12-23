@@ -161,7 +161,10 @@ const ScanTable = ({
       {result.items.map((item) => (
         <TableRow key={item.symbol}>
           <TableCell className="text-right tabular-nums">{item.rank}</TableCell>
-          <TableHead className="h-auto font-medium font-mono" scope="row">
+          <TableHead
+            className="h-auto whitespace-normal font-medium font-mono"
+            scope="row"
+          >
             {item.symbol}
           </TableHead>
           {reports === undefined ? null : (
