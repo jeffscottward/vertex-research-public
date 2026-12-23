@@ -8,7 +8,11 @@ import {
   ChartToolbar,
   type ChartToolbarOpenInterest,
 } from "./chart-toolbar.tsx";
-import type { OrderflowProfilesSelection } from "./types.ts";
+import type {
+  OrderflowProfilesSelection,
+  StructureStudiesSelection,
+} from "./types.ts";
+
 const testGlobal: typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean } =
   globalThis;
 const roots: Root[] = [];
@@ -23,12 +27,14 @@ afterEach(async () => {
 const mount = async (
   indicators: readonly ChartIndicatorKey[] = ["MA"],
   openInterest?: ChartToolbarOpenInterest,
-  profiles?: OrderflowProfilesSelection
+  profiles?: OrderflowProfilesSelection,
+  structureStudies?: StructureStudiesSelection
 ) => {
   const handlers = {
     onIndicators: vi.fn(),
     onInterval: vi.fn(),
     onProfiles: vi.fn(),
+    onStructureStudies: vi.fn(),
     onVolume: vi.fn(),
   };
   const container = document.createElement("div");
@@ -48,6 +54,12 @@ const mount = async (
         {...(profiles === undefined
           ? {}
           : { onProfiles: handlers.onProfiles, profiles })}
+        {...(structureStudies === undefined
+          ? {}
+          : {
+              onStructureStudies: handlers.onStructureStudies,
+              structureStudies,
+            })}
       >
         <span data-extra="">extra</span>
       </ChartToolbar>
@@ -226,5 +238,76 @@ describe("ChartToolbar", () => {
       tpoProfile: true,
       volumeProfile: true,
     });
+  });
+
+  it("renders Structure disclosure menu and reports toggles for the 6 structure studies", async () => {
+    const { container: without } = await mount();
+    expect(menu(without, "Structure")).toBeNull();
+
+    const { container, handlers } = await mount(["MA"], undefined, undefined, {
+      harmonicFib: false,
+      liquiditySweep: false,
+      mtfStructure: true,
+      multiOscDiv: false,
+      smcObFvg: false,
+      wyckoff: false,
+    });
+    const trigger = menu(container, "Structure");
+    expect(trigger?.textContent).toContain("MTF");
+    await act(async () => trigger?.click());
+    const checkboxes = [
+      ...container.querySelectorAll<HTMLInputElement>("input[type='checkbox']"),
+    ];
+    const smcInput = checkboxes.find((input) =>
+      input.parentElement?.textContent?.includes("SMC Order Blocks & FVG")
+    );
+    expect(smcInput).toBeDefined();
+    await act(async () => smcInput?.click());
+    expect(handlers.onStructureStudies).toHaveBeenCalledWith({
+      harmonicFib: false,
+      liquiditySweep: false,
+      mtfStructure: true,
+      multiOscDiv: false,
+      smcObFvg: true,
+      wyckoff: false,
+    });
+    // Pressing Escape closes the menu and restores focus to the trigger button
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    });
+    expect(trigger?.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("describes each structure study and opens towards the free side", async () => {
+    const { container } = await mount(["MA"], undefined, undefined, {
+      harmonicFib: false,
+      liquiditySweep: false,
+      mtfStructure: false,
+      multiOscDiv: false,
+      smcObFvg: false,
+      wyckoff: false,
+    });
+    const trigger = menu(container, "Structure");
+    const openAt = async (left: number) => {
+      if (trigger === null) throw new Error("Expected the Structure menu");
+      trigger.getBoundingClientRect = () => new DOMRect(left, 0, 90, 44);
+      await act(async () => trigger.click());
+      const list = container.querySelector("fieldset.absolute");
+      const { className } = list ?? { className: "" };
+      const input = list?.querySelector("input");
+      const text = (attribute: string) =>
+        document.getElementById(input?.getAttribute(attribute) ?? "")
+          ?.textContent;
+      const described = [text("aria-labelledby"), text("aria-describedby")];
+      await act(async () => trigger.click());
+      return { className, described };
+    };
+    const near = await openAt(20);
+    expect(near.className).toContain("sm:right-auto");
+    expect(near.described[0]).toBe("MTF Market Structure");
+    expect(near.described[1]).toContain("trend on three timeframes");
+    const far = await openAt(window.innerWidth - 100);
+    expect(far.className).toContain("sm:left-auto");
   });
 });

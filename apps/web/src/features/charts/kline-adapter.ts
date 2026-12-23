@@ -50,6 +50,14 @@ import {
   sameOrderflowProfilesOverlay,
   validOrderflowProfilesOverlay,
 } from "./orderflow-profiles-overlay.ts";
+import {
+  STRUCTURE_STUDIES_GROUP_ID,
+  STRUCTURE_STUDIES_OVERLAY,
+  sameStructureStudiesOverlay,
+  structureStudiesFigures,
+  structureStudiesOverlayData,
+  validStructureStudiesOverlay,
+} from "./structure-studies-overlay.ts";
 import type {
   CandleRendererFactory,
   ChartMarker,
@@ -63,6 +71,7 @@ import type {
   OrderflowProfilesOverlay,
   ScriptLayer,
   SeriesPane,
+  StructureStudiesOverlay,
   VolumeBubblesOverlay,
 } from "./types.ts";
 import {
@@ -858,6 +867,17 @@ export const createKLineRenderer: CandleRendererFactory = async (
     totalStep: 2,
     zLevel: -1,
   });
+  library.registerOverlay({
+    createPointFigures: ({ bounding, overlay, xAxis, yAxis }) => [
+      ...structureStudiesFigures(overlay.extendData, bounding, xAxis, yAxis),
+    ],
+    name: STRUCTURE_STUDIES_OVERLAY,
+    needDefaultPointFigure: false,
+    needDefaultXAxisFigure: false,
+    needDefaultYAxisFigure: false,
+    totalStep: 2,
+    zLevel: -1,
+  });
   for (const id of VERTEX_STUDY_IDS)
     library.registerIndicator(
       indicatorTemplate(VERTEX_STUDIES[id], options.pricePrecision)
@@ -978,6 +998,7 @@ export const createKLineRenderer: CandleRendererFactory = async (
   let activeConeSpan: number | null = null;
   let activeFootprint: FootprintOverlayModel | null = null;
   let activeVolumeBubbles: VolumeBubblesOverlay | null = null;
+  let activeStructureStudies: StructureStudiesOverlay | null = null;
   const syncOffsetRight = () => {
     if (typeof chart.setOffsetRightDistance !== "function") return;
     let targetOffset = defaultOffsetRight;
@@ -1106,6 +1127,22 @@ export const createKLineRenderer: CandleRendererFactory = async (
       points: [{ dataIndex: previous.length - 1, value: last.close }],
     });
   };
+  const applyStructureStudies = (overlay: StructureStudiesOverlay | null) => {
+    chart.removeOverlay({ groupId: STRUCTURE_STUDIES_GROUP_ID });
+    const last = previous.at(-1);
+    if (overlay === null || last === undefined) return;
+    chart.createOverlay({
+      extendData: structureStudiesOverlayData(
+        overlay,
+        palette,
+        options.pricePrecision
+      ),
+      groupId: STRUCTURE_STUDIES_GROUP_ID,
+      lock: true,
+      name: STRUCTURE_STUDIES_OVERLAY,
+      points: [{ dataIndex: previous.length - 1, value: last.close }],
+    });
+  };
   const remember = (
     values: readonly DisplayCandle[],
     newLast: number,
@@ -1122,6 +1159,8 @@ export const createKLineRenderer: CandleRendererFactory = async (
         applyOrderflowProfiles(activeOrderflowProfiles);
       if (activeFootprint !== null) applyFootprint(activeFootprint);
       if (activeVolumeBubbles !== null) applyVolumeBubbles(activeVolumeBubbles);
+      if (activeStructureStudies !== null)
+        applyStructureStudies(activeStructureStudies);
     }
   };
   const replace = (values: readonly DisplayCandle[]) => {
@@ -1142,6 +1181,7 @@ export const createKLineRenderer: CandleRendererFactory = async (
       applyOrderflowProfiles(null);
       applyFootprint(null);
       applyVolumeBubbles(null);
+      applyStructureStudies(null);
       return;
     }
     const samePrefix =
@@ -1618,6 +1658,17 @@ export const createKLineRenderer: CandleRendererFactory = async (
     activeVolumeBubbles = overlay;
     applyVolumeBubbles(overlay);
   };
+  const setStructureStudies = (overlay: StructureStudiesOverlay | null) => {
+    if (overlay !== null && !validStructureStudiesOverlay(overlay))
+      throw new TypeError("Invalid structure studies overlay");
+    if (
+      disposed ||
+      sameStructureStudiesOverlay(activeStructureStudies, overlay)
+    )
+      return;
+    activeStructureStudies = overlay;
+    applyStructureStudies(overlay);
+  };
   let savedBarSpaceBeforeFootprint: number | null = null;
   let currentChartType: ChartType = "candles";
   const setChartType = (type: ChartType) => {
@@ -1822,6 +1873,7 @@ export const createKLineRenderer: CandleRendererFactory = async (
     setOrderflowProfiles,
     setScriptPlots,
     setSeriesPane,
+    setStructureStudies,
     setStudies,
     setVolumeBubbles,
     snapshot,
