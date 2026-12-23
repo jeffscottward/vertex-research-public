@@ -25,6 +25,7 @@ import { SECTOR_ROTATION_BENCHMARK } from "../contracts/sector-rotation.ts";
 import {
   orderProposalRows,
   PROPOSAL_RULES,
+  type ProposalBucketList,
   proposalCandidates,
   proposeMember,
   totalMaxLossPct,
@@ -679,12 +680,79 @@ const screen = api.pickLists.screen
     };
   });
 
+const listMemberKey = (listId: string, symbol: string): string =>
+  `${listId} ${symbol}`;
+
+/**
+ * The buckets of the given lists, by bucket symbol. A bucket's members are its basket's members
+ * (what /baskets shows), not the latest snapshot: a re-import changes the bucket only after Make
+ * or Refresh bucket. Each member's sector comes from the newest snapshot of its list that has the
+ * member, so a member that a re-import dropped keeps its sector ETF. A list whose bucket basket
+ * was deleted (bucketBasketId null) has no bucket.
+ */
+const proposalBuckets = async (
+  pickLists: PickListRepository,
+  lists: readonly PickListWithLatest[],
+  owned: readonly BasketWithMembers[]
+): Promise<ProposalBucketList[]> => {
+  const basketById = new Map(owned.map((entry) => [entry.basket.id, entry]));
+  const bucketed = lists.flatMap(({ latest, list }) => {
+    const basket =
+      list.bucketBasketId === null
+        ? undefined
+        : basketById.get(list.bucketBasketId);
+    if (list.bucketSymbol === null || basket === undefined) return [];
+    return [
+      {
+        bucketSymbol: list.bucketSymbol,
+        list,
+        sectors: new Map(
+          latest.members.map((member) => [member.symbol, member.sector])
+        ),
+        symbols: basket.members.map((member) => member.symbol),
+      },
+    ];
+  });
+  // Members the latest snapshot dropped: only they need the older snapshots.
+  const dropped = bucketed.flatMap(({ list, sectors, symbols }) =>
+    symbols
+      .filter((symbol) => !sectors.has(symbol))
+      .map((symbol) => ({ listId: list.id, symbol }))
+  );
+  const older = new Map(
+    dropped.length === 0
+      ? []
+      : (
+          await pickLists.newestMemberSectors(
+            [...new Set(dropped.map((member) => member.listId))],
+            [...new Set(dropped.map((member) => member.symbol))]
+          )
+        ).map((entry) => [
+          listMemberKey(entry.pickListId, entry.symbol),
+          entry.sector,
+        ])
+  );
+  return bucketed
+    .map(({ bucketSymbol, list, sectors, symbols }) => ({
+      bucketSymbol,
+      listId: list.id,
+      listName: list.name,
+      members: symbols.map((symbol) => ({
+        sector:
+          (sectors.has(symbol)
+            ? sectors.get(symbol)
+            : older.get(listMemberKey(list.id, symbol))) ?? null,
+        symbol,
+      })),
+    }))
+    .sort((a, b) => a.bucketSymbol.localeCompare(b.bucketSymbol));
+};
+
 const proposal = api.pickLists.proposal
   .use(requireOperator)
   .handler(async ({ context, errors }): Promise<PickListProposalOutput> => {
     const failures = factories(errors);
-    let lists: PickListWithLatest[];
-    let owned: BasketWithMembers[];
+    let buckets: ProposalBucketList[];
     try {
       const pickLists = pickListsFor(context, failures);
       const baskets = basketsFor(context, failures);
@@ -698,46 +766,19 @@ const proposal = api.pickLists.proposal
           (await context.requireSession()).user.email,
           context.agentViewerEmails
         );
-      lists = viewer
+      const lists = viewer
         ? await pickLists.listByUserEmails(context.operatorEmails)
         : await pickLists.listByUser(context.principal.userId);
       const owners = viewer
         ? [...new Set(lists.map((entry) => entry.list.userId))]
         : [context.principal.userId];
-      owned = (
+      const owned = (
         await Promise.all(owners.map((owner) => baskets.listByUser(owner)))
       ).flat();
+      buckets = await proposalBuckets(pickLists, lists, owned);
     } catch (error) {
       return mapError(error, failures);
     }
-    // A bucket's members are its basket's members (what /baskets shows), not the latest
-    // snapshot: a re-import changes the bucket only after Make or Refresh bucket. A list whose
-    // bucket basket was deleted (bucketBasketId null) has no bucket.
-    const basketById = new Map(owned.map((entry) => [entry.basket.id, entry]));
-    const buckets = lists
-      .flatMap((entry) => {
-        const symbol = entry.list.bucketSymbol;
-        const basket =
-          entry.list.bucketBasketId === null
-            ? undefined
-            : basketById.get(entry.list.bucketBasketId);
-        if (symbol === null || basket === undefined) return [];
-        const sectors = new Map(
-          entry.latest.members.map((member) => [member.symbol, member.sector])
-        );
-        return [
-          {
-            bucketSymbol: symbol,
-            listId: entry.list.id,
-            listName: entry.list.name,
-            members: basket.members.map((member) => ({
-              sector: sectors.get(member.symbol) ?? null,
-              symbol: member.symbol,
-            })),
-          },
-        ];
-      })
-      .sort((a, b) => a.bucketSymbol.localeCompare(b.bucketSymbol));
     const candidates = proposalCandidates(buckets);
     const proposed = candidates.slice(0, PICK_LIST_SCREEN_MAX_MEMBERS);
     const loaded = await loadAllBars(
