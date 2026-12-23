@@ -336,30 +336,16 @@ export type ProposalBucketList = Readonly<{
   listId: string;
   listName: string;
   /** The bucket's members in bucket order (rank order, first 50). */
-  members: readonly Readonly<{
-    symbol: string;
-    /** From the list's latest snapshot. */
-    sector: string | null;
-    /** From the last Make or Refresh bucket. */
-    storedSector: string | null;
-  }>[];
+  members: readonly Readonly<{ symbol: string; sector: string | null }>[];
 }>;
 
-/**
- * Unique members across buckets in bucket order; a member keeps every bucket that holds it. A
- * snapshot sector of any bucket comes before a stored one, which can be older.
- */
+/** Unique members across buckets in bucket order; a member keeps every bucket that holds it. */
 export const proposalCandidates = (
   lists: readonly ProposalBucketList[]
 ): ProposalCandidate[] => {
   const bySymbol = new Map<
     string,
-    {
-      symbol: string;
-      sector: string | null;
-      storedSector: string | null;
-      buckets: string[];
-    }
+    { symbol: string; sector: string | null; buckets: string[] }
   >();
   for (const list of lists)
     for (const member of list.members) {
@@ -368,22 +354,15 @@ export const proposalCandidates = (
         bySymbol.set(member.symbol, {
           buckets: [list.bucketSymbol],
           sector: member.sector,
-          storedSector: member.storedSector,
           symbol: member.symbol,
         });
       else {
         if (!found.buckets.includes(list.bucketSymbol))
           found.buckets.push(list.bucketSymbol);
         found.sector ??= member.sector;
-        found.storedSector ??= member.storedSector;
       }
     }
-  return [...bySymbol.values()].map(
-    ({ storedSector, sector, ...candidate }) => ({
-      ...candidate,
-      sector: sector ?? storedSector,
-    })
-  );
+  return [...bySymbol.values()];
 };
 
 /** Proposed rows first (full, then half), then no-entry rows; bucket order inside a tier. */

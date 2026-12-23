@@ -198,15 +198,15 @@ describe("pick list repository (Postgres)", () => {
       "wish",
       "basket-wish",
       [
-        { sector: "Technology", symbol: "TSLA" },
-        { sector: "Energy", symbol: "XOM" },
+        { asOf: "2026-11-01", sector: "Technology", symbol: "TSLA" },
+        { asOf: "2026-11-01", sector: "Energy", symbol: "XOM" },
       ]
     );
     expect(bucketed?.list.bucketSymbol).toBe("WISH");
     expect(bucketed?.list.bucketBasketId).toBe("basket-wish");
     expect(bucketed?.bucketSectors).toEqual([
-      { sector: "Technology", symbol: "TSLA" },
-      { sector: "Energy", symbol: "XOM" },
+      { asOf: "2026-11-01", sector: "Technology", symbol: "TSLA" },
+      { asOf: "2026-11-01", sector: "Energy", symbol: "XOM" },
     ]);
     expect(
       await repository.setBucket(
@@ -222,15 +222,15 @@ describe("pick list repository (Postgres)", () => {
     ).rejects.toThrow("does not exist");
     await expect(
       repository.setBucket(first.list.id, "user-a", "WISH", "basket-wish", [
-        { sector: "x".repeat(61), symbol: "TSLA" },
+        { asOf: "2026-11-01", sector: "x".repeat(61), symbol: "TSLA" },
       ])
     ).rejects.toThrow("field constraint");
     // The rejected calls rolled back; a same-date re-import without XOM keeps its stored sector.
     const reimported = await repository.importSnapshot(
-      snapshot({ members: [member("NVDA")] })
+      snapshot({ members: [member("TSLA")] })
     );
     expect(reimported.latest.members.map((row) => row.symbol)).toEqual([
-      "NVDA",
+      "TSLA",
     ]);
     expect(reimported.bucketSectors).toEqual(bucketed?.bucketSectors);
     // The next sync replaces the stored sectors of this list.
@@ -239,10 +239,10 @@ describe("pick list repository (Postgres)", () => {
       "user-a",
       "WISH",
       "basket-wish",
-      [{ sector: "Technology", symbol: "NVDA" }]
+      [{ asOf: "2026-11-01", sector: "Technology", symbol: "NVDA" }]
     );
     expect(refreshed?.bucketSectors).toEqual([
-      { sector: "Technology", symbol: "NVDA" },
+      { asOf: "2026-11-01", sector: "Technology", symbol: "NVDA" },
     ]);
 
     // Deleting the basket clears the link but keeps the symbol and the stored sectors.
@@ -251,6 +251,53 @@ describe("pick list repository (Postgres)", () => {
     expect(unlinked?.list.bucketBasketId).toBeNull();
     expect(unlinked?.list.bucketSymbol).toBe("WISH");
     expect(unlinked?.bucketSectors).toEqual(refreshed?.bucketSectors);
+
+    // Newest snapshot (by as-of, not import order) of each list that has the symbol.
+    await repository.importSnapshot(
+      snapshot({ asOf: "2026-12-01", members: [member("META")] })
+    );
+    await repository.importSnapshot(
+      snapshot({
+        asOf: "2026-09-01",
+        members: [member("NVDA", { sector: "Energy" })],
+      })
+    );
+    const growth = listed.find((item) => item.list.slug === "growth");
+    expect(
+      await repository.newestMemberSectors(
+        [first.list.id],
+        ["NVDA", "TSLA", "META", "ABSENT"]
+      )
+    ).toEqual([
+      {
+        asOf: "2026-12-01",
+        pickListId: first.list.id,
+        sector: null,
+        symbol: "META",
+      },
+      {
+        asOf: "2026-10-01",
+        pickListId: first.list.id,
+        sector: "Technology",
+        symbol: "NVDA",
+      },
+      {
+        asOf: "2026-11-01",
+        pickListId: first.list.id,
+        sector: null,
+        symbol: "TSLA",
+      },
+    ]);
+    expect(
+      await repository.newestMemberSectors([growth?.list.id ?? ""], ["NVDA"])
+    ).toEqual([
+      {
+        asOf: "2026-11-01",
+        pickListId: growth?.list.id,
+        sector: "Technology",
+        symbol: "NVDA",
+      },
+    ]);
 
     // Deleting the owner cascades through snapshots and members.
     await database().delete(users);

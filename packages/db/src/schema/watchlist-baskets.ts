@@ -230,6 +230,8 @@ export const pickListBucketSectors = pgTable(
       .references(() => pickLists.id, { onDelete: "cascade" }),
     symbol: text("symbol").notNull(),
     sector: text("sector").notNull(),
+    /** Date of the snapshot that named the sector. */
+    asOf: date("as_of").notNull(),
   },
   (table) => [
     primaryKey({ columns: [table.pickListId, table.symbol] }),

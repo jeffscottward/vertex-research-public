@@ -755,6 +755,7 @@ export type {
   PickListBucketSectorRow,
   PickListImportMethod,
   PickListMemberRow,
+  PickListMemberSector,
   PickListRecord,
   PickListRepository,
   PickListSnapshotRecord,

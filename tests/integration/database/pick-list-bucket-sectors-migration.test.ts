@@ -113,13 +113,33 @@ describe("pick list bucket sectors migration", { concurrent: false }, () => {
     // sector is no sector. NEW: not in the bucket.
     expect(
       await database.query(
-        "SELECT pick_list_id, symbol, sector FROM pick_list_bucket_sectors ORDER BY 1, 2"
+        "SELECT pick_list_id, symbol, sector, as_of::text FROM pick_list_bucket_sectors ORDER BY 1, 2"
       )
     ).toEqual([
-      { pick_list_id: "core", sector: "Technology", symbol: "AAA" },
-      { pick_list_id: "core", sector: "Utilities", symbol: "BBB" },
-      { pick_list_id: "core", sector: "Materials", symbol: "DDD" },
-      { pick_list_id: "other", sector: "Financials", symbol: "AAA" },
+      {
+        as_of: "2026-12-01",
+        pick_list_id: "core",
+        sector: "Technology",
+        symbol: "AAA",
+      },
+      {
+        as_of: "2026-11-01",
+        pick_list_id: "core",
+        sector: "Utilities",
+        symbol: "BBB",
+      },
+      {
+        as_of: "2026-11-01",
+        pick_list_id: "core",
+        sector: "Materials",
+        symbol: "DDD",
+      },
+      {
+        as_of: "2026-12-02",
+        pick_list_id: "other",
+        sector: "Financials",
+        symbol: "AAA",
+      },
     ]);
     const lists = await createPickListRepository(resource.db).listByUser(
       "owner"

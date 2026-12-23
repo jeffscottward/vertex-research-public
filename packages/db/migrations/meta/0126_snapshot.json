@@ -1,5 +1,5 @@
 {
-  "id": "52a2bf8a-acf6-4728-afce-1965e2e2e909",
+  "id": "b6ed1744-4fb3-47db-9c1d-7c901a884e98",
   "prevId": "4e54c3f5-39f2-4cb0-bb05-adc7b7788dee",
   "version": "7",
   "dialect": "postgresql",
@@ -13693,6 +13693,12 @@
         "sector": {
           "name": "sector",
           "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "as_of": {
+          "name": "as_of",
+          "type": "date",
           "primaryKey": false,
           "notNull": true
         }

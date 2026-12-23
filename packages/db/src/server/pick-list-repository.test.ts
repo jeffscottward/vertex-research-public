@@ -26,7 +26,7 @@ const dialect = new PgDialect();
 
 interface Operation {
   conflict?: unknown;
-  kind: "select" | "insert" | "update" | "delete";
+  kind: "select" | "selectDistinctOn" | "insert" | "update" | "delete";
   set?: Record<string, unknown>;
   table?: unknown;
   values?: unknown;
@@ -43,6 +43,7 @@ const createDouble = (
         operation.table = table;
         return chain;
       },
+      innerJoin: () => chain,
       limit: () => chain,
       onConflictDoUpdate: (conflict: unknown) => {
         operation.conflict = conflict;
@@ -81,6 +82,7 @@ const createDouble = (
     delete: (table: unknown) => builder({ kind: "delete", table }),
     insert: (table: unknown) => builder({ kind: "insert", table }),
     select: () => builder({ kind: "select" }),
+    selectDistinctOn: () => builder({ kind: "selectDistinctOn" }),
     transaction: (operation: (transaction: unknown) => Promise<unknown>) =>
       operation(database),
     update: (table: unknown) => builder({ kind: "update", table }),
@@ -390,11 +392,18 @@ describe("pick list repository", () => {
       ],
       [snapshotRow(), snapshotRow({ id: "snap-2", pickListId: "list-2" })],
       [memberRow("MSFT"), memberRow("TSLA", { snapshotId: "snap-2" })],
-      [{ pickListId: "list-1", sector: "Energy", symbol: "OLD" }],
+      [
+        {
+          asOf: "2026-11-05",
+          pickListId: "list-1",
+          sector: "Energy",
+          symbol: "OLD",
+        },
+      ],
     ]);
     const result = await repositoryFor(double).listByUser("user-a");
     expect(result.map((item) => item.bucketSectors)).toEqual([
-      [{ sector: "Energy", symbol: "OLD" }],
+      [{ asOf: "2026-11-05", sector: "Energy", symbol: "OLD" }],
       [],
     ]);
     const read = double.operations[3];
@@ -537,6 +546,43 @@ describe("pick list repository", () => {
     ).toBeNull();
   });
 
+  it("reads the newest member sectors for the given lists and symbols", async () => {
+    const rows = [
+      {
+        asOf: "2026-11-01",
+        pickListId: "list-1",
+        sector: "Technology",
+        symbol: "NVDA",
+      },
+    ];
+    const double = createDouble([rows]);
+    expect(
+      await repositoryFor(double).newestMemberSectors(
+        ["list-1", "list-2"],
+        ["NVDA"]
+      )
+    ).toEqual(rows);
+    const where = sqlOf(double.operations[0]?.where);
+    expect(where).toContain('"pick_list_id" in ($1, $2)');
+    expect(where).toContain('"symbol" in ($3)');
+
+    const empty = createDouble([]);
+    expect(
+      await repositoryFor(empty).newestMemberSectors([], ["NVDA"])
+    ).toEqual([]);
+    expect(
+      await repositoryFor(empty).newestMemberSectors(["list-1"], [])
+    ).toEqual([]);
+    expect(empty.operations).toHaveLength(0);
+
+    await expect(
+      repositoryFor(createDouble([pgError("57P01")])).newestMemberSectors(
+        ["list-1"],
+        ["NVDA"]
+      )
+    ).rejects.toBeInstanceOf(DatabasePersistenceError);
+  });
+
   it("sets the bucket, replaces its member sectors, or returns null when missing", async () => {
     const double = createDouble([
       [{ id: "list-1" }],
@@ -545,14 +591,21 @@ describe("pick list repository", () => {
       [listRow({ bucketBasketId: "basket-1", bucketSymbol: "WISH" })],
       [snapshotRow()],
       [memberRow("A")],
-      [{ pickListId: "list-1", sector: "Energy", symbol: "A" }],
+      [
+        {
+          asOf: "2026-11-05",
+          pickListId: "list-1",
+          sector: "Energy",
+          symbol: "A",
+        },
+      ],
     ]);
     const result = await repositoryFor(double).setBucket(
       "list-1",
       "user-a",
       " wish ",
       "basket-1",
-      [{ sector: "Energy", symbol: "A" }]
+      [{ asOf: "2026-11-05", sector: "Energy", symbol: "A" }]
     );
     expect(result?.list.bucketSymbol).toBe("WISH");
     expect(result?.list.bucketBasketId).toBe("basket-1");
@@ -572,9 +625,18 @@ describe("pick list repository", () => {
     expect(insert).toMatchObject({
       kind: "insert",
       table: pickListBucketSectors,
-      values: [{ pickListId: "list-1", sector: "Energy", symbol: "A" }],
+      values: [
+        {
+          asOf: "2026-11-05",
+          pickListId: "list-1",
+          sector: "Energy",
+          symbol: "A",
+        },
+      ],
     });
-    expect(result?.bucketSectors).toEqual([{ sector: "Energy", symbol: "A" }]);
+    expect(result?.bucketSectors).toEqual([
+      { asOf: "2026-11-05", sector: "Energy", symbol: "A" },
+    ]);
 
     // Members without a known sector: the old rows go, nothing is inserted.
     const blank = createDouble([[{ id: "list-1" }], [], [listRow()]]);

@@ -299,34 +299,26 @@ describe("proposal helpers", () => {
           listId: "a",
           listName: "A",
           members: [
-            { sector: null, storedSector: "Energy", symbol: "NVDA" },
-            { sector: "Technology", storedSector: "Energy", symbol: "AMD" },
-            { sector: null, storedSector: null, symbol: "XOM" },
-            { sector: null, storedSector: "Financials", symbol: "JPM" },
+            { sector: null, symbol: "NVDA" },
+            { sector: "Technology", symbol: "AMD" },
           ],
         },
         {
           bucketSymbol: "TMOBY",
           listId: "a2",
           listName: "A again",
-          members: [{ sector: "Semis", storedSector: null, symbol: "AMD" }],
+          members: [{ sector: "Semis", symbol: "AMD" }],
         },
         {
           bucketSymbol: "WISH",
           listId: "b",
           listName: "B",
-          members: [
-            { sector: "Technology", storedSector: null, symbol: "NVDA" },
-            { sector: null, storedSector: "Energy", symbol: "XOM" },
-            { sector: null, storedSector: "Energy", symbol: "JPM" },
-          ],
+          members: [{ sector: "Technology", symbol: "NVDA" }],
         },
       ])
     ).toEqual([
       { buckets: ["TMOBY", "WISH"], sector: "Technology", symbol: "NVDA" },
       { buckets: ["TMOBY"], sector: "Technology", symbol: "AMD" },
-      { buckets: ["TMOBY", "WISH"], sector: "Energy", symbol: "XOM" },
-      { buckets: ["TMOBY", "WISH"], sector: "Financials", symbol: "JPM" },
     ]);
   });
 
