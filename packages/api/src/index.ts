@@ -168,6 +168,7 @@ export * from "./contracts/deployment-requests.ts";
 export * from "./contracts/engine-comparison.ts";
 export * from "./contracts/engines.ts";
 export * from "./contracts/flow.ts";
+export * from "./contracts/flow-failed-breaks.ts";
 export * from "./contracts/forward-drift.ts";
 export * from "./contracts/gate-profiles.ts";
 export * from "./contracts/golive-drafts.ts";

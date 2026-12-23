@@ -180,6 +180,7 @@ describe("flow-tape-speed.v1", () => {
       "collect",
       "control",
       "events",
+      "failedBreaks",
       "hedgingPressure",
       "liquidityHeatmap",
       "liveDom",

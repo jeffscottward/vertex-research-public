@@ -10,7 +10,10 @@ import {
   LIQUIDITY_HEATMAP_EMPTY,
   LIQUIDITY_HEATMAP_LOADING,
 } from "../../../features/flow/liquidity-heatmap-view-model.ts";
-import { labFlowLiquidityHeatmap } from "../../../lab/fixtures/flow.ts";
+import {
+  labFlowFailedBreaks,
+  labFlowLiquidityHeatmap,
+} from "../../../lab/fixtures/flow.ts";
 import { FlowLiquidityHeatmapPanel } from "./flow-liquidity-heatmap-panel.tsx";
 
 const testGlobal: typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean } =
@@ -776,5 +779,105 @@ describe("FlowLiquidityHeatmapPanel", () => {
     expect(
       container.querySelectorAll("[data-flow-heatmap-iceberg]").length
     ).toBeGreaterThanOrEqual(2);
+  });
+
+  it("marks failed breaks on NQ, lists the session, shows the verdict, and hides on request", async () => {
+    const hour = labFlowLiquidityHeatmap("NQ", 60);
+    const container = await mount(
+      <FlowLiquidityHeatmapPanel
+        document={hour}
+        failedBreaks={{ document: labFlowFailedBreaks(), failure: null }}
+        failure={null}
+        refreshMs={60_000}
+        symbol="NQ"
+      />
+    );
+    const marks = [...container.querySelectorAll("[data-flow-failed-break]")];
+    expect(
+      marks.map((mark) => mark.getAttribute("data-flow-failed-break"))
+    ).toEqual(["down", "up"]);
+    const fills = marks.map((mark) =>
+      mark.querySelector("polygon")?.getAttribute("fill")
+    );
+    expect(fills).toEqual(["var(--vx-viz-bear)", "var(--vx-viz-canvas)"]);
+    expect(
+      container.querySelectorAll("[data-flow-failed-breaks-row]")
+    ).toHaveLength(3);
+    expect(
+      container.querySelector("[data-flow-failed-breaks-verdict]")?.textContent
+    ).toContain("Study result:");
+    expect(
+      container.querySelector("[data-flow-failed-breaks-status]")?.textContent
+    ).toContain("Session 2026-10-30");
+
+    const toggle = container.querySelector<HTMLButtonElement>(
+      "[data-flow-heatmap-failed-breaks-toggle]"
+    );
+    expect(toggle?.textContent).toBe("Failed breaks: On");
+    await act(async () => toggle?.click());
+    expect(toggle?.textContent).toBe("Failed breaks: Off");
+    expect(container.querySelector("[data-flow-failed-break]")).toBeNull();
+    expect(container.querySelector("[data-flow-failed-breaks]")).toBeNull();
+  });
+
+  it("draws a mark without its line when the level is off the chart, and reports a failed read", async () => {
+    const breaks = labFlowFailedBreaks();
+    const container = await mount(
+      <FlowLiquidityHeatmapPanel
+        document={labFlowLiquidityHeatmap("NQ", 60)}
+        failedBreaks={{
+          document: {
+            ...breaks,
+            signals: breaks.signals
+              .slice(1, 2)
+              .map((signal) => ({ ...signal, level: 1 })),
+          },
+          failure,
+        }}
+        failure={null}
+        refreshMs={60_000}
+        symbol="NQ"
+      />
+    );
+    expect(
+      container.querySelectorAll("[data-flow-failed-break] line")
+    ).toHaveLength(0);
+    expect(
+      container.querySelector("[data-flow-failed-breaks-error]")?.textContent
+    ).toBe(
+      "Failed breaks not loaded: SERVICE_UNAVAILABLE: history timeout · retrying every 60 s"
+    );
+  });
+
+  it("shows only the verdict and the error while no failed-break document is loaded", async () => {
+    const container = await mount(
+      <FlowLiquidityHeatmapPanel
+        document={nq}
+        failedBreaks={{ document: null, failure }}
+        failure={null}
+        refreshMs={60_000}
+        symbol="NQ"
+      />
+    );
+    const section = container.querySelector("[data-flow-failed-breaks]");
+    expect(section?.getAttribute("data-flow-failed-breaks")).toBe("loading");
+    expect(section?.querySelector("table")).toBeNull();
+    expect(
+      section?.querySelector("[data-flow-failed-breaks-status]")
+    ).toBeNull();
+  });
+
+  it("has no failed-break toggle for a symbol without the rule", async () => {
+    const container = await mount(
+      <FlowLiquidityHeatmapPanel
+        document={es}
+        failure={null}
+        refreshMs={60_000}
+        symbol="ES"
+      />
+    );
+    expect(
+      container.querySelector("[data-flow-heatmap-failed-breaks-toggle]")
+    ).toBeNull();
   });
 });

@@ -57,6 +57,7 @@ import {
 import { labReadOnly } from "../fixtures/core.ts";
 import {
   labFlowControl,
+  labFlowFailedBreaks,
   labFlowHedgingPressure,
   labFlowLiquidityHeatmap,
   labFlowLiveDomStream,
@@ -196,6 +197,7 @@ const labPapersGateway: PapersGateway = {
 
 const labFlowGateway: FlowGateway = {
   control: ({ group }) => Promise.resolve(labFlowControl(group)),
+  failedBreaks: () => Promise.resolve(labFlowFailedBreaks()),
   hedgingPressure: ({ symbol }) =>
     Promise.resolve(labFlowHedgingPressure(symbol)),
   liquidityHeatmap: ({ minutes, symbol }) =>
