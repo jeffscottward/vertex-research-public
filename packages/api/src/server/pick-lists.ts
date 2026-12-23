@@ -230,17 +230,20 @@ const sameBucketState = (
   });
 };
 
+const sectorMap = (
+  rows: readonly PickListBucketSectorRow[]
+): Map<string, string> =>
+  new Map(rows.map(({ symbol, sector }) => [symbol, sector]));
+
 /**
- * Newest known sector per symbol: the latest snapshot's, else the one stored at the last Make or
- * Refresh bucket. A blank sector counts as unknown, not as "no sector".
+ * Sector per symbol to store with the bucket: the latest snapshot's, else the one already stored.
+ * A blank sector counts as unknown, not as "no sector".
  */
 const knownSectors = ({
   bucketSectors,
   latest,
 }: PickListWithLatest): Map<string, string> => {
-  const sectors = new Map(
-    bucketSectors.map(({ symbol, sector }) => [symbol, sector])
-  );
+  const sectors = sectorMap(bucketSectors);
   for (const { symbol, sector } of latest.members)
     if (sector !== null) sectors.set(symbol, sector);
   return sectors;
@@ -250,7 +253,7 @@ const sameSectors = (
   stored: readonly PickListBucketSectorRow[],
   next: readonly PickListBucketSectorRow[]
 ): boolean => {
-  const current = new Map(stored.map(({ symbol, sector }) => [symbol, sector]));
+  const current = sectorMap(stored);
   return (
     current.size === next.length &&
     next.every(({ symbol, sector }) => current.get(symbol) === sector)
@@ -759,7 +762,10 @@ const proposal = api.pickLists.proposal
             ? undefined
             : basketById.get(entry.list.bucketBasketId);
         if (symbol === null || basket === undefined) return [];
-        const sectors = knownSectors(entry);
+        const sectors = new Map(
+          entry.latest.members.map((member) => [member.symbol, member.sector])
+        );
+        const stored = sectorMap(entry.bucketSectors);
         return [
           {
             bucketSymbol: symbol,
@@ -767,6 +773,7 @@ const proposal = api.pickLists.proposal
             listName: entry.list.name,
             members: basket.members.map((member) => ({
               sector: sectors.get(member.symbol) ?? null,
+              storedSector: stored.get(member.symbol) ?? null,
               symbol: member.symbol,
             })),
           },
