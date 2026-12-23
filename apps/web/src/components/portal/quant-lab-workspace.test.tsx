@@ -81,7 +81,7 @@ describe("QuantLabWorkspace", () => {
       container.querySelectorAll(
         'nav[aria-label="Quant lab calculators"] button'
       )
-    ).toHaveLength(CALCULATORS.length + 3);
+    ).toHaveLength(CALCULATORS.length + 5);
 
     // Default active calculator renders with SVG distribution chart and KPI tiles
     expect(

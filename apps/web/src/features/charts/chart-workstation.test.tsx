@@ -20,6 +20,8 @@ import type {
   OrderflowProfilesOverlay,
   OrderflowProfilesSelection,
   SeriesPane,
+  StructureStudiesOverlay,
+  StructureStudiesSelection,
 } from "./types.ts";
 import type { Drawing, DrawingPoint } from "./workstation.ts";
 
@@ -1347,5 +1349,82 @@ describe("chart workstation series pane", () => {
       "Footprint overlay could not be drawn on the chart."
     );
     expect(unsub).not.toHaveBeenCalled();
+  });
+
+  it("wires structureStudies to renderer, data window, and object tree and catches errors", async () => {
+    const setStructureStudies = vi.fn(
+      (_overlay: StructureStudiesOverlay | null) => undefined
+    );
+    const ok = { ...fakeRenderer().renderer, setStructureStudies };
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const selection: StructureStudiesSelection = {
+      harmonicFib: false,
+      liquiditySweep: false,
+      mtfStructure: true,
+      multiOscDiv: false,
+      smcObFvg: true,
+      wyckoff: false,
+    };
+    await act(async () =>
+      root.render(
+        <ChartWorkstation
+          candles={candles}
+          captions={captions}
+          factory={async () => ok}
+          label="SPY 1 day bars"
+          markers={[]}
+          pricePrecision={2}
+          storage={null}
+          structureStudies={selection}
+          studies={{ ema: [], sma: [], volume: true }}
+          symbol="SPY"
+        />
+      )
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(setStructureStudies).toHaveBeenCalledWith(
+      expect.objectContaining({ selection })
+    );
+    expect(host.textContent).toContain("MTF Structure");
+    expect(host.textContent).toContain("SMC ·");
+
+    // Renderer error surfaces in status without crashing
+    const throwing = {
+      ...fakeRenderer().renderer,
+      setStructureStudies: vi.fn((next: StructureStudiesOverlay | null) => {
+        if (next !== null) throw new Error("structure fail");
+      }),
+    };
+    const errHost = document.createElement("div");
+    document.body.append(errHost);
+    const errRoot = createRoot(errHost);
+    roots.push(errRoot);
+    await act(async () =>
+      errRoot.render(
+        <ChartWorkstation
+          candles={candles}
+          captions={captions}
+          factory={async () => throwing}
+          label="SPY 1 day bars"
+          markers={[]}
+          pricePrecision={2}
+          storage={null}
+          structureStudies={selection}
+          studies={{ ema: [], sma: [], volume: true }}
+          symbol="SPY"
+        />
+      )
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(errHost.textContent).toContain(
+      "Structure study overlays could not be drawn on the chart."
+    );
   });
 });
