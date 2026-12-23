@@ -109,6 +109,7 @@ import { optionsChainRouter } from "./options-chain.ts";
 import { paperOrdersRouter } from "./paper-orders.ts";
 import { pickListsRouter } from "./pick-lists.ts";
 import { playsRouter } from "./plays.ts";
+import { marginAlertRouter } from "./margin-alert.ts";
 import { portfolioMonitorRouter } from "./portfolio-monitor.ts";
 import { priceAlertsRouter } from "./price-alerts.ts";
 import { openbbPriceFreshnessRouter } from "./price-freshness.ts";
@@ -1847,6 +1848,7 @@ export const appRouter = api.router({
   pickLists: pickListsRouter,
   plays: playsRouter,
   portfolioMonitor: portfolioMonitorRouter,
+  marginAlert: marginAlertRouter,
   preferences: {
     get: preferencesGet,
     theme: { get: themeGet, update: themeUpdate },

@@ -473,6 +473,51 @@ describe("portfolio monitor summary", () => {
     return expect(byKey["realized"]?.tone).toBe("flat");
   });
 
+  it("marks high margin use and stale margin data on the Maintenance Margin stat", () => {
+    // Tuesday 10:00 New York, inside the regular session.
+    const session = Date.parse("2026-12-22T15:00:00.000Z");
+    const statFor = (
+      maintMarginReq: number,
+      ageMinutes: number,
+      equity = 20_000
+    ) => {
+      const base = fixtureSnapshot({}, session);
+      return summaryStats(
+        {
+          ...base,
+          status: {
+            ...base.status,
+            generatedAt: new Date(session).toISOString(),
+            marginAsOf: new Date(session - ageMinutes * 60_000).toISOString(),
+          },
+          summary: {
+            ...base.summary,
+            equityWithLoanValue: equity,
+            maintMarginReq,
+          },
+        },
+        session
+      ).find((stat) => stat.key === "maintMargin");
+    };
+    expect(statFor(2500, 1)).toMatchObject({
+      sub: "12.5% of equity",
+      tone: "none",
+    });
+    expect(statFor(11_000, 1)).toMatchObject({
+      sub: "55.0% of equity (warning)",
+      tone: "none",
+    });
+    expect(statFor(17_000, 1)).toMatchObject({
+      sub: "85.0% of equity (critical)",
+      tone: "negative",
+    });
+    expect(statFor(2500, 1, -10)?.sub).toBe("Above equity (critical)");
+    expect(statFor(2500, 25)).toMatchObject({
+      sub: "Stale: the last IBKR account update is 25 min old",
+      tone: "none",
+    });
+  });
+
   it("leaves sub lines empty when inputs are missing", () => {
     const snapshot = fixtureSnapshot(
       {

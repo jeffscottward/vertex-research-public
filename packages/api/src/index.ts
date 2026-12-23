@@ -50,6 +50,7 @@ export {
   formatConnectivityAlert,
   formatConnectivityRecovery,
 } from "./connectivity-health.ts";
+export { assessMargin } from "./margin-alert.ts";
 export type {
   AccountProfileOutput,
   AddressCreateInput,

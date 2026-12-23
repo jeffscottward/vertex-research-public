@@ -39,6 +39,15 @@ The last confirmed mode, its time and the outage start are kept in SQLite in the
 (`/var/lib/vertex-portfolio/account-mode.sqlite`), so a disconnect or a restart does not lose them. The file
 holds mode words and times only, no account codes.
 
+## Margin data time
+
+`summaryAsOf` (1.2.0) is the time of the last account summary value (margin, equity, cash). `dataAsOf` also moves
+with P&L callbacks, so it cannot show that the margin values stopped. The margin alert
+([docs](../../../docs/vertex-rebuild/margin-alert.md)) uses `summaryAsOf`.
+
+`summary` is the total of all accounts. `highestMarginUse` (1.2.0) holds the maintenance margin and equity of the
+account with the highest margin use, without its code. `complete` is false when some account sent no usable values.
+
 ## Endpoints (bearer `VERTEX_STATUS_TOKEN`)
 
 - `GET /vertex-portfolio/v1/snapshot` -> `vertex-portfolio-snapshot-v1`
@@ -54,7 +63,7 @@ holds mode words and times only, no account codes.
 ## Deploy
 
 Order: deploy the Vertex API and web build first, then this service. The API before 1.1.0 support has a
-strict upstream schema and rejects the new snapshot fields.
+strict upstream schema and rejects the new snapshot fields. The same applies to 1.2.0 (`summaryAsOf`, `highestMarginUse`).
 
 From the rig: `node ~/.local/state/vertex-vps-status/deploy-portfolio.mjs`
 (set `VERTEX_INFRA_DIR` to another `infra/quant-vps` checkout if needed). It runs `install-portfolio.sh` as

@@ -1,4 +1,5 @@
 import {
+  assessMargin,
   ibkrGatewayHealth,
   ibkrStaleAfterSeconds,
   isIbkrDataStale,
@@ -368,6 +369,32 @@ export const dailyPnlPct = (daily: Num, nlv: Num): number | null => {
     : null;
 };
 
+// Same limits as the margin alert (marginAlert.check): the level is a word, not only a color.
+const marginStatSub = (
+  snapshot: PortfolioMonitorOutput,
+  nowMs: number
+): Pick<SummaryStat, "sub" | "tone"> => {
+  const { staleReason, useLevel, usePct } = assessMargin(
+    snapshot,
+    new Date(nowMs)
+  );
+  // The values are there but old; missing values already say so in the stat itself.
+  const { equityWithLoanValue, maintMarginReq } = snapshot.summary;
+  if (
+    staleReason !== null &&
+    maintMarginReq !== null &&
+    equityWithLoanValue !== null
+  )
+    return { sub: `Stale: ${staleReason}`, tone: "none" };
+  if (useLevel === null) return { sub: null, tone: "none" };
+  const use =
+    usePct === null ? "Above equity" : `${usePct.toFixed(1)}% of equity`;
+  return {
+    sub: useLevel === "ok" ? use : `${use} (${useLevel})`,
+    tone: useLevel === "critical" ? "negative" : "none",
+  };
+};
+
 // `nowMs` dates the "since" of a withheld snapshot (see missingValue).
 export const summaryStats = (
   snapshot: PortfolioMonitorOutput,
@@ -381,10 +408,6 @@ export const summaryStats = (
   const grossShare = ratio(
     s.grossPositionValue === null ? null : s.grossPositionValue * 100,
     nlv
-  );
-  const marginUse = ratio(
-    s.maintMarginReq === null ? null : s.maintMarginReq * 100,
-    s.equityWithLoanValue
   );
   const plain = (
     key: string,
@@ -441,12 +464,10 @@ export const summaryStats = (
       s.cushion === null ? null : `Cushion ${(s.cushion * 100).toFixed(1)}%`
     ),
     plain("initMargin", "Initial Margin", s.initMarginReq),
-    plain(
-      "maintMargin",
-      "Maintenance Margin",
-      s.maintMarginReq,
-      marginUse === null ? null : `${marginUse.toFixed(1)}% of equity`
-    ),
+    {
+      ...plain("maintMargin", "Maintenance Margin", s.maintMarginReq),
+      ...marginStatSub(snapshot, nowMs),
+    },
     plain("equityWithLoan", "Equity w/ Loan", s.equityWithLoanValue),
   ];
 };
