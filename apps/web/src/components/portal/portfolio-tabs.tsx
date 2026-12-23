@@ -19,6 +19,7 @@ import { PortfolioMonitor } from "./portfolio-monitor.tsx";
 import {
   createBrowserIbkrMonitorGateway,
   type PortfolioMonitorGateway,
+  type PortfolioRiskGateway,
 } from "./portfolio-monitor-client.ts";
 import {
   readStored,
@@ -26,6 +27,7 @@ import {
   writeStored,
 } from "./portfolio-monitor-controls.tsx";
 import { MONITOR_SECTIONS } from "./portfolio-monitor-model.ts";
+import { PortfolioRiskReport } from "./portfolio-risk-report.tsx";
 import { VertexOrders } from "./vertex-orders.tsx";
 import {
   createBrowserVertexOrdersGateway,
@@ -40,6 +42,7 @@ const PORTFOLIO_VIEW_PARAM = "tab";
 
 const PORTFOLIO_VIEWS = [
   ...MONITOR_SECTIONS,
+  "risk",
   "projection",
   "orders",
   "paper",
@@ -88,6 +91,7 @@ interface PortfolioTabsProps {
   readonly projection: ReactNode;
   readonly recoveryConfigured?: boolean;
   readonly recoveryGateway?: IbkrRecoveryGateway;
+  readonly riskGateway?: PortfolioRiskGateway;
 }
 
 // Portfolio home (owner 2026-11-04): page header -> collapsible account Summary -> one sticky
@@ -106,6 +110,7 @@ export const PortfolioTabs = ({
   owner = false,
   recoveryConfigured = false,
   recoveryGateway,
+  riskGateway,
 }: PortfolioTabsProps) => {
   const [view, setView] = useStoredState(
     PORTFOLIO_VIEW_STORAGE_KEY,
@@ -152,6 +157,15 @@ export const PortfolioTabs = ({
   const defaultTab =
     ordersGateway === undefined && view === "orders" ? "positions" : view;
   const extraTabs = [
+    {
+      content: (
+        <PortfolioRiskReport
+          {...(riskGateway === undefined ? {} : { gateway: riskGateway })}
+        />
+      ),
+      label: "Risk",
+      value: "risk",
+    },
     {
       content: projection,
       label: "Projection",

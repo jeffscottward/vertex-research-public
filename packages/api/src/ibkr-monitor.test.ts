@@ -30,6 +30,7 @@ import {
 } from "./server/ibkr-monitor.ts";
 import { MCP_TOOLS } from "./server/mcp.ts";
 import { AGENT_API_KEY_READ_PROCEDURES } from "./server/operator-access.ts";
+import { setPortfolioRiskOptionsForTesting } from "./server/portfolio-risk.ts";
 
 // Fictional account data only. The account-code-shaped string is a synthetic test value.
 const at = new Date("2026-10-21T14:00:05.000Z");
@@ -762,6 +763,60 @@ const expectCode = async (
     expect(error).toMatchObject({ code, status });
   }
 };
+
+describe("ibkrMonitor.riskReport procedure", () => {
+  afterEach(() => {
+    setPortfolioRiskOptionsForTesting({});
+  });
+
+  it("is operator-only and never calls upstream for denied callers", async () => {
+    const doFetch = vi.fn(async () => jsonResponse(upstream()));
+    setIbkrMonitorFetchOptionsForTesting({ fetch: doFetch, now: () => at });
+    await expectCode(
+      clientFor(null, BASE).ibkrMonitor.riskReport({}),
+      "UNAUTHORIZED",
+      401
+    );
+    await expectCode(
+      clientFor(session("outsider"), BASE).ibkrMonitor.riskReport({}),
+      "FORBIDDEN",
+      403
+    );
+    expect(doFetch).not.toHaveBeenCalled();
+  });
+
+  it("reports the ibkr-monitor positions and names the missing history", async () => {
+    setIbkrMonitorFetchOptionsForTesting({
+      fetch: async () => jsonResponse(upstream()),
+      now: () => at,
+    });
+    setPortfolioRiskOptionsForTesting({ now: () => at });
+    const report = await clientFor(
+      session("operator"),
+      BASE
+    ).ibkrMonitor.riskReport({});
+    expect(report.asOf).toBe(at.toISOString());
+    expect(report.summary).toHaveLength(3);
+    expect(report.valueAtRisk).toBeNull();
+    expect(report.coverage.modelled).toBeGreaterThan(0);
+    // VERTEX_HISTORY_URL is not set in this context: every symbol says why it has no closes.
+    expect(report.coverage.missingHistory[0]?.symbol).toBe("SPY");
+    expect(
+      report.coverage.missingHistory.every((row) => row.reason.length > 0)
+    ).toBe(true);
+    setPortfolioRiskOptionsForTesting({});
+    const later = await clientFor(
+      session("operator"),
+      BASE
+    ).ibkrMonitor.riskReport({});
+    expect(later.asOf).not.toBe(at.toISOString());
+    await expectCode(
+      clientFor(session("operator"), null).ibkrMonitor.riskReport({}),
+      "NOT_CONFIGURED",
+      503
+    );
+  });
+});
 
 describe("ibkrMonitor.snapshot procedure", () => {
   it("is operator-only and never calls upstream for denied callers", async () => {
