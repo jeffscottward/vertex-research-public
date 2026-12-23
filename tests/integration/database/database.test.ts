@@ -164,6 +164,7 @@ const VERTEX_PRIMARY_KEYS: Readonly<Record<string, string>> = {
   option_chain_snapshots: "id",
   paper_captures: "id",
   passkey: "id",
+  pick_list_bucket_sectors: "pick_list_id,symbol",
   pick_list_members: "snapshot_id,symbol",
   pick_list_snapshots: "id",
   pick_lists: "id",

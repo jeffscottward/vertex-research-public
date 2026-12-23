@@ -752,6 +752,7 @@ export {
 } from "./paper-orders.ts";
 export type {
   ImportPickListSnapshotInput,
+  PickListBucketSectorRow,
   PickListImportMethod,
   PickListMemberRow,
   PickListMemberSector,

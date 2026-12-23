@@ -883,6 +883,13 @@
       "when": 1798000699456,
       "tag": "0125_valuation_scan",
       "breakpoints": true
+    },
+    {
+      "idx": 126,
+      "version": "7",
+      "when": 1798045418629,
+      "tag": "0126_pick_list_bucket_sectors",
+      "breakpoints": true
     }
   ]
 }
