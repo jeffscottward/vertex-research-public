@@ -143561,8 +143561,9 @@
                         {
                           "enum": [
                             "contract_roll",
-                            "contract_unknown",
-                            "prior_incomplete"
+                            "contract_not_stored",
+                            "prior_incomplete",
+                            "night_incomplete"
                           ],
                           "type": "string"
                         },
