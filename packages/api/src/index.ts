@@ -227,6 +227,7 @@ export * from "./contracts/smart-money.ts";
 export * from "./contracts/strategy-definitions.ts";
 export * from "./contracts/strategy-library.ts";
 export * from "./contracts/stress-audit.ts";
+export * from "./contracts/research-rigor.ts";
 // The System Status page (apps/web) derives its types from the output type; its lab fixture test
 // parses with the schema, and it refreshes at the contract interval. Nothing else of the feature
 // is read outside this package.
@@ -408,6 +409,37 @@ export {
   type StrategyStressAuditInput,
   type StressAuditInput,
 } from "./quant-lab/quant-stress-audit.ts";
+export {
+  auditStrategySpec,
+  evaluateBacktestSkeptic,
+  scanBacktestSourceForLookahead,
+} from "./quant-lab/quant-backtest-skeptic.ts";
+export {
+  appendDecisionLedgerEntry,
+  DECISION_LEDGER_GENESIS_HASH,
+  type NewDecisionLedgerInput,
+  verifyDecisionLedger,
+} from "./quant-lab/quant-decision-ledger.ts";
+export { inspectFinancialTextForInjection } from "./quant-lab/quant-info-injection-guard.ts";
+export {
+  analyzeMicrostructure,
+  decomposeImplementationShortfall,
+  estimateKyleLambda,
+  type ImplementationShortfallResult,
+  type KyleLambdaResult,
+  type MeanReversionHalfLifeResult,
+  MicrostructureInputError,
+  meanReversionHalfLife,
+  microprice,
+  orderBookImbalance,
+  type SquareRootImpactResult,
+  squareRootMarketImpact,
+  validateMicrostructureInput,
+} from "./quant-lab/quant-microstructure.ts";
+export {
+  evaluatePaperToLiveReadiness,
+  evaluatePostTradeReview,
+} from "./quant-lab/quant-paper-readiness.ts";
 export { OWNER_RISK_CAPS, suggestAllocation } from "./risk-allocator.ts";
 export {
   type AggregateGreeks,
