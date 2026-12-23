@@ -1,6 +1,12 @@
 import { IBKR_SCANNER_PRESET_INFO } from "../../packages/api/src/contracts/ibkr-scanner.ts";
 import { toIbkrScannerOutput } from "../../packages/api/src/server/ibkr-monitor.ts";
-import { E2E_IDENTITIES, expect, signInAs, test } from "./fixtures.ts";
+import {
+  E2E_IDENTITIES,
+  expect,
+  expectHydrated,
+  signInAs,
+  test,
+} from "./fixtures.ts";
 import { captureMockEvidence, findLayoutProblems } from "./helpers/evidence.ts";
 
 // IBKR scanner (card vertex-quants-md-ibkr-scanner). The E2E server has no ibkr-monitor URL, so
@@ -50,7 +56,9 @@ for (const viewport of [
 
     await page.goto("/pick-lists");
     const scanner = page.getByRole("region", { name: "IBKR scanner" });
-    await scanner.getByRole("button", { name: "Run scan" }).click();
+    const runScan = scanner.getByRole("button", { name: "Run scan" });
+    await expectHydrated(runScan);
+    await runScan.click();
     await expect(
       scanner.getByRole("list", { name: "Themes" }).getByRole("listitem")
     ).toHaveText([/Technology 2/u, /Energy 1/u, /No stored sector 1/u]);
@@ -70,7 +78,9 @@ for (const viewport of [
 
     await page.goto("/research/screen");
     const panel = page.getByRole("region", { name: "IBKR scanner" });
-    await panel.getByRole("button", { name: "Run scan" }).click();
+    const runScreenScan = panel.getByRole("button", { name: "Run scan" });
+    await expectHydrated(runScreenScan);
+    await runScreenScan.click();
     await expect(
       panel.getByRole("columnheader", { name: "Research screen" })
     ).toBeVisible();
