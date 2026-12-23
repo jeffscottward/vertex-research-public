@@ -63,6 +63,23 @@ const render = async (id: string, query = ""): Promise<HTMLElement> => {
   return host;
 };
 
+describe("flow lab entry", () => {
+  it("shows the failed breaks of the NQ fixture", async () => {
+    const host = await render("flow");
+    const nq = host.querySelector<HTMLButtonElement>(
+      '[data-flow-symbol] [data-pill-value="NQ"]'
+    );
+    await act(async () => nq?.click());
+    const depth = host.querySelector<HTMLButtonElement>(
+      '[data-flow-tab="depth"]'
+    );
+    await act(async () => depth?.click());
+    expect(host.querySelectorAll("[data-flow-failed-breaks-row]")).toHaveLength(
+      3
+    );
+  });
+});
+
 describe("research lab fixtures", () => {
   it("match the API output schemas", () => {
     expect(() => {

@@ -292,6 +292,22 @@ describe("flow.failedBreaks assembly", () => {
     });
   });
 
+  it("names a roll and a missing contract name together", async () => {
+    const stored = [...monday, ...session(TUESDAY, -930, 60)];
+    const evening = Date.parse("2026-12-14T22:30:00Z");
+    const open = Date.parse("2026-12-15T14:30:00Z");
+    const document = await load(
+      repositoryOf(stored, (at) => {
+        if (at.getTime() < evening) return "NQZ6";
+        return at.getTime() < open ? null : "NQH7";
+      })
+    );
+    expect(document.levelNotes).toEqual([
+      "contract_not_stored",
+      "contract_roll",
+    ]);
+  });
+
   it("does not let trading after an early close hide missing minutes", async () => {
     const monday30 = session("2026-11-30", -930, 60);
     const friday = session("2026-11-27", 0, 225, { 5: [120, 80, 100] });

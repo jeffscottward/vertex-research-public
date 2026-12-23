@@ -189,7 +189,8 @@ const levelsOf = (
   const notes: FlowFailedBreaks["levelNotes"] = [];
   if (!whole) notes.push("prior_incomplete");
   if (names.includes(null)) notes.push("contract_not_stored");
-  else if (new Set(names).size > 1) notes.push("contract_roll");
+  if (newest !== null && names.some((name) => name !== null && name !== newest))
+    notes.push("contract_roll");
   if (!wholeNight) notes.push("night_incomplete");
   return {
     levels: {
