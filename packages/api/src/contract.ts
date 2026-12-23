@@ -50,6 +50,7 @@ import { academyContract } from "./contracts/academy.ts";
 import { instantBacktestContract } from "./contracts/instant-backtest.ts";
 import { monkeyTestContract } from "./contracts/monkey-test.ts";
 import { stressAuditContract } from "./contracts/stress-audit.ts";
+import { researchRigorContract } from "./contracts/research-rigor.ts";
 import { playsContract } from "./contracts/plays.ts";
 import { setupReplayContract } from "./contracts/setup-replay.ts";
 import { researchLensesContract } from "./contracts/research-lenses.ts";
@@ -366,6 +367,7 @@ export const appContract = {
   instantBacktest: instantBacktestContract,
   monkeyTest: monkeyTestContract,
   stressAudit: stressAuditContract,
+  researchRigor: researchRigorContract,
   setupReplay: setupReplayContract,
   plays: playsContract,
   academy: academyContract,
