@@ -55,8 +55,8 @@ const fill = (
   exchange: "SMART",
   execId: "e1",
   localSymbol: "",
-  permId: null,
   orderRef: "",
+  permId: null,
   price: 100,
   realized: 0,
   secType: "STK",
@@ -207,11 +207,11 @@ describe("JournalReport status and contracts", () => {
     const mismatch = await render(
       <JournalReport
         account={{
+          count: 0,
           mode: null,
-          modeSource: null,
           modeConfirmedAt: null,
           modeError: "mismatch",
-          count: 0,
+          modeSource: null,
         }}
         executions={[]}
         status={status({ connected: false, dataAsOf: null })}
@@ -378,5 +378,119 @@ describe("TradeJournal", () => {
     const container = await render(<TradeJournal source="portfolio-monitor" />);
     expect(snapshot).toHaveBeenCalledWith({});
     expect(container.querySelector('[data-journal="report"]')).not.toBeNull();
+  });
+
+  it("renders behavioral autopsy with wash-sale, tilt, leaks, and post-mortem panels, plus all-win neutral state", async () => {
+    const richFills: PortfolioMonitorExecution[] = [
+      fill({
+        commission: 1,
+        execId: "r1",
+        permId: 501,
+        price: 5,
+        realized: -200,
+        secType: "OPT",
+        shares: 1,
+        side: "SLD",
+        symbol: "AAPL",
+        time: "20261001 10:00:00 US/Eastern",
+      }),
+      fill({
+        commission: 1,
+        execId: "r2",
+        permId: 502,
+        price: 5,
+        realized: -150,
+        secType: "OPT",
+        shares: 1,
+        side: "SLD",
+        symbol: "AAPL",
+        time: "20261001 10:05:00 US/Eastern",
+      }),
+      fill({
+        commission: 1,
+        execId: "r3",
+        permId: 503,
+        price: 5,
+        realized: 0,
+        secType: "OPT",
+        shares: 1,
+        side: "BOT",
+        symbol: "AAPL",
+        time: "20261010 10:00:00 US/Eastern",
+      }),
+    ];
+    const container = await render(
+      <JournalReport
+        executions={richFills}
+        plans={[
+          {
+            attachedExitPlan: {
+              entryThesis: "Defined-risk debit call",
+              profitTargetPrice: 8,
+              stopLossPrice: 4,
+            },
+            contractLabel: "AAPL 261030C220",
+            entryPrice: 5,
+            id: "p-closed",
+            permId: 501,
+            quantity: 1,
+            status: "closed",
+            symbol: "AAPL",
+          },
+          {
+            attachedExitPlan: {
+              entryThesis: "Open setup",
+              profitTargetPrice: 9,
+              stopLossPrice: 3,
+            },
+            contractLabel: "SPY 261030C580",
+            entryPrice: 5,
+            id: "p-open",
+            permId: 999,
+            quantity: 1,
+            status: "prepared",
+            symbol: "SPY",
+          },
+        ]}
+      />
+    );
+    expect(container.querySelector('[data-journal="autopsy"]')).not.toBeNull();
+    expect(
+      container.querySelector('[data-journal="top-leaks"]')
+    ).not.toBeNull();
+    expect(
+      container.querySelector('[data-journal="wash-sales"]')
+    ).not.toBeNull();
+    expect(
+      container.querySelector('[data-journal="post-mortems"]')
+    ).not.toBeNull();
+    expect(text(container)).toContain("US 30-day wash-sale window flags");
+    expect(text(container)).toContain("tilt-reentry");
+
+    // All-win execution set: no losses, no leaks, no wash-sales, profitFactor null ("—")
+    const winsOnly = await render(
+      <JournalReport
+        executions={[
+          fill({
+            execId: "win-only",
+            permId: 601,
+            realized: 100,
+            time: "20261001 10:00:00 US/Eastern",
+          }),
+        ]}
+      />
+    );
+    expect(winsOnly.querySelector('[data-journal="autopsy"]')).not.toBeNull();
+    expect(winsOnly.querySelector('[data-journal="top-leaks"]')).toBeNull();
+    expect(winsOnly.querySelector('[data-journal="wash-sales"]')).toBeNull();
+    expect(winsOnly.querySelector('[data-journal="post-mortems"]')).toBeNull();
+
+    // Open fills only (zero closed trades): autopsy omitted
+    const openOnly = await render(
+      <JournalReport
+        executions={[fill({ execId: "open-only", realized: 0 })]}
+      />
+    );
+    expect(openOnly.querySelector('[data-journal="autopsy"]')).toBeNull();
   });
 });

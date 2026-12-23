@@ -156,5 +156,15 @@ describe("buildQuantLabChartModel", () => {
           "0.01 -0.02 0.015 -0.01 0.02 -0.015 0.01 -0.02 0.012 -0.011 0.009 -0.013",
       })?.kind
     ).toBe("multi-line");
+
+    // PMCC diagonal upside-risk branch
+    const pmcc = CALCULATORS.find((c) => c.section === "pmcc-diagonal");
+    if (pmcc === undefined) throw new Error("missing pmcc-diagonal");
+    const pmccUnsafe = buildQuantLabChartModel("pmcc-diagonal", {
+      ...defaultValues(pmcc),
+      shortStrike: "95",
+    });
+    expect(pmccUnsafe?.kind).toBe("multi-line");
+    expect(pmccUnsafe?.subtitle).toContain("Upside risk");
   });
 });

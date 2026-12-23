@@ -11,6 +11,7 @@ import {
   type PortfolioMonitorStatus,
 } from "@darkfactory/api";
 import {
+  Badge,
   Button,
   cn,
   EmptyState,
@@ -34,6 +35,7 @@ import { TickerLink } from "../ticker-link.tsx";
 import { OperatorAccessRequired } from "./agent-ops-client.tsx";
 import { type ApiFailureKind, describeApiFailure } from "./api-failure.ts";
 import { accountDataWithheld } from "./portfolio-monitor-model.ts";
+import { buildTradeJournalAutopsy } from "./trade-journal-autopsy.ts";
 import { CumulativeRealizedChart } from "./trade-journal-chart.tsx";
 import {
   createBrowserJournalLoader,
@@ -269,6 +271,242 @@ const JournalStatusLine = ({
   </p>
 );
 
+const JournalAutopsySection = ({
+  executions,
+  plans,
+}: Readonly<{
+  executions: readonly PortfolioMonitorExecution[];
+  plans?: readonly JournalAttachedTradePlan[] | undefined;
+}>) => {
+  const autopsy = buildTradeJournalAutopsy(executions, plans);
+  if (autopsy.closedTradeCount === 0 || autopsy.expectancy === null)
+    return null;
+
+  return (
+    <div className="space-y-6" data-journal="autopsy">
+      <Panel
+        description="Read-only behavioral autopsy, tilt/revenge detection, US 30-day wash-sale watch, and losing-trade process classification over IBKR executions."
+        title="Behavioral autopsy & risk hygiene"
+      >
+        <div className="space-y-4">
+          <KpiRow label="Behavioral autopsy summary">
+            <KpiCard
+              label="Profit factor"
+              value={
+                autopsy.profitFactor === null
+                  ? "Needs wins & losses"
+                  : autopsy.profitFactor.toFixed(2)
+              }
+            />
+            <KpiCard
+              label="Expectancy / trade"
+              value={
+                <span className={pnlTextClass(autopsy.expectancy)}>
+                  {formatSignedMoney(autopsy.expectancy)}
+                </span>
+              }
+            />
+            <KpiCard
+              label="Tilt / revenge flags"
+              value={
+                <span
+                  className={
+                    autopsy.tiltFlags.length > 0
+                      ? "text-destructive"
+                      : "text-success-foreground"
+                  }
+                >
+                  {autopsy.tiltFlags.length} (
+                  {formatSignedMoney(autopsy.tiltPnlImpact)})
+                </span>
+              }
+            />
+            <KpiCard
+              label="30-day wash-sale watch"
+              value={
+                <span
+                  className={
+                    autopsy.washSaleFlags.length > 0
+                      ? "text-destructive"
+                      : "text-success-foreground"
+                  }
+                >
+                  {autopsy.washSaleFlags.length} ($
+                  {autopsy.washSaleAtRiskLoss.toFixed(0)})
+                </span>
+              }
+            />
+          </KpiRow>
+
+          {autopsy.topLeaks.length > 0 ? (
+            <div className="space-y-2" data-journal="top-leaks">
+              <h3 className="font-medium text-foreground text-sm">
+                Top ranked leaks
+              </h3>
+              <ul className="space-y-2">
+                {autopsy.topLeaks.map((leak) => (
+                  <li
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm"
+                    key={leak.id}
+                  >
+                    <div>
+                      <span className="font-medium text-foreground">
+                        {leak.title}
+                      </span>
+                      <p className="text-muted-foreground text-xs">
+                        {leak.detail}
+                      </p>
+                    </div>
+                    <Badge variant="outline">
+                      ${leak.impactDollars.toFixed(2)}
+                    </Badge>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
+          <TableScroll label="Session window P&L" minWidth="32rem">
+            <Table data-journal="session-buckets">
+              <TableCaption className="sr-only">
+                Realized P&L by US/Eastern session window
+              </TableCaption>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Session window</TableHead>
+                  <TableHead className="text-right">Trades</TableHead>
+                  <TableHead className="text-right">Win rate</TableHead>
+                  <TableHead className="text-right">Realized P&L</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {autopsy.sessionBuckets.map((bucket) => (
+                  <TableRow key={bucket.id}>
+                    <TableCell className="font-medium">
+                      {bucket.label}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {bucket.trades}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {formatPercent(bucket.winRate)}
+                    </TableCell>
+                    <TableCell
+                      className={cn(
+                        "text-right tabular-nums",
+                        pnlTextClass(bucket.realized)
+                      )}
+                    >
+                      {formatSignedMoney(bucket.realized)}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableScroll>
+
+          {autopsy.washSaleFlags.length > 0 ? (
+            <div className="space-y-2" data-journal="wash-sales">
+              <h3 className="font-medium text-foreground text-sm">
+                US 30-day wash-sale window flags
+              </h3>
+              <p className="text-muted-foreground text-xs">
+                Research aid only; verify disallowed loss basis adjustments
+                against broker 1099-B statements.
+              </p>
+              <TableScroll label="US 30-day wash-sale flags" minWidth="36rem">
+                <Table>
+                  <TableCaption className="sr-only">
+                    US 30-day wash-sale window flags
+                  </TableCaption>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Symbol</TableHead>
+                      <TableHead>Loss date</TableHead>
+                      <TableHead>Repurchase</TableHead>
+                      <TableHead className="text-right">Days apart</TableHead>
+                      <TableHead>Clear after</TableHead>
+                      <TableHead className="text-right">At-risk loss</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {autopsy.washSaleFlags.map((flag) => (
+                      <TableRow key={flag.tradeKey}>
+                        <TableCell className="font-medium">
+                          {flag.symbol}
+                        </TableCell>
+                        <TableCell className="tabular-nums">
+                          {flag.lossDate}
+                        </TableCell>
+                        <TableCell className="tabular-nums">
+                          {flag.repurchaseDate}
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {flag.daysApart}d
+                        </TableCell>
+                        <TableCell className="tabular-nums">
+                          {flag.clearDate}
+                        </TableCell>
+                        <TableCell className="text-right text-destructive tabular-nums">
+                          ${flag.lossAmount.toFixed(2)}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </TableScroll>
+            </div>
+          ) : null}
+
+          {autopsy.postMortems.length > 0 ? (
+            <div className="space-y-2" data-journal="post-mortems">
+              <h3 className="font-medium text-foreground text-sm">
+                Losing-trade post-mortem ({autopsy.processLossCount} process ·{" "}
+                {autopsy.cleanLossCount} clean variance)
+              </h3>
+              <TableScroll label="Losing-trade post-mortem" minWidth="42rem">
+                <Table>
+                  <TableCaption className="sr-only">
+                    Losing-trade process post-mortem
+                  </TableCaption>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Symbol</TableHead>
+                      <TableHead>Category</TableHead>
+                      <TableHead className="text-right">Realized</TableHead>
+                      <TableHead>Evidence</TableHead>
+                      <TableHead>Corrective rule</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {autopsy.postMortems.map((row) => (
+                      <TableRow key={row.tradeKey}>
+                        <TableCell className="font-medium">
+                          {row.symbol}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant="outline">{row.category}</Badge>
+                        </TableCell>
+                        <TableCell className="text-right text-destructive tabular-nums">
+                          {formatSignedMoney(row.realized)}
+                        </TableCell>
+                        <TableCell className="text-muted-foreground text-xs">
+                          {row.reason}
+                        </TableCell>
+                        <TableCell className="text-xs">{row.rule}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </TableScroll>
+            </div>
+          ) : null}
+        </div>
+      </Panel>
+    </div>
+  );
+};
+
 export const JournalReport = ({
   executions: received,
   status,
@@ -381,6 +619,7 @@ export const JournalReport = ({
       <Panel title="Cumulative realized P&L">
         <CumulativeRealizedChart points={cumulativeRealized(executions)} />
       </Panel>
+      <JournalAutopsySection executions={executions} plans={plans} />
       <Panel flush title="By symbol">
         <SymbolTable executions={executions} />
       </Panel>
