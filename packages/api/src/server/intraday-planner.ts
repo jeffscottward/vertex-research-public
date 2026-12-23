@@ -178,7 +178,8 @@ const loadLiveBars = async (
       keyOf: (bar) => new Date(bar.t).toISOString(),
       options: {
         ...fetchOption(),
-        now: () => now,
+        // The pacing slot starts when IBKR is asked, which can be long after the request began.
+        now: currentTime,
         timeoutMs: LIVE_HISTORY_TIMEOUT_MS,
       },
       pages,
@@ -229,7 +230,10 @@ const sharedRead = async (
     const waited = await waitAtMost(hit.result, SHARED_READ_WAIT_MS);
     if (!waited.timedOut) return waited.value;
   }
-  const entry = { result: load(), until: now.getTime() + LIVE_CACHE_MS };
+  const entry = {
+    result: load(),
+    until: currentTime().getTime() + LIVE_CACHE_MS,
+  };
   liveCache.delete(key);
   const [oldest] = liveCache.keys();
   if (liveCache.size >= LIVE_CACHE_ENTRIES && oldest !== undefined)
@@ -510,7 +514,7 @@ const buildGapper = async (
     );
   const failed = [
     ...news.errors.filter((error) => error !== NO_FILER_ERROR),
-    ...news.skipped.map((source) => `${source}: not asked on this load`),
+    ...news.skipped.map((source) => `${source}: no answer on this load`),
   ];
   const [stored, fill] = await Promise.all([
     attempt(

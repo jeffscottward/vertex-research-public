@@ -47,7 +47,7 @@ import {
   LAB_GAPPERS,
   LAB_INTRADAY_PLAN,
   LAB_PLANNER_SERIES,
-} from "../fixtures/intraday-planner.ts";
+} from "../fixtures/intraday-planner.ts"; // json-data-ignore: TS lab fixture for the dev lab gallery (fake gateway), not app data
 import { LAB_ECONOMIC_DASHBOARD } from "../fixtures/economic-dashboard.ts"; // json-data-ignore: TS lab fixture for the dev lab gallery (fake gateway), not app data
 import { LAB_NOW, labDaysAgo } from "../fixtures/core.ts";
 import {

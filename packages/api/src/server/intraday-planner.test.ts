@@ -718,6 +718,35 @@ describe("intradayPlanner.gappers", () => {
     );
   });
 
+  it("counts the pacing window from the IBKR call, not from the start of the request", async () => {
+    let now = PREMARKET;
+    const price: Ohlc = [110, 110, 110, 110];
+    const slowQuotes = 30_000;
+    const { fetch, urls } = upstream({
+      charts: {
+        AAA: () => {
+          now = new Date(PREMARKET.getTime() + slowQuotes);
+          return yahooChart(indicated(price));
+        },
+      },
+      history: (url) =>
+        historyResponse(
+          url,
+          toHistory(indicated(price, { premarketVolume: 50 })),
+          { fetchedAt: "2026-12-09T14:00:00Z" }
+        ),
+    });
+    setIntradayPlannerOptionsForTesting({ fetch, now: () => now });
+    const client = clientFor({ watchlist: watchlist("AAA") }, HISTORY_CONFIG);
+    await client.gappers({});
+    // A minute after the request, but only half a minute after the IBKR call: still shared.
+    now = new Date(PREMARKET.getTime() + IBKR_PACING.windowMs + 1);
+    await client.gappers({});
+    expect(
+      urls.filter((url) => url.startsWith(`${HISTORY_CONFIG.url}/bars`))
+    ).toHaveLength(1);
+  });
+
   it("does not use an IBKR copy of the day before", async () => {
     const early = newYorkTime(DAY, 242);
     const price: Ohlc = [110, 110, 110, 110];
@@ -769,7 +798,7 @@ describe("intradayPlanner.gappers", () => {
       new Array(3).fill({ status: "not-read" })
     );
     expect(gappers.flatMap((gapper) => gapper.sourceErrors)).toContain(
-      "IBKR news: not asked on this load"
+      "IBKR news: no answer on this load"
     );
   });
 
