@@ -21,6 +21,7 @@ vi.mock("@darkfactory/api", async (importOriginal) => {
 import { fixtureSnapshot } from "./portfolio-monitor-fixture.ts";
 import {
   createBrowserPortfolioMonitorGateway,
+  createBrowserPortfolioRiskGateway,
   createPortfolioMonitorGateway,
 } from "./portfolio-monitor-client.ts";
 
@@ -56,5 +57,20 @@ describe("portfolio monitor gateway", () => {
     expect(runtime.origins).toEqual([window.location.origin]);
     expect(snapshot).toHaveBeenCalledTimes(2);
     return expect(Object.isFrozen(gateway)).toBe(true);
+  });
+});
+
+describe("portfolio risk gateway", () => {
+  it("reads ibkrMonitor.riskReport lazily, once per page, with an empty input", async () => {
+    const riskReport = vi.fn(async () => ({ summary: ["a", "b", "c"] }));
+    runtime.client = { ibkrMonitor: { riskReport } } as unknown as ApiClient;
+    const gateway = createBrowserPortfolioRiskGateway();
+    expect(runtime.origins).toEqual([]);
+    await gateway.report();
+    const result = await gateway.report();
+    expect(riskReport).toHaveBeenCalledWith({});
+    expect(result.summary).toHaveLength(3);
+    expect(runtime.origins).toEqual([window.location.origin]);
+    expect(Object.isFrozen(gateway)).toBe(true);
   });
 });

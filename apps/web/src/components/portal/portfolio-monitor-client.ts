@@ -4,6 +4,7 @@ import {
   type ApiClient,
   createApiClient,
   type PortfolioMonitorOutput,
+  type PortfolioRiskReportOutput,
   type RoundHandleCheckOutput,
 } from "@darkfactory/api";
 
@@ -56,5 +57,28 @@ export const createBrowserIbkrMonitorGateway = (): IbkrMonitorGateway => {
   return Object.freeze({
     snapshot: () => current().snapshot(),
     roundHandles: () => current().roundHandles(),
+  });
+};
+
+// Portfolio "Risk" tab: read-only risk report of the ibkr-monitor positions (ibkrMonitor.riskReport).
+export interface PortfolioRiskGateway {
+  readonly report: () => Promise<PortfolioRiskReportOutput>;
+}
+
+const createPortfolioRiskGateway = (
+  client: ApiClient
+): PortfolioRiskGateway => ({
+  report: () => client.ibkrMonitor.riskReport({}),
+});
+
+export const createBrowserPortfolioRiskGateway = (): PortfolioRiskGateway => {
+  let gateway: PortfolioRiskGateway | undefined;
+  return Object.freeze({
+    report: () => {
+      gateway ??= createPortfolioRiskGateway(
+        createApiClient({ baseUrl: window.location.origin })
+      );
+      return gateway.report();
+    },
   });
 };

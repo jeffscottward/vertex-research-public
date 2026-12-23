@@ -7,6 +7,7 @@ import {
   PortfolioMonitorInputSchema,
   PortfolioMonitorOutputSchema,
 } from "./portfolio-monitor.ts";
+import { PortfolioRiskReportOutputSchema } from "./portfolio-risk.ts";
 
 // Read-only "Portfolio" tab. Source: the running ibkr-monitor server (IB client id 195) on the
 // Vertex host's loopback (IBKR_MONITOR_URL). The Vertex server proxies only an allow-list of GET
@@ -135,4 +136,23 @@ const volatility = ibkrMonitor
   .input(PortfolioMonitorInputSchema)
   .output(MarketVolatilityOutputSchema);
 
-export const ibkrMonitorContract = { snapshot, roundHandles, volatility };
+// Read-only risk report of the same positions (see portfolio-risk.ts). It reads the snapshot and
+// daily closes; it never places, changes or cancels an order and never changes a risk setting.
+const riskReport = ibkrMonitor
+  .route({
+    method: "GET",
+    path: "/ibkr-monitor/risk-report",
+    operationId: "ibkrMonitor.riskReport",
+    summary:
+      "Read-only portfolio risk report: historical VaR and ES, concentration, correlation, SPY-beta stress and net Greeks",
+    tags: ["Portfolio monitor"],
+  })
+  .input(PortfolioMonitorInputSchema)
+  .output(PortfolioRiskReportOutputSchema);
+
+export const ibkrMonitorContract = {
+  snapshot,
+  riskReport,
+  roundHandles,
+  volatility,
+};
