@@ -1,7 +1,9 @@
-import type {
-  PortfolioMonitorPosition,
-  VertexComboInput,
-  VertexOrderInput,
+import {
+  type PortfolioMonitorPosition,
+  type PositionOptionContract,
+  parsePositionOptionContract,
+  type VertexComboInput,
+  type VertexOrderInput,
 } from "@darkfactory/api";
 
 // Per-position order actions (owner 2026-11-04): Close (full quantity), Buy 1, Sell 1. The
@@ -9,45 +11,7 @@ import type {
 
 export type PositionAction = "close" | "buy" | "sell";
 
-export type OptionContract = Readonly<{
-  symbol: string;
-  expiry: string;
-  strike: number;
-  right: "C" | "P";
-}>;
-
-// Two description forms: the Vertex portfolio feed ("SYMBOL YYYYMMDD STRIKE RIGHT", see
-// describePosition in packages/api/src/server/portfolio-monitor.ts) and the OCC option symbol
-// (root, YYMMDD, C or P, strike x 1000 in 8 digits, for example "SPY   261218C00500000").
-const FEED = /^\s*\S+\s+(\d{8})\s+(\d+(?:\.\d+)?)\s+(C|P|CALL|PUT)\s*$/u;
-const OCC = /^\s*([A-Z0-9.]{1,6})\s*(\d{2})(\d{4})([CP])(\d{8})\s*$/u;
-
-const contractParts = (
-  description: string
-): Readonly<{
-  root: string;
-  expiry: string;
-  strike: number;
-  right: string;
-}> | null => {
-  const text = description.toUpperCase();
-  const feed = FEED.exec(text);
-  if (feed !== null)
-    return {
-      root: "",
-      expiry: String(feed[1]),
-      strike: Number(feed[2]),
-      right: String(feed[3]),
-    };
-  const occ = OCC.exec(text);
-  if (occ === null) return null;
-  return {
-    root: String(occ[1]),
-    expiry: `20${occ[2]}${occ[3]}`,
-    strike: Number(occ[5]) / 1000,
-    right: String(occ[4]),
-  };
-};
+// Option contracts of position rows come from parsePositionOptionContract (@darkfactory/api).
 
 // Contract fields of an order: an option, or shares (expiry "", strike 0, right "").
 export type OrderContract = Readonly<{
@@ -69,43 +33,6 @@ export const shareContract = (
         right: "",
       }
     : null;
-
-// Structured IBKR fields first (expiry YYYYMMDD, strike > 0, right C/P/CALL/PUT), else the text.
-const structuredParts = (
-  option: PortfolioMonitorPosition["option"]
-): Readonly<{
-  root: string;
-  expiry: string;
-  strike: number;
-  right: string;
-}> | null => {
-  if (option === undefined) return null;
-  const right = option.right.trim().toUpperCase();
-  const expiry = option.expiry.trim().slice(0, 8);
-  return /^\d{8}$/u.test(expiry) &&
-    option.strike > 0 &&
-    /^(C|P|CALL|PUT)$/u.test(right)
-    ? { root: "", expiry, strike: option.strike, right }
-    : null;
-};
-
-export const parseOptionContract = (
-  position: Pick<
-    PortfolioMonitorPosition,
-    "secType" | "description" | "symbol" | "option"
-  >
-): OptionContract | null => {
-  if (position.secType.trim().toUpperCase() !== "OPT") return null;
-  const parts =
-    structuredParts(position.option) ?? contractParts(position.description);
-  if (parts === null) return null;
-  return {
-    symbol: position.symbol.trim().toUpperCase() || parts.root,
-    expiry: parts.expiry,
-    strike: parts.strike,
-    right: parts.right.startsWith("P") ? "P" : "C",
-  };
-};
 
 // Fraction the marketable limit moves past the mark toward the fill side: 5% for options, 1% for
 // shares.
@@ -211,7 +138,7 @@ export const estimatedAmount = (
 // ---------- spreads (owner 2026-11-04: close as ONE combo order, never leg by leg) ----------
 
 export type ComboLegDraft = Readonly<{
-  contract: OptionContract;
+  contract: PositionOptionContract;
   held: number;
   side: "BUY" | "SELL";
   ratio: number;
@@ -241,7 +168,9 @@ export const spreadGroup = (
       p.position !== 0
   );
   if (legs.length < 2 || !legs.some((p) => p.position < 0)) return null;
-  return legs.every((p) => parseOptionContract(p) !== null) ? legs : "unparsed";
+  return legs.every((p) => parsePositionOptionContract(p) !== null)
+    ? legs
+    : "unparsed";
 };
 
 export const comboDraft = (
@@ -255,7 +184,7 @@ export const comboDraft = (
   const drafts = legs.map(
     (p): ComboLegDraft => ({
       // spreadGroup only returns legs that parse.
-      contract: parseOptionContract(p) as OptionContract,
+      contract: parsePositionOptionContract(p) as PositionOptionContract,
       held: p.position,
       side: p.position > 0 ? "SELL" : "BUY",
       ratio: Math.abs(Math.trunc(p.position)) / quantity,

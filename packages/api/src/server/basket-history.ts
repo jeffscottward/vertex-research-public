@@ -10,9 +10,15 @@
 // in a row do not repeat it. This loader only keeps requests from piling up on the service lock.
 // Only plain data is shared between requests (the workerd runtime forbids sharing promises or
 // I/O objects across requests), so waiting for another request's fetch is a short polling sleep.
-// Used by: packages/api/src/server/baskets.ts.
+// Used by: packages/api/src/server/baskets.ts, packages/api/src/server/portfolio-risk.ts.
 
-import type { DailyClose } from "../basket-index.ts";
+import { barDate, type DailyClose } from "../basket-index.ts";
+import type { DeployStatusConfig } from "./deploy-status.ts";
+import {
+  type FetchMarketBarsOptions,
+  fetchMarketBars,
+  type MarketDataError,
+} from "./market-data.ts";
 
 export type SymbolCloses = Readonly<{
   symbol: string;
@@ -198,3 +204,78 @@ export const loadBasketCloses = async (
   }
   return symbols.map((symbol) => loaded.get(symbol) as SymbolCloses);
 };
+
+export type DailyClosesFetchOptions = FetchMarketBarsOptions &
+  Readonly<{
+    // Milliseconds clock and sleep for the history time budget (default: real time).
+    clock?: () => number;
+    sleep?: (ms: number) => Promise<void>;
+  }>;
+
+// The project's TypeScript lib predates Promise.withResolvers, so the executor form is used.
+const sleep = (ms: number): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+
+// One year of daily US stock closes for one symbol. Never throws: a failure is in `reason`.
+const fetchDailyCloses = async (
+  config: DeployStatusConfig | null,
+  symbol: string,
+  options: DailyClosesFetchOptions
+): Promise<SymbolCloses> => {
+  try {
+    const result = await fetchMarketBars(
+      config,
+      {
+        symbol,
+        secType: "STK",
+        currency: "USD",
+        barSize: "1 day",
+        duration: "1 Y",
+        whatToShow: "TRADES",
+        useRTH: true,
+      },
+      options
+    );
+    return {
+      symbol,
+      closes: result.bars.map((bar) => ({
+        date: barDate(bar.t),
+        close: bar.c,
+      })),
+      // The schema accepts only ISO UTC times, so this is a valid date.
+      fetchedAt: new Date(result.fetchedAt),
+      reason: null,
+    };
+  } catch (error) {
+    return {
+      symbol,
+      closes: null,
+      fetchedAt: null,
+      // fetchMarketBars reports every failure as a MarketDataError with a safe message.
+      reason: (error as MarketDataError).message,
+    };
+  }
+};
+
+/**
+ * One year of daily closes per symbol from the IBKR history service (VERTEX_HISTORY_URL), in the
+ * order of `symbols`, through the shared cache and time budget above. Without a history config no
+ * request is made and each symbol reports why.
+ */
+export const loadDailyCloses = async (
+  config: DeployStatusConfig | null,
+  symbols: readonly string[],
+  options: DailyClosesFetchOptions
+): Promise<SymbolCloses[]> =>
+  config === null
+    ? // Not configured: no request is made, so nothing needs pacing or caching.
+      await Promise.all(
+        symbols.map((symbol) => fetchDailyCloses(null, symbol, options))
+      )
+    : await loadBasketCloses(config.url, symbols, {
+        fetchCloses: (symbol) => fetchDailyCloses(config, symbol, options),
+        clock: options.clock ?? Date.now,
+        sleep: options.sleep ?? sleep,
+      });
