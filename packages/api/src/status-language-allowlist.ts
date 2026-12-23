@@ -525,6 +525,13 @@ export const STATUS_LANGUAGE_ALLOWLIST: readonly StatusLanguageEntry[] = [
       "Not a status: the minus sign of a number text that is parsed again.",
   },
   {
+    file: "portfolio-risk/underlying-quote.ts",
+    text: "-",
+    count: 1,
+    reason:
+      "Not a status: the character that replaces '.' or '/' in a ticker symbol for a Yahoo request or a ticker lookup.",
+  },
+  {
     file: "price-alerts.ts",
     text: "-",
     count: 1,

@@ -60,6 +60,7 @@ const report = (
     ],
   },
   valueAtRiskNote: "Leaves out MOCKE (not enough daily history)",
+  shareRisk: { cashSettled: 0, feedProblem: null, notChecked: [], rows: [] },
   concentration: {
     limitPct: 10,
     rows: [
@@ -240,6 +241,106 @@ describe("PortfolioRiskReport", () => {
     expect(
       container.querySelector('[aria-label="Missing daily history"]')
     ).toBeNull();
+  });
+
+  it("lists options that can turn into shares with status, reasons and shares", async () => {
+    const row: PortfolioRiskReportOutput["shareRisk"]["rows"][number] = {
+      contracts: 2,
+      daysToExpiry: 0,
+      expiry: "2026-12-22",
+      extrinsic: 0.02,
+      id: "7001",
+      moneynessPct: 5,
+      netSharesAtExpiry: 0,
+      nextDividend: { amount: 0.6, earliestExDate: "2027-01-04" },
+      price: 100,
+      priceSource: "quote",
+      reasons: ["Expires today in the money: it is exercised automatically."],
+      right: "call",
+      shares: -200,
+      side: "short",
+      status: "high",
+      strike: 95,
+      underlying: "MOCKA",
+    };
+    const container = await mount({
+      report: async () =>
+        report({
+          shareRisk: {
+            cashSettled: 3,
+            feedProblem: "IBKR is not connected.",
+            notChecked: ["BRK B", "BRK B"],
+            rows: [
+              row,
+              {
+                ...row,
+                extrinsic: null,
+                id: "7002",
+                netSharesAtExpiry: null,
+                nextDividend: null,
+                shares: null,
+                status: "incomplete",
+              },
+              {
+                ...row,
+                id: "7003",
+                shares: 1200,
+                side: "long",
+                status: "watch",
+              },
+              { ...row, id: "7004", status: "clear" },
+            ],
+          },
+        }),
+    });
+    const table = container.querySelector(
+      '[aria-label="Options that can turn into shares table"]'
+    );
+    const cells = [...(table?.querySelectorAll("tbody tr") ?? [])].map((line) =>
+      [...line.querySelectorAll("td")].map((cell) => cell.textContent)
+    );
+    expect(cells[0]).toEqual([
+      "MOCKA 2026-12-22 95 callshort 2: -200 shares if exercised",
+      "Status:At risk now",
+      "Expires today in the money: it is exercised automatically.",
+      "0",
+      "$0.02",
+      "from 2027-01-04, $0.60",
+    ]);
+    expect(cells[1]).toEqual([
+      "MOCKA 2026-12-22 95 callshort 2: IBKR values do not show 100 shares per contract",
+      "Status:Not fully checked",
+      "Expires today in the money: it is exercised automatically.",
+      "Not calculated",
+      "No mark or price",
+      "No estimate",
+    ]);
+    expect(cells[2]?.slice(0, 2)).toEqual([
+      "MOCKA 2026-12-22 95 calllong 2: +1,200 shares if exercised",
+      "Status:Watch",
+    ]);
+    expect(cells[3]?.[1]).toBe("Status:Clear");
+    const text = container.textContent;
+    expect(text).toContain("IBKR is not connected.");
+    expect(text).toContain("2 option rows not checked (BRK B):");
+    expect(text).toContain("3 index option rows settle in cash");
+    expect(text).not.toContain("No short stock or fund option");
+  });
+
+  it("says that nothing is at risk only when everything was checked", async () => {
+    const quiet = "No short stock or fund option";
+    const checked = await mount({ report: async () => report() });
+    expect(checked.textContent).toContain(quiet);
+    const base = report().shareRisk;
+    for (const shareRisk of [
+      { ...base, feedProblem: "IBKR is not connected." },
+      { ...base, notChecked: ["ES"] },
+    ]) {
+      const container = await mount({
+        report: async () => report({ shareRisk }),
+      });
+      expect(container.textContent).not.toContain(quiet);
+    }
   });
 
   it("shows the note of a missing VaR and NLV-unknown shares", async () => {
