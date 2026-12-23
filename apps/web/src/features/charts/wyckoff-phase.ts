@@ -169,6 +169,23 @@ const findFailure = (
   return null;
 };
 
+/** True when two closes in a row pass the reaction level in the given bars. */
+const brokeOut = (
+  view: SideView,
+  from: number,
+  to: number,
+  resistance: number
+): boolean => {
+  for (let i = from + 1; i <= to; i += 1) {
+    if (
+      itemAt(view.bars, i - 1).close > resistance &&
+      itemAt(view.bars, i).close > resistance
+    )
+      return true;
+  }
+  return false;
+};
+
 const seedFromClimax = (
   view: SideView,
   climax: SwingPivot,
@@ -192,7 +209,9 @@ const seedFromClimax = (
     );
     if (
       qualifiedIndex >= view.bars.length ||
-      (failedIndex !== null && failedIndex <= qualifiedIndex)
+      (failedIndex !== null && failedIndex <= qualifiedIndex) ||
+      // Price never settled into a range: this is a V-shaped reversal.
+      brokeOut(view, pivot.barIndex, qualifiedIndex, pivot.price)
     )
       return null;
     return {

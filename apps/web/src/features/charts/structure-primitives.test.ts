@@ -157,19 +157,53 @@ describe("structure-primitives", () => {
       ...makeBar(0, 10, 11, 9, 10),
       timestamp: Date.parse(iso),
     });
-    // Hourly bars: the day turns at midnight in New York, also in winter time.
+    // Stock hours: the day turns at midnight in New York, in summer and winter.
     const hourly = [
-      at("2026-10-20T02:00:00Z"), // 22:00 on October 19
-      at("2026-10-20T03:00:00Z"), // 23:00 on October 19
-      at("2026-10-20T04:00:00Z"), // 00:00 on October 20
-      at("2026-12-01T04:00:00Z"), // 23:00 on November 30
-      at("2026-12-01T05:00:00Z"), // 00:00 on December 1
+      at("2026-10-19T22:00:00Z"), // 18:00 on October 19
+      at("2026-10-19T23:00:00Z"), // 19:00 on October 19
+      at("2026-10-20T08:00:00Z"), // 04:00 on October 20
+      at("2026-12-01T00:00:00Z"), // 19:00 on November 30
+      at("2026-12-01T09:00:00Z"), // 04:00 on December 1
     ];
-    const daily = inferTimeframes(hourly.slice(0, 3)).htf;
+    const daily = inferTimeframes([
+      at("2026-10-19T22:00:00Z"),
+      at("2026-10-19T23:00:00Z"),
+    ]).htf;
     expect(daily.label).toBe("1D");
     expect(
       resampleHigherTimeframe(hourly, daily).map((bar) => bar.endIndex)
     ).toEqual([1, 2, 3]);
+
+    // Futures: Sunday evening opens Monday's bar, and 17:00 starts a new day.
+    const overnight = [
+      at("2026-10-18T22:00:00Z"), // Sunday 18:00
+      at("2026-10-19T02:00:00Z"), // Sunday 22:00
+      at("2026-10-19T14:00:00Z"), // Monday 10:00
+      at("2026-10-19T20:00:00Z"), // Monday 16:00
+      at("2026-10-19T22:00:00Z"), // Monday 18:00, Tuesday's session
+      at("2026-10-20T14:00:00Z"), // Tuesday 10:00
+      at("2026-10-20T21:00:00Z"), // Tuesday 17:00, Wednesday's session
+    ];
+    expect(
+      resampleHigherTimeframe(overnight, daily).map((bar) => bar.endIndex)
+    ).toEqual([3, 5]);
+
+    // Four-hour bars follow the New York clock: 08:00, 12:00, 16:00.
+    const halfHours = [
+      at("2026-10-19T13:30:00Z"), // 09:30
+      at("2026-10-19T15:30:00Z"), // 11:30
+      at("2026-10-19T16:00:00Z"), // 12:00
+      at("2026-10-19T19:30:00Z"), // 15:30
+      at("2026-10-19T20:00:00Z"), // 16:00
+    ];
+    const fourHours = inferTimeframes([
+      at("2026-10-19T13:30:00Z"),
+      at("2026-10-19T14:00:00Z"),
+    ]).mtf;
+    expect(fourHours.label).toBe("4h");
+    expect(
+      resampleHigherTimeframe(halfHours, fourHours).map((bar) => bar.endIndex)
+    ).toEqual([1, 3]);
 
     // Daily bars are stamped at UTC midnight and must not shift a day back.
     const days = [

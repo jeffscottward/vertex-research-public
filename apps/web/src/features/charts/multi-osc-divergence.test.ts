@@ -161,16 +161,16 @@ describe("multi-osc-divergence", () => {
       { length: 32 },
       (_, i) => 120 + (i % 2 === 0 ? 0.5 : -0.5)
     );
-    // Lows at 36 (86), 45 (84) and 48 (85): the last is part of the swing at 45.
+    // Lows at 36 (86), 45 (84) and 49 (85): the last is part of the swing at 45.
     closes.push(112, 104, 96, 90, 86, 91, 97, 101, 103, 101, 98, 94, 90, 84);
-    closes.push(88, 87, 85, 89, 93, 97);
-    const ends = detectMultiOscDivergence(makeSeries(closes), {
-      minConfirmations: 1,
+    closes.push(88, 91, 88, 85, 89, 93, 97);
+    const pairs = detectMultiOscDivergence(makeSeries(closes), {
+      minConfirmations: 0,
+      minSeparationBars: 6,
     })
-      .divergences.filter((d) => d.direction === "bullish")
-      .map((d) => d.endIndex);
-    expect(ends).toContain(45);
-    expect(ends).not.toContain(48);
+      .divergences.filter((d) => d.direction === "bullish" && d.startIndex > 30)
+      .map((d) => [d.startIndex, d.endIndex]);
+    expect(pairs).toEqual([[36, 45]]);
   });
 
   it("needs an earlier swing at the minimum distance", () => {

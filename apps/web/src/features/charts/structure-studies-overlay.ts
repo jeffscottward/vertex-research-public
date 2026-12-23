@@ -5,7 +5,7 @@ import {
 } from "./chart-legend-layout.ts";
 import { type OverlayBounding, withAlpha } from "./expected-move-overlay.ts";
 import type { FootprintAxis } from "./footprint-overlay.ts";
-import { detectHarmonicFib } from "./harmonic-fib.ts";
+import { detectHarmonicFib, type HarmonicPattern } from "./harmonic-fib.ts";
 import {
   detectLiquiditySweeps,
   type LiquidityPool,
@@ -51,7 +51,10 @@ export const STRUCTURE_STUDIES_GROUP_ID = "vx_structure_studies" as const;
 const BADGE_ROW_PX = 22;
 const BAR_LABEL_OFFSET_PX = 13;
 const LABEL_ROW_PX = 15;
-const EDGE_LABEL_ZONE_PX = 10;
+const BAR_LABEL_ROWS = 4;
+// Upper estimate for the 9.5 px label font: a canvas is not at hand to measure it.
+const LABEL_CHAR_PX = 5.8;
+const LABEL_PADDING_PX = 10;
 
 export const STRUCTURE_STUDY_KEYS: readonly StructureStudyKey[] = Object.freeze(
   [
@@ -237,13 +240,16 @@ const formatWyckoffLabel = (
     ? "Wyckoff · No TR"
     : `Wyckoff · ${model.schematic === "accumulation" ? "Acc" : "Dist"} Phase ${model.phase}`;
 
+const harmonicName = (pattern: HarmonicPattern): string =>
+  `${pattern.name} ${pattern.failedIndex === null ? `${pattern.fitScore}%` : "failed"}`;
+
 const formatHarmonicLabel = (
   model: NonNullable<StructureStudiesModel["harmonicFib"]>
 ): string => {
   const latest = model.patterns[0];
   if (latest === undefined)
     return `Harmonic · ${model.confluenceZones.length} Fib zones`;
-  return `Harmonic · ${latest.direction === "bullish" ? "Bull" : "Bear"} ${latest.name} (${latest.fitScore}%)`;
+  return `Harmonic · ${latest.direction === "bullish" ? "Bull" : "Bear"} ${harmonicName(latest)}`;
 };
 
 export const structureStudiesObjectLabels = (
@@ -297,7 +303,7 @@ const formatHarmonicRow = (
     value:
       latest === undefined
         ? `${model.confluenceZones.length} Fib clusters`
-        : `${latest.name} ${latest.fitScore}% · ${model.confluenceZones.length} Fib`,
+        : `${harmonicName(latest)} · ${model.confluenceZones.length} Fib`,
   };
 };
 
@@ -513,10 +519,8 @@ interface RenderCtx {
   compact: boolean;
   data: StructureOverlayData;
   figures: StructureFigure[];
-  /** Labels already placed above or below each bar, by pixel column. */
-  barLabels: Map<string, number>;
-  /** Heights of the labels already pinned to the right edge. */
-  edgeLabels: number[];
+  /** Boxes of the labels placed so far; a new label must not cover one. */
+  labels: { left: number; right: number; y: number }[];
   xAxis: FootprintAxis;
   yAxis: FootprintAxis;
 }
@@ -549,7 +553,31 @@ const pillText = (
   type: "text",
 });
 
-/** Labels a bar at its high or low; labels of the same bar stack outwards. */
+/** Pushes a label unless it would cover one that is already placed. */
+const placeLabel = (
+  ctx: RenderCtx,
+  x: number,
+  y: number,
+  text: string,
+  color: string,
+  align: "left" | "center" | "right"
+): boolean => {
+  const width = text.length * LABEL_CHAR_PX + LABEL_PADDING_PX;
+  const left =
+    align === "left" ? x : align === "right" ? x - width : x - width / 2;
+  const covers = ctx.labels.some(
+    (label) =>
+      Math.abs(label.y - y) < LABEL_ROW_PX &&
+      left < label.right &&
+      left + width > label.left
+  );
+  if (covers) return false;
+  ctx.labels.push({ left, right: left + width, y });
+  ctx.figures.push(pillText(ctx, x, y, text, color, align));
+  return true;
+};
+
+/** Labels a bar at its high or low, in the first free row outwards. */
 const pushBarLabel = (
   ctx: RenderCtx,
   x: number,
@@ -558,36 +586,11 @@ const pushBarLabel = (
   text: string,
   color: string
 ): void => {
-  const key = `${side}:${Math.round(x)}`;
-  const row = ctx.barLabels.get(key) ?? 0;
-  ctx.barLabels.set(key, row + 1);
-  const offset = BAR_LABEL_OFFSET_PX + row * LABEL_ROW_PX;
-  ctx.figures.push(
-    pillText(
-      ctx,
-      x,
-      side === "above" ? y - offset : y + offset,
-      text,
-      color,
-      "center"
-    )
-  );
-};
-
-/** Labels a level at its right end, unless an earlier label is in the way. */
-const pushEdgeLabel = (
-  ctx: RenderCtx,
-  x: number,
-  y: number,
-  text: string,
-  color: string
-): void => {
-  if (x > ctx.bounding.width - EDGE_LABEL_ZONE_PX) {
-    if (ctx.edgeLabels.some((used) => Math.abs(used - y) < LABEL_ROW_PX))
-      return;
-    ctx.edgeLabels.push(y);
+  const step = side === "above" ? -1 : 1;
+  for (let row = 0; row < BAR_LABEL_ROWS; row += 1) {
+    const offset = step * (BAR_LABEL_OFFSET_PX + row * LABEL_ROW_PX);
+    if (placeLabel(ctx, x, y + offset, text, color, "center")) return;
   }
-  ctx.figures.push(pillText(ctx, x, y, text, color, "right"));
 };
 
 /** True when any part of the span from x1 to x2 is inside the plot. */
@@ -596,7 +599,8 @@ const spanVisible = (ctx: RenderCtx, x1: number, x2: number): boolean =>
 
 /**
  * Picks what to draw when there is more than fits: lowest rank first, then the
- * newest. Items must be in time order; the best ones come last, so they paint on top.
+ * newest. Items must be in time order; the best ones come first, so they get their
+ * label before a less relevant one can take the place.
  */
 export const mostRelevant = <T>(
   items: readonly T[],
@@ -607,7 +611,6 @@ export const mostRelevant = <T>(
     .map((item, index) => ({ index, item, rank: rank(item) }))
     .sort((a, b) => a.rank - b.rank || b.index - a.index)
     .slice(0, limit)
-    .reverse()
     .map((entry) => entry.item);
 
 const appendMtfBreak = (
@@ -642,16 +645,10 @@ const appendMtfBreak = (
   });
   if (!ctx.compact) {
     const prefix = brk.tier === "ltf" ? "" : `${brk.tier.toUpperCase()} `;
-    ctx.figures.push(
-      pillText(
-        ctx,
-        (x1 + x2) / 2,
-        y - 9,
-        `${prefix}${brk.kind}`,
-        color,
-        "center"
-      )
-    );
+    const text = `${prefix}${brk.kind}`;
+    const middle = (x1 + x2) / 2;
+    if (!placeLabel(ctx, middle, y - 9, text, color, "center"))
+      placeLabel(ctx, middle, y + 9, text, color, "center");
   }
 };
 
@@ -711,9 +708,7 @@ const appendOrderBlock = (
   if (!ctx.compact) {
     // A broken bullish block turns into resistance (BRK-), and the reverse.
     const tag = active ? (bullish ? "OB+" : "OB-") : bullish ? "BRK-" : "BRK+";
-    ctx.figures.push(
-      pillText(ctx, Math.max(x1, 0) + 4, (yTop + yBot) / 2, tag, color)
-    );
+    placeLabel(ctx, Math.max(x1, 0) + 4, (yTop + yBot) / 2, tag, color, "left");
   }
 };
 
@@ -805,7 +800,7 @@ const appendLiquidityPool = (
   });
   if (pool.equalLevel && !ctx.compact) {
     const text = pool.side === "buy_side" ? "EQH" : "EQL";
-    pushEdgeLabel(ctx, x2 - 4, y, text, color);
+    placeLabel(ctx, x2 - 4, y, text, color, "right");
   }
 };
 
@@ -857,40 +852,42 @@ const appendWyckoffFigures = (
   if (wyk.range === null) return;
   const x1 = ctx.xAxis.convertToPixel(wyk.range.startIndex);
   const x2 = ctx.xAxis.convertToPixel(wyk.range.endIndex);
-  if (!spanVisible(ctx, x1, x2)) return;
   const yTop = ctx.yAxis.convertToPixel(wyk.range.resistance);
   const yBot = ctx.yAxis.convertToPixel(wyk.range.support);
   const yMid = ctx.yAxis.convertToPixel(wyk.range.midpoint);
   const color =
     wyk.schematic === "accumulation" ? ctx.data.infoColor : ctx.data.goldColor;
 
-  ctx.figures.push({
-    attrs: rectBounds(x1, x2, yTop, yBot, 6, 2),
-    ignoreEvent: true,
-    styles: {
-      borderColor: withAlpha(color, 0.55),
-      borderSize: 1,
-      color: withAlpha(color, 0.08),
-      style: "stroke_fill",
-    },
-    type: "rect",
-  });
-  ctx.figures.push({
-    attrs: {
-      coordinates: [
-        { x: x1, y: yMid },
-        { x: x2, y: yMid },
-      ],
-    },
-    ignoreEvent: true,
-    styles: {
-      color: withAlpha(color, 0.45),
-      dashedValue: [4, 4],
-      size: 1,
-      style: "dashed",
-    },
-    type: "line",
-  });
+  // The backup (LPS, LPSY) can come after the box has ended.
+  if (spanVisible(ctx, x1, x2)) {
+    ctx.figures.push({
+      attrs: rectBounds(x1, x2, yTop, yBot, 6, 2),
+      ignoreEvent: true,
+      styles: {
+        borderColor: withAlpha(color, 0.55),
+        borderSize: 1,
+        color: withAlpha(color, 0.08),
+        style: "stroke_fill",
+      },
+      type: "rect",
+    });
+    ctx.figures.push({
+      attrs: {
+        coordinates: [
+          { x: x1, y: yMid },
+          { x: x2, y: yMid },
+        ],
+      },
+      ignoreEvent: true,
+      styles: {
+        color: withAlpha(color, 0.45),
+        dashedValue: [4, 4],
+        size: 1,
+        style: "dashed",
+      },
+      type: "line",
+    });
+  }
 
   for (const evt of wyk.events) {
     const x = ctx.xAxis.convertToPixel(evt.barIndex);
@@ -934,7 +931,7 @@ const appendHarmonicFibFigures = (
     });
     if (!ctx.compact) {
       const text = `Fib ${zone.confluenceCount}x · ${zone.ratios.slice(0, 2).join("/")}`;
-      pushEdgeLabel(ctx, rightEdge - 6, y, text, ctx.data.goldColor);
+      placeLabel(ctx, rightEdge - 6, y, text, ctx.data.goldColor, "right");
     }
   }
 
@@ -972,7 +969,7 @@ const appendHarmonicFibFigures = (
     const tags = ["X", "A", "B", "C", "D"] as const;
     tags.forEach((tag, idx) => {
       const pt = itemAt(pts, idx);
-      const text = tag === "D" ? `${pattern.name} ${pattern.fitScore}%` : tag;
+      const text = tag === "D" ? harmonicName(pattern) : tag;
       const isLow = (idx % 2 === 0) === (pattern.direction === "bullish");
       pushBarLabel(ctx, pt.x, pt.y, isLow ? "below" : "above", text, color);
     });
@@ -1033,15 +1030,13 @@ const appendSummaryBadge = (ctx: RenderCtx): void => {
   const badgeY =
     Math.max(legendClearancePx(ctx.compact, 2) + 8, 22) +
     ctx.data.badgeRow * BADGE_ROW_PX;
-  ctx.figures.push(
-    pillText(
-      ctx,
-      ctx.bounding.width - 8,
-      badgeY,
-      badges.join(" · "),
-      ctx.data.goldColor,
-      "right"
-    )
+  placeLabel(
+    ctx,
+    ctx.bounding.width - 8,
+    badgeY,
+    badges.join(" · "),
+    ctx.data.goldColor,
+    "right"
   );
 };
 
@@ -1065,16 +1060,17 @@ export const structureStudiesFigures = (
     return [];
 
   const ctx: RenderCtx = {
-    barLabels: new Map(),
     bounding,
     compact: isCompactPlotWidth(bounding.width),
     data: extendData,
-    edgeLabels: [],
     figures: [],
+    labels: [],
     xAxis,
     yAxis,
   };
 
+  // Labels give way to those placed before them, so the summary goes first.
+  appendSummaryBadge(ctx);
   if (extendData.selection.smcObFvg && extendData.model.smcObFvg !== null)
     appendSmcFigures(ctx, extendData.model.smcObFvg);
   if (extendData.selection.wyckoff && extendData.model.wyckoff !== null)
@@ -1093,6 +1089,5 @@ export const structureStudiesFigures = (
     appendMtfFigures(ctx, extendData.model.mtfStructure);
   if (extendData.selection.multiOscDiv && extendData.model.multiOscDiv !== null)
     appendDivergenceFigures(ctx, extendData.model.multiOscDiv);
-  appendSummaryBadge(ctx);
   return ctx.figures.filter(hasFiniteFigureGeometry);
 };

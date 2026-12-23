@@ -68,6 +68,27 @@ const makeCandles = (count = 60): DisplayCandle[] => {
   return out;
 };
 
+/** Seeded random walk: open and finished zones of every kind. */
+const randomCandles = (count: number): DisplayCandle[] => {
+  let state = 7;
+  const random = () => {
+    state = (state * 16_807) % 2_147_483_647;
+    return state / 2_147_483_647;
+  };
+  let price = 100;
+  return makeCandles(count).map((candle) => {
+    const open = price;
+    price += (random() + random() + random() - 1.5) * 1.6;
+    return {
+      ...candle,
+      close: price,
+      high: Math.max(open, price) + random() * 0.6,
+      low: Math.min(open, price) - random() * 0.6,
+      open,
+    };
+  });
+};
+
 describe("structure-studies-overlay", () => {
   it("manages selection, toggles, summary, storage key, and JSON parsing", () => {
     expect(STRUCTURE_STUDY_KEYS).toHaveLength(6);
@@ -294,6 +315,7 @@ describe("structure-studies-overlay", () => {
             cdBc: 1.571,
             d: { barIndex: 26, price: 104, timestamp: 5000 },
             direction: "bullish",
+            failedIndex: null,
             fitScore: 94,
             id: "harm-gartley-26",
             name: "Gartley",
@@ -311,6 +333,7 @@ describe("structure-studies-overlay", () => {
             cdBc: 2.6,
             d: { barIndex: 44, price: 118, timestamp: 9000 },
             direction: "bearish",
+            failedIndex: 47,
             fitScore: 88,
             id: "harm-bat-44",
             name: "Bat",
@@ -596,15 +619,15 @@ describe("structure-studies-overlay", () => {
           },
           {
             barIndex: 26,
-            bodyBottom: 112,
-            bodyTop: 113,
+            bodyBottom: 91,
+            bodyTop: 92,
             brokenIndex: 36,
             direction: "bearish",
             displacementIndex: 27,
-            high: 114,
+            high: 93,
             id: "ob-bear-26",
             invalidatedIndex: 40,
-            low: 111,
+            low: 90,
             status: "invalidated",
             testedIndex: null,
             timestamp: 3600,
@@ -669,8 +692,16 @@ describe("structure-studies-overlay", () => {
       .filter((f) => f.type === "text")
       .map((f) => f.attrs.text);
     // A broken bullish block acts as resistance, a broken bearish one as support.
-    for (const label of ["OB+", "OB-", "BRK-", "BRK+", "EQH", "EQL"])
+    for (const label of ["OB+", "OB-", "EQL", "Bat failed"])
       expect(wideLabels).toContain(label);
+    // The broken bullish block (107 to 111) turns to resistance, the broken
+    // bearish one (90 to 93) to support.
+    const labelY = (text: string) =>
+      wideFigures
+        .filter((f) => f.type === "text")
+        .find((f) => f.attrs.text === text)?.attrs.y;
+    expect(labelY("BRK-")).toBe(400 - 2 * 109);
+    expect(labelY("BRK+")).toBe(400 - 2 * 91.5);
     expect(wideFigures.some((f) => f.type === "polygon")).toBe(true);
     expect(wideFigures.some((f) => f.type === "circle")).toBe(true);
     expect(wideFigures.some((f) => f.type === "line")).toBe(true);
@@ -742,7 +773,7 @@ describe("structure-studies-overlay", () => {
     ).toBe(true);
     expect(
       structureStudiesObjectLabels(distModel, ALL_ON).some((l) =>
-        l.includes("Bear Bat")
+        l.includes("Bear Bat failed")
       )
     ).toBe(true);
     expect(
@@ -857,37 +888,20 @@ describe("structure-studies-overlay", () => {
     ).toEqual([]);
   });
 
-  it("keeps the best-ranked items, then the newest, and paints the best last", () => {
+  it("keeps the best-ranked items, then the newest, best first", () => {
     const items = ["old-open", "done-1", "done-2", "new-open", "done-3"];
     const rank = (item: string) => (item.includes("open") ? 0 : 1);
     expect(mostRelevant(items, rank, 3)).toEqual([
-      "done-3",
-      "old-open",
       "new-open",
+      "old-open",
+      "done-3",
     ]);
     expect(mostRelevant(items, rank, 1)).toEqual(["new-open"]);
     expect(mostRelevant([], rank, 3)).toEqual([]);
   });
 
   it("draws nothing for levels that start after the visible bars, or end before them", () => {
-    // Seeded random walk: enough noise for open and finished zones of every kind.
-    let state = 7;
-    const random = () => {
-      state = (state * 16_807) % 2_147_483_647;
-      return state / 2_147_483_647;
-    };
-    let price = 100;
-    const candles = makeCandles(300).map((candle) => {
-      const open = price;
-      price += (random() + random() + random() - 1.5) * 1.6;
-      return {
-        ...candle,
-        close: price,
-        high: Math.max(open, price) + random() * 0.6,
-        low: Math.min(open, price) - random() * 0.6,
-        open,
-      };
-    });
+    const candles = randomCandles(300);
     const model = computeStructureStudies(candles, ALL_ON);
     if (model === null) throw new Error("Expected a structure model");
     expect(model.harmonicFib?.confluenceZones.length).toBeGreaterThan(0);
@@ -899,7 +913,7 @@ describe("structure-studies-overlay", () => {
     );
     const bounding = { height: 420, width: 900 };
     const anchored = (offset: number) =>
-      structureStudiesFigures(data, bounding, axis(10, offset), axis(-2, 400))
+      structureStudiesFigures(data, bounding, axis(10, offset), axis(-6, 900))
         .filter((figure) => figure.type === "text")
         .filter((figure) => figure.attrs.align !== "center")
         .map((figure) => figure.attrs.text)
@@ -909,23 +923,125 @@ describe("structure-studies-overlay", () => {
     // Every bar lies right of the plot, so no pinned label may remain.
     expect(anchored(1000)).toEqual([]);
     // Every bar lies left of the plot: only levels that are still open reach it.
+    const { smcObFvg } = model;
     const passed = structureStudiesFigures(
-      data,
+      structureStudiesOverlayData(
+        {
+          badgeRow: 0,
+          model,
+          selection: { ...DEFAULT_STRUCTURE_STUDIES, smcObFvg: true },
+        },
+        PALETTE,
+        2
+      ),
       bounding,
       axis(10, -4000),
       axis(-2, 400)
     );
-    const rects = passed.filter((figure) => figure.type === "rect");
-    const { smcObFvg } = model;
-    const openZones = [
-      ...(smcObFvg?.orderBlocks ?? []).filter(
-        (ob) => ob.invalidatedIndex === null
+    const shownBlocks = mostRelevant(
+      smcObFvg?.orderBlocks ?? [],
+      (ob) =>
+        ob.status === "invalidated" ? 2 : ob.status === "breaker" ? 1 : 0,
+      6
+    );
+    const shownGaps = mostRelevant(
+      smcObFvg?.fairValueGaps ?? [],
+      (gap) => (gap.filledIndex === null ? 0 : 1),
+      8
+    );
+    const ended = [
+      ...shownBlocks.map((ob) => ob.invalidatedIndex),
+      ...shownGaps.map((gap) => gap.filledIndex),
+    ].filter((index) => index !== null).length;
+    expect(ended).toBeGreaterThan(0);
+    expect(passed.filter((figure) => figure.type === "rect")).toHaveLength(
+      shownBlocks.length + shownGaps.length - ended
+    );
+  });
+
+  it("keeps a Wyckoff event on screen after its box has scrolled out", () => {
+    const model: StructureStudiesModel = {
+      barCount: 30,
+      harmonicFib: null,
+      liquiditySweep: null,
+      mtfStructure: null,
+      multiOscDiv: null,
+      smcObFvg: null,
+      wyckoff: {
+        events: [{ barIndex: 20, kind: "LPS", price: 110, timestamp: 0 }],
+        phase: "E",
+        range: {
+          endIndex: 17,
+          midpoint: 107,
+          resistance: 114,
+          startIndex: 4,
+          support: 100,
+        },
+        schematic: "accumulation",
+        tradingAuthority: false,
+      },
+    };
+    const figures = structureStudiesFigures(
+      structureStudiesOverlayData(
+        {
+          badgeRow: 0,
+          model,
+          selection: { ...DEFAULT_STRUCTURE_STUDIES, wyckoff: true },
+        },
+        PALETTE,
+        2
       ),
-      ...(smcObFvg?.fairValueGaps ?? []).filter(
-        (fvg) => fvg.filledIndex === null
+      { height: 420, width: 960 },
+      axis(10, -175),
+      axis(-2, 400)
+    );
+    expect(figures.some((figure) => figure.type === "rect")).toBe(false);
+    expect(
+      figures.some(
+        (figure) =>
+          figure.type === "text" &&
+          figure.attrs.text === "LPS" &&
+          figure.attrs.x === 25
+      )
+    ).toBe(true);
+  });
+
+  it("never draws one label over another", () => {
+    const candles = randomCandles(250);
+    const model = computeStructureStudies(candles, ALL_ON);
+    if (model === null) throw new Error("Expected a structure model");
+    const boxes = structureStudiesFigures(
+      structureStudiesOverlayData(
+        { badgeRow: 0, model, selection: ALL_ON },
+        PALETTE,
+        2
       ),
-    ];
-    expect(rects.length).toBeLessThanOrEqual(openZones.length);
+      { height: 420, width: 960 },
+      axis(8, -1100),
+      axis(-6, 900)
+    )
+      .filter((figure) => figure.type === "text")
+      .map(({ attrs }) => {
+        const width = attrs.text.length * 5.8 + 10;
+        const left =
+          attrs.align === "left"
+            ? attrs.x
+            : attrs.align === "right"
+              ? attrs.x - width
+              : attrs.x - width / 2;
+        return { left, right: left + width, text: attrs.text, y: attrs.y };
+      });
+    expect(boxes.length).toBeGreaterThan(15);
+    const overlaps = boxes.flatMap((a, i) =>
+      boxes
+        .slice(i + 1)
+        .filter(
+          (b) =>
+            Math.abs(a.y - b.y) < 15 && a.left < b.right && b.left < a.right
+        )
+        .map((b) => `${a.text} / ${b.text}`)
+    );
+    expect(overlaps).toEqual([]);
   });
 
   it("moves the summary badge below the badges that are already shown", () => {

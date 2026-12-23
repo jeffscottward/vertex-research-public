@@ -43,6 +43,8 @@ export type HarmonicPattern = Readonly<{
   przLow: number;
   przHigh: number;
   fitScore: number;
+  /** First bar that closed through the reversal zone, or null while it holds. */
+  failedIndex: number | null;
 }>;
 
 export type FibConfluenceZone = Readonly<{
@@ -70,23 +72,21 @@ export type HarmonicFibOptions = Readonly<{
 
 const FIB_RATIOS = [0.382, 0.5, 0.618, 0.786, 1.272, 1.618] as const;
 
-const alternatingPivots = (pivots: readonly SwingPivot[]): SwingPivot[] => {
-  const out: SwingPivot[] = [];
-  for (const pivot of pivots) {
-    const prev = out.at(-1);
-    if (prev === undefined) {
-      out.push(pivot);
-    } else if (prev.kind === pivot.kind) {
-      const moreExtreme =
-        pivot.kind === "high"
-          ? pivot.price > prev.price
-          : pivot.price < prev.price;
-      if (moreExtreme) out[out.length - 1] = pivot;
-    } else {
-      out.push(pivot);
-    }
+/**
+ * Adds a confirmed pivot to an alternating high/low sequence. A more extreme
+ * pivot of the same kind extends the last swing. Returns false when the pivot
+ * changes nothing.
+ */
+const extendSwings = (swings: SwingPivot[], pivot: SwingPivot): boolean => {
+  const last = swings.at(-1);
+  if (last?.kind !== pivot.kind) {
+    swings.push(pivot);
+    return true;
   }
-  return out;
+  const moreExtreme =
+    pivot.kind === "high" ? pivot.price > last.price : pivot.price < last.price;
+  if (moreExtreme) swings[swings.length - 1] = pivot;
+  return moreExtreme;
 };
 
 interface RatioSpec {
@@ -96,7 +96,6 @@ interface RatioSpec {
   bcMax: number;
   bcMin: number;
   cdMax: number;
-  cdMin: number;
   name: HarmonicPatternName;
   xdIdeal: number;
   xdMax: number;
@@ -111,7 +110,6 @@ const STANDARD_PATTERNS: readonly RatioSpec[] = [
     bcMax: 0.886,
     bcMin: 0.382,
     cdMax: 1.618,
-    cdMin: 1.13,
     name: "Gartley",
     xdIdeal: 0.786,
     xdMax: 0.846,
@@ -124,7 +122,6 @@ const STANDARD_PATTERNS: readonly RatioSpec[] = [
     bcMax: 0.886,
     bcMin: 0.382,
     cdMax: 2.618,
-    cdMin: 1.618,
     name: "Bat",
     xdIdeal: 0.886,
     xdMax: 0.946,
@@ -137,7 +134,6 @@ const STANDARD_PATTERNS: readonly RatioSpec[] = [
     bcMax: 0.886,
     bcMin: 0.382,
     cdMax: 2.618,
-    cdMin: 1.618,
     name: "Butterfly",
     xdIdeal: 1.272,
     xdMax: 1.332,
@@ -150,7 +146,6 @@ const STANDARD_PATTERNS: readonly RatioSpec[] = [
     bcMax: 0.886,
     bcMin: 0.382,
     cdMax: 3.618,
-    cdMin: 2.24,
     name: "Crab",
     xdIdeal: 1.618,
     xdMax: 1.678,
@@ -158,7 +153,8 @@ const STANDARD_PATTERNS: readonly RatioSpec[] = [
   },
 ];
 
-// The CD leg must also agree with the BC projection, within this share of its range.
+// CD may exceed the longest BC projection by this share. The shortest projection
+// needs no check: the AB, BC and XD ranges already keep CD above it.
 const PROJECTION_SLACK = 0.1;
 // Confluence and PRZ width come from volatility and swing size, never from price
 // level: a share of price would swallow a whole intraday swing.
@@ -188,7 +184,6 @@ const classifyPattern = (
       abXa <= spec.abMax &&
       bcAb >= spec.bcMin &&
       bcAb <= spec.bcMax &&
-      cdBc >= spec.cdMin * (1 - PROJECTION_SLACK) &&
       cdBc <= spec.cdMax * (1 + PROJECTION_SLACK) &&
       xdXa >= spec.xdMin &&
       xdXa <= spec.xdMax
@@ -241,12 +236,29 @@ const hasValidHarmonicOrientation = (
       c.price < b.price &&
       d.price > c.price;
 
+const findFailedIndex = (
+  candles: readonly StructureBar[],
+  direction: HarmonicDirection,
+  d: SwingPivot,
+  band: number
+): number | null => {
+  for (let i = d.barIndex + 1; i < candles.length; i += 1) {
+    const { close } = itemAt(candles, i);
+    if (
+      direction === "bullish" ? close < d.price - band : close > d.price + band
+    )
+      return i;
+  }
+  return null;
+};
+
 const matchHarmonic = (
   x: SwingPivot,
   a: SwingPivot,
   b: SwingPivot,
   c: SwingPivot,
-  d: SwingPivot
+  d: SwingPivot,
+  candles: readonly StructureBar[]
 ): HarmonicPattern | null => {
   const direction: HarmonicDirection = x.kind === "low" ? "bullish" : "bearish";
   if (!hasValidHarmonicOrientation(direction, x, a, b, c, d)) return null;
@@ -292,6 +304,7 @@ const matchHarmonic = (
     cdBc: Number(cdBc.toFixed(3)),
     d: pt(d),
     direction,
+    failedIndex: findFailedIndex(candles, direction, d, band),
     fitScore: bestScore,
     id: `harm-${bestName.toLowerCase()}-${d.barIndex}`,
     name: bestName,
@@ -397,25 +410,24 @@ export const detectHarmonicFib = (
   const maxPatterns = options.maxPatterns ?? 2;
   const maxZones = options.maxZones ?? 4;
 
-  const swings = alternatingPivots(
-    detectSwingPivots(candles, leftBars, rightBars)
-  );
-  const patterns: HarmonicPattern[] = [];
-
-  for (
-    let i = swings.length - 5;
-    i >= 0 && patterns.length < maxPatterns;
-    i -= 1
-  ) {
+  // Match each time a pivot is confirmed: a pattern keeps its five points for
+  // good, also when a later pivot extends the swing that ended at D.
+  const swings: SwingPivot[] = [];
+  const found: HarmonicPattern[] = [];
+  for (const pivot of detectSwingPivots(candles, leftBars, rightBars)) {
+    if (!extendSwings(swings, pivot) || swings.length < 5) continue;
+    const last = swings.length - 1;
     const match = matchHarmonic(
-      itemAt(swings, i),
-      itemAt(swings, i + 1),
-      itemAt(swings, i + 2),
-      itemAt(swings, i + 3),
-      itemAt(swings, i + 4)
+      itemAt(swings, last - 4),
+      itemAt(swings, last - 3),
+      itemAt(swings, last - 2),
+      itemAt(swings, last - 1),
+      itemAt(swings, last),
+      candles
     );
-    if (match !== null) patterns.push(match);
+    if (match !== null) found.push(match);
   }
+  const patterns = found.reverse().slice(0, maxPatterns);
 
   const levels = projectSwingFibLevels(swings);
   const prices = swings.slice(-CONFLUENCE_SWINGS).map((swing) => swing.price);

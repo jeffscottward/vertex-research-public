@@ -147,6 +147,11 @@ describe("wyckoff-phase", () => {
       "SOW",
       "LPSY",
     ]);
+    // Highs above the range and lows below it, in real (positive) prices.
+    expect(phaseE.events.map((e) => e.price)).toEqual([
+      100, 86, 98.5, 101.5, 83, 87.5,
+    ]);
+    expect(phaseE.range).toMatchObject({ resistance: 100, support: 86 });
   });
 
   // Decline into a climax at 100 (bar 4), reaction to 114 (bar 6), then a quiet range.
@@ -290,5 +295,41 @@ describe("wyckoff-phase", () => {
   it("returns no range when a candle is not finite", () => {
     const candles = [...rangeAfterClimax(), bar(15, 107, Number.NaN, 106, 108)];
     expect(detectWyckoffPhase(candles).schematic).toBe("none");
+  });
+
+  it("does not call a V-shaped reversal a range", () => {
+    const closes = Array.from({ length: 25 }, (_, i) => 200 - i * 2);
+    for (const move of [-3, 3, 3, 3, -2, -1, 4, 3, 3, 3, 3, 3, 3, 3, 3])
+      closes.push((closes.at(-1) ?? 0) + move);
+    const candles = closes.map((close, i) => {
+      const open = closes[i - 1] ?? close;
+      return bar(
+        i,
+        open,
+        Math.max(open, close) + 0.5,
+        Math.min(open, close) - 0.5,
+        close,
+        i === 25 ? 300 : 100
+      );
+    });
+    for (let end = 26; end <= candles.length; end += 1)
+      expect(detectWyckoffPhase(candles.slice(0, end)).schematic).toBe("none");
+  });
+
+  it("needs a real decline, a real reaction and time inside the range", () => {
+    const candles = rangeAfterClimax();
+    // Known only 10 bars after the climax at bar 4.
+    expect(detectWyckoffPhase(candles.slice(0, 14)).schematic).toBe("none");
+    expect(detectWyckoffPhase(candles).schematic).toBe("accumulation");
+    // The same low without the decline before it.
+    const noDecline = candles.map((candle, i) =>
+      i < 4 ? bar(i, 107, 111, 104, 108) : candle
+    );
+    expect(detectWyckoffPhase(noDecline).schematic).toBe("none");
+    // The same decline with a reaction of less than 1.5 ATR.
+    const noReaction = candles.map((candle, i) =>
+      i > 4 ? bar(i, 103, i === 7 ? 106 : 105, 101, 104) : candle
+    );
+    expect(detectWyckoffPhase(noReaction).schematic).toBe("none");
   });
 });

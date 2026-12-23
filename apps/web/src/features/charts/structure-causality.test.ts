@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { detectHarmonicFib } from "./harmonic-fib.ts";
 import { detectLiquiditySweeps } from "./liquidity-sweep.ts";
 import { detectMtfMarketStructure } from "./mtf-market-structure.ts";
 import { detectMultiOscDivergence } from "./multi-osc-divergence.ts";
@@ -85,6 +86,14 @@ describe.each([7, 11, 23])("structure studies replayed on walk %i", (seed) => {
     ];
     expect(events(candles).length).toBeGreaterThan(10);
     expect(withdrawn(candles, events)).toEqual([]);
+  });
+
+  it("never moves or withdraws a printed harmonic pattern", () => {
+    const patterns = (shown: readonly DisplayCandle[]) =>
+      detectHarmonicFib(shown, { maxPatterns: 99 }).patterns.map(
+        ({ failedIndex: _, ...printed }) => printed
+      );
+    expect(withdrawn(candles, patterns)).toEqual([]);
   });
 
   it("only appends events to a Wyckoff range and never moves its levels", () => {

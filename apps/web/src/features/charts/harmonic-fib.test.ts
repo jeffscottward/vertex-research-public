@@ -410,4 +410,46 @@ describe("harmonic-fib", () => {
     for (const zone of confluenceZones)
       expect(zone.high - zone.low).toBeLessThan(0.06);
   });
+
+  it("keeps a printed pattern in place and marks it failed when price closes through", () => {
+    // Bullish Gartley with D at bar 19; the highs then climb while price dips lower.
+    const closes = [
+      115, 110, 105, 100, 125, 150, 175, 200, 185, 170, 154, 138.2, 147, 156,
+      166, 175, 162, 148, 135, 121.4, 124, 126, 126, 119, 117, 119, 122, 125,
+    ];
+    const highs = [126.5, 127, 127.5, 128, 129];
+    const candles = closes.map((close, index) => ({
+      close,
+      high: index >= 23 ? (highs[index - 23] ?? close) : close + 0.2,
+      id: `gl-${index}`,
+      low: close - 0.2,
+      open: close,
+      timestamp: 1_700_000_000_000 + index * 300_000,
+    }));
+    const printed = (count: number) =>
+      detectHarmonicFib(candles.slice(0, count), {
+        maxPatterns: 9,
+      }).patterns.find((pattern) => pattern.d.barIndex === 19);
+    expect(printed(21)).toBeUndefined();
+    expect(printed(22)).toMatchObject({ failedIndex: null, name: "Gartley" });
+    expect(printed(28)).toMatchObject({ failedIndex: 24, name: "Gartley" });
+  });
+
+  it("marks a bearish pattern failed only by a close above its zone", () => {
+    const bat: [number, number][] = [
+      [0, 180],
+      [3, 200],
+      [7, 100],
+      [11, 145],
+      [15, 118],
+      [19, 188.6],
+      [23, 160],
+    ];
+    const held = detectHarmonicFib(buildWaypointCandles(bat)).patterns[0];
+    expect(held?.failedIndex).toBeNull();
+    const broken = detectHarmonicFib(
+      buildWaypointCandles([...bat, [27, 200]])
+    ).patterns.find((pattern) => pattern.name === "Bat");
+    expect(broken?.failedIndex).toBe(27);
+  });
 });

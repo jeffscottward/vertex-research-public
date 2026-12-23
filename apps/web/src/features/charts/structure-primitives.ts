@@ -38,10 +38,15 @@ export type ResampledBar = Readonly<{
   lowIndex: number;
 }>;
 
-/** One higher timeframe: its label and the calendar bucket of a wall-clock time. */
+/**
+ * One higher timeframe: its label, the bucket number of a time, and the clock
+ * that time is read from. `session` is the wall clock with the day of a 24-hour
+ * market starting at its 17:00 New York roll.
+ */
 export type HigherTimeframe = Readonly<{
   label: string;
-  bucketOf: (wallMs: number) => number;
+  clock: "utc" | "wall" | "session";
+  bucketOf: (clockMs: number) => number;
 }>;
 
 export type TimeframePlan = Readonly<{
@@ -237,24 +242,50 @@ const newYorkOffsetMs = (utcHourMs: number): number => {
   );
 };
 
-/**
- * Wall-clock milliseconds per bar: New York time for intraday bars, UTC for
- * daily and longer bars, which are stamped at UTC midnight of their date.
- */
-const wallClock = (candles: readonly StructureBar[]): readonly number[] => {
-  if (inferAnchoredVwapTimeZone(candles) === "UTC")
-    return candles.map((bar) => bar.timestamp);
+/** New York wall-clock milliseconds; one offset lookup per UTC hour. */
+const newYorkClock = (utcTimes: readonly number[]): readonly number[] => {
   const offsets = new Map<number, number>();
-  return candles.map((bar) => {
-    const hour = Math.floor(bar.timestamp / HOUR_MS) * HOUR_MS;
+  return utcTimes.map((utcMs) => {
+    const hour = Math.floor(utcMs / HOUR_MS) * HOUR_MS;
     const offset = offsets.get(hour) ?? newYorkOffsetMs(hour);
     offsets.set(hour, offset);
-    return bar.timestamp + offset;
+    return utcMs + offset;
   });
 };
 
+const OVERNIGHT_START_HOUR = 20;
+const OVERNIGHT_END_HOUR = 4;
+const SESSION_ROLL_MS = 7 * HOUR_MS;
+
 /**
- * Resamples into calendar buckets (clock hours, days, ISO weeks, months), so
+ * Futures and forex trade through the night and start a new day at 17:00 New
+ * York time, so Sunday evening belongs to Monday. Stocks, extended hours
+ * included, never trade between 20:00 and 04:00.
+ */
+const sessionClock = (wall: readonly number[]): readonly number[] => {
+  const tradesOvernight = wall.some((wallMs) => {
+    const hour = (wallMs % DAY_MS) / HOUR_MS;
+    return hour >= OVERNIGHT_START_HOUR || hour < OVERNIGHT_END_HOUR;
+  });
+  return tradesOvernight
+    ? wall.map((wallMs) => wallMs + SESSION_ROLL_MS)
+    : wall;
+};
+
+const clockTimes = (
+  candles: readonly StructureBar[],
+  clock: HigherTimeframe["clock"]
+): readonly number[] => {
+  const utc = candles.map((bar) => bar.timestamp);
+  // Daily and longer bars are stamped at UTC midnight of their own date.
+  if (clock === "utc" || inferAnchoredVwapTimeZone(candles) === "UTC")
+    return utc;
+  const wall = newYorkClock(utc);
+  return clock === "session" ? sessionClock(wall) : wall;
+};
+
+/**
+ * Resamples into calendar buckets (clock hours, trading days, weeks, months), so
  * loading more or less history never moves a bucket boundary. Only closed
  * buckets are returned: the last one stays open until a bar of the next bucket
  * arrives. Keeps the exact base `highIndex` and `lowIndex` for the overlays.
@@ -263,7 +294,7 @@ export const resampleHigherTimeframe = (
   candles: readonly StructureBar[],
   timeframe: HigherTimeframe
 ): readonly ResampledBar[] => {
-  const keys = wallClock(candles).map(timeframe.bucketOf);
+  const keys = clockTimes(candles, timeframe.clock).map(timeframe.bucketOf);
   const out: ResampledBar[] = [];
   let start = 0;
   for (let i = 1; i < candles.length; i += 1) {
@@ -276,32 +307,32 @@ export const resampleHigherTimeframe = (
 
 const everyMs =
   (span: number) =>
-  (wallMs: number): number =>
-    Math.floor(wallMs / span);
+  (clockMs: number): number =>
+    Math.floor(clockMs / span);
 const everyMonths =
   (months: number) =>
-  (wallMs: number): number => {
-    const date = new Date(wallMs);
+  (clockMs: number): number => {
+    const date = new Date(clockMs);
     return Math.floor(
       (date.getUTCFullYear() * 12 + date.getUTCMonth()) / months
     );
   };
+// Epoch day 0 was a Thursday; the shift starts each week on Monday.
+const weekOf = (clockMs: number): number =>
+  Math.floor((clockMs / DAY_MS + 3) / 7);
 
+// Hours and minutes start at the same moment in UTC and in New York.
 const TIMEFRAMES = Object.freeze({
-  "1D": { bucketOf: everyMs(DAY_MS), label: "1D" },
-  "1h": { bucketOf: everyMs(HOUR_MS), label: "1h" },
-  "1M": { bucketOf: everyMonths(1), label: "1M" },
-  // Epoch day 0 was a Thursday; the shift starts each week on Monday.
-  "1W": {
-    bucketOf: (wallMs: number) => Math.floor((wallMs / DAY_MS + 3) / 7),
-    label: "1W",
-  },
-  "1Y": { bucketOf: everyMonths(12), label: "1Y" },
-  "3M": { bucketOf: everyMonths(3), label: "3M" },
-  "4h": { bucketOf: everyMs(4 * HOUR_MS), label: "4h" },
-  "5m": { bucketOf: everyMs(5 * MINUTE_MS), label: "5m" },
-  "15m": { bucketOf: everyMs(15 * MINUTE_MS), label: "15m" },
-});
+  "1D": { bucketOf: everyMs(DAY_MS), clock: "session", label: "1D" },
+  "1h": { bucketOf: everyMs(HOUR_MS), clock: "utc", label: "1h" },
+  "1M": { bucketOf: everyMonths(1), clock: "session", label: "1M" },
+  "1W": { bucketOf: weekOf, clock: "session", label: "1W" },
+  "1Y": { bucketOf: everyMonths(12), clock: "session", label: "1Y" },
+  "3M": { bucketOf: everyMonths(3), clock: "session", label: "3M" },
+  "4h": { bucketOf: everyMs(4 * HOUR_MS), clock: "wall", label: "4h" },
+  "5m": { bucketOf: everyMs(5 * MINUTE_MS), clock: "utc", label: "5m" },
+  "15m": { bucketOf: everyMs(15 * MINUTE_MS), clock: "utc", label: "15m" },
+} satisfies Record<string, HigherTimeframe>);
 
 const stepLabel = (step: number): string => {
   if (step <= 0) return "Base";
