@@ -348,6 +348,7 @@ export {
 } from "./options/options-expected-move.ts";
 export * from "./paper-replay.ts";
 export * from "./pick-lists/pick-list-sources.ts";
+export * from "./position-option-contract.ts";
 export {
   auditNonEmptyTradeConcentration,
   auditTradeConcentration,
