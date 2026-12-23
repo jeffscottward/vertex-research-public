@@ -10,6 +10,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import {
   labValuationRow,
+  labValuationScanGateway,
   labValuationScreenGateway,
 } from "../../lab/fixtures/lenses.ts";
 import type { ValuationScreenGateway } from "./valuation-screen-client.ts";
@@ -17,6 +18,11 @@ import type { ValuationScreenGateway } from "./valuation-screen-client.ts";
 vi.mock("./valuation-screen-client.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./valuation-screen-client.ts")>()),
   createBrowserValuationScreenGateway: () => labValuationScreenGateway,
+}));
+
+vi.mock("./valuation-scan-client.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./valuation-scan-client.ts")>()),
+  createBrowserValuationScanGateway: () => labValuationScanGateway,
 }));
 
 import { VALUATION_CONCURRENCY } from "./use-valuation-screen.ts";
@@ -213,9 +219,9 @@ describe("valuation screen workspace", () => {
       "PEP",
     ]);
     expect(rowSymbols(container, label)).not.toContain("CELH");
-    const toggle = container.querySelector<HTMLInputElement>(
-      'input[type="checkbox"]'
-    );
+    const toggle = [...container.querySelectorAll("label")]
+      .find((element) => element.textContent?.includes("Show every peer"))
+      ?.querySelector("input");
     await act(async () => toggle?.click());
     expect(rowSymbols(container, label)).toContain("CELH");
   });
@@ -316,6 +322,36 @@ describe("valuation screen workspace", () => {
     await act(async () => root.render(<ValuationScreenWorkspace />));
     await settle();
     expect(container.textContent).toContain("MNST Demo Co (fake)");
+    expect(rowSymbols(container, "Whole market scan")).toEqual([
+      "SIF",
+      "WGO",
+      "GIII",
+    ]);
+  });
+
+  it("shows the whole-market section from the given scan gateway", async () => {
+    const list = vi.fn(labValuationScanGateway.list);
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    roots.push(root);
+    await act(async () =>
+      root.render(
+        <ValuationScreenWorkspace
+          gateway={gatewayWith().gateway}
+          scanGateway={{ list }}
+        />
+      )
+    );
+    await settle();
+    expect(list).toHaveBeenCalledTimes(1);
+    const headings = [...container.querySelectorAll("h2")].map(
+      (heading) => heading.textContent
+    );
+    expect(headings.indexOf("Whole market")).toBe(
+      headings.indexOf("Rules and lists") + 1
+    );
+    expect(rowSymbols(container, "Whole market scan")).toContain("SIF");
   });
 
   it("shows pending rows while screening", async () => {

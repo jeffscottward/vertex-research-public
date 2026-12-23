@@ -154,6 +154,10 @@ import {
   createBreadth90Repository,
 } from "./breadth-90.ts";
 import {
+  createValuationScanRepository,
+  type ValuationScanRepository,
+} from "./valuation-scan.ts";
+import {
   createGoLiveDraftsRepository,
   type GoLiveDraftsRepository,
 } from "./golive-drafts.ts";
@@ -787,6 +791,7 @@ export type Repositories = Readonly<{
   clickLog?: ClickLogRepository;
   semanticLayer?: SemanticLayerRepository;
   breadth90?: Breadth90Repository;
+  valuationScan?: ValuationScanRepository;
   goLiveDrafts?: GoLiveDraftsRepository;
   leveragedEtfUniverse?: LeveragedEtfUniverseRepository;
   marketNotes?: MarketNotesRepository;
@@ -908,6 +913,7 @@ export const createRepositories = (
     database,
     resolveDependencies(dependencies)
   ),
+  valuationScan: createValuationScanRepository(database),
   goLiveDrafts: createGoLiveDraftsRepository(
     database,
     resolveDependencies(dependencies)

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Shared installer for Node-bundled periodic QuantVPS collectors.
 #
-# Sourced by thin per-collector wrappers (infra/{flow,research-screen,sector-rotation}/quant-vps/install.sh
+# Sourced by thin per-collector wrappers (infra/{flow,research-screen,sector-rotation,valuation-scan}/quant-vps/install.sh
 # and infra/openbb/{freshness,overdue}/install.sh), which set:
 #   here        directory holding <unit>.service, <unit>.timer, and optional <unit>.service.d/
 #   unit        systemd unit base name (e.g. vertex-flow)

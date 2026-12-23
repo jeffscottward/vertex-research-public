@@ -11,8 +11,8 @@ import {
 } from "@darkfactory/api";
 import { parseDeepValueParams } from "../../components/portal/deep-value-params.ts";
 import { DeepValueWorkspace } from "../../components/portal/deep-value-workspace.tsx";
-import { MarketContextPage } from "../../components/portal/market-context-page.tsx";
 import type { IntradayPlannerGateway } from "../../components/portal/intraday-planner-client.ts";
+import { MarketContextPage } from "../../components/portal/market-context-page.tsx";
 import type { MarketContextGateway } from "../../components/portal/market-context-workspace.tsx";
 import type { MarketFeedsGateway } from "../../components/portal/market-feeds-workspace.tsx";
 import type { MarketRegimeGateway } from "../../components/portal/market-regime-section.tsx";
@@ -43,13 +43,13 @@ import { SmartMoneyWorkspace } from "../../components/portal/smart-money/smart-m
 import { ValuationScreenWorkspace } from "../../components/portal/valuation-screen-workspace.tsx";
 import type { EconomicDashboardGateway } from "../../features/economic-dashboard/economic-dashboard-gateway.ts";
 import { EconomicDashboardWorkspace } from "../../features/economic-dashboard/economic-dashboard-workspace.tsx";
+import { LAB_NOW, labDaysAgo } from "../fixtures/core.ts";
+import { LAB_ECONOMIC_DASHBOARD } from "../fixtures/economic-dashboard.ts"; // json-data-ignore: TS lab fixture for the dev lab gallery (fake gateway), not app data
 import {
   LAB_GAPPERS,
   LAB_INTRADAY_PLAN,
   LAB_PLANNER_SERIES,
 } from "../fixtures/intraday-planner.ts"; // json-data-ignore: TS lab fixture for the dev lab gallery (fake gateway), not app data
-import { LAB_ECONOMIC_DASHBOARD } from "../fixtures/economic-dashboard.ts"; // json-data-ignore: TS lab fixture for the dev lab gallery (fake gateway), not app data
-import { LAB_NOW, labDaysAgo } from "../fixtures/core.ts";
 import {
   LAB_MARKET_CONTEXT,
   LAB_MARKET_REGIME,
@@ -63,6 +63,7 @@ import {
   labSectorRotationMap,
   labSmartMoneyRanking,
   labSmartMoneyUnusualActivity,
+  labValuationScanGateway,
   labValuationScreenGateway,
 } from "../fixtures/lenses.ts";
 import { LAB_WATCHLIST } from "../fixtures/research.ts";
@@ -342,7 +343,10 @@ export const LENSES_LAB_ENTRIES: readonly LabEntry[] = [
     group: GROUP,
     id: "valuation-screen",
     render: () => (
-      <ValuationScreenWorkspace gateway={labValuationScreenGateway} />
+      <ValuationScreenWorkspace
+        gateway={labValuationScreenGateway}
+        scanGateway={labValuationScanGateway}
+      />
     ),
     route: "/valuation-screen",
     title: "Valuation screen",

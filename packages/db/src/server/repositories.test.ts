@@ -1130,6 +1130,7 @@ describe("feature item mutation repository", () => {
       "clickLog",
       "semanticLayer",
       "breadth90",
+      "valuationScan",
       "goLiveDrafts",
       "leveragedEtfUniverse",
       "marketNotes",

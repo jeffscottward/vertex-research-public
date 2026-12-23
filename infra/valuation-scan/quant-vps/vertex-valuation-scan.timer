@@ -1,0 +1,12 @@
+# Runs the whole-market valuation scan collector on weekdays after the close (research only, no
+# orders). Persistent=true: a run missed while the machine was down starts when it is back, so the
+# page keeps the newest close.
+[Unit]
+Description=Vertex whole-market valuation scan timer (research only)
+
+[Timer]
+OnCalendar=Mon..Fri 19:40 America/New_York
+Persistent=true
+
+[Install]
+WantedBy=timers.target

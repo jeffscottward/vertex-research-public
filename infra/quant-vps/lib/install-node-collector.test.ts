@@ -42,6 +42,11 @@ const WRAPPERS = [
     rel: "../../openbb/overdue/install.sh",
     unit: "vertex-openbb-overdue",
   },
+  {
+    envPrefix: "VERTEX_VALUATION_SCAN",
+    rel: "../../valuation-scan/quant-vps/install.sh",
+    unit: "vertex-valuation-scan",
+  },
 ] as const;
 
 const temps: string[] = [];
@@ -52,7 +57,7 @@ afterEach(() => {
 });
 
 describe("install-node-collector.sh shared helper", () => {
-  it("is delegated to by all 5 Node-bundled QuantVPS collector installers", () => {
+  it("is delegated to by all 6 Node-bundled QuantVPS collector installers", () => {
     for (const { rel, unit } of WRAPPERS) {
       const text = readFileSync(
         fileURLToPath(new URL(rel, import.meta.url)),

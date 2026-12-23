@@ -138,6 +138,7 @@ import { stressAuditRouter } from "./stress-audit.ts";
 import { researchRigorRouter } from "./research-rigor.ts";
 import { systemStatusRouter } from "./system-status.ts";
 import { todosRouter } from "./todos.ts";
+import { valuationScanRouter } from "./valuation-scan.ts";
 import { createVertexChartReadService } from "./vertex-chart-service.ts";
 import {
   type VertexExperienceErrorCode,
@@ -1800,6 +1801,7 @@ export const appRouter = api.router({
   },
   baskets: basketsRouter,
   breadth90: breadth90Router,
+  valuationScan: valuationScanRouter,
   clickLog: clickLogRouter,
   collectorJobs: collectorJobsRouter,
   congressTrades: congressTradesRouter,
