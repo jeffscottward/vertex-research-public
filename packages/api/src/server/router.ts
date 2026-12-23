@@ -134,6 +134,7 @@ import { smartMoneyRouter } from "./smart-money.ts";
 import { strategyDefinitionsRouter } from "./strategy-definitions.ts";
 import { strategyLibraryRouter } from "./strategy-library.ts";
 import { stressAuditRouter } from "./stress-audit.ts";
+import { researchRigorRouter } from "./research-rigor.ts";
 import { systemStatusRouter } from "./system-status.ts";
 import { todosRouter } from "./todos.ts";
 import { createVertexChartReadService } from "./vertex-chart-service.ts";
@@ -1861,6 +1862,7 @@ export const appRouter = api.router({
   smartMoney: smartMoneyRouter,
   strategyLibrary: strategyLibraryRouter,
   stressAudit: stressAuditRouter,
+  researchRigor: researchRigorRouter,
   systemStatus: systemStatusRouter,
   todos: todosRouter,
   vertex: {
