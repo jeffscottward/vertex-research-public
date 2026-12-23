@@ -64,3 +64,11 @@ fixed and regression-tested:
     exist and no XBRL risk fired, omitted `delta +N` without a prior section, used `values.cut()`,
     widened lockup regex to 4 digits, preferred the last EFTS ticker token, deduplicated CIKs/accessions
     in tracked-symbol scans, and fixed the `S-1/A` typo in `openbb.md`.
+
+Round 2 (on `b567fdeb`) verified all 14 fixes with 0 P1, 0 P2, and 2 P3 nits, both fixed before
+push:
+
+1. Restored `.max(max)` on `utf16Safe` in `packages/api/src/contracts/openbb-catalysts.ts` so
+   `packages/api/openapi.json` keeps explicit `maxLength` bounds alongside NUL-byte rejection.
+2. Added `"\x00" not in value` checks to `"label"` and `"text"` in `services/openbb/vertex_openbb/rows.py`
+   for full NUL-byte parity with Zod and PostgreSQL UTF-8 `text`.

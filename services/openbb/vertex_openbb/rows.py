@@ -140,9 +140,14 @@ class Field:
         if kind == "label":
             # Zod: utf16Text(max).trim().min(1): the untrimmed value is at most `max` UTF-16 units
             # and the value trimmed of JavaScript whitespace is not empty.
-            return isinstance(value, str) and utf16_len(value) <= self.options["max"] and bool(value.strip(JS_WHITESPACE))
+            return (
+                isinstance(value, str)
+                and "\x00" not in value
+                and utf16_len(value) <= self.options["max"]
+                and bool(value.strip(JS_WHITESPACE))
+            )
         if kind == "text":
-            return isinstance(value, str) and utf16_len(value) <= self.options["max"]
+            return isinstance(value, str) and "\x00" not in value and utf16_len(value) <= self.options["max"]
         if kind == "timestamp":
             return isinstance(value, str) and bool(_TIMESTAMP.fullmatch(value)) and _real_date(value[:10])
         if kind == "https":

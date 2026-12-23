@@ -212878,6 +212878,7 @@
                                   "type": "string"
                                 },
                                 "bodyText": {
+                                  "maxLength": 32000,
                                   "minLength": 1,
                                   "type": "string"
                                 },
@@ -212918,6 +212919,7 @@
                                   ]
                                 },
                                 "title": {
+                                  "maxLength": 300,
                                   "minLength": 1,
                                   "type": "string"
                                 },
@@ -213058,6 +213060,7 @@
                                   "type": "string"
                                 },
                                 "excerpt": {
+                                  "maxLength": 8000,
                                   "type": "string"
                                 },
                                 "filedOn": {
@@ -213211,6 +213214,7 @@
                                   "type": "string"
                                 },
                                 "companyName": {
+                                  "maxLength": 240,
                                   "minLength": 1,
                                   "type": "string"
                                 },
@@ -213303,6 +213307,7 @@
                                 "summary": {
                                   "anyOf": [
                                     {
+                                      "maxLength": 500,
                                       "minLength": 1,
                                       "type": "string"
                                     },

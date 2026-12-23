@@ -82,10 +82,8 @@ const dotHorizon = z.string().regex(/^(?:[0-9]{4}|longer_run)$/u);
 const utf16Safe = (max: number) =>
   z
     .string()
-    .refine(
-      (value) => value.length <= max && !value.includes("\0"),
-      `Expected UTF-16 length <= ${max} without NUL bytes`
-    );
+    .max(max)
+    .refine((value) => !value.includes("\0"), "NUL bytes are not allowed");
 const trimmedLabel = (max: number) => utf16Safe(max).trim().min(1);
 
 // ── Ingest row schemas ──────────────────────────────────────────────────────
