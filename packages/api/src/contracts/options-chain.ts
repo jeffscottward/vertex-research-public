@@ -214,7 +214,7 @@ export const OptionsChainExpiriesOutputSchema = z.object(quoteFields).strict();
 
 export const OptionsChainAssumptionsSchema = z
   .object({
-    // Time to expiry runs to 16:00 New York on the expiry day, ACT/365.
+    // Time to expiry runs to the NYSE close on the expiry day (13:00 on an early close), ACT/365.
     dayCount: z.literal("act/365"),
     dividendYield: finite.nonnegative(),
     model: z.literal("black-scholes-european"),

@@ -167525,6 +167525,218 @@
                         }
                       ]
                     },
+                    "shareRisk": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "cashSettled": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "feedProblem": {
+                          "anyOf": [
+                            {
+                              "maxLength": 300,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "notChecked": {
+                          "items": {
+                            "maxLength": 24,
+                            "type": "string"
+                          },
+                          "maxItems": 500,
+                          "type": "array"
+                        },
+                        "rows": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "contracts": {
+                                "exclusiveMinimum": 0,
+                                "type": "number"
+                              },
+                              "daysToExpiry": {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "expiry": {
+                                "maxLength": 10,
+                                "type": "string"
+                              },
+                              "extrinsic": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "id": {
+                                "maxLength": 24,
+                                "type": "string"
+                              },
+                              "moneynessPct": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "netSharesAtExpiry": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "nextDividend": {
+                                "anyOf": [
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "amount": {
+                                        "exclusiveMinimum": 0,
+                                        "type": "number"
+                                      },
+                                      "earliestExDate": {
+                                        "maxLength": 10,
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "amount",
+                                      "earliestExDate"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "price": {
+                                "anyOf": [
+                                  {
+                                    "exclusiveMinimum": 0,
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "priceSource": {
+                                "anyOf": [
+                                  {
+                                    "enum": [
+                                      "quote",
+                                      "last-known"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "reasons": {
+                                "items": {
+                                  "maxLength": 300,
+                                  "type": "string"
+                                },
+                                "maxItems": 8,
+                                "minItems": 1,
+                                "type": "array"
+                              },
+                              "right": {
+                                "enum": [
+                                  "call",
+                                  "put"
+                                ],
+                                "type": "string"
+                              },
+                              "shares": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "side": {
+                                "enum": [
+                                  "long",
+                                  "short"
+                                ],
+                                "type": "string"
+                              },
+                              "status": {
+                                "enum": [
+                                  "high",
+                                  "watch",
+                                  "incomplete",
+                                  "clear"
+                                ],
+                                "type": "string"
+                              },
+                              "strike": {
+                                "exclusiveMinimum": 0,
+                                "type": "number"
+                              },
+                              "underlying": {
+                                "maxLength": 24,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "contracts",
+                              "daysToExpiry",
+                              "expiry",
+                              "extrinsic",
+                              "id",
+                              "moneynessPct",
+                              "netSharesAtExpiry",
+                              "nextDividend",
+                              "price",
+                              "priceSource",
+                              "reasons",
+                              "right",
+                              "shares",
+                              "side",
+                              "status",
+                              "strike",
+                              "underlying"
+                            ],
+                            "type": "object"
+                          },
+                          "maxItems": 500,
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "cashSettled",
+                        "feedProblem",
+                        "notChecked",
+                        "rows"
+                      ],
+                      "type": "object"
+                    },
                     "stress": {
                       "additionalProperties": false,
                       "properties": {
@@ -167629,7 +167841,7 @@
                     },
                     "summary": {
                       "items": {
-                        "maxLength": 400,
+                        "maxLength": 600,
                         "type": "string"
                       },
                       "maxItems": 3,
@@ -167739,6 +167951,7 @@
                     "dataAsOf",
                     "greeks",
                     "netLiquidation",
+                    "shareRisk",
                     "stress",
                     "summary",
                     "valueAtRisk",
@@ -272629,6 +272842,12 @@
                         },
                         "inSpec": {
                           "type": "boolean"
+                        },
+                        "multiplier": {
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991,
+                          "minimum": -9007199254740991,
+                          "type": "integer"
                         },
                         "plannedEntry": {
                           "exclusiveMinimum": 0,

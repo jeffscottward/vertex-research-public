@@ -100,6 +100,7 @@ Notable changes to DarkFactory will be documented in this file. The format is ba
 - On Linux the agent and git cannot start other processes, as on macOS. bubblewrap loads a seccomp filter under which `fork`, `vfork` and any `clone` that is not a thread fail with `EPERM`; threads still work. `git worktree add`, which runs git itself, is the one exception. Before each run the worker checks that the filter stops a test process from starting, and fails closed; the filter supports x86_64 and arm64. See `docs/operator.md#platform-support`.
 - On Linux the agent has no network and holds no credentials. Each run reaches exactly one model through a relay to a local `omp auth-gateway`, which gets credentials from `omp auth-broker`. DarkFactory pins no model: `WORKFLOW_OMP_MODEL` names yours, and planning, implementation and review all use it. Configure it with `WORKFLOW_OMP_GATEWAY_URL` and `WORKFLOW_OMP_GATEWAY_TOKEN_FILE`; the worker refuses to start with a gateway but no model. Before each run the worker checks the gateway, the model and `nsenter`, and fails closed. See `docs/operator.md#models-and-credentials`.
 - The Docker verifier reaches rootless Docker, or any local daemon, through `DOCKER_HOST`. Only local unix sockets are accepted.
+- "Options that can turn into shares" on the Portfolio Risk tab (Vertex, research only; card `vertex-quants-md-algo-infra-audit`, doc `docs/vertex-rebuild/algo-trading-skills-audit.md`): `ibkrMonitor.riskReport` returns `shareRisk`, a check of every held short option and every option close to expiry for early exercise, the next dividend and expiry in or near the money, with the shares that an exercise creates. Missing or old data never shows as clear. Read-only. The doc compares 103 modules of Algo-Trading-Skills with Vertex.
 
 ### Changed
 
@@ -167,6 +168,8 @@ Notable changes to DarkFactory will be documented in this file. The format is ba
 - On Linux, the verifier container (uid 65532) can read its workspace. The checkout followed the worker's umask, so under a restrictive umask such as 077 it could read nothing.
 - The Docker verifier passes on a real workspace; before, every run failed. Its checks now find `node`, the workspace copy gets the image's dependencies and its own git repository, `/tmp` allows executables, and a passing check prints only its ID, so a build no longer overflows the 32 KiB result. The task limit, which counts threads, rises from 256 to 512. `scripts/ci/test-invariants.test.ts` started about 20 `vitest list` processes at once; it now runs at most four (two under the verifier's 2-CPU quota), and a failing list no longer leaves others running. Rebuild the image and pin its new digest; see [Rebuild the verifier image](docs/operator.md#rebuild-the-verifier-image).
 - The model relay's cleanup waits at most 5 s for its helper process to exit, so a lost exit can no longer hang the operator worker.
+- Time to expiry uses the 13:00 close of an NYSE early close (`expiryCloseMs`: option chain Greeks, expected move); it was 3 hours too long on those days (card `vertex-quants-md-algo-infra-audit`).
+- `researchRigor.evaluatePostTradeReview` counts 100 shares per option contract in `totalSlippageDollars`; it was 100 times too small. A fill can state another `multiplier` (card `vertex-quants-md-algo-infra-audit`).
 
 ## [0.3.1] - 2026-09-29
 
