@@ -1,35 +1,263 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="640" viewBox="0 0 1200 640" font-family="Public Sans, DejaVu Sans, sans-serif" role="img" aria-label="Before: after a re-import drops AAA, its sector is unknown and its size goes from half to full. After: the sector comes from the newest snapshot that has AAA and the size stays half.">
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="1200"
+  height="640"
+  viewBox="0 0 1200 640"
+  font-family="Public Sans, DejaVu Sans, sans-serif"
+  role="img"
+  aria-label="Before: after a re-import drops AAA, its sector is unknown and its size goes from half to full. After: the sector comes from the newest snapshot that has AAA and the size stays half."
+>
   <defs>
-    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="#9ca3af"/></marker>
-    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="#d4a72c"/></marker>
-    <g id="sheet"><path d="M0 0h110l24 24v126H0z" fill="#1f2937" stroke="#6b7280" stroke-width="2"/><path d="M110 0v24h24" fill="none" stroke="#6b7280" stroke-width="2"/></g>
-    <g id="bucket"><path d="M0 14h110l-14 96H14z" fill="#1f2937" stroke="#d4a72c" stroke-width="2.5"/><ellipse cx="55" cy="14" rx="55" ry="10" fill="#111827" stroke="#d4a72c" stroke-width="2.5"/></g>
+    <marker
+      id="a"
+      viewBox="0 0 10 10"
+      refX="9"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto"
+    >
+      <path d="M0 0 10 5 0 10z" fill="#9ca3af" />
+    </marker>
+    <marker
+      id="g"
+      viewBox="0 0 10 10"
+      refX="9"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto"
+    >
+      <path d="M0 0 10 5 0 10z" fill="#d4a72c" />
+    </marker>
+    <g id="sheet">
+      <path
+        d="M0 0h110l24 24v126H0z"
+        fill="#1f2937"
+        stroke="#6b7280"
+        stroke-width="2"
+      />
+      <path d="M110 0v24h24" fill="none" stroke="#6b7280" stroke-width="2" />
+    </g>
+    <g id="bucket">
+      <path
+        d="M0 14h110l-14 96H14z"
+        fill="#1f2937"
+        stroke="#d4a72c"
+        stroke-width="2.5"
+      />
+      <ellipse
+        cx="55"
+        cy="14"
+        rx="55"
+        ry="10"
+        fill="#111827"
+        stroke="#d4a72c"
+        stroke-width="2.5"
+      />
+    </g>
   </defs>
-  <rect width="1200" height="640" fill="#0b0f14"/>
-  <text x="40" y="46" fill="#f3f4f6" font-size="24" font-weight="700">Buy proposal: re-import drops AAA, bucket not refreshed</text>
-  <text x="40" y="74" fill="#9ca3af" font-size="15">Example from the new test. AAA beats SPY, but its sector ETF XLK lags.</text>
+  <rect width="1200" height="640" fill="#0b0f14" />
+  <text x="40" y="46" fill="#f3f4f6" font-size="24" font-weight="700">
+    Buy proposal: re-import drops AAA, bucket not refreshed
+  </text>
+  <text x="40" y="74" fill="#9ca3af" font-size="15">
+    Example from the new test. AAA beats SPY, but its sector ETF XLK lags.
+  </text>
 
   <g id="before" transform="translate(0 96)">
-    <rect x="24" y="0" width="1152" height="252" rx="14" fill="#11161d" stroke="#7f1d1d" stroke-width="2"/>
-    <text x="48" y="34" fill="#f87171" font-size="18" font-weight="700">BEFORE</text>
-    <g transform="translate(60 62)" opacity=".45"><use href="#sheet"/><text x="14" y="56" fill="#e5e7eb" font-size="18">AAA</text><rect x="60" y="40" width="54" height="22" rx="11" fill="#1d4ed8"/><text x="87" y="56" fill="#fff" font-size="13" text-anchor="middle">Tech</text><text x="67" y="176" fill="#9ca3af" font-size="14" text-anchor="middle">Oct 1 import</text></g>
-    <g transform="translate(240 62)"><use href="#sheet"/><text x="14" y="56" fill="#e5e7eb" font-size="18">NEW</text><text x="67" y="176" fill="#9ca3af" font-size="14" text-anchor="middle">Nov 1 re-import</text></g>
-    <path d="M380 136H476" stroke="#9ca3af" stroke-width="3" stroke-dasharray="7 6" marker-end="url(#a)"/><text x="428" y="122" fill="#f87171" font-size="26" font-weight="700" text-anchor="middle">?</text>
-    <g transform="translate(490 82)"><use href="#bucket"/><text x="55" y="70" fill="#e5e7eb" font-size="20" font-weight="700" text-anchor="middle">AAA</text><text x="55" y="138" fill="#f87171" font-size="14" text-anchor="middle">sector unknown</text></g>
-    <path d="M612 136H706" stroke="#9ca3af" stroke-width="3" marker-end="url(#a)"/>
-    <g transform="translate(724 78)"><polyline points="0,92 34,70 68,78 102,40 136,14" fill="none" stroke="#34d399" stroke-width="5"/><text x="68" y="126" fill="#9ca3af" font-size="14" text-anchor="middle">AAA alone leads</text></g>
-    <g transform="translate(930 62)"><rect width="200" height="30" y="44" rx="6" fill="#1f2937"/><rect width="200" height="30" y="44" rx="6" fill="#f87171"/><text x="100" y="24" fill="#f87171" font-size="22" font-weight="700" text-anchor="middle">FULL</text><text x="100" y="104" fill="#e5e7eb" font-size="16" text-anchor="middle">0.50% NLV max loss</text></g>
+    <rect
+      x="24"
+      y="0"
+      width="1152"
+      height="252"
+      rx="14"
+      fill="#11161d"
+      stroke="#7f1d1d"
+      stroke-width="2"
+    />
+    <text x="48" y="34" fill="#f87171" font-size="18" font-weight="700">
+      BEFORE
+    </text>
+    <g transform="translate(60 62)" opacity=".45">
+      <use href="#sheet" />
+      <text x="14" y="56" fill="#e5e7eb" font-size="18">AAA</text>
+      <rect x="60" y="40" width="54" height="22" rx="11" fill="#1d4ed8" />
+      <text x="87" y="56" fill="#fff" font-size="13" text-anchor="middle">
+        Tech
+      </text>
+      <text x="67" y="176" fill="#9ca3af" font-size="14" text-anchor="middle">
+        Oct 1 import
+      </text>
+    </g>
+    <g transform="translate(240 62)">
+      <use href="#sheet" />
+      <text x="14" y="56" fill="#e5e7eb" font-size="18">NEW</text>
+      <text x="67" y="176" fill="#9ca3af" font-size="14" text-anchor="middle">
+        Nov 1 re-import
+      </text>
+    </g>
+    <path
+      d="M380 136H476"
+      stroke="#9ca3af"
+      stroke-width="3"
+      stroke-dasharray="7 6"
+      marker-end="url(#a)"
+    />
+    <text
+      x="428"
+      y="122"
+      fill="#f87171"
+      font-size="26"
+      font-weight="700"
+      text-anchor="middle"
+    >
+      ?
+    </text>
+    <g transform="translate(490 82)">
+      <use href="#bucket" />
+      <text
+        x="55"
+        y="70"
+        fill="#e5e7eb"
+        font-size="20"
+        font-weight="700"
+        text-anchor="middle"
+      >
+        AAA
+      </text>
+      <text x="55" y="138" fill="#f87171" font-size="14" text-anchor="middle">
+        sector unknown
+      </text>
+    </g>
+    <path
+      d="M612 136H706"
+      stroke="#9ca3af"
+      stroke-width="3"
+      marker-end="url(#a)"
+    />
+    <g transform="translate(724 78)">
+      <polyline
+        points="0,92 34,70 68,78 102,40 136,14"
+        fill="none"
+        stroke="#34d399"
+        stroke-width="5"
+      />
+      <text x="68" y="126" fill="#9ca3af" font-size="14" text-anchor="middle">
+        AAA alone leads
+      </text>
+    </g>
+    <g transform="translate(930 62)">
+      <rect width="200" height="30" y="44" rx="6" fill="#1f2937" />
+      <rect width="200" height="30" y="44" rx="6" fill="#f87171" />
+      <text
+        x="100"
+        y="24"
+        fill="#f87171"
+        font-size="22"
+        font-weight="700"
+        text-anchor="middle"
+      >
+        FULL
+      </text>
+      <text x="100" y="104" fill="#e5e7eb" font-size="16" text-anchor="middle">
+        0.50% NLV max loss
+      </text>
+    </g>
   </g>
 
   <g id="after" transform="translate(0 366)">
-    <rect x="24" y="0" width="1152" height="252" rx="14" fill="#11161d" stroke="#166534" stroke-width="2"/>
-    <text x="48" y="34" fill="#34d399" font-size="18" font-weight="700">AFTER</text>
-    <g transform="translate(60 62)"><use href="#sheet"/><text x="14" y="56" fill="#e5e7eb" font-size="18">AAA</text><rect x="60" y="40" width="54" height="22" rx="11" fill="#1d4ed8"/><text x="87" y="56" fill="#fff" font-size="13" text-anchor="middle">Tech</text><text x="67" y="176" fill="#9ca3af" font-size="14" text-anchor="middle">Oct 1 import</text></g>
-    <g transform="translate(240 62)"><use href="#sheet"/><text x="14" y="56" fill="#e5e7eb" font-size="18">NEW</text><text x="67" y="176" fill="#9ca3af" font-size="14" text-anchor="middle">Nov 1 re-import</text></g>
-    <path d="M147 100C190 24 440 10 534 82" fill="none" stroke="#d4a72c" stroke-width="3" marker-end="url(#g)"/>
-    <g transform="translate(490 82)"><use href="#bucket"/><text x="55" y="58" fill="#e5e7eb" font-size="20" font-weight="700" text-anchor="middle">AAA</text><rect x="28" y="68" width="54" height="22" rx="11" fill="#1d4ed8"/><text x="55" y="84" fill="#fff" font-size="13" text-anchor="middle">Tech</text><text x="55" y="138" fill="#34d399" font-size="14" text-anchor="middle">sector kept</text></g>
-    <path d="M612 136H706" stroke="#9ca3af" stroke-width="3" marker-end="url(#a)"/>
-    <g transform="translate(724 78)"><polyline points="0,14 34,38 68,30 102,70 136,92" fill="none" stroke="#f87171" stroke-width="5"/><text x="68" y="126" fill="#9ca3af" font-size="14" text-anchor="middle">sector XLK lags</text></g>
-    <g transform="translate(930 62)"><rect width="200" height="30" y="44" rx="6" fill="#1f2937"/><rect width="100" height="30" y="44" rx="6" fill="#34d399"/><text x="100" y="24" fill="#34d399" font-size="22" font-weight="700" text-anchor="middle">HALF</text><text x="100" y="104" fill="#e5e7eb" font-size="16" text-anchor="middle">0.25% NLV max loss</text></g>
+    <rect
+      x="24"
+      y="0"
+      width="1152"
+      height="252"
+      rx="14"
+      fill="#11161d"
+      stroke="#166534"
+      stroke-width="2"
+    />
+    <text x="48" y="34" fill="#34d399" font-size="18" font-weight="700">
+      AFTER
+    </text>
+    <g transform="translate(60 62)">
+      <use href="#sheet" />
+      <text x="14" y="56" fill="#e5e7eb" font-size="18">AAA</text>
+      <rect x="60" y="40" width="54" height="22" rx="11" fill="#1d4ed8" />
+      <text x="87" y="56" fill="#fff" font-size="13" text-anchor="middle">
+        Tech
+      </text>
+      <text x="67" y="176" fill="#9ca3af" font-size="14" text-anchor="middle">
+        Oct 1 import
+      </text>
+    </g>
+    <g transform="translate(240 62)">
+      <use href="#sheet" />
+      <text x="14" y="56" fill="#e5e7eb" font-size="18">NEW</text>
+      <text x="67" y="176" fill="#9ca3af" font-size="14" text-anchor="middle">
+        Nov 1 re-import
+      </text>
+    </g>
+    <path
+      d="M147 100C190 24 440 10 534 82"
+      fill="none"
+      stroke="#d4a72c"
+      stroke-width="3"
+      marker-end="url(#g)"
+    />
+    <g transform="translate(490 82)">
+      <use href="#bucket" />
+      <text
+        x="55"
+        y="58"
+        fill="#e5e7eb"
+        font-size="20"
+        font-weight="700"
+        text-anchor="middle"
+      >
+        AAA
+      </text>
+      <rect x="28" y="68" width="54" height="22" rx="11" fill="#1d4ed8" />
+      <text x="55" y="84" fill="#fff" font-size="13" text-anchor="middle">
+        Tech
+      </text>
+      <text x="55" y="138" fill="#34d399" font-size="14" text-anchor="middle">
+        sector kept
+      </text>
+    </g>
+    <path
+      d="M612 136H706"
+      stroke="#9ca3af"
+      stroke-width="3"
+      marker-end="url(#a)"
+    />
+    <g transform="translate(724 78)">
+      <polyline
+        points="0,14 34,38 68,30 102,70 136,92"
+        fill="none"
+        stroke="#f87171"
+        stroke-width="5"
+      />
+      <text x="68" y="126" fill="#9ca3af" font-size="14" text-anchor="middle">
+        sector XLK lags
+      </text>
+    </g>
+    <g transform="translate(930 62)">
+      <rect width="200" height="30" y="44" rx="6" fill="#1f2937" />
+      <rect width="100" height="30" y="44" rx="6" fill="#34d399" />
+      <text
+        x="100"
+        y="24"
+        fill="#34d399"
+        font-size="22"
+        font-weight="700"
+        text-anchor="middle"
+      >
+        HALF
+      </text>
+      <text x="100" y="104" fill="#e5e7eb" font-size="16" text-anchor="middle">
+        0.25% NLV max loss
+      </text>
+    </g>
   </g>
 </svg>

@@ -146,7 +146,7 @@ describe("pick list repository (Postgres)", () => {
     expect(older.latest.asOf).toBe("2026-11-01");
 
     await repository.importSnapshot(
-      snapshot({ name: "Growth picks", slug: "growth", source: "newsletter" })
+      snapshot({ slug: "growth", name: "Growth picks", source: "newsletter" })
     );
     const listed = await repository.listByUser("user-a");
     expect(
