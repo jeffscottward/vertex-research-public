@@ -171,6 +171,8 @@ const objectSchema = (properties: Record<string, unknown>) => ({
   additionalProperties: false,
 });
 // Exact services/research/adapters/agno.py:_schema(()) including array order.
+// minItems mirrors the output boundary, which refuses the whole reply for zero
+// claims or an uncited claim.
 export const researchChatAdvisorySchema = (): Record<string, unknown> => {
   const text = { type: "string" };
   const citation = objectSchema(
@@ -188,7 +190,7 @@ export const researchChatAdvisorySchema = (): Record<string, unknown> => {
   const claim = objectSchema({
     text,
     kind: { type: "string", enum: ["fact", "hypothesis", "limitation"] },
-    citations: { type: "array", items: citation, maxItems: 8 },
+    citations: { type: "array", items: citation, minItems: 1, maxItems: 8 },
   });
   const proposal = objectSchema({
     proposal_id: text,
@@ -198,7 +200,7 @@ export const researchChatAdvisorySchema = (): Record<string, unknown> => {
     execution_authorized: { const: false },
   });
   const output = objectSchema({
-    claims: { type: "array", items: claim, maxItems: 12 },
+    claims: { type: "array", items: claim, minItems: 1, maxItems: 12 },
     proposals: { type: "array", items: proposal, maxItems: 8 },
     execution_authorized: { const: false },
   });

@@ -779,6 +779,35 @@ describe("pure original-byte research chat advisory parser", () => {
     });
     return expect(f.input.request.maximumOutputTokens).toBe(128);
   });
+  it("decodes a reply to input approved before the schema had array minimums", async () => {
+    const f = await fixture();
+    await changeCompletion(f, (body: any, envelope: any) => {
+      const schema = body.response_format.json_schema.schema,
+        output = schema.properties.output.anyOf[0].properties;
+      delete output.claims.minItems;
+      delete output.claims.items.properties.citations.minItems;
+      delete output.proposals.items.properties.rationale.properties.citations
+        .minItems;
+      envelope.response_contract = schema;
+    });
+    expect(
+      new TextDecoder().decode(f.input.completionInputBytes)
+    ).not.toContain("minItems");
+    const result = await decodeResearchChatAdvisoryOutput(f.input);
+    return expect(result.profile["output"]).toEqual(f.content.output);
+  });
+  it("rejects a schema minimum above its maximum in a branch the reply does not use", async () => {
+    const f = await fixture();
+    f.content.output.proposals = [];
+    setResponse(f);
+    await changeCompletion(f, (body: any, envelope: any) => {
+      const schema = body.response_format.json_schema.schema,
+        output = schema.properties.output.anyOf[0].properties;
+      output.proposals.items.properties.rationale.properties.citations.minItems = 9;
+      envelope.response_contract = schema;
+    });
+    return await rejects(f);
+  });
   it("rejects original model context smaller than the fixed input/output reservation", async () => {
     const f = await fixture(),
       modelPolicy = { ...f.input.modelPolicy, maximum_context_tokens: 1000 };
@@ -1473,6 +1502,14 @@ describe("pure original-byte research chat advisory parser", () => {
       (body: any, envelope: any) => {
         body.response_format.json_schema.schema.properties.output.anyOf[0].properties.claims.items.properties.kind.enum =
           ["limitation"];
+        return (envelope.response_contract =
+          body.response_format.json_schema.schema);
+      },
+    ],
+    [
+      "schema minimum above the actual claims",
+      (body: any, envelope: any) => {
+        body.response_format.json_schema.schema.properties.output.anyOf[0].properties.claims.minItems = 2;
         return (envelope.response_contract =
           body.response_format.json_schema.schema);
       },
