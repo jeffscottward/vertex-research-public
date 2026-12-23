@@ -45,6 +45,14 @@ describe("isNonStock", () => {
       ["ABCM", "ABC Inc. Senior Notes due 2029"],
       ["ABCB", "ABC LLC First Mortgage Bonds 4.875% Series"],
       ["ABCW", "ABC Corp. Warrant"],
+      // Names from the Nasdaq screener of 2026-12-22.
+      ["HOVNP", "Hovnanian Enterprises Inc Dep Shr Srs A Pfd"],
+      ["FCNCP", "First Citizens BancShares Inc. Depositary Shares"],
+      ["FRMEP", "First Merchants Corporation Depository Shares"],
+      ["CCZ", "Comcast Holdings ZONES"],
+      ["SOMN", "Southern Company (The) 2025 Series A Corporate Units"],
+      ["ZKPU", "Lafayette Digital Acquisition Corp. I Unit"],
+      ["AIZN", "Assurant Inc. 5.25% Subordinated Notes due 2061"],
       ["ABCP", "ABC Inc. Series C Perpetual Preferred Stock"],
     ] as const)
       expect(isNonStock(symbol, name), symbol).toBe(true);
@@ -58,8 +66,17 @@ describe("isNonStock", () => {
       ["ABCDR", "ABCD Resources Common Stock"],
       ["EPD", "Enterprise Products Partners L.P. Common Units"],
       ["ABCDE", "ABCDE Partners Common Units"],
+      ["BNS", "Bank Nova Scotia Halifax Pfd 3 Ordinary Shares"],
+      ["CRESY", "Cresud S.A.C.I.F. y A. American Depositary Shares"],
+      [
+        "BSBR",
+        "Banco Santander Brasil SA American Depositary Shares each representing one unit",
+      ],
       ["OBAI", "Our Bond Inc. Common Stock"],
-      ["CIB", "Example S.A. ADS each representing four Preferred Shares"],
+      [
+        "CIB",
+        "Grupo Cibest S.A. American Depositary Shares each representing four Preferred Shares",
+      ],
     ] as const)
       expect(isNonStock(symbol, name), symbol).toBe(false);
   });

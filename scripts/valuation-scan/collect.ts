@@ -41,7 +41,17 @@ import {
   NASDAQ_HEADERS,
   NASDAQ_SCREENER_URL,
   parseNasdaqScreener,
+  type UniverseStock,
 } from "./universe.ts";
+
+/** Fewest rows, and the smallest share of rows with each value. */
+export type RunFloors = Readonly<{
+  rows: number;
+  equity: number;
+  marketCap: number;
+  netIncomeTtm: number;
+  revenueTtm: number;
+}>;
 
 export type ValuationScanCollectIo = Readonly<{
   argv: readonly string[];
@@ -50,8 +60,8 @@ export type ValuationScanCollectIo = Readonly<{
   /** Current time in milliseconds (Date.now). */
   now: () => number;
   sleep: (ms: number) => Promise<void>;
-  /** Fewest rows a run may push (default MIN_ROWS); tests use a small universe. */
-  minRows?: number;
+  /** Floors of a run to push (default RUN_FLOORS); tests use a small universe. */
+  floors?: RunFloors;
   stdout: Readonly<{ write: (text: string) => unknown }>;
   stderr: Readonly<{ write: (text: string) => unknown }>;
 }>;
@@ -64,11 +74,19 @@ const RETRY_DELAY_MS = 5000;
 const SEC_MIN_GAP_MS = 200;
 /**
  * Floors of a usable run. The US market has several thousand listed stocks, and most of them report
- * us-gaap revenue and equity. A run below a floor means a source answered short, so it is not pushed:
- * it would replace the run of its date or become the newest one.
+ * us-gaap figures (2026-12-22: 5,882 rows; 91% with a market cap, 82% equity, 66% revenue, 62% net
+ * income). A run below a floor means a source answered short, so it is not pushed: it would replace
+ * the run of its date or become the newest one.
  */
-const MIN_ROWS = 3000;
-const MIN_COVERAGE = 0.25;
+const RUN_FLOORS: RunFloors = {
+  equity: 0.6,
+  marketCap: 0.7,
+  netIncomeTtm: 0.45,
+  revenueTtm: 0.45,
+  rows: 3000,
+};
+/** Caps of two share classes of one issuer further apart than this are not both the whole company. */
+const MAX_CLASS_CAP_RATIO = 1.5;
 const SAMPLE_SYMBOLS = ["SIF"];
 const SAMPLE_FULL = 3;
 
@@ -140,6 +158,30 @@ export const sessionOpen = (ms: number): boolean => {
     isTradingDay(date) &&
     minutes >= OPEN_MINUTES &&
     minutes < closeMinutes(date)
+  );
+};
+
+/**
+ * Issuers whose share classes have market caps too far apart (UONE $8M and UONEK $4M on 2026-12-22):
+ * at least one is the cap of the class only, and against the revenue of the whole company it shows a
+ * false low P/S. The caps of these issuers are unknown.
+ */
+const mixedClassCaps = (
+  matched: readonly Readonly<{ cik: string | null; stock: UniverseStock }>[]
+): ReadonlySet<string> => {
+  const range = new Map<string, readonly [low: number, high: number]>();
+  for (const { cik, stock } of matched) {
+    if (cik === null || stock.marketCap === null) continue;
+    const [low, high] = range.get(cik) ?? [stock.marketCap, stock.marketCap];
+    range.set(cik, [
+      Math.min(low, stock.marketCap),
+      Math.max(high, stock.marketCap),
+    ]);
+  }
+  return new Set(
+    [...range]
+      .filter(([, [low, high]]) => high / low > MAX_CLASS_CAP_RATIO)
+      .map(([cik]) => cik)
   );
 };
 
@@ -215,9 +257,11 @@ const collect = async (
       counts.facts += addFrame(store, wanted, tag, kind, body);
     }
 
+  const mixed = mixedClassCaps(matched);
   const rows: ValuationScanCollectRow[] = matched.map(({ cik, stock }) => ({
     ...stock,
     cik,
+    marketCap: cik !== null && mixed.has(cik) ? null : stock.marketCap,
     ...secFieldsOf(cik === null ? undefined : store.get(cik)),
   }));
   const input = ValuationScanCollectInputSchema.safeParse({
@@ -314,11 +358,17 @@ const push = async (
 /** Why a run is too thin to push, or null when it is usable. */
 const thinRun = (
   rows: readonly ValuationScanCollectRow[],
-  minRows: number
+  floors: RunFloors
 ): string | null => {
-  if (rows.length < minRows) return `${rows.length} rows, need ${minRows}`;
-  const need = Math.ceil(rows.length * MIN_COVERAGE);
-  for (const field of ["revenueTtm", "equity"] as const) {
+  if (rows.length < floors.rows)
+    return `${rows.length} rows, need ${floors.rows}`;
+  for (const field of [
+    "marketCap",
+    "revenueTtm",
+    "netIncomeTtm",
+    "equity",
+  ] as const) {
+    const need = Math.ceil(rows.length * floors[field]);
     const known = rows.filter((row) => row[field] !== null).length;
     if (known < need)
       return `${known} of ${rows.length} rows have ${field}, need ${need}`;
@@ -362,11 +412,13 @@ export const runValuationScanCollect = async (
     const origin = dryRun ? "" : new URL(originText).origin;
     const { input, summary } = await collect(io);
     io.stdout.write(`${JSON.stringify({ dryRun, ...summary })}\n`);
+    const thin = thinRun(input.rows, io.floors ?? RUN_FLOORS);
     if (dryRun) {
       for (const line of dryRunReport(input.rows)) io.stdout.write(`${line}\n`);
+      if (thin !== null)
+        io.stdout.write(`${JSON.stringify({ thin, wouldPush: false })}\n`);
       return 0;
     }
-    const thin = thinRun(input.rows, io.minRows ?? MIN_ROWS);
     if (thin !== null)
       throw new Error(`the run is too thin, nothing pushed (${thin})`);
     return (await push(io, origin, apiKey, input)) ? 0 : 1;

@@ -43,9 +43,13 @@ const NON_STOCK_SUFFIX = /[.-](?:WS|WT|W|U|UN|R|RT)$/u;
 const DEBT_OR_PREFERRED =
   /%.*\b(?:notes?|debentures?|bonds?|preferred|preference)\b|\b(?:notes?|debentures?|bonds?) due\b|\bmortgage bonds?\b|\b(?:perpetual|series [a-z]) .*\bpreferred\b/iu;
 const WARRANT = /\bwarrants?\b/iu;
+/** Equity units, exchangeable debt (ZONES) and a SPAC unit; an ADS "representing one unit" is a stock. */
+const PACKAGED = /\bcorporate units?\b|\bzones\b|(?<!\bone )\bunit$/iu;
 /** Nasdaq tickers with a fifth letter: the security name says what the letter stands for. */
 const FIFTH_LETTER = /^[A-Z]{5}$/u;
 const PREFERRED = /\bpreferred\b/iu;
+/** A fifth letter P: "Depositary Shares" of a preferred ("Dep Shr Srs A Pfd"). */
+const DEPOSITARY = /\bdeposit[ao]ry shares?\b|\bpfd\b/iu;
 const UNIT = /\bunits?\b/iu;
 const RIGHT = /\brights?\b/iu;
 
@@ -56,9 +60,11 @@ const RIGHT = /\brights?\b/iu;
 export const isNonStock = (symbol: string, name: string): boolean =>
   NON_STOCK_SUFFIX.test(symbol) ||
   WARRANT.test(name) ||
+  PACKAGED.test(name) ||
   DEBT_OR_PREFERRED.test(name) ||
   (FIFTH_LETTER.test(symbol) &&
     (PREFERRED.test(name) ||
+      (symbol.endsWith("P") && DEPOSITARY.test(name)) ||
       (symbol.endsWith("U") && UNIT.test(name)) ||
       (symbol.endsWith("R") && RIGHT.test(name))));
 

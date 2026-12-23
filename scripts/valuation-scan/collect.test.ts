@@ -16,6 +16,14 @@ const ORIGIN = "https://vertex.test";
 const PUSH_URL = `${ORIGIN}/api/orpc/valuationScan/collect`;
 const FRAME_COUNT = DURATION_TAGS.length * 15 + INSTANT_TAGS.length * 10;
 
+const LOW_FLOORS = {
+  equity: 0.2,
+  marketCap: 0.2,
+  netIncomeTtm: 0.2,
+  revenueTtm: 0.2,
+  rows: 1,
+};
+
 type Fact = Readonly<{ cik: number; start?: string; end: string; val: number }>;
 type Step = Response | Error | string | (() => Response);
 
@@ -123,8 +131,8 @@ const harness = (
     /** Answers by URL, used in order before the default answer. */
     steps?: Record<string, Step[]>;
     nasdaq?: unknown;
-    /** Fewest rows to push (default 1: the fixtures are small); null keeps the real floor. */
-    minRows?: number | null;
+    /** null keeps the real run floors (default LOW_FLOORS: the fixtures are small). */
+    floors?: null;
     pushes?: Step[];
     /** Start time of the run (default NOW, after the close). */
     start?: number;
@@ -167,7 +175,7 @@ const harness = (
       if (step instanceof Response) return step;
       throw step;
     },
-    ...(options.minRows === null ? {} : { minRows: options.minRows ?? 1 }),
+    ...(options.floors === null ? {} : { floors: LOW_FLOORS }),
     now: () => clock,
     sleep: async (ms) => {
       sleeps.push(ms);
@@ -568,7 +576,7 @@ describe("runValuationScanCollect", () => {
   });
 
   it("pushes nothing when a source answered short", async () => {
-    const short = harness({ minRows: null, pushes: [ok()] });
+    const short = harness({ floors: null, pushes: [ok()] });
     expect(await runValuationScanCollect(short.io)).toBe(1);
     expect(short.err).toEqual([
       "valuation scan collect failed: the run is too thin, nothing pushed (4 rows, need 3000)\n",
@@ -590,6 +598,50 @@ describe("runValuationScanCollect", () => {
     expect(await runValuationScanCollect(half.io)).toBe(1);
     expect(half.err.join("")).toContain("0 of 4 rows have equity, need 1");
     expect(pushed(half)).toEqual([]);
+
+    // Nasdaq blanks every market cap.
+    const noCaps = harness({
+      nasdaq: {
+        data: {
+          rows: nasdaq.data.rows.map((row) => ({ ...row, marketCap: "" })),
+        },
+      },
+      pushes: [ok()],
+    });
+    expect(await runValuationScanCollect(noCaps.io)).toBe(1);
+    expect(noCaps.err.join("")).toContain("0 of 4 rows have marketCap, need 1");
+    expect(pushed(noCaps)).toEqual([]);
+
+    // A dry run says that a real run would push nothing.
+    const dry = harness({ argv: ["--dry-run"], floors: null });
+    expect(await runValuationScanCollect(dry.io)).toBe(0);
+    expect(JSON.parse(dry.out.at(-1) ?? "")).toEqual({
+      thin: "4 rows, need 3000",
+      wouldPush: false,
+    });
+  });
+
+  it("keeps close share-class caps and drops caps too far apart to be one company", async () => {
+    const capsOf = async (classCap: string) => {
+      const run = harness({
+        nasdaq: {
+          data: {
+            rows: [
+              ...nasdaq.data.rows,
+              // Same CIK as ACME (market cap 1,000 million).
+              nasdaqRow("ACME/B", "$41.00", classCap),
+            ],
+          },
+        },
+        pushes: [ok()],
+      });
+      expect(await runValuationScanCollect(run.io)).toBe(0);
+      return pushed(run)[0]
+        .rows.filter((row: { cik: string | null }) => row.cik === "1000")
+        .map((row: { marketCap: number | null }) => row.marketCap);
+    };
+    expect(await capsOf("1500000000.00")).toEqual([1000 * M, 1500 * M]);
+    expect(await capsOf("400000000.00")).toEqual([null, null]);
   });
 
   it("retries once when the connection drops while a body is read", async () => {
