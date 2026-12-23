@@ -4,6 +4,8 @@ import {
   DeepValueOutputSchema,
   DeepValueScoreOutputSchema,
   EconomicDashboardOutputSchema,
+  IntradayPlannerGappersOutputSchema,
+  IntradayPlannerPlanOutputSchema,
   MarketContextOutputSchema,
   MarketVolatilityOutputSchema,
   RotationMatrixOutputSchema,
@@ -18,6 +20,10 @@ import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LAB_ECONOMIC_DASHBOARD } from "../fixtures/economic-dashboard.ts";
+import {
+  LAB_GAPPERS,
+  LAB_INTRADAY_PLAN,
+} from "../fixtures/intraday-planner.ts";
 import {
   LAB_MARKET_CONTEXT,
   LAB_MARKET_VOLATILITY,
@@ -90,7 +96,29 @@ describe("lenses lab entries", () => {
         await Promise.resolve();
       });
       expect(host.textContent).toContain("US Treasury yield curve");
+      for (const [view, text] of [
+        ["gap-orb-planner", "SPY session plan"],
+        ["gapper-triage", "Demo Semi files results (fictional)"],
+      ]) {
+        const nav = host.querySelector<HTMLButtonElement>(
+          `[data-calculator-nav="${view}"]`
+        );
+        await act(async () => {
+          nav?.click();
+          await Promise.resolve();
+        });
+        expect(host.textContent).toContain(text);
+      }
     }
+  });
+
+  it("serves contract-valid intraday planner fixtures", () => {
+    expect(IntradayPlannerPlanOutputSchema.parse(LAB_INTRADAY_PLAN)).toEqual(
+      LAB_INTRADAY_PLAN
+    );
+    expect(IntradayPlannerGappersOutputSchema.parse(LAB_GAPPERS)).toEqual(
+      LAB_GAPPERS
+    );
   });
 
   it("serves contract-valid research lens fixtures", async () => {

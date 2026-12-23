@@ -278,13 +278,18 @@ export const cachedSource = async <T>(
   return value;
 };
 
+/** Why a fund or foreign listing has no 8-K feed. Not a failed source: there is nothing to read. */
+export const NO_SEC_FILER_REASON = "no SEC filer matches this symbol";
+
 const reason = (error: unknown): string =>
   error instanceof Error ? error.message : "request failed";
 
-type TickerFeeds = Readonly<{
+export type TickerFeeds = Readonly<{
   headlines: MarketNewsHeadline[];
   filings: MarketNewsFiling[];
   errors: string[];
+  /** Headline sources this load did not ask (IBKR over its budget); the news page hides them. */
+  skipped: string[];
 }>;
 
 type HeadlineFeed = Readonly<{
@@ -442,14 +447,15 @@ export const loadTickerFeeds = async (
         ? cachedSource(`${key}:${symbol}`, now, read)
         : read()
       ).then(
-        (list) => ({ error: null, headlines: list }),
+        (list) => ({ error: null, headlines: list, skipped: [] }),
         (error: unknown) => {
           if (error instanceof SourceSkipped)
-            return { error: null, headlines: [] };
+            return { error: null, headlines: [], skipped: [label] };
           const message = reason(error);
           return {
             error: message.startsWith(label) ? message : `${label}: ${message}`,
             headlines: [],
+            skipped: [],
           };
         }
       )
@@ -459,10 +465,7 @@ export const loadTickerFeeds = async (
     if (lookup.failure !== null) throw lookup.failure.error;
     const hit = lookup.company;
     if (hit === undefined)
-      throw new ResearchLensError(
-        "NOT_FOUND",
-        "no SEC filer matches this symbol"
-      );
+      throw new ResearchLensError("NOT_FOUND", NO_SEC_FILER_REASON);
     return await cachedSource(`sec:${symbol}`, now, async () =>
       parseSecAtom(
         await fetchBoundedText(
@@ -489,6 +492,7 @@ export const loadTickerFeeds = async (
     errors,
     filings: filed.filings,
     headlines: mergeHeadlines(reads.map((read) => read.headlines)),
+    skipped: reads.flatMap((read) => read.skipped),
   };
 };
 
@@ -513,6 +517,24 @@ export const mapWithConcurrency = async <T, R>(
   return results;
 };
 
+/** Every feed of a list of symbols, unfiltered and in input order. */
+export const loadNewsFeeds = async (
+  symbols: readonly string[],
+  options: MarketNewsOptions = {},
+  include: MarketNewsInclude = "all"
+): Promise<TickerFeeds[]> => {
+  const load = newsLoad(include);
+  // One SEC ticker-list read per request, shared by every ticker (and its failure too).
+  let tickerList: Promise<Map<string, SecTicker>> | undefined;
+  const sharedTickerList = () => {
+    tickerList ??= secTickers(options);
+    return tickerList;
+  };
+  return await mapWithConcurrency(symbols, NEWS_CONCURRENCY, (symbol) =>
+    loadTickerFeeds(symbol, options, sharedTickerList, load)
+  );
+};
+
 /** The monitor for a list of symbols, filtered to the last `hours`; "filings" skips headlines. */
 export const buildMarketNews = async (
   symbols: readonly string[],
@@ -520,43 +542,27 @@ export const buildMarketNews = async (
   options: MarketNewsOptions = {},
   include: MarketNewsInclude = "all"
 ): Promise<MarketNewsWatchlistOutput> => {
-  const load = newsLoad(include);
   const receivedAt = (options.now ?? (() => new Date()))();
-  // One SEC ticker-list read per request, shared by every ticker (and its failure too).
-  let tickerList: Promise<Map<string, SecTicker>> | undefined;
-  const sharedTickerList = () => {
-    tickerList ??= secTickers(options);
-    return tickerList;
-  };
-  const tickers = await mapWithConcurrency(
-    symbols,
-    NEWS_CONCURRENCY,
-    async (symbol): Promise<MarketNewsTicker> => {
-      const feeds = await loadTickerFeeds(
-        symbol,
-        options,
-        sharedTickerList,
-        load
-      );
-      return {
-        errors: feeds.errors,
-        filings: withinHours(
-          feeds.filings,
-          (filing) => filing.filedAt,
-          hours,
-          receivedAt,
-          MARKET_NEWS_MAX_FILINGS
-        ),
-        headlines: withinHours(
-          feeds.headlines,
-          (headline) => headline.publishedAt,
-          hours,
-          receivedAt,
-          MARKET_NEWS_MAX_HEADLINES
-        ),
-        symbol,
-      };
-    }
+  const loaded = await loadNewsFeeds(symbols, options, include);
+  const tickers = loaded.map(
+    (feeds, index): MarketNewsTicker => ({
+      errors: feeds.errors,
+      filings: withinHours(
+        feeds.filings,
+        (filing) => filing.filedAt,
+        hours,
+        receivedAt,
+        MARKET_NEWS_MAX_FILINGS
+      ),
+      headlines: withinHours(
+        feeds.headlines,
+        (headline) => headline.publishedAt,
+        hours,
+        receivedAt,
+        MARKET_NEWS_MAX_HEADLINES
+      ),
+      symbol: symbols[index] as string,
+    })
   );
   return { receivedAt, tickers };
 };

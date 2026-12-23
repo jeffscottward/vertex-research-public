@@ -370,11 +370,15 @@ const schemaMatcher = (schema: unknown, depth = 0): Matches => {
       value <= maximum;
   }
   if (shape["type"] === "array") {
-    row(shape, ["type", "items", "maxItems"]);
+    // Input approved before the schema had array minimums has no minItems.
+    const bounded = own(shape, "minItems");
+    row(shape, ["type", "items", "maxItems", ...(bounded ? ["minItems"] : [])]);
     const maximum = integer(shape["maxItems"], 0, 100_000),
+      minimum = bounded ? integer(shape["minItems"], 0, maximum) : 0,
       itemMatches = schemaMatcher(shape["items"], depth + 1);
     return (value) =>
       Array.isArray(value) &&
+      value.length >= minimum &&
       value.length <= maximum &&
       value.every(itemMatches);
   }

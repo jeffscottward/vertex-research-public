@@ -54,6 +54,7 @@ import { stressAuditContract } from "./contracts/stress-audit.ts";
 import { researchRigorContract } from "./contracts/research-rigor.ts";
 import { playsContract } from "./contracts/plays.ts";
 import { setupReplayContract } from "./contracts/setup-replay.ts";
+import { intradayPlannerContract } from "./contracts/intraday-planner.ts";
 import { researchLensesContract } from "./contracts/research-lenses.ts";
 import { openbbContract } from "./contracts/openbb.ts";
 import { lseDataContract } from "./contracts/lse-data.ts";
@@ -370,6 +371,7 @@ export const appContract = {
   stressAudit: stressAuditContract,
   researchRigor: researchRigorContract,
   setupReplay: setupReplayContract,
+  intradayPlanner: intradayPlannerContract,
   plays: playsContract,
   academy: academyContract,
   backtestRuns: backtestRunsContract,
