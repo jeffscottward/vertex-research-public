@@ -1,0 +1,1282 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1200 680"
+  width="1200"
+  height="680"
+  role="img"
+  aria-label="Before and after architecture for free FOMC, SEC forensic, IPO lockup, and short-squeeze dilution catalysts"
+>
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b0f17" />
+      <stop offset="100%" stop-color="#111827" />
+    </linearGradient>
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#d4a748" />
+      <stop offset="100%" stop-color="#f5c969" />
+    </linearGradient>
+    <linearGradient id="greenGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#22c55e" />
+      <stop offset="100%" stop-color="#4ade80" />
+    </linearGradient>
+    <marker
+      id="arrowGold"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#e6b85c" />
+    </marker>
+    <marker
+      id="arrowSlate"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
+    </marker>
+  </defs>
+
+  <rect width="1200" height="680" rx="18" fill="url(#bg)" />
+
+  <!-- Header -->
+  <text
+    x="44"
+    y="52"
+    fill="#f8fafc"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="26"
+    font-weight="700"
+  >
+    Free EDGAR + Fed Research Catalysts
+  </text>
+  <text
+    x="44"
+    y="78"
+    fill="#94a3b8"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="14"
+  >
+    Keyless primary sources only (federalreserve.gov · SEC EDGAR · FINRA) ·
+    Research only · Zero shares / orders
+  </text>
+  <rect
+    x="975"
+    y="34"
+    width="181"
+    height="30"
+    rx="15"
+    fill="#1e293b"
+    stroke="#d4a748"
+    stroke-width="1.2"
+  />
+  <text
+    x="1065"
+    y="54"
+    text-anchor="middle"
+    fill="#f5c969"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="12"
+    font-weight="600"
+  >
+    0 PAID APIs · 100% FREE
+  </text>
+
+  <!-- BEFORE Panel -->
+  <rect
+    x="40"
+    y="106"
+    width="330"
+    height="534"
+    rx="14"
+    fill="#131926"
+    stroke="#334155"
+    stroke-width="1.5"
+  />
+  <rect
+    x="60"
+    y="124"
+    width="84"
+    height="24"
+    rx="12"
+    fill="#3f1d24"
+    stroke="#f87171"
+    stroke-width="1"
+  />
+  <text
+    x="102"
+    y="140"
+    text-anchor="middle"
+    fill="#fca5a5"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="11"
+    font-weight="700"
+  >
+    BEFORE
+  </text>
+  <text
+    x="156"
+    y="141"
+    fill="#cbd5e1"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="14"
+    font-weight="600"
+  >
+    4 Blind Spots
+  </text>
+
+  <!-- Before Icon 1: FOMC -->
+  <g transform="translate(64, 174)">
+    <rect width="282" height="92" rx="10" fill="#0f172a" stroke="#1e293b" />
+    <!-- Broken doc pictogram -->
+    <rect
+      x="16"
+      y="18"
+      width="42"
+      height="54"
+      rx="4"
+      fill="#1e293b"
+      stroke="#475569"
+      stroke-width="1.5"
+    />
+    <line x1="24" y1="32" x2="50" y2="32" stroke="#64748b" stroke-width="2" />
+    <line x1="24" y1="42" x2="46" y2="42" stroke="#64748b" stroke-width="2" />
+    <line
+      x1="24"
+      y1="52"
+      x2="40"
+      y2="52"
+      stroke="#475569"
+      stroke-width="2"
+      stroke-dasharray="3 3"
+    />
+    <circle cx="52" cy="60" r="10" fill="#7f1d1d" />
+    <text
+      x="52"
+      y="64"
+      text-anchor="middle"
+      fill="#fecaca"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="12"
+      font-weight="700"
+    >
+      ?
+    </text>
+    <text
+      x="76"
+      y="40"
+      fill="#e2e8f0"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="14"
+      font-weight="600"
+    >
+      FOMC Dates Only
+    </text>
+    <text
+      x="76"
+      y="60"
+      fill="#94a3b8"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="12"
+    >
+      No statement diff or
+    </text>
+    <text
+      x="76"
+      y="76"
+      fill="#94a3b8"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="12"
+    >
+      SEP dot-plot shift
+    </text>
+  </g>
+
+  <!-- Before Icon 2: 10-K/10-Q -->
+  <g transform="translate(64, 282)">
+    <rect width="282" height="92" rx="10" fill="#0f172a" stroke="#1e293b" />
+    <!-- Magnifier with X -->
+    <circle
+      cx="36"
+      cy="42"
+      r="16"
+      fill="none"
+      stroke="#64748b"
+      stroke-width="2.5"
+    />
+    <line
+      x1="48"
+      y1="54"
+      x2="58"
+      y2="66"
+      stroke="#64748b"
+      stroke-width="3"
+      stroke-linecap="round"
+    />
+    <line x1="30" y1="36" x2="42" y2="48" stroke="#f87171" stroke-width="2" />
+    <line x1="42" y1="36" x2="30" y2="48" stroke="#f87171" stroke-width="2" />
+    <text
+      x="76"
+      y="40"
+      fill="#e2e8f0"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="14"
+      font-weight="600"
+    >
+      10-K / 10-Q Links Only
+    </text>
+    <text
+      x="76"
+      y="60"
+      fill="#94a3b8"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="12"
+    >
+      No Item 1A / MD&amp;A /
+    </text>
+    <text
+      x="76"
+      y="76"
+      fill="#94a3b8"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="12"
+    >
+      red-flag diff scan
+    </text>
+  </g>
+
+  <!-- Before Icon 3: Lockups -->
+  <g transform="translate(64, 390)">
+    <rect width="282" height="92" rx="10" fill="#0f172a" stroke="#1e293b" />
+    <!-- Padlock outline -->
+    <rect
+      x="20"
+      y="40"
+      width="32"
+      height="26"
+      rx="4"
+      fill="#1e293b"
+      stroke="#64748b"
+      stroke-width="2"
+    />
+    <path
+      d="M 27 40 V 31 A 9 9 0 0 1 45 31 V 40"
+      fill="none"
+      stroke="#64748b"
+      stroke-width="2"
+    />
+    <line x1="16" y1="70" x2="56" y2="24" stroke="#f87171" stroke-width="2" />
+    <text
+      x="76"
+      y="40"
+      fill="#e2e8f0"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="14"
+      font-weight="600"
+    >
+      No IPO Lockups / S-3
+    </text>
+    <text
+      x="76"
+      y="60"
+      fill="#94a3b8"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="12"
+    >
+      No 424B4 expiry dates
+    </text>
+    <text
+      x="76"
+      y="76"
+      fill="#94a3b8"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="12"
+    >
+      or ATM / shelf tracker
+    </text>
+  </g>
+
+  <!-- Before Icon 4: Squeeze/Dilution -->
+  <g transform="translate(64, 498)">
+    <rect width="282" height="92" rx="10" fill="#0f172a" stroke="#1e293b" />
+    <!-- Disconnected bars -->
+    <rect x="18" y="54" width="8" height="16" rx="2" fill="#475569" />
+    <rect x="30" y="42" width="8" height="28" rx="2" fill="#475569" />
+    <rect x="42" y="48" width="8" height="22" rx="2" fill="#475569" />
+    <circle
+      cx="52"
+      cy="28"
+      r="7"
+      fill="none"
+      stroke="#f87171"
+      stroke-width="1.8"
+      stroke-dasharray="2 2"
+    />
+    <text
+      x="76"
+      y="40"
+      fill="#e2e8f0"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="14"
+      font-weight="600"
+    >
+      Siloed Short Tables
+    </text>
+    <text
+      x="76"
+      y="60"
+      fill="#94a3b8"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="12"
+    >
+      FINRA SI, Reg SHO &amp; FTD
+    </text>
+    <text
+      x="76"
+      y="76"
+      fill="#94a3b8"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="12"
+    >
+      unscored vs dilution risk
+    </text>
+  </g>
+
+  <!-- Transition Arrow -->
+  <path
+    d="M 380 370 L 420 370"
+    stroke="#e6b85c"
+    stroke-width="3"
+    marker-end="url(#arrowGold)"
+  />
+
+  <!-- AFTER Panel -->
+  <rect
+    x="430"
+    y="106"
+    width="730"
+    height="534"
+    rx="14"
+    fill="#131926"
+    stroke="#d4a748"
+    stroke-width="1.6"
+  />
+  <rect
+    x="450"
+    y="124"
+    width="76"
+    height="24"
+    rx="12"
+    fill="#143322"
+    stroke="#4ade80"
+    stroke-width="1"
+  />
+  <text
+    x="488"
+    y="140"
+    text-anchor="middle"
+    fill="#86efac"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="11"
+    font-weight="700"
+  >
+    AFTER
+  </text>
+  <text
+    x="538"
+    y="141"
+    fill="#f8fafc"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="14"
+    font-weight="600"
+  >
+    3 New Keyless Collectors → 4 Postgres Tables → 4 oRPC + MCP Tools
+  </text>
+
+  <!-- Pipeline Column Headers -->
+  <text
+    x="535"
+    y="176"
+    text-anchor="middle"
+    fill="#94a3b8"
+    font-family="ui-sans-serif, sans-serif"
+    font-size="11"
+    font-weight="700"
+    letter-spacing="1"
+  >
+    PRIMARY SOURCES
+  </text>
+  <text
+    x="752"
+    y="176"
+    text-anchor="middle"
+    fill="#94a3b8"
+    font-family="ui-sans-serif, sans-serif"
+    font-size="11"
+    font-weight="700"
+    letter-spacing="1"
+  >
+    DRIZZLE / POSTGRES
+  </text>
+  <text
+    x="1012"
+    y="176"
+    text-anchor="middle"
+    fill="#94a3b8"
+    font-family="ui-sans-serif, sans-serif"
+    font-size="11"
+    font-weight="700"
+    letter-spacing="1"
+  >
+    ANALYZER · oRPC · MCP
+  </text>
+
+  <!-- Row 1: FOMC Diff & Dot-Plot -->
+  <g transform="translate(450, 190)">
+    <!-- Source -->
+    <rect
+      x="0"
+      y="4"
+      width="170"
+      height="84"
+      rx="10"
+      fill="#0f172a"
+      stroke="#38bdf8"
+      stroke-width="1.2"
+    />
+    <!-- Temple/Fed icon -->
+    <polygon points="28,24 14,34 42,34" fill="#38bdf8" />
+    <rect x="17" y="36" width="4" height="16" fill="#7dd3fc" />
+    <rect x="26" y="36" width="4" height="16" fill="#7dd3fc" />
+    <rect x="35" y="36" width="4" height="16" fill="#7dd3fc" />
+    <rect x="14" y="53" width="28" height="4" fill="#38bdf8" />
+    <text
+      x="52"
+      y="36"
+      fill="#f8fafc"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="12"
+      font-weight="700"
+    >
+      federalreserve.gov
+    </text>
+    <text
+      x="52"
+      y="53"
+      fill="#7dd3fc"
+      font-family="ui-monospace, monospace"
+      font-size="11"
+    >
+      fed-fomc-text
+    </text>
+    <text
+      x="52"
+      y="70"
+      fill="#94a3b8"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="11"
+    >
+      Stage 1 · Keyless
+    </text>
+
+    <line
+      x1="170"
+      y1="46"
+      x2="208"
+      y2="46"
+      stroke="#e6b85c"
+      stroke-width="2"
+      marker-end="url(#arrowGold)"
+    />
+
+    <!-- DB -->
+    <rect
+      x="214"
+      y="4"
+      width="178"
+      height="84"
+      rx="10"
+      fill="#0f172a"
+      stroke="#475569"
+      stroke-width="1.2"
+    />
+    <ellipse
+      cx="236"
+      cy="30"
+      rx="11"
+      ry="4.5"
+      fill="none"
+      stroke="#f5c969"
+      stroke-width="1.5"
+    />
+    <path
+      d="M 225 30 V 52 A 11 4.5 0 0 0 247 52 V 30"
+      fill="none"
+      stroke="#f5c969"
+      stroke-width="1.5"
+    />
+    <text
+      x="256"
+      y="36"
+      fill="#f8fafc"
+      font-family="ui-monospace, monospace"
+      font-size="11"
+    >
+      fomc_statements
+    </text>
+    <text
+      x="256"
+      y="55"
+      fill="#f8fafc"
+      font-family="ui-monospace, monospace"
+      font-size="11"
+    >
+      fomc_dot_plot
+    </text>
+    <text
+      x="256"
+      y="72"
+      fill="#94a3b8"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="10"
+    >
+      SHA-256 + SEP medians
+    </text>
+
+    <line
+      x1="392"
+      y1="46"
+      x2="424"
+      y2="46"
+      stroke="#e6b85c"
+      stroke-width="2"
+      marker-end="url(#arrowGold)"
+    />
+
+    <!-- Output visual: Dot-plot sparkline + diff -->
+    <rect
+      x="430"
+      y="4"
+      width="260"
+      height="84"
+      rx="10"
+      fill="#0f172a"
+      stroke="#22c55e"
+      stroke-width="1.2"
+    />
+    <text
+      x="444"
+      y="26"
+      fill="#86efac"
+      font-family="ui-monospace, monospace"
+      font-size="12"
+      font-weight="700"
+    >
+      openbb.fomcDiff
+    </text>
+    <!-- Mini dot-plot shift chart -->
+    <line x1="448" y1="70" x2="544" y2="70" stroke="#334155" stroke-width="1" />
+    <circle cx="462" cy="48" r="3.5" fill="#64748b" />
+    <circle cx="488" cy="54" r="3.5" fill="#64748b" />
+    <circle cx="514" cy="58" r="3.5" fill="#64748b" />
+    <polyline
+      points="462,48 488,54 514,58"
+      fill="none"
+      stroke="#64748b"
+      stroke-width="1.5"
+      stroke-dasharray="3 2"
+    />
+    <circle cx="462" cy="44" r="4" fill="#f59e0b" />
+    <circle cx="488" cy="46" r="4" fill="#f59e0b" />
+    <circle cx="514" cy="52" r="4" fill="#f59e0b" />
+    <polyline
+      points="462,44 488,46 514,52"
+      fill="none"
+      stroke="#f59e0b"
+      stroke-width="2"
+    />
+    <text
+      x="556"
+      y="46"
+      fill="#e2e8f0"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="11"
+    >
+      +25 bps dot shift
+    </text>
+    <text
+      x="556"
+      y="63"
+      fill="#4ade80"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="11"
+    >
+      +/- sentence diff
+    </text>
+    <text
+      x="556"
+      y="78"
+      fill="#94a3b8"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="10"
+    >
+      hawk / dove score
+    </text>
+  </g>
+
+  <!-- Row 2: SEC 10-K/10-Q Forensic -->
+  <g transform="translate(450, 294)">
+    <rect
+      x="0"
+      y="4"
+      width="170"
+      height="84"
+      rx="10"
+      fill="#0f172a"
+      stroke="#f59e0b"
+      stroke-width="1.2"
+    />
+    <!-- Shield/guard icon -->
+    <path
+      d="M 28 22 L 42 28 V 44 C 42 54 28 60 28 60 C 28 60 14 54 14 44 V 28 Z"
+      fill="#1e293b"
+      stroke="#f59e0b"
+      stroke-width="1.8"
+    />
+    <text
+      x="28"
+      y="46"
+      text-anchor="middle"
+      fill="#fbbf24"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="11"
+      font-weight="700"
+    >
+      10K
+    </text>
+    <text
+      x="52"
+      y="34"
+      fill="#f8fafc"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="12"
+      font-weight="700"
+    >
+      SEC EDGAR
+    </text>
+    <text
+      x="52"
+      y="51"
+      fill="#fcd34d"
+      font-family="ui-monospace, monospace"
+      font-size="10"
+    >
+      sec-forensic-filings
+    </text>
+    <text
+      x="52"
+      y="68"
+      fill="#94a3b8"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="11"
+    >
+      Stage 8 · sec_guard
+    </text>
+
+    <line
+      x1="170"
+      y1="46"
+      x2="208"
+      y2="46"
+      stroke="#e6b85c"
+      stroke-width="2"
+      marker-end="url(#arrowGold)"
+    />
+
+    <rect
+      x="214"
+      y="4"
+      width="178"
+      height="84"
+      rx="10"
+      fill="#0f172a"
+      stroke="#475569"
+      stroke-width="1.2"
+    />
+    <ellipse
+      cx="236"
+      cy="30"
+      rx="11"
+      ry="4.5"
+      fill="none"
+      stroke="#f5c969"
+      stroke-width="1.5"
+    />
+    <path
+      d="M 225 30 V 52 A 11 4.5 0 0 0 247 52 V 30"
+      fill="none"
+      stroke="#f5c969"
+      stroke-width="1.5"
+    />
+    <text
+      x="256"
+      y="34"
+      fill="#f8fafc"
+      font-family="ui-monospace, monospace"
+      font-size="10.5"
+    >
+      sec_forensic_sections
+    </text>
+    <text
+      x="256"
+      y="53"
+      fill="#94a3b8"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="10.5"
+    >
+      Item 1A · MD&amp;A · Controls
+    </text>
+    <text
+      x="256"
+      y="70"
+      fill="#94a3b8"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="10.5"
+    >
+      + company_fundamentals
+    </text>
+
+    <line
+      x1="392"
+      y1="46"
+      x2="424"
+      y2="46"
+      stroke="#e6b85c"
+      stroke-width="2"
+      marker-end="url(#arrowGold)"
+    />
+
+    <rect
+      x="430"
+      y="4"
+      width="260"
+      height="84"
+      rx="10"
+      fill="#0f172a"
+      stroke="#22c55e"
+      stroke-width="1.2"
+    />
+    <text
+      x="444"
+      y="26"
+      fill="#86efac"
+      font-family="ui-monospace, monospace"
+      font-size="12"
+      font-weight="700"
+    >
+      openbb.secForensicDiff
+    </text>
+    <!-- Red-flag bar gauge -->
+    <rect x="446" y="40" width="98" height="10" rx="5" fill="#1e293b" />
+    <rect x="446" y="40" width="66" height="10" rx="5" fill="#ef4444" />
+    <text
+      x="446"
+      y="68"
+      fill="#fca5a5"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="11"
+    >
+      8 red-flag trackers
+    </text>
+    <text
+      x="556"
+      y="46"
+      fill="#e2e8f0"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="11"
+    >
+      Risk-factor Δ words
+    </text>
+    <text
+      x="556"
+      y="63"
+      fill="#fbbf24"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="11"
+    >
+      Sloan accruals ratio
+    </text>
+    <text
+      x="556"
+      y="78"
+      fill="#94a3b8"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="10"
+    >
+      0-100 forensic score
+    </text>
+  </g>
+
+  <!-- Row 3: IPO Lockup & Secondary -->
+  <g transform="translate(450, 398)">
+    <rect
+      x="0"
+      y="4"
+      width="170"
+      height="84"
+      rx="10"
+      fill="#0f172a"
+      stroke="#a78bfa"
+      stroke-width="1.2"
+    />
+    <!-- Calendar unlock icon -->
+    <rect
+      x="14"
+      y="24"
+      width="28"
+      height="28"
+      rx="4"
+      fill="#1e293b"
+      stroke="#a78bfa"
+      stroke-width="1.6"
+    />
+    <line x1="14" y1="33" x2="42" y2="33" stroke="#a78bfa" stroke-width="1.5" />
+    <circle cx="28" cy="43" r="4" fill="#c4b5fd" />
+    <text
+      x="52"
+      y="34"
+      fill="#f8fafc"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="12"
+      font-weight="700"
+    >
+      SEC EDGAR
+    </text>
+    <text
+      x="52"
+      y="51"
+      fill="#c4b5fd"
+      font-family="ui-monospace, monospace"
+      font-size="10"
+    >
+      sec-equity-catalysts
+    </text>
+    <text
+      x="52"
+      y="68"
+      fill="#94a3b8"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="11"
+    >
+      Stage 9 · S-1/424B4/S-3
+    </text>
+
+    <line
+      x1="170"
+      y1="46"
+      x2="208"
+      y2="46"
+      stroke="#e6b85c"
+      stroke-width="2"
+      marker-end="url(#arrowGold)"
+    />
+
+    <rect
+      x="214"
+      y="4"
+      width="178"
+      height="84"
+      rx="10"
+      fill="#0f172a"
+      stroke="#475569"
+      stroke-width="1.2"
+    />
+    <ellipse
+      cx="236"
+      cy="30"
+      rx="11"
+      ry="4.5"
+      fill="none"
+      stroke="#f5c969"
+      stroke-width="1.5"
+    />
+    <path
+      d="M 225 30 V 52 A 11 4.5 0 0 0 247 52 V 30"
+      fill="none"
+      stroke="#f5c969"
+      stroke-width="1.5"
+    />
+    <text
+      x="256"
+      y="36"
+      fill="#f8fafc"
+      font-family="ui-monospace, monospace"
+      font-size="10.5"
+    >
+      sec_equity_catalysts
+    </text>
+    <text
+      x="256"
+      y="55"
+      fill="#94a3b8"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="10.5"
+    >
+      Lockup · S-3 · ATM · 424B5
+    </text>
+    <text
+      x="256"
+      y="72"
+      fill="#94a3b8"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="10.5"
+    >
+      explicit vs assumed 180d
+    </text>
+
+    <line
+      x1="392"
+      y1="46"
+      x2="424"
+      y2="46"
+      stroke="#e6b85c"
+      stroke-width="2"
+      marker-end="url(#arrowGold)"
+    />
+
+    <rect
+      x="430"
+      y="4"
+      width="260"
+      height="84"
+      rx="10"
+      fill="#0f172a"
+      stroke="#22c55e"
+      stroke-width="1.2"
+    />
+    <text
+      x="444"
+      y="26"
+      fill="#86efac"
+      font-family="ui-monospace, monospace"
+      font-size="11.5"
+      font-weight="700"
+    >
+      openbb.ipoLockupCalendar
+    </text>
+    <!-- Mini timeline -->
+    <line x1="448" y1="54" x2="546" y2="54" stroke="#475569" stroke-width="2" />
+    <circle cx="464" cy="54" r="5" fill="#ef4444" />
+    <circle cx="496" cy="54" r="5" fill="#f59e0b" />
+    <circle cx="530" cy="54" r="5" fill="#38bdf8" />
+    <text
+      x="464"
+      y="73"
+      text-anchor="middle"
+      fill="#fca5a5"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="9"
+    >
+      7d
+    </text>
+    <text
+      x="496"
+      y="73"
+      text-anchor="middle"
+      fill="#fcd34d"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="9"
+    >
+      30d
+    </text>
+    <text
+      x="530"
+      y="73"
+      text-anchor="middle"
+      fill="#7dd3fc"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="9"
+    >
+      90d
+    </text>
+    <text
+      x="558"
+      y="46"
+      fill="#e2e8f0"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="11"
+    >
+      Urgency buckets
+    </text>
+    <text
+      x="558"
+      y="63"
+      fill="#c4b5fd"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="11"
+    >
+      Days until expiry
+    </text>
+    <text
+      x="558"
+      y="78"
+      fill="#94a3b8"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="10"
+    >
+      Offering USD / shares
+    </text>
+  </g>
+
+  <!-- Row 4: Short Squeeze + Dilution Scorer -->
+  <g transform="translate(450, 502)">
+    <rect
+      x="0"
+      y="4"
+      width="170"
+      height="102"
+      rx="10"
+      fill="#0f172a"
+      stroke="#34d399"
+      stroke-width="1.2"
+    />
+    <!-- 5-source fan icon -->
+    <circle
+      cx="28"
+      cy="36"
+      r="13"
+      fill="#064e3b"
+      stroke="#34d399"
+      stroke-width="1.6"
+    />
+    <text
+      x="28"
+      y="41"
+      text-anchor="middle"
+      fill="#a7f3d0"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="12"
+      font-weight="700"
+    >
+      5×
+    </text>
+    <text
+      x="50"
+      y="32"
+      fill="#f8fafc"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="12"
+      font-weight="700"
+    >
+      FINRA + EDGAR
+    </text>
+    <text
+      x="50"
+      y="49"
+      fill="#6ee7b7"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="10.5"
+    >
+      SI · Reg SHO · FTD
+    </text>
+    <text
+      x="50"
+      y="65"
+      fill="#6ee7b7"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="10.5"
+    >
+      XBRL Shares + Cash
+    </text>
+    <text
+      x="50"
+      y="81"
+      fill="#c4b5fd"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="10.5"
+    >
+      + S-3 / ATM / Lockups
+    </text>
+
+    <line
+      x1="170"
+      y1="55"
+      x2="208"
+      y2="55"
+      stroke="#e6b85c"
+      stroke-width="2"
+      marker-end="url(#arrowGold)"
+    />
+
+    <rect
+      x="214"
+      y="4"
+      width="178"
+      height="102"
+      rx="10"
+      fill="#0f172a"
+      stroke="#475569"
+      stroke-width="1.2"
+    />
+    <text
+      x="228"
+      y="28"
+      fill="#f5c969"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="11"
+      font-weight="700"
+    >
+      5 Postgres Tables
+    </text>
+    <text
+      x="228"
+      y="46"
+      fill="#cbd5e1"
+      font-family="ui-monospace, monospace"
+      font-size="10"
+    >
+      short_interest
+    </text>
+    <text
+      x="228"
+      y="61"
+      fill="#cbd5e1"
+      font-family="ui-monospace, monospace"
+      font-size="10"
+    >
+      short_volume_daily
+    </text>
+    <text
+      x="228"
+      y="76"
+      fill="#cbd5e1"
+      font-family="ui-monospace, monospace"
+      font-size="10"
+    >
+      sec_ftd · fundamentals
+    </text>
+    <text
+      x="228"
+      y="91"
+      fill="#c4b5fd"
+      font-family="ui-monospace, monospace"
+      font-size="10"
+    >
+      sec_equity_catalysts
+    </text>
+
+    <line
+      x1="392"
+      y1="55"
+      x2="424"
+      y2="55"
+      stroke="#e6b85c"
+      stroke-width="2"
+      marker-end="url(#arrowGold)"
+    />
+
+    <rect
+      x="430"
+      y="4"
+      width="260"
+      height="102"
+      rx="10"
+      fill="#0f172a"
+      stroke="#22c55e"
+      stroke-width="1.2"
+    />
+    <text
+      x="444"
+      y="26"
+      fill="#86efac"
+      font-family="ui-monospace, monospace"
+      font-size="11"
+      font-weight="700"
+    >
+      openbb.shortSqueezeDilution
+    </text>
+    <!-- Mini 2x2 quadrant chart -->
+    <rect
+      x="446"
+      y="36"
+      width="84"
+      height="58"
+      rx="4"
+      fill="#111827"
+      stroke="#334155"
+    />
+    <line
+      x1="488"
+      y1="36"
+      x2="488"
+      y2="94"
+      stroke="#334155"
+      stroke-dasharray="2 2"
+    />
+    <line
+      x1="446"
+      y1="65"
+      x2="530"
+      y2="65"
+      stroke="#334155"
+      stroke-dasharray="2 2"
+    />
+    <circle cx="468" cy="50" r="5" fill="#22c55e" />
+    <circle cx="512" cy="50" r="5" fill="#f59e0b" />
+    <circle cx="510" cy="80" r="5" fill="#ef4444" />
+    <text
+      x="540"
+      y="48"
+      fill="#86efac"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="11"
+    >
+      Squeeze 0–100
+    </text>
+    <text
+      x="540"
+      y="65"
+      fill="#fca5a5"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="11"
+    >
+      Dilution 0–100
+    </text>
+    <text
+      x="540"
+      y="82"
+      fill="#e2e8f0"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="10.5"
+    >
+      4-quadrant verdict
+    </text>
+    <text
+      x="540"
+      y="96"
+      fill="#94a3b8"
+      font-family="ui-sans-serif, sans-serif"
+      font-size="9.5"
+    >
+      Explicit missing signals
+    </text>
+  </g>
+
+  <!-- Footer -->
+  <text
+    x="450"
+    y="628"
+    fill="#64748b"
+    font-family="ui-sans-serif, sans-serif"
+    font-size="11"
+  >
+    Migration 0125 · Role-guarded GRANT + refusal-on-data rollback · Guest &amp;
+    Viewer read-only · Zero trading/order paths touched
+  </text>
+</svg>

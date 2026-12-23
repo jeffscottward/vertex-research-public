@@ -27,6 +27,8 @@ import {
   type OpenbbFactorFrequency,
   type OpenbbFundamentalFormType,
   type OpenbbOptionType,
+  type OpenbbSecCatalystKind,
+  type OpenbbSecForensicForm,
   openbbAisVessels,
   openbbCompanyFundamentals,
   openbbCongressFilings,
@@ -37,6 +39,8 @@ import {
   openbbEventCalendar,
   openbbFactorReturns,
   openbbFinraOtcWeekly,
+  openbbFomcDotPlot,
+  openbbFomcStatements,
   openbbIngestRuns,
   openbbMacroPoints,
   openbbMacroSeries,
@@ -44,7 +48,9 @@ import {
   openbbOptionIvTerm,
   openbbSec13fFilings,
   openbbSec13fHoldings,
+  openbbSecEquityCatalysts,
   openbbSecFilings,
+  openbbSecForensicSections,
   openbbSecForm4Filings,
   openbbSecForm4IndexDays,
   openbbSecForm4Owners,
@@ -120,6 +126,14 @@ const UPSERT_TABLES = {
     keys: ["weekStart", "symbol", "venue"],
     table: openbbFinraOtcWeekly,
   },
+  fomc_dot_plot: {
+    keys: ["meetingDate", "variable", "horizon"],
+    table: openbbFomcDotPlot,
+  },
+  fomc_statements: {
+    keys: ["meetingDate"],
+    table: openbbFomcStatements,
+  },
   option_iv_daily: {
     keys: ["asOf", "underlying"],
     table: openbbOptionIvDaily,
@@ -138,7 +152,24 @@ const UPSERT_TABLES = {
     keys: ["filerCik", "periodEnding", "cusip", "optionType"],
     table: openbbSec13fHoldings,
   },
+  sec_equity_catalysts: {
+    keepWhenNull: [
+      "symbol",
+      "eventDate",
+      "lockupDays",
+      "lockupBasis",
+      "offeringAmountUsd",
+      "sharesOffered",
+      "summary",
+    ],
+    keys: ["accessionNumber", "catalystKind"],
+    table: openbbSecEquityCatalysts,
+  },
   sec_filings: { keys: ["accessionNumber", "symbol"], table: openbbSecFilings },
+  sec_forensic_sections: {
+    keys: ["symbol", "accessionNumber", "sectionKey"],
+    table: openbbSecForensicSections,
+  },
   sec_form4_filings: {
     keepOnConflict: ["firstSeenAt"],
     keys: ["accessionNumber"],
@@ -279,6 +310,21 @@ export type Openbb13fMarketChangeRow = Readonly<{
   value: number | null;
 }>;
 export type OpenbbAisVesselRow = Select<typeof openbbAisVessels>;
+export type OpenbbFomcStatementRow = Select<typeof openbbFomcStatements>;
+export type OpenbbFomcDotPlotRow = Select<typeof openbbFomcDotPlot>;
+export type OpenbbSecForensicSectionRow = Select<
+  typeof openbbSecForensicSections
+>;
+export type OpenbbSecEquityCatalystRow = Select<
+  typeof openbbSecEquityCatalysts
+>;
+export type OpenbbSecEquityCatalystsQuery = Readonly<{
+  symbol: string | null;
+  kinds: readonly OpenbbSecCatalystKind[] | null;
+  fromDate: string | null;
+  toDate: string | null;
+  limit: number;
+}>;
 export type OpenbbCompanyFundamentalRow = Select<
   typeof openbbCompanyFundamentals
 >;
@@ -472,6 +518,16 @@ export type OpenbbRepository = Readonly<{
     frequency: OpenbbFactorFrequency,
     from: string | null
   ) => Promise<OpenbbFactorRow[]>;
+  fomcStatements: (limit: number) => Promise<OpenbbFomcStatementRow[]>;
+  fomcDotPlot: (limit: number) => Promise<OpenbbFomcDotPlotRow[]>;
+  secForensicSections: (
+    symbol: string,
+    formType: OpenbbSecForensicForm | null,
+    limit: number
+  ) => Promise<OpenbbSecForensicSectionRow[]>;
+  secEquityCatalysts: (
+    query: OpenbbSecEquityCatalystsQuery
+  ) => Promise<OpenbbSecEquityCatalystRow[]>;
 }>;
 
 const STAT_TABLES: ReadonlyArray<readonly [string, PgTable, PgColumn]> = [
@@ -543,6 +599,22 @@ const STAT_TABLES: ReadonlyArray<readonly [string, PgTable, PgColumn]> = [
     openbbCorporateActions.exDate,
   ],
   ["openbb_ais_vessels", openbbAisVessels, openbbAisVessels.observedAt],
+  [
+    "openbb_fomc_statements",
+    openbbFomcStatements,
+    openbbFomcStatements.meetingDate,
+  ],
+  ["openbb_fomc_dot_plot", openbbFomcDotPlot, openbbFomcDotPlot.meetingDate],
+  [
+    "openbb_sec_forensic_sections",
+    openbbSecForensicSections,
+    openbbSecForensicSections.filedOn,
+  ],
+  [
+    "openbb_sec_equity_catalysts",
+    openbbSecEquityCatalysts,
+    openbbSecEquityCatalysts.filedOn,
+  ],
 ];
 
 /** `%text%` for ILIKE with the LIKE wildcards in `text` escaped. */
@@ -948,6 +1020,22 @@ export const createOpenbbRepository = (
         )
       )
       .orderBy(asc(openbbFactorReturns.date), asc(openbbFactorReturns.factor)),
+  fomcDotPlot: async (limit) =>
+    await database
+      .select()
+      .from(openbbFomcDotPlot)
+      .orderBy(
+        desc(openbbFomcDotPlot.meetingDate),
+        asc(openbbFomcDotPlot.variable),
+        asc(openbbFomcDotPlot.horizon)
+      )
+      .limit(limit),
+  fomcStatements: async (limit) =>
+    await database
+      .select()
+      .from(openbbFomcStatements)
+      .orderBy(desc(openbbFomcStatements.meetingDate))
+      .limit(limit),
   form4IndexDays: async (from) =>
     await database
       .select()
@@ -1388,6 +1476,35 @@ export const createOpenbbRepository = (
         desc(openbbSec13fFilings.periodEnding),
         asc(openbbSec13fFilings.filedOn)
       ),
+  secEquityCatalysts: async ({ fromDate, kinds, limit, symbol, toDate }) => {
+    const filters: SQL[] = [];
+    if (symbol !== null) {
+      filters.push(eq(openbbSecEquityCatalysts.symbol, symbol));
+    }
+    if (kinds !== null && kinds.length > 0) {
+      filters.push(inArray(openbbSecEquityCatalysts.catalystKind, [...kinds]));
+    }
+    if (fromDate !== null) {
+      filters.push(
+        sql`coalesce(${openbbSecEquityCatalysts.eventDate}, ${openbbSecEquityCatalysts.filedOn}) >= ${fromDate}`
+      );
+    }
+    if (toDate !== null) {
+      filters.push(
+        sql`coalesce(${openbbSecEquityCatalysts.eventDate}, ${openbbSecEquityCatalysts.filedOn}) <= ${toDate}`
+      );
+    }
+    return await database
+      .select()
+      .from(openbbSecEquityCatalysts)
+      .where(filters.length > 0 ? and(...filters) : undefined)
+      .orderBy(
+        asc(openbbSecEquityCatalysts.eventDate),
+        desc(openbbSecEquityCatalysts.filedOn),
+        asc(openbbSecEquityCatalysts.accessionNumber)
+      )
+      .limit(limit);
+  },
   secFilings: async (symbol, limit) =>
     await database
       .select()
@@ -1398,6 +1515,22 @@ export const createOpenbbRepository = (
         desc(openbbSecFilings.accessionNumber)
       )
       .limit(limit),
+  secForensicSections: async (symbol, formType, limit) => {
+    const filters: SQL[] = [eq(openbbSecForensicSections.symbol, symbol)];
+    if (formType !== null) {
+      filters.push(eq(openbbSecForensicSections.formType, formType));
+    }
+    return await database
+      .select()
+      .from(openbbSecForensicSections)
+      .where(and(...filters))
+      .orderBy(
+        desc(openbbSecForensicSections.filedOn),
+        desc(openbbSecForensicSections.accessionNumber),
+        asc(openbbSecForensicSections.sectionKey)
+      )
+      .limit(limit);
+  },
   shortInterest: async (symbol, from) =>
     await database
       .select()

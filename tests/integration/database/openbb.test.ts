@@ -69,6 +69,12 @@ const lseFeedsMigrationSql = read(
 const lseFeedsRollbackSql = read(
   "../../../packages/db/rollback/0105_openbb_lse_data_gap_feeds.down.sql"
 );
+const catalystsMigrationSql = read(
+  "../../../packages/db/migrations/0125_openbb_edgar_fed_catalysts.sql"
+);
+const catalystsRollbackSql = read(
+  "../../../packages/db/rollback/0125_openbb_edgar_fed_catalysts.down.sql"
+);
 const SHA = "e".repeat(64);
 
 let testDatabase: PostgresTestDatabase | undefined;
@@ -1446,6 +1452,105 @@ describe("OpenBB IV provenance and sources (Postgres)", () => {
     await postgres().query("ROLLBACK");
   });
 
+  it("upserts and queries FOMC, SEC forensic, and SEC equity catalyst tables with guarded rollback", async () => {
+    const repository = createOpenbbRepository(db());
+    await repository.upsertRows("fomc_statements", [
+      {
+        bodySha256: SHA,
+        bodyText:
+          "Inflation remains somewhat elevated. The Committee decided to maintain the target range.",
+        meetingDate: "2026-12-16",
+        source: "federal_reserve",
+        sourceUrl:
+          "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261216a.htm",
+        targetRateHigh: 4.5,
+        targetRateLow: 4.25,
+        title: "Federal Reserve issues FOMC statement",
+        wordCount: 13,
+      },
+    ]);
+    expect(await repository.fomcStatements(10)).toHaveLength(1);
+
+    await repository.upsertRows("fomc_dot_plot", [
+      {
+        horizon: "2027",
+        median: 3.625,
+        meetingDate: "2026-12-16",
+        rangeHigh: 4.125,
+        rangeLow: 3.125,
+        source: "federal_reserve",
+        sourceUrl:
+          "https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20261216.htm",
+        variable: "fed_funds_rate",
+      },
+    ]);
+    expect(await repository.fomcDotPlot(50)).toHaveLength(1);
+
+    await repository.upsertRows("sec_forensic_sections", [
+      {
+        accessionNumber: "0000320193-26-000026",
+        auditorChangeHits: 0,
+        cik: "320193",
+        excerpt: "We face supply chain concentration risks.",
+        filedOn: "2026-11-03",
+        formType: "10-K",
+        goingConcernHits: 0,
+        liquidityStressHits: 0,
+        materialWeaknessHits: 0,
+        offBalanceSheetHits: 0,
+        relatedPartyHits: 0,
+        reportDate: "2026-09-26",
+        restatementHits: 0,
+        secInquiryHits: 0,
+        sectionKey: "risk_factors",
+        sectionSha256: SHA,
+        source: "sec_edgar",
+        sourceUrl:
+          "https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/aapl-20260926.htm",
+        symbol: "AAPL",
+        wordCount: 4200,
+      },
+    ]);
+    expect(
+      await repository.secForensicSections("AAPL", "10-K", 10)
+    ).toHaveLength(1);
+
+    await repository.upsertRows("sec_equity_catalysts", [
+      {
+        accessionNumber: "0001999999-26-000001",
+        catalystKind: "ipo_lockup_expiry",
+        cik: "1999999",
+        companyName: "Example Tech Inc.",
+        eventDate: "2027-01-15",
+        filedOn: "2026-07-19",
+        formType: "424B4",
+        lockupBasis: "explicit_prospectus",
+        lockupDays: 180,
+        offeringAmountUsd: 250_000_000,
+        sharesOffered: 12_500_000,
+        source: "sec_edgar",
+        sourceUrl:
+          "https://www.sec.gov/Archives/edgar/data/1999999/000199999926000001/d424b4.htm",
+        summary: "180-day IPO lockup expiration following 424B4 prospectus.",
+        symbol: "EXMP",
+      },
+    ]);
+    expect(
+      await repository.secEquityCatalysts({
+        fromDate: "2027-01-01",
+        kinds: ["ipo_lockup_expiry"],
+        limit: 20,
+        symbol: "EXMP",
+        toDate: "2027-12-31",
+      })
+    ).toHaveLength(1);
+
+    await expect(postgres().query(catalystsRollbackSql)).rejects.toThrow(
+      /openbb EDGAR\/Fed catalyst tables are not empty/u
+    );
+    await postgres().query("ROLLBACK");
+  });
+
   return it("guards IV-source rollback and reapplies migrations when empty", async () => {
     const tables = async () =>
       (
@@ -1483,6 +1588,7 @@ describe("OpenBB IV provenance and sources (Postgres)", () => {
     await postgres().query(secInsiderDropRollbackSql);
     for (const table of await tables())
       await postgres().query(`delete from ${table}`);
+    await postgres().query(catalystsRollbackSql);
     await postgres().query(lseFeedsRollbackSql);
     await postgres().query(rollbackSql);
     expect(await tables()).toEqual([]);
@@ -1497,5 +1603,7 @@ describe("OpenBB IV provenance and sources (Postgres)", () => {
     expect(await tables()).toHaveLength(23);
     await postgres().query(lseFeedsMigrationSql);
     expect(await tables()).toHaveLength(26);
+    await postgres().query(catalystsMigrationSql);
+    expect(await tables()).toHaveLength(30);
   });
 });

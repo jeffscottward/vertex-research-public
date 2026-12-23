@@ -39,6 +39,12 @@ import {
 } from "../contracts/openbb.ts";
 import { insiderClusters } from "../insider-clusters.ts";
 import {
+  buildIpoLockupCalendar,
+  computeFomcDiff,
+  computeSecForensicDiff,
+  computeShortSqueezeDilution,
+} from "../openbb-catalysts.ts";
+import {
   openbbIvHistory,
   openbbIvOneYear,
   openbbVolIndexProxy,
@@ -959,6 +965,83 @@ const aisVessels = api.openbb.aisVessels
     };
   });
 
+const fomcDiff = api.openbb.fomcDiff
+  .use(requireOperator)
+  .handler(async ({ context, input, errors }) => {
+    const { openbb } = repositoriesFor(context, errors as unknown as Failures);
+    const [statements, dotPlot] = await Promise.all([
+      openbb.fomcStatements(24),
+      openbb.fomcDotPlot(200),
+    ]);
+    return computeFomcDiff(statements, dotPlot, {
+      compareMeetingDate: input.compareMeetingDate,
+      meetingDate: input.meetingDate,
+    });
+  });
+
+const secForensicDiff = api.openbb.secForensicDiff
+  .use(requireOperator)
+  .handler(async ({ context, input, errors }) => {
+    const { openbb } = repositoriesFor(context, errors as unknown as Failures);
+    const formType = input.formType ?? null;
+    const [sections, fundamentalRows] = await Promise.all([
+      openbb.secForensicSections(input.symbol, formType, 24),
+      openbb.companyFundamentals(input.symbol, null, 200),
+    ]);
+    return computeSecForensicDiff(
+      input.symbol,
+      formType,
+      sections,
+      fundamentalRows
+    );
+  });
+
+const ipoLockupCalendar = api.openbb.ipoLockupCalendar
+  .use(requireOperator)
+  .handler(async ({ context, input, errors }) => {
+    const { openbb } = repositoriesFor(context, errors as unknown as Failures);
+    const rows = await openbb.secEquityCatalysts({
+      fromDate: input.fromDate ?? null,
+      kinds: input.kinds ?? null,
+      limit: input.limit,
+      symbol: input.symbol ?? null,
+      toDate: input.toDate ?? null,
+    });
+    return buildIpoLockupCalendar(rows, nyDate(0));
+  });
+
+const shortSqueezeDilution = api.openbb.shortSqueezeDilution
+  .use(requireOperator)
+  .handler(async ({ context, input, errors }) => {
+    const { openbb } = repositoriesFor(context, errors as unknown as Failures);
+    const asOfDate = nyDate(0);
+    const from180d = nyDate(-180);
+    const from60d = nyDate(-60);
+    const [shortInterest, shortVolume, ftd, fundamentalRows, catalysts] =
+      await Promise.all([
+        openbb.shortInterest(input.symbol, from180d),
+        openbb.shortVolume(input.symbol, from60d),
+        openbb.ftd(input.symbol, from60d, SHORTS_FTD_LIMIT),
+        openbb.companyFundamentals(input.symbol, null, 200),
+        openbb.secEquityCatalysts({
+          fromDate: null,
+          kinds: null,
+          limit: 100,
+          symbol: input.symbol,
+          toDate: null,
+        }),
+      ]);
+    return computeShortSqueezeDilution({
+      asOfDate,
+      catalysts,
+      ftd,
+      fundamentals: fundamentalRows,
+      shortInterest,
+      shortVolume,
+      symbol: input.symbol,
+    });
+  });
+
 export const openbbRouter = {
   aisVessels,
   changes13f,
@@ -967,15 +1050,19 @@ export const openbbRouter = {
   dividends,
   events,
   factors,
+  fomcDiff,
   form4State,
   fundamentals,
   ingest,
   insiderClusters: insiderClustersProcedure,
+  ipoLockupCalendar,
   ivHistory,
   macro,
   recordRun,
   sec,
   sec13fAccessions,
+  secForensicDiff,
+  shortSqueezeDilution,
   shorts,
   status,
   volContext,

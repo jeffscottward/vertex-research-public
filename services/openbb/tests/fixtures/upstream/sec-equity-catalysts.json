@@ -1,0 +1,35 @@
+{
+  "argv": [
+    "sec-equity-catalysts",
+    "--since",
+    "2026-01-01",
+    "--symbols",
+    "EXMP"
+  ],
+  "calls": [
+    {
+      "key": "http:https://www.sec.gov/files/company_tickers.json",
+      "result": "{\"0\": {\"cik_str\": 320193, \"ticker\": \"AAPL\", \"title\": \"Apple Inc.\"}, \"1\": {\"cik_str\": 1999999, \"ticker\": \"EXMP\", \"title\": \"Example Tech Inc.\"}}"
+    },
+    {
+      "key": "http:https://data.sec.gov/submissions/CIK0001999999.json",
+      "result": "{\"name\": \"Example Tech Inc.\", \"filings\": {\"recent\": {\"form\": [\"424B4\", \"424B5\", \"S-3\"], \"accessionNumber\": [\"0001999999-26-000001\", \"0001999999-26-000002\", \"0001999999-26-000003\"], \"filingDate\": [\"2026-07-19\", \"2026-11-10\", \"2026-10-01\"], \"primaryDocument\": [\"d424b4.htm\", \"d424b5.htm\", \"ds3.htm\"]}}}"
+    },
+    {
+      "key": "http:https://www.sec.gov/Archives/edgar/data/1999999/000199999926000001/d424b4.htm",
+      "result": "<html><body>\n<p>PROSPECTUS. Initial Public Offering of 12,500,000 shares of common stock for $250,000,000.</p>\n<p>Lock-up Agreements: Our directors and executive officers have agreed not to sell shares for 180 days after the date of this prospectus.</p>\n</body></html>"
+    },
+    {
+      "key": "http:https://www.sec.gov/Archives/edgar/data/1999999/000199999926000002/d424b5.htm",
+      "result": "<html><body>\n<p>PROSPECTUS SUPPLEMENT. Up to $150,000,000 of Common Stock offered pursuant to an At-the-Market Equity Distribution Agreement.</p>\n</body></html>"
+    },
+    {
+      "key": "http:https://www.sec.gov/Archives/edgar/data/1999999/000199999926000003/ds3.htm",
+      "result": "<html><body>\n<p>FORM S-3 REGISTRATION STATEMENT. Up to $500,000,000 of mixed securities shelf registration.</p>\n</body></html>"
+    }
+  ],
+  "env": {
+    "VERTEX_RESEARCH_CONTACT_EMAIL": "research@example.test"
+  },
+  "today": "2026-12-22"
+}

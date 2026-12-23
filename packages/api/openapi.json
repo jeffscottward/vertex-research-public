@@ -208958,6 +208958,658 @@
         ]
       }
     },
+    "/openbb/fomc-diff": {
+      "get": {
+        "operationId": "openbb.fomcDiff",
+        "parameters": [
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "in": "query",
+            "name": "compareMeetingDate",
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "in": "query",
+            "name": "meetingDate",
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "availableMeetings": {
+                      "items": {
+                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "dotPlotShift": {
+                      "anyOf": [
+                        {
+                          "properties": {
+                            "avgFedFundsShiftBps": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "currentMeetingDate": {
+                              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                              "type": "string"
+                            },
+                            "currentSourceUrl": {
+                              "maxLength": 500,
+                              "pattern": "^https:\\/\\/\\S{1,492}$",
+                              "type": "string"
+                            },
+                            "previousMeetingDate": {
+                              "anyOf": [
+                                {
+                                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "previousSourceUrl": {
+                              "anyOf": [
+                                {
+                                  "maxLength": 500,
+                                  "pattern": "^https:\\/\\/\\S{1,492}$",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "shifts": {
+                              "items": {
+                                "properties": {
+                                  "currentMedian": {
+                                    "type": "number"
+                                  },
+                                  "currentRangeHigh": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "currentRangeLow": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "deltaBps": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "horizon": {
+                                    "pattern": "^(?:[0-9]{4}|longer_run)$",
+                                    "type": "string"
+                                  },
+                                  "previousMedian": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "variable": {
+                                    "enum": [
+                                      "fed_funds_rate",
+                                      "real_gdp",
+                                      "unemployment_rate",
+                                      "pce_inflation",
+                                      "core_pce_inflation"
+                                    ],
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "currentMedian",
+                                  "currentRangeHigh",
+                                  "currentRangeLow",
+                                  "deltaBps",
+                                  "horizon",
+                                  "previousMedian",
+                                  "variable"
+                                ],
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            "stance": {
+                              "enum": [
+                                "hawkish_shift",
+                                "dovish_shift",
+                                "unchanged",
+                                "insufficient_data"
+                              ],
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "avgFedFundsShiftBps",
+                            "currentMeetingDate",
+                            "currentSourceUrl",
+                            "previousMeetingDate",
+                            "previousSourceUrl",
+                            "shifts",
+                            "stance"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "note": {
+                      "type": "string"
+                    },
+                    "researchOnly": {
+                      "const": true
+                    },
+                    "statementDiff": {
+                      "anyOf": [
+                        {
+                          "properties": {
+                            "addedSentences": {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            "currentMeetingDate": {
+                              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                              "type": "string"
+                            },
+                            "currentSourceUrl": {
+                              "maxLength": 500,
+                              "pattern": "^https:\\/\\/\\S{1,492}$",
+                              "type": "string"
+                            },
+                            "currentTitle": {
+                              "type": "string"
+                            },
+                            "currentWordCount": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "dovishHitsDelta": {
+                              "maximum": 9007199254740991,
+                              "minimum": -9007199254740991,
+                              "type": "integer"
+                            },
+                            "hawkishHitsDelta": {
+                              "maximum": 9007199254740991,
+                              "minimum": -9007199254740991,
+                              "type": "integer"
+                            },
+                            "previousMeetingDate": {
+                              "anyOf": [
+                                {
+                                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "previousSourceUrl": {
+                              "anyOf": [
+                                {
+                                  "maxLength": 500,
+                                  "pattern": "^https:\\/\\/\\S{1,492}$",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "previousTitle": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "previousWordCount": {
+                              "anyOf": [
+                                {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "removedSentences": {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            "targetRateChangeBps": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "targetRateCurrent": {
+                              "anyOf": [
+                                {
+                                  "properties": {
+                                    "high": {
+                                      "type": "number"
+                                    },
+                                    "low": {
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "high",
+                                    "low"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "targetRatePrevious": {
+                              "anyOf": [
+                                {
+                                  "properties": {
+                                    "high": {
+                                      "type": "number"
+                                    },
+                                    "low": {
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "high",
+                                    "low"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "toneScoreDelta": {
+                              "maximum": 9007199254740991,
+                              "minimum": -9007199254740991,
+                              "type": "integer"
+                            },
+                            "toneShift": {
+                              "enum": [
+                                "hawkish",
+                                "dovish",
+                                "neutral"
+                              ],
+                              "type": "string"
+                            },
+                            "unchangedCount": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "wordCountDelta": {
+                              "anyOf": [
+                                {
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "addedSentences",
+                            "currentMeetingDate",
+                            "currentSourceUrl",
+                            "currentTitle",
+                            "currentWordCount",
+                            "dovishHitsDelta",
+                            "hawkishHitsDelta",
+                            "previousMeetingDate",
+                            "previousSourceUrl",
+                            "previousTitle",
+                            "previousWordCount",
+                            "removedSentences",
+                            "targetRateChangeBps",
+                            "targetRateCurrent",
+                            "targetRatePrevious",
+                            "toneScoreDelta",
+                            "toneShift",
+                            "unchangedCount",
+                            "wordCountDelta"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "availableMeetings",
+                    "dotPlotShift",
+                    "note",
+                    "researchOnly",
+                    "statementDiff"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "BAD_REQUEST"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Invalid request",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 400
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "400"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "UNAUTHORIZED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Authentication required",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 401
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "401"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "FORBIDDEN"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Forbidden",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "403"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "STORAGE_ERROR"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "OpenBB storage: database request failed; request not confirmed; reload to check, then retry",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "503"
+          }
+        },
+        "summary": "FOMC statement diff, lexical tone shift, and SEP dot-plot median shifts (federalreserve.gov)",
+        "tags": [
+          "OpenBB"
+        ]
+      }
+    },
     "/openbb/form4-state": {
       "post": {
         "operationId": "openbb.form4State",
@@ -212213,6 +212865,501 @@
                           "table"
                         ],
                         "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "rows": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "bodySha256": {
+                                  "pattern": "^[0-9a-f]{64}$",
+                                  "type": "string"
+                                },
+                                "bodyText": {
+                                  "maxLength": 32000,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "meetingDate": {
+                                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                  "type": "string"
+                                },
+                                "source": {
+                                  "const": "federal_reserve"
+                                },
+                                "sourceUrl": {
+                                  "maxLength": 500,
+                                  "pattern": "^https:\\/\\/\\S{1,492}$",
+                                  "type": "string"
+                                },
+                                "targetRateHigh": {
+                                  "anyOf": [
+                                    {
+                                      "maximum": 30,
+                                      "minimum": 0,
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "targetRateLow": {
+                                  "anyOf": [
+                                    {
+                                      "maximum": 30,
+                                      "minimum": 0,
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "title": {
+                                  "maxLength": 300,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "wordCount": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 1,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "bodySha256",
+                                "bodyText",
+                                "meetingDate",
+                                "source",
+                                "sourceUrl",
+                                "targetRateHigh",
+                                "targetRateLow",
+                                "title",
+                                "wordCount"
+                              ],
+                              "type": "object"
+                            },
+                            "maxItems": 2000,
+                            "minItems": 1,
+                            "type": "array"
+                          },
+                          "table": {
+                            "const": "fomc_statements"
+                          }
+                        },
+                        "required": [
+                          "rows",
+                          "table"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "rows": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "horizon": {
+                                  "pattern": "^(?:[0-9]{4}|longer_run)$",
+                                  "type": "string"
+                                },
+                                "median": {
+                                  "type": "number"
+                                },
+                                "meetingDate": {
+                                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                  "type": "string"
+                                },
+                                "rangeHigh": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "rangeLow": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "source": {
+                                  "const": "federal_reserve"
+                                },
+                                "sourceUrl": {
+                                  "maxLength": 500,
+                                  "pattern": "^https:\\/\\/\\S{1,492}$",
+                                  "type": "string"
+                                },
+                                "variable": {
+                                  "enum": [
+                                    "fed_funds_rate",
+                                    "real_gdp",
+                                    "unemployment_rate",
+                                    "pce_inflation",
+                                    "core_pce_inflation"
+                                  ],
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "horizon",
+                                "median",
+                                "meetingDate",
+                                "rangeHigh",
+                                "rangeLow",
+                                "source",
+                                "sourceUrl",
+                                "variable"
+                              ],
+                              "type": "object"
+                            },
+                            "maxItems": 2000,
+                            "minItems": 1,
+                            "type": "array"
+                          },
+                          "table": {
+                            "const": "fomc_dot_plot"
+                          }
+                        },
+                        "required": [
+                          "rows",
+                          "table"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "rows": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "accessionNumber": {
+                                  "pattern": "^\\d{10}-\\d{2}-\\d{6}$",
+                                  "type": "string"
+                                },
+                                "auditorChangeHits": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "cik": {
+                                  "pattern": "^[0-9]{1,10}$",
+                                  "type": "string"
+                                },
+                                "excerpt": {
+                                  "maxLength": 8000,
+                                  "type": "string"
+                                },
+                                "filedOn": {
+                                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                  "type": "string"
+                                },
+                                "formType": {
+                                  "enum": [
+                                    "10-K",
+                                    "10-Q"
+                                  ],
+                                  "type": "string"
+                                },
+                                "goingConcernHits": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "liquidityStressHits": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "materialWeaknessHits": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "offBalanceSheetHits": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "relatedPartyHits": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "reportDate": {
+                                  "anyOf": [
+                                    {
+                                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "restatementHits": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "secInquiryHits": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "sectionKey": {
+                                  "enum": [
+                                    "risk_factors",
+                                    "mda",
+                                    "auditor_controls"
+                                  ],
+                                  "type": "string"
+                                },
+                                "sectionSha256": {
+                                  "pattern": "^[0-9a-f]{64}$",
+                                  "type": "string"
+                                },
+                                "source": {
+                                  "const": "sec_edgar"
+                                },
+                                "sourceUrl": {
+                                  "maxLength": 500,
+                                  "pattern": "^https:\\/\\/\\S{1,492}$",
+                                  "type": "string"
+                                },
+                                "symbol": {
+                                  "pattern": "^[A-Z0-9.^=-]{1,16}$",
+                                  "type": "string"
+                                },
+                                "wordCount": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "accessionNumber",
+                                "auditorChangeHits",
+                                "cik",
+                                "excerpt",
+                                "filedOn",
+                                "formType",
+                                "goingConcernHits",
+                                "liquidityStressHits",
+                                "materialWeaknessHits",
+                                "offBalanceSheetHits",
+                                "relatedPartyHits",
+                                "reportDate",
+                                "restatementHits",
+                                "secInquiryHits",
+                                "sectionKey",
+                                "sectionSha256",
+                                "source",
+                                "sourceUrl",
+                                "symbol",
+                                "wordCount"
+                              ],
+                              "type": "object"
+                            },
+                            "maxItems": 2000,
+                            "minItems": 1,
+                            "type": "array"
+                          },
+                          "table": {
+                            "const": "sec_forensic_sections"
+                          }
+                        },
+                        "required": [
+                          "rows",
+                          "table"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "rows": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "accessionNumber": {
+                                  "pattern": "^\\d{10}-\\d{2}-\\d{6}$",
+                                  "type": "string"
+                                },
+                                "catalystKind": {
+                                  "enum": [
+                                    "ipo_lockup_expiry",
+                                    "shelf_registration",
+                                    "atm_offering",
+                                    "secondary_offering",
+                                    "resale_registration"
+                                  ],
+                                  "type": "string"
+                                },
+                                "cik": {
+                                  "pattern": "^[0-9]{1,10}$",
+                                  "type": "string"
+                                },
+                                "companyName": {
+                                  "maxLength": 240,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "eventDate": {
+                                  "anyOf": [
+                                    {
+                                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "filedOn": {
+                                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                  "type": "string"
+                                },
+                                "formType": {
+                                  "enum": [
+                                    "S-1",
+                                    "S-1/A",
+                                    "F-1",
+                                    "424B4",
+                                    "S-3",
+                                    "S-3ASR",
+                                    "S-3/A",
+                                    "F-3",
+                                    "424B5",
+                                    "EFFECT"
+                                  ],
+                                  "type": "string"
+                                },
+                                "lockupBasis": {
+                                  "anyOf": [
+                                    {
+                                      "enum": [
+                                        "explicit_prospectus",
+                                        "assumed_180d"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "lockupDays": {
+                                  "anyOf": [
+                                    {
+                                      "maximum": 1825,
+                                      "minimum": 1,
+                                      "type": "integer"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "offeringAmountUsd": {
+                                  "anyOf": [
+                                    {
+                                      "exclusiveMinimum": 0,
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "sharesOffered": {
+                                  "anyOf": [
+                                    {
+                                      "exclusiveMinimum": 0,
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "source": {
+                                  "const": "sec_edgar"
+                                },
+                                "sourceUrl": {
+                                  "maxLength": 500,
+                                  "pattern": "^https:\\/\\/\\S{1,492}$",
+                                  "type": "string"
+                                },
+                                "summary": {
+                                  "anyOf": [
+                                    {
+                                      "maxLength": 500,
+                                      "minLength": 1,
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "symbol": {
+                                  "anyOf": [
+                                    {
+                                      "pattern": "^[A-Z0-9.^=-]{1,16}$",
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "accessionNumber",
+                                "catalystKind",
+                                "cik",
+                                "companyName",
+                                "eventDate",
+                                "filedOn",
+                                "formType",
+                                "lockupBasis",
+                                "lockupDays",
+                                "offeringAmountUsd",
+                                "sharesOffered",
+                                "source",
+                                "sourceUrl",
+                                "summary",
+                                "symbol"
+                              ],
+                              "type": "object"
+                            },
+                            "maxItems": 2000,
+                            "minItems": 1,
+                            "type": "array"
+                          },
+                          "table": {
+                            "const": "sec_equity_catalysts"
+                          }
+                        },
+                        "required": [
+                          "rows",
+                          "table"
+                        ],
+                        "type": "object"
                       }
                     ]
                   },
@@ -212248,7 +213395,10 @@
                       "cross-asset-prices",
                       "macro-dashboard-fred",
                       "macro-sentiment",
-                      "naaim-exposure"
+                      "naaim-exposure",
+                      "fed-fomc-text",
+                      "sec-forensic-filings",
+                      "sec-equity-catalysts"
                     ],
                     "type": "string"
                   }
@@ -212301,7 +213451,11 @@
                         "sec_form4_index_days",
                         "company_fundamentals",
                         "corporate_actions",
-                        "ais_vessels"
+                        "ais_vessels",
+                        "fomc_statements",
+                        "fomc_dot_plot",
+                        "sec_forensic_sections",
+                        "sec_equity_catalysts"
                       ],
                       "type": "string"
                     },
@@ -213099,6 +214253,562 @@
           }
         },
         "summary": "Insider cluster buys from SEC Form 4 (3+ reporting persons, open-market purchases, 10 days)",
+        "tags": [
+          "OpenBB"
+        ]
+      }
+    },
+    "/openbb/ipo-lockup-calendar": {
+      "get": {
+        "operationId": "openbb.ipoLockupCalendar",
+        "parameters": [
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "in": "query",
+            "name": "fromDate",
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "explode": true,
+            "in": "query",
+            "name": "kinds",
+            "schema": {
+              "items": {
+                "enum": [
+                  "ipo_lockup_expiry",
+                  "shelf_registration",
+                  "atm_offering",
+                  "secondary_offering",
+                  "resale_registration"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "minItems": 1,
+              "type": "array"
+            },
+            "style": "deepObject"
+          },
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "in": "query",
+            "name": "symbol",
+            "schema": {
+              "pattern": "^[A-Z0-9.^=-]{1,16}$",
+              "type": "string"
+            }
+          },
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "in": "query",
+            "name": "toDate",
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "asOfDate": {
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                      "type": "string"
+                    },
+                    "countsByKind": {
+                      "properties": {
+                        "atm_offering": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "ipo_lockup_expiry": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "resale_registration": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "secondary_offering": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "shelf_registration": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "atm_offering",
+                        "ipo_lockup_expiry",
+                        "resale_registration",
+                        "secondary_offering",
+                        "shelf_registration"
+                      ],
+                      "type": "object"
+                    },
+                    "items": {
+                      "items": {
+                        "properties": {
+                          "accessionNumber": {
+                            "pattern": "^\\d{10}-\\d{2}-\\d{6}$",
+                            "type": "string"
+                          },
+                          "catalystKind": {
+                            "enum": [
+                              "ipo_lockup_expiry",
+                              "shelf_registration",
+                              "atm_offering",
+                              "secondary_offering",
+                              "resale_registration"
+                            ],
+                            "type": "string"
+                          },
+                          "cik": {
+                            "pattern": "^[0-9]{1,10}$",
+                            "type": "string"
+                          },
+                          "companyName": {
+                            "type": "string"
+                          },
+                          "daysUntilEvent": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": -9007199254740991,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "eventDate": {
+                            "anyOf": [
+                              {
+                                "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "filedOn": {
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                            "type": "string"
+                          },
+                          "formType": {
+                            "enum": [
+                              "S-1",
+                              "S-1/A",
+                              "F-1",
+                              "424B4",
+                              "S-3",
+                              "S-3ASR",
+                              "S-3/A",
+                              "F-3",
+                              "424B5",
+                              "EFFECT"
+                            ],
+                            "type": "string"
+                          },
+                          "lockupBasis": {
+                            "anyOf": [
+                              {
+                                "enum": [
+                                  "explicit_prospectus",
+                                  "assumed_180d"
+                                ],
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "lockupDays": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": -9007199254740991,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "offeringAmountUsd": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "sharesOffered": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "sourceUrl": {
+                            "maxLength": 500,
+                            "pattern": "^https:\\/\\/\\S{1,492}$",
+                            "type": "string"
+                          },
+                          "summary": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "symbol": {
+                            "anyOf": [
+                              {
+                                "pattern": "^[A-Z0-9.^=-]{1,16}$",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "urgency": {
+                            "enum": [
+                              "imminent_7d",
+                              "upcoming_30d",
+                              "upcoming_90d",
+                              "beyond_90d",
+                              "passed",
+                              "undated"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "accessionNumber",
+                          "catalystKind",
+                          "cik",
+                          "companyName",
+                          "daysUntilEvent",
+                          "eventDate",
+                          "filedOn",
+                          "formType",
+                          "lockupBasis",
+                          "lockupDays",
+                          "offeringAmountUsd",
+                          "sharesOffered",
+                          "sourceUrl",
+                          "summary",
+                          "symbol",
+                          "urgency"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "note": {
+                      "type": "string"
+                    },
+                    "researchOnly": {
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "asOfDate",
+                    "countsByKind",
+                    "items",
+                    "note",
+                    "researchOnly"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "BAD_REQUEST"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Invalid request",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 400
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "400"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "UNAUTHORIZED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Authentication required",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 401
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "401"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "FORBIDDEN"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Forbidden",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "403"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "STORAGE_ERROR"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "OpenBB storage: database request failed; request not confirmed; reload to check, then retry",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "503"
+          }
+        },
+        "summary": "SEC EDGAR IPO lockup expiry, shelf registration, ATM, and secondary offering catalyst calendar",
         "tags": [
           "OpenBB"
         ]
@@ -215460,7 +217170,10 @@
                       "cross-asset-prices",
                       "macro-dashboard-fred",
                       "macro-sentiment",
-                      "naaim-exposure"
+                      "naaim-exposure",
+                      "fed-fomc-text",
+                      "sec-forensic-filings",
+                      "sec-equity-catalysts"
                     ],
                     "type": "string"
                   },
@@ -216570,6 +218283,687 @@
         ]
       }
     },
+    "/openbb/sec-forensic-diff": {
+      "get": {
+        "operationId": "openbb.secForensicDiff",
+        "parameters": [
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "in": "query",
+            "name": "formType",
+            "required": false,
+            "schema": {
+              "enum": [
+                "10-K",
+                "10-Q"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "in": "query",
+            "name": "symbol",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Z0-9.^=-]{1,16}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "currentFiling": {
+                      "anyOf": [
+                        {
+                          "properties": {
+                            "accessionNumber": {
+                              "pattern": "^\\d{10}-\\d{2}-\\d{6}$",
+                              "type": "string"
+                            },
+                            "filedOn": {
+                              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                              "type": "string"
+                            },
+                            "formType": {
+                              "enum": [
+                                "10-K",
+                                "10-Q"
+                              ],
+                              "type": "string"
+                            },
+                            "reportDate": {
+                              "anyOf": [
+                                {
+                                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "sourceUrl": {
+                              "maxLength": 500,
+                              "pattern": "^https:\\/\\/\\S{1,492}$",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "accessionNumber",
+                            "filedOn",
+                            "formType",
+                            "reportDate",
+                            "sourceUrl"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "forensicRiskScore": {
+                      "maximum": 100,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "formTypeFilter": {
+                      "anyOf": [
+                        {
+                          "enum": [
+                            "10-K",
+                            "10-Q"
+                          ],
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "note": {
+                      "type": "string"
+                    },
+                    "previousFiling": {
+                      "anyOf": [
+                        {
+                          "properties": {
+                            "accessionNumber": {
+                              "pattern": "^\\d{10}-\\d{2}-\\d{6}$",
+                              "type": "string"
+                            },
+                            "filedOn": {
+                              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                              "type": "string"
+                            },
+                            "formType": {
+                              "enum": [
+                                "10-K",
+                                "10-Q"
+                              ],
+                              "type": "string"
+                            },
+                            "reportDate": {
+                              "anyOf": [
+                                {
+                                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "sourceUrl": {
+                              "maxLength": 500,
+                              "pattern": "^https:\\/\\/\\S{1,492}$",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "accessionNumber",
+                            "filedOn",
+                            "formType",
+                            "reportDate",
+                            "sourceUrl"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "quantitativeChecks": {
+                      "properties": {
+                        "accrualsFlag": {
+                          "type": "boolean"
+                        },
+                        "accrualsRatio": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "cashToDebtRatio": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "netIncome": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "operatingCashFlow": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "periodEnd": {
+                          "anyOf": [
+                            {
+                              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "shareDilutionYoYPct": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "totalAssets": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "accrualsFlag",
+                        "accrualsRatio",
+                        "cashToDebtRatio",
+                        "netIncome",
+                        "operatingCashFlow",
+                        "periodEnd",
+                        "shareDilutionYoYPct",
+                        "totalAssets"
+                      ],
+                      "type": "object"
+                    },
+                    "redFlags": {
+                      "items": {
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "detail": {
+                            "type": "string"
+                          },
+                          "severity": {
+                            "enum": [
+                              "info",
+                              "warning",
+                              "high"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "detail",
+                          "severity"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "researchOnly": {
+                      "const": true
+                    },
+                    "sectionDiffs": {
+                      "items": {
+                        "properties": {
+                          "addedSentences": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "contentChanged": {
+                            "type": "boolean"
+                          },
+                          "currentWordCount": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "previousWordCount": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "redFlagDeltas": {
+                            "items": {
+                              "properties": {
+                                "category": {
+                                  "enum": [
+                                    "going_concern",
+                                    "material_weakness",
+                                    "restatement",
+                                    "auditor_change",
+                                    "sec_inquiry",
+                                    "liquidity_stress",
+                                    "related_party",
+                                    "off_balance_sheet"
+                                  ],
+                                  "type": "string"
+                                },
+                                "currentHits": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "delta": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "previousHits": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "category",
+                                "currentHits",
+                                "delta",
+                                "previousHits"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "removedSentences": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "sectionKey": {
+                            "enum": [
+                              "risk_factors",
+                              "mda",
+                              "auditor_controls"
+                            ],
+                            "type": "string"
+                          },
+                          "wordCountDelta": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": -9007199254740991,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "wordGrowthPct": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "addedSentences",
+                          "contentChanged",
+                          "currentWordCount",
+                          "previousWordCount",
+                          "redFlagDeltas",
+                          "removedSentences",
+                          "sectionKey",
+                          "wordCountDelta",
+                          "wordGrowthPct"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "severity": {
+                      "enum": [
+                        "low",
+                        "moderate",
+                        "elevated",
+                        "high",
+                        "insufficient_data"
+                      ],
+                      "type": "string"
+                    },
+                    "symbol": {
+                      "pattern": "^[A-Z0-9.^=-]{1,16}$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "currentFiling",
+                    "forensicRiskScore",
+                    "formTypeFilter",
+                    "note",
+                    "previousFiling",
+                    "quantitativeChecks",
+                    "redFlags",
+                    "researchOnly",
+                    "sectionDiffs",
+                    "severity",
+                    "symbol"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "BAD_REQUEST"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Invalid request",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 400
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "400"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "UNAUTHORIZED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Authentication required",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 401
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "401"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "FORBIDDEN"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Forbidden",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "403"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "STORAGE_ERROR"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "OpenBB storage: database request failed; request not confirmed; reload to check, then retry",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "503"
+          }
+        },
+        "summary": "SEC 10-K/10-Q forensic red-flag diff (Item 1A, MD&A, controls + XBRL accruals)",
+        "tags": [
+          "OpenBB"
+        ]
+      }
+    },
     "/openbb/sec13f-accessions": {
       "post": {
         "operationId": "openbb.sec13fAccessions",
@@ -216848,6 +219242,568 @@
           }
         },
         "summary": "Scheduler: 13F accessions already stored (the sec-13f skip list)",
+        "tags": [
+          "OpenBB"
+        ]
+      }
+    },
+    "/openbb/short-squeeze-dilution": {
+      "get": {
+        "operationId": "openbb.shortSqueezeDilution",
+        "parameters": [
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "in": "query",
+            "name": "symbol",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Z0-9.^=-]{1,16}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "asOfDate": {
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                      "type": "string"
+                    },
+                    "availableSignals": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "confidence": {
+                      "enum": [
+                        "high",
+                        "partial",
+                        "insufficient"
+                      ],
+                      "type": "string"
+                    },
+                    "dilutionBand": {
+                      "enum": [
+                        "low",
+                        "moderate",
+                        "elevated",
+                        "high",
+                        "insufficient_data"
+                      ],
+                      "type": "string"
+                    },
+                    "dilutionScore": {
+                      "anyOf": [
+                        {
+                          "maximum": 100,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "factors": {
+                      "items": {
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "detail": {
+                            "type": "string"
+                          },
+                          "dimension": {
+                            "enum": [
+                              "squeeze",
+                              "dilution"
+                            ],
+                            "type": "string"
+                          },
+                          "maxPoints": {
+                            "maximum": 9007199254740991,
+                            "minimum": 1,
+                            "type": "integer"
+                          },
+                          "points": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "source": {
+                            "enum": [
+                              "finra",
+                              "sec_edgar"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "detail",
+                          "dimension",
+                          "maxPoints",
+                          "points",
+                          "source"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "metrics": {
+                      "properties": {
+                        "activeShelfOrAtmCount": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "avgShortVolumeRatio20d": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "avgShortVolumeRatio5d": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "daysToCover": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "impliedCashRunwayMonths": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "latestShortPosition": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "recentFtdMaxQty": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "recentFtdTotalValueUsd": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "shareCountYoYGrowthPct": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "shortInterestChangePct": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "shortInterestPctShares": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "upcomingLockupDays": {
+                          "anyOf": [
+                            {
+                              "maximum": 9007199254740991,
+                              "minimum": -9007199254740991,
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "activeShelfOrAtmCount",
+                        "avgShortVolumeRatio20d",
+                        "avgShortVolumeRatio5d",
+                        "daysToCover",
+                        "impliedCashRunwayMonths",
+                        "latestShortPosition",
+                        "recentFtdMaxQty",
+                        "recentFtdTotalValueUsd",
+                        "shareCountYoYGrowthPct",
+                        "shortInterestChangePct",
+                        "shortInterestPctShares",
+                        "upcomingLockupDays"
+                      ],
+                      "type": "object"
+                    },
+                    "missingSignals": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "noSharesNote": {
+                      "type": "string"
+                    },
+                    "quadrant": {
+                      "enum": [
+                        "squeeze_with_low_dilution",
+                        "squeeze_capped_by_dilution",
+                        "dilution_overhang",
+                        "quiet",
+                        "insufficient_data"
+                      ],
+                      "type": "string"
+                    },
+                    "researchOnly": {
+                      "const": true
+                    },
+                    "squeezeBand": {
+                      "enum": [
+                        "low",
+                        "moderate",
+                        "elevated",
+                        "high",
+                        "insufficient_data"
+                      ],
+                      "type": "string"
+                    },
+                    "squeezeScore": {
+                      "anyOf": [
+                        {
+                          "maximum": 100,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "symbol": {
+                      "pattern": "^[A-Z0-9.^=-]{1,16}$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "asOfDate",
+                    "availableSignals",
+                    "confidence",
+                    "dilutionBand",
+                    "dilutionScore",
+                    "factors",
+                    "metrics",
+                    "missingSignals",
+                    "noSharesNote",
+                    "quadrant",
+                    "researchOnly",
+                    "squeezeBand",
+                    "squeezeScore",
+                    "symbol"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "BAD_REQUEST"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Invalid request",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 400
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "400"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "UNAUTHORIZED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Authentication required",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 401
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "401"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "FORBIDDEN"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Forbidden",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "403"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "STORAGE_ERROR"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "OpenBB storage: database request failed; request not confirmed; reload to check, then retry",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "503"
+          }
+        },
+        "summary": "FINRA short interest/volume + SEC FTD + XBRL fundamentals + S-3/ATM/lockup squeeze vs dilution scorer",
         "tags": [
           "OpenBB"
         ]

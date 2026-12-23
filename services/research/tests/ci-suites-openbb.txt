@@ -13,3 +13,4 @@
 ../openbb/tests/test_cross_asset.py
 ../openbb/tests/test_macro_dashboard.py
 ../openbb/tests/test_macro_sentiment.py
+../openbb/tests/test_edgar_fed_catalysts.py

@@ -79,6 +79,9 @@ ARGV: dict[str, list[str]] = {
     "macro-dashboard-fred": ["macro-dashboard-fred", "--since", "2024-01-01"],
     "macro-sentiment": ["macro-sentiment", "--since", "2024-01-01"],
     "naaim-exposure": ["naaim-exposure", "--since", "2026-07-01"],
+    "fed-fomc-text": ["fed-fomc-text", "--since", "2026-01-01"],
+    "sec-forensic-filings": ["sec-forensic-filings", "--since", "2025-01-01", "--symbols", "AAPL"],
+    "sec-equity-catalysts": ["sec-equity-catalysts", "--since", "2026-01-01", "--symbols", "EXMP"],
 }
 # Jobs with made-up fixtures: no live recording.
 MADE_UP = (
@@ -91,6 +94,9 @@ MADE_UP = (
     "macro-dashboard-fred",
     "macro-sentiment",
     "naaim-exposure",
+    "fed-fomc-text",
+    "sec-forensic-filings",
+    "sec-equity-catalysts",
 )
 DATE_KEYS = ("date", "week_start_date", "settlement_date", "filing_date", "auction_date", "period_ending", "month")
 MAX_LIST = 60

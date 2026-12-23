@@ -110,7 +110,7 @@ One rig user timer (`infra/openbb/rig/vertex-openbb.timer`, 5 minutes after the 
 The steps file (`infra/openbb/rig/vertex-openbb.steps`, format `name timeout_s every_s stage command`)
 holds one step per job: tick-runner runs a step when `every_s` has passed since its last run, steps
 of one stage in parallel and stages one after another (stage 1 Cboe/CFTC/Fed, stage 2
-Treasury/OECD/FRED/FINRA/Fama-French/Congress/CME/LSE feeds/daily and cross-asset prices, SEC jobs alone in stages 3-7). Each step runs the wrapper
+Treasury/OECD/FRED/FINRA/Fama-French/Congress/CME/LSE feeds/daily and cross-asset prices, SEC jobs alone in stages 3-9). Each step runs the wrapper
 `vertex-openbb-run <job> [--window <days>@<HH:MM>-<HH:MM>]`; outside its window the tick prints
 `skip: outside window` and exits 0. The wrapper holds `~/.cache/vertex-openbb/sec.lock` for `sec-*`
 jobs, so a manual SEC backfill never overlaps the timer's SEC stages: a manual run waits for the lock;
@@ -167,6 +167,9 @@ worktree so bulk worktree cleanup leaves it intact, and syncs the venv with `uv 
 | `macro-sentiment` | Keyless FRED `fredgraph.csv` for Buffett Indicator (`NCBEILQ027S`, `GDP`) and consumer stress (`UMCSENT`, `UNRATE`, `DRCCLACBS`, `REVOLSL`, `DPSACBW027SBOG`) | `macro_points` | 2, 24 h, any time, 330 s | Buffett `1950-01-01`; consumer 550 days (backfill: `--since`) |
 | `naaim-exposure` | Public weekly NAAIM Exposure Index HTML table (`index.naaim.org/embeddable/table`; 3-month public delay, 2 MB cap) | `macro_points` | 2, 24 h, any time, 330 s | full public table (backfill: `--since`) |
 | `ais-vessels` | Fintraffic Digitraffic Marine AIS live locations + vessel metadata (CC BY 4.0, Baltic/Nordic regional scope, 500-vessel cap) | `ais_vessels` | 2, 1 h, any time, 330 s | live snapshot |
+| `fed-fomc-text` | Federal Reserve FOMC statements + SEP dot-plot HTML tables (`federalreserve.gov`) | `fomc_statements`, `fomc_dot_plot` | 1, 6 h, any time, 330 s | 540 days |
+| `sec-forensic-filings` | SEC EDGAR 10-K/10-Q Item 1A Risk Factors, MD&A, and controls sections with 8 forensic red-flag counts (`sec_guard`) | `sec_forensic_sections` | 8, 12 h, any time, 350 s | 730 days |
+| `sec-equity-catalysts` | SEC EDGAR S-1/424B4 IPO lockups + S-3/424B5 shelf, ATM, secondary, and resale filings (`sec_guard`) | `sec_equity_catalysts` | 9, 12 h, any time, 350 s | 365 days |
 
 `flow.control` reads the `openbb_event_calendar` rows of kind `fomc_meeting` and source `federal_reserve` for the session date to set `session.event`; when the job has not run there is no FOMC mark, and the document says "not read" only when the read itself failed.
 
@@ -562,6 +565,10 @@ the same name with the caller's agent key (read keys allowed; `openbb.*` is an a
 | `openbb_fundamentals` | `openbb.fundamentals` (SEC EDGAR XBRL 10-K/10-Q GAAP facts, limit 1-500) |
 | `openbb_dividends` | `openbb.dividends` (Yahoo Finance v8 dividends and splits, limit 1-500) |
 | `openbb_ais_vessels` | `openbb.aisVessels` (Digitraffic Baltic/Nordic AIS vessels, limit 1-500) |
+| `openbb_fomc_diff` | `openbb.fomcDiff` (FOMC statement sentence diff, lexical tone shift, and SEP dot-plot shifts) |
+| `openbb_sec_forensic_diff` | `openbb.secForensicDiff` (SEC 10-K/10-Q forensic section diff, 8 red-flag deltas, and XBRL accruals) |
+| `openbb_ipo_lockup_calendar` | `openbb.ipoLockupCalendar` (SEC IPO lockup expiries, S-3 shelves, ATMs, secondaries, and resales) |
+| `openbb_short_squeeze_dilution` | `openbb.shortSqueezeDilution` (5-table FINRA/EDGAR short-squeeze vs dilution overhang scorer; research only, no shares) |
 
 Descriptions name the sources and say the data is research input, not a trade signal. No tool
 writes, and no tool places or changes orders.
@@ -646,6 +653,31 @@ London Strategic Edge tools (migration `0105_openbb_lse_data_gap_feeds`, researc
   procedures (markets, pairs, overview, factors, preview, estimate, OHLCV candles, Dataset Builder,
   options chain/flow, macro, 18 reference collections, stateless backtest, and local factor model).
   See [londonstrategicedge-rea-endpoints.md](londonstrategicedge-rea-endpoints.md).
+
+## Free EDGAR & Fed research catalysts (card `vertex-quants-md-free-edgar-fed-catalysts`)
+
+Migration `0125_openbb_edgar_fed_catalysts.sql` (guarded rollback in
+`packages/db/rollback/0125_openbb_edgar_fed_catalysts.down.sql`) adds four research-only tables fed
+by three keyless primary-source collectors (`docs/vertex-rebuild/designs/free-edgar-fed-catalysts/plan.md`):
+
+- `fed-fomc-text` -> `openbb_fomc_statements`, `openbb_fomc_dot_plot`: fetches public FOMC
+  statement pages and Summary of Economic Projections (SEP) HTML tables from `federalreserve.gov`.
+  Served with deterministic sentence diffs, hawkish/dovish lexical shifts, target-rate bps changes,
+  and per-horizon dot-plot median shifts through `openbb.fomcDiff` / MCP `openbb_fomc_diff`.
+- `sec-forensic-filings` -> `openbb_sec_forensic_sections`: fetches primary SEC EDGAR 10-K and 10-Q
+  HTML filings via `sec_guard` (Stage 8), extracts Item 1A Risk Factors, MD&A, and Auditor/Controls
+  sections, hashes full section text, stores bounded excerpts, and counts 8 deterministic forensic
+  red-flag categories. Combined with `openbb_company_fundamentals` (Sloan accruals ratio and YoY
+  share dilution) through `openbb.secForensicDiff` / MCP `openbb_sec_forensic_diff`.
+- `sec-equity-catalysts` -> `openbb_sec_equity_catalysts`: scans SEC EDGAR S-1/S-1A/F-1/424B4 IPO
+  prospectuses (explicit prospectus lockup days vs labeled `assumed_180d`) and S-3/S-3ASR/424B5/F-3
+  shelf, ATM, secondary, and resale filings via `sec_guard` (Stage 9). Served through
+  `openbb.ipoLockupCalendar` / MCP `openbb_ipo_lockup_calendar`.
+- `openbb.shortSqueezeDilution` / MCP `openbb_short_squeeze_dilution`: synthesizes stored FINRA
+  short interest, FINRA Reg SHO daily short volume, SEC FTDs, SEC XBRL share count growth and cash
+  runway, and active SEC S-3/ATM/lockup filings into transparent 0-100 squeeze and dilution scores.
+  Strictly research context only; Vertex never opens share positions or places orders from catalyst
+  scores.
 
 ## Terms
 

@@ -1,0 +1,340 @@
+{
+  "schemaVersion": "openbb-batch.v1",
+  "job": "fed-fomc-text",
+  "openbbVersion": "2.0.1",
+  "tables": [
+    {
+      "table": "fomc_statements",
+      "rows": [
+        {
+          "bodySha256": "063d9b30e4c087ed09ad70d8bb95dfa34873f9064231c1fc82e554b73240f3a9",
+          "bodyText": "Federal Reserve issues FOMC statement\nRecent indicators suggest that economic activity has continued to expand at a solid pace.\nInflation has made progress toward the Committee's 2 percent objective but remains somewhat elevated.\nIn support of its goals, the Committee decided to maintain the target range for the federal funds rate at 4-1/4 to 4-1/2 percent.\nThe Committee judges that the risks to achieving its employment and inflation goals are roughly in balance.",
+          "meetingDate": "2026-11-05",
+          "source": "federal_reserve",
+          "sourceUrl": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261105a.htm",
+          "targetRateHigh": 4.5,
+          "targetRateLow": 4.25,
+          "title": "Federal Reserve issues FOMC statement",
+          "wordCount": 73
+        },
+        {
+          "bodySha256": "32436a0c0dffdb9b667bdc25073daa7b5dbe0578f8df0d8205a5e12e1e5ab03d",
+          "bodyText": "Federal Reserve issues FOMC statement\nRecent indicators suggest that economic activity has continued to expand at a solid pace.\nInflation remains elevated and progress has stalled in recent months, warranting heightened vigilance.\nIn support of its goals, the Committee decided to maintain the target range for the federal funds rate at 4-1/4 to 4-1/2 percent.\nThe Committee is prepared to adjust the stance of monetary policy as appropriate if upside inflation risks emerge.",
+          "meetingDate": "2026-12-16",
+          "source": "federal_reserve",
+          "sourceUrl": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261216a.htm",
+          "targetRateHigh": 4.5,
+          "targetRateLow": 4.25,
+          "title": "Federal Reserve issues FOMC statement",
+          "wordCount": 73
+        }
+      ]
+    },
+    {
+      "table": "fomc_dot_plot",
+      "rows": [
+        {
+          "horizon": "2027",
+          "median": 2.5,
+          "meetingDate": "2026-09-16",
+          "rangeHigh": 2.9,
+          "rangeLow": 2.3,
+          "source": "federal_reserve",
+          "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20260916.htm",
+          "variable": "core_pce_inflation"
+        },
+        {
+          "horizon": "2028",
+          "median": 2.1,
+          "meetingDate": "2026-09-16",
+          "rangeHigh": 2.5,
+          "rangeLow": 2.0,
+          "source": "federal_reserve",
+          "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20260916.htm",
+          "variable": "core_pce_inflation"
+        },
+        {
+          "horizon": "longer_run",
+          "median": 2.0,
+          "meetingDate": "2026-09-16",
+          "rangeHigh": 2.2,
+          "rangeLow": 1.9,
+          "source": "federal_reserve",
+          "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20260916.htm",
+          "variable": "core_pce_inflation"
+        },
+        {
+          "horizon": "2027",
+          "median": 4.1,
+          "meetingDate": "2026-09-16",
+          "rangeHigh": 4.6,
+          "rangeLow": 3.6,
+          "source": "federal_reserve",
+          "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20260916.htm",
+          "variable": "fed_funds_rate"
+        },
+        {
+          "horizon": "2028",
+          "median": 3.4,
+          "meetingDate": "2026-09-16",
+          "rangeHigh": 4.1,
+          "rangeLow": 2.9,
+          "source": "federal_reserve",
+          "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20260916.htm",
+          "variable": "fed_funds_rate"
+        },
+        {
+          "horizon": "longer_run",
+          "median": 3.1,
+          "meetingDate": "2026-09-16",
+          "rangeHigh": 3.9,
+          "rangeLow": 2.6,
+          "source": "federal_reserve",
+          "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20260916.htm",
+          "variable": "fed_funds_rate"
+        },
+        {
+          "horizon": "2027",
+          "median": 2.4,
+          "meetingDate": "2026-09-16",
+          "rangeHigh": 2.8,
+          "rangeLow": 2.2,
+          "source": "federal_reserve",
+          "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20260916.htm",
+          "variable": "pce_inflation"
+        },
+        {
+          "horizon": "2028",
+          "median": 2.1,
+          "meetingDate": "2026-09-16",
+          "rangeHigh": 2.4,
+          "rangeLow": 1.9,
+          "source": "federal_reserve",
+          "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20260916.htm",
+          "variable": "pce_inflation"
+        },
+        {
+          "horizon": "longer_run",
+          "median": 2.0,
+          "meetingDate": "2026-09-16",
+          "rangeHigh": 2.2,
+          "rangeLow": 1.9,
+          "source": "federal_reserve",
+          "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20260916.htm",
+          "variable": "pce_inflation"
+        },
+        {
+          "horizon": "2027",
+          "median": 2.1,
+          "meetingDate": "2026-09-16",
+          "rangeHigh": 2.5,
+          "rangeLow": 1.8,
+          "source": "federal_reserve",
+          "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20260916.htm",
+          "variable": "real_gdp"
+        },
+        {
+          "horizon": "2028",
+          "median": 2.0,
+          "meetingDate": "2026-09-16",
+          "rangeHigh": 2.4,
+          "rangeLow": 1.6,
+          "source": "federal_reserve",
+          "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20260916.htm",
+          "variable": "real_gdp"
+        },
+        {
+          "horizon": "longer_run",
+          "median": 1.9,
+          "meetingDate": "2026-09-16",
+          "rangeHigh": 2.3,
+          "rangeLow": 1.5,
+          "source": "federal_reserve",
+          "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20260916.htm",
+          "variable": "real_gdp"
+        },
+        {
+          "horizon": "2027",
+          "median": 4.2,
+          "meetingDate": "2026-09-16",
+          "rangeHigh": 4.5,
+          "rangeLow": 4.0,
+          "source": "federal_reserve",
+          "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20260916.htm",
+          "variable": "unemployment_rate"
+        },
+        {
+          "horizon": "2028",
+          "median": 4.1,
+          "meetingDate": "2026-09-16",
+          "rangeHigh": 4.5,
+          "rangeLow": 3.8,
+          "source": "federal_reserve",
+          "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20260916.htm",
+          "variable": "unemployment_rate"
+        },
+        {
+          "horizon": "longer_run",
+          "median": 4.1,
+          "meetingDate": "2026-09-16",
+          "rangeHigh": 4.4,
+          "rangeLow": 3.8,
+          "source": "federal_reserve",
+          "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20260916.htm",
+          "variable": "unemployment_rate"
+        },
+        {
+          "horizon": "2027",
+          "median": 2.7,
+          "meetingDate": "2026-12-16",
+          "rangeHigh": 3.1,
+          "rangeLow": 2.5,
+          "source": "federal_reserve",
+          "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20261216.htm",
+          "variable": "core_pce_inflation"
+        },
+        {
+          "horizon": "2028",
+          "median": 2.3,
+          "meetingDate": "2026-12-16",
+          "rangeHigh": 2.7,
+          "rangeLow": 2.1,
+          "source": "federal_reserve",
+          "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20261216.htm",
+          "variable": "core_pce_inflation"
+        },
+        {
+          "horizon": "longer_run",
+          "median": 2.0,
+          "meetingDate": "2026-12-16",
+          "rangeHigh": 2.2,
+          "rangeLow": 1.9,
+          "source": "federal_reserve",
+          "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20261216.htm",
+          "variable": "core_pce_inflation"
+        },
+        {
+          "horizon": "2027",
+          "median": 4.4,
+          "meetingDate": "2026-12-16",
+          "rangeHigh": 4.9,
+          "rangeLow": 3.9,
+          "source": "federal_reserve",
+          "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20261216.htm",
+          "variable": "fed_funds_rate"
+        },
+        {
+          "horizon": "2028",
+          "median": 3.9,
+          "meetingDate": "2026-12-16",
+          "rangeHigh": 4.4,
+          "rangeLow": 3.4,
+          "source": "federal_reserve",
+          "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20261216.htm",
+          "variable": "fed_funds_rate"
+        },
+        {
+          "horizon": "longer_run",
+          "median": 3.4,
+          "meetingDate": "2026-12-16",
+          "rangeHigh": 4.1,
+          "rangeLow": 2.9,
+          "source": "federal_reserve",
+          "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20261216.htm",
+          "variable": "fed_funds_rate"
+        },
+        {
+          "horizon": "2027",
+          "median": 2.6,
+          "meetingDate": "2026-12-16",
+          "rangeHigh": 3.0,
+          "rangeLow": 2.4,
+          "source": "federal_reserve",
+          "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20261216.htm",
+          "variable": "pce_inflation"
+        },
+        {
+          "horizon": "2028",
+          "median": 2.2,
+          "meetingDate": "2026-12-16",
+          "rangeHigh": 2.6,
+          "rangeLow": 2.0,
+          "source": "federal_reserve",
+          "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20261216.htm",
+          "variable": "pce_inflation"
+        },
+        {
+          "horizon": "longer_run",
+          "median": 2.0,
+          "meetingDate": "2026-12-16",
+          "rangeHigh": 2.2,
+          "rangeLow": 1.9,
+          "source": "federal_reserve",
+          "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20261216.htm",
+          "variable": "pce_inflation"
+        },
+        {
+          "horizon": "2027",
+          "median": 2.2,
+          "meetingDate": "2026-12-16",
+          "rangeHigh": 2.6,
+          "rangeLow": 1.9,
+          "source": "federal_reserve",
+          "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20261216.htm",
+          "variable": "real_gdp"
+        },
+        {
+          "horizon": "2028",
+          "median": 2.0,
+          "meetingDate": "2026-12-16",
+          "rangeHigh": 2.4,
+          "rangeLow": 1.6,
+          "source": "federal_reserve",
+          "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20261216.htm",
+          "variable": "real_gdp"
+        },
+        {
+          "horizon": "longer_run",
+          "median": 1.9,
+          "meetingDate": "2026-12-16",
+          "rangeHigh": 2.3,
+          "rangeLow": 1.5,
+          "source": "federal_reserve",
+          "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20261216.htm",
+          "variable": "real_gdp"
+        },
+        {
+          "horizon": "2027",
+          "median": 4.1,
+          "meetingDate": "2026-12-16",
+          "rangeHigh": 4.4,
+          "rangeLow": 3.9,
+          "source": "federal_reserve",
+          "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20261216.htm",
+          "variable": "unemployment_rate"
+        },
+        {
+          "horizon": "2028",
+          "median": 4.1,
+          "meetingDate": "2026-12-16",
+          "rangeHigh": 4.5,
+          "rangeLow": 3.8,
+          "source": "federal_reserve",
+          "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20261216.htm",
+          "variable": "unemployment_rate"
+        },
+        {
+          "horizon": "longer_run",
+          "median": 4.1,
+          "meetingDate": "2026-12-16",
+          "rangeHigh": 4.4,
+          "rangeLow": 3.8,
+          "source": "federal_reserve",
+          "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20261216.htm",
+          "variable": "unemployment_rate"
+        }
+      ]
+    }
+  ],
+  "warnings": []
+}
