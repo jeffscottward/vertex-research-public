@@ -660,6 +660,18 @@ const createPlotCoords = (document: FlowLiquidityHeatmap): PlotCoords => {
   };
 };
 
+/** Chart y of a price; null when the chart has no price axis or the price lies outside it. */
+export const heatmapPriceY = (
+  document: FlowLiquidityHeatmap,
+  price: number
+): number | null =>
+  document.priceMin === null ||
+  document.priceMax === null ||
+  price < document.priceMin ||
+  price > document.priceMax
+    ? null
+    : createPlotCoords(document).yOfPrice(price);
+
 const pushGap = (
   gapRects: HeatmapGapRect[],
   startIndex: number,

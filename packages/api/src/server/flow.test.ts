@@ -28,6 +28,7 @@ import {
   readFlowSnapshot,
   setFlowClockForTesting,
 } from "./flow.ts";
+import { GUEST_ALLOWED_PROCEDURES } from "./guest-access.ts";
 import { handleOpenApiRequest, isAgentApiKeyProcedurePath } from "./handler.ts";
 import { AGENT_API_KEY_READ_PROCEDURES } from "./operator-access.ts";
 import { setOptionsAnalyticsForTesting } from "./options-analytics.ts";
@@ -2347,6 +2348,29 @@ describe("flow.liquidityHeatmap handler", () => {
       clientFor(broken).liquidityHeatmap({ minutes: 60, symbol: "NQ" }),
       DATABASE_FAILED
     );
+  });
+});
+
+describe("flow.failedBreaks handler", () => {
+  it("answers empty without stored minutes, maps repository failures, and stays off the guest and key lists", async () => {
+    const repository = fakeRepository({
+      newestMinuteAt: vi.fn(async () => null),
+    });
+    const out = await clientFor(repository).failedBreaks({ symbol: "NQ" });
+    expect(out).toMatchObject({ session: null, signals: [], state: "empty" });
+
+    const broken = fakeRepository({
+      newestMinuteAt: vi.fn(async () => {
+        throw new Error("db unavailable");
+      }),
+    });
+    await expectStorageError(
+      clientFor(broken).failedBreaks({ symbol: "NQ" }),
+      DATABASE_FAILED
+    );
+    expect(isAgentViewerReadProcedure(["flow", "failedBreaks"])).toBe(true);
+    expect(AGENT_API_KEY_READ_PROCEDURES.has("flow.failedBreaks")).toBe(false);
+    expect(GUEST_ALLOWED_PROCEDURES.has("flow.failedBreaks")).toBe(false);
   });
 });
 

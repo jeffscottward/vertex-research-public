@@ -515,6 +515,26 @@ signal.
   `Colorblind`), keyboard column scrubbing (`ArrowLeft`/`ArrowRight`/`Home`/`End`/`Escape`),
   `aria-live="polite"` inspection strip, and accessible wall and print tables.
 
+### Failed breaks (NQ)
+
+Design: [nq-failed-break/design.md](designs/nq-failed-break/design.md). Study and results:
+[failed-break-reversion-nq.md](../specs/strategies/failed-break-reversion-nq.md). Research only: a marker names a price
+pattern. It is never an order, a draft or a trade signal.
+
+- **Read procedure.** `flow.failedBreaks` (`GET /flow/failed-breaks`, schema `flow-failed-breaks.v1`, operator session or
+  the read-only viewer; not for guests or API keys) reads stored `flow_minutes` of NQ and the contract names in
+  `flow_tape_seconds`. It finds sweeps of the previous-day, overnight or session high and low that a 5-minute candle closed
+  back inside within 3 candles, from 09:35 to 16:25 New York.
+- **Session.** The page keeps the finished session until the next 09:30. Holidays and half-days do not run the rule.
+- **Gaps.** The newest stored minute is never used. A signal after a missing minute from 09:30 on is
+  `provisional`. Levels are left out with a note when their contract differs or its name is not stored, when the previous day
+  misses more than 10 minutes, or when less than 95% of the night is stored.
+- **Page.** The NQ heatmap (symbols NQ and QQQ) draws a triangle at the close and a dashed line at the swept level, and
+  lists the session below the chart next to the study result. The toggle is "Failed breaks".
+- **Code.** Rules in `packages/api/src/flow/flow-failed-break-rules.ts`, the twin of
+  `services/research/strategies/failed_break.py`. Both tests read one fixture. A rule change needs both files, a new
+  `rulesVersion` and a new study.
+
 ## Hedging pressure (SPY, ES)
 
 Design: [vertex-viz-hedging-pressure/design.md](designs/vertex-viz-hedging-pressure/design.md).
