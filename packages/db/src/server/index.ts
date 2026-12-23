@@ -339,6 +339,18 @@ export {
   type Breadth90TriggerValue,
   createBreadth90Repository,
 } from "./breadth-90.ts";
+export {
+  createValuationScanRepository,
+  VALUATION_SCAN_INSERT_BATCH,
+  type ValuationScanCounts,
+  type ValuationScanListValue,
+  type ValuationScanRepository,
+  type ValuationScanRowFilter,
+  type ValuationScanRowRecord,
+  type ValuationScanRun,
+  type ValuationScanRunRecord,
+  type ValuationScanStoredRow,
+} from "./valuation-scan.ts";
 export type {
   ClickLogInsert,
   ClickLogQuery,

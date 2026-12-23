@@ -99,6 +99,7 @@ export const AGENT_API_KEY_READ_PROCEDURES: ReadonlySet<string> = new Set([
   "openbb.sec",
   "openbb.factors",
   "openbb.insiderClusters",
+  "valuationScan.list",
   "openbb.priceFreshness",
   "congressTrades.feed",
   "smartMoney.ranking",

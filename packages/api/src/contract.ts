@@ -8,6 +8,7 @@ import { AppearanceFieldsSchema } from "./contracts/appearance.ts";
 import { adminUsersContract } from "./contracts/admin-users.ts";
 import { contactContract } from "./contracts/contact.ts";
 import { createDashboardContract } from "./contracts/dashboard.ts";
+import { valuationScanContract } from "./contracts/valuation-scan.ts";
 import { vertexReadContract } from "./contracts/vertex-read.ts";
 import { vertexExperienceContract } from "./contracts/vertex-experience.ts";
 import { vertexChartReadContract } from "./contracts/vertex-chart-read.ts";
@@ -383,6 +384,7 @@ export const appContract = {
   sectorBreadth: sectorBreadthContract,
   sectorRotation: sectorRotationContract,
   breadth90: breadth90Contract,
+  valuationScan: valuationScanContract,
   economicDashboard: economicDashboardContract,
   macroReentry: macroReentryContract,
   macroSentiment: macroSentimentContract,
