@@ -104,6 +104,7 @@
     "vertex:price-freshness:tick": "bun --no-env-file scripts/vertex-price-freshness-tick.ts",
     "vertex:breadth-90:tick": "bun --no-env-file scripts/vertex-breadth-90-tick.ts",
     "vertex:research-screen:tick": "bun --no-env-file scripts/vertex-research-screen-tick.ts",
+    "vertex:valuation-scan:collect": "bun --no-env-file scripts/vertex-valuation-scan-collect.ts",
     "vertex:sector-rotation:tick": "bun --no-env-file scripts/vertex-sector-rotation-tick.ts",
     "vertex:collector-worker": "bun --no-env-file scripts/vertex-collector-worker.ts",
     "vertex:flow:tick": "bun --no-env-file scripts/vertex-flow-tick.ts",

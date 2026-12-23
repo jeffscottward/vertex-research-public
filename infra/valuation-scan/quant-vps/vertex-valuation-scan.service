@@ -1,0 +1,29 @@
+# Vertex whole-market valuation scan collector (research only, no orders). Runs on QuantVPS with
+# the Autopilot operator write key file; the key stays here. It reads public market data (Nasdaq
+# screener, SEC EDGAR) and pushes one run to valuationScan.collect.
+[Unit]
+Description=Vertex whole-market valuation scan collector (research only)
+After=network-online.target vertex-web.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/vertex-autopilot/autopilot.env
+WorkingDirectory=/opt/vertex-valuation-scan
+ExecStart=/opt/vertex-autopilot/bin/node /opt/vertex-valuation-scan/vertex-valuation-scan-collect.mjs
+# About 200 SEC frame requests at most 5 a second plus the downloads, with one 5-second retry each.
+TimeoutStartSec=1800
+Nice=10
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=yes
+LockPersonality=yes
