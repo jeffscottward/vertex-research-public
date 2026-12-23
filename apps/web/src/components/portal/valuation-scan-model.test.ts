@@ -67,7 +67,7 @@ describe("valuation scan model", () => {
     const { run } = LAB_VALUATION_SCAN;
     if (run === null) throw new Error("lab scan has a run");
     expect(runSummary(run)).toBe(
-      "Scan of 2026-12-14: 2 full, 1 wide, 4100 outside, 900 missing data; 5003 of 5600 listed stocks matched to SEC filings."
+      "Scan of 2026-12-14: 2 full, 1 wide, 4100 outside, 900 missing data; 5003 of 5600 listed stocks screened (warrants, units and preferreds left out)."
     );
     expect(matchedSummary(812, 500)).toBe(
       "Showing 500 of 812 stocks that match the filters."

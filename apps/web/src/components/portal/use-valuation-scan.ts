@@ -24,12 +24,16 @@ export type ValuationScanState = Readonly<{
   loading: boolean;
   /** The newest answer, kept while the next one loads; null before the first answer. */
   output: ValuationScanListOutput | null;
+  /** The filters the answer belongs to; null before the first answer. */
+  outputFilters: ValuationScanFilters | null;
   error: Readonly<{ message: string; retryable: boolean }> | null;
 }>;
 
 export type ValuationScanView = Readonly<{
   filters: ValuationScanFilters;
   state: ValuationScanState;
+  /** The answer on screen belongs to other filters (the next one is loading or failed). */
+  stale: boolean;
   setFilters: (patch: Partial<ValuationScanFilters>) => void;
   retry: () => void;
 }>;
@@ -45,6 +49,7 @@ export const useValuationScan = ({
     error: null,
     loading: true,
     output: null,
+    outputFilters: null,
   });
 
   useEffect(() => {
@@ -52,7 +57,13 @@ export const useValuationScan = ({
     let current = true;
     gateway.list(scanListInput(request.filters)).then(
       (output) => {
-        if (current) setState({ error: null, loading: false, output });
+        if (current)
+          setState({
+            error: null,
+            loading: false,
+            output,
+            outputFilters: request.filters,
+          });
       },
       (error: unknown) => {
         if (current)
@@ -63,6 +74,7 @@ export const useValuationScan = ({
             },
             loading: false,
             output: previous.output,
+            outputFilters: previous.outputFilters,
           }));
       }
     );
@@ -74,6 +86,7 @@ export const useValuationScan = ({
   const startLoading = () =>
     setState((previous) => ({ ...previous, error: null, loading: true }));
 
+  const shown = state.outputFilters;
   return {
     filters: request.filters,
     retry: () => {
@@ -86,6 +99,11 @@ export const useValuationScan = ({
         filters: { ...previous.filters, ...patch },
       }));
     },
+    stale:
+      shown !== null &&
+      (Object.keys(shown) as (keyof ValuationScanFilters)[]).some(
+        (key) => shown[key] !== request.filters[key]
+      ),
     state,
   };
 };

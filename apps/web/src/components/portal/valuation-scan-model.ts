@@ -86,7 +86,7 @@ export const insiderSummary = (insider: ValuationScanInsider): string => {
 export const runSummary = (
   run: NonNullable<ValuationScanListOutput["run"]>
 ): string =>
-  `Scan of ${run.asOf}: ${run.counts.full} full, ${run.counts.wide} wide, ${run.counts.outside} outside, ${run.counts.undecided} missing data; ${run.stored} of ${run.universe} listed stocks matched to SEC filings.`;
+  `Scan of ${run.asOf}: ${run.counts.full} full, ${run.counts.wide} wide, ${run.counts.outside} outside, ${run.counts.undecided} missing data; ${run.stored} of ${run.universe} listed stocks screened (warrants, units and preferreds left out).`;
 
 /** "12 stocks match the filters" or "Showing 500 of 812 stocks that match the filters". */
 export const matchedSummary = (matched: number, shown: number): string => {

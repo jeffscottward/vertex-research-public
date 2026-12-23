@@ -255,15 +255,20 @@ describe("whole-market valuation scan section", () => {
     expect(container.textContent).not.toContain("Data:");
   });
 
-  it("says when no stock matches the filters", async () => {
-    const { gateway } = fakeGateway(async () => ({
-      ...LAB_VALUATION_SCAN,
-      matched: 0,
-      rows: [],
-    }));
+  it("says when no stock matches the filters, or the previous ones", async () => {
+    let calls = 0;
+    const { gateway } = fakeGateway(async () => {
+      calls += 1;
+      if (calls === 2) throw new Error("Busy");
+      return { ...LAB_VALUATION_SCAN, matched: 0, rows: [] };
+    });
     const { container } = await mount(gateway);
     expect(container.textContent).toContain(
       "No stock in the 2026-12-14 scan matches these filters."
+    );
+    await click(checkbox(container, "P/S under 1"));
+    expect(container.textContent).toContain(
+      "No stock in the 2026-12-14 scan matches the previous filters."
     );
   });
 
@@ -275,6 +280,10 @@ describe("whole-market valuation scan section", () => {
     const { container } = await mount(gateway);
     const note = container.querySelector('[data-tone="warning"]');
     expect(note?.textContent).toContain("Insider data could not be read");
+    // A row without an insider flag does not claim "none in window" when Form 4 was not read.
+    const wgo = bodyRows(container)[1];
+    expect(wgo?.textContent).toContain("Form 4 data not read");
+    expect(wgo?.textContent).not.toContain("None in window");
 
     const late = fakeGateway(async () => ({
       ...LAB_VALUATION_SCAN,
@@ -299,12 +308,19 @@ describe("whole-market valuation scan section", () => {
       "Could not read the whole-market scan: Valuation scan storage busy"
     );
     expect(symbols(container)).toEqual(["SIF", "WGO", "GIII"]);
+    // The table is the answer for "Full and wide": the summary says so instead of a count.
+    expect(container.textContent).toContain(
+      "Showing results for the previous filters."
+    );
+    expect(container.textContent).not.toContain("stocks match the filters");
     await click(button(container, "Retry"));
     expect(list).toHaveBeenCalledTimes(3);
     expect(list).toHaveBeenLastCalledWith(
       expect.objectContaining({ list: "wide" })
     );
     expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(container.textContent).toContain("3 stocks match the filters.");
+    expect(container.textContent).not.toContain("previous filters");
   });
 
   it("offers no retry when asking again cannot help", async () => {

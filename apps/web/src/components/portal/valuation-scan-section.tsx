@@ -77,9 +77,14 @@ const INSIDER_OPTIONS = VALUATION_SCAN_INSIDER_FILTERS.map((value) => ({
   value,
 }));
 
-const InsiderCell = ({ row }: Readonly<{ row: ValuationScanRow }>) =>
+const InsiderCell = ({
+  available,
+  row,
+}: Readonly<{ available: boolean; row: ValuationScanRow }>) =>
   row.insider === null ? (
-    <TableCell className="text-muted-foreground">None in window</TableCell>
+    <TableCell className="text-muted-foreground">
+      {available ? "None in window" : "Form 4 data not read"}
+    </TableCell>
   ) : (
     <TableCell className="min-w-48 whitespace-normal">
       <span className="flex flex-wrap items-center gap-1">
@@ -92,7 +97,10 @@ const InsiderCell = ({ row }: Readonly<{ row: ValuationScanRow }>) =>
     </TableCell>
   );
 
-const ScanRow = ({ row }: Readonly<{ row: ValuationScanRow }>) => (
+const ScanRow = ({
+  insiderAvailable,
+  row,
+}: Readonly<{ insiderAvailable: boolean; row: ValuationScanRow }>) => (
   <TableRow
     className={
       row.insider === null ? undefined : "border-l-4 border-l-success-border"
@@ -128,7 +136,7 @@ const ScanRow = ({ row }: Readonly<{ row: ValuationScanRow }>) => (
         <span className="ml-1 text-muted-foreground text-xs">(under $5B)</span>
       ) : null}
     </TableCell>
-    <InsiderCell row={row} />
+    <InsiderCell available={insiderAvailable} row={row} />
     <TableCell className="min-w-40 max-w-60 whitespace-normal text-xs">
       {sectorLine(row)}
     </TableCell>
@@ -139,9 +147,14 @@ const ScanRow = ({ row }: Readonly<{ row: ValuationScanRow }>) => (
 );
 
 const ScanTable = ({
+  insiderAvailable,
   loading,
   rows,
-}: Readonly<{ loading: boolean; rows: readonly ValuationScanRow[] }>) => (
+}: Readonly<{
+  insiderAvailable: boolean;
+  loading: boolean;
+  rows: readonly ValuationScanRow[];
+}>) => (
   <TableScroll
     aria-busy={loading}
     className={loading ? "opacity-60" : undefined}
@@ -161,7 +174,11 @@ const ScanTable = ({
       </TableHeader>
       <TableBody>
         {rows.map((row) => (
-          <ScanRow key={row.symbol} row={row} />
+          <ScanRow
+            insiderAvailable={insiderAvailable}
+            key={row.symbol}
+            row={row}
+          />
         ))}
       </TableBody>
     </Table>
@@ -171,7 +188,12 @@ const ScanTable = ({
 const Body = ({
   loading,
   output,
-}: Readonly<{ loading: boolean; output: ValuationScanListOutput | null }>) => {
+  stale,
+}: Readonly<{
+  loading: boolean;
+  output: ValuationScanListOutput | null;
+  stale: boolean;
+}>) => {
   if (output === null)
     return loading ? (
       <p
@@ -195,10 +217,17 @@ const Body = ({
   if (output.rows.length === 0)
     return (
       <p className="p-4 text-muted-foreground text-sm" role="status">
-        No stock in the {output.run.asOf} scan matches these filters.
+        No stock in the {output.run.asOf} scan matches{" "}
+        {stale ? "the previous" : "these"} filters.
       </p>
     );
-  return <ScanTable loading={loading} rows={output.rows} />;
+  return (
+    <ScanTable
+      insiderAvailable={output.insider.available}
+      loading={loading}
+      rows={output.rows}
+    />
+  );
 };
 
 export const ValuationScanSection = ({
@@ -207,7 +236,9 @@ export const ValuationScanSection = ({
   const [gateway] = useState(
     () => injected ?? createBrowserValuationScanGateway()
   );
-  const { filters, retry, setFilters, state } = useValuationScan({ gateway });
+  const { filters, retry, setFilters, stale, state } = useValuationScan({
+    gateway,
+  });
   const { error, loading, output } = state;
   const note = output === null ? null : insiderNote(output.insider);
 
@@ -267,7 +298,9 @@ export const ValuationScanSection = ({
           <>
             <p>{runSummary(output.run)}</p>
             <p className="font-medium">
-              {matchedSummary(output.matched, output.rows.length)}
+              {stale
+                ? "Showing results for the previous filters."
+                : matchedSummary(output.matched, output.rows.length)}
             </p>
           </>
         ) : null}
@@ -303,7 +336,7 @@ export const ValuationScanSection = ({
       )}
 
       <div className="min-h-64">
-        <Body loading={loading} output={output} />
+        <Body loading={loading} output={output} stale={stale} />
       </div>
 
       <p className="border-t px-4 py-2 text-muted-foreground text-xs">
