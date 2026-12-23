@@ -521,4 +521,30 @@ describe("buildPortfolioRiskReport edge cases", () => {
     // FLAT has no variance, so it correlates with nothing.
     expect(report.correlation.pairsChecked).toBe(10);
   });
+
+  it("counts every flagged pair but lists the strongest 200", () => {
+    const names = Array.from({ length: 21 }, (_, index) => `N${index + 10}`);
+    const report = buildPortfolioRiskReport({
+      snapshot: snapshot(
+        names.map((symbol, index) =>
+          position({ id: String(index), symbol, marketValue: 1000 })
+        )
+      ),
+      history: [
+        history("SPY", closesOf(market)),
+        ...names.map((symbol, index) =>
+          history(
+            symbol,
+            closesOf((day) => (1 + index / 10) * market(day))
+          )
+        ),
+      ],
+      now,
+    });
+    expect(report.correlation.flaggedCount).toBe(210);
+    expect(report.correlation.flagged).toHaveLength(200);
+    expect(report.summary[2]).toMatch(
+      /; 210 pairs above 0\.8 correlation: .*, \+207 more\.$/u
+    );
+  });
 });

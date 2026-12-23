@@ -85,8 +85,9 @@ const report = (
   },
   correlation: {
     limit: 0.8,
-    pairsChecked: 3,
-    flaggedCount: 1,
+    pairsChecked: 300,
+    // More pairs are above the limit than the list holds.
+    flaggedCount: 250,
     flagged: [
       { first: "MOCKA", second: "MOCKB", correlation: 0.97, observations: 120 },
     ],
@@ -183,7 +184,7 @@ describe("PortfolioRiskReport", () => {
     expect(text).toContain("Over 10%");
     expect(text).toContain("Within limit");
     expect(text).toContain("MOCKA / MOCKB0.97120");
-    expect(text).toContain("1 of 3 pairs checked are above 0.8.");
+    expect(text).toContain("250 of 300 pairs checked are above 0.8.");
     expect(text).toContain("MOCKENo beta0");
     expect(text).toContain("4 of 5 positions modelled.");
     expect(text).toContain("MOCKF: FUT positions are not modelled");
