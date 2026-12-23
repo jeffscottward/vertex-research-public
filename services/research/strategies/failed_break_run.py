@@ -5,12 +5,14 @@ Research only: reads local files, writes one JSON file, places no order.
 Inputs
   --nq DIR      IBKR 1-minute TRADES bars, all hours, one file per contract and week: `<YYYYMM>_<date>.csv`
                 with rows `epoch_utc,open,high,low,close,volume` and no header.
-  --book FILE   optional gzip CSV copy of flow_book_snapshots (columns t, bs, a_s).
+  --book FILE   optional gzip CSV copy of flow_book_snapshots (columns t, contract, bs, a_s).
+  --live FILE   optional gzip CSV copy of flow_minutes (columns t, open, high, low, close, volume): compares the
+                signals of the live tape with the signals of the IBKR bars, on the study's levels.
   --qqq FILE    optional IBKR 5-minute RTH bars, gzip CSV `timestamp,open,high,low,close,volume` (UTC ms); needs
   --ndx FILE and --qqq-daily FILE (Yahoo chart JSON) for the NDX / QQQ ratio.
 
 Usage (from services/research)
-  python -m strategies.failed_break_run --nq DIR [--book FILE] [--qqq FILE --ndx FILE --qqq-daily FILE] --out results.json
+  python -m strategies.failed_break_run --nq DIR [--book FILE] [--live FILE] [--qqq FILE --ndx FILE --qqq-daily FILE] --out results.json
 """
 from __future__ import annotations
 
@@ -301,6 +303,36 @@ def book_study(days: Sequence[Day], book: dict[date, tuple[str, list[Snapshot]]]
     return {"sessions": sessions, "trades": len(rows), **groups, "enough_trades": enough, "rows": rows}
 
 
+def load_live(path: str) -> dict[date, list[Bar]]:
+    out: dict[date, list[Bar]] = defaultdict(list)
+    with gzip.open(path, "rt", newline="") as f:
+        for r in csv.DictReader(f):
+            day, minute = session_of(datetime.fromtimestamp(int(r["t"]), timezone.utc))
+            out[day].append(Bar(minute, *(float(r[k]) for k in ("open", "high", "low", "close", "volume"))))
+    return {day: sorted(bars) for day, bars in out.items()}
+
+
+def live_study(days: Sequence[Day], live: dict[date, list[Bar]]) -> dict:
+    """The same rules and levels on the live tape and on the IBKR bars, for the sessions with a full tape."""
+    out = {"sessions": 0, "same": 0, "only_live": 0, "only_ibkr": 0, "minutes": 0, "different_minutes": 0}
+    for d in days:
+        bars = live.get(d.day, [])
+        if len(rth(bars)) < MIN_FULL_MINUTES:
+            continue
+        out["sessions"] += 1
+        ibkr = {b.minute: b for b in rth(d.bars)}
+        for bar in rth(bars):
+            other = ibkr.get(bar.minute)
+            if other is not None:
+                out["minutes"] += 1
+                out["different_minutes"] += (bar.high, bar.low, bar.close) != (other.high, other.low, other.close)
+        found, expected = ({(s.minute, s.side, s.levels) for s in find_signals(x, d.levels)} for x in (bars, d.bars))
+        out["same"] += len(found & expected)
+        out["only_live"] += len(found - expected)
+        out["only_ibkr"] += len(expected - found)
+    return out
+
+
 def study(days: Sequence[Day], resamples: int = 10_000, book: dict[date, tuple[str, list[Snapshot]]] | None = None) -> dict:
     primary = trades_of(days, *PRIMARY)
     table = {"primary": _row(primary, days, resamples)}
@@ -347,6 +379,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--nq", required=True)
     ap.add_argument("--book")
+    ap.add_argument("--live")
     ap.add_argument("--qqq")
     ap.add_argument("--ndx")
     ap.add_argument("--qqq-daily")
@@ -358,6 +391,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         ap.error(f"no bars for {len(info['missing'])} trading days, fetch them first: {info['missing'][:10]}")
     result = {"spec": "docs/specs/strategies/failed-break-reversion-nq.md", "data": info,
               "nq": study(days, a.resamples, load_book(a.book) if a.book else None)}
+    if a.live:
+        result["live"] = live_study(days, load_live(a.live))
     if a.qqq:
         if not (a.ndx and a.qqq_daily):
             ap.error("--qqq needs --ndx and --qqq-daily")

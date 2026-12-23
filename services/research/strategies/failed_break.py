@@ -1,8 +1,8 @@
 """Failed break of a session level on NQ: the frozen rules of docs/specs/strategies/failed-break-reversion-nq.md.
 
 Research only: pure functions over bars, no broker, no order, no network. The TypeScript twin of `find_signals`
-(packages/api/src/flow/flow-failed-break-rules.ts) draws the markers on /flow; both read the fixture
-packages/api/src/fixtures/flow-failed-break/session.json in their tests, so the two cannot drift apart.
+(packages/api/src/flow/flow-failed-break-rules.ts) draws the markers on /flow; both read the shared
+flow-failed-break test fixture, so the two cannot drift apart.
 
 Times are minutes after 09:30 New York (`minute` = bar start; overnight bars are negative).
 Used by: strategies/failed_break_run.py.

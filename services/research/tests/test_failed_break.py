@@ -354,14 +354,26 @@ def test_command_line_with_book_and_proxy(tmp_path, capsys):
                 f.write(f"{epoch(d, m) * 1000},{500 + i},{500 + i + up},{500 + i - down},{500 + i},\n")
     for name, value in (("ndx.json", 20000.0), ("qqq.json", 500.0)):
         yahoo(tmp_path / name, days, value)
+    live = tmp_path / "live.csv.gz"
+    with gzip.open(live, "wt", newline="") as f:
+        f.write("t,open,high,low,close,volume,contract\n")
+        for m in range(-30, 445):
+            level = 20000 + len(days) - 1
+            up, down = 10 if m == 60 else 1, 10 if m == 200 else 1
+            high = level + (30 if m == 300 else up)  # one print that IBKR does not have
+            f.write(f"{epoch(days[-1], m)},{level},{high},{level - down},{level + 0.5},5,NQH6\n")
+        f.write(f"{epoch(days[-2], 5)},1,1,1,1,1,NQH6\n")  # a session without a full tape is left out
     out = tmp_path / "out.json"
-    args = ["--nq", str(bars), "--resamples", "20", "--out", str(out)]
+    args = ["--nq", str(bars), "--resamples", "20", "--out", str(out), "--live", str(live)]
     with pytest.raises(SystemExit):
         run.main([*args, "--qqq", str(qqq)])
     assert run.main([*args, "--book", str(book), "--qqq", str(qqq), "--ndx", str(tmp_path / "ndx.json"),
                      "--qqq-daily", str(tmp_path / "qqq.json")]) == 0
     result = json.loads(out.read_text())
     assert result["qqq_proxy"]["primary"]["trades"] > 0
+    compared = result["live"]
+    assert (compared["sessions"], compared["minutes"], compared["different_minutes"]) == (1, 390, 1)
+    assert (compared["only_live"], compared["only_ibkr"]) == (1, 0) and compared["same"] > 0
     assert list(result["nq"]["book"]["sessions"]) == [days[-1].isoformat()]
     assert '"primary"' in capsys.readouterr().out
 
