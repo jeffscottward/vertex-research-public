@@ -110,9 +110,10 @@ def fill_last_close(raw: Sequence[Mapping], meta: Mapping, end: str | None, toda
 
     The close comes from the quote metadata when the last regular trade was on that session. When the symbol
     already trades today it comes from ``cboe``, else from the quote's previousClose. Only a day after the last
-    usable row, before ``end`` and before ``today`` (New York) is filled: a bar in progress is never used. Older
-    holes stay holes; the golive generator refuses them. Returns the rows and a note, or None when nothing was
-    filled."""
+    usable row, before ``end`` and before ``today`` (New York) is filled: a bar in progress is never used. The
+    quote knows one session only: with an older empty bar it fills nothing, so the series ends early and the golive
+    generator refuses it (it cannot see a day that every ETF lost). Returns the rows and a note, or None when
+    nothing was filled."""
     rows = [dict(row) for row in raw if _usable(row["close"])]
     if end is None or not rows:
         return rows, None
@@ -133,7 +134,8 @@ def fill_last_close(raw: Sequence[Mapping], meta: Mapping, end: str | None, toda
     trade = _last_trade(meta)
     if trade is not None:
         day = trade[0].strftime("%Y-%m-%d")
-        if last < day < before and trade[0].hour < EVENING_SESSION_HOUR:
+        older_hole = any(hole < day for hole in empty)
+        if last < day < before and trade[0].hour < EVENING_SESSION_HOUR and not older_hole:
             return filled(day, trade[1], "yahoo quote metadata")
     if not empty:
         return rows, None

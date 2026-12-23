@@ -96,7 +96,8 @@ class FillLastCloseTest(unittest.TestCase):
     def test_two_empty_days(self):
         raw = [bar("2026-12-18", 17.39), bar("2026-12-21", NAN), bar("2026-12-22", NAN)]
         meta = {**quote(TODAY, "10:13", 17.2), "previousClose": 17.35}
-        self.assertEqual(self.fill(raw, meta), (raw[:1], None))
+        for case in (meta, quote("2026-12-22", "16:00", 17.35)):
+            self.assertEqual(self.fill(raw, case), (raw[:1], None))
         rows, note = self.fill(raw, meta, cboe=lambda: [bar("2026-12-21", 17.0), bar("2026-12-22", 17.35)])
         self.assertEqual([row["close"] for row in rows], [17.39, 17.0, 17.35])
         self.assertEqual(note, {"dates": ["2026-12-21", "2026-12-22"], "source": "cboe"})
@@ -107,6 +108,10 @@ class FillLastCloseTest(unittest.TestCase):
             raw = [bar("2026-12-21", 200.0, adj_close=198.0), bar("2026-12-22", NAN, dividend=dividend)]
             rows, _ = self.fill(raw, quote("2026-12-22", "16:00", 100.0))
             self.assertEqual((rows[-1]["close"], rows[-1]["adj_close"]), (100.0, adjusted))
+
+    def test_no_end_fills_nothing(self):
+        raw = [bar("2026-12-21", 731.48), bar("2026-12-22", NAN)]
+        self.assertEqual(self.fill(raw, quote("2026-12-22", "16:00", 728.7), end=None), (raw[:1], None))
 
     def test_a_past_end_ignores_the_previous_close(self):
         raw = [bar("2026-12-16", 731.0), bar("2026-12-17", NAN, low=700.0, high=740.0)]
