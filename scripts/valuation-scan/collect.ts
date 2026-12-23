@@ -41,7 +41,6 @@ import {
   NASDAQ_HEADERS,
   NASDAQ_SCREENER_URL,
   parseNasdaqScreener,
-  type UniverseStock,
 } from "./universe.ts";
 
 /** Fewest rows, and the smallest share of rows with each value. */
@@ -85,8 +84,6 @@ const RUN_FLOORS: RunFloors = {
   revenueTtm: 0.45,
   rows: 3000,
 };
-/** Caps of two share classes of one issuer further apart than this are not both the whole company. */
-const MAX_CLASS_CAP_RATIO = 1.5;
 const SAMPLE_SYMBOLS = ["SIF"];
 const SAMPLE_FULL = 3;
 
@@ -158,30 +155,6 @@ export const sessionOpen = (ms: number): boolean => {
     isTradingDay(date) &&
     minutes >= OPEN_MINUTES &&
     minutes < closeMinutes(date)
-  );
-};
-
-/**
- * Issuers whose share classes have market caps too far apart (UONE $8M and UONEK $4M on 2026-12-22):
- * at least one is the cap of the class only, and against the revenue of the whole company it shows a
- * false low P/S. The caps of these issuers are unknown.
- */
-const mixedClassCaps = (
-  matched: readonly Readonly<{ cik: string | null; stock: UniverseStock }>[]
-): ReadonlySet<string> => {
-  const range = new Map<string, readonly [low: number, high: number]>();
-  for (const { cik, stock } of matched) {
-    if (cik === null || stock.marketCap === null) continue;
-    const [low, high] = range.get(cik) ?? [stock.marketCap, stock.marketCap];
-    range.set(cik, [
-      Math.min(low, stock.marketCap),
-      Math.max(high, stock.marketCap),
-    ]);
-  }
-  return new Set(
-    [...range]
-      .filter(([, [low, high]]) => high / low > MAX_CLASS_CAP_RATIO)
-      .map(([cik]) => cik)
   );
 };
 
@@ -257,11 +230,9 @@ const collect = async (
       counts.facts += addFrame(store, wanted, tag, kind, body);
     }
 
-  const mixed = mixedClassCaps(matched);
   const rows: ValuationScanCollectRow[] = matched.map(({ cik, stock }) => ({
     ...stock,
     cik,
-    marketCap: cik !== null && mixed.has(cik) ? null : stock.marketCap,
     ...secFieldsOf(cik === null ? undefined : store.get(cik)),
   }));
   const input = ValuationScanCollectInputSchema.safeParse({

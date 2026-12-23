@@ -621,29 +621,6 @@ describe("runValuationScanCollect", () => {
     });
   });
 
-  it("keeps close share-class caps and drops caps too far apart to be one company", async () => {
-    const capsOf = async (classCap: string) => {
-      const run = harness({
-        nasdaq: {
-          data: {
-            rows: [
-              ...nasdaq.data.rows,
-              // Same CIK as ACME (market cap 1,000 million).
-              nasdaqRow("ACME/B", "$41.00", classCap),
-            ],
-          },
-        },
-        pushes: [ok()],
-      });
-      expect(await runValuationScanCollect(run.io)).toBe(0);
-      return pushed(run)[0]
-        .rows.filter((row: { cik: string | null }) => row.cik === "1000")
-        .map((row: { marketCap: number | null }) => row.marketCap);
-    };
-    expect(await capsOf("1500000000.00")).toEqual([1000 * M, 1500 * M]);
-    expect(await capsOf("400000000.00")).toEqual([null, null]);
-  });
-
   it("retries once when the connection drops while a body is read", async () => {
     const dropped = () =>
       new Response(

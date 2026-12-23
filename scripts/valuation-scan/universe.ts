@@ -42,7 +42,8 @@ const NON_STOCK_SUFFIX = /[.-](?:WS|WT|W|U|UN|R|RT)$/u;
 /** A coupon ("5.25% Subordinated Notes"), a due date ("Notes due 2029") or a series name. */
 const DEBT_OR_PREFERRED =
   /%.*\b(?:notes?|debentures?|bonds?|preferred|preference)\b|\b(?:notes?|debentures?|bonds?) due\b|\bmortgage bonds?\b|\b(?:perpetual|series [a-z]) .*\bpreferred\b/iu;
-const WARRANT = /\bwarrants?\b/iu;
+/** ADW: an American depositary warrant. */
+const WARRANT = /\bwarrants?\b|\bADW\b/iu;
 /** Equity units, exchangeable debt (ZONES) and a SPAC unit; an ADS "representing one unit" is a stock. */
 const PACKAGED = /\bcorporate units?\b|\bzones\b|(?<!\bone )\bunit$/iu;
 /** Nasdaq tickers with a fifth letter: the security name says what the letter stands for. */

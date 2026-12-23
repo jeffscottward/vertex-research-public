@@ -49,6 +49,7 @@ describe("isNonStock", () => {
       ["HOVNP", "Hovnanian Enterprises Inc Dep Shr Srs A Pfd"],
       ["FCNCP", "First Citizens BancShares Inc. Depositary Shares"],
       ["FRMEP", "First Merchants Corporation Depository Shares"],
+      ["PSNYW", "Polestar Automotive Holding UK PLC Class C-1 ADS (ADW)"],
       ["CCZ", "Comcast Holdings ZONES"],
       ["SOMN", "Southern Company (The) 2025 Series A Corporate Units"],
       ["ZKPU", "Lafayette Digital Acquisition Corp. I Unit"],
