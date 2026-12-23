@@ -171781,6 +171781,1925 @@
         ]
       }
     },
+    "/intraday-planner/gappers": {
+      "get": {
+        "operationId": "intradayPlanner.gappers",
+        "parameters": [
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "in": "query",
+            "name": "minGapPct",
+            "schema": {
+              "default": 2,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "asOf": {
+                      "format": "date-time",
+                      "type": "string",
+                      "x-native-type": "date"
+                    },
+                    "day": {
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                      "type": "string"
+                    },
+                    "gappers": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "catalyst": {
+                            "anyOf": [
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "kind": {
+                                    "enum": [
+                                      "earnings",
+                                      "deal",
+                                      "distress",
+                                      "offering",
+                                      "executive",
+                                      "analyst",
+                                      "legal",
+                                      "other-8k",
+                                      "headline"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "secConfirmed": {
+                                    "type": "boolean"
+                                  },
+                                  "status": {
+                                    "const": "found"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "secConfirmed",
+                                  "status"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "status": {
+                                    "const": "none"
+                                  }
+                                },
+                                "required": [
+                                  "status"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "status": {
+                                    "const": "unknown"
+                                  }
+                                },
+                                "required": [
+                                  "status"
+                                ],
+                                "type": "object"
+                              }
+                            ]
+                          },
+                          "direction": {
+                            "enum": [
+                              "up",
+                              "down"
+                            ],
+                            "type": "string"
+                          },
+                          "filings": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "dateOnly": {
+                                  "type": "boolean"
+                                },
+                                "filedAt": {
+                                  "format": "date-time",
+                                  "type": "string",
+                                  "x-native-type": "date"
+                                },
+                                "items": {
+                                  "items": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "code": {
+                                        "pattern": "^\\d{1,2}\\.\\d{2}$",
+                                        "type": "string"
+                                      },
+                                      "label": {
+                                        "maxLength": 120,
+                                        "minLength": 1,
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "code",
+                                      "label"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "maxItems": 30,
+                                  "type": "array"
+                                },
+                                "source": {
+                                  "enum": [
+                                    "edgar",
+                                    "openbb"
+                                  ],
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "type": "string"
+                                },
+                                "url": {
+                                  "maxLength": 2048,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "filedAt",
+                                "dateOnly",
+                                "items",
+                                "source",
+                                "title",
+                                "url"
+                              ],
+                              "type": "object"
+                            },
+                            "maxItems": 3,
+                            "type": "array"
+                          },
+                          "fill": {
+                            "anyOf": [
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "bucket": {
+                                    "enum": [
+                                      "0.1-0.25",
+                                      "0.25-0.5",
+                                      "0.5-1",
+                                      "1-2",
+                                      "2-4",
+                                      "4+"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "count": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "rate": {
+                                    "anyOf": [
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "high": {
+                                            "maximum": 1,
+                                            "minimum": 0,
+                                            "type": "number"
+                                          },
+                                          "low": {
+                                            "maximum": 1,
+                                            "minimum": 0,
+                                            "type": "number"
+                                          },
+                                          "rate": {
+                                            "maximum": 1,
+                                            "minimum": 0,
+                                            "type": "number"
+                                          }
+                                        },
+                                        "required": [
+                                          "high",
+                                          "low",
+                                          "rate"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "bucket",
+                                  "count",
+                                  "rate"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "gapPct": {
+                            "type": "number"
+                          },
+                          "headlines": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "publishedAt": {
+                                  "format": "date-time",
+                                  "type": "string",
+                                  "x-native-type": "date"
+                                },
+                                "publisher": {
+                                  "anyOf": [
+                                    {
+                                      "maxLength": 200,
+                                      "minLength": 1,
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "source": {
+                                  "enum": [
+                                    "ibkr",
+                                    "reuters",
+                                    "seekingalpha",
+                                    "yahoo"
+                                  ],
+                                  "type": "string"
+                                },
+                                "tags": {
+                                  "items": {
+                                    "enum": [
+                                      "earnings",
+                                      "guidance",
+                                      "deal",
+                                      "analyst",
+                                      "legal",
+                                      "offering",
+                                      "executive"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "type": "array"
+                                },
+                                "title": {
+                                  "maxLength": 500,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "url": {
+                                  "anyOf": [
+                                    {
+                                      "maxLength": 2048,
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "publishedAt",
+                                "publisher",
+                                "source",
+                                "tags",
+                                "title",
+                                "url"
+                              ],
+                              "type": "object"
+                            },
+                            "maxItems": 3,
+                            "type": "array"
+                          },
+                          "lastAt": {
+                            "format": "date-time",
+                            "type": "string",
+                            "x-native-type": "date"
+                          },
+                          "lastPrice": {
+                            "exclusiveMinimum": 0,
+                            "type": "number"
+                          },
+                          "openIndicated": {
+                            "type": "boolean"
+                          },
+                          "priorClose": {
+                            "exclusiveMinimum": 0,
+                            "type": "number"
+                          },
+                          "rvol": {
+                            "anyOf": [
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "baselineSessions": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "basis": {
+                                    "enum": [
+                                      "premarket",
+                                      "session"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "source": {
+                                    "enum": [
+                                      "ibkr",
+                                      "yahoo"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "status": {
+                                    "const": "ready"
+                                  },
+                                  "value": {
+                                    "minimum": 0,
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "basis",
+                                  "baselineSessions",
+                                  "source",
+                                  "status",
+                                  "value"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "reason": {
+                                    "type": "string"
+                                  },
+                                  "status": {
+                                    "const": "unavailable"
+                                  }
+                                },
+                                "required": [
+                                  "reason",
+                                  "status"
+                                ],
+                                "type": "object"
+                              }
+                            ]
+                          },
+                          "score": {
+                            "maximum": 100,
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "scoreParts": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "catalyst": {
+                                "minimum": 0,
+                                "type": "number"
+                              },
+                              "gap": {
+                                "minimum": 0,
+                                "type": "number"
+                              },
+                              "rvol": {
+                                "minimum": 0,
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "catalyst",
+                              "gap",
+                              "rvol"
+                            ],
+                            "type": "object"
+                          },
+                          "sourceErrors": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "symbol": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "catalyst",
+                          "direction",
+                          "filings",
+                          "fill",
+                          "gapPct",
+                          "headlines",
+                          "lastAt",
+                          "lastPrice",
+                          "openIndicated",
+                          "priorClose",
+                          "rvol",
+                          "score",
+                          "scoreParts",
+                          "sourceErrors",
+                          "symbol"
+                        ],
+                        "type": "object"
+                      },
+                      "maxItems": 25,
+                      "type": "array"
+                    },
+                    "phase": {
+                      "enum": [
+                        "premarket",
+                        "opening-range",
+                        "regular",
+                        "closed"
+                      ],
+                      "type": "string"
+                    },
+                    "quoteErrors": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "reason": {
+                            "type": "string"
+                          },
+                          "symbol": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "reason",
+                          "symbol"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "scanned": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "watchlistSize": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "asOf",
+                    "day",
+                    "gappers",
+                    "phase",
+                    "quoteErrors",
+                    "scanned",
+                    "watchlistSize"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "BAD_REQUEST"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Invalid intraday planner parameters",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 400
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "400"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "UNAUTHORIZED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Authentication required",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 401
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "401"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "FORBIDDEN"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Forbidden",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "403"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "NOT_FOUND"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "No stored daily bars for this symbol",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 404
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "404"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "STORAGE_ERROR"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Planner storage: database request failed; no bars or watchlist were read; retry",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "503"
+          }
+        },
+        "summary": "Watchlist gappers ranked by gap, relative volume and 8-K or headline catalyst (research only, no orders)",
+        "tags": [
+          "Intraday planner"
+        ]
+      }
+    },
+    "/intraday-planner/plan": {
+      "get": {
+        "operationId": "intradayPlanner.plan",
+        "parameters": [
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "in": "query",
+            "name": "barMinutes",
+            "required": false,
+            "schema": {
+              "default": 5,
+              "type": "number"
+            }
+          },
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "in": "query",
+            "name": "rangeMinutes",
+            "required": false,
+            "schema": {
+              "default": 15,
+              "type": "number"
+            }
+          },
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "in": "query",
+            "name": "symbol",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Z][A-Z0-9]{0,9}(?:[.-][A-Z])?$",
+              "type": "string"
+            }
+          },
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "in": "query",
+            "name": "targetR",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "in": "query",
+            "name": "years",
+            "required": false,
+            "schema": {
+              "default": 5,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "asOf": {
+                      "format": "date-time",
+                      "type": "string",
+                      "x-native-type": "date"
+                    },
+                    "gapFill": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "excluded": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "flat": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "from": {
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                          "type": "string"
+                        },
+                        "rows": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "bucket": {
+                                "enum": [
+                                  "0.1-0.25",
+                                  "0.25-0.5",
+                                  "0.5-1",
+                                  "1-2",
+                                  "2-4",
+                                  "4+"
+                                ],
+                                "type": "string"
+                              },
+                              "continued": {
+                                "anyOf": [
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "high": {
+                                        "maximum": 1,
+                                        "minimum": 0,
+                                        "type": "number"
+                                      },
+                                      "low": {
+                                        "maximum": 1,
+                                        "minimum": 0,
+                                        "type": "number"
+                                      },
+                                      "rate": {
+                                        "maximum": 1,
+                                        "minimum": 0,
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "high",
+                                      "low",
+                                      "rate"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "count": {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "direction": {
+                                "enum": [
+                                  "up",
+                                  "down"
+                                ],
+                                "type": "string"
+                              },
+                              "filledSameDay": {
+                                "anyOf": [
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "high": {
+                                        "maximum": 1,
+                                        "minimum": 0,
+                                        "type": "number"
+                                      },
+                                      "low": {
+                                        "maximum": 1,
+                                        "minimum": 0,
+                                        "type": "number"
+                                      },
+                                      "rate": {
+                                        "maximum": 1,
+                                        "minimum": 0,
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "high",
+                                      "low",
+                                      "rate"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "filledWithin5": {
+                                "anyOf": [
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "high": {
+                                        "maximum": 1,
+                                        "minimum": 0,
+                                        "type": "number"
+                                      },
+                                      "low": {
+                                        "maximum": 1,
+                                        "minimum": 0,
+                                        "type": "number"
+                                      },
+                                      "rate": {
+                                        "maximum": 1,
+                                        "minimum": 0,
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "high",
+                                      "low",
+                                      "rate"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "medianExtensionPct": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "bucket",
+                              "continued",
+                              "count",
+                              "direction",
+                              "filledSameDay",
+                              "filledWithin5",
+                              "medianExtensionPct"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "sessions": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "source": {
+                          "type": "string"
+                        },
+                        "to": {
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "excluded",
+                        "flat",
+                        "from",
+                        "rows",
+                        "sessions",
+                        "source",
+                        "to"
+                      ],
+                      "type": "object"
+                    },
+                    "intraday": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "from": {
+                              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                              "type": "string"
+                            },
+                            "noBreakout": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "rows": {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "averageR": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "count": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "filter": {
+                                    "enum": [
+                                      "all",
+                                      "high-rvol",
+                                      "with-gap",
+                                      "against-gap"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "heldAtClose": {
+                                    "anyOf": [
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "high": {
+                                            "maximum": 1,
+                                            "minimum": 0,
+                                            "type": "number"
+                                          },
+                                          "low": {
+                                            "maximum": 1,
+                                            "minimum": 0,
+                                            "type": "number"
+                                          },
+                                          "rate": {
+                                            "maximum": 1,
+                                            "minimum": 0,
+                                            "type": "number"
+                                          }
+                                        },
+                                        "required": [
+                                          "high",
+                                          "low",
+                                          "rate"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "medianR": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "side": {
+                                    "enum": [
+                                      "long",
+                                      "short"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "stopFirst": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "targetFirst": {
+                                    "anyOf": [
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "high": {
+                                            "maximum": 1,
+                                            "minimum": 0,
+                                            "type": "number"
+                                          },
+                                          "low": {
+                                            "maximum": 1,
+                                            "minimum": 0,
+                                            "type": "number"
+                                          },
+                                          "rate": {
+                                            "maximum": 1,
+                                            "minimum": 0,
+                                            "type": "number"
+                                          }
+                                        },
+                                        "required": [
+                                          "high",
+                                          "low",
+                                          "rate"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "timeExit": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "averageR",
+                                  "count",
+                                  "filter",
+                                  "heldAtClose",
+                                  "medianR",
+                                  "side",
+                                  "stopFirst",
+                                  "targetFirst",
+                                  "timeExit"
+                                ],
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            "sessions": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "skipped": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "sources": {
+                              "items": {
+                                "properties": {
+                                  "sessions": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "source": {
+                                    "enum": [
+                                      "stored",
+                                      "ibkr",
+                                      "yahoo"
+                                    ],
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "sessions",
+                                  "source"
+                                ],
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            "status": {
+                              "const": "ready"
+                            },
+                            "to": {
+                              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "from",
+                            "noBreakout",
+                            "rows",
+                            "sessions",
+                            "skipped",
+                            "sources",
+                            "status",
+                            "to"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "reason": {
+                              "type": "string"
+                            },
+                            "status": {
+                              "const": "unavailable"
+                            }
+                          },
+                          "required": [
+                            "reason",
+                            "status"
+                          ],
+                          "type": "object"
+                        }
+                      ]
+                    },
+                    "symbol": {
+                      "type": "string"
+                    },
+                    "today": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "plan": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "breakout": {
+                                  "anyOf": [
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "at": {
+                                          "format": "date-time",
+                                          "type": "string",
+                                          "x-native-type": "date"
+                                        },
+                                        "price": {
+                                          "exclusiveMinimum": 0,
+                                          "type": "number"
+                                        },
+                                        "side": {
+                                          "enum": [
+                                            "long",
+                                            "short"
+                                          ],
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "at",
+                                        "price",
+                                        "side"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "bucket": {
+                                  "anyOf": [
+                                    {
+                                      "enum": [
+                                        "0.1-0.25",
+                                        "0.25-0.5",
+                                        "0.5-1",
+                                        "1-2",
+                                        "2-4",
+                                        "4+"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "day": {
+                                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                  "type": "string"
+                                },
+                                "direction": {
+                                  "enum": [
+                                    "up",
+                                    "down"
+                                  ],
+                                  "type": "string"
+                                },
+                                "fill": {
+                                  "anyOf": [
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "count": {
+                                          "maximum": 9007199254740991,
+                                          "minimum": 0,
+                                          "type": "integer"
+                                        },
+                                        "rate": {
+                                          "anyOf": [
+                                            {
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "high": {
+                                                  "maximum": 1,
+                                                  "minimum": 0,
+                                                  "type": "number"
+                                                },
+                                                "low": {
+                                                  "maximum": 1,
+                                                  "minimum": 0,
+                                                  "type": "number"
+                                                },
+                                                "rate": {
+                                                  "maximum": 1,
+                                                  "minimum": 0,
+                                                  "type": "number"
+                                                }
+                                              },
+                                              "required": [
+                                                "high",
+                                                "low",
+                                                "rate"
+                                              ],
+                                              "type": "object"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "count",
+                                        "rate"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "filled": {
+                                  "type": "boolean"
+                                },
+                                "gapPct": {
+                                  "type": "number"
+                                },
+                                "lastAt": {
+                                  "format": "date-time",
+                                  "type": "string",
+                                  "x-native-type": "date"
+                                },
+                                "lastPrice": {
+                                  "exclusiveMinimum": 0,
+                                  "type": "number"
+                                },
+                                "open": {
+                                  "exclusiveMinimum": 0,
+                                  "type": "number"
+                                },
+                                "openIndicated": {
+                                  "type": "boolean"
+                                },
+                                "openingRange": {
+                                  "anyOf": [
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "high": {
+                                          "exclusiveMinimum": 0,
+                                          "type": "number"
+                                        },
+                                        "low": {
+                                          "exclusiveMinimum": 0,
+                                          "type": "number"
+                                        },
+                                        "rvol": {
+                                          "anyOf": [
+                                            {
+                                              "minimum": 0,
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "high",
+                                        "low",
+                                        "rvol"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "phase": {
+                                  "enum": [
+                                    "premarket",
+                                    "opening-range",
+                                    "regular",
+                                    "closed"
+                                  ],
+                                  "type": "string"
+                                },
+                                "priorClose": {
+                                  "exclusiveMinimum": 0,
+                                  "type": "number"
+                                },
+                                "priorDay": {
+                                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                  "type": "string"
+                                },
+                                "sides": {
+                                  "items": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "side": {
+                                        "enum": [
+                                          "long",
+                                          "short"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "stop": {
+                                        "exclusiveMinimum": 0,
+                                        "type": "number"
+                                      },
+                                      "structure": {
+                                        "enum": [
+                                          "call debit spread",
+                                          "put debit spread"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "target": {
+                                        "exclusiveMinimum": 0,
+                                        "type": "number"
+                                      },
+                                      "trigger": {
+                                        "exclusiveMinimum": 0,
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "side",
+                                      "stop",
+                                      "structure",
+                                      "target",
+                                      "trigger"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "maxItems": 2,
+                                  "type": "array"
+                                },
+                                "source": {
+                                  "enum": [
+                                    "stored",
+                                    "ibkr",
+                                    "yahoo"
+                                  ],
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "breakout",
+                                "bucket",
+                                "day",
+                                "direction",
+                                "fill",
+                                "filled",
+                                "gapPct",
+                                "lastAt",
+                                "lastPrice",
+                                "open",
+                                "openIndicated",
+                                "openingRange",
+                                "phase",
+                                "priorClose",
+                                "priorDay",
+                                "sides",
+                                "source"
+                              ],
+                              "type": "object"
+                            },
+                            "status": {
+                              "const": "ready"
+                            }
+                          },
+                          "required": [
+                            "plan",
+                            "status"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "reason": {
+                              "type": "string"
+                            },
+                            "status": {
+                              "const": "unavailable"
+                            }
+                          },
+                          "required": [
+                            "reason",
+                            "status"
+                          ],
+                          "type": "object"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "asOf",
+                    "gapFill",
+                    "intraday",
+                    "symbol",
+                    "today"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "BAD_REQUEST"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Invalid intraday planner parameters",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 400
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "400"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "UNAUTHORIZED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Authentication required",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 401
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "401"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "FORBIDDEN"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Forbidden",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "403"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "NOT_FOUND"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "No stored daily bars for this symbol",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 404
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "404"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "STORAGE_ERROR"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Planner storage: database request failed; no bars or watchlist were read; retry",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "503"
+          }
+        },
+        "summary": "Gap-fill rates, opening-range breakout statistics and today's reference levels for one symbol (research only, no orders)",
+        "tags": [
+          "Intraday planner"
+        ]
+      }
+    },
     "/jev-verdict": {
       "get": {
         "operationId": "jevVerdict.get",

@@ -307,6 +307,8 @@ const REVIEWED_READS: readonly string[] = [
   "ibkrRecovery.status",
   "instantBacktest.series",
   "instantBacktest.universes",
+  "intradayPlanner.gappers",
+  "intradayPlanner.plan",
   "jevVerdict.get",
   "lseData.candles",
   "lseData.estimate",
