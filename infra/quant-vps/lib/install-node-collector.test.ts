@@ -47,6 +47,11 @@ const WRAPPERS = [
     rel: "../../valuation-scan/quant-vps/install.sh",
     unit: "vertex-valuation-scan",
   },
+  {
+    envPrefix: "VERTEX_MARGIN_ALERT",
+    rel: "../margin-alert/install.sh",
+    unit: "vertex-margin-alert",
+  },
 ] as const;
 
 const temps: string[] = [];
@@ -57,7 +62,7 @@ afterEach(() => {
 });
 
 describe("install-node-collector.sh shared helper", () => {
-  it("is delegated to by all 6 Node-bundled QuantVPS collector installers", () => {
+  it("is delegated to by all 7 Node-bundled QuantVPS collector installers", () => {
     for (const { rel, unit } of WRAPPERS) {
       const text = readFileSync(
         fileURLToPath(new URL(rel, import.meta.url)),
