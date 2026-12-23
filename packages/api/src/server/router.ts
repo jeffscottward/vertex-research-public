@@ -90,6 +90,7 @@ import { economicDashboardRouter } from "./economic-dashboard.ts";
 import { macroReentryRouter } from "./macro-reentry.ts";
 import { macroSentimentRouter } from "./macro-sentiment.ts";
 import { marketContextRouter } from "./market-context.ts";
+import { intradayPlannerRouter } from "./intraday-planner.ts";
 import { marketDataRouter } from "./market-data.ts";
 import { marketHealthRouter } from "./market-health.ts";
 import { marketNewsRouter } from "./market-news.ts";
@@ -1821,6 +1822,7 @@ export const appRouter = api.router({
   macroReentry: macroReentryRouter,
   macroSentiment: macroSentimentRouter,
   marketContext: marketContextRouter,
+  intradayPlanner: intradayPlannerRouter,
   marketData: marketDataRouter,
   marketHealth: marketHealthRouter,
   marketNews: marketNewsRouter,

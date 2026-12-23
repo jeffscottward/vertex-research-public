@@ -199,7 +199,7 @@ const selectClass =
   "min-h-11 w-full rounded-md border border-border bg-background px-3 text-sm";
 
 /** A labelled dark combobox over a fixed list; options are keyed by index. */
-const ChoiceSelect = <T,>({
+export const ChoiceSelect = <T,>({
   label,
   options,
   value,
