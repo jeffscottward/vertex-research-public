@@ -14,7 +14,7 @@ const makeWave = (
       id: `w-${index}`,
       low: Math.min(open, close) - 1.5,
       open,
-      timestamp: 1_700_000_000_000 + index * stepMs,
+      timestamp: 1_700_006_400_000 + index * stepMs,
       volume: 1000,
     };
   });
@@ -73,32 +73,43 @@ describe("mtf-market-structure", () => {
     expect(bearRes.alignment).toBe("aligned_bearish");
   });
 
-  it("detects bullish CHoCH after a bearish leg and reports mixed alignment with external HTF bars", () => {
-    // Downtrend followed by strong bullish reversal (triggers bearish BOS then bullish CHoCH)
-    const ltfCloses = [
-      120, 118, 115, 112, 114, 116, 113, 109, 105, 102, 104, 107, 105, 103, 106,
-      110, 114, 118, 122, 125,
-    ];
-    // External HTF trending strictly down while LTF turns bullish => mixed
-    const htfCloses = [
-      150, 148, 144, 140, 143, 145, 141, 136, 132, 128, 131, 133, 127, 122, 118,
-    ];
-    const base = makeWave(ltfCloses, 300_000);
-    const mtfExt = makeWave(ltfCloses, 300_000);
-    const htfExt = makeWave(htfCloses, 600_000);
-    const result = detectMtfMarketStructure(base, {
-      htfCandles: htfExt,
-      mtfCandles: mtfExt,
-    });
-    expect(result.ltf.bias).toBe("bullish");
-    expect(
-      result.ltf.breaks.some(
-        (b) => b.kind === "CHoCH" && b.direction === "bullish"
-      )
-    ).toBe(true);
-    expect(result.htf.bias).toBe("bearish");
+  it("reports mixed alignment when the chart turns against the higher timeframe", () => {
+    // A long climb, then a 14-bar drop: only the chart timeframe has turned.
+    const closes: number[] = [];
+    for (let i = 0; i < 320; i += 1)
+      closes.push(
+        100 +
+          i * 0.8 +
+          Math.sin((i / 6) * Math.PI) * 8 +
+          Math.sin((i / 48) * Math.PI) * 40
+      );
+    const top = closes.at(-1) ?? 0;
+    for (let i = 1; i <= 14; i += 1) closes.push(top - i * 3);
+    const result = detectMtfMarketStructure(makeWave(closes));
+    expect([result.ltf.bias, result.htf.bias]).toEqual(["bearish", "bullish"]);
+    const lastBreak = result.ltf.breaks.at(-1);
+    expect(result.ltf.breaks.some((b) => b.kind === "CHoCH")).toBe(true);
+    expect(lastBreak?.direction).toBe("bearish");
     expect(result.alignment).toBe("mixed");
     expect(result.confluenceScore).toBe(67);
+  });
+
+  it("places a higher-timeframe break on the closing bar of its bucket", () => {
+    const closes = Array.from(
+      { length: 120 },
+      (_, i) => 100 + i * 0.8 + Math.sin((i / 24) * Math.PI) * 14
+    );
+    const candles = makeWave(closes);
+    const { mtf } = detectMtfMarketStructure(candles);
+    expect(mtf.breaks.length).toBeGreaterThan(0);
+    for (const brk of mtf.breaks) {
+      const next = candles[brk.breakIndex + 1];
+      expect(brk.timestamp).toBe(candles[brk.breakIndex]?.timestamp);
+      // The next bar opens a new 15-minute bucket.
+      expect((next?.timestamp ?? 1) % 900_000).toBe(0);
+    }
+    for (const swing of mtf.swings)
+      expect(swing.timestamp).toBe(candles[swing.barIndex]?.timestamp);
   });
 
   it("returns insufficient when flat bars produce no structure breaks", () => {

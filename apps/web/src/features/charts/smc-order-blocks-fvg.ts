@@ -1,18 +1,19 @@
 import {
   allFiniteCandles,
-  atrAt,
-  atrValues,
   itemAt,
-  medianBarRange,
   type StructureBar,
+  volatilityScale,
 } from "./structure-primitives.ts";
 
 // Study #2: Smart Money Concepts (SMC) Order Blocks, Breaker flips, and
 // Fair Value Gaps (FVG) detector (quants.md #2). Display & research only.
 
 export type ZoneDirection = "bullish" | "bearish";
-export type FvgMitigationStatus = "unmitigated" | "partial" | "mitigated";
-export type ObMitigationStatus = "unmitigated" | "mitigated";
+// partial: price entered the gap. filled: price traded through the whole gap.
+export type FvgStatus = "open" | "partial" | "filled";
+// tested: price returned to the block and it held. breaker: price closed through
+// the block, so its role flips. invalidated: price closed back through the breaker.
+export type OrderBlockStatus = "fresh" | "tested" | "breaker" | "invalidated";
 
 export type FairValueGap = Readonly<{
   id: string;
@@ -23,8 +24,8 @@ export type FairValueGap = Readonly<{
   high: number;
   midpoint: number;
   gapSize: number;
-  status: FvgMitigationStatus;
-  mitigatedIndex: number | null;
+  status: FvgStatus;
+  filledIndex: number | null;
 }>;
 
 export type OrderBlock = Readonly<{
@@ -37,9 +38,10 @@ export type OrderBlock = Readonly<{
   high: number;
   bodyTop: number;
   bodyBottom: number;
-  status: ObMitigationStatus;
-  mitigatedIndex: number | null;
-  isBreaker: boolean;
+  status: OrderBlockStatus;
+  testedIndex: number | null;
+  brokenIndex: number | null;
+  invalidatedIndex: number | null;
 }>;
 
 export type SmcOrderBlocksFvgResult = Readonly<{
@@ -52,50 +54,49 @@ export type SmcOrderBlocksFvgResult = Readonly<{
   activeBearFvgCount: number;
 }>;
 
+/** An order block still counts as support or resistance until price closes through it. */
+export const isActiveOrderBlock = (block: OrderBlock): boolean =>
+  block.status === "fresh" || block.status === "tested";
+
 export type SmcOptions = Readonly<{
   minGapAtr?: number;
   impulseAtr?: number;
   lookbackForOb?: number;
 }>;
 
-const evaluateFvgMitigation = (
+const evaluateFvg = (
   candles: readonly StructureBar[],
   startIndex: number,
   direction: ZoneDirection,
   low: number,
   high: number
-): Readonly<{ status: FvgMitigationStatus; mitigatedIndex: number | null }> => {
+): Pick<FairValueGap, "filledIndex" | "status"> => {
   let touched = false;
   for (let j = startIndex + 1; j < candles.length; j += 1) {
     const bar = itemAt(candles, j);
-    if (direction === "bullish") {
-      if (bar.close < low) return { mitigatedIndex: j, status: "mitigated" };
-      if (bar.low <= high) touched = true;
-    } else {
-      if (bar.close > high) return { mitigatedIndex: j, status: "mitigated" };
-      if (bar.high >= low) touched = true;
-    }
+    if (direction === "bullish" ? bar.low <= low : bar.high >= high)
+      return { filledIndex: j, status: "filled" };
+    if (direction === "bullish" ? bar.low <= high : bar.high >= low)
+      touched = true;
   }
-  return { mitigatedIndex: null, status: touched ? "partial" : "unmitigated" };
+  return { filledIndex: null, status: touched ? "partial" : "open" };
 };
 
 const detectFvgs = (
   candles: readonly StructureBar[],
-  atrSeries: readonly (number | null)[],
-  fallbackRange: number,
+  scale: readonly number[],
   minGapAtr: number
 ): FairValueGap[] => {
   const gaps: FairValueGap[] = [];
   for (let i = 2; i < candles.length; i += 1) {
     const left = itemAt(candles, i - 2);
     const right = itemAt(candles, i);
-    const scale = atrAt(atrSeries, i - 1, fallbackRange);
-    const threshold = scale * minGapAtr;
+    const threshold = itemAt(scale, i - 1) * minGapAtr;
 
     if (left.high < right.low) {
       const gapSize = right.low - left.high;
       if (gapSize >= threshold) {
-        const { status, mitigatedIndex } = evaluateFvgMitigation(
+        const evaluated = evaluateFvg(
           candles,
           i,
           "bullish",
@@ -103,22 +104,21 @@ const detectFvgs = (
           right.low
         );
         gaps.push({
+          ...evaluated,
           direction: "bullish",
           gapSize,
           high: right.low,
           id: `fvg-bull-${i}`,
           low: left.high,
           midpoint: (left.high + right.low) / 2,
-          mitigatedIndex,
           startIndex: i - 1,
-          status,
           timestamp: itemAt(candles, i - 1).timestamp,
         });
       }
     } else if (left.low > right.high) {
       const gapSize = left.low - right.high;
       if (gapSize >= threshold) {
-        const { status, mitigatedIndex } = evaluateFvgMitigation(
+        const evaluated = evaluateFvg(
           candles,
           i,
           "bearish",
@@ -126,15 +126,14 @@ const detectFvgs = (
           left.low
         );
         gaps.push({
+          ...evaluated,
           direction: "bearish",
           gapSize,
           high: left.low,
           id: `fvg-bear-${i}`,
           low: right.high,
           midpoint: (right.high + left.low) / 2,
-          mitigatedIndex,
           startIndex: i - 1,
-          status,
           timestamp: itemAt(candles, i - 1).timestamp,
         });
       }
@@ -143,27 +142,50 @@ const detectFvgs = (
   return gaps;
 };
 
-const evaluateObMitigation = (
+const evaluateOrderBlock = (
   candles: readonly StructureBar[],
   displacementIndex: number,
   direction: ZoneDirection,
   low: number,
   high: number
-): Readonly<{
-  status: ObMitigationStatus;
-  mitigatedIndex: number | null;
-  isBreaker: boolean;
-}> => {
+): Pick<
+  OrderBlock,
+  "brokenIndex" | "invalidatedIndex" | "status" | "testedIndex"
+> => {
+  const bullish = direction === "bullish";
+  let testedIndex: number | null = null;
+  let brokenIndex: number | null = null;
   for (let j = displacementIndex + 1; j < candles.length; j += 1) {
     const bar = itemAt(candles, j);
-    if (direction === "bullish" && bar.close < low) {
-      return { isBreaker: true, mitigatedIndex: j, status: "mitigated" };
+    const closedBelow = bar.close < low;
+    const closedAbove = bar.close > high;
+    if (brokenIndex !== null) {
+      if (bullish ? closedAbove : closedBelow)
+        return {
+          brokenIndex,
+          invalidatedIndex: j,
+          status: "invalidated",
+          testedIndex,
+        };
+      continue;
     }
-    if (direction === "bearish" && bar.close > high) {
-      return { isBreaker: true, mitigatedIndex: j, status: "mitigated" };
-    }
+    if (bullish ? closedBelow : closedAbove) brokenIndex = j;
+    else if (testedIndex === null && bar.low <= high && bar.high >= low)
+      testedIndex = j;
   }
-  return { isBreaker: false, mitigatedIndex: null, status: "unmitigated" };
+  if (brokenIndex !== null)
+    return {
+      brokenIndex,
+      invalidatedIndex: null,
+      status: "breaker",
+      testedIndex,
+    };
+  return {
+    brokenIndex,
+    invalidatedIndex: null,
+    status: testedIndex === null ? "fresh" : "tested",
+    testedIndex,
+  };
 };
 
 const findOpposingCandle = (
@@ -198,8 +220,7 @@ const breaksPriorRange = (
 
 const detectOrderBlocks = (
   candles: readonly StructureBar[],
-  atrSeries: readonly (number | null)[],
-  fallbackRange: number,
+  scale: readonly number[],
   impulseAtr: number,
   lookback: number
 ): OrderBlock[] => {
@@ -209,8 +230,7 @@ const detectOrderBlocks = (
   for (let i = 3; i < candles.length; i += 1) {
     const bar = itemAt(candles, i);
     const body = Math.abs(bar.close - bar.open);
-    const scale = atrAt(atrSeries, i, fallbackRange);
-    if (body === 0 || body < scale * impulseAtr) continue;
+    if (body === 0 || body < itemAt(scale, i) * impulseAtr) continue;
 
     const direction: ZoneDirection =
       bar.close > bar.open ? "bullish" : "bearish";
@@ -221,14 +241,8 @@ const detectOrderBlocks = (
     usedBars.add(obIndex);
 
     const obBar = itemAt(candles, obIndex);
-    const { status, mitigatedIndex, isBreaker } = evaluateObMitigation(
-      candles,
-      i,
-      direction,
-      obBar.low,
-      obBar.high
-    );
     blocks.push({
+      ...evaluateOrderBlock(candles, i, direction, obBar.low, obBar.high),
       barIndex: obIndex,
       bodyBottom: Math.min(obBar.open, obBar.close),
       bodyTop: Math.max(obBar.open, obBar.close),
@@ -236,10 +250,7 @@ const detectOrderBlocks = (
       displacementIndex: i,
       high: obBar.high,
       id: `ob-${direction === "bullish" ? "bull" : "bear"}-${obIndex}`,
-      isBreaker,
       low: obBar.low,
-      mitigatedIndex,
-      status,
       timestamp: obBar.timestamp,
     });
   }
@@ -262,34 +273,27 @@ export const detectSmcOrderBlocksFvg = (
     };
   }
 
-  const atrSeries = atrValues(candles, 14);
-  const fallbackRange = medianBarRange(candles);
-  const fairValueGaps = detectFvgs(
-    candles,
-    atrSeries,
-    fallbackRange,
-    options.minGapAtr ?? 0.15
-  );
+  const scale = volatilityScale(candles);
+  const fairValueGaps = detectFvgs(candles, scale, options.minGapAtr ?? 0.15);
   const orderBlocks = detectOrderBlocks(
     candles,
-    atrSeries,
-    fallbackRange,
+    scale,
     options.impulseAtr ?? 1.1,
     options.lookbackForOb ?? 3
   );
 
   return {
     activeBearFvgCount: fairValueGaps.filter(
-      (g) => g.direction === "bearish" && g.status !== "mitigated"
+      (g) => g.direction === "bearish" && g.status !== "filled"
     ).length,
     activeBearObCount: orderBlocks.filter(
-      (b) => b.direction === "bearish" && b.status === "unmitigated"
+      (b) => b.direction === "bearish" && isActiveOrderBlock(b)
     ).length,
     activeBullFvgCount: fairValueGaps.filter(
-      (g) => g.direction === "bullish" && g.status !== "mitigated"
+      (g) => g.direction === "bullish" && g.status !== "filled"
     ).length,
     activeBullObCount: orderBlocks.filter(
-      (b) => b.direction === "bullish" && b.status === "unmitigated"
+      (b) => b.direction === "bullish" && isActiveOrderBlock(b)
     ).length,
     fairValueGaps,
     orderBlocks,

@@ -579,12 +579,18 @@ export const ChartWorkstation = ({
         : computeStructureStudies(candles, structureStudies),
     [candles, structureStudies]
   );
+  const structureBadgeRow =
+    Number(footprintModel !== null) + Number(volumeBubblesModel !== null);
   const structureOverlay = useMemo(
     (): StructureStudiesOverlay | null =>
       structureModel === null || structureStudies === undefined
         ? null
-        : { model: structureModel, selection: structureStudies },
-    [structureModel, structureStudies]
+        : {
+            badgeRow: structureBadgeRow,
+            model: structureModel,
+            selection: structureStudies,
+          },
+    [structureBadgeRow, structureModel, structureStudies]
   );
   useEffect(() => {
     try {

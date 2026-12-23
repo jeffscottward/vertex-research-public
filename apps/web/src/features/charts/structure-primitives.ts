@@ -1,6 +1,9 @@
-import { atr, valueAt } from "./indicator-math.ts";
+import { inferAnchoredVwapTimeZone } from "./anchored-vwap.ts";
+import { valueAt } from "./indicator-math.ts";
 
 // Shared pure math & structural primitives for Vertex chart structure studies.
+// Every helper is causal: a value at bar i never depends on bars after i, except
+// for swing pivots, which exist only once `rightBars` later bars confirm them.
 // Display and research only: never trading authority or order inputs.
 
 export type StructureBar = Readonly<{
@@ -35,12 +38,16 @@ export type ResampledBar = Readonly<{
   lowIndex: number;
 }>;
 
-export type TimeframeLabels = Readonly<{
+/** One higher timeframe: its label and the calendar bucket of a wall-clock time. */
+export type HigherTimeframe = Readonly<{
+  label: string;
+  bucketOf: (wallMs: number) => number;
+}>;
+
+export type TimeframePlan = Readonly<{
   ltf: string;
-  mtf: string;
-  htf: string;
-  mtfMultiplier: number;
-  htfMultiplier: number;
+  mtf: HigherTimeframe;
+  htf: HigherTimeframe;
 }>;
 
 /** Checked array access for in-bounds loops (mirrors indicator-math valueAt). */
@@ -80,37 +87,32 @@ export const medianNumber = (values: readonly number[]): number => {
   return (itemAt(sorted, mid - 1) + upper) / 2;
 };
 
-export const medianBarRange = (candles: readonly StructureBar[]): number => {
-  const ranges: number[] = [];
-  for (const bar of candles) {
-    const span = bar.high - bar.low;
-    if (Number.isFinite(span) && span > 0) ranges.push(span);
-  }
-  return medianNumber(ranges);
+const trueRangeAt = (
+  candles: readonly StructureBar[],
+  index: number
+): number => {
+  const bar = itemAt(candles, index);
+  if (index === 0) return bar.high - bar.low;
+  const prevClose = itemAt(candles, index - 1).close;
+  return Math.max(bar.high, prevClose) - Math.min(bar.low, prevClose);
 };
 
-export const atrValues = (
+/**
+ * Wilder ATR with a causal warm-up: the first `length` bars use the mean true
+ * range so far, so every bar has a scale and no later bar can change it.
+ */
+export const volatilityScale = (
   candles: readonly StructureBar[],
   length = 14
-): readonly (number | null)[] =>
-  atr(
-    {
-      close: candles.map((bar) => bar.close),
-      high: candles.map((bar) => bar.high),
-      low: candles.map((bar) => bar.low),
-    },
-    length
-  );
-
-export const atrAt = (
-  series: readonly (number | null)[],
-  index: number,
-  fallback: number
-): number => {
-  const value = series[index];
-  if (typeof value === "number" && Number.isFinite(value) && value > 0)
-    return value;
-  return fallback > 0 ? fallback : 0;
+): readonly number[] => {
+  const out: number[] = [];
+  let value = 0;
+  for (let i = 0; i < candles.length; i += 1) {
+    const span = Math.min(i + 1, length);
+    value += (trueRangeAt(candles, i) - value) / span;
+    out.push(value);
+  }
+  return out;
 };
 
 const isSwingExtreme = (
@@ -213,102 +215,129 @@ const aggregateBucket = (
   };
 };
 
-/**
- * Deterministic bar-count resampler into higher-timeframe buckets.
- * Preserves the exact base `highIndex` and `lowIndex` for pixel-locked overlays.
- */
-export const resampleHigherTimeframe = (
-  candles: readonly StructureBar[],
-  multiplier: number
-): readonly ResampledBar[] => {
-  const step = Math.trunc(multiplier);
-  if (step < 2 || candles.length < step) return [];
-
-  const out: ResampledBar[] = [];
-  for (let start = 0; start < candles.length; start += step) {
-    const end = Math.min(candles.length - 1, start + step - 1);
-    out.push(aggregateBucket(candles, start, end));
-  }
-  return out;
-};
-
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
 
-export const inferTimeframeLabels = (
+const NEW_YORK_CLOCK = new Intl.DateTimeFormat("en-US", {
+  day: "numeric",
+  hour: "numeric",
+  hourCycle: "h23",
+  month: "numeric",
+  timeZone: "America/New_York",
+  year: "numeric",
+});
+
+const newYorkOffsetMs = (utcHourMs: number): number => {
+  const clock = { day: 0, hour: 0, month: 0, year: 0 };
+  for (const { type, value } of NEW_YORK_CLOCK.formatToParts(utcHourMs))
+    if (type in clock) clock[type as keyof typeof clock] = Number(value);
+  return (
+    Date.UTC(clock.year, clock.month - 1, clock.day, clock.hour) - utcHourMs
+  );
+};
+
+/**
+ * Wall-clock milliseconds per bar: New York time for intraday bars, UTC for
+ * daily and longer bars, which are stamped at UTC midnight of their date.
+ */
+const wallClock = (candles: readonly StructureBar[]): readonly number[] => {
+  if (inferAnchoredVwapTimeZone(candles) === "UTC")
+    return candles.map((bar) => bar.timestamp);
+  const offsets = new Map<number, number>();
+  return candles.map((bar) => {
+    const hour = Math.floor(bar.timestamp / HOUR_MS) * HOUR_MS;
+    const offset = offsets.get(hour) ?? newYorkOffsetMs(hour);
+    offsets.set(hour, offset);
+    return bar.timestamp + offset;
+  });
+};
+
+/**
+ * Resamples into calendar buckets (clock hours, days, ISO weeks, months), so
+ * loading more or less history never moves a bucket boundary. Only closed
+ * buckets are returned: the last one stays open until a bar of the next bucket
+ * arrives. Keeps the exact base `highIndex` and `lowIndex` for the overlays.
+ */
+export const resampleHigherTimeframe = (
+  candles: readonly StructureBar[],
+  timeframe: HigherTimeframe
+): readonly ResampledBar[] => {
+  const keys = wallClock(candles).map(timeframe.bucketOf);
+  const out: ResampledBar[] = [];
+  let start = 0;
+  for (let i = 1; i < candles.length; i += 1) {
+    if (keys[i] === keys[start]) continue;
+    out.push(aggregateBucket(candles, start, i - 1));
+    start = i;
+  }
+  return out;
+};
+
+const everyMs =
+  (span: number) =>
+  (wallMs: number): number =>
+    Math.floor(wallMs / span);
+const everyMonths =
+  (months: number) =>
+  (wallMs: number): number => {
+    const date = new Date(wallMs);
+    return Math.floor(
+      (date.getUTCFullYear() * 12 + date.getUTCMonth()) / months
+    );
+  };
+
+const TIMEFRAMES = Object.freeze({
+  "1D": { bucketOf: everyMs(DAY_MS), label: "1D" },
+  "1h": { bucketOf: everyMs(HOUR_MS), label: "1h" },
+  "1M": { bucketOf: everyMonths(1), label: "1M" },
+  // Epoch day 0 was a Thursday; the shift starts each week on Monday.
+  "1W": {
+    bucketOf: (wallMs: number) => Math.floor((wallMs / DAY_MS + 3) / 7),
+    label: "1W",
+  },
+  "1Y": { bucketOf: everyMonths(12), label: "1Y" },
+  "3M": { bucketOf: everyMonths(3), label: "3M" },
+  "4h": { bucketOf: everyMs(4 * HOUR_MS), label: "4h" },
+  "5m": { bucketOf: everyMs(5 * MINUTE_MS), label: "5m" },
+  "15m": { bucketOf: everyMs(15 * MINUTE_MS), label: "15m" },
+});
+
+const stepLabel = (step: number): string => {
+  if (step <= 0) return "Base";
+  if (step < HOUR_MS) return `${Number((step / MINUTE_MS).toFixed(1))}m`;
+  if (step < DAY_MS) return `${Number((step / HOUR_MS).toFixed(1))}h`;
+  if (step <= 2 * DAY_MS) return "1D";
+  return step <= 10 * DAY_MS ? "1W" : "1M";
+};
+
+/** The two higher timeframes for the chart interval, from the median bar step. */
+export const inferTimeframes = (
   candles: readonly StructureBar[]
-): TimeframeLabels => {
+): TimeframePlan => {
   const deltas: number[] = [];
   for (let i = 1; i < candles.length; i += 1) {
     const diff =
       itemAt(candles, i).timestamp - itemAt(candles, i - 1).timestamp;
-    if (Number.isFinite(diff) && diff > 0) deltas.push(diff);
+    if (diff > 0) deltas.push(diff);
   }
   const step = medianNumber(deltas);
-  if (step <= 0)
-    return {
-      htf: "12x",
-      htfMultiplier: 12,
-      ltf: "Base",
-      mtf: "4x",
-      mtfMultiplier: 4,
-    };
-  if (step <= 2 * MINUTE_MS)
-    return {
-      htf: "15m",
-      htfMultiplier: 15,
-      ltf: "1m",
-      mtf: "5m",
-      mtfMultiplier: 5,
-    };
-  if (step <= 10 * MINUTE_MS)
-    return {
-      htf: "1h",
-      htfMultiplier: 12,
-      ltf: "5m",
-      mtf: "15m",
-      mtfMultiplier: 3,
-    };
-  if (step <= 30 * MINUTE_MS)
-    return {
-      htf: "4h",
-      htfMultiplier: 16,
-      ltf: "15m",
-      mtf: "1h",
-      mtfMultiplier: 4,
-    };
-  if (step <= 2 * HOUR_MS)
-    return {
-      htf: "1D",
-      htfMultiplier: 7,
-      ltf: "1h",
-      mtf: "4h",
-      mtfMultiplier: 4,
-    };
-  if (step <= 12 * HOUR_MS)
-    return {
-      htf: "1W",
-      htfMultiplier: 12,
-      ltf: "4h",
-      mtf: "1D",
-      mtfMultiplier: 4,
-    };
-  if (step <= 2 * DAY_MS)
-    return {
-      htf: "1M",
-      htfMultiplier: 21,
-      ltf: "1D",
-      mtf: "1W",
-      mtfMultiplier: 5,
-    };
-  return {
-    htf: "12x",
-    htfMultiplier: 12,
-    ltf: "HTF",
-    mtf: "4x",
-    mtfMultiplier: 4,
-  };
+  const plan = (
+    mtf: keyof typeof TIMEFRAMES,
+    htf: keyof typeof TIMEFRAMES
+  ): TimeframePlan => ({
+    htf: TIMEFRAMES[htf],
+    ltf: stepLabel(step),
+    mtf: TIMEFRAMES[mtf],
+  });
+  if (step <= MINUTE_MS) return plan("5m", "15m");
+  if (step <= 5 * MINUTE_MS) return plan("15m", "1h");
+  if (step <= 15 * MINUTE_MS) return plan("1h", "4h");
+  if (step <= HOUR_MS) return plan("4h", "1D");
+  if (step < DAY_MS) return plan("1D", "1W");
+  if (step <= 2 * DAY_MS) return plan("1W", "1M");
+  if (step <= 10 * DAY_MS) return plan("1M", "3M");
+  return plan("3M", "1Y");
 };
 
 const rsiFromAverages = (avgGain: number, avgLoss: number): number => {

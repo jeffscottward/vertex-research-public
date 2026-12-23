@@ -1,18 +1,18 @@
 import {
   allFiniteCandles,
-  atrAt,
-  atrValues,
   detectSwingPivots,
   itemAt,
-  medianBarRange,
   positiveVolume,
   type StructureBar,
   type SwingPivot,
+  volatilityScale,
 } from "./structure-primitives.ts";
 
 // Study #3: Liquidity Sweep Detector (quants.md #3).
-// Incrementally clusters Equal Highs (EQH / buy-side) and Equal Lows (EQL / sell-side)
-// liquidity pools and detects stop-hunt wick sweeps vs clean close-through breaks.
+// Walks the bars in time order: each bar is first tested against the open pools
+// (stop-hunt wick sweep or close-through break), and only then do the swing pivots it
+// confirms open a pool or join one as Equal Highs (EQH) / Equal Lows (EQL). A sweep
+// or break can therefore never be taken back by a later bar.
 // Display & research only: never trading authority or order inputs.
 
 export type LiquiditySide = "buy_side" | "sell_side";
@@ -66,7 +66,6 @@ interface ActivePool {
   id: string;
   lastTouchIndex: number;
   price: number;
-  scannedUpTo: number;
   side: LiquiditySide;
   startIndex: number;
   status: PoolStatus;
@@ -120,7 +119,7 @@ const evaluatePoolAtBar = (
   const bar = itemAt(candles, barIndex);
   const equalLevel = pool.touches >= 2;
   if (pool.side === "buy_side") {
-    if (bar.close >= pool.price) {
+    if (bar.close > pool.price) {
       pool.status = "broken";
       pool.brokenIndex = barIndex;
       return null;
@@ -148,7 +147,7 @@ const evaluatePoolAtBar = (
     }
     return null;
   }
-  if (bar.close <= pool.price) {
+  if (bar.close < pool.price) {
     pool.status = "broken";
     pool.brokenIndex = barIndex;
     return null;
@@ -172,64 +171,37 @@ const evaluatePoolAtBar = (
   return null;
 };
 
-const advancePoolsThrough = (
-  candles: readonly StructureBar[],
-  pools: ActivePool[],
-  endBar: number,
-  atrSeries: readonly (number | null)[],
-  fallbackRange: number,
-  minWickAtr: number,
-  sweeps: LiquiditySweepEvent[]
-): void => {
-  for (const pool of pools) {
-    if (pool.status !== "unswept") continue;
-    const start = pool.scannedUpTo + 1;
-    for (let j = start; j <= endBar; j += 1) {
-      const minPen = atrAt(atrSeries, j, fallbackRange) * minWickAtr;
-      const sweep = evaluatePoolAtBar(candles, pool, j, minPen);
-      pool.scannedUpTo = j;
-      if (sweep !== null) {
-        sweeps.push(sweep);
-        break;
-      }
-      if (pool.status !== "unswept") break;
-    }
-  }
-};
-
 const registerPivot = (
   pools: ActivePool[],
+  openPools: ActivePool[],
   pivot: SwingPivot,
   tolerance: number
 ): void => {
   const side: LiquiditySide = pivot.kind === "high" ? "buy_side" : "sell_side";
-  const match = pools.find(
+  const match = openPools.find(
     (pool) =>
-      pool.status === "unswept" &&
-      pool.side === side &&
-      Math.abs(pool.price - pivot.price) <= tolerance
+      pool.side === side && Math.abs(pool.price - pivot.price) <= tolerance
   );
   if (match === undefined) {
-    const id = `liq-${side === "buy_side" ? "bsl" : "ssl"}-${pools.length}`;
-    pools.push({
+    const opened: ActivePool = {
       brokenIndex: null,
-      id,
+      id: `liq-${side === "buy_side" ? "bsl" : "ssl"}-${pools.length}`,
       lastTouchIndex: pivot.barIndex,
       price: pivot.price,
-      scannedUpTo: pivot.barIndex,
       side,
       startIndex: pivot.barIndex,
       status: "unswept",
       sweptIndex: null,
       touches: 1,
-    });
+    };
+    pools.push(opened);
+    openPools.push(opened);
   } else {
     match.price =
       side === "buy_side"
         ? Math.max(match.price, pivot.price)
         : Math.min(match.price, pivot.price);
     match.lastTouchIndex = pivot.barIndex;
-    match.scannedUpTo = pivot.barIndex;
     match.touches += 1;
   }
 };
@@ -252,40 +224,31 @@ export const detectLiquiditySweeps = (
   const rightBars = options.rightBars ?? 2;
   const toleranceAtr = options.toleranceAtr ?? 0.25;
   const minWickAtr = options.minWickAtr ?? 0.08;
-  const atrSeries = atrValues(candles, 14);
-  const fallbackRange = medianBarRange(candles);
+  const scale = volatilityScale(candles);
   const pivots = detectSwingPivots(candles, leftBars, rightBars);
 
-  const activePools: ActivePool[] = [];
+  const allPools: ActivePool[] = [];
+  let openPools: ActivePool[] = [];
   const sweeps: LiquiditySweepEvent[] = [];
+  let nextPivot = 0;
 
-  for (const pivot of pivots) {
-    advancePoolsThrough(
-      candles,
-      activePools,
-      pivot.barIndex - 1,
-      atrSeries,
-      fallbackRange,
-      minWickAtr,
-      sweeps
-    );
-    const tolerance =
-      atrAt(atrSeries, pivot.barIndex, fallbackRange) * toleranceAtr;
-    registerPivot(activePools, pivot, tolerance);
+  for (let i = 0; i < candles.length; i += 1) {
+    const minPen = itemAt(scale, i) * minWickAtr;
+    for (const pool of openPools) {
+      const sweep = evaluatePoolAtBar(candles, pool, i, minPen);
+      if (sweep !== null) sweeps.push(sweep);
+    }
+    openPools = openPools.filter((pool) => pool.status === "unswept");
+    while (nextPivot < pivots.length) {
+      const pivot = itemAt(pivots, nextPivot);
+      if (pivot.barIndex + rightBars > i) break;
+      const tolerance = itemAt(scale, pivot.barIndex) * toleranceAtr;
+      registerPivot(allPools, openPools, pivot, tolerance);
+      nextPivot += 1;
+    }
   }
 
-  advancePoolsThrough(
-    candles,
-    activePools,
-    candles.length - 1,
-    atrSeries,
-    fallbackRange,
-    minWickAtr,
-    sweeps
-  );
-  sweeps.sort((a, b) => a.barIndex - b.barIndex);
-
-  const pools: LiquidityPool[] = activePools.map((pool) => ({
+  const pools: LiquidityPool[] = allPools.map((pool) => ({
     brokenIndex: pool.brokenIndex,
     equalLevel: pool.touches >= 2,
     id: pool.id,

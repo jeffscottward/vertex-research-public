@@ -6,14 +6,22 @@ import {
 import { type OverlayBounding, withAlpha } from "./expected-move-overlay.ts";
 import type { FootprintAxis } from "./footprint-overlay.ts";
 import { detectHarmonicFib } from "./harmonic-fib.ts";
-import { detectLiquiditySweeps } from "./liquidity-sweep.ts";
+import {
+  detectLiquiditySweeps,
+  type LiquidityPool,
+} from "./liquidity-sweep.ts";
 import {
   detectMtfMarketStructure,
   type MtfMarketStructureResult,
   type StructureBias,
 } from "./mtf-market-structure.ts";
 import { detectMultiOscDivergence } from "./multi-osc-divergence.ts";
-import { detectSmcOrderBlocksFvg } from "./smc-order-blocks-fvg.ts";
+import {
+  detectSmcOrderBlocksFvg,
+  type FairValueGap,
+  isActiveOrderBlock,
+  type OrderBlock,
+} from "./smc-order-blocks-fvg.ts";
 import { itemAt } from "./structure-primitives.ts";
 import type {
   ChartPalette,
@@ -39,6 +47,11 @@ export type {
 
 export const STRUCTURE_STUDIES_OVERLAY = "vxStructureStudies" as const;
 export const STRUCTURE_STUDIES_GROUP_ID = "vx_structure_studies" as const;
+// Matches the stacked badge offset in volume-bubbles-overlay.ts.
+const BADGE_ROW_PX = 22;
+const BAR_LABEL_OFFSET_PX = 13;
+const LABEL_ROW_PX = 15;
+const EDGE_LABEL_ZONE_PX = 10;
 
 export const STRUCTURE_STUDY_KEYS: readonly StructureStudyKey[] = Object.freeze(
   [
@@ -73,42 +86,42 @@ export const STRUCTURE_STUDY_META: Readonly<
 > = Object.freeze({
   harmonicFib: Object.freeze({
     description:
-      "XABCD harmonic patterns (Gartley, Bat, Butterfly, Crab, Cypher) and multi-swing Fibonacci confluence clusters.",
+      "XABCD patterns and price levels where Fibonacci ratios of several swings meet.",
     key: "harmonicFib",
     label: "Harmonic & Fib Confluence",
     shortLabel: "Harm/Fib",
   }),
   liquiditySweep: Object.freeze({
     description:
-      "Equal highs/lows (EQH/EQL) liquidity pools and stop-hunt wick sweeps with close reclamation.",
+      "Stops resting above highs and below lows, and wicks that took them and closed back.",
     key: "liquiditySweep",
     label: "Liquidity Sweeps (EQH/EQL)",
     shortLabel: "Sweeps",
   }),
   mtfStructure: Object.freeze({
     description:
-      "Multi-timeframe BOS/CHoCH breaks, HH/HL/LH/LL swing labels, and LTF/MTF/HTF directional alignment.",
+      "Breaks of structure (BOS), changes of character (CHoCH) and trend on three timeframes.",
     key: "mtfStructure",
     label: "MTF Market Structure",
     shortLabel: "MTF",
   }),
   multiOscDiv: Object.freeze({
     description:
-      "Regular and hidden divergence confluence across RSI, MACD, Stochastic, and OBV (or CCI fallback).",
+      "Swings where RSI, MACD, Stochastic and OBV (CCI without volume) disagree with price.",
     key: "multiOscDiv",
     label: "Multi-Osc Divergence",
     shortLabel: "Osc Div",
   }),
   smcObFvg: Object.freeze({
     description:
-      "Smart Money Concepts Order Blocks, breaker flips, and Fair Value Gaps with mitigation tracking.",
+      "The last opposite candle before a strong move, and three-bar gaps still to be filled.",
     key: "smcObFvg",
     label: "SMC Order Blocks & FVG",
     shortLabel: "SMC",
   }),
   wyckoff: Object.freeze({
     description:
-      "Wyckoff Accumulation/Distribution trading ranges, schematic events, and Phase A–E mapping.",
+      "Accumulation or distribution range after a climax, with its events and phase A to E.",
     key: "wyckoff",
     label: "Wyckoff Phase Mapper",
     shortLabel: "Wyckoff",
@@ -161,35 +174,14 @@ export const parseStructureStudies = (
   }
 };
 
-const candlesFingerprint = (candles: readonly DisplayCandle[]): string => {
-  const first = itemAt(candles, 0);
-  const mid = itemAt(candles, Math.floor(candles.length / 2));
-  const last = itemAt(candles, candles.length - 1);
-  return [
-    candles.length,
-    first.timestamp,
-    first.close,
-    mid.close,
-    last.timestamp,
-    last.open,
-    last.high,
-    last.low,
-    last.close,
-    last.volume ?? 0,
-  ].join(":");
-};
-
 export const computeStructureStudies = (
   candles: readonly DisplayCandle[],
   selection: StructureStudiesSelection
 ): StructureStudiesModel | null => {
   if (!hasActiveStructureStudy(selection) || candles.length === 0) return null;
-  const last = itemAt(candles, candles.length - 1);
   return {
     barCount: candles.length,
-    fingerprint: candlesFingerprint(candles),
     harmonicFib: selection.harmonicFib ? detectHarmonicFib(candles) : null,
-    lastTimestamp: last.timestamp,
     liquiditySweep: selection.liquiditySweep
       ? detectLiquiditySweeps(candles)
       : null,
@@ -209,10 +201,11 @@ export const validStructureStudiesOverlay = (
 ): boolean =>
   Number.isInteger(overlay.model.barCount) &&
   overlay.model.barCount > 0 &&
-  overlay.model.fingerprint.length > 0 &&
-  Number.isFinite(overlay.model.lastTimestamp) &&
+  Number.isInteger(overlay.badgeRow) &&
+  overlay.badgeRow >= 0 &&
   hasActiveStructureStudy(overlay.selection);
 
+/** The model is memoized on the candles, so its identity stands for its content. */
 export const sameStructureStudiesOverlay = (
   left: StructureStudiesOverlay | null,
   right: StructureStudiesOverlay | null
@@ -220,9 +213,8 @@ export const sameStructureStudiesOverlay = (
   if (left === right) return true;
   if (left === null || right === null) return false;
   return (
-    left.model.fingerprint === right.model.fingerprint &&
-    left.model.barCount === right.model.barCount &&
-    left.model.lastTimestamp === right.model.lastTimestamp &&
+    left.model === right.model &&
+    left.badgeRow === right.badgeRow &&
     STRUCTURE_STUDY_KEYS.every((k) => left.selection[k] === right.selection[k])
   );
 };
@@ -266,7 +258,7 @@ export const structureStudiesObjectLabels = (
     labels.push(formatSmcLabel(model.smcObFvg));
   if (selection.liquiditySweep && model.liquiditySweep !== null) {
     labels.push(
-      `Liquidity · ${model.liquiditySweep.sweeps.length} sweeps / ${model.liquiditySweep.pools.length} pools`
+      `Liquidity · ${model.liquiditySweep.unsweptBuySideCount + model.liquiditySweep.unsweptSellSideCount} open pools / ${model.liquiditySweep.sweeps.length} sweeps`
     );
   }
   if (selection.wyckoff && model.wyckoff !== null)
@@ -361,6 +353,7 @@ export const structureStudiesDataWindowRows = (
 export type StructureOverlayData = Readonly<{
   model: StructureStudiesModel;
   selection: StructureStudiesSelection;
+  badgeRow: number;
   pricePrecision: number;
   bullColor: string;
   bearColor: string;
@@ -454,6 +447,7 @@ export const structureStudiesOverlayData = (
   pricePrecision: number
 ): StructureOverlayData => ({
   background: palette.background,
+  badgeRow: overlay.badgeRow,
   bearColor: palette.falling,
   bullColor: palette.rising,
   fontFamily: chartFontFamily(palette),
@@ -519,6 +513,10 @@ interface RenderCtx {
   compact: boolean;
   data: StructureOverlayData;
   figures: StructureFigure[];
+  /** Labels already placed above or below each bar, by pixel column. */
+  barLabels: Map<string, number>;
+  /** Heights of the labels already pinned to the right edge. */
+  edgeLabels: number[];
   xAxis: FootprintAxis;
   yAxis: FootprintAxis;
 }
@@ -551,12 +549,74 @@ const pillText = (
   type: "text",
 });
 
+/** Labels a bar at its high or low; labels of the same bar stack outwards. */
+const pushBarLabel = (
+  ctx: RenderCtx,
+  x: number,
+  y: number,
+  side: "above" | "below",
+  text: string,
+  color: string
+): void => {
+  const key = `${side}:${Math.round(x)}`;
+  const row = ctx.barLabels.get(key) ?? 0;
+  ctx.barLabels.set(key, row + 1);
+  const offset = BAR_LABEL_OFFSET_PX + row * LABEL_ROW_PX;
+  ctx.figures.push(
+    pillText(
+      ctx,
+      x,
+      side === "above" ? y - offset : y + offset,
+      text,
+      color,
+      "center"
+    )
+  );
+};
+
+/** Labels a level at its right end, unless an earlier label is in the way. */
+const pushEdgeLabel = (
+  ctx: RenderCtx,
+  x: number,
+  y: number,
+  text: string,
+  color: string
+): void => {
+  if (x > ctx.bounding.width - EDGE_LABEL_ZONE_PX) {
+    if (ctx.edgeLabels.some((used) => Math.abs(used - y) < LABEL_ROW_PX))
+      return;
+    ctx.edgeLabels.push(y);
+  }
+  ctx.figures.push(pillText(ctx, x, y, text, color, "right"));
+};
+
+/** True when any part of the span from x1 to x2 is inside the plot. */
+const spanVisible = (ctx: RenderCtx, x1: number, x2: number): boolean =>
+  Math.min(x1, x2) < ctx.bounding.width && Math.max(x1, x2) > 0;
+
+/**
+ * Picks what to draw when there is more than fits: lowest rank first, then the
+ * newest. Items must be in time order; the best ones come last, so they paint on top.
+ */
+export const mostRelevant = <T>(
+  items: readonly T[],
+  rank: (item: T) => number,
+  limit: number
+): readonly T[] =>
+  items
+    .map((item, index) => ({ index, item, rank: rank(item) }))
+    .sort((a, b) => a.rank - b.rank || b.index - a.index)
+    .slice(0, limit)
+    .reverse()
+    .map((entry) => entry.item);
+
 const appendMtfBreak = (
   ctx: RenderCtx,
   brk: MtfMarketStructureResult["ltf"]["breaks"][number]
 ): void => {
   const x1 = ctx.xAxis.convertToPixel(brk.pivotIndex);
   const x2 = ctx.xAxis.convertToPixel(brk.breakIndex);
+  if (!spanVisible(ctx, x1, x2)) return;
   const y = ctx.yAxis.convertToPixel(brk.price);
   const color =
     brk.kind === "CHoCH"
@@ -613,16 +673,8 @@ const appendMtfFigures = (
       swing.label === "HH" || swing.label === "HL"
         ? ctx.data.bullColor
         : ctx.data.bearColor;
-    ctx.figures.push(
-      pillText(
-        ctx,
-        x,
-        swing.kind === "high" ? y - 12 : y + 12,
-        swing.label,
-        color,
-        "center"
-      )
-    );
+    const side = swing.kind === "high" ? "above" : "below";
+    pushBarLabel(ctx, x, y, side, swing.label, color);
   }
 };
 
@@ -632,34 +684,36 @@ const appendOrderBlock = (
 ): void => {
   const x1 = ctx.xAxis.convertToPixel(ob.barIndex);
   const x2 =
-    ob.mitigatedIndex === null
+    ob.invalidatedIndex === null
       ? ctx.bounding.width
-      : ctx.xAxis.convertToPixel(ob.mitigatedIndex);
+      : ctx.xAxis.convertToPixel(ob.invalidatedIndex);
+  if (!spanVisible(ctx, x1, x2)) return;
   const yTop = ctx.yAxis.convertToPixel(ob.high);
   const yBot = ctx.yAxis.convertToPixel(ob.low);
-  const color = ob.isBreaker
-    ? ctx.data.purpleColor
-    : ob.direction === "bullish"
+  const active = isActiveOrderBlock(ob);
+  const bullish = ob.direction === "bullish";
+  const color = active
+    ? bullish
       ? ctx.data.bullColor
-      : ctx.data.bearColor;
+      : ctx.data.bearColor
+    : ctx.data.purpleColor;
   ctx.figures.push({
     attrs: rectBounds(x1, x2, yTop, yBot, 4, 2),
     ignoreEvent: true,
     styles: {
-      borderColor: withAlpha(color, ob.status === "mitigated" ? 0.35 : 0.72),
+      borderColor: withAlpha(color, active ? 0.72 : 0.35),
       borderSize: 1,
-      color: withAlpha(color, ob.status === "mitigated" ? 0.06 : 0.16),
+      color: withAlpha(color, active ? 0.16 : 0.06),
       style: "stroke_fill",
     },
     type: "rect",
   });
   if (!ctx.compact) {
-    const tag = ob.isBreaker
-      ? "BRK"
-      : ob.direction === "bullish"
-        ? "OB+"
-        : "OB-";
-    ctx.figures.push(pillText(ctx, x1 + 4, (yTop + yBot) / 2, tag, color));
+    // A broken bullish block turns into resistance (BRK-), and the reverse.
+    const tag = active ? (bullish ? "OB+" : "OB-") : bullish ? "BRK-" : "BRK+";
+    ctx.figures.push(
+      pillText(ctx, Math.max(x1, 0) + 4, (yTop + yBot) / 2, tag, color)
+    );
   }
 };
 
@@ -669,9 +723,10 @@ const appendFairValueGap = (
 ): void => {
   const x1 = ctx.xAxis.convertToPixel(fvg.startIndex);
   const x2 =
-    fvg.mitigatedIndex === null
+    fvg.filledIndex === null
       ? ctx.bounding.width
-      : ctx.xAxis.convertToPixel(fvg.mitigatedIndex);
+      : ctx.xAxis.convertToPixel(fvg.filledIndex);
+  if (!spanVisible(ctx, x1, x2)) return;
   const yTop = ctx.yAxis.convertToPixel(fvg.high);
   const yBot = ctx.yAxis.convertToPixel(fvg.low);
   const yMid = ctx.yAxis.convertToPixel(fvg.midpoint);
@@ -681,7 +736,7 @@ const appendFairValueGap = (
     attrs: rectBounds(x1, x2, yTop, yBot, 4, 2),
     ignoreEvent: true,
     styles: {
-      color: withAlpha(color, fvg.status === "mitigated" ? 0.05 : 0.11),
+      color: withAlpha(color, fvg.status === "filled" ? 0.05 : 0.11),
       style: "fill",
     },
     type: "rect",
@@ -708,8 +763,14 @@ const appendSmcFigures = (
   ctx: RenderCtx,
   smc: NonNullable<StructureStudiesModel["smcObFvg"]>
 ): void => {
-  for (const ob of smc.orderBlocks.slice(-6)) appendOrderBlock(ctx, ob);
-  for (const fvg of smc.fairValueGaps.slice(-8)) appendFairValueGap(ctx, fvg);
+  const blockRank = (ob: OrderBlock): number =>
+    isActiveOrderBlock(ob) ? 0 : ob.status === "breaker" ? 1 : 2;
+  const gapRank = (fvg: FairValueGap): number =>
+    fvg.status === "filled" ? 1 : 0;
+  for (const ob of mostRelevant(smc.orderBlocks, blockRank, 6))
+    appendOrderBlock(ctx, ob);
+  for (const fvg of mostRelevant(smc.fairValueGaps, gapRank, 8))
+    appendFairValueGap(ctx, fvg);
 };
 
 const appendLiquidityPool = (
@@ -722,6 +783,7 @@ const appendLiquidityPool = (
     terminalIndex === null
       ? ctx.bounding.width
       : ctx.xAxis.convertToPixel(terminalIndex);
+  if (!spanVisible(ctx, x1, x2)) return;
   const y = ctx.yAxis.convertToPixel(pool.price);
   const color =
     pool.side === "buy_side" ? ctx.data.bearColor : ctx.data.bullColor;
@@ -742,16 +804,8 @@ const appendLiquidityPool = (
     type: "line",
   });
   if (pool.equalLevel && !ctx.compact) {
-    ctx.figures.push(
-      pillText(
-        ctx,
-        x2 - 4,
-        y,
-        pool.side === "buy_side" ? "EQH" : "EQL",
-        color,
-        "right"
-      )
-    );
+    const text = pool.side === "buy_side" ? "EQH" : "EQL";
+    pushEdgeLabel(ctx, x2 - 4, y, text, color);
   }
 };
 
@@ -774,15 +828,14 @@ const appendLiquiditySweep = (
     },
     type: "circle",
   });
-  ctx.figures.push(
-    pillText(
-      ctx,
-      x,
-      sweep.direction === "bullish" ? y + 13 : y - 13,
-      sweep.direction === "bullish" ? "SWP↑" : "SWP↓",
-      color,
-      "center"
-    )
+  const bullish = sweep.direction === "bullish";
+  pushBarLabel(
+    ctx,
+    x,
+    y,
+    bullish ? "below" : "above",
+    bullish ? "SWP↑" : "SWP↓",
+    color
   );
 };
 
@@ -790,7 +843,10 @@ const appendLiquidityFigures = (
   ctx: RenderCtx,
   liq: NonNullable<StructureStudiesModel["liquiditySweep"]>
 ): void => {
-  for (const pool of liq.pools.slice(-8)) appendLiquidityPool(ctx, pool);
+  const poolRank = (pool: LiquidityPool): number =>
+    pool.status === "unswept" ? (pool.equalLevel ? 0 : 1) : 2;
+  for (const pool of mostRelevant(liq.pools, poolRank, 8))
+    appendLiquidityPool(ctx, pool);
   for (const sweep of liq.sweeps.slice(-6)) appendLiquiditySweep(ctx, sweep);
 };
 
@@ -801,6 +857,7 @@ const appendWyckoffFigures = (
   if (wyk.range === null) return;
   const x1 = ctx.xAxis.convertToPixel(wyk.range.startIndex);
   const x2 = ctx.xAxis.convertToPixel(wyk.range.endIndex);
+  if (!spanVisible(ctx, x1, x2)) return;
   const yTop = ctx.yAxis.convertToPixel(wyk.range.resistance);
   const yBot = ctx.yAxis.convertToPixel(wyk.range.support);
   const yMid = ctx.yAxis.convertToPixel(wyk.range.midpoint);
@@ -845,9 +902,7 @@ const appendWyckoffFigures = (
       evt.kind === "LPSY" ||
       (evt.kind === "AR" && wyk.schematic === "accumulation") ||
       (evt.kind === "ST" && wyk.schematic === "distribution");
-    ctx.figures.push(
-      pillText(ctx, x, above ? y - 12 : y + 12, evt.kind, color, "center")
-    );
+    pushBarLabel(ctx, x, y, above ? "above" : "below", evt.kind, color);
   }
 };
 
@@ -859,6 +914,7 @@ const appendHarmonicFibFigures = (
 
   for (const zone of hf.confluenceZones) {
     const x1 = ctx.xAxis.convertToPixel(zone.startIndex);
+    if (!spanVisible(ctx, x1, rightEdge)) continue;
     const y = ctx.yAxis.convertToPixel(zone.price);
     ctx.figures.push({
       attrs: {
@@ -877,16 +933,8 @@ const appendHarmonicFibFigures = (
       type: "line",
     });
     if (!ctx.compact) {
-      ctx.figures.push(
-        pillText(
-          ctx,
-          rightEdge - 6,
-          y,
-          `Fib ${zone.confluenceCount}x · ${zone.ratios.slice(0, 2).join("/")}`,
-          ctx.data.goldColor,
-          "right"
-        )
-      );
+      const text = `Fib ${zone.confluenceCount}x · ${zone.ratios.slice(0, 2).join("/")}`;
+      pushEdgeLabel(ctx, rightEdge - 6, y, text, ctx.data.goldColor);
     }
   }
 
@@ -925,7 +973,8 @@ const appendHarmonicFibFigures = (
     tags.forEach((tag, idx) => {
       const pt = itemAt(pts, idx);
       const text = tag === "D" ? `${pattern.name} ${pattern.fitScore}%` : tag;
-      ctx.figures.push(pillText(ctx, pt.x, pt.y - 10, text, color, "center"));
+      const isLow = (idx % 2 === 0) === (pattern.direction === "bullish");
+      pushBarLabel(ctx, pt.x, pt.y, isLow ? "below" : "above", text, color);
     });
   }
 };
@@ -958,16 +1007,9 @@ const appendDivergenceFigures = (
       type: "line",
     });
     const prefix = sig.kind === "hidden" ? "Hid" : "Div";
-    ctx.figures.push(
-      pillText(
-        ctx,
-        x2,
-        sig.direction === "bullish" ? y2 + 14 : y2 - 14,
-        `${prefix} ${sig.confirmations}/4`,
-        color,
-        "center"
-      )
-    );
+    const side = sig.direction === "bullish" ? "below" : "above";
+    const text = `${prefix} ${sig.confirmations}/4`;
+    pushBarLabel(ctx, x2, y2, side, text, color);
   }
 };
 
@@ -987,7 +1029,10 @@ const appendSummaryBadge = (ctx: RenderCtx): void => {
   }
   if (badges.length === 0) return;
 
-  const badgeY = Math.max(legendClearancePx(ctx.compact, 2) + 8, 22);
+  // Same anchor as the Footprint and Bubbles badges: take the first free row.
+  const badgeY =
+    Math.max(legendClearancePx(ctx.compact, 2) + 8, 22) +
+    ctx.data.badgeRow * BADGE_ROW_PX;
   ctx.figures.push(
     pillText(
       ctx,
@@ -1020,9 +1065,11 @@ export const structureStudiesFigures = (
     return [];
 
   const ctx: RenderCtx = {
+    barLabels: new Map(),
     bounding,
     compact: isCompactPlotWidth(bounding.width),
     data: extendData,
+    edgeLabels: [],
     figures: [],
     xAxis,
     yAxis,

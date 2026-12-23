@@ -278,4 +278,36 @@ describe("ChartToolbar", () => {
     expect(trigger?.getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(trigger);
   });
+
+  it("describes each structure study and opens towards the free side", async () => {
+    const { container } = await mount(["MA"], undefined, undefined, {
+      harmonicFib: false,
+      liquiditySweep: false,
+      mtfStructure: false,
+      multiOscDiv: false,
+      smcObFvg: false,
+      wyckoff: false,
+    });
+    const trigger = menu(container, "Structure");
+    const openAt = async (left: number) => {
+      if (trigger === null) throw new Error("Expected the Structure menu");
+      trigger.getBoundingClientRect = () => new DOMRect(left, 0, 90, 44);
+      await act(async () => trigger.click());
+      const list = container.querySelector("fieldset.absolute");
+      const { className } = list ?? { className: "" };
+      const input = list?.querySelector("input");
+      const text = (attribute: string) =>
+        document.getElementById(input?.getAttribute(attribute) ?? "")
+          ?.textContent;
+      const described = [text("aria-labelledby"), text("aria-describedby")];
+      await act(async () => trigger.click());
+      return { className, described };
+    };
+    const near = await openAt(20);
+    expect(near.className).toContain("sm:right-auto");
+    expect(near.described[0]).toBe("MTF Market Structure");
+    expect(near.described[1]).toContain("trend on three timeframes");
+    const far = await openAt(window.innerWidth - 100);
+    expect(far.className).toContain("sm:left-auto");
+  });
 });

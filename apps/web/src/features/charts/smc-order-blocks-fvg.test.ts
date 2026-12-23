@@ -26,7 +26,7 @@ describe("smc-order-blocks-fvg", () => {
     expect(res.fairValueGaps).toEqual([]);
   });
 
-  it("detects bullish FVG (unmitigated, partial, mitigated) and bullish OB + breaker flip", () => {
+  it("detects a bullish gap (open, partial, filled) and a bullish block through its whole life", () => {
     const candles = [
       bar(0, 100, 101, 99, 100.5),
       bar(1, 100.5, 101, 99.5, 100),
@@ -43,27 +43,49 @@ describe("smc-order-blocks-fvg", () => {
     expect(partialRes.activeBullFvgCount).toBe(1);
     expect(partialRes.orderBlocks).toHaveLength(1);
     expect(partialRes.orderBlocks[0]?.direction).toBe("bullish");
-    expect(partialRes.orderBlocks[0]?.status).toBe("unmitigated");
-    expect(partialRes.orderBlocks[0]?.isBreaker).toBe(false);
+    expect(partialRes.orderBlocks[0]?.status).toBe("fresh");
     expect(partialRes.activeBullObCount).toBe(1);
 
-    // Add an unmitigated check without bar 5 touch
-    const unmitigatedRes = detectSmcOrderBlocksFvg(candles.slice(0, 5));
-    expect(unmitigatedRes.fairValueGaps[0]?.status).toBe("unmitigated");
+    const openRes = detectSmcOrderBlocksFvg(candles.slice(0, 5));
+    expect(openRes.fairValueGaps[0]?.status).toBe("open");
 
-    // Now close decisively below OB low (99.0) -> mitigates FVG and flips OB to breaker
-    const brokenRes = detectSmcOrderBlocksFvg([
-      ...candles,
-      bar(7, 106.5, 106.5, 97.0, 97.5),
-    ]);
-    expect(brokenRes.fairValueGaps[0]?.status).toBe("mitigated");
-    expect(brokenRes.fairValueGaps[0]?.mitigatedIndex).toBe(7);
-    expect(brokenRes.orderBlocks[0]?.status).toBe("mitigated");
-    expect(brokenRes.orderBlocks[0]?.isBreaker).toBe(true);
+    // A wick through the whole gap into the block fills one and tests the other.
+    const retest = [...candles, bar(7, 106.5, 106.5, 99.8, 103)];
+    const testedRes = detectSmcOrderBlocksFvg(retest);
+    expect(testedRes.fairValueGaps[0]).toMatchObject({
+      filledIndex: 7,
+      status: "filled",
+    });
+    expect(testedRes.activeBullFvgCount).toBe(0);
+    expect(testedRes.orderBlocks[0]).toMatchObject({
+      brokenIndex: null,
+      status: "tested",
+      testedIndex: 7,
+    });
+    expect(testedRes.activeBullObCount).toBe(1);
+
+    // A close below the block flips it, and a close back above ends the breaker.
+    const broken = [...retest, bar(8, 103, 103, 97, 97.5)];
+    const brokenRes = detectSmcOrderBlocksFvg(broken);
+    expect(brokenRes.orderBlocks[0]).toMatchObject({
+      brokenIndex: 8,
+      invalidatedIndex: null,
+      status: "breaker",
+      testedIndex: 7,
+    });
     expect(brokenRes.activeBullObCount).toBe(0);
+    const reclaimed = detectSmcOrderBlocksFvg([
+      ...broken,
+      bar(9, 97.5, 99, 97, 98.5),
+      bar(10, 98.5, 102, 98, 101.5),
+    ]);
+    expect(reclaimed.orderBlocks[0]).toMatchObject({
+      invalidatedIndex: 10,
+      status: "invalidated",
+    });
   });
 
-  it("detects bearish FVG (partial & mitigated) and bearish OB + breaker flip, skipping duplicate/no-opposing OBs", () => {
+  it("detects a bearish gap (partial, filled) and a bearish block that breaks and is reclaimed, skipping duplicate/no-opposing OBs", () => {
     const candles = [
       bar(0, 100, 101, 99, 100),
       bar(1, 100, 101, 99.5, 100.2),
@@ -72,15 +94,22 @@ describe("smc-order-blocks-fvg", () => {
       bar(4, 94.5, 96.0, 92.0, 92.5), // Bearish FVG [96.0, 100.0]
       bar(5, 92.5, 97.0, 92.0, 93.0), // Partially touches bearish FVG
       bar(6, 93.0, 94.0, 88.0, 88.5), // Second bearish impulse with no bullish candle in lookback (also tests duplicate OB guard)
-      bar(7, 88.5, 102.5, 88.5, 102.0), // Closes above bearish OB high -> mitigates FVG & flips OB to breaker
+      bar(7, 88.5, 102.5, 88.5, 102.0), // Closes above bearish OB high -> fills the gap and flips the block to a breaker
     ];
     const res = detectSmcOrderBlocksFvg(candles);
     const bearFvg = res.fairValueGaps.find((g) => g.direction === "bearish");
-    expect(bearFvg?.status).toBe("mitigated");
-    expect(bearFvg?.mitigatedIndex).toBe(7);
+    expect(bearFvg?.status).toBe("filled");
+    expect(bearFvg?.filledIndex).toBe(7);
     const bearOb = res.orderBlocks.find((b) => b.direction === "bearish");
     expect(bearOb?.barIndex).toBe(2);
-    expect(bearOb?.isBreaker).toBe(true);
+    expect(bearOb?.status).toBe("breaker");
+    const lost = detectSmcOrderBlocksFvg([
+      ...candles,
+      bar(8, 102, 102, 98, 98.5),
+    ]);
+    expect(
+      lost.orderBlocks.find((b) => b.direction === "bearish")?.status
+    ).toBe("invalidated");
 
     // Partial bearish FVG before bar 7
     const beforeBreak = detectSmcOrderBlocksFvg(candles.slice(0, 6));

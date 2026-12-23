@@ -1,19 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
   allFiniteCandles,
-  atrAt,
-  atrValues,
   cciSeries,
   detectSwingPivots,
-  inferTimeframeLabels,
+  inferTimeframes,
   isFiniteCandle,
   itemAt,
-  medianBarRange,
   medianNumber,
   obvSeries,
   positiveVolume,
   resampleHigherTimeframe,
   rsiSeries,
+  volatilityScale,
 } from "./structure-primitives.ts";
 import type { DisplayCandle } from "./types.ts";
 
@@ -58,28 +56,22 @@ describe("structure-primitives", () => {
     expect(positiveVolume(42)).toBe(42);
   });
 
-  it("computes medians for empty, odd, and even arrays and bar ranges", () => {
+  it("computes medians for empty, odd, and even arrays", () => {
     expect(medianNumber([])).toBe(0);
     expect(medianNumber([5, 1, 9])).toBe(5);
     expect(medianNumber([10, 2, 4, 8])).toBe(6);
-    expect(
-      medianBarRange([
-        makeBar(0, 100, 100, 100, 100),
-        makeBar(1, 100, 104, 100, 102),
-        makeBar(2, 100, 110, 100, 108),
-      ])
-    ).toBe(7);
   });
 
-  it("computes ATR series and atrAt fallbacks", () => {
-    const bars = Array.from({ length: 20 }, (_, i) =>
-      makeBar(i, 100 + i, 103 + i, 99 + i, 101 + i)
-    );
-    const series = atrValues(bars, 14);
-    expect(series).toHaveLength(20);
-    expect(atrAt(series, 0, 2.5)).toBe(2.5);
-    expect(atrAt(series, 0, -1)).toBe(0);
-    expect(atrAt(series, 19, 2.5)).toBeGreaterThan(3);
+  it("scales volatility by mean true range, then Wilder smoothing, without later bars", () => {
+    const bars = [
+      makeBar(0, 100, 102, 98, 101), // range 4
+      makeBar(1, 105, 107, 104, 106), // gap up: true range 107 - 101 = 6
+      makeBar(2, 106, 107, 105, 106), // range 2
+      makeBar(3, 100, 101, 98, 99), // gap down: true range 106 - 98 = 8
+    ];
+    expect(volatilityScale([])).toEqual([]);
+    expect(volatilityScale(bars, 3)).toEqual([4, 5, 4, 4 + (8 - 4) / 3]);
+    expect(volatilityScale(bars.slice(0, 2), 3)).toEqual([4, 5]);
   });
 
   it("detects fractal swing highs and lows deterministically", () => {
@@ -105,102 +97,93 @@ describe("structure-primitives", () => {
     expect(detectSwingPivots(falling, 2, 2)).toEqual([]);
   });
 
-  it("resamples higher timeframe bars preserving exact highIndex and lowIndex", () => {
+  it("resamples closed calendar buckets with the exact highIndex and lowIndex", () => {
+    const start = Date.UTC(2026, 9, 19, 13, 30); // 09:30 in New York
     const bars = [
       makeBar(0, 100, 102, 99, 101, 10),
       makeBar(1, 101, 110, 100, 105, 20),
       makeBar(2, 105, 106, 95, 97),
       makeBar(3, 97, 103, 96, 102, 30),
       makeBar(4, 102, 108, 101, 107, 40),
-    ];
-    expect(resampleHigherTimeframe(bars, 1)).toEqual([]);
-    expect(resampleHigherTimeframe(bars.slice(0, 2), 4)).toEqual([]);
-    const resampled = resampleHigherTimeframe(bars, 4);
-    expect(resampled).toHaveLength(2);
-    expect(resampled[0]).toEqual({
-      close: 102,
-      endIndex: 3,
-      high: 110,
-      highIndex: 1,
-      low: 95,
-      lowIndex: 2,
-      open: 100,
-      startIndex: 0,
-      timestamp: bars[0]?.timestamp,
-      volume: 60,
-    });
-    expect(resampled[1]?.startIndex).toBe(4);
-    expect(resampled[1]?.endIndex).toBe(4);
+    ].map((bar, i) => ({ ...bar, timestamp: start + i * 5 * 60_000 }));
+    const { mtf } = inferTimeframes(bars);
+    expect(mtf.label).toBe("15m");
+    // Bars 3 and 4 belong to the open 09:45 bucket, so only 09:30 is returned.
+    expect(resampleHigherTimeframe(bars, mtf)).toEqual([
+      {
+        close: 97,
+        endIndex: 2,
+        high: 110,
+        highIndex: 1,
+        low: 95,
+        lowIndex: 2,
+        open: 100,
+        startIndex: 0,
+        timestamp: start,
+        volume: 30,
+      },
+    ]);
+    // Dropping the oldest bar keeps the bucket boundary at 09:45.
+    expect(resampleHigherTimeframe(bars.slice(1), mtf)[0]?.close).toBe(97);
+    expect(resampleHigherTimeframe([], mtf)).toEqual([]);
   });
 
-  it("infers timeframe labels across all interval tiers", () => {
-    const pair = (stepMs: number) => [
-      makeBar(0, 10, 11, 9, 10, 1, stepMs),
-      makeBar(1, 10, 11, 9, 10, 1, stepMs),
+  it("names the real chart interval and its two higher timeframes", () => {
+    const names = (stepMs: number, count = 3) => {
+      const plan = inferTimeframes(
+        Array.from({ length: count }, (_, i) =>
+          makeBar(i, 10, 11, 9, 10, 1, stepMs)
+        )
+      );
+      return [plan.ltf, plan.mtf.label, plan.htf.label];
+    };
+    const minute = 60_000;
+    const day = 1440 * minute;
+    expect(names(minute, 1)).toEqual(["Base", "5m", "15m"]);
+    expect(names(0)).toEqual(["Base", "5m", "15m"]);
+    expect(names(minute)).toEqual(["1m", "5m", "15m"]);
+    expect(names(5 * minute)).toEqual(["5m", "15m", "1h"]);
+    expect(names(15 * minute)).toEqual(["15m", "1h", "4h"]);
+    expect(names(30 * minute)).toEqual(["30m", "4h", "1D"]);
+    expect(names(60 * minute)).toEqual(["1h", "4h", "1D"]);
+    expect(names(240 * minute)).toEqual(["4h", "1D", "1W"]);
+    expect(names(day)).toEqual(["1D", "1W", "1M"]);
+    expect(names(7 * day)).toEqual(["1W", "1M", "3M"]);
+    expect(names(30 * day)).toEqual(["1M", "3M", "1Y"]);
+  });
+
+  it("splits days, weeks and months where the calendar does", () => {
+    const at = (iso: string): DisplayCandle => ({
+      ...makeBar(0, 10, 11, 9, 10),
+      timestamp: Date.parse(iso),
+    });
+    // Hourly bars: the day turns at midnight in New York, also in winter time.
+    const hourly = [
+      at("2026-10-20T02:00:00Z"), // 22:00 on October 19
+      at("2026-10-20T03:00:00Z"), // 23:00 on October 19
+      at("2026-10-20T04:00:00Z"), // 00:00 on October 20
+      at("2026-12-01T04:00:00Z"), // 23:00 on November 30
+      at("2026-12-01T05:00:00Z"), // 00:00 on December 1
     ];
-    expect(inferTimeframeLabels([makeBar(0, 10, 11, 9, 10)])).toEqual({
-      htf: "12x",
-      htfMultiplier: 12,
-      ltf: "Base",
-      mtf: "4x",
-      mtfMultiplier: 4,
-    });
-    expect(inferTimeframeLabels(pair(0))).toEqual({
-      htf: "12x",
-      htfMultiplier: 12,
-      ltf: "Base",
-      mtf: "4x",
-      mtfMultiplier: 4,
-    });
-    expect(inferTimeframeLabels(pair(60_000))).toEqual({
-      htf: "15m",
-      htfMultiplier: 15,
-      ltf: "1m",
-      mtf: "5m",
-      mtfMultiplier: 5,
-    });
-    expect(inferTimeframeLabels(pair(5 * 60_000))).toEqual({
-      htf: "1h",
-      htfMultiplier: 12,
-      ltf: "5m",
-      mtf: "15m",
-      mtfMultiplier: 3,
-    });
-    expect(inferTimeframeLabels(pair(15 * 60_000))).toEqual({
-      htf: "4h",
-      htfMultiplier: 16,
-      ltf: "15m",
-      mtf: "1h",
-      mtfMultiplier: 4,
-    });
-    expect(inferTimeframeLabels(pair(60 * 60_000))).toEqual({
-      htf: "1D",
-      htfMultiplier: 7,
-      ltf: "1h",
-      mtf: "4h",
-      mtfMultiplier: 4,
-    });
-    expect(inferTimeframeLabels(pair(4 * 60 * 60_000))).toEqual({
-      htf: "1W",
-      htfMultiplier: 12,
-      ltf: "4h",
-      mtf: "1D",
-      mtfMultiplier: 4,
-    });
-    expect(inferTimeframeLabels(pair(24 * 60 * 60_000))).toEqual({
-      htf: "1M",
-      htfMultiplier: 21,
-      ltf: "1D",
-      mtf: "1W",
-      mtfMultiplier: 5,
-    });
-    expect(inferTimeframeLabels(pair(7 * 24 * 60 * 60_000))).toEqual({
-      htf: "12x",
-      htfMultiplier: 12,
-      ltf: "HTF",
-      mtf: "4x",
-      mtfMultiplier: 4,
-    });
+    const daily = inferTimeframes(hourly.slice(0, 3)).htf;
+    expect(daily.label).toBe("1D");
+    expect(
+      resampleHigherTimeframe(hourly, daily).map((bar) => bar.endIndex)
+    ).toEqual([1, 2, 3]);
+
+    // Daily bars are stamped at UTC midnight and must not shift a day back.
+    const days = [
+      at("2026-10-29T00:00:00Z"), // Thursday
+      at("2026-10-30T00:00:00Z"), // Friday
+      at("2026-11-02T00:00:00Z"), // Monday
+      at("2026-11-03T00:00:00Z"),
+    ];
+    const { htf, mtf } = inferTimeframes(days);
+    expect([mtf.label, htf.label]).toEqual(["1W", "1M"]);
+    for (const timeframe of [mtf, htf])
+      expect(
+        resampleHigherTimeframe(days, timeframe).map((bar) => bar.endIndex)
+      ).toEqual([1]);
   });
 
   it("computes Wilder RSI including flat, rising, falling, and short series", () => {
@@ -216,12 +199,19 @@ describe("structure-primitives", () => {
       14
     );
     expect(rising[14]).toBe(100);
-    const mixed = rsiSeries(
-      [100, 102, 101, 104, 103, 106, 105, 104, 103, 105, 107],
-      5
+    // StockCharts' published RSI(14) worksheet: 70.46, 66.25, 66.48, 69.35.
+    const worksheet = rsiSeries(
+      [
+        44.3389, 44.0902, 44.1497, 43.6124, 44.3278, 44.8264, 45.0955, 45.4245,
+        45.8433, 46.0826, 45.8931, 46.0328, 45.614, 46.282, 46.282, 46.0028,
+        46.0328, 46.4116,
+      ],
+      14
     );
-    expect(mixed[5]).toBeGreaterThan(50);
-    expect(mixed[10]).toBeGreaterThan(50);
+    expect(worksheet[14]).toBeCloseTo(70.46, 0);
+    expect(worksheet[15]).toBeCloseTo(66.25, 0);
+    expect(worksheet[16]).toBeCloseTo(66.48, 0);
+    expect(worksheet[17]).toBeCloseTo(69.35, 0);
   });
 
   it("computes CCI including flat and moving bars", () => {
@@ -235,7 +225,8 @@ describe("structure-primitives", () => {
     const rising = Array.from({ length: 8 }, (_, i) =>
       makeBar(i, 100 + i, 102 + i, 99 + i, 101 + i)
     );
-    expect(cciSeries(rising, 5)[7]).toBeGreaterThan(50);
+    // Typical price rises by 1 a bar: (TP - mean) = 2, mean deviation = 1.2.
+    expect(cciSeries(rising, 5)[7]).toBeCloseTo(2 / (0.015 * 1.2), 6);
   });
 
   it("computes OBV and returns null when volume is absent", () => {

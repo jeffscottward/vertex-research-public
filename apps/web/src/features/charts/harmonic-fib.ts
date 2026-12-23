@@ -1,12 +1,10 @@
 import {
   allFiniteCandles,
-  atrAt,
-  atrValues,
   detectSwingPivots,
   itemAt,
-  medianBarRange,
   type StructureBar,
   type SwingPivot,
+  volatilityScale,
 } from "./structure-primitives.ts";
 
 // Study #8: Harmonic XABCD & Multi-Swing Fibonacci Confluence detector (quants.md #8).
@@ -40,6 +38,7 @@ export type HarmonicPattern = Readonly<{
   d: HarmonicPoint;
   abXa: number;
   bcAb: number;
+  cdBc: number;
   xdXa: number;
   przLow: number;
   przHigh: number;
@@ -96,6 +95,8 @@ interface RatioSpec {
   abMin: number;
   bcMax: number;
   bcMin: number;
+  cdMax: number;
+  cdMin: number;
   name: HarmonicPatternName;
   xdIdeal: number;
   xdMax: number;
@@ -109,6 +110,8 @@ const STANDARD_PATTERNS: readonly RatioSpec[] = [
     abMin: 0.558,
     bcMax: 0.886,
     bcMin: 0.382,
+    cdMax: 1.618,
+    cdMin: 1.13,
     name: "Gartley",
     xdIdeal: 0.786,
     xdMax: 0.846,
@@ -120,6 +123,8 @@ const STANDARD_PATTERNS: readonly RatioSpec[] = [
     abMin: 0.35,
     bcMax: 0.886,
     bcMin: 0.382,
+    cdMax: 2.618,
+    cdMin: 1.618,
     name: "Bat",
     xdIdeal: 0.886,
     xdMax: 0.946,
@@ -131,6 +136,8 @@ const STANDARD_PATTERNS: readonly RatioSpec[] = [
     abMin: 0.726,
     bcMax: 0.886,
     bcMin: 0.382,
+    cdMax: 2.618,
+    cdMin: 1.618,
     name: "Butterfly",
     xdIdeal: 1.272,
     xdMax: 1.332,
@@ -142,12 +149,23 @@ const STANDARD_PATTERNS: readonly RatioSpec[] = [
     abMin: 0.35,
     bcMax: 0.886,
     bcMin: 0.382,
+    cdMax: 3.618,
+    cdMin: 2.24,
     name: "Crab",
     xdIdeal: 1.618,
     xdMax: 1.678,
     xdMin: 1.558,
   },
 ];
+
+// The CD leg must also agree with the BC projection, within this share of its range.
+const PROJECTION_SLACK = 0.1;
+// Confluence and PRZ width come from volatility and swing size, never from price
+// level: a share of price would swallow a whole intraday swing.
+const CONFLUENCE_SWINGS = 5;
+const CONFLUENCE_ATR = 0.25;
+const MAX_CONFLUENCE_SPAN_SHARE = 0.05;
+const PRZ_XA_SHARE = 0.025;
 
 const scoreFit = (errors: readonly number[]): number => {
   const avgErr = errors.reduce((sum, val) => sum + val, 0) / errors.length;
@@ -157,6 +175,7 @@ const scoreFit = (errors: readonly number[]): number => {
 const classifyPattern = (
   abXa: number,
   bcAb: number,
+  cdBc: number,
   xdXa: number,
   xc: number,
   xa: number,
@@ -169,6 +188,8 @@ const classifyPattern = (
       abXa <= spec.abMax &&
       bcAb >= spec.bcMin &&
       bcAb <= spec.bcMax &&
+      cdBc >= spec.cdMin * (1 - PROJECTION_SLACK) &&
+      cdBc <= spec.cdMax * (1 + PROJECTION_SLACK) &&
       xdXa >= spec.xdMin &&
       xdXa <= spec.xdMax
     ) {
@@ -238,12 +259,14 @@ const matchHarmonic = (
   const xdXa = Math.abs(a.price - d.price) / xa;
   const xc = Math.abs(c.price - x.price);
   const cd = Math.abs(c.price - d.price);
+  const cdBc = cd / bc;
   const cExtendsBeyondA =
     direction === "bullish" ? c.price > a.price : c.price < a.price;
 
   const matched = classifyPattern(
     abXa,
     bcAb,
+    cdBc,
     xdXa,
     xc,
     xa,
@@ -253,7 +276,7 @@ const matchHarmonic = (
   if (matched === null) return null;
   const bestName = matched.name;
   const bestScore = matched.fitScore;
-  const band = Math.max(xa * 0.025, Math.abs(d.price) * 0.002);
+  const band = xa * PRZ_XA_SHARE;
   const pt = (p: SwingPivot): HarmonicPoint => ({
     barIndex: p.barIndex,
     price: p.price,
@@ -266,6 +289,7 @@ const matchHarmonic = (
     b: pt(b),
     bcAb: Number(bcAb.toFixed(3)),
     c: pt(c),
+    cdBc: Number(cdBc.toFixed(3)),
     d: pt(d),
     direction,
     fitScore: bestScore,
@@ -288,7 +312,7 @@ interface RawFibLevel {
 const projectSwingFibLevels = (
   pivots: readonly SwingPivot[]
 ): RawFibLevel[] => {
-  const recent = pivots.slice(-5);
+  const recent = pivots.slice(-CONFLUENCE_SWINGS);
   const levels: RawFibLevel[] = [];
   for (let i = 1; i < recent.length; i += 1) {
     const start = itemAt(recent, i - 1);
@@ -393,12 +417,12 @@ export const detectHarmonicFib = (
     if (match !== null) patterns.push(match);
   }
 
-  const atrSeries = atrValues(candles, 14);
-  const fallbackRange = medianBarRange(candles);
-  const latestAtr = atrAt(atrSeries, candles.length - 1, fallbackRange);
-  const lastPrice = itemAt(candles, candles.length - 1).close;
-  const tolerance = Math.max(Math.abs(lastPrice) * 0.004, latestAtr * 0.25);
   const levels = projectSwingFibLevels(swings);
+  const prices = swings.slice(-CONFLUENCE_SWINGS).map((swing) => swing.price);
+  const tolerance = Math.min(
+    itemAt(volatilityScale(candles), candles.length - 1) * CONFLUENCE_ATR,
+    (Math.max(...prices) - Math.min(...prices)) * MAX_CONFLUENCE_SPAN_SHARE
+  );
   const confluenceZones = clusterFibConfluence(levels, tolerance, maxZones);
 
   return {

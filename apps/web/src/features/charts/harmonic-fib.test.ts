@@ -87,13 +87,13 @@ describe("harmonic-fib", () => {
     ]);
     expect(detectHarmonicFib(butterfly).patterns[0]?.name).toBe("Butterfly");
 
-    // Bearish Crab: X=200, A=100, B=150 (0.50), C=120 (0.60), D=261.8 (1.618 of XA)
+    // Bearish Crab: X=200, A=100, B=150 (0.50), C=106 (0.88), D=261.8 (1.618 of XA, 3.54 of BC)
     const crab = buildWaypointCandles([
       [0, 180],
       [3, 200],
       [7, 100],
       [11, 150],
-      [15, 120],
+      [15, 106],
       [19, 261.8],
       [23, 230],
     ]);
@@ -374,5 +374,40 @@ describe("harmonic-fib", () => {
     expect(detectHarmonicFib(bearCypher).patterns[0]?.direction).toBe(
       "bearish"
     );
+  });
+
+  it("rejects a pattern whose CD leg does not fit its BC projection", () => {
+    // AB, BC and XD all fit a Crab, but CD is 6.6 times BC (a Crab allows 3.618).
+    const longCd = buildWaypointCandles([
+      [0, 180],
+      [3, 200],
+      [7, 100],
+      [11, 150],
+      [15, 130],
+      [19, 261.8],
+      [23, 230],
+    ]);
+    expect(detectHarmonicFib(longCd).patterns).toEqual([]);
+  });
+
+  it("keeps confluence zones narrower than the swing on a high-priced intraday chart", () => {
+    // $1 swings on a $600 stock: a share of price would merge every level.
+    const intraday = buildWaypointCandles([
+      [0, 600.4],
+      [5, 600],
+      [12, 601],
+      [19, 600.3],
+      [26, 600.9],
+      [33, 600.1],
+      [40, 600.7],
+    ]).map((candle) => ({
+      ...candle,
+      high: candle.close + 0.02,
+      low: candle.close - 0.02,
+    }));
+    const { confluenceZones } = detectHarmonicFib(intraday);
+    expect(confluenceZones.length).toBeGreaterThan(1);
+    for (const zone of confluenceZones)
+      expect(zone.high - zone.low).toBeLessThan(0.06);
   });
 });

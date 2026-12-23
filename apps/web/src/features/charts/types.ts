@@ -358,8 +358,6 @@ export type StructureStudiesSelection = Readonly<
 >;
 export type StructureStudiesModel = Readonly<{
   barCount: number;
-  fingerprint: string;
-  lastTimestamp: number;
   mtfStructure: MtfMarketStructureResult | null;
   smcObFvg: SmcOrderBlocksFvgResult | null;
   liquiditySweep: LiquiditySweepResult | null;
@@ -370,6 +368,8 @@ export type StructureStudiesModel = Readonly<{
 export type StructureStudiesOverlay = Readonly<{
   model: StructureStudiesModel;
   selection: StructureStudiesSelection;
+  /** Free badge row below the Footprint and Bubbles badges (0 = none shown). */
+  badgeRow: number;
 }>;
 export type CrosshairDetail = Readonly<{
   timestamp: number;

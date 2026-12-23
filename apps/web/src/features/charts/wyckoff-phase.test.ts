@@ -149,90 +149,146 @@ describe("wyckoff-phase", () => {
     ]);
   });
 
-  it("handles zero-volume feeds, Phase D without sustained Phase E, and non-bouncing monotonic trends", () => {
-    const noVol = Array.from({ length: 20 }, (_, i) => {
-      if (i < 5)
+  // Decline into a climax at 100 (bar 4), reaction to 114 (bar 6), then a quiet range.
+  const rangeAfterClimax = (volume?: number): DisplayCandle[] => [
+    bar(0, 130, 131, 127, 128, volume),
+    bar(1, 128, 129, 122, 123, volume),
+    bar(2, 123, 124, 116, 117, volume),
+    bar(3, 117, 118, 108, 110, volume),
+    bar(4, 110, 111, 100, 104, volume),
+    bar(5, 104, 109, 103, 108, volume),
+    bar(6, 108, 114, 107, 113, volume),
+    ...Array.from({ length: 8 }, (_, k) =>
+      bar(7 + k, 107, 109, 106, 108, volume)
+    ),
+  ];
+  const kinds = (candles: readonly DisplayCandle[]) =>
+    detectWyckoffPhase(candles).events.map((event) => event.kind);
+
+  it("finds no range in a steady trend, in either direction", () => {
+    for (const slope of [1, -1]) {
+      const trend = Array.from({ length: 160 }, (_, i) => {
+        const open = 300 + slope * (i - 1) + Math.sin(i - 1) * 1.5;
+        const close = 300 + slope * i + Math.sin(i) * 1.5;
         return bar(
           i,
-          120 - i * 4,
-          121 - i * 4,
-          116 - i * 4,
-          117 - i * 4,
-          undefined
+          open,
+          Math.max(open, close) + 0.5,
+          Math.min(open, close) - 0.5,
+          close
         );
-      if (i === 5) return bar(i, 100, 101, 95, 98, undefined);
-      if (i === 7) return bar(i, 102, 112, 101, 111, undefined);
-      if (i === 12) return bar(i, 100, 101, 96, 98, undefined);
-      if (i === 17) return bar(i, 111, 116, 110, 115, undefined);
-      if (i >= 18) return bar(i, 112, 113, 108, 110, undefined);
-      return bar(i, 103, 106, 101, 104, undefined);
-    });
-    const res = detectWyckoffPhase(noVol);
-    expect(res.schematic).toBe("accumulation");
-    expect(res.phase).toBe("D");
+      });
+      expect(detectWyckoffPhase(trend).schematic).toBe("none");
+    }
+  });
 
-    // Monotonic gap-down after SC so AR high <= SC low -> height <= 0 -> none
-    const crash = Array.from({ length: 20 }, (_, i) =>
-      bar(i, 200 - i * 10, 201 - i * 10, 198 - i * 10, 199 - i * 10)
+  it("drops a range when price leaves it through the climax side", () => {
+    const candles = rangeAfterClimax();
+    expect(detectWyckoffPhase(candles).phase).toBe("A");
+    // One deep close is enough; three shallow closes in a row are too.
+    expect(
+      detectWyckoffPhase([...candles, bar(15, 106, 106, 90, 91)]).schematic
+    ).toBe("none");
+    const slipping = [
+      ...candles,
+      bar(15, 104, 105, 98, 99),
+      bar(16, 99, 101, 97, 98.5),
+    ];
+    expect(detectWyckoffPhase(slipping).schematic).toBe("accumulation");
+    expect(
+      detectWyckoffPhase([...slipping, bar(17, 98, 100, 97, 98)]).schematic
+    ).toBe("none");
+  });
+
+  it("requires climax volume when the feed has volume", () => {
+    expect(kinds(rangeAfterClimax())).toEqual(["SC", "AR"]);
+    const noVolume = rangeAfterClimax().map(({ volume: _, ...rest }) => rest);
+    expect(kinds(noVolume)).toEqual(["SC", "AR"]);
+    const quietLow = rangeAfterClimax().map((candle, i) =>
+      i === 4 ? { ...candle, volume: 10 } : candle
     );
-    expect(detectWyckoffPhase(crash).schematic).toBe("none");
+    expect(detectWyckoffPhase(quietLow).schematic).toBe("none");
+  });
 
-    // Monotonic gap-up after BC so AR low >= BC high -> height <= 0 -> none
-    const meltUp = Array.from({ length: 20 }, (_, i) =>
-      bar(i, 100 + i * 10, 101 + i * 10, 98 + i * 10, 99 + i * 10)
-    );
-    expect(detectWyckoffPhase(meltUp).schematic).toBe("none");
+  it("reports a Spring before any test and demotes a failed breakout", () => {
+    const spring = [...rangeAfterClimax(), bar(15, 105, 106, 98.5, 102)];
+    expect(detectWyckoffPhase(spring).phase).toBe("C");
+    expect(kinds(spring)).toEqual(["SC", "AR", "Spring"]);
+    const breakout = [...spring, bar(16, 104, 116, 104, 115)];
+    expect(detectWyckoffPhase(breakout).phase).toBe("D");
+    const failed = [...breakout, bar(17, 115, 115, 101, 102)];
+    expect(detectWyckoffPhase(failed).phase).toBe("C");
+    // Back inside the upper half after a sustained markup: Phase D again, not E.
+    const markup = [
+      ...breakout,
+      bar(17, 115, 118, 114.5, 117),
+      bar(18, 117, 119, 116, 118),
+    ];
+    expect(detectWyckoffPhase(markup).phase).toBe("E");
+    expect(
+      detectWyckoffPhase([...markup, bar(19, 118, 118, 109, 110)]).phase
+    ).toBe("D");
+  });
 
-    // Spring occurring BEFORE any ST is classified as Spring (Phase C), not stolen by ST
-    const directSpring = [
-      bar(0, 130, 131, 127, 128, 100),
-      bar(1, 128, 129, 122, 123, 120),
-      bar(2, 123, 124, 116, 117, 140),
-      bar(3, 117, 118, 108, 110, 180),
-      bar(4, 110, 111, 100, 104, 300), // SC at 100
-      bar(5, 104, 109, 103, 108, 180),
-      bar(6, 108, 114, 107, 113, 160), // AR at 114
-      ...Array.from({ length: 8 }, (_, k) =>
-        bar(7 + k, 107, 109, 106, 108, 100)
+  it("closes the box at the breakout and retires it long after", () => {
+    const markup = [
+      ...rangeAfterClimax(),
+      bar(15, 108, 116, 108, 115),
+      bar(16, 115, 117, 114.5, 116),
+      bar(17, 116, 118, 115.5, 117),
+    ];
+    const flatAbove = (count: number) => [
+      ...markup,
+      ...Array.from({ length: count }, (_, k) =>
+        bar(18 + k, 117, 118, 116, 117)
       ),
-      bar(15, 105, 106, 98.5, 102, 100), // Low volume Spring before any ST!
     ];
-    const directSpringRes = detectWyckoffPhase(directSpring, {
-      maxLookbackBars: 1, // Also verifies clamping small maxLookbackBars never throws
+    const held = detectWyckoffPhase(flatAbove(100));
+    expect(held.phase).toBe("E");
+    expect(held.range?.endIndex).toBe(17);
+    expect(detectWyckoffPhase(flatAbove(170)).schematic).toBe("none");
+  });
+
+  it("moves on to the distribution range that follows an accumulation", () => {
+    const top = [
+      ...rangeAfterClimax(),
+      bar(15, 108, 116, 108, 115),
+      bar(16, 115, 120, 114, 119),
+      bar(17, 119, 126, 118, 125),
+      bar(18, 125, 134, 124, 131, 200), // buying climax at 134
+      bar(19, 131, 132, 124, 125),
+      bar(20, 125, 126, 117, 119), // reaction to 117
+      ...Array.from({ length: 9 }, (_, k) => bar(21 + k, 121, 125, 120, 123)),
+    ];
+    const res = detectWyckoffPhase(top);
+    expect(res.schematic).toBe("distribution");
+    expect(res.range).toMatchObject({
+      midpoint: 125.5,
+      resistance: 134,
+      startIndex: 18,
+      support: 117,
     });
-    expect(directSpringRes.phase).toBe("C");
-    expect(directSpringRes.events.map((e) => e.kind)).toEqual([
-      "SC",
-      "AR",
-      "Spring",
-    ]);
+  });
 
-    // Failed breakout collapsing back below midpoint demotes out of Phase D
-    const failedBreakout = [
-      ...directSpring,
-      bar(16, 104, 116, 104, 115, 200), // SOS
-      bar(17, 115, 115, 101, 102, 200), // Collapse below midpoint (107)
+  it("ignores a low that a deeper low replaces before any reaction", () => {
+    const candles = rangeAfterClimax();
+    const deeper = [
+      bar(0, 150, 151, 147, 148),
+      bar(1, 148, 149, 142, 143),
+      bar(2, 143, 144, 134, 136),
+      bar(3, 136, 138, 135, 137),
+      bar(4, 137, 138, 135, 136),
+      ...candles.map((candle, i) => ({
+        ...candle,
+        id: `deep-${i}`,
+        timestamp: candle.timestamp + 5 * 3_600_000,
+      })),
     ];
-    expect(detectWyckoffPhase(failedBreakout).phase).toBe("C");
+    expect(detectWyckoffPhase(deeper).range?.startIndex).toBe(9);
+  });
 
-    // UTAD occurring BEFORE any ST in distribution is classified as UTAD (Phase C)
-    const directUtad = [
-      bar(0, 70, 73, 69, 72, 100),
-      bar(1, 72, 78, 71, 77, 120),
-      bar(2, 77, 84, 76, 83, 140),
-      bar(3, 83, 92, 82, 90, 180),
-      bar(4, 90, 100, 89, 96, 300), // BC at 100
-      bar(5, 96, 97, 91, 92, 180),
-      bar(6, 92, 93, 86, 87, 160), // AR at 86
-      ...Array.from({ length: 8 }, (_, k) => bar(7 + k, 92, 94, 91, 93, 100)),
-      bar(15, 95, 101.5, 94, 98, 100), // Low volume UTAD before any ST!
-    ];
-    const directUtadRes = detectWyckoffPhase(directUtad);
-    expect(directUtadRes.phase).toBe("C");
-    expect(directUtadRes.events.map((e) => e.kind)).toEqual([
-      "BC",
-      "AR",
-      "UTAD",
-    ]);
+  it("returns no range when a candle is not finite", () => {
+    const candles = [...rangeAfterClimax(), bar(15, 107, Number.NaN, 106, 108)];
+    expect(detectWyckoffPhase(candles).schematic).toBe("none");
   });
 });

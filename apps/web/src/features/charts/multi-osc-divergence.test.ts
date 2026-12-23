@@ -117,11 +117,17 @@ describe("multi-osc-divergence", () => {
       minSeparationBars: 3,
     });
     expect(res.divergences.some((d) => d.kind === "hidden")).toBe(true);
-    expect(
-      res.divergences.some(
-        (d) => d.tier === "single" || d.tier === "multi" || d.tier === "strong"
-      )
-    ).toBe(true);
+    for (const d of res.divergences) {
+      expect(d.confirmations).toBe(d.oscillators.length);
+      expect(d.tier).toBe(
+        d.confirmations === 1
+          ? "single"
+          : d.confirmations === 2
+            ? "multi"
+            : "strong"
+      );
+    }
+    expect(new Set(res.divergences.map((d) => d.tier)).size).toBe(3);
 
     // Narrow maxSeparationBars skips wide pairs
     const strict = detectMultiOscDivergence(makeSeries(closes), {
@@ -129,5 +135,52 @@ describe("multi-osc-divergence", () => {
       minSeparationBars: 2,
     });
     expect(strict.divergences).toEqual([]);
+  });
+
+  it("compares with the nearest swing that is far enough, not only the last one", () => {
+    // Capitulation low at 36, then a wobble low at 45 and a lower low at 48.
+    const closes = Array.from(
+      { length: 32 },
+      (_, i) => 120 + (i % 2 === 0 ? 0.5 : -0.5)
+    );
+    closes.push(112, 104, 96, 90, 86, 91, 97, 101, 103, 101, 98, 94, 90, 87);
+    closes.push(88.5, 88, 85.5, 89, 93, 97);
+    const pairs = (maxSeparationBars: number) =>
+      detectMultiOscDivergence(makeSeries(closes), {
+        maxSeparationBars,
+        minConfirmations: 1,
+      })
+        .divergences.filter((d) => d.direction === "bullish")
+        .map((d) => [d.startIndex, d.endIndex, d.kind]);
+    expect(pairs(60)).toContainEqual([36, 48, "regular"]);
+    expect(pairs(8)).not.toContainEqual([36, 48, "regular"]);
+  });
+
+  it("ignores a shallower low right after a deeper one", () => {
+    const closes = Array.from(
+      { length: 32 },
+      (_, i) => 120 + (i % 2 === 0 ? 0.5 : -0.5)
+    );
+    // Lows at 36 (86), 45 (84) and 48 (85): the last is part of the swing at 45.
+    closes.push(112, 104, 96, 90, 86, 91, 97, 101, 103, 101, 98, 94, 90, 84);
+    closes.push(88, 87, 85, 89, 93, 97);
+    const ends = detectMultiOscDivergence(makeSeries(closes), {
+      minConfirmations: 1,
+    })
+      .divergences.filter((d) => d.direction === "bullish")
+      .map((d) => d.endIndex);
+    expect(ends).toContain(45);
+    expect(ends).not.toContain(48);
+  });
+
+  it("needs an earlier swing at the minimum distance", () => {
+    // The first two lows are 3 bars apart, and no older low exists.
+    const closes = [104, 102, 100, 103, 101, 99, 103, 106, 108, 110];
+    for (let i = 0; i < 20; i += 1) closes.push(111 + i);
+    const res = detectMultiOscDivergence(makeSeries(closes), {
+      minConfirmations: 0,
+      minSeparationBars: 5,
+    });
+    expect(res.divergences).toEqual([]);
   });
 });

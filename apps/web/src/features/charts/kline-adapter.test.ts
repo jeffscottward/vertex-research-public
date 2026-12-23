@@ -1708,7 +1708,7 @@ describe("pinned KLine browser adapter (authored, not executed)", () => {
     const stSel = { ...DEFAULT_STRUCTURE_STUDIES, mtfStructure: true };
     const stModel = computeStructureStudies([b1, b2], stSel);
     if (stModel === null) throw new Error("Expected structure studies model");
-    const stOverlay = { model: stModel, selection: stSel };
+    const stOverlay = { badgeRow: 0, model: stModel, selection: stSel };
     renderer.setStructureStudies?.(stOverlay);
     expect(fake.createOverlay).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1721,7 +1721,7 @@ describe("pinned KLine browser adapter (authored, not executed)", () => {
     expect(fake.createOverlay).not.toHaveBeenCalled();
     expect(() =>
       renderer.setStructureStudies?.({
-        model: stModel,
+        ...stOverlay,
         selection: DEFAULT_STRUCTURE_STUDIES,
       })
     ).toThrow(TypeError);

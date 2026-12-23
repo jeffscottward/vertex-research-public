@@ -1,11 +1,11 @@
 import {
   allFiniteCandles,
-  atrAt,
-  atrValues,
+  detectSwingPivots,
   itemAt,
-  medianBarRange,
   positiveVolume,
   type StructureBar,
+  type SwingPivot,
+  volatilityScale,
 } from "./structure-primitives.ts";
 
 // Study #7: Wyckoff Phase Mapper (quants.md #7).
@@ -50,9 +50,80 @@ export type WyckoffPhaseResult = Readonly<{
   events: readonly WyckoffEvent[];
 }>;
 
-export type WyckoffOptions = Readonly<{
-  maxLookbackBars?: number;
-}>;
+type Schematic = Exclude<WyckoffSchematic, "none">;
+
+// Bars of context before a climax, and the trend it must end (in ATR).
+const TREND_BARS = 20;
+const MIN_TREND_ATR = 3;
+// The reaction off the climax must open a real range, and price must respect
+// the climax for this many bars before the range is reported.
+const MIN_REACTION_ATR = 1.5;
+const MIN_RANGE_BARS = 10;
+// A range fails after this many closes in a row beyond the climax, or after one
+// close beyond it by half the range height.
+const FAILED_CLOSES = 3;
+const FAILED_CLOSE_DEPTH = 0.5;
+// A completed range stops being reported this many bars after its breakout.
+const MAX_BREAKOUT_AGE = 160;
+const PIVOT_BARS = 2;
+
+const EVENT_NAMES = Object.freeze({
+  accumulation: {
+    backup: "LPS",
+    breakout: "SOS",
+    climax: "SC",
+    shakeout: "Spring",
+  },
+  distribution: {
+    backup: "LPSY",
+    breakout: "SOW",
+    climax: "BC",
+    shakeout: "UTAD",
+  },
+} as const);
+
+/**
+ * Distribution is accumulation upside down. A view flips prices for the
+ * distribution side, so one set of rules maps both: "support" is always the
+ * climax side and "resistance" the reaction side.
+ */
+interface SideView {
+  bars: readonly StructureBar[];
+  scale: readonly number[];
+  schematic: Schematic;
+  sign: 1 | -1;
+}
+
+const viewOf = (
+  candles: readonly StructureBar[],
+  scale: readonly number[],
+  schematic: Schematic
+): SideView =>
+  schematic === "accumulation"
+    ? { bars: candles, scale, schematic, sign: 1 }
+    : {
+        bars: candles.map((bar) => ({
+          ...bar,
+          close: -bar.close,
+          high: -bar.low,
+          low: -bar.high,
+          open: -bar.open,
+        })),
+        scale,
+        schematic,
+        sign: -1,
+      };
+
+interface RangeSeed {
+  arIndex: number;
+  climaxIndex: number;
+  failedIndex: number | null;
+  /** First bar at which the range is known. */
+  qualifiedIndex: number;
+  resistance: number;
+  support: number;
+  view: SideView;
+}
 
 const emptyResult = (): WyckoffPhaseResult => ({
   events: [],
@@ -62,283 +133,252 @@ const emptyResult = (): WyckoffPhaseResult => ({
   tradingAuthority: false,
 });
 
-const findExtremeIndex = (
-  candles: readonly StructureBar[],
-  start: number,
-  end: number,
-  kind: "high" | "low"
-): number => {
-  let bestIndex = start;
-  let bestPrice =
-    kind === "high" ? itemAt(candles, start).high : itemAt(candles, start).low;
-  for (let i = start + 1; i <= end; i += 1) {
-    const bar = itemAt(candles, i);
-    const val = kind === "high" ? bar.high : bar.low;
-    if (kind === "high" ? val > bestPrice : val < bestPrice) {
-      bestPrice = val;
-      bestIndex = i;
-    }
+/** A new low that ends a decline, on volume that is not below average. */
+const isClimax = (view: SideView, index: number): boolean => {
+  const bar = itemAt(view.bars, index);
+  let trendHigh = bar.high;
+  let volumeSum = 0;
+  const start = Math.max(0, index - TREND_BARS);
+  for (let i = start; i < index; i += 1) {
+    const prior = itemAt(view.bars, i);
+    if (prior.low <= bar.low) return false;
+    trendHigh = Math.max(trendHigh, prior.high);
+    volumeSum += positiveVolume(prior.volume);
   }
-  return bestIndex;
+  if (trendHigh - bar.low < itemAt(view.scale, index) * MIN_TREND_ATR)
+    return false;
+  return positiveVolume(bar.volume) >= volumeSum / (index - start);
 };
 
-const eventAt = (
-  candles: readonly StructureBar[],
-  kind: WyckoffEventKind,
-  barIndex: number,
-  useHigh: boolean
-): WyckoffEvent => {
-  const bar = itemAt(candles, barIndex);
-  return {
-    barIndex,
-    kind,
-    price: useHigh ? bar.high : bar.low,
-    timestamp: bar.timestamp,
-  };
-};
-
-const determinePhase = (
-  candles: readonly StructureBar[],
-  schematic: "accumulation" | "distribution",
-  range: WyckoffTradingRange,
-  hasSt: boolean,
-  hasPhaseC: boolean,
-  breakoutIndex: number | null
-): WyckoffPhase => {
-  if (breakoutIndex !== null) {
-    const lastBar = itemAt(candles, candles.length - 1);
-    const holdsBreakoutSide =
-      schematic === "accumulation"
-        ? lastBar.close >= range.midpoint
-        : lastBar.close <= range.midpoint;
-    if (holdsBreakoutSide) {
-      const tailCount = candles.length - 1 - breakoutIndex;
-      if (tailCount >= 2) {
-        const prevBar = itemAt(candles, candles.length - 2);
-        const sustained =
-          schematic === "accumulation"
-            ? lastBar.close > range.resistance &&
-              prevBar.close > range.resistance
-            : lastBar.close < range.support && prevBar.close < range.support;
-        if (sustained) return "E";
-      }
-      return "D";
-    }
+const findFailure = (
+  view: SideView,
+  climaxIndex: number,
+  support: number,
+  height: number
+): number | null => {
+  let closesBelow = 0;
+  for (let i = climaxIndex + 1; i < view.bars.length; i += 1) {
+    const { close } = itemAt(view.bars, i);
+    closesBelow = close < support ? closesBelow + 1 : 0;
+    if (
+      closesBelow >= FAILED_CLOSES ||
+      close < support - height * FAILED_CLOSE_DEPTH
+    )
+      return i;
   }
-  if (hasPhaseC) return "C";
-  if (hasSt) return "B";
-  return "A";
+  return null;
 };
 
-const mapAccumulation = (
-  candles: readonly StructureBar[],
-  windowStart: number,
-  scIndex: number
-): WyckoffPhaseResult => {
-  const lastIndex = candles.length - 1;
-  const arSearchEnd = Math.min(
-    lastIndex,
-    scIndex + Math.max(4, Math.floor((lastIndex - scIndex) * 0.45))
-  );
-  const arIndex = findExtremeIndex(candles, scIndex + 1, arSearchEnd, "high");
-  const support = itemAt(candles, scIndex).low;
-  const resistance = itemAt(candles, arIndex).high;
+const seedFromClimax = (
+  view: SideView,
+  climax: SwingPivot,
+  laterPivots: readonly SwingPivot[]
+): RangeSeed | null => {
+  const minHeight = itemAt(view.scale, climax.barIndex) * MIN_REACTION_ATR;
+  for (const pivot of laterPivots) {
+    // A lower low before any reaction: this was not the climax.
+    if (pivot.kind === "low" && pivot.price < climax.price) return null;
+    const height = pivot.price - climax.price;
+    if (pivot.kind === "low" || height < minHeight) continue;
+    const qualifiedIndex = Math.max(
+      pivot.barIndex + PIVOT_BARS,
+      climax.barIndex + MIN_RANGE_BARS
+    );
+    const failedIndex = findFailure(
+      view,
+      climax.barIndex,
+      climax.price,
+      height
+    );
+    if (
+      qualifiedIndex >= view.bars.length ||
+      (failedIndex !== null && failedIndex <= qualifiedIndex)
+    )
+      return null;
+    return {
+      arIndex: pivot.barIndex,
+      climaxIndex: climax.barIndex,
+      failedIndex,
+      qualifiedIndex,
+      resistance: pivot.price,
+      support: climax.price,
+      view,
+    };
+  }
+  return null;
+};
+
+const findSeeds = (view: SideView): RangeSeed[] => {
+  const pivots = detectSwingPivots(view.bars, PIVOT_BARS, PIVOT_BARS);
+  const seeds: RangeSeed[] = [];
+  pivots.forEach((pivot, index) => {
+    if (pivot.kind !== "low" || !isClimax(view, pivot.barIndex)) return;
+    const seed = seedFromClimax(view, pivot, pivots.slice(index + 1));
+    if (seed !== null) seeds.push(seed);
+  });
+  return seeds;
+};
+
+interface MappedRange {
+  breakoutIndex: number | null;
+  events: readonly WyckoffEvent[];
+  hasShakeout: boolean;
+  hasTest: boolean;
+  /** First bar of a markup or markdown that held for two closes. */
+  sustainedIndex: number | null;
+}
+
+const mapRange = (seed: RangeSeed): MappedRange => {
+  const { resistance, support, view } = seed;
+  const { bars, sign } = view;
+  const names = EVENT_NAMES[view.schematic];
   const height = resistance - support;
-  if (height <= 0) return emptyResult();
-  const events: WyckoffEvent[] = [
-    eventAt(candles, "SC", scIndex, false),
-    eventAt(candles, "AR", arIndex, true),
-  ];
+  const climaxVolume = positiveVolume(itemAt(bars, seed.climaxIndex).volume);
+  const events: WyckoffEvent[] = [];
+  const add = (
+    kind: WyckoffEventKind,
+    barIndex: number,
+    edge: "high" | "low"
+  ): void => {
+    const bar = itemAt(bars, barIndex);
+    events.push({
+      barIndex,
+      kind,
+      price: sign * bar[edge],
+      timestamp: bar.timestamp,
+    });
+  };
+  add(names.climax, seed.climaxIndex, "low");
+  add("AR", seed.arIndex, "high");
 
-  const scVol = positiveVolume(itemAt(candles, scIndex).volume);
-  let stIndex: number | null = null;
-  let springIndex: number | null = null;
-  let sosIndex: number | null = null;
-  let lpsIndex: number | null = null;
-
-  for (let i = arIndex + 1; i <= lastIndex; i += 1) {
-    const bar = itemAt(candles, i);
-    if (
-      springIndex === null &&
-      sosIndex === null &&
-      bar.low < support &&
-      bar.close >= support
-    ) {
-      springIndex = i;
-      events.push(eventAt(candles, "Spring", i, false));
+  let testIndex: number | null = null;
+  let shakeoutIndex: number | null = null;
+  let breakoutIndex: number | null = null;
+  let backupIndex: number | null = null;
+  let sustainedIndex: number | null = null;
+  for (let i = seed.arIndex + 1; i < bars.length; i += 1) {
+    const bar = itemAt(bars, i);
+    if (breakoutIndex === null) {
+      if (bar.close > resistance) {
+        breakoutIndex = i;
+        add(names.breakout, i, "high");
+      } else if (
+        shakeoutIndex === null &&
+        bar.low < support &&
+        bar.close >= support
+      ) {
+        shakeoutIndex = i;
+        add(names.shakeout, i, "low");
+      } else if (
+        testIndex === null &&
+        bar.low >= support &&
+        bar.low <= support + height * 0.25 &&
+        positiveVolume(bar.volume) <= climaxVolume * 1.15
+      ) {
+        testIndex = i;
+        add("ST", i, "low");
+      }
       continue;
     }
     if (
-      stIndex === null &&
-      sosIndex === null &&
-      bar.low >= support &&
-      bar.low <= support + height * 0.25 &&
-      bar.close >= support &&
-      (scVol === 0 || positiveVolume(bar.volume) <= scVol * 1.15)
-    ) {
-      stIndex = i;
-      events.push(eventAt(candles, "ST", i, false));
-      continue;
-    }
-    if (sosIndex === null && bar.close > resistance) {
-      sosIndex = i;
-      events.push(eventAt(candles, "SOS", i, true));
-      continue;
-    }
+      sustainedIndex === null &&
+      i >= breakoutIndex + 2 &&
+      bar.close > resistance &&
+      itemAt(bars, i - 1).close > resistance
+    )
+      sustainedIndex = i;
     if (
-      sosIndex !== null &&
-      lpsIndex === null &&
+      backupIndex === null &&
       bar.low <= resistance + height * 0.15 &&
       bar.low >= support + height * 0.5 &&
       bar.close >= bar.open
     ) {
-      lpsIndex = i;
-      events.push(eventAt(candles, "LPS", i, false));
+      backupIndex = i;
+      add(names.backup, i, "low");
     }
   }
-
-  const range: WyckoffTradingRange = {
-    endIndex: lastIndex,
-    midpoint: (support + resistance) / 2,
-    resistance,
-    startIndex: Math.max(windowStart, scIndex),
-    support,
-  };
-  const phase = determinePhase(
-    candles,
-    "accumulation",
-    range,
-    stIndex !== null,
-    springIndex !== null,
-    sosIndex
-  );
   return {
+    breakoutIndex,
     events,
-    phase,
-    range,
-    schematic: "accumulation",
-    tradingAuthority: false,
+    hasShakeout: shakeoutIndex !== null,
+    hasTest: testIndex !== null,
+    sustainedIndex,
   };
 };
 
-const mapDistribution = (
-  candles: readonly StructureBar[],
-  windowStart: number,
-  bcIndex: number
-): WyckoffPhaseResult => {
-  const lastIndex = candles.length - 1;
-  const arSearchEnd = Math.min(
-    lastIndex,
-    bcIndex + Math.max(4, Math.floor((lastIndex - bcIndex) * 0.45))
-  );
-  const arIndex = findExtremeIndex(candles, bcIndex + 1, arSearchEnd, "low");
-  const resistance = itemAt(candles, bcIndex).high;
-  const support = itemAt(candles, arIndex).low;
-  const height = resistance - support;
-  if (height <= 0) return emptyResult();
-  const events: WyckoffEvent[] = [
-    eventAt(candles, "BC", bcIndex, true),
-    eventAt(candles, "AR", arIndex, false),
-  ];
-
-  const bcVol = positiveVolume(itemAt(candles, bcIndex).volume);
-  let stIndex: number | null = null;
-  let utadIndex: number | null = null;
-  let sowIndex: number | null = null;
-  let lpsyIndex: number | null = null;
-
-  for (let i = arIndex + 1; i <= lastIndex; i += 1) {
-    const bar = itemAt(candles, i);
-    if (
-      utadIndex === null &&
-      sowIndex === null &&
-      bar.high > resistance &&
-      bar.close <= resistance
-    ) {
-      utadIndex = i;
-      events.push(eventAt(candles, "UTAD", i, true));
-      continue;
-    }
-    if (
-      stIndex === null &&
-      sowIndex === null &&
-      bar.high <= resistance &&
-      bar.high >= resistance - height * 0.25 &&
-      bar.close <= resistance &&
-      (bcVol === 0 || positiveVolume(bar.volume) <= bcVol * 1.15)
-    ) {
-      stIndex = i;
-      events.push(eventAt(candles, "ST", i, true));
-      continue;
-    }
-    if (sowIndex === null && bar.close < support) {
-      sowIndex = i;
-      events.push(eventAt(candles, "SOW", i, false));
-      continue;
-    }
-    if (
-      sowIndex !== null &&
-      lpsyIndex === null &&
-      bar.high >= support - height * 0.15 &&
-      bar.high <= resistance - height * 0.5 &&
-      bar.close <= bar.open
-    ) {
-      lpsyIndex = i;
-      events.push(eventAt(candles, "LPSY", i, true));
-    }
+const phaseOf = (seed: RangeSeed, mapped: MappedRange): WyckoffPhase => {
+  const { bars } = seed.view;
+  const { close } = itemAt(bars, bars.length - 1);
+  const midpoint = (seed.support + seed.resistance) / 2;
+  if (mapped.breakoutIndex !== null && close >= midpoint) {
+    const sustained =
+      mapped.sustainedIndex !== null &&
+      close > seed.resistance &&
+      itemAt(bars, bars.length - 2).close > seed.resistance;
+    return sustained ? "E" : "D";
   }
-
-  const range: WyckoffTradingRange = {
-    endIndex: lastIndex,
-    midpoint: (support + resistance) / 2,
-    resistance,
-    startIndex: Math.max(windowStart, bcIndex),
-    support,
-  };
-  const phase = determinePhase(
-    candles,
-    "distribution",
-    range,
-    stIndex !== null,
-    utadIndex !== null,
-    sowIndex
-  );
-  return {
-    events,
-    phase,
-    range,
-    schematic: "distribution",
-    tradingAuthority: false,
-  };
+  if (mapped.hasShakeout) return "C";
+  return mapped.hasTest ? "B" : "A";
 };
 
+/** The earliest range of either side whose climax is at or after `from`. */
+const nextSeed = (
+  seeds: readonly RangeSeed[],
+  from: number
+): RangeSeed | null => {
+  let best: RangeSeed | null = null;
+  for (const seed of seeds) {
+    if (seed.climaxIndex < from) continue;
+    if (best === null || seed.qualifiedIndex < best.qualifiedIndex) best = seed;
+  }
+  return best;
+};
+
+/**
+ * Walks the ranges in time order. A range stays current until it fails or
+ * until a range that starts after its breakout replaces it, so an added bar
+ * never moves the climax, the reaction, or the levels of the current range.
+ */
 export const detectWyckoffPhase = (
-  candles: readonly StructureBar[],
-  options: WyckoffOptions = {}
+  candles: readonly StructureBar[]
 ): WyckoffPhaseResult => {
-  if (!allFiniteCandles(candles) || candles.length < 16) return emptyResult();
-
-  const maxLookback = Math.max(16, Math.trunc(options.maxLookbackBars ?? 160));
-  const windowStart = Math.max(0, candles.length - maxLookback);
-  const windowLen = candles.length - windowStart;
-  const climaxEnd = windowStart + Math.floor(windowLen * 0.55);
-
-  const atrSeries = atrValues(candles, 14);
-  const fallbackRange = medianBarRange(candles);
-  const scale = atrAt(atrSeries, climaxEnd, fallbackRange);
-  if (scale <= 0) return emptyResult();
-
-  const startClose = itemAt(candles, windowStart).close;
-  const scIndex = findExtremeIndex(candles, windowStart + 1, climaxEnd, "low");
-  const bcIndex = findExtremeIndex(candles, windowStart + 1, climaxEnd, "high");
-  const dropIntoSc = startClose - itemAt(candles, scIndex).low;
-  const rallyIntoBc = itemAt(candles, bcIndex).high - startClose;
-
-  if (dropIntoSc >= scale * 1.5 && dropIntoSc >= rallyIntoBc) {
-    return mapAccumulation(candles, windowStart, scIndex);
-  }
-  if (rallyIntoBc >= scale * 1.5 && rallyIntoBc > dropIntoSc) {
-    return mapDistribution(candles, windowStart, bcIndex);
+  if (!allFiniteCandles(candles)) return emptyResult();
+  const scale = volatilityScale(candles);
+  const seeds = [
+    ...findSeeds(viewOf(candles, scale, "accumulation")),
+    ...findSeeds(viewOf(candles, scale, "distribution")),
+  ];
+  let seed = nextSeed(seeds, 0);
+  while (seed !== null) {
+    const mapped = mapRange(seed);
+    const closedIndex = Math.min(
+      seed.failedIndex ?? candles.length,
+      mapped.sustainedIndex ?? candles.length
+    );
+    const next = nextSeed(seeds, closedIndex);
+    if (next === null) {
+      const lastIndex = candles.length - 1;
+      const expired =
+        mapped.sustainedIndex !== null &&
+        lastIndex - mapped.sustainedIndex > MAX_BREAKOUT_AGE;
+      if (seed.failedIndex !== null || expired) return emptyResult();
+      const { sign, schematic } = seed.view;
+      const edges = [sign * seed.support, sign * seed.resistance];
+      return {
+        events: mapped.events,
+        phase: phaseOf(seed, mapped),
+        range: {
+          endIndex: mapped.sustainedIndex ?? lastIndex,
+          midpoint: (sign * (seed.support + seed.resistance)) / 2,
+          resistance: Math.max(...edges),
+          startIndex: seed.climaxIndex,
+          support: Math.min(...edges),
+        },
+        schematic,
+        tradingAuthority: false,
+      };
+    }
+    seed = next;
   }
   return emptyResult();
 };

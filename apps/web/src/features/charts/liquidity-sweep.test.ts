@@ -192,4 +192,55 @@ describe("liquidity-sweep", () => {
     const orderedRes = detectLiquiditySweeps(ordered);
     expect(orderedRes.sweeps.map((s) => s.barIndex)).toEqual([7, 8]);
   });
+
+  // Highs at 105; bar 9 pierces them by less than the equal-high tolerance.
+  const beforeSweep = [
+    bar(0, 95, 97, 94, 96),
+    bar(1, 96, 99, 95, 98),
+    bar(2, 98, 105, 97, 103),
+    bar(3, 103, 103.5, 99, 100),
+    bar(4, 100, 101, 96, 98),
+    bar(5, 98, 102, 97, 101),
+    bar(6, 101, 103, 100, 102),
+    bar(7, 102, 103.5, 100, 101),
+    bar(8, 101, 102, 99, 100),
+  ];
+  const afterSweep = [
+    bar(10, 101, 102.5, 97, 98),
+    bar(11, 98, 101, 96, 97),
+    bar(12, 97, 100, 95, 96),
+  ];
+
+  it("keeps a shallow sweep after its bar becomes a swing high itself", () => {
+    const candles = [...beforeSweep, bar(9, 100, 105.9, 99, 101)];
+    for (const count of [0, 1, 2, 3]) {
+      const res = detectLiquiditySweeps([
+        ...candles,
+        ...afterSweep.slice(0, count),
+      ]);
+      expect(res.sweeps.map((s) => [s.barIndex, s.levelPrice])).toContainEqual([
+        9, 105,
+      ]);
+      expect(res.pools.find((p) => p.price === 105)?.status).toBe("swept");
+    }
+  });
+
+  it("does not revive a level that a close has broken, and keeps one closed at the level", () => {
+    const broken = detectLiquiditySweeps([
+      ...beforeSweep,
+      bar(9, 100, 105.9, 99, 105.5),
+      ...afterSweep,
+    ]);
+    expect(broken.pools.find((p) => p.price === 105)?.status).toBe("broken");
+    const touched = detectLiquiditySweeps([
+      ...beforeSweep,
+      bar(9, 100, 105, 99, 105),
+      ...afterSweep,
+    ]);
+    expect(touched.pools.find((p) => p.price === 105)).toMatchObject({
+      equalLevel: true,
+      status: "unswept",
+      touches: 2,
+    });
+  });
 });

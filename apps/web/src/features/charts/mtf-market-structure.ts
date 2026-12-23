@@ -1,7 +1,8 @@
 import {
   allFiniteCandles,
   detectSwingPivots,
-  inferTimeframeLabels,
+  type HigherTimeframe,
+  inferTimeframes,
   itemAt,
   type ResampledBar,
   resampleHigherTimeframe,
@@ -11,7 +12,8 @@ import {
 
 // Study #1: Multi-Timeframe (MTF) Market Structure detector (quants.md #1).
 // Detects HH/HL/LH/LL swing labels, BOS (Break of Structure), CHoCH (Change of
-// Character), and LTF/MTF/HTF directional alignment. Display & research only.
+// Character), and LTF/MTF/HTF directional alignment. Higher tiers use closed
+// calendar bars only, so a printed break never disappears. Display & research only.
 
 export type StructureTier = "ltf" | "mtf" | "htf";
 export type StructureBias = "bullish" | "bearish" | "ranging";
@@ -63,10 +65,6 @@ export type MtfMarketStructureResult = Readonly<{
 export type MtfStructureOptions = Readonly<{
   leftBars?: number;
   rightBars?: number;
-  mtfMultiplier?: number;
-  htfMultiplier?: number;
-  mtfCandles?: readonly StructureBar[];
-  htfCandles?: readonly StructureBar[];
 }>;
 
 type TierBar = Readonly<{
@@ -74,27 +72,13 @@ type TierBar = Readonly<{
   high: number;
   low: number;
   close: number;
-  timestamp: number;
+  highTimestamp: number;
+  lowTimestamp: number;
+  endTimestamp: number;
   baseHighIndex: number;
   baseLowIndex: number;
   baseEndIndex: number;
 }>;
-
-const nearestBaseIndex = (
-  candles: readonly StructureBar[],
-  timestamp: number
-): number => {
-  let best = 0;
-  let bestDiff = Math.abs(itemAt(candles, 0).timestamp - timestamp);
-  for (let i = 1; i < candles.length; i += 1) {
-    const diff = Math.abs(itemAt(candles, i).timestamp - timestamp);
-    if (diff < bestDiff) {
-      bestDiff = diff;
-      best = i;
-    }
-  }
-  return best;
-};
 
 const toTierBarsFromBase = (candles: readonly StructureBar[]): TierBar[] =>
   candles.map((bar, index) => ({
@@ -102,41 +86,30 @@ const toTierBarsFromBase = (candles: readonly StructureBar[]): TierBar[] =>
     baseHighIndex: index,
     baseLowIndex: index,
     close: bar.close,
+    endTimestamp: bar.timestamp,
     high: bar.high,
+    highTimestamp: bar.timestamp,
     low: bar.low,
+    lowTimestamp: bar.timestamp,
     open: bar.open,
-    timestamp: bar.timestamp,
   }));
 
-const toTierBarsFromResampled = (bars: readonly ResampledBar[]): TierBar[] =>
+const toTierBarsFromResampled = (
+  bars: readonly ResampledBar[],
+  candles: readonly StructureBar[]
+): TierBar[] =>
   bars.map((bar) => ({
     baseEndIndex: bar.endIndex,
     baseHighIndex: bar.highIndex,
     baseLowIndex: bar.lowIndex,
     close: bar.close,
+    endTimestamp: itemAt(candles, bar.endIndex).timestamp,
     high: bar.high,
+    highTimestamp: itemAt(candles, bar.highIndex).timestamp,
     low: bar.low,
+    lowTimestamp: itemAt(candles, bar.lowIndex).timestamp,
     open: bar.open,
-    timestamp: bar.timestamp,
   }));
-
-const toTierBarsFromExternal = (
-  external: readonly StructureBar[],
-  base: readonly StructureBar[]
-): TierBar[] =>
-  external.map((bar) => {
-    const mapped = nearestBaseIndex(base, bar.timestamp);
-    return {
-      baseEndIndex: mapped,
-      baseHighIndex: mapped,
-      baseLowIndex: mapped,
-      close: bar.close,
-      high: bar.high,
-      low: bar.low,
-      open: bar.open,
-      timestamp: bar.timestamp,
-    };
-  });
 
 const toStructureBars = (bars: readonly TierBar[]): StructureBar[] =>
   bars.map((bar, index) => ({
@@ -145,7 +118,7 @@ const toStructureBars = (bars: readonly TierBar[]): StructureBar[] =>
     id: `tier-${index}`,
     low: bar.low,
     open: bar.open,
-    timestamp: bar.timestamp,
+    timestamp: bar.endTimestamp,
   }));
 
 const labelSwings = (
@@ -167,7 +140,7 @@ const labelSwings = (
           label: pivot.price > prevHigh ? "HH" : "LH",
           price: pivot.price,
           tier,
-          timestamp: pivot.timestamp,
+          timestamp: tierBar.highTimestamp,
         });
       }
       prevHigh = pivot.price;
@@ -179,7 +152,7 @@ const labelSwings = (
           label: pivot.price > prevLow ? "HL" : "LL",
           price: pivot.price,
           tier,
-          timestamp: pivot.timestamp,
+          timestamp: tierBar.lowTimestamp,
         });
       }
       prevLow = pivot.price;
@@ -213,7 +186,7 @@ const evaluateBarBreaks = (
       pivotIndex: state.lastHigh.baseIndex,
       price: state.lastHigh.price,
       tier,
-      timestamp: bar.timestamp,
+      timestamp: bar.endTimestamp,
     });
     state.lastHigh.broken = true;
     state.bias = "bullish";
@@ -231,7 +204,7 @@ const evaluateBarBreaks = (
       pivotIndex: state.lastLow.baseIndex,
       price: state.lastLow.price,
       tier,
-      timestamp: bar.timestamp,
+      timestamp: bar.endTimestamp,
     });
     state.lastLow.broken = true;
     state.bias = "bearish";
@@ -341,14 +314,14 @@ export const detectMtfMarketStructure = (
   candles: readonly StructureBar[],
   options: MtfStructureOptions = {}
 ): MtfMarketStructureResult => {
-  const labels = inferTimeframeLabels(candles);
+  const plan = inferTimeframes(candles);
   if (!allFiniteCandles(candles)) {
     return {
       alignment: "insufficient",
       confluenceScore: 0,
-      htf: emptyTier("htf", labels.htf),
-      ltf: emptyTier("ltf", labels.ltf),
-      mtf: emptyTier("mtf", labels.mtf),
+      htf: emptyTier("htf", plan.htf.label),
+      ltf: emptyTier("ltf", plan.ltf),
+      mtf: emptyTier("mtf", plan.mtf.label),
       tradingAuthority: false,
     };
   }
@@ -356,27 +329,23 @@ export const detectMtfMarketStructure = (
   const leftBars = options.leftBars ?? 2;
   const rightBars = options.rightBars ?? 2;
   const ltfBars = toTierBarsFromBase(candles);
-  const mtfBars =
-    options.mtfCandles !== undefined && allFiniteCandles(options.mtfCandles)
-      ? toTierBarsFromExternal(options.mtfCandles, candles)
-      : toTierBarsFromResampled(
-          resampleHigherTimeframe(
-            candles,
-            options.mtfMultiplier ?? labels.mtfMultiplier
-          )
-        );
-  const htfBars =
-    options.htfCandles !== undefined && allFiniteCandles(options.htfCandles)
-      ? toTierBarsFromExternal(options.htfCandles, candles)
-      : toTierBarsFromResampled(
-          resampleHigherTimeframe(
-            candles,
-            options.htfMultiplier ?? labels.htfMultiplier
-          )
-        );
-  const ltf = analyzeTier("ltf", labels.ltf, ltfBars, leftBars, rightBars);
-  const mtf = analyzeTier("mtf", labels.mtf, mtfBars, leftBars, rightBars);
-  const htf = analyzeTier("htf", labels.htf, htfBars, leftBars, rightBars);
+  const higherTier = (
+    tier: "mtf" | "htf",
+    timeframe: HigherTimeframe
+  ): TimeframeStructure =>
+    analyzeTier(
+      tier,
+      timeframe.label,
+      toTierBarsFromResampled(
+        resampleHigherTimeframe(candles, timeframe),
+        candles
+      ),
+      leftBars,
+      rightBars
+    );
+  const ltf = analyzeTier("ltf", plan.ltf, ltfBars, leftBars, rightBars);
+  const mtf = higherTier("mtf", plan.mtf);
+  const htf = higherTier("htf", plan.htf);
   const { alignment, confluenceScore } = summarizeAlignment([ltf, mtf, htf]);
 
   return {

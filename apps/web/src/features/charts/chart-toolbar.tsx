@@ -2,7 +2,7 @@
 
 import { cn } from "@darkfactory/ui";
 import { Check, ChevronDown } from "lucide-react";
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { TerminalToggleChip } from "../../components/portal/terminal-controls.tsx";
@@ -31,8 +31,9 @@ import {
   toggleStructureStudy,
 } from "./structure-studies-overlay.ts";
 
+// Compact TradingView/Koyfin-inspired chart toolbar: segmented interval strip,
 // one-click Orderflow profile toggles (VP = WHERE, Delta = WHO, TPO = HOW LONG),
-// compact Overlay and Study disclosure menus, and volume / OI / layer chips.
+// compact Overlay, Study and Structure disclosure menus, and volume / OI / layer chips.
 // Vertex semantic tokens only.
 
 const PROFILE_DOT_CLASS: Readonly<Record<OrderflowProfileKey, string>> =
@@ -58,6 +59,8 @@ type MenuProps<K extends string> = Readonly<{
 }>;
 
 // Compact disclosure menu with checkboxes. Escape or a click outside closes it.
+// On phones the menu spans the toolbar; on wider screens it opens under its trigger,
+// towards the side of the window that has room.
 const IndicatorMenu = <K extends string>({
   label,
   summary,
@@ -66,6 +69,7 @@ const IndicatorMenu = <K extends string>({
   onToggle,
 }: MenuProps<K>) => {
   const [open, setOpen] = useState(false);
+  const [opensLeft, setOpensLeft] = useState(false);
   const listId = useId();
   const root = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -87,14 +91,19 @@ const IndicatorMenu = <K extends string>({
       document.removeEventListener("keydown", onKey);
     };
   }, [open]);
+  const toggleOpen = (event: MouseEvent<HTMLButtonElement>) => {
+    const { left } = event.currentTarget.getBoundingClientRect();
+    setOpensLeft(left > window.innerWidth / 2);
+    setOpen(!open);
+  };
   return (
-    <div className="relative" ref={root}>
+    <div className="sm:relative" ref={root}>
       <button
         aria-controls={listId}
         aria-expanded={open}
         className={cn(CHART_BUTTON, "gap-1")}
         data-chart-menu={label}
-        onClick={() => setOpen(!open)}
+        onClick={toggleOpen}
         ref={triggerRef}
         type="button"
       >
@@ -104,12 +113,19 @@ const IndicatorMenu = <K extends string>({
       </button>
       {open ? (
         <fieldset
-          className="absolute top-full left-0 z-20 mt-1 grid max-h-72 min-w-48 max-w-[calc(100vw-1.5rem)] gap-0.5 overflow-y-auto rounded-md border border-border-strong bg-popover p-1 text-popover-foreground shadow-md"
+          className={cn(
+            "absolute inset-x-0 top-full z-20 mt-1 grid max-h-96 auto-rows-max gap-0.5 overflow-y-auto rounded-md border border-border-strong bg-popover p-1 text-popover-foreground shadow-md sm:min-w-48",
+            opensLeft ? "sm:left-auto" : "sm:right-auto",
+            options.some((option) => option.description !== undefined) &&
+              "sm:w-80"
+          )}
           id={listId}
         >
           <legend className="sr-only">{label} indicators</legend>
           {options.map((option) => {
             const active = isSelected(option.key);
+            const nameId = `${listId}-${option.key}`;
+            const hintId = `${nameId}-hint`;
             return (
               <label
                 className={cn(
@@ -117,9 +133,12 @@ const IndicatorMenu = <K extends string>({
                   active && "bg-[var(--vx-viz-gold-accent)]/10 text-foreground"
                 )}
                 key={option.key}
-                title={option.description}
               >
                 <input
+                  aria-describedby={
+                    option.description === undefined ? undefined : hintId
+                  }
+                  aria-labelledby={nameId}
                   checked={active}
                   className="absolute inset-0 z-10 m-0 size-full cursor-pointer opacity-0"
                   onChange={() => onToggle(option.key)}
@@ -136,7 +155,17 @@ const IndicatorMenu = <K extends string>({
                 >
                   {active ? <Check className="size-2.5 stroke-[3]" /> : null}
                 </span>
-                <span>{option.label}</span>
+                <span className="grid py-1">
+                  <span id={nameId}>{option.label}</span>
+                  {option.description === undefined ? null : (
+                    <span
+                      className="text-[11px] text-muted-foreground"
+                      id={hintId}
+                    >
+                      {option.description}
+                    </span>
+                  )}
+                </span>
               </label>
             );
           })}
@@ -206,7 +235,7 @@ export const ChartToolbar = ({
   return (
     <div
       aria-label="Chart controls"
-      className="flex flex-wrap items-center gap-1.5"
+      className="relative flex flex-wrap items-center gap-1.5"
       data-chart-toolbar=""
       role="group"
     >

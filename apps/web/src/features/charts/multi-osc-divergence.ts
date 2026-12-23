@@ -89,6 +89,29 @@ const classifyPair = (
   return null;
 };
 
+/**
+ * The nearest earlier pivot at least `minSep` bars before `p2`. Pivots closer
+ * than that are skipped, unless one is more extreme than `p2`: then `p2` is only
+ * a wobble inside that swing and starts no comparison of its own.
+ */
+const findReferencePivot = (
+  pivots: readonly SwingPivot[],
+  index: number,
+  minSep: number,
+  maxSep: number
+): SwingPivot | null => {
+  const p2 = itemAt(pivots, index);
+  for (let i = index - 1; i >= 0; i -= 1) {
+    const p1 = itemAt(pivots, i);
+    const span = p2.barIndex - p1.barIndex;
+    if (span > maxSep) return null;
+    if (span >= minSep) return p1;
+    if (p2.kind === "low" ? p1.price < p2.price : p1.price > p2.price)
+      return null;
+  }
+  return null;
+};
+
 const scanKindPivots = (
   pivots: readonly SwingPivot[],
   oscillators: OscSeriesMap,
@@ -98,10 +121,9 @@ const scanKindPivots = (
 ): DivergenceSignal[] => {
   const signals: DivergenceSignal[] = [];
   for (let i = 1; i < pivots.length; i += 1) {
-    const p1 = itemAt(pivots, i - 1);
     const p2 = itemAt(pivots, i);
-    const span = p2.barIndex - p1.barIndex;
-    if (span < minSep || span > maxSep) continue;
+    const p1 = findReferencePivot(pivots, i, minSep, maxSep);
+    if (p1 === null) continue;
 
     const candidate = classifyPair(p1, p2);
     if (candidate === null) continue;

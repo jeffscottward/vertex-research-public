@@ -4,6 +4,7 @@ import {
   computeStructureStudies,
   DEFAULT_STRUCTURE_STUDIES,
   hasActiveStructureStudy,
+  mostRelevant,
   parseStructureStudies,
   STRUCTURE_STUDY_KEYS,
   STRUCTURE_STUDY_META,
@@ -128,58 +129,41 @@ describe("structure-studies-overlay", () => {
     const fullModel = computeStructureStudies(candles, ALL_ON);
     expect(fullModel).not.toBeNull();
     if (fullModel === null) return;
-    const overlay = { model: fullModel, selection: ALL_ON };
+    const overlay = { badgeRow: 0, model: fullModel, selection: ALL_ON };
     expect(validStructureStudiesOverlay(overlay)).toBe(true);
     expect(
       validStructureStudiesOverlay({
-        model: fullModel,
+        ...overlay,
         selection: DEFAULT_STRUCTURE_STUDIES,
       })
     ).toBe(false);
+    expect(validStructureStudiesOverlay({ ...overlay, badgeRow: -1 })).toBe(
+      false
+    );
     expect(sameStructureStudiesOverlay(overlay, overlay)).toBe(true);
     expect(sameStructureStudiesOverlay(overlay, null)).toBe(false);
     expect(sameStructureStudiesOverlay(null, overlay)).toBe(false);
     expect(
       sameStructureStudiesOverlay(overlay, {
-        model: { ...fullModel },
+        ...overlay,
         selection: { ...ALL_ON },
       })
     ).toBe(true);
     expect(
+      sameStructureStudiesOverlay(overlay, { ...overlay, badgeRow: 1 })
+    ).toBe(false);
+    // One corrected interior bar gives a new model, so the overlay is drawn again.
+    const corrected = candles.map((c, i) =>
+      i === 20 ? { ...c, high: c.high + 9 } : c
+    );
+    const correctedModel = computeStructureStudies(corrected, ALL_ON);
+    if (correctedModel === null) throw new Error("Expected a corrected model");
+    expect(
       sameStructureStudiesOverlay(overlay, {
-        model: { ...fullModel, barCount: 10 },
-        selection: ALL_ON,
+        ...overlay,
+        model: correctedModel,
       })
     ).toBe(false);
-    // Symbol switch / live-bar update with same barCount and lastTimestamp changes fingerprint
-    const shiftedCandles = candles.map((c) => ({
-      ...c,
-      close: c.close + 50,
-      high: c.high + 50,
-      low: c.low + 50,
-      open: c.open + 50,
-    }));
-    const shiftedModel = computeStructureStudies(shiftedCandles, ALL_ON);
-    expect(shiftedModel).not.toBeNull();
-    if (shiftedModel !== null) {
-      expect(
-        sameStructureStudiesOverlay(overlay, {
-          model: shiftedModel,
-          selection: ALL_ON,
-        })
-      ).toBe(false);
-    }
-    // Volume-less bars (e.g. forex) still produce a valid fingerprint
-    const noVolCandle: DisplayCandle = {
-      close: 1.1,
-      high: 1.12,
-      id: "fx-0",
-      low: 1.08,
-      open: 1.09,
-      timestamp: 1_700_000_000_000,
-    };
-    const fxModel = computeStructureStudies([noVolCandle], ALL_ON);
-    expect(fxModel?.fingerprint).toContain(":0");
   });
 
   it("formats object tree labels and data window rows across populated and empty states", () => {
@@ -188,13 +172,11 @@ describe("structure-studies-overlay", () => {
 
     const emptyModel: StructureStudiesModel = {
       barCount: 20,
-      fingerprint: "empty-20",
       harmonicFib: {
         confluenceZones: [],
         patterns: [],
         tradingAuthority: false,
       },
-      lastTimestamp: 1_700_000_000_000,
       liquiditySweep: {
         pools: [],
         sweeps: [],
@@ -290,7 +272,6 @@ describe("structure-studies-overlay", () => {
 
     const richModel: StructureStudiesModel = {
       barCount: 50,
-      fingerprint: "rich-50",
       harmonicFib: {
         confluenceZones: [
           {
@@ -310,6 +291,7 @@ describe("structure-studies-overlay", () => {
             b: { barIndex: 14, price: 108, timestamp: 3000 },
             bcAb: 0.6,
             c: { barIndex: 20, price: 115, timestamp: 4000 },
+            cdBc: 1.571,
             d: { barIndex: 26, price: 104, timestamp: 5000 },
             direction: "bullish",
             fitScore: 94,
@@ -326,6 +308,7 @@ describe("structure-studies-overlay", () => {
             b: { barIndex: 36, price: 110, timestamp: 7000 },
             bcAb: 0.6,
             c: { barIndex: 40, price: 105, timestamp: 8000 },
+            cdBc: 2.6,
             d: { barIndex: 44, price: 118, timestamp: 9000 },
             direction: "bearish",
             fitScore: 88,
@@ -339,7 +322,6 @@ describe("structure-studies-overlay", () => {
         ],
         tradingAuthority: false,
       },
-      lastTimestamp: 1_700_010_000_000,
       liquiditySweep: {
         pools: [
           {
@@ -547,10 +529,10 @@ describe("structure-studies-overlay", () => {
             high: 110,
             id: "fvg-bull-12",
             low: 107,
+            filledIndex: null,
             midpoint: 108.5,
-            mitigatedIndex: null,
             startIndex: 11,
-            status: "unmitigated",
+            status: "open",
             timestamp: 2000,
           },
           {
@@ -559,10 +541,10 @@ describe("structure-studies-overlay", () => {
             high: 118,
             id: "fvg-bear-20",
             low: 116,
+            filledIndex: 30,
             midpoint: 117,
-            mitigatedIndex: 30,
             startIndex: 19,
-            status: "mitigated",
+            status: "filled",
             timestamp: 3000,
           },
         ],
@@ -575,10 +557,11 @@ describe("structure-studies-overlay", () => {
             displacementIndex: 9,
             high: 104,
             id: "ob-bull-8",
-            isBreaker: false,
+            brokenIndex: null,
+            invalidatedIndex: null,
             low: 100,
-            mitigatedIndex: null,
-            status: "unmitigated",
+            status: "fresh",
+            testedIndex: null,
             timestamp: 1500,
           },
           {
@@ -589,10 +572,11 @@ describe("structure-studies-overlay", () => {
             displacementIndex: 19,
             high: 121,
             id: "ob-bear-18",
-            isBreaker: false,
+            brokenIndex: null,
+            invalidatedIndex: null,
             low: 117,
-            mitigatedIndex: null,
-            status: "unmitigated",
+            status: "fresh",
+            testedIndex: null,
             timestamp: 2500,
           },
           {
@@ -603,11 +587,27 @@ describe("structure-studies-overlay", () => {
             displacementIndex: 25,
             high: 111,
             id: "ob-bull-24",
-            isBreaker: true,
+            brokenIndex: 34,
+            invalidatedIndex: null,
             low: 107,
-            mitigatedIndex: 34,
-            status: "mitigated",
+            status: "breaker",
+            testedIndex: 30,
             timestamp: 3500,
+          },
+          {
+            barIndex: 26,
+            bodyBottom: 112,
+            bodyTop: 113,
+            brokenIndex: 36,
+            direction: "bearish",
+            displacementIndex: 27,
+            high: 114,
+            id: "ob-bear-26",
+            invalidatedIndex: 40,
+            low: 111,
+            status: "invalidated",
+            testedIndex: null,
+            timestamp: 3600,
           },
         ],
         tradingAuthority: false,
@@ -654,7 +654,7 @@ describe("structure-studies-overlay", () => {
       rising: "#22c55e",
     };
     const wideData = structureStudiesOverlayData(
-      { model: richModel, selection: ALL_ON },
+      { badgeRow: 0, model: richModel, selection: ALL_ON },
       minPalette,
       2
     );
@@ -665,6 +665,12 @@ describe("structure-studies-overlay", () => {
       yAxis
     );
     expect(wideFigures.some((f) => f.type === "rect")).toBe(true);
+    const wideLabels = wideFigures
+      .filter((f) => f.type === "text")
+      .map((f) => f.attrs.text);
+    // A broken bullish block acts as resistance, a broken bearish one as support.
+    for (const label of ["OB+", "OB-", "BRK-", "BRK+", "EQH", "EQL"])
+      expect(wideLabels).toContain(label);
     expect(wideFigures.some((f) => f.type === "polygon")).toBe(true);
     expect(wideFigures.some((f) => f.type === "circle")).toBe(true);
     expect(wideFigures.some((f) => f.type === "line")).toBe(true);
@@ -711,7 +717,7 @@ describe("structure-studies-overlay", () => {
     };
     // Also test compact SMC render and partial selection filtering
     const compactRich = structureStudiesOverlayData(
-      { model: richModel, selection: ALL_ON },
+      { badgeRow: 0, model: richModel, selection: ALL_ON },
       PALETTE,
       2
     );
@@ -751,7 +757,7 @@ describe("structure-studies-overlay", () => {
     ).toContain("Bull regular 3/4");
 
     const compactData = structureStudiesOverlayData(
-      { model: distModel, selection: ALL_ON },
+      { badgeRow: 0, model: distModel, selection: ALL_ON },
       PALETTE,
       2
     );
@@ -766,11 +772,10 @@ describe("structure-studies-overlay", () => {
     // No-badge model (only SMC active)
     const smcOnly = structureStudiesOverlayData(
       {
+        badgeRow: 0,
         model: {
           barCount: 20,
-          fingerprint: "smc-20",
           harmonicFib: null,
-          lastTimestamp: 1000,
           liquiditySweep: null,
           mtfStructure: null,
           multiOscDiv: null,
@@ -826,6 +831,7 @@ describe("structure-studies-overlay", () => {
     // Empty Wyckoff (range === null) renders cleanly without figures
     const emptyWyk = structureStudiesOverlayData(
       {
+        badgeRow: 0,
         model: {
           ...richModel,
           wyckoff: {
@@ -849,5 +855,156 @@ describe("structure-studies-overlay", () => {
         yAxis
       )
     ).toEqual([]);
+  });
+
+  it("keeps the best-ranked items, then the newest, and paints the best last", () => {
+    const items = ["old-open", "done-1", "done-2", "new-open", "done-3"];
+    const rank = (item: string) => (item.includes("open") ? 0 : 1);
+    expect(mostRelevant(items, rank, 3)).toEqual([
+      "done-3",
+      "old-open",
+      "new-open",
+    ]);
+    expect(mostRelevant(items, rank, 1)).toEqual(["new-open"]);
+    expect(mostRelevant([], rank, 3)).toEqual([]);
+  });
+
+  it("draws nothing for levels that start after the visible bars, or end before them", () => {
+    // Seeded random walk: enough noise for open and finished zones of every kind.
+    let state = 7;
+    const random = () => {
+      state = (state * 16_807) % 2_147_483_647;
+      return state / 2_147_483_647;
+    };
+    let price = 100;
+    const candles = makeCandles(300).map((candle) => {
+      const open = price;
+      price += (random() + random() + random() - 1.5) * 1.6;
+      return {
+        ...candle,
+        close: price,
+        high: Math.max(open, price) + random() * 0.6,
+        low: Math.min(open, price) - random() * 0.6,
+        open,
+      };
+    });
+    const model = computeStructureStudies(candles, ALL_ON);
+    if (model === null) throw new Error("Expected a structure model");
+    expect(model.harmonicFib?.confluenceZones.length).toBeGreaterThan(0);
+    expect(model.smcObFvg?.orderBlocks.length).toBeGreaterThan(0);
+    const data = structureStudiesOverlayData(
+      { badgeRow: 0, model, selection: ALL_ON },
+      PALETTE,
+      2
+    );
+    const bounding = { height: 420, width: 900 };
+    const anchored = (offset: number) =>
+      structureStudiesFigures(data, bounding, axis(10, offset), axis(-2, 400))
+        .filter((figure) => figure.type === "text")
+        .filter((figure) => figure.attrs.align !== "center")
+        .map((figure) => figure.attrs.text)
+        .filter((text) => !text.startsWith("MTF"));
+    // Latest bars on screen: open levels and their pinned labels are visible.
+    expect(anchored(-2100).some((text) => text.startsWith("Fib"))).toBe(true);
+    // Every bar lies right of the plot, so no pinned label may remain.
+    expect(anchored(1000)).toEqual([]);
+    // Every bar lies left of the plot: only levels that are still open reach it.
+    const passed = structureStudiesFigures(
+      data,
+      bounding,
+      axis(10, -4000),
+      axis(-2, 400)
+    );
+    const rects = passed.filter((figure) => figure.type === "rect");
+    const { smcObFvg } = model;
+    const openZones = [
+      ...(smcObFvg?.orderBlocks ?? []).filter(
+        (ob) => ob.invalidatedIndex === null
+      ),
+      ...(smcObFvg?.fairValueGaps ?? []).filter(
+        (fvg) => fvg.filledIndex === null
+      ),
+    ];
+    expect(rects.length).toBeLessThanOrEqual(openZones.length);
+  });
+
+  it("moves the summary badge below the badges that are already shown", () => {
+    const selection = { ...DEFAULT_STRUCTURE_STUDIES, mtfStructure: true };
+    const model = computeStructureStudies(makeCandles(60), selection);
+    if (model === null) throw new Error("Expected a structure model");
+    const badgeY = (badgeRow: number) =>
+      structureStudiesFigures(
+        structureStudiesOverlayData({ badgeRow, model, selection }, PALETTE, 2),
+        { height: 420, width: 960 },
+        axis(10),
+        axis(-2, 400)
+      )
+        .filter((figure) => figure.type === "text")
+        .find((figure) => figure.attrs.text.startsWith("MTF 1h"))?.attrs.y;
+    expect((badgeY(2) ?? 0) - (badgeY(0) ?? 0)).toBe(44);
+  });
+
+  it("stacks labels of one bar and drops right-edge labels that would overlap", () => {
+    const point = { barIndex: 10, price: 100, timestamp: 0 };
+    const sweep = {
+      ...point,
+      closePrice: 101,
+      direction: "bullish",
+      equalLevel: false,
+      levelPrice: 101,
+      poolId: "p",
+      quality: "standard",
+      wickPrice: 100,
+    } as const;
+    const zone = {
+      confluenceCount: 2,
+      high: 101,
+      low: 100,
+      ratios: ["0.618"],
+      startIndex: 1,
+    };
+    const model: StructureStudiesModel = {
+      barCount: 20,
+      harmonicFib: {
+        confluenceZones: [
+          { ...zone, id: "a", price: 100 },
+          { ...zone, id: "b", price: 101 },
+          { ...zone, id: "c", price: 140 },
+        ],
+        patterns: [],
+        tradingAuthority: false,
+      },
+      liquiditySweep: {
+        pools: [],
+        sweeps: [
+          { ...sweep, id: "s1" },
+          { ...sweep, id: "s2" },
+        ],
+        tradingAuthority: false,
+        unsweptBuySideCount: 0,
+        unsweptSellSideCount: 0,
+      },
+      mtfStructure: null,
+      multiOscDiv: null,
+      smcObFvg: null,
+      wyckoff: null,
+    };
+    const labels = structureStudiesFigures(
+      structureStudiesOverlayData(
+        { badgeRow: 0, model, selection: ALL_ON },
+        PALETTE,
+        2
+      ),
+      { height: 420, width: 960 },
+      axis(10),
+      axis(-2, 400)
+    ).filter((figure) => figure.type === "text");
+    const ys = (text: string) =>
+      labels
+        .filter((figure) => figure.attrs.text.startsWith(text))
+        .map((figure) => figure.attrs.y);
+    expect(ys("SWP")).toEqual([213, 228]);
+    // Zones at 100 and 101 are 2 px apart: only the first one is labelled.
+    expect(ys("Fib")).toEqual([200, 120]);
   });
 });
