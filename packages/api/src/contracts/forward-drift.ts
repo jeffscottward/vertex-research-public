@@ -201,6 +201,54 @@ export const ForwardDriftMonitorSummarySchema = z.object({
 
 const point = z.object({ equity: z.number(), t: z.number() });
 
+export const ForwardDriftDiagnosticsSchema = z.object({
+  advisoryOnly: z.literal(true),
+  adwin: z
+    .object({
+      bound: z.number().nullable(),
+      changeAt: z.number().nullable(),
+      confidenceDelta: z.number(),
+      detected: z.boolean(),
+      meanDelta: z.number().nullable(),
+      priorMean: z.number().nullable(),
+      recentMean: z.number().nullable(),
+      sample: z.number().int(),
+      splitIndex: z.number().int().nullable(),
+    })
+    .nullable(),
+  adwinReason: z.string().nullable(),
+  distribution: z
+    .object({
+      baselineSamples: z.number().int(),
+      forwardSamples: z.number().int(),
+      ksPValue: z.number(),
+      ksStatistic: z.number(),
+      level: z.enum(["ok", "warn", "alert"]),
+      normalizedWasserstein: z.number().nullable(),
+      psi: z.number(),
+      psiBand: z.enum(["stable", "moderate", "significant"]),
+      psiBins: z.number().int(),
+      wasserstein: z.number(),
+    })
+    .nullable(),
+  distributionReason: z.string().nullable(),
+  pageHinkley: z
+    .object({
+      changeAt: z.number().nullable(),
+      changeIndex: z.number().int().nullable(),
+      delta: z.number(),
+      detected: z.boolean(),
+      direction: z.enum(["degradation", "improvement", "none"]),
+      maxDownwardScore: z.number(),
+      maxUpwardScore: z.number(),
+      sample: z.number().int(),
+      scaleStd: z.number(),
+      threshold: z.number(),
+    })
+    .nullable(),
+  pageHinkleyReason: z.string().nullable(),
+});
+
 export const ForwardDriftMonitorSchema =
   ForwardDriftMonitorSummarySchema.extend({
     alerts: z.array(ForwardDriftAlertSchema),
@@ -213,6 +261,7 @@ export const ForwardDriftMonitorSchema =
       seriesSha256: z.string(),
     }),
     checks: z.array(ForwardDriftCheckSchema),
+    diagnostics: ForwardDriftDiagnosticsSchema,
     points: z.array(point),
     trades: z.array(z.object({ pnl: z.number(), t: z.number() })),
   });

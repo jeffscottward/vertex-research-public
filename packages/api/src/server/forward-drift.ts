@@ -132,6 +132,7 @@ const detailOf = async (
     },
     baselineRunId: monitor.baselineRunId,
     checks: evaluation.checks.map((check) => ({ ...check })),
+    diagnostics: evaluation.diagnostics,
     createdAt: monitor.createdAt,
     id: monitor.id,
     label: monitor.label,

@@ -356,6 +356,125 @@ export const VolatilityPanel = ({
   );
 };
 
+const conformalStatusText = (
+  status: "calibrated" | "undercovered" | "overcovered"
+): string => {
+  if (status === "calibrated") return "Calibrated";
+  return status === "undercovered" ? "Undercovered" : "Overcovered";
+};
+
+const conformalStatusTone = (
+  status: "calibrated" | "undercovered" | "overcovered"
+): string => {
+  if (status === "calibrated") return "text-success-foreground";
+  return status === "undercovered"
+    ? "text-destructive"
+    : "text-warning-foreground";
+};
+
+// Conjugate Bayesian return posterior and strictly causal rolling conformal prediction
+// intervals (quant-uncertainty.ts). Research display only.
+export const UncertaintyPanel = ({
+  analytics,
+}: {
+  readonly analytics: Analytics;
+}) => {
+  const { bayesian, bayesianReason, conformal, conformalReason } =
+    analytics.uncertainty;
+  return (
+    <section
+      aria-labelledby="backtest-uncertainty-heading"
+      className="space-y-4"
+      data-uncertainty-panel
+    >
+      <SectionTitle
+        help="Bayesian posterior uses a conjugate Normal-Inverse-Gamma update with a skeptical zero-mean prior (strength 2), yielding exact Student-t credible intervals and P(mean > 0 | data). Conformal prediction intervals use strictly causal rolling split conformal residuals targeting 90% finite-sample coverage without Gaussian assumptions. Research display only."
+        id="backtest-uncertainty-heading"
+      >
+        Uncertainty &amp; conformal intervals
+      </SectionTitle>
+      <div className="space-y-2" data-bayesian-uncertainty>
+        <h4 className="font-medium text-muted-foreground text-xs uppercase tracking-wide">
+          Bayesian return posterior (zero-mean prior)
+        </h4>
+        {bayesian === null ? (
+          <Empty>{notComputedBecause(bayesianReason)}</Empty>
+        ) : (
+          <StatGrid
+            columns="grid-cols-1 sm:grid-cols-2 lg:grid-cols-4"
+            label="Bayesian return posterior statistics"
+          >
+            <Stat
+              help={`Raw sample mean ${pct(bayesian.sampleMean)}; sample weight ${(bayesian.shrinkageFactor * 100).toFixed(1)}% (${((1 - bayesian.shrinkageFactor) * 100).toFixed(1)}% shrunk toward 0).`}
+              label="Posterior mean (per period)"
+              value={pct(bayesian.posteriorMean)}
+            />
+            <Stat
+              help={`Exact Student-t 95% credible interval (df ${bayesian.degreesOfFreedom.toFixed(0)}).`}
+              label="95% credible interval"
+              value={`${pct(bayesian.ci95Lower)} to ${pct(bayesian.ci95Upper)}`}
+            />
+            <Stat
+              help="Posterior probability that the true mean per-period return exceeds zero."
+              label="P(mean > 0)"
+              value={pct(bayesian.probPositiveMean)}
+              valueTone={
+                bayesian.probPositiveMean >= 0.95
+                  ? "text-success-foreground"
+                  : ""
+              }
+            />
+            <Stat
+              help={`Next-period P(return > 0) = ${pct(bayesian.probPositiveNext)}.`}
+              label="90% predictive interval"
+              value={`${pct(bayesian.predictive90Lower)} to ${pct(bayesian.predictive90Upper)}`}
+            />
+          </StatGrid>
+        )}
+      </div>
+      <div className="space-y-2" data-conformal-intervals>
+        <h4 className="font-medium text-muted-foreground text-xs uppercase tracking-wide">
+          Conformal prediction intervals (distribution-free)
+        </h4>
+        {conformal === null ? (
+          <Empty>{notComputedBecause(conformalReason)}</Empty>
+        ) : (
+          <StatGrid
+            columns="grid-cols-1 sm:grid-cols-2 lg:grid-cols-4"
+            label="Conformal prediction interval diagnostics"
+          >
+            <Stat
+              help={`${conformal.covered} of ${conformal.evaluated} out-of-sample steps fell inside the interval (target ${pct(conformal.targetCoverage)}).`}
+              label="Empirical coverage"
+              value={`${pct(conformal.empiricalCoverage)} (${conformalStatusText(conformal.status)})`}
+              valueTone={conformalStatusTone(conformal.status)}
+            />
+            <Stat
+              help={`Rolling forecast window ${conformal.forecastWindow}, calibration window ${conformal.calibrationWindow}.`}
+              label="Mean interval width"
+              value={pct(conformal.meanIntervalWidth)}
+            />
+            <Stat
+              help={`Point forecast ${pct(conformal.latestPointForecast)} ± ${pct(conformal.latestRadius)}.`}
+              label="Next-period 90% band"
+              value={`${pct(conformal.latestLower)} to ${pct(conformal.latestUpper)}`}
+            />
+            <Stat
+              help="Difference between realized out-of-sample coverage and target coverage."
+              label="Coverage gap"
+              value={`${conformal.coverageGap >= 0 ? "+" : ""}${pct(conformal.coverageGap)}`}
+            />
+          </StatGrid>
+        )}
+      </div>
+      <Empty>
+        Research display only. Uncertainty intervals measure model doubt and do
+        not authorize or size any trade.
+      </Empty>
+    </section>
+  );
+};
+
 type Metrics = BacktestGetOutput["backtest"]["metrics"];
 
 const metricNumber = (metrics: Metrics, key: string): number | null => {

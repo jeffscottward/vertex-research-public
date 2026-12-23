@@ -15,6 +15,7 @@ import {
   type BacktestRunSummary,
   type BacktestSweepInput,
   type BacktestSweepOutput,
+  evaluateStatisticalDrift,
   type ForwardDriftAlert,
   type ForwardDriftMonitor,
   type ForwardDriftMonitorSummary,
@@ -514,6 +515,7 @@ export const labDriftMonitor = (id: string): ForwardDriftMonitor => {
       label: summary.label,
       seriesSha256: run.report.seriesSha256,
     },
+    diagnostics: evaluateStatisticalDrift(equity, points),
     checks: [
       {
         alertAt: 2,

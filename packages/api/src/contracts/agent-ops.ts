@@ -810,6 +810,50 @@ export const BacktestAnalyticsSchema = z.object({
   }),
   quitRules: PreCommittedQuitRulesSchema.nullable(),
   concentration: TradeConcentrationAuditSchema.nullable(),
+  uncertainty: z.object({
+    advisoryOnly: z.literal(true),
+    bayesian: z
+      .object({
+        n: z.number().int(),
+        priorMean: z.number(),
+        priorStrength: z.number(),
+        shrinkageFactor: z.number(),
+        sampleMean: z.number(),
+        posteriorMean: z.number(),
+        annualizedPosteriorMean: nullableNumber,
+        posteriorStdError: z.number(),
+        degreesOfFreedom: z.number(),
+        ci90Lower: z.number(),
+        ci90Upper: z.number(),
+        ci95Lower: z.number(),
+        ci95Upper: z.number(),
+        probPositiveMean: z.number(),
+        predictive90Lower: z.number(),
+        predictive90Upper: z.number(),
+        probPositiveNext: z.number(),
+      })
+      .nullable(),
+    bayesianReason: z.string().nullable(),
+    conformal: z
+      .object({
+        n: z.number().int(),
+        forecastWindow: z.number().int(),
+        calibrationWindow: z.number().int(),
+        targetCoverage: z.number(),
+        evaluated: z.number().int(),
+        covered: z.number().int(),
+        empiricalCoverage: z.number(),
+        coverageGap: z.number(),
+        meanIntervalWidth: z.number(),
+        latestPointForecast: z.number(),
+        latestRadius: z.number(),
+        latestLower: z.number(),
+        latestUpper: z.number(),
+        status: z.enum(["calibrated", "undercovered", "overcovered"]),
+      })
+      .nullable(),
+    conformalReason: z.string().nullable(),
+  }),
 });
 
 // Server-derived replay of a rating series (agent-rating-placebo.ts). Research only: a rating evaluation
