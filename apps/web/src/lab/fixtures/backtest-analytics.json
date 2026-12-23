@@ -902,35 +902,6 @@
         }
       ]
     },
-    "significance": {
-      "tTest": {
-        "ciLower": -0.0007092986375699737,
-        "ciUpper": 0.0012261788155858053,
-        "df": 158,
-        "mean": 0.00025844008900791586,
-        "n": 159,
-        "pValue": 0.29930721392125914,
-        "pValueTwoSided": 0.5986144278425183,
-        "stdError": 0.0004899714499125787,
-        "t": 0.5274594857598888
-      },
-      "stationaryBootstrap": {
-        "expectedBlockLength": 5,
-        "mean": {
-          "ciLower": -0.0007104169956567961,
-          "ciUpper": 0.0012472015708398583,
-          "estimate": 0.00025844008900791586,
-          "pValue": 0.3026973026973027
-        },
-        "resamples": 1000,
-        "sharpe": {
-          "ciLower": -2.262586193476022,
-          "ciUpper": 3.9149594316102734,
-          "estimate": 0.799439600124787,
-          "pValue": 0.3016983016983017
-        }
-      }
-    },
     "concentration": {
       "advisoryOnly": true,
       "directional": {
@@ -1045,6 +1016,75 @@
       "totalNetPnl": 2904.8200000000006,
       "totalTrades": 14,
       "winningTrades": 8
+    },
+    "uncertainty": {
+      "advisoryOnly": true,
+      "bayesian": {
+        "annualizedPosteriorMean": 0.09322263080194078,
+        "ci90Lower": -0.0005428199540223929,
+        "ci90Upper": 0.0010532792602616305,
+        "ci95Lower": -0.0006973730869808121,
+        "ci95Upper": 0.0012078323932200499,
+        "degreesOfFreedom": 163,
+        "n": 159,
+        "posteriorMean": 0.0002552296531196188,
+        "posteriorStdError": 0.0004824221930515219,
+        "predictive90Lower": -0.009902283547681162,
+        "predictive90Upper": 0.010412742853920399,
+        "priorMean": 0,
+        "priorStrength": 2,
+        "probPositiveMean": 0.7012577678988758,
+        "probPositiveNext": 0.5165525345914945,
+        "sampleMean": 0.00025844008900791586,
+        "shrinkageFactor": 0.9875776397515528
+      },
+      "bayesianReason": null,
+      "conformal": {
+        "calibrationWindow": 60,
+        "coverageGap": 0.006976744186046435,
+        "covered": 117,
+        "empiricalCoverage": 0.9069767441860465,
+        "evaluated": 129,
+        "forecastWindow": 20,
+        "latestLower": -0.011211122871604933,
+        "latestPointForecast": -0.0013245603069110378,
+        "latestRadius": 0.009886562564693896,
+        "latestUpper": 0.008562002257782858,
+        "meanIntervalWidth": 0.019497902902975827,
+        "n": 159,
+        "status": "calibrated",
+        "targetCoverage": 0.9
+      },
+      "conformalReason": null
+    },
+    "significance": {
+      "tTest": {
+        "ciLower": -0.0007092986375699737,
+        "ciUpper": 0.0012261788155858053,
+        "df": 158,
+        "mean": 0.00025844008900791586,
+        "n": 159,
+        "pValue": 0.29930721392125914,
+        "pValueTwoSided": 0.5986144278425183,
+        "stdError": 0.0004899714499125787,
+        "t": 0.5274594857598888
+      },
+      "stationaryBootstrap": {
+        "expectedBlockLength": 5,
+        "mean": {
+          "ciLower": -0.0007104169956567961,
+          "ciUpper": 0.0012472015708398583,
+          "estimate": 0.00025844008900791586,
+          "pValue": 0.3026973026973027
+        },
+        "resamples": 1000,
+        "sharpe": {
+          "ciLower": -2.262586193476022,
+          "ciUpper": 3.9149594316102734,
+          "estimate": 0.799439600124787,
+          "pValue": 0.3016983016983017
+        }
+      }
     }
   },
   "bt-demo-reversion": {
@@ -1950,35 +1990,6 @@
         }
       ]
     },
-    "significance": {
-      "tTest": {
-        "ciLower": 0.0006427577844586125,
-        "ciUpper": 0.002321728799044588,
-        "df": 158,
-        "mean": 0.0014822432917516004,
-        "n": 159,
-        "pValue": 0.00031598270974109166,
-        "pValueTwoSided": 0.0006319654194821833,
-        "stdError": 0.00042503613825961323,
-        "t": 3.487334742454869
-      },
-      "stationaryBootstrap": {
-        "expectedBlockLength": 5,
-        "mean": {
-          "ciLower": 0.0008506449233581629,
-          "ciUpper": 0.002142188116703745,
-          "estimate": 0.0014822432917516004,
-          "pValue": 0.000999000999000999
-        },
-        "resamples": 1000,
-        "sharpe": {
-          "ciLower": 3.0138985890594063,
-          "ciUpper": 7.833578209932079,
-          "estimate": 5.285550013368263,
-          "pValue": 0.000999000999000999
-        }
-      }
-    },
     "concentration": {
       "advisoryOnly": true,
       "directional": {
@@ -2093,6 +2104,75 @@
       "totalNetPnl": 13697.42,
       "totalTrades": 14,
       "winningTrades": 11
+    },
+    "uncertainty": {
+      "advisoryOnly": true,
+      "bayesian": {
+        "annualizedPosteriorMean": 0.5346640286189519,
+        "ci90Lower": 0.0007712259781231495,
+        "ci90Upper": 0.0021564346850880857,
+        "ci95Lower": 0.0006370937490318975,
+        "ci95Upper": 0.002290566914179338,
+        "degreesOfFreedom": 163,
+        "n": 159,
+        "posteriorMean": 0.0014638303316056177,
+        "posteriorStdError": 0.00041868037792866964,
+        "predictive90Lower": -0.007351583898876385,
+        "predictive90Upper": 0.01027924456208762,
+        "priorMean": 0,
+        "priorStrength": 2,
+        "probPositiveMean": 0.99969603378842,
+        "probPositiveNext": 0.6080507560915906,
+        "sampleMean": 0.0014822432917516004,
+        "shrinkageFactor": 0.9875776397515528
+      },
+      "bayesianReason": null,
+      "conformal": {
+        "calibrationWindow": 60,
+        "coverageGap": 0.02248062015503871,
+        "covered": 119,
+        "empiricalCoverage": 0.9224806201550387,
+        "evaluated": 129,
+        "forecastWindow": 20,
+        "latestLower": -0.007070141936986596,
+        "latestPointForecast": 0.0015529614429470261,
+        "latestRadius": 0.008623103379933623,
+        "latestUpper": 0.01017606482288065,
+        "meanIntervalWidth": 0.01718326773300038,
+        "n": 159,
+        "status": "calibrated",
+        "targetCoverage": 0.9
+      },
+      "conformalReason": null
+    },
+    "significance": {
+      "tTest": {
+        "ciLower": 0.0006427577844586125,
+        "ciUpper": 0.002321728799044588,
+        "df": 158,
+        "mean": 0.0014822432917516004,
+        "n": 159,
+        "pValue": 0.00031598270974109166,
+        "pValueTwoSided": 0.0006319654194821833,
+        "stdError": 0.00042503613825961323,
+        "t": 3.487334742454869
+      },
+      "stationaryBootstrap": {
+        "expectedBlockLength": 5,
+        "mean": {
+          "ciLower": 0.0008506449233581629,
+          "ciUpper": 0.002142188116703745,
+          "estimate": 0.0014822432917516004,
+          "pValue": 0.000999000999000999
+        },
+        "resamples": 1000,
+        "sharpe": {
+          "ciLower": 3.0138985890594063,
+          "ciUpper": 7.833578209932079,
+          "estimate": 5.285550013368263,
+          "pValue": 0.000999000999000999
+        }
+      }
     }
   },
   "bt-demo-breakout": {
@@ -2998,35 +3078,6 @@
         }
       ]
     },
-    "significance": {
-      "tTest": {
-        "ciLower": 0.0003665034756200555,
-        "ciUpper": 0.0022188526337199067,
-        "df": 158,
-        "mean": 0.0012926780546699812,
-        "n": 159,
-        "pValue": 0.0032634024739263134,
-        "pValueTwoSided": 0.006526804947852627,
-        "stdError": 0.0004689272929832883,
-        "t": 2.7566705414949046
-      },
-      "stationaryBootstrap": {
-        "expectedBlockLength": 5,
-        "mean": {
-          "ciLower": 0.0004921081151805274,
-          "ciUpper": 0.002106439523365563,
-          "estimate": 0.0012926780546699812,
-          "pValue": 0.001998001998001998
-        },
-        "resamples": 1000,
-        "sharpe": {
-          "ciLower": 1.5996260121292947,
-          "ciUpper": 6.870514897077166,
-          "estimate": 4.178124869995573,
-          "pValue": 0.001998001998001998
-        }
-      }
-    },
     "concentration": {
       "advisoryOnly": true,
       "directional": {
@@ -3131,6 +3182,75 @@
       "totalNetPnl": -581.5999999999999,
       "totalTrades": 14,
       "winningTrades": 4
+    },
+    "uncertainty": {
+      "advisoryOnly": true,
+      "bayesian": {
+        "annualizedPosteriorMean": 0.46628543388475463,
+        "ci90Lower": 0.0005126293456382783,
+        "ci90Upper": 0.002040610538740939,
+        "ci95Lower": 0.0003646722021335788,
+        "ci95Upper": 0.0021885676822456387,
+        "degreesOfFreedom": 163,
+        "n": 159,
+        "posteriorMean": 0.0012766199421896088,
+        "posteriorStdError": 0.0004618334696998949,
+        "predictive90Lower": -0.008447392826326018,
+        "predictive90Upper": 0.011000632710705236,
+        "priorMean": 0,
+        "priorStrength": 2,
+        "probPositiveMean": 0.9968185886727181,
+        "probPositiveNext": 0.5858299449910114,
+        "sampleMean": 0.0012926780546699812,
+        "shrinkageFactor": 0.9875776397515528
+      },
+      "bayesianReason": null,
+      "conformal": {
+        "calibrationWindow": 60,
+        "coverageGap": -0.024031007751938005,
+        "covered": 113,
+        "empiricalCoverage": 0.875968992248062,
+        "evaluated": 129,
+        "forecastWindow": 20,
+        "latestLower": -0.007081984956328351,
+        "latestPointForecast": 0.002485319340033898,
+        "latestRadius": 0.00956730429636225,
+        "latestUpper": 0.012052623636396148,
+        "meanIntervalWidth": 0.01816640454640279,
+        "n": 159,
+        "status": "calibrated",
+        "targetCoverage": 0.9
+      },
+      "conformalReason": null
+    },
+    "significance": {
+      "tTest": {
+        "ciLower": 0.0003665034756200555,
+        "ciUpper": 0.0022188526337199067,
+        "df": 158,
+        "mean": 0.0012926780546699812,
+        "n": 159,
+        "pValue": 0.0032634024739263134,
+        "pValueTwoSided": 0.006526804947852627,
+        "stdError": 0.0004689272929832883,
+        "t": 2.7566705414949046
+      },
+      "stationaryBootstrap": {
+        "expectedBlockLength": 5,
+        "mean": {
+          "ciLower": 0.0004921081151805274,
+          "ciUpper": 0.002106439523365563,
+          "estimate": 0.0012926780546699812,
+          "pValue": 0.001998001998001998
+        },
+        "resamples": 1000,
+        "sharpe": {
+          "ciLower": 1.5996260121292947,
+          "ciUpper": 6.870514897077166,
+          "estimate": 4.178124869995573,
+          "pValue": 0.001998001998001998
+        }
+      }
     }
   },
   "bt-demo-carry": {
@@ -4036,35 +4156,6 @@
         }
       ]
     },
-    "significance": {
-      "tTest": {
-        "ciLower": 0.0001938664341468011,
-        "ciUpper": 0.002062434224000427,
-        "df": 158,
-        "mean": 0.001128150329073614,
-        "n": 159,
-        "pValue": 0.009133835949352576,
-        "pValueTwoSided": 0.01826767189870515,
-        "stdError": 0.00047303308429748727,
-        "t": 2.384929017700859
-      },
-      "stationaryBootstrap": {
-        "expectedBlockLength": 5,
-        "mean": {
-          "ciLower": 0.0004449152374987632,
-          "ciUpper": 0.0018079973545335176,
-          "estimate": 0.001128150329073614,
-          "pValue": 0.001998001998001998
-        },
-        "resamples": 1000,
-        "sharpe": {
-          "ciLower": 1.4580206368716142,
-          "ciUpper": 5.820270006133639,
-          "estimate": 3.614697908958841,
-          "pValue": 0.002997002997002997
-        }
-      }
-    },
     "concentration": {
       "advisoryOnly": true,
       "directional": {
@@ -4179,6 +4270,75 @@
       "totalNetPnl": 458.60000000000036,
       "totalTrades": 14,
       "winningTrades": 7
+    },
+    "uncertainty": {
+      "advisoryOnly": true,
+      "bayesian": {
+        "annualizedPosteriorMean": 0.4069381883438998,
+        "ci90Lower": 0.0003435133142080639,
+        "ci90Upper": 0.0018847587643348509,
+        "ci95Lower": 0.00019427176904393236,
+        "ci95Upper": 0.002034000309498982,
+        "degreesOfFreedom": 163,
+        "n": 159,
+        "posteriorMean": 0.0011141360392714573,
+        "posteriorStdError": 0.000465842601403934,
+        "predictive90Lower": -0.008694289944046618,
+        "predictive90Upper": 0.010922562022589533,
+        "priorMean": 0,
+        "priorStrength": 2,
+        "probPositiveMean": 0.9910442337713052,
+        "probPositiveNext": 0.5744081180613645,
+        "sampleMean": 0.001128150329073614,
+        "shrinkageFactor": 0.9875776397515528
+      },
+      "bayesianReason": null,
+      "conformal": {
+        "calibrationWindow": 60,
+        "coverageGap": 0.02248062015503871,
+        "covered": 119,
+        "empiricalCoverage": 0.9224806201550387,
+        "evaluated": 129,
+        "forecastWindow": 20,
+        "latestLower": -0.00783562698825283,
+        "latestPointForecast": 0.0015528307841107202,
+        "latestRadius": 0.009388457772363551,
+        "latestUpper": 0.010941288556474272,
+        "meanIntervalWidth": 0.019626442169777207,
+        "n": 159,
+        "status": "calibrated",
+        "targetCoverage": 0.9
+      },
+      "conformalReason": null
+    },
+    "significance": {
+      "tTest": {
+        "ciLower": 0.0001938664341468011,
+        "ciUpper": 0.002062434224000427,
+        "df": 158,
+        "mean": 0.001128150329073614,
+        "n": 159,
+        "pValue": 0.009133835949352576,
+        "pValueTwoSided": 0.01826767189870515,
+        "stdError": 0.00047303308429748727,
+        "t": 2.384929017700859
+      },
+      "stationaryBootstrap": {
+        "expectedBlockLength": 5,
+        "mean": {
+          "ciLower": 0.0004449152374987632,
+          "ciUpper": 0.0018079973545335176,
+          "estimate": 0.001128150329073614,
+          "pValue": 0.001998001998001998
+        },
+        "resamples": 1000,
+        "sharpe": {
+          "ciLower": 1.4580206368716142,
+          "ciUpper": 5.820270006133639,
+          "estimate": 3.614697908958841,
+          "pValue": 0.002997002997002997
+        }
+      }
     }
   }
 }

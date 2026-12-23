@@ -408,6 +408,19 @@ export {
   type StrategyStressAuditInput,
   type StressAuditInput,
 } from "./quant-lab/quant-stress-audit.ts";
+export {
+  type AdwinResult,
+  type DistributionDriftResult,
+  evaluateStatisticalDrift,
+  type PageHinkleyResult,
+  type StatisticalDriftDiagnostics,
+} from "./quant-lab/quant-drift-stats.ts";
+export {
+  type BayesianReturnUncertainty,
+  type ConformalReturnIntervals,
+  type UncertaintyDiagnostics,
+  uncertaintyDiagnostics,
+} from "./quant-lab/quant-uncertainty.ts";
 export { OWNER_RISK_CAPS, suggestAllocation } from "./risk-allocator.ts";
 export {
   type AggregateGreeks,

@@ -39,6 +39,10 @@ import {
 } from "./quant-lab/quant-significance.ts";
 
 import {
+  type UncertaintyDiagnostics,
+  uncertaintyDiagnostics,
+} from "./quant-lab/quant-uncertainty.ts";
+import {
   volatilityClustering,
   type VolatilityClustering,
 } from "./quant-lab/quant-volatility.ts";
@@ -262,6 +266,8 @@ export type BacktestAnalytics = Readonly<{
   quitRules: PreCommittedQuitRules | null;
   // Top-5 / top-5% trade profit concentration and long/short directional symmetry audit. Advisory only.
   concentration: TradeConcentrationAudit | null;
+  // Conjugate Bayesian return posterior and rolling conformal prediction intervals. Advisory only.
+  uncertainty: UncertaintyDiagnostics;
 }>;
 
 // ---------------------------------------------------------------------------
@@ -1218,6 +1224,10 @@ export const computeBacktestAnalytics = (
     volatility: volatilityClustering(series, returns?.periodsPerYear ?? null),
     quitRules,
     concentration,
+    uncertainty: uncertaintyDiagnostics(
+      series,
+      returns?.periodsPerYear ?? null
+    ),
     significance: {
       tTest: meanTTest(series),
       stationaryBootstrap:

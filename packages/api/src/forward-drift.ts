@@ -1,4 +1,8 @@
 import { seriesStats } from "./portfolio-combination.ts";
+import {
+  evaluateStatisticalDrift,
+  type StatisticalDriftDiagnostics,
+} from "./quant-lab/quant-drift-stats.ts";
 
 // Forward drift: compares a paper (forward) equity series and its closed trades with the backtest
 // run that is the baseline for the same strategy revision. Five checks, each with a warn and an
@@ -91,6 +95,7 @@ export type DriftCheck = Readonly<{
 export type DriftEvaluation = Readonly<{
   level: DriftLevel;
   checks: readonly DriftCheck[];
+  diagnostics: StatisticalDriftDiagnostics;
 }>;
 
 export class DriftInputError extends Error {}
@@ -429,7 +434,8 @@ export const evaluateDrift = (
   const checks = DRIFT_CHECK_KEYS.map((key) =>
     finish(key, measured[key], thresholds[key])
   );
-  return { checks, level: overallLevel(checks) };
+  const diagnostics = evaluateStatisticalDrift(baseline.equity, forward.points);
+  return { checks, diagnostics, level: overallLevel(checks) };
 };
 
 /** The most severe level of the checks; "insufficient" only when every check is insufficient. */
