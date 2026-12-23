@@ -8,7 +8,6 @@ import { useEffect, useId, useRef, useState } from "react";
 import { TerminalToggleChip } from "../../components/portal/terminal-controls.tsx";
 import {
   type ChartIndicatorKey,
-  type ChartIndicatorOption,
   indicatorSummary,
   OVERLAY_OPTIONS,
   STUDY_OPTIONS,
@@ -23,8 +22,15 @@ import {
   type OrderflowProfilesSelection,
   toggleOrderflowProfile,
 } from "./orderflow-profiles-overlay.ts";
+import {
+  STRUCTURE_STUDY_KEYS,
+  STRUCTURE_STUDY_META,
+  type StructureStudiesSelection,
+  type StructureStudyKey,
+  structureStudiesSummary,
+  toggleStructureStudy,
+} from "./structure-studies-overlay.ts";
 
-// Compact TradingView/Koyfin-inspired chart toolbar: segmented interval strip,
 // one-click Orderflow profile toggles (VP = WHERE, Delta = WHO, TPO = HOW LONG),
 // compact Overlay and Study disclosure menus, and volume / OI / layer chips.
 // Vertex semantic tokens only.
@@ -37,25 +43,42 @@ const PROFILE_DOT_CLASS: Readonly<Record<OrderflowProfileKey, string>> =
     volumeProfile: "bg-[var(--vx-viz-orange)]",
   });
 
-type MenuProps = Readonly<{
+type CheckOption<K extends string> = Readonly<{
+  key: K;
   label: string;
-  options: readonly ChartIndicatorOption[];
-  selected: readonly ChartIndicatorKey[];
-  onToggle: (key: ChartIndicatorKey) => void;
+  description?: string;
+}>;
+
+type MenuProps<K extends string> = Readonly<{
+  label: string;
+  summary: string;
+  options: readonly CheckOption<K>[];
+  isSelected: (key: K) => boolean;
+  onToggle: (key: K) => void;
 }>;
 
 // Compact disclosure menu with checkboxes. Escape or a click outside closes it.
-const IndicatorMenu = ({ label, options, selected, onToggle }: MenuProps) => {
+const IndicatorMenu = <K extends string>({
+  label,
+  summary,
+  options,
+  isSelected,
+  onToggle,
+}: MenuProps<K>) => {
   const [open, setOpen] = useState(false);
   const listId = useId();
   const root = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!open) return;
     const onPointer = (event: PointerEvent) => {
       if (!root.current?.contains(event.target as Node)) setOpen(false);
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape") {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
     };
     document.addEventListener("pointerdown", onPointer);
     document.addEventListener("keydown", onKey);
@@ -64,7 +87,6 @@ const IndicatorMenu = ({ label, options, selected, onToggle }: MenuProps) => {
       document.removeEventListener("keydown", onKey);
     };
   }, [open]);
-  const summary = indicatorSummary(options, selected);
   return (
     <div className="relative" ref={root}>
       <button
@@ -73,6 +95,7 @@ const IndicatorMenu = ({ label, options, selected, onToggle }: MenuProps) => {
         className={cn(CHART_BUTTON, "gap-1")}
         data-chart-menu={label}
         onClick={() => setOpen(!open)}
+        ref={triggerRef}
         type="button"
       >
         <span className="text-muted-foreground">{label}</span>
@@ -81,12 +104,12 @@ const IndicatorMenu = ({ label, options, selected, onToggle }: MenuProps) => {
       </button>
       {open ? (
         <fieldset
-          className="absolute top-full left-0 z-20 mt-1 grid max-h-72 min-w-48 gap-0.5 overflow-y-auto rounded-md border border-border-strong bg-popover p-1 text-popover-foreground shadow-md"
+          className="absolute top-full left-0 z-20 mt-1 grid max-h-72 min-w-48 max-w-[calc(100vw-1.5rem)] gap-0.5 overflow-y-auto rounded-md border border-border-strong bg-popover p-1 text-popover-foreground shadow-md"
           id={listId}
         >
           <legend className="sr-only">{label} indicators</legend>
           {options.map((option) => {
-            const active = selected.includes(option.key);
+            const active = isSelected(option.key);
             return (
               <label
                 className={cn(
@@ -94,6 +117,7 @@ const IndicatorMenu = ({ label, options, selected, onToggle }: MenuProps) => {
                   active && "bg-[var(--vx-viz-gold-accent)]/10 text-foreground"
                 )}
                 key={option.key}
+                title={option.description}
               >
                 <input
                   checked={active}
@@ -142,11 +166,23 @@ export type ChartToolbarProps = Readonly<{
   // Toggle state for the three IG-reel orderflow overlays (VP, Delta, TPO).
   profiles?: OrderflowProfilesSelection;
   onProfiles?: (next: OrderflowProfilesSelection) => void;
+  // Toggle state for the 6 quants.md chart structure study overlays.
+  structureStudies?: StructureStudiesSelection;
+  onStructureStudies?: (next: StructureStudiesSelection) => void;
   // Absent on pages without a futures open-interest pane (for example the stock page).
   openInterest?: ChartToolbarOpenInterest;
   // Extra controls placed after the built-in ones (for example a backtest picker).
   children?: ReactNode;
 }>;
+
+const STRUCTURE_OPTIONS: readonly CheckOption<StructureStudyKey>[] =
+  Object.freeze(
+    STRUCTURE_STUDY_KEYS.map((key) => ({
+      description: STRUCTURE_STUDY_META[key].description,
+      key,
+      label: STRUCTURE_STUDY_META[key].label,
+    }))
+  );
 
 export const ChartToolbar = ({
   interval,
@@ -157,12 +193,16 @@ export const ChartToolbar = ({
   onVolume,
   profiles,
   onProfiles,
+  structureStudies,
+  onStructureStudies,
   openInterest,
   children,
 }: ChartToolbarProps) => {
   const openInterestHintId = useId();
   const toggle = (key: ChartIndicatorKey) =>
     onIndicators(toggleIndicator(indicators, key));
+  const isIndicatorSelected = (key: ChartIndicatorKey) =>
+    indicators.includes(key);
   return (
     <div
       aria-label="Chart controls"
@@ -244,17 +284,30 @@ export const ChartToolbar = ({
         </div>
       ) : null}
       <IndicatorMenu
+        isSelected={isIndicatorSelected}
         label="Overlay"
         onToggle={toggle}
         options={OVERLAY_OPTIONS}
-        selected={indicators}
+        summary={indicatorSummary(OVERLAY_OPTIONS, indicators)}
       />
       <IndicatorMenu
+        isSelected={isIndicatorSelected}
         label="Study"
         onToggle={toggle}
         options={STUDY_OPTIONS}
-        selected={indicators}
+        summary={indicatorSummary(STUDY_OPTIONS, indicators)}
       />
+      {structureStudies !== undefined && onStructureStudies !== undefined ? (
+        <IndicatorMenu
+          isSelected={(key) => structureStudies[key]}
+          label="Structure"
+          onToggle={(key) =>
+            onStructureStudies(toggleStructureStudy(structureStudies, key))
+          }
+          options={STRUCTURE_OPTIONS}
+          summary={structureStudiesSummary(structureStudies)}
+        />
+      ) : null}
       <TerminalToggleChip checked={volume} label="Volume" onChange={onVolume} />
       {openInterest === undefined ? null : (
         <>

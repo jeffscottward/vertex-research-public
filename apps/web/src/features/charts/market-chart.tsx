@@ -11,6 +11,7 @@ import type {
   GammaLevelsOverlay,
   OrderflowProfilesSelection,
   SeriesPane,
+  StructureStudiesSelection,
 } from "./types.ts";
 
 // Lazy-loaded entry for the /charts page: KLineCharts workstation with chart types,
@@ -25,6 +26,7 @@ export type MarketBarsChartProps = Readonly<{
   expectedMove?: ExpectedMoveCone | null;
   gammaLevels?: GammaLevelsOverlay | null;
   orderflowProfiles?: OrderflowProfilesSelection;
+  structureStudies?: StructureStudiesSelection;
   signedTrades?: readonly SignedTrade[] | undefined;
   barSeconds?: number | undefined;
   tickSize?: number | null | undefined;
@@ -51,6 +53,7 @@ export const MarketBarsChart = ({
   expectedMove,
   gammaLevels,
   orderflowProfiles,
+  structureStudies,
   signedTrades,
   barSeconds,
   tickSize,
@@ -77,6 +80,7 @@ export const MarketBarsChart = ({
       pricePrecision={pricePrecision}
       seriesPane={seriesPane ?? null}
       {...(orderflowProfiles === undefined ? {} : { orderflowProfiles })}
+      {...(structureStudies === undefined ? {} : { structureStudies })}
       barSeconds={barSeconds}
       onLoadTicks={onLoadTicks}
       signedTrades={signedTrades}

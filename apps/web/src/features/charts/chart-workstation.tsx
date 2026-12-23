@@ -57,6 +57,11 @@ import {
 import { CandleCanvas } from "./renderer-host.tsx";
 import { ScriptPanel, type ScriptRequest } from "./script-panel.tsx";
 import type { ScriptRunner } from "./script-runner.ts";
+import {
+  computeStructureStudies,
+  structureStudiesDataWindowRows,
+  structureStudiesObjectLabels,
+} from "./structure-studies-overlay.ts";
 import type {
   CandleRenderer,
   CandleRendererFactory,
@@ -70,6 +75,8 @@ import type {
   OrderflowProfilesSelection,
   ScriptLayer,
   SeriesPane,
+  StructureStudiesOverlay,
+  StructureStudiesSelection,
   VolumeBubblesOverlay,
 } from "./types.ts";
 import { useVolumeBubbles } from "./use-volume-bubbles.ts";
@@ -115,6 +122,8 @@ export type ChartWorkstationProps = Readonly<{
   gammaLevels?: GammaLevelsOverlay | null;
   // Optional stacked Volume / Delta / TPO profile overlay selection.
   orderflowProfiles?: OrderflowProfilesSelection;
+  // Optional 6 quants.md chart structure overlays (MTF, SMC, Sweeps, Wyckoff, Harmonic/Fib, Osc Div).
+  structureStudies?: StructureStudiesSelection;
   // Optional real IBKR signed prints + bar duration for tick-level Footprint / Volume Bubbles.
   signedTrades?: readonly SignedTrade[] | undefined;
   barSeconds?: number | undefined;
@@ -207,6 +216,7 @@ export const ChartWorkstation = ({
   expectedMove,
   gammaLevels,
   orderflowProfiles,
+  structureStudies,
   signedTrades,
   barSeconds,
   tickSize,
@@ -561,6 +571,29 @@ export const ChartWorkstation = ({
     }
     return;
   }, [renderer, volumeBubblesOverlay]);
+  // Structure studies always use raw `candles` (never Heikin Ashi `values`).
+  const structureModel = useMemo(
+    () =>
+      structureStudies === undefined
+        ? null
+        : computeStructureStudies(candles, structureStudies),
+    [candles, structureStudies]
+  );
+  const structureOverlay = useMemo(
+    (): StructureStudiesOverlay | null =>
+      structureModel === null || structureStudies === undefined
+        ? null
+        : { model: structureModel, selection: structureStudies },
+    [structureModel, structureStudies]
+  );
+  useEffect(() => {
+    try {
+      renderer?.setStructureStudies?.(structureOverlay);
+    } catch {
+      setStatus("Structure study overlays could not be drawn on the chart.");
+    }
+    return;
+  }, [renderer, structureOverlay]);
   // A script from the Quant assistant: the stored copy first, then the command's own.
   const requests = useRef(0);
   const takePendingScript = useCallback(
@@ -687,6 +720,9 @@ export const ChartWorkstation = ({
           },
         ]),
     ...orderflowRows,
+    ...(structureStudies === undefined
+      ? []
+      : structureStudiesDataWindowRows(structureModel, structureStudies)),
   ];
   const startDrawing = (tool: DrawingTool) => {
     if (renderer?.startDrawing === undefined) return;
@@ -1074,6 +1110,12 @@ export const ChartWorkstation = ({
                 volumeBubblesModel === null
                   ? null
                   : volumeBubblesObjectLabel(volumeBubblesModel),
+                ...(structureStudies === undefined
+                  ? []
+                  : structureStudiesObjectLabels(
+                      structureModel,
+                      structureStudies
+                    )),
               ]
                 .filter((entry): entry is string => entry !== null)
                 .map((entry) => (
