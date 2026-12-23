@@ -101,7 +101,7 @@ export const catalystOf = (
   );
   const best = candidates[0];
   if (best !== undefined) return { ...best, status: "found" };
-  return { status: failed ? "unknown" : "none" };
+  return { status: failed ? "not-read" : "none" };
 };
 
 const headlineStrength = (headline: MarketNewsHeadline): number =>
@@ -155,7 +155,7 @@ export const gapperRvol = (
           source === "yahoo" && basis === "premarket"
             ? "Yahoo has no premarket volume"
             : "Too little volume history for this time of day",
-        status: "unavailable",
+        status: "missing",
       }
     : ready(basis, source, volume);
 };

@@ -151,10 +151,10 @@ export const todayPlan = (
   asOf: Date
 ): Readonly<
   | { status: "ready"; plan: PlannerToday }
-  | { status: "unavailable"; reason: string }
+  | { status: "missing"; reason: string }
 > => {
   const found = sessionGap(sessions, clock);
-  if (!found.ok) return { reason: found.reason, status: "unavailable" };
+  if (!found.ok) return { reason: found.reason, status: "missing" };
   const { gapPct, open, openIndicated, priorClose, session } = found.gap;
   const direction = gapDirection(gapPct);
   const row = gapRowOf(rows, gapPct);

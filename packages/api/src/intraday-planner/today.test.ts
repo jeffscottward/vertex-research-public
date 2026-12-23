@@ -199,11 +199,11 @@ describe("today's plan", () => {
     const reason = (days: readonly DayPlan[]) => planAt(600, days);
     expect(reason([PRIOR])).toEqual({
       reason: `No bar for ${DAY} yet`,
-      status: "unavailable",
+      status: "missing",
     });
     expect(reason([{ day: DAY, open: RANGE, until: 590 }])).toEqual({
       reason: "No closing bar for 2026-12-08",
-      status: "unavailable",
+      status: "missing",
     });
     expect(
       reason([
@@ -224,7 +224,7 @@ describe("today's plan", () => {
         SETTINGS,
         asOf
       )
-    ).toEqual({ reason: `No session price for ${DAY}`, status: "unavailable" });
+    ).toEqual({ reason: `No session price for ${DAY}`, status: "missing" });
   });
 
   it("drops bars that start at or after the read", () => {

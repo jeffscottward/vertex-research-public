@@ -242,7 +242,7 @@ describe("breakout statistics", () => {
     });
     expect(orbStatistics([], SETTINGS, "2026-12-10")).toEqual({
       reason: "No whole intraday session in the available bars",
-      status: "unavailable",
+      status: "missing",
     });
   });
 

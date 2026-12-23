@@ -320,7 +320,7 @@ describe("intradayPlanner.plan", () => {
     // Without a live quote the stored history still answers.
     expect(plan.today).toEqual({
       reason: "Yahoo chart returned HTTP 404",
-      status: "unavailable",
+      status: "missing",
     });
     expect(plan.intraday).toMatchObject({ sessions: 6, status: "ready" });
   });
@@ -460,7 +460,7 @@ describe("intradayPlanner.plan", () => {
     });
     expect((await client.plan({ symbol: "BRK.B" })).intraday).toEqual({
       reason: "No whole intraday session in the available bars",
-      status: "unavailable",
+      status: "missing",
     });
     for (const symbol of names) await client.plan({ symbol });
     const before = urls.length;
@@ -668,8 +668,8 @@ describe("intradayPlanner.gappers", () => {
         status: "ready",
         value: 4,
       },
-      BBB: { reason: expect.any(String), status: "unavailable" },
-      CCC: { reason: "Yahoo has no premarket volume", status: "unavailable" },
+      BBB: { reason: expect.any(String), status: "missing" },
+      CCC: { reason: "Yahoo has no premarket volume", status: "missing" },
     });
     expect(gappers.every((gapper) => gapper.openIndicated)).toBe(true);
     const asked = urls.filter((url) =>
@@ -713,7 +713,7 @@ describe("intradayPlanner.gappers", () => {
     expect(await read("CCC", "DDD")).toEqual(
       new Array(2).fill({
         reason: "IBKR allows two history requests a minute; refresh later",
-        status: "unavailable",
+        status: "missing",
       })
     );
   });
@@ -746,7 +746,7 @@ describe("intradayPlanner.gappers", () => {
     ).gappers({});
     expect(gappers[0]?.rvol).toEqual({
       reason: `No IBKR bars for ${DAY} yet`,
-      status: "unavailable",
+      status: "missing",
     });
   });
 
@@ -766,7 +766,7 @@ describe("intradayPlanner.gappers", () => {
     ).gappers({});
     // The first answer is HTTP 503, which ends IBKR for this load.
     expect(gappers.map((gapper) => gapper.catalyst)).toEqual(
-      new Array(3).fill({ status: "unknown" })
+      new Array(3).fill({ status: "not-read" })
     );
     expect(gappers.flatMap((gapper) => gapper.sourceErrors)).toContain(
       "IBKR news: not asked on this load"
@@ -836,14 +836,14 @@ describe("intradayPlanner.gappers", () => {
       watchlist: watchlist("AAA"),
     }).gappers({});
     expect(evening.gappers[0]).toMatchObject({
-      catalyst: { status: "unknown" },
+      catalyst: { status: "not-read" },
       filings: [{ dateOnly: true }, { dateOnly: true }],
     });
     useUpstream(failing, AFTER_OPEN);
     // Neither OpenBB nor daily storage is wired: the catalyst is unknown, not absent.
     const bare = await clientFor({ watchlist: watchlist("AAA") }).gappers({});
     expect(bare.gappers[0]).toMatchObject({
-      catalyst: { status: "unknown" },
+      catalyst: { status: "not-read" },
       fill: null,
     });
   });

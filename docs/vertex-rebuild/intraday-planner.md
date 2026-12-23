@@ -51,7 +51,7 @@ The breakout numbers describe the underlying. They hold no option premium, sprea
 |Other 8-K|all other items|40%|
 |Untagged headline|none|20%|
 
-A class that only headlines support earns half of its share. Only items since the prior close count; a stored filing dated on the prior day, or on the day of a session that has closed, is shown but not scored, because its time is unknown. A missing value adds no points. "None" means that every source answered; "Unknown" means that at least one failed or was not asked (IBKR headlines are read for two uncached symbols per load).
+A class that only headlines support earns half of its share. Only items since the prior close count; a stored filing dated on the prior day, or on the day of a session that has closed, is shown but not scored, because its time is unknown. A missing value adds no points. "None" means that every source answered; "None found, but not every source was read" (`not-read`) means that at least one failed or was not asked (IBKR headlines are read for two uncached symbols per load).
 
 The weights are fixed reading-order heuristics chosen for this card. They are not fitted, and nobody has tested whether the score predicts a move. The trading knowledge bases were not reachable from the build sandbox, so no KB answer supports them.
 

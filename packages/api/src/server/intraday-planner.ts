@@ -345,7 +345,7 @@ const buildPlan = async (
     symbol,
     today: result.ok
       ? todayPlan(live, clock, gapFill.rows, input, asOf)
-      : { reason: result.reason, status: "unavailable" },
+      : { reason: result.reason, status: "missing" },
   };
 };
 
@@ -380,11 +380,11 @@ const quoteOf = async (
 
 /** Relative volume of an IBKR read; a copy from before 04:00 still describes the day before. */
 const ibkrVolume = (result: LiveResult, clock: PlannerClock): GapperRvol => {
-  if (!result.ok) return { reason: result.reason, status: "unavailable" };
+  if (!result.ok) return { reason: result.reason, status: "missing" };
   const readClock = plannerClock(result.live.asOf, GAPPER_RANGE_MINUTES);
   return readClock.day === clock.day
     ? gapperRvol(intradaySessions(result.live.bars), readClock, "ibkr")
-    : { reason: `No IBKR bars for ${clock.day} yet`, status: "unavailable" };
+    : { reason: `No IBKR bars for ${clock.day} yet`, status: "missing" };
 };
 
 /**

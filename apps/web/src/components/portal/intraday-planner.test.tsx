@@ -365,7 +365,7 @@ describe("gap-fill and ORB planner view", () => {
         {
           intraday: {
             reason: "No whole intraday session",
-            status: "unavailable",
+            status: "missing",
           },
         },
         {
@@ -404,10 +404,12 @@ describe("gap-fill and ORB planner view", () => {
     );
     const container = await open("gap-orb-planner");
     expect(textOf(container)).toContain("No close outside the range so far.");
-    expect(textOf(container)).toContain("Relative volume unavailable");
+    expect(textOf(container)).toContain(
+      "Fewer than 5 sessions to compare its volume with"
+    );
     gateway.plan.mockResolvedValueOnce(
       plan({
-        today: { reason: "No bar for 2026-12-23 yet", status: "unavailable" },
+        today: { reason: "No bar for 2026-12-23 yet", status: "missing" },
       })
     );
     await choose(container, "Target", "3R");
@@ -418,7 +420,7 @@ describe("gap-fill and ORB planner view", () => {
       plan({}, { breakout: null, openingRange: null, sides: [] })
     );
     await choose(container, "Target", "2R");
-    expect(textOf(container)).toContain("UnavailableOpening bars are missing");
+    expect(textOf(container)).toContain("No rangeOpening bars are missing");
   });
 
   it("explains failures and an empty store", async () => {
@@ -532,13 +534,13 @@ describe("gapper catalyst triage view", () => {
             openIndicated: true,
             rvol: {
               reason: "Yahoo has no premarket volume",
-              status: "unavailable",
+              status: "missing",
             },
             symbol: "BBB",
           }),
           gapper({ catalyst: { status: "none" }, symbol: "CCC" }),
           gapper({
-            catalyst: { status: "unknown" },
+            catalyst: { status: "not-read" },
             sourceErrors: ["filings: SEC 8-K feed returned HTTP 503"],
             symbol: "DDD",
           }),
@@ -568,11 +570,13 @@ describe("gapper catalyst triage view", () => {
       "BBB filed a 8-K, 2026-12-22, time not stored"
     );
     expect(row("BBB")).toContain("Bbb headline without a link");
-    expect(row("BBB")).toContain("Unavailable: Yahoo has no premarket volume");
+    expect(row("BBB")).toContain(
+      "No volume ratio: Yahoo has no premarket volume"
+    );
     expect(row("BBB")).toContain("No stored daily bars for this gap");
     expect(row("BBB")).toContain("Indicated");
     expect(row("CCC")).toContain("None since the prior close");
-    expect(row("DDD")).toContain("Unknown: a source was not read");
+    expect(row("DDD")).toContain("None found, but not every source was read");
     expect(row("DDD")).toContain("Not read: filings: SEC 8-K feed");
     expect(textOf(container)).toContain(
       "No quote: GONE (Yahoo chart returned HTTP 404)."

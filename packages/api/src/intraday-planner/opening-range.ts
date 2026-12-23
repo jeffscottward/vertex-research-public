@@ -229,7 +229,7 @@ export const orbStatistics = (
   if (first === undefined)
     return {
       reason: "No whole intraday session in the available bars",
-      status: "unavailable",
+      status: "missing",
     };
   const trades = whole.flatMap((index) => {
     const trade = orbTrade(past, index, settings);

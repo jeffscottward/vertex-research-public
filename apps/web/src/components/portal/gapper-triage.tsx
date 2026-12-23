@@ -52,13 +52,13 @@ const catalystText = (catalyst: GapperCatalyst): string => {
   if (catalyst.status === "found") return CATALYST_LABELS[catalyst.kind];
   return catalyst.status === "none"
     ? "None since the prior close"
-    : "Unknown: a source was not read";
+    : "None found, but not every source was read";
 };
 
 const rvolText = (rvol: GapperRvol): string =>
   rvol.status === "ready"
     ? `${rvol.value.toFixed(2)}x ${rvol.basis} (${rvol.baselineSessions} sessions, ${rvol.source})`
-    : `Unavailable: ${rvol.reason}`;
+    : `No volume ratio: ${rvol.reason}`;
 
 const fillText = (fill: Gapper["fill"]): string =>
   fill === null

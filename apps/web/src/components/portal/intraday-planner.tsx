@@ -184,11 +184,11 @@ const rangeTile = (plan: PlannerToday) =>
   plan.openingRange === null
     ? plan.phase === "premarket" || plan.phase === "opening-range"
       ? { detail: "Not complete yet", value: "Pending" }
-      : { detail: "Opening bars are missing", value: "Unavailable" }
+      : { detail: "Opening bars are missing", value: "No range" }
     : {
         detail:
           plan.openingRange.rvol === null
-            ? "Relative volume unavailable"
+            ? "Fewer than 5 sessions to compare its volume with"
             : `Volume ${plan.openingRange.rvol.toFixed(2)}x its average`,
         value: `${priceText(plan.openingRange.low)} to ${priceText(plan.openingRange.high)}`,
       };

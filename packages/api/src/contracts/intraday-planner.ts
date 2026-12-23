@@ -154,7 +154,7 @@ export const PlannerIntradaySchema = z.discriminatedUnion("status", [
       to: isoDate,
     })
     .strict(),
-  z.object({ reason: z.string(), status: z.literal("unavailable") }).strict(),
+  z.object({ reason: z.string(), status: z.literal("missing") }).strict(),
 ]);
 
 /** Reference levels of one breakout side and the defined-risk structure that expresses it. */
@@ -225,9 +225,7 @@ export const IntradayPlannerPlanOutputSchema = z
       z
         .object({ plan: PlannerTodaySchema, status: z.literal("ready") })
         .strict(),
-      z
-        .object({ reason: z.string(), status: z.literal("unavailable") })
-        .strict(),
+      z.object({ reason: z.string(), status: z.literal("missing") }).strict(),
     ]),
   })
   .strict();
@@ -269,7 +267,7 @@ export const GapperCatalystSchema = z.discriminatedUnion("status", [
   /** Every source answered and none had an item since the prior close. */
   z.object({ status: z.literal("none") }).strict(),
   /** Nothing found, and at least one source failed or was not asked. */
-  z.object({ status: z.literal("unknown") }).strict(),
+  z.object({ status: z.literal("not-read") }).strict(),
 ]);
 
 export const GapperRvolSchema = z.discriminatedUnion("status", [
@@ -283,7 +281,7 @@ export const GapperRvolSchema = z.discriminatedUnion("status", [
       value: z.number().nonnegative(),
     })
     .strict(),
-  z.object({ reason: z.string(), status: z.literal("unavailable") }).strict(),
+  z.object({ reason: z.string(), status: z.literal("missing") }).strict(),
 ]);
 
 export const GapperSchema = z

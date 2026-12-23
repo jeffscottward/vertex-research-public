@@ -172666,7 +172666,7 @@
                                 "additionalProperties": false,
                                 "properties": {
                                   "status": {
-                                    "const": "unknown"
+                                    "const": "not-read"
                                   }
                                 },
                                 "required": [
@@ -172955,7 +172955,7 @@
                                     "type": "string"
                                   },
                                   "status": {
-                                    "const": "unavailable"
+                                    "const": "missing"
                                   }
                                 },
                                 "required": [
@@ -173863,7 +173863,7 @@
                               "type": "string"
                             },
                             "status": {
-                              "const": "unavailable"
+                              "const": "missing"
                             }
                           },
                           "required": [
@@ -174169,7 +174169,7 @@
                               "type": "string"
                             },
                             "status": {
-                              "const": "unavailable"
+                              "const": "missing"
                             }
                           },
                           "required": [

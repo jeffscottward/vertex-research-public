@@ -177,7 +177,7 @@ export const LAB_GAPPERS: IntradayPlannerGappersOutput = {
     NVDA,
     {
       ...NVDA,
-      catalyst: { status: "unknown" },
+      catalyst: { status: "not-read" },
       direction: "down",
       filings: [],
       fill: null,
@@ -187,7 +187,7 @@ export const LAB_GAPPERS: IntradayPlannerGappersOutput = {
       priorClose: 252.9,
       rvol: {
         reason: "Too little volume history for this time of day",
-        status: "unavailable",
+        status: "missing",
       },
       score: 8.1,
       scoreParts: { catalyst: 0, gap: 8.1, rvol: 0 },

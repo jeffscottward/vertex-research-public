@@ -61,7 +61,7 @@ describe("catalyst class", () => {
 
   it("separates no catalyst from a source that failed", () => {
     expect(catalystOf([], [], false)).toEqual({ status: "none" });
-    expect(catalystOf([], [], true)).toEqual({ status: "unknown" });
+    expect(catalystOf([], [], true)).toEqual({ status: "not-read" });
   });
 
   it("lists the headlines that support the class first", () => {
@@ -125,7 +125,7 @@ describe("gapper relative volume", () => {
     const sessions = sessionsOf(...days(0, 100), today(0, 100));
     expect(gapperRvol(sessions, clockAt(565), "yahoo")).toEqual({
       reason: "Yahoo has no premarket volume",
-      status: "unavailable",
+      status: "missing",
     });
     const reason = "Too little volume history for this time of day";
     expect(gapperRvol(sessions, clockAt(565), "ibkr")).toMatchObject({
@@ -143,7 +143,7 @@ describe("gapper score", () => {
     status: "ready" as const,
     value,
   });
-  const missing = { reason: "x", status: "unavailable" as const };
+  const missing = { reason: "x", status: "missing" as const };
 
   it("adds capped parts and gives no points for missing values", () => {
     expect(
@@ -160,7 +160,7 @@ describe("gapper score", () => {
         status: "found",
       })
     ).toEqual({ score: 50, scoreParts: { catalyst: 20, gap: 15, rvol: 15 } });
-    expect(gapperScore(5, missing, { status: "unknown" })).toEqual({
+    expect(gapperScore(5, missing, { status: "not-read" })).toEqual({
       score: 15,
       scoreParts: { catalyst: 0, gap: 15, rvol: 0 },
     });
