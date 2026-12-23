@@ -299,27 +299,53 @@ describe("proposal helpers", () => {
           listId: "a",
           listName: "A",
           members: [
-            { sector: null, symbol: "NVDA" },
-            { sector: "Technology", symbol: "AMD" },
+            { sector: null, sectorAsOf: "2026-11-05", symbol: "NVDA" },
+            { sector: "Technology", sectorAsOf: "2026-11-01", symbol: "AMD" },
           ],
         },
         {
           bucketSymbol: "TMOBY",
           listId: "a2",
           listName: "A again",
-          members: [{ sector: "Semis", symbol: "AMD" }],
+          members: [
+            { sector: "Semis", sectorAsOf: "2026-11-01", symbol: "AMD" },
+          ],
         },
         {
           bucketSymbol: "WISH",
           listId: "b",
           listName: "B",
-          members: [{ sector: "Technology", symbol: "NVDA" }],
+          members: [
+            { sector: "Technology", sectorAsOf: "2026-10-01", symbol: "NVDA" },
+          ],
         },
       ])
     ).toEqual([
       { buckets: ["TMOBY", "WISH"], sector: "Technology", symbol: "NVDA" },
       { buckets: ["TMOBY"], sector: "Technology", symbol: "AMD" },
     ]);
+  });
+
+  it("takes a shared member's sector from the bucket with the newest snapshot", () => {
+    const bucket = (
+      bucketSymbol: string,
+      sector: string | null,
+      sectorAsOf: string | null
+    ) => ({
+      bucketSymbol,
+      listId: bucketSymbol,
+      listName: bucketSymbol,
+      members: [{ sector, sectorAsOf, symbol: "AAA" }],
+    });
+    const sectorFrom = (...lists: ReturnType<typeof bucket>[]) =>
+      proposalCandidates(lists)[0]?.sector;
+    const older = bucket("A", "Energy", "2026-10-01");
+    const newer = bucket("B", "Technology", "2026-11-01");
+    expect(sectorFrom(older, newer)).toBe("Technology");
+    expect(sectorFrom(newer, older)).toBe("Technology");
+    // A bucket without a sector never hides one from another bucket.
+    expect(sectorFrom(older, bucket("C", null, "2026-11-05"))).toBe("Energy");
+    expect(sectorFrom(bucket("C", null, null), older)).toBe("Energy");
   });
 
   it("orders full, half, then no-entry rows and sums max loss", () => {

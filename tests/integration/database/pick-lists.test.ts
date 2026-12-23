@@ -146,7 +146,7 @@ describe("pick list repository (Postgres)", () => {
     expect(older.latest.asOf).toBe("2026-11-01");
 
     await repository.importSnapshot(
-      snapshot({ slug: "growth", name: "Growth picks", source: "newsletter" })
+      snapshot({ name: "Growth picks", slug: "growth", source: "newsletter" })
     );
     const listed = await repository.listByUser("user-a");
     expect(
@@ -211,6 +211,53 @@ describe("pick list repository (Postgres)", () => {
     const unlinked = await repository.get(first.list.id, "user-a");
     expect(unlinked?.list.bucketBasketId).toBeNull();
     expect(unlinked?.list.bucketSymbol).toBe("WISH");
+
+    // Newest snapshot (by as-of, not import order) of each list that has the symbol.
+    await repository.importSnapshot(
+      snapshot({ asOf: "2026-12-01", members: [member("META")] })
+    );
+    await repository.importSnapshot(
+      snapshot({
+        asOf: "2026-09-01",
+        members: [member("NVDA", { sector: "Energy" })],
+      })
+    );
+    const growth = listed.find((item) => item.list.slug === "growth");
+    expect(
+      await repository.newestMemberSectors(
+        [first.list.id],
+        ["NVDA", "TSLA", "META", "ABSENT"]
+      )
+    ).toEqual([
+      {
+        asOf: "2026-12-01",
+        pickListId: first.list.id,
+        sector: null,
+        symbol: "META",
+      },
+      {
+        asOf: "2026-10-01",
+        pickListId: first.list.id,
+        sector: "Technology",
+        symbol: "NVDA",
+      },
+      {
+        asOf: "2026-11-01",
+        pickListId: first.list.id,
+        sector: null,
+        symbol: "TSLA",
+      },
+    ]);
+    expect(
+      await repository.newestMemberSectors([growth?.list.id ?? ""], ["NVDA"])
+    ).toEqual([
+      {
+        asOf: "2026-11-01",
+        pickListId: growth?.list.id,
+        sector: "Technology",
+        symbol: "NVDA",
+      },
+    ]);
 
     // Deleting the owner cascades through snapshots and members.
     await database().delete(users);

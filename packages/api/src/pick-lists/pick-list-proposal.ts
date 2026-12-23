@@ -336,33 +336,58 @@ export type ProposalBucketList = Readonly<{
   listId: string;
   listName: string;
   /** The bucket's members in bucket order (rank order, first 50). */
-  members: readonly Readonly<{ symbol: string; sector: string | null }>[];
+  members: readonly Readonly<{
+    symbol: string;
+    sector: string | null;
+    /** Date (YYYY-MM-DD) of the snapshot the sector comes from; null when no snapshot has the member. */
+    sectorAsOf: string | null;
+  }>[];
 }>;
 
-/** Unique members across buckets in bucket order; a member keeps every bucket that holds it. */
+/**
+ * Unique members across buckets in bucket order; a member keeps every bucket that holds it and
+ * the known sector from the newest snapshot (the first bucket wins a tie).
+ */
 export const proposalCandidates = (
   lists: readonly ProposalBucketList[]
 ): ProposalCandidate[] => {
   const bySymbol = new Map<
     string,
-    { symbol: string; sector: string | null; buckets: string[] }
+    {
+      symbol: string;
+      sector: string | null;
+      sectorAsOf: string;
+      buckets: string[];
+    }
   >();
   for (const list of lists)
     for (const member of list.members) {
+      const sectorAsOf = member.sectorAsOf ?? "";
       const found = bySymbol.get(member.symbol);
       if (found === undefined)
         bySymbol.set(member.symbol, {
           buckets: [list.bucketSymbol],
           sector: member.sector,
+          sectorAsOf,
           symbol: member.symbol,
         });
       else {
         if (!found.buckets.includes(list.bucketSymbol))
           found.buckets.push(list.bucketSymbol);
-        found.sector ??= member.sector;
+        if (
+          member.sector !== null &&
+          (found.sector === null || sectorAsOf > found.sectorAsOf)
+        ) {
+          found.sector = member.sector;
+          found.sectorAsOf = sectorAsOf;
+        }
       }
     }
-  return [...bySymbol.values()];
+  return [...bySymbol.values()].map(({ buckets, sector, symbol }) => ({
+    buckets,
+    sector,
+    symbol,
+  }));
 };
 
 /** Proposed rows first (full, then half), then no-entry rows; bucket order inside a tier. */
