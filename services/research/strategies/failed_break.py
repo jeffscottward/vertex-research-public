@@ -71,12 +71,12 @@ class _Break:
 
 @dataclass
 class _Tracker:
-    """The state of one named level: waiting, broken (`active`), or used up."""
+    """The state of one named level: waiting, broken (`active`), or used up at the price `used`."""
 
     name: LevelName
     is_high: bool
     price: float | None
-    used: bool = False
+    used: float | None = None  # the last level that was traded or broken
     active: _Break | None = None
 
 
@@ -111,7 +111,7 @@ def _step(tracker: _Tracker, candle: Candle, level: float | None, rules: SignalR
     reach, reach_minute = (candle.high, candle.high_minute) if tracker.is_high else (candle.low, candle.low_minute)
     current = tracker.active
     if current is None:
-        if level is None or tracker.used:
+        if level is None or level == tracker.used:
             return None
         beyond = reach >= level + rules.tick if tracker.is_high else reach <= level - rules.tick
         if not beyond:
@@ -123,7 +123,7 @@ def _step(tracker: _Tracker, candle: Candle, level: float | None, rules: SignalR
     inside = candle.close < current.level if tracker.is_high else candle.close > current.level
     if inside or current.candles >= rules.max_break_candles:
         tracker.active = None
-        tracker.used = tracker.price is not None  # a fixed level trades once; a session extreme can form again
+        tracker.used = current.level  # one level, one trade; a new session extreme is a new level
         return current if inside else None
     return None
 
@@ -253,6 +253,8 @@ def run_session(day: date, bars: Sequence[Bar], signals: Sequence[Signal], day_r
 
 
 class Snapshot(NamedTuple):
+    """One recorded L2 book: the sizes of the best price levels per side."""
+
     minute: float  # minutes after 09:30, with seconds as a fraction
     bid_sizes: tuple[float, ...]
     ask_sizes: tuple[float, ...]
@@ -362,10 +364,12 @@ def summarize(trades: Sequence[Trade], days: Sequence[date], resamples: int = 10
 
 def grade(first: Summary, second: Summary, minimum: int = 100) -> str:
     """The pass/fail rule of the spec over the in-sample and the out-of-sample window."""
+    if first.mean is None or second.mean is None:
+        return "NOT PROVEN"
+    if first.mean <= 0 or second.mean <= 0:
+        return "NO EDGE"
     if first.trades < minimum or second.trades < minimum:
         return "NOT PROVEN"
-    if first.mean is None or second.mean is None or first.mean <= 0 or second.mean <= 0:
-        return "NO EDGE"
     if first.low is not None and second.low is not None and first.low > 0 and second.low > 0:
         return "EDGE"
     return "WEAK"

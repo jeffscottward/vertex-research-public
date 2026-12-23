@@ -31,6 +31,22 @@ What the reel shows (vendor claims, not verified):
 - **R:** the distance from the entry to the stop, in points.
 - **Wall:** a resting order-book level much larger than the usual level size.
 
+## Corrections before the first NQ run
+
+A design review on 2026-12-23 found places where the text was open or the code did not match it. They were settled before
+any NQ bar was tested. The QQQ proxy had already run once at that time: it lost money before and after costs. None of the
+points below was chosen from that result, and the proxy was run again afterwards.
+
+1. "Previous RTH" and D never use an NYSE holiday, although NQ trades until 13:00 on most of them. Half-days count.
+2. A session high or low that was swept is used up at that price, also after 16:00, when the RTH extreme no longer moves.
+3. The grade is NO EDGE as soon as a mean is 0 or lower. A positive mean with fewer than 100 trades is NOT PROVEN.
+4. The wall filter splits the primary trades of the recorded sessions. Each group needs 100 trades for a verdict.
+5. The gate comparison leaves out sessions in which the gate has no value (fewer than 20 or 6 sessions of history).
+6. The QQQ proxy gives its last signal at 15:30.
+7. The study ends on 2026-12-22 in code. The primary result is also given without 2026-06-29, the vendor's example.
+8. "Out-of-sample" is a weak claim here: nothing was fitted on the first window, so the two windows are two periods of
+   history. Only sessions after 2026-12-23 are a true forward test.
+
 ## Knowledge-base record
 
 Method questions go to the trading knowledge bases (owner rule 2026-11-14). One neutral question with six parts went to
@@ -69,7 +85,7 @@ Per contract and round trip, in NQ points ($20 per point):
 
 - Commission and fees 0.225 point ($4.50).
 - Entry 0.50 point against the trade: half of the spread that Vertex recorded (median 0.75 point, RTH, 4 sessions
-  2026-12-16 to 2026-12-22) plus slippage.
+  between 2026-12-16 and 2026-12-22; the recorder was off on 2026-12-17) plus slippage.
 - Stop, hold-limit and session-end exits 0.50 point against the trade; a stop that opens beyond its price fills at that
   open. A target needs a trade 1 tick beyond its price and has no slippage.
 - Stress run: all three amounts doubled.

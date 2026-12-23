@@ -89,6 +89,12 @@ def test_session_extreme_stops_moving_at_the_cash_close():
     assert [(s.minute, s.level) for s in signals if s.minute > 390] == [(415, 105)]
 
 
+def test_a_session_level_after_the_cash_close_trades_once():
+    bars = bars_with({100: (100, 105, 99, 100), 392: (100, 106, 99, 100), 397: (100, 106, 99, 100), 402: (100, 107, 99, 100)})
+    late = [s.minute for s in find_signals(bars, Levels(), SignalRules(levels=("SH",))) if s.minute > 390]
+    assert late == [395]
+
+
 def test_levels_on_one_side_merge_and_both_sides_cancel():
     rules = SignalRules(levels=("PDH", "ONH", "PDL"))
     merged = find_signals(bars_with({32: (100, 112, 99, 100)}), Levels(pdh=110.0, onh=108.0), rules)
@@ -221,6 +227,8 @@ def test_grade_rule():
     assert grade(s(1, -0.1), s(1, 0.1)) == "WEAK"
     assert grade(s(1, 0.1), s(-1, -2)) == "NO EDGE"
     assert grade(s(1, 0.1), s(1, 0.1, 99)) == "NOT PROVEN"
+    assert grade(s(-1, -2), s(-1, -2, 99)) == "NO EDGE"  # a loss needs no minimum count
+    assert grade(s(1, 0.1), Summary(0, 9, None, None, None, None, None, None, 0.0, 0.0)) == "NOT PROVEN"
 
 
 # --- loading and the study -------------------------------------------------------------------------------
@@ -265,20 +273,36 @@ def test_front_contract_levels_and_study(tmp_path):
     write_contract(tmp_path, "202603", days, 1100, lambda d: 1 if d < roll else 5)
     built, info = run.build_nq_days(run.load_contracts(str(tmp_path)))
     assert info["rolls"] == [days[26].isoformat()]
-    assert info["sessions"] == 40 - run.RANGE_SESSIONS
+    assert info["sessions"] == 40 - 3 - run.RANGE_SESSIONS  # 3 NYSE holidays
     first_new = next(d for d in built if d.day == days[26])
     assert first_new.levels == Levels(1135, 1115, 1127, 1125)  # all from the new contract
     assert first_new.day_range == 20
     assert first_new.bias == {"sma20": 1, "prevday": 1, "mom5": 1}
-    book = {built[-1].day: [snap(m / 6) for m in range(6 * 400)]}
+    book = {built[-1].day: ("NQH6", [snap(m / 6) for m in range(6 * 400)])}
     out = run.study(built, 50, book)
     assert set(out["table"]) == {"primary", "bias_sma20", "bias_prevday", "bias_mom5", *run.VARIANTS, *run.DIAGNOSTICS}
-    assert out["table"]["primary"]["grade"] == "NOT PROVEN"
-    assert out["book"]["grade"] == "NOT PROVEN"
-    assert out["book"]["with_book"] == out["book"]["no_wall"] == len(out["book"]["rows"])
+    assert out["table"]["primary"]["grade"] == "NO EDGE"
+    assert out["book"]["enough_trades"] is False
+    assert out["book"]["no_wall"]["trades"] == out["book"]["trades"] == len(out["book"]["rows"]) > 0
+    assert out["book"]["wall"] == {"trades": 0, "mean": None}
+    assert out["signals"] >= out["table"]["primary"]["in_sample"]["trades"]
     assert out["table"]["primary"]["in_sample"]["trades"] > 0
     kept = out["gate_effect"]["sma20"]["in_sample"]
-    assert kept["kept"] + kept["removed"] == out["table"]["primary"]["in_sample"]["trades"]
+    assert 0 < kept["kept"] + kept["removed"] < out["table"]["primary"]["in_sample"]["trades"]  # early days have no SMA
+
+
+def test_holidays_give_no_levels_and_the_study_ends_on_its_last_day(tmp_path):
+    days = [d for d in weekdays(date(2026, 1, 12), 30)]
+    write_contract(tmp_path, "202603", days, 1000, lambda _d: 5)
+    built, _ = run.build_nq_days(run.load_contracts(str(tmp_path)))
+    after = next(d for d in built if d.day == date(2026, 2, 17))  # Presidents' Day is 2026-02-16
+    friday = 1000 + days.index(date(2026, 2, 13))
+    assert after.levels.pdh == friday + 10
+    assert date(2026, 2, 16) not in {d.day for d in built}
+    late = tmp_path / "late"
+    late.mkdir()
+    write_contract(late, "202703", weekdays(date(2026, 11, 27), 25), 1000, lambda _d: 5)
+    assert run.build_nq_days(run.load_contracts(str(late)))[1]["last"] == "2026-12-22"
 
 
 def test_short_sessions_are_skipped_but_keep_levels(tmp_path):
@@ -328,7 +352,7 @@ def test_command_line_with_book_and_proxy(tmp_path, capsys):
                      "--qqq-daily", str(tmp_path / "qqq.json")]) == 0
     result = json.loads(out.read_text())
     assert result["qqq_proxy"]["primary"]["trades"] > 0
-    assert result["nq"]["book"]["sessions"] == [days[-1].isoformat()]
+    assert list(result["nq"]["book"]["sessions"]) == [days[-1].isoformat()]
     assert '"primary"' in capsys.readouterr().out
 
 

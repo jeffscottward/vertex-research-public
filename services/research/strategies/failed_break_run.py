@@ -43,6 +43,7 @@ from strategies.failed_break import (
     wall_state,
 )
 from strategies.noise_band_futures_run import load_yahoo
+from strategies.qc_ports.calendar import is_nyse_holiday
 
 ET = ZoneInfo("America/New_York")
 MIN_FULL_MINUTES = 380
@@ -50,6 +51,8 @@ MIN_LEVEL_MINUTES = 200  # a half-day still gives the next session its previous 
 RANGE_SESSIONS = 14
 SMA_SESSIONS = 20
 SPLIT = date(2026, 1, 1)
+END = date(2026, 12, 22)  # the last session of the frozen study; later files never extend it
+REEL_EXAMPLE = date(2026, 6, 29)
 MIN_GRADED = 100
 BIASES = ("sma20", "prevday", "mom5")
 
@@ -115,6 +118,8 @@ def build_nq_days(contracts: dict[str, dict[date, list[Bar]]]) -> tuple[list[Day
     volume: dict[date, dict[str, float]] = defaultdict(dict)
     for name, days in contracts.items():
         for day, bars in days.items():
+            if day > END or is_nyse_holiday(day):
+                continue  # a holiday has a short Globex session that is no RTH session
             regular = rth(bars)
             if len(regular) >= MIN_LEVEL_MINUTES:
                 volume[day][name] = sum(b.volume for b in regular)
@@ -232,13 +237,18 @@ def _row(trades: Sequence[Trade], days: Sequence[Day], resamples: int) -> dict:
     return {"in_sample": asdict(parts[0]), "out_of_sample": asdict(parts[1]), "grade": grade(parts[0], parts[1], MIN_GRADED)}
 
 
+def _book_group(nets: Sequence[float]) -> dict:
+    return {"trades": len(nets), "mean": sum(nets) / len(nets) if nets else None}
+
+
 def _gate_effect(days: Sequence[Day], everything: Sequence[Trade], name: str, resamples: int) -> dict:
-    """Trades the gate keeps against the trades it removes, on the ungated trade list."""
+    """Trades the gate keeps against the trades it removes, on the ungated trade list. Sessions without a
+    bias (too little history, or exactly flat) are left out."""
     bias = {d.day: d.bias[name] for d in days}
     out = {}
     for label, window in zip(("in_sample", "out_of_sample"), windows(days)):
         keys = sorted(d.day for d in window)
-        inside = [t for t in everything if t.day in set(keys)]
+        inside = [t for t in everything if t.day in set(keys) and bias[t.day] != 0]
         kept = [t for t in inside if bias[t.day] == (1 if t.side == "long" else -1)]
         removed = [t for t in inside if bias[t.day] != (1 if t.side == "long" else -1)]
         out[label] = {"kept": len(kept), "removed": len(removed),
@@ -248,39 +258,39 @@ def _gate_effect(days: Sequence[Day], everything: Sequence[Trade], name: str, re
     return out
 
 
-def load_book(path: str) -> dict[date, list[Snapshot]]:
-    out: dict[date, list[Snapshot]] = defaultdict(list)
+def load_book(path: str) -> dict[date, tuple[str, list[Snapshot]]]:
+    """Snapshots per session with the contract of the session's last snapshot; other contracts are dropped."""
+    rows: dict[date, list[tuple[str, Snapshot]]] = defaultdict(list)
     with gzip.open(path, "rt", newline="") as f:
         for r in csv.DictReader(f):
             t = datetime.fromtimestamp(int(r["t"]), timezone.utc)
             day, minute = session_of(t)
-            out[day].append(Snapshot(minute + t.second / 60, tuple(float(x) for x in r["bs"].split()),
-                                     tuple(float(x) for x in r["a_s"].split())))
-    return dict(out)
+            rows[day].append((r["contract"], Snapshot(minute + t.second / 60, tuple(float(x) for x in r["bs"].split()),
+                                                      tuple(float(x) for x in r["a_s"].split()))))
+    return {day: (found[-1][0], [s for name, s in found if name == found[-1][0]]) for day, found in rows.items()}
 
 
-def book_study(days: Sequence[Day], book: dict[date, list[Snapshot]]) -> dict:
-    """The wall filter on every primary signal of the sessions that have a recorded book."""
+def book_study(days: Sequence[Day], book: dict[date, tuple[str, list[Snapshot]]]) -> dict:
+    """The primary trades of the recorded sessions, split by the wall filter."""
     rows = []
+    sessions = {}
     for d in days:
-        snapshots = book.get(d.day)
-        if not snapshots:
+        if d.day not in book:
             continue
-        for signal in find_signals(d.bars, d.levels, PRIMARY[0]):
-            trade = run_session(d.day, d.bars, [signal], d.day_range, PRIMARY[1])
-            states = {str(ratio): wall_state(snapshots, signal, ratio) for ratio in (2.0, 3.0, 5.0)}
+        contract, snapshots = book[d.day]
+        sessions[d.day.isoformat()] = {"contract": contract, "rth_snapshots": sum(1 for s in snapshots if 0 <= s.minute < RTH_MINUTES)}
+        signals = {s.minute: s for s in find_signals(d.bars, d.levels, PRIMARY[0])}
+        for trade in run_session(d.day, d.bars, list(signals.values()), d.day_range, PRIMARY[1]):
+            signal = signals[trade.signal_minute]
             rows.append({"day": d.day.isoformat(), "minute": signal.minute, "side": signal.side, "levels": signal.levels,
-                         "extreme": signal.extreme, "wall": states, "net": trade[0].net if trade else None})
-    known = [r for r in rows if r["wall"]["3.0"] is not None and r["net"] is not None]
-    kept = [r["net"] for r in known if r["wall"]["3.0"]]
-    removed = [r["net"] for r in known if not r["wall"]["3.0"]]
-    return {"sessions": sorted({r["day"] for r in rows}), "signals": len(rows), "with_book": len(known),
-            "wall": len(kept), "no_wall": len(removed), "wall_mean": sum(kept) / len(kept) if kept else None,
-            "no_wall_mean": sum(removed) / len(removed) if removed else None,
-            "grade": "NOT PROVEN" if min(len(kept), len(removed)) < MIN_GRADED else "GRADED", "rows": rows}
+                         "extreme": signal.extreme, "wall": wall_state(snapshots, signal), "net": trade.net})
+    groups = {name: _book_group([r["net"] for r in rows if r["wall"] is state])
+              for name, state in (("wall", True), ("no_wall", False), ("book_not_recorded", None))}
+    enough = min(groups["wall"]["trades"], groups["no_wall"]["trades"]) >= MIN_GRADED
+    return {"sessions": sessions, "trades": len(rows), **groups, "enough_trades": enough, "rows": rows}
 
 
-def study(days: Sequence[Day], resamples: int = 10_000, book: dict[date, list[Snapshot]] | None = None) -> dict:
+def study(days: Sequence[Day], resamples: int = 10_000, book: dict[date, tuple[str, list[Snapshot]]] | None = None) -> dict:
     primary = trades_of(days, *PRIMARY)
     table = {"primary": _row(primary, days, resamples)}
     for name in BIASES:
@@ -293,6 +303,8 @@ def study(days: Sequence[Day], resamples: int = 10_000, book: dict[date, list[Sn
     return {
         "table": table,
         "gate_effect": {name: _gate_effect(days, primary, name, resamples) for name in BIASES},
+        "without_reel_example": _row([t for t in primary if t.day != REEL_EXAMPLE], days, resamples),
+        "signals": sum(len(find_signals(d.bars, d.levels, PRIMARY[0])) for d in days),
         "by_level": {k: {"trades": len(v), "mean": sum(v) / len(v)} for k, v in sorted(by_level.items())},
         "book": None if book is None else book_study(days, book),
         "daily": [[d.isoformat(), sum(t.net for t in primary if t.day == d)] for d in sorted({t.day for t in primary})],
