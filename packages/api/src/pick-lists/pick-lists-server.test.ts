@@ -12,6 +12,7 @@ import {
   type ImportPickListSnapshotInput,
   InvalidRepositoryInputError,
   type PickListMemberRow,
+  type PickListMemberSector,
   type PickListRepository,
   type PickListWithLatest,
   type Repositories,
@@ -87,7 +88,10 @@ const pickList = (
 
 type Mutable<T> = { -readonly [Key in keyof T]: T[Key] };
 
-const pickListRepository = (seed: PickListWithLatest[] = []) => {
+const pickListRepository = (
+  seed: PickListWithLatest[] = [],
+  olderSectors: readonly PickListMemberSector[] = []
+) => {
   const rows = [...seed];
   const repository: Mutable<PickListRepository> = {
     get: vi.fn(
@@ -124,6 +128,13 @@ const pickListRepository = (seed: PickListWithLatest[] = []) => {
       rows.filter((entry) =>
         (emails ?? []).includes(`${entry.list.userId}@domain.test`)
       )
+    ),
+    newestMemberSectors: vi.fn(
+      async (listIds: readonly string[], symbols: readonly string[]) =>
+        olderSectors.filter(
+          (entry) =>
+            listIds.includes(entry.pickListId) && symbols.includes(entry.symbol)
+        )
     ),
     setBucket: vi.fn(
       async (
@@ -1261,6 +1272,112 @@ describe("pickLists.proposal", () => {
     expect(result.notProposed).toEqual([]);
   });
 
+  // Sector XLK lags SPY while AAA leads it, so AAA is half size with its sector and
+  // full size without it.
+  const laggingSector: Readonly<Record<string, ChartSpec>> = {
+    AAA: { closes: rising(120) },
+    SPY: { closes: rising(120, 400, -0.5) },
+    XLK: { closes: rising(120, 200, -0.5) },
+  };
+  const older = (
+    pickListId: string,
+    sector: string | null,
+    asOf = "2026-10-01"
+  ): PickListMemberSector => ({ asOf, pickListId, sector, symbol: "AAA" });
+  const aaaBasket = (symbol: string) =>
+    basket(symbol, [{ symbol: "AAA", weight: "1" }]);
+
+  it("keeps a member's sector and size after a re-import without Refresh bucket drops it", async () => {
+    const technology = row("AAA", { sector: "Technology" });
+    const propose = (repository: PickListRepository) => {
+      useYahoo(laggingSector);
+      return operator(
+        repository,
+        basketRepository([aaaBasket("TMOBY")])
+      ).proposal({});
+    };
+    const listed = pickListRepository([
+      pickList("moby", [technology], "TMOBY"),
+    ]);
+    const before = await propose(listed);
+    expect(before.rows[0]).toMatchObject({ sectorEtf: "XLK", tier: "half" });
+    // Every bucket member is in the latest snapshot: no history read.
+    expect(listed.newestMemberSectors).not.toHaveBeenCalled();
+
+    const reimported = pickListRepository(
+      [pickList("moby", [row("NEW")], "TMOBY")],
+      [older("moby", "Technology")]
+    );
+    const after = await propose(reimported);
+    expect(reimported.newestMemberSectors).toHaveBeenCalledWith(
+      ["moby"],
+      ["AAA"]
+    );
+    expect(after.rows).toEqual(before.rows);
+
+    // Control: without any known sector the member's own quadrant decides.
+    const unknown = await propose(
+      pickListRepository([pickList("moby", [row("NEW")], "TMOBY")])
+    );
+    expect(unknown.rows[0]).toMatchObject({ sectorEtf: null, tier: "full" });
+  });
+
+  it("changes no row when one or all lists of a shared member drop it", async () => {
+    // Different labels: the first bucket's sector decides, and the second maps to no sector ETF.
+    const technology = row("AAA", { sector: "Technology" });
+    const chips = row("AAA", { sector: "Semiconductors" });
+    const gone = row("NEW");
+    const propose = (moby: PickListMemberRow, wish: PickListMemberRow) => {
+      useYahoo(laggingSector);
+      return operator(
+        pickListRepository(
+          [pickList("wish", [wish], "WISH"), pickList("moby", [moby], "TMOBY")],
+          // The other list's row comes last and is newer: lists must not mix.
+          [
+            older("moby", "Technology"),
+            older("wish", "Semiconductors", "2026-10-15"),
+          ]
+        ),
+        basketRepository([aaaBasket("TMOBY"), aaaBasket("WISH")])
+      ).proposal({});
+    };
+    const before = await propose(technology, chips);
+    expect(before.rows[0]).toMatchObject({
+      buckets: ["TMOBY", "WISH"],
+      sectorEtf: "XLK",
+      tier: "half",
+    });
+    expect((await propose(gone, chips)).rows).toEqual(before.rows);
+    expect((await propose(technology, gone)).rows).toEqual(before.rows);
+    expect((await propose(gone, gone)).rows).toEqual(before.rows);
+  });
+
+  it("keeps a missing sector of the latest snapshot missing", async () => {
+    useYahoo(laggingSector);
+    // The list dropped BBB, so its history is read, but its latest snapshot has AAA.
+    const repository = pickListRepository([
+      pickList("bare", [row("AAA")], "BARE"),
+    ]);
+    repository.newestMemberSectors = vi.fn(async () => [
+      older("bare", "Technology"),
+    ]);
+    const result = await operator(
+      repository,
+      basketRepository([
+        basket("BARE", [
+          { symbol: "AAA", weight: "0.5" },
+          { symbol: "BBB", weight: "0.5" },
+        ]),
+      ])
+    ).proposal({});
+    expect(repository.newestMemberSectors).toHaveBeenCalledWith(
+      ["bare"],
+      ["BBB"]
+    );
+    const aaa = result.rows.find((entry) => entry.symbol === "AAA");
+    expect(aaa?.sectorEtf).toBeNull();
+  });
+
   it("proposes the first 60 members and reports the rest", async () => {
     const ranked = Array.from({ length: 61 }, (_, index) =>
       row(`M${String(index).padStart(3, "0")}`, { rank: index + 1 })
@@ -1302,6 +1419,18 @@ describe("pickLists.proposal", () => {
     });
     await expectCode(
       operator(repository, basketRepository()).proposal({}),
+      "STORAGE_ERROR",
+      503
+    );
+    // The history read fails after the lists and baskets load.
+    const history = pickListRepository([
+      pickList("moby", [row("NEW")], "TMOBY"),
+    ]);
+    history.newestMemberSectors = vi.fn(async () => {
+      throw new DatabasePersistenceError("sectors");
+    });
+    await expectCode(
+      operator(history, basketRepository([aaaBasket("TMOBY")])).proposal({}),
       "STORAGE_ERROR",
       503
     );
