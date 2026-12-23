@@ -227160,6 +227160,140 @@
                     "volatility": {
                       "additionalProperties": false,
                       "properties": {
+                        "arbitrage": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "checked": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "flagged": {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "excess": {
+                                    "minimum": 0,
+                                    "type": "number"
+                                  },
+                                  "expiry": {
+                                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                    "type": "string"
+                                  },
+                                  "iv": {
+                                    "type": "number"
+                                  },
+                                  "limit": {
+                                    "enum": [
+                                      "butterfly",
+                                      "calendar"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "right": {
+                                    "enum": [
+                                      "call",
+                                      "put"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "strike": {
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "excess",
+                                  "expiry",
+                                  "iv",
+                                  "limit",
+                                  "right",
+                                  "strike"
+                                ],
+                                "type": "object"
+                              },
+                              "maxItems": 50,
+                              "type": "array"
+                            },
+                            "flaggedCount": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "hiddenSkew": {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "expiry": {
+                                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                    "type": "string"
+                                  },
+                                  "target": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": -9007199254740991,
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "expiry",
+                                  "target"
+                                ],
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            "hiddenSurface": {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "expiry": {
+                                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                    "type": "string"
+                                  },
+                                  "moneyness": {
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "expiry",
+                                  "moneyness"
+                                ],
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            "hiddenTerm": {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "dte": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "expiry": {
+                                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "dte",
+                                  "expiry"
+                                ],
+                                "type": "object"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "required": [
+                            "checked",
+                            "flagged",
+                            "flaggedCount",
+                            "hiddenSkew",
+                            "hiddenSurface",
+                            "hiddenTerm"
+                          ],
+                          "type": "object"
+                        },
                         "message": {
                           "anyOf": [
                             {
@@ -227293,6 +227427,7 @@
                       "required": [
                         "message",
                         "status",
+                        "arbitrage",
                         "skew",
                         "surface",
                         "termStructure"

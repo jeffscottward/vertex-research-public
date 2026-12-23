@@ -28,7 +28,7 @@ Card `vertex-quants-md-algo-infra-audit`, 2026-12-23. Research and read-only rep
 |---|---|---|
 |`vertex-order-quote-capture-tca`|Bid, ask and mid at order submit, joined to IBKR fills. Without them nobody can compute the effective spread or the real slippage of an order|7|
 |`vertex-order-ticket-market-checks`|A warning for a halted underlying, limits on the contract price increment, limit proposals from the live quote|3|
-|`vertex-iv-surface-arbitrage-flags`|Butterfly and calendar arbitrage checks, so that a bad quote does not look like skew|1|
+|`vertex-iv-surface-arbitrage-flags`|Butterfly and calendar arbitrage checks, so that a bad quote does not look like skew. Closed after the audit by PR #696|1|
 |`vertex-margin-use-alert`|A read-only alert on margin use; today the page shows the number only|2|
 
 The first two change the order ticket or the submit path, so each needs its own change and full review. The other partial rows have low value today; their next step is in the table.
@@ -41,7 +41,7 @@ The first two change the order ticket or the submit path, so each needs its own 
 4. Adapted: the early-exercise and expiry rules of `early-exercise-assignment-risk-management` and `options-pin-risk-management-at-expiry` (see `NOTICE`). Vertex adds the estimate of the next ex-dividend date, the net shares per expiry and the rule that missing data is never clear.
 5. Dividend estimate: a replay of 2,009 real ex-dates of 61 US-listed names (Yahoo, 10 years). The earliest date was too late for 18 of them (0.9%), and the dividend was larger than the limit of the check for 16 (0.8%). Nearly all are special dividends or a changed schedule.
 
-Limits: a verdict is a reading of the code on 2026-12-23. The other 398 modules were not read; the list is at the end.
+Limits: a verdict is a reading of the code on 2026-12-23, at `e4eea8ea`; later changes are not in the counts. The other 398 modules were not read; the list is at the end.
 
 ## Coverage tables
 

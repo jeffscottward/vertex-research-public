@@ -11,28 +11,27 @@ import type {
 } from "../contracts/options-analytics.ts";
 import { FLOW_INSTRUMENTS } from "../flow/flow-features.ts";
 import type { ApiContext } from "./context.ts";
-import { optionsSessionRange } from "./flow-control/shared.ts";
 import { unreadOf } from "./flow/flow-hedging-pressure.ts";
 import {
   buildSourceFreshness,
   flowSessionDate,
   flowStaleSeconds,
 } from "./flow/flow-snapshot.ts";
+import { optionsSessionRange } from "./flow-control/shared.ts";
 import { buildGexContext, newYorkDate } from "./gex-context.ts";
 import {
   buildGreekHeatmap,
   parseHeatMapCounts,
 } from "./greek-heatmap-engine.ts";
+import { screenedVolatility } from "./iv-arbitrage.ts";
 import { requireOperator } from "./operator-access.ts";
 import {
   exposure,
-  ivSurface,
   pageProfileFlow,
   parseChain,
   parseFlow,
   parseOpenInterest,
   type StrikeProfileFlowInput,
-  skew,
   strikeProfiles,
   summarizeFlow,
   termStructure,
@@ -59,6 +58,7 @@ const FLOW_TTL_MS = 60_000;
 
 const OPTIONS_ANALYTICS_NOTES = [
   "IV values are QuantData option-chain IVs; historical IV rank is not in the payload.",
+  "The IV views leave out contracts that break a butterfly or calendar arbitrage limit; estimated GEX still uses them. The same-day expiry is not checked.",
   "Open interest is aggregated across expiries and can reflect the previous session.",
   "Estimated GEX = aggregate OI x Black-Scholes gamma (front-expiry IV), dollars per 1% move; assumes dealers long calls and short puts.",
   "Max pain uses aggregate OI and is a proxy, not expiry-specific.",
@@ -138,20 +138,23 @@ export const buildOptionsAnalytics = async (
   const oiRows = oiResult.ok ? parseOpenInterest(oiResult.data) : [];
 
   const term = termStructure(chain.rows, spot, today);
-  const skewPoints = skew(chain.rows);
-  const surface = ivSurface(chain.rows, spot, today);
+  // The IV views leave out contracts that break an arbitrage limit. The GEX estimate and its
+  // context (`term` below) keep every IV: flow collection stores them as a history, and that
+  // history must keep one definition.
+  const views = screenedVolatility(chain.rows, spot, today);
   const volatilityOk =
-    term.length > 0 || skewPoints.length > 0 || surface.rows.length > 0;
+    views.termStructure.length > 0 ||
+    views.skew.length > 0 ||
+    views.surface.rows.length > 0 ||
+    views.arbitrage.flaggedCount > 0;
   const volatility: OptionsAnalyticsOutput["volatility"] = {
+    ...views,
     message: chainResult.ok
       ? volatilityOk
         ? null
         : "QuantData returned no unexpired contracts with IV for this symbol."
       : chainResult.message,
-    skew: skewPoints,
     status: chainResult.ok ? (volatilityOk ? "ok" : "empty") : "unavailable",
-    surface,
-    termStructure: term,
   };
 
   const estimate = exposure(oiRows, chain.rows, spot, today);
