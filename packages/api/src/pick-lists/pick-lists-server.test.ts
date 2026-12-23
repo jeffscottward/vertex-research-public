@@ -1322,76 +1322,60 @@ describe("pickLists.proposal", () => {
     expect(unknown.rows[0]).toMatchObject({ sectorEtf: null, tier: "full" });
   });
 
-  it("reads history only for members without a sector in every latest snapshot", async () => {
-    useYahoo(laggingSector);
-    const listed = pickListRepository(
-      [
-        // Dropped AAA, but WISH's latest snapshot gives its sector.
-        pickList("moby", [row("NEW")], "TMOBY"),
-        pickList("wish", [row("AAA", { sector: "Technology" })], "WISH"),
-      ],
-      [older("moby", "Energy")]
-    );
-    const known = await operator(
-      listed,
-      basketRepository([aaaBasket("TMOBY"), aaaBasket("WISH")])
-    ).proposal({});
-    expect(listed.newestMemberSectors).not.toHaveBeenCalled();
-    expect(known.rows[0]).toMatchObject({
+  it("changes no row when one or all lists of a shared member drop it", async () => {
+    // Different labels: the first bucket's sector decides, and the second maps to no sector ETF.
+    const technology = row("AAA", { sector: "Technology" });
+    const chips = row("AAA", { sector: "Semiconductors" });
+    const gone = row("NEW");
+    const propose = (moby: PickListMemberRow, wish: PickListMemberRow) => {
+      useYahoo(laggingSector);
+      return operator(
+        pickListRepository(
+          [pickList("wish", [wish], "WISH"), pickList("moby", [moby], "TMOBY")],
+          // The other list's row comes last and is newer: lists must not mix.
+          [
+            older("moby", "Technology"),
+            older("wish", "Semiconductors", "2026-10-15"),
+          ]
+        ),
+        basketRepository([aaaBasket("TMOBY"), aaaBasket("WISH")])
+      ).proposal({});
+    };
+    const before = await propose(technology, chips);
+    expect(before.rows[0]).toMatchObject({
       buckets: ["TMOBY", "WISH"],
       sectorEtf: "XLK",
       tier: "half",
     });
-
-    // The latest snapshot has the member without a sector: history does not overrule it.
-    const bare = pickListRepository(
-      [pickList("bare", [row("AAA")], "BARE")],
-      [older("bare", "Technology")]
-    );
-    const unknown = await operator(
-      bare,
-      basketRepository([aaaBasket("BARE")])
-    ).proposal({});
-    expect(bare.newestMemberSectors).not.toHaveBeenCalled();
-    expect(unknown.rows[0]?.sectorEtf).toBeNull();
+    expect((await propose(gone, chips)).rows).toEqual(before.rows);
+    expect((await propose(technology, gone)).rows).toEqual(before.rows);
+    expect((await propose(gone, gone)).rows).toEqual(before.rows);
   });
 
-  it("takes the newest known sector when several lists dropped the member", async () => {
+  it("keeps a missing sector of the latest snapshot missing", async () => {
     useYahoo(laggingSector);
-    const bbb = { symbol: "BBB", weight: "0.5" };
-    const repository = pickListRepository(
-      [
-        pickList("new", [row("ZZZ")], "ANEW"),
-        pickList("old", [row("ZZZ")], "BOLD"),
-        pickList("blank", [row("ZZZ")], "CBLANK"),
-        // Has AAA without a sector and dropped BBB: its AAA history is not used.
-        pickList("mixed", [row("AAA")], "DMIXED"),
-      ],
-      [
-        older("blank", null, "2026-10-30"),
-        older("mixed", "Energy", "2026-10-29"),
-        older("new", "Technology", "2026-10-15"),
-        older("old", "Energy", "2026-09-01"),
-      ]
-    );
+    // The list dropped BBB, so its history is read, but its latest snapshot has AAA.
+    const repository = pickListRepository([
+      pickList("bare", [row("AAA")], "BARE"),
+    ]);
+    repository.newestMemberSectors = vi.fn(async () => [
+      older("bare", "Technology"),
+    ]);
     const result = await operator(
       repository,
       basketRepository([
-        aaaBasket("ANEW"),
-        aaaBasket("BOLD"),
-        aaaBasket("CBLANK"),
-        basket("DMIXED", [{ symbol: "AAA", weight: "0.5" }, bbb]),
+        basket("BARE", [
+          { symbol: "AAA", weight: "0.5" },
+          { symbol: "BBB", weight: "0.5" },
+        ]),
       ])
     ).proposal({});
     expect(repository.newestMemberSectors).toHaveBeenCalledWith(
-      ["new", "old", "blank", "mixed"],
-      ["AAA", "BBB"]
+      ["bare"],
+      ["BBB"]
     );
-    expect(result.rows[0]).toMatchObject({
-      sectorEtf: "XLK",
-      symbol: "AAA",
-      tier: "half",
-    });
+    const aaa = result.rows.find((entry) => entry.symbol === "AAA");
+    expect(aaa?.sectorEtf).toBeNull();
   });
 
   it("proposes the first 60 members and reports the rest", async () => {
