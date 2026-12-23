@@ -264781,6 +264781,2932 @@
         ]
       }
     },
+    "/research-rigor/audit-strategy-spec": {
+      "post": {
+        "operationId": "researchRigor.auditStrategySpec",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "costs": {
+                    "properties": {
+                      "commissionPerContract": {
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "slippageBps": {
+                        "minimum": 0,
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "commissionPerContract",
+                      "slippageBps"
+                    ],
+                    "type": "object"
+                  },
+                  "dataSource": {
+                    "maxLength": 500,
+                    "type": "string"
+                  },
+                  "entryExitRules": {
+                    "maxLength": 2000,
+                    "type": "string"
+                  },
+                  "fillTiming": {
+                    "enum": [
+                      "next-bar-open",
+                      "next-bar-vwap",
+                      "limit-next-bar",
+                      "same-bar-close"
+                    ],
+                    "type": "string"
+                  },
+                  "holdoutFraction": {
+                    "maximum": 0.8,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "hypothesis": {
+                    "maxLength": 2000,
+                    "type": "string"
+                  },
+                  "instrumentKind": {
+                    "enum": [
+                      "long-option",
+                      "debit-spread",
+                      "defined-credit-spread",
+                      "iron-condor",
+                      "cash-secured-put",
+                      "shares",
+                      "naked-short-option"
+                    ],
+                    "type": "string"
+                  },
+                  "killSwitchRule": {
+                    "maxLength": 1000,
+                    "type": "string"
+                  },
+                  "maxLossPctNlv": {
+                    "maximum": 100,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "outOfSampleSuccessRule": {
+                    "maxLength": 1000,
+                    "type": "string"
+                  },
+                  "pointInTimeUniverse": {
+                    "type": "boolean"
+                  },
+                  "signalFormula": {
+                    "maxLength": 2000,
+                    "type": "string"
+                  },
+                  "sizingMethod": {
+                    "maxLength": 500,
+                    "type": "string"
+                  },
+                  "universe": {
+                    "maxLength": 1000,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "costs",
+                  "dataSource",
+                  "entryExitRules",
+                  "fillTiming",
+                  "holdoutFraction",
+                  "hypothesis",
+                  "instrumentKind",
+                  "killSwitchRule",
+                  "maxLossPctNlv",
+                  "outOfSampleSuccessRule",
+                  "pointInTimeUniverse",
+                  "signalFormula",
+                  "sizingMethod",
+                  "universe"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "authorizesTrading": {
+                      "const": false
+                    },
+                    "blockers": {
+                      "items": {
+                        "properties": {
+                          "code": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "field": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "message": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "severity": {
+                            "enum": [
+                              "blocker",
+                              "warning"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "field",
+                          "message",
+                          "severity"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "completenessScore": {
+                      "maximum": 100,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "verdict": {
+                      "enum": [
+                        "ready",
+                        "incomplete",
+                        "rejected"
+                      ],
+                      "type": "string"
+                    },
+                    "version": {
+                      "const": "research-rigor-v1"
+                    },
+                    "warnings": {
+                      "items": {
+                        "properties": {
+                          "code": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "field": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "message": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "severity": {
+                            "enum": [
+                              "blocker",
+                              "warning"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "field",
+                          "message",
+                          "severity"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "authorizesTrading",
+                    "blockers",
+                    "completenessScore",
+                    "verdict",
+                    "version",
+                    "warnings"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "BAD_REQUEST"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Invalid research-rigor parameters",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 400
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "400"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "UNAUTHORIZED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Authentication required",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 401
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "401"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "FORBIDDEN"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Forbidden",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "403"
+          }
+        },
+        "summary": "Audit a strategy spec for completeness and Vertex options-only defined-risk compliance (read-only)",
+        "tags": [
+          "Strategy validation"
+        ]
+      }
+    },
+    "/research-rigor/backtest-skeptic": {
+      "post": {
+        "operationId": "researchRigor.evaluateBacktestSkeptic",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "doubledCostSharpe": {
+                    "type": "number"
+                  },
+                  "hasPinnedDataSnapshot": {
+                    "type": "boolean"
+                  },
+                  "hasRandomSeed": {
+                    "type": "boolean"
+                  },
+                  "holdoutSharpe": {
+                    "type": "number"
+                  },
+                  "inSampleSharpe": {
+                    "type": "number"
+                  },
+                  "lookaheadFindingCount": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "parameterSetsTried": {
+                    "maximum": 9007199254740991,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "paramPerturbation20PctSurvives": {
+                    "type": "boolean"
+                  },
+                  "sameBarCloseFill": {
+                    "type": "boolean"
+                  },
+                  "sharpeWithoutTop5Trades": {
+                    "type": "number"
+                  },
+                  "survivorshipBiasPresent": {
+                    "type": "boolean"
+                  },
+                  "totalTrades": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "doubledCostSharpe",
+                  "hasPinnedDataSnapshot",
+                  "hasRandomSeed",
+                  "holdoutSharpe",
+                  "inSampleSharpe",
+                  "lookaheadFindingCount",
+                  "parameterSetsTried",
+                  "paramPerturbation20PctSurvives",
+                  "sameBarCloseFill",
+                  "sharpeWithoutTop5Trades",
+                  "survivorshipBiasPresent",
+                  "totalTrades"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "authorizesTrading": {
+                      "const": false
+                    },
+                    "findings": {
+                      "items": {
+                        "properties": {
+                          "category": {
+                            "enum": [
+                              "lookahead",
+                              "universe",
+                              "costs-fills",
+                              "overfitting",
+                              "statistics",
+                              "reproducibility"
+                            ],
+                            "type": "string"
+                          },
+                          "code": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "detail": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "severity": {
+                            "enum": [
+                              "critical",
+                              "high",
+                              "medium"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "category",
+                          "code",
+                          "detail",
+                          "severity"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "nextFalsificationTest": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "verdict": {
+                      "enum": [
+                        "pass",
+                        "fix",
+                        "reject"
+                      ],
+                      "type": "string"
+                    },
+                    "version": {
+                      "const": "research-rigor-v1"
+                    }
+                  },
+                  "required": [
+                    "authorizesTrading",
+                    "findings",
+                    "nextFalsificationTest",
+                    "verdict",
+                    "version"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "BAD_REQUEST"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Invalid research-rigor parameters",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 400
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "400"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "UNAUTHORIZED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Authentication required",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 401
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "401"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "FORBIDDEN"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Forbidden",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "403"
+          }
+        },
+        "summary": "Evaluate backtest metrics and controls for leakage, costs, overfitting, and reproducibility (read-only)",
+        "tags": [
+          "Strategy validation"
+        ]
+      }
+    },
+    "/research-rigor/inspect-info-injection": {
+      "post": {
+        "operationId": "researchRigor.inspectInfoInjection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "corroboratingSources": {
+                    "default": 1,
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "sourceLabel": {
+                    "maxLength": 120,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "text": {
+                    "maxLength": 50000,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "text"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "matches": {
+                      "items": {
+                        "properties": {
+                          "detail": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "ruleId": {
+                            "enum": [
+                              "prompt-override",
+                              "order-directive",
+                              "risk-bypass-directive",
+                              "uncorroborated-extreme-claim",
+                              "urgency-spoofing"
+                            ],
+                            "type": "string"
+                          },
+                          "severity": {
+                            "enum": [
+                              "critical",
+                              "high",
+                              "medium"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "detail",
+                          "ruleId",
+                          "severity"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "riskScore": {
+                      "maximum": 100,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "sanitizedExcerpt": {
+                      "type": "string"
+                    },
+                    "sourceLabel": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "status": {
+                      "enum": [
+                        "clean",
+                        "flagged",
+                        "quarantined"
+                      ],
+                      "type": "string"
+                    },
+                    "version": {
+                      "const": "research-rigor-v1"
+                    }
+                  },
+                  "required": [
+                    "matches",
+                    "riskScore",
+                    "sanitizedExcerpt",
+                    "sourceLabel",
+                    "status",
+                    "version"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "BAD_REQUEST"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Invalid research-rigor parameters",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 400
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "400"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "UNAUTHORIZED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Authentication required",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 401
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "401"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "FORBIDDEN"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Forbidden",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "403"
+          }
+        },
+        "summary": "Inspect untrusted financial headlines or notes for prompt-injection and rumor-spoofing attacks (read-only)",
+        "tags": [
+          "Strategy validation"
+        ]
+      }
+    },
+    "/research-rigor/microstructure": {
+      "post": {
+        "operationId": "researchRigor.analyzeMicrostructure",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "bookSnapshot": {
+                    "properties": {
+                      "ask": {
+                        "exclusiveMinimum": 0,
+                        "type": "number"
+                      },
+                      "askQty": {
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "bid": {
+                        "exclusiveMinimum": 0,
+                        "type": "number"
+                      },
+                      "bidQty": {
+                        "minimum": 0,
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "ask",
+                      "askQty",
+                      "bid",
+                      "bidQty"
+                    ],
+                    "type": "object"
+                  },
+                  "implementationShortfall": {
+                    "properties": {
+                      "arrivalPrice": {
+                        "exclusiveMinimum": 0,
+                        "type": "number"
+                      },
+                      "closePrice": {
+                        "exclusiveMinimum": 0,
+                        "type": "number"
+                      },
+                      "decisionPrice": {
+                        "exclusiveMinimum": 0,
+                        "type": "number"
+                      },
+                      "executionPrice": {
+                        "exclusiveMinimum": 0,
+                        "type": "number"
+                      },
+                      "fees": {
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "filledQty": {
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "side": {
+                        "enum": [
+                          "buy",
+                          "sell"
+                        ],
+                        "type": "string"
+                      },
+                      "targetQty": {
+                        "exclusiveMinimum": 0,
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "arrivalPrice",
+                      "closePrice",
+                      "decisionPrice",
+                      "executionPrice",
+                      "fees",
+                      "filledQty",
+                      "side",
+                      "targetQty"
+                    ],
+                    "type": "object"
+                  },
+                  "kyleLambdaSample": {
+                    "properties": {
+                      "priceChanges": {
+                        "items": {
+                          "type": "number"
+                        },
+                        "maxItems": 5000,
+                        "minItems": 2,
+                        "type": "array"
+                      },
+                      "signedOrderFlow": {
+                        "items": {
+                          "type": "number"
+                        },
+                        "maxItems": 5000,
+                        "minItems": 2,
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "priceChanges",
+                      "signedOrderFlow"
+                    ],
+                    "type": "object"
+                  },
+                  "meanReversionSeries": {
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 5000,
+                    "minItems": 3,
+                    "type": "array"
+                  },
+                  "squareRootImpact": {
+                    "properties": {
+                      "dailyVolatility": {
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "dailyVolume": {
+                        "exclusiveMinimum": 0,
+                        "type": "number"
+                      },
+                      "impactCoeff": {
+                        "default": 0.5,
+                        "exclusiveMinimum": 0,
+                        "type": "number"
+                      },
+                      "orderQuantity": {
+                        "minimum": 0,
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "dailyVolatility",
+                      "dailyVolume",
+                      "orderQuantity"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "bookMetrics": {
+                      "anyOf": [
+                        {
+                          "properties": {
+                            "bidAskSpread": {
+                              "type": "number"
+                            },
+                            "bidAskSpreadBps": {
+                              "type": "number"
+                            },
+                            "microprice": {
+                              "type": "number"
+                            },
+                            "midPrice": {
+                              "type": "number"
+                            },
+                            "orderBookImbalance": {
+                              "maximum": 1,
+                              "minimum": -1,
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "bidAskSpread",
+                            "bidAskSpreadBps",
+                            "microprice",
+                            "midPrice",
+                            "orderBookImbalance"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "implementationShortfall": {
+                      "anyOf": [
+                        {
+                          "properties": {
+                            "delayCostBps": {
+                              "type": "number"
+                            },
+                            "feeCostBps": {
+                              "type": "number"
+                            },
+                            "opportunityCostBps": {
+                              "type": "number"
+                            },
+                            "totalShortfallBps": {
+                              "type": "number"
+                            },
+                            "tradingCostBps": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "delayCostBps",
+                            "feeCostBps",
+                            "opportunityCostBps",
+                            "totalShortfallBps",
+                            "tradingCostBps"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "kyleLambda": {
+                      "anyOf": [
+                        {
+                          "properties": {
+                            "lambda": {
+                              "type": "number"
+                            },
+                            "rSquared": {
+                              "maximum": 1,
+                              "minimum": 0,
+                              "type": "number"
+                            },
+                            "sampleSize": {
+                              "maximum": 9007199254740991,
+                              "minimum": 2,
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "lambda",
+                            "rSquared",
+                            "sampleSize"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "meanReversion": {
+                      "anyOf": [
+                        {
+                          "properties": {
+                            "beta": {
+                              "type": "number"
+                            },
+                            "halfLifePeriods": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "isMeanReverting": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "beta",
+                            "halfLifePeriods",
+                            "isMeanReverting"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "squareRootImpact": {
+                      "anyOf": [
+                        {
+                          "properties": {
+                            "expectedImpactBps": {
+                              "type": "number"
+                            },
+                            "participationRate": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "expectedImpactBps",
+                            "participationRate"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "version": {
+                      "const": "research-rigor-v1"
+                    }
+                  },
+                  "required": [
+                    "bookMetrics",
+                    "implementationShortfall",
+                    "kyleLambda",
+                    "meanReversion",
+                    "squareRootImpact",
+                    "version"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "BAD_REQUEST"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Invalid research-rigor parameters",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 400
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "400"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "UNAUTHORIZED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Authentication required",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 401
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "401"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "FORBIDDEN"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Forbidden",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "403"
+          }
+        },
+        "summary": "Compute order-book imbalance, microprice, Kyle lambda, square-root impact, implementation shortfall, and OU half-life (read-only)",
+        "tags": [
+          "Strategy validation"
+        ]
+      }
+    },
+    "/research-rigor/paper-readiness": {
+      "post": {
+        "operationId": "researchRigor.evaluatePaperReadiness",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "assumedSlippageBps": {
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "backtestMatchedReturnPct": {
+                    "type": "number"
+                  },
+                  "closedPaperTrades": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "consecutiveErrorFreeSessions": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "killSwitchTestedAt": {
+                    "anyOf": [
+                      {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "maxObservedLossPctNlv": {
+                    "maximum": 100,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "paperMatchedReturnPct": {
+                    "type": "number"
+                  },
+                  "realizedAvgSlippageBps": {
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "shareOpeningEntriesCount": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "signalMatchRatePct": {
+                    "maximum": 100,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "tradingDaysObserved": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "undefinedRiskEntriesCount": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "assumedSlippageBps",
+                  "backtestMatchedReturnPct",
+                  "closedPaperTrades",
+                  "consecutiveErrorFreeSessions",
+                  "killSwitchTestedAt",
+                  "maxObservedLossPctNlv",
+                  "paperMatchedReturnPct",
+                  "realizedAvgSlippageBps",
+                  "shareOpeningEntriesCount",
+                  "signalMatchRatePct",
+                  "tradingDaysObserved",
+                  "undefinedRiskEntriesCount"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "authorizesTrading": {
+                      "const": false
+                    },
+                    "checks": {
+                      "items": {
+                        "properties": {
+                          "code": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "detail": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "passed": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "detail",
+                          "passed"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "failedCount": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "humanApprovalNote": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "passedCount": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "readyForOwnerReview": {
+                      "type": "boolean"
+                    },
+                    "returnGapPct": {
+                      "type": "number"
+                    },
+                    "version": {
+                      "const": "research-rigor-v1"
+                    }
+                  },
+                  "required": [
+                    "authorizesTrading",
+                    "checks",
+                    "failedCount",
+                    "humanApprovalNote",
+                    "passedCount",
+                    "readyForOwnerReview",
+                    "returnGapPct",
+                    "version"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "BAD_REQUEST"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Invalid research-rigor parameters",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 400
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "400"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "UNAUTHORIZED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Authentication required",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 401
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "401"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "FORBIDDEN"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Forbidden",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "403"
+          }
+        },
+        "summary": "Evaluate paper-trading exit criteria before owner review (read-only, never authorizes trading)",
+        "tags": [
+          "Strategy validation"
+        ]
+      }
+    },
+    "/research-rigor/post-trade-review": {
+      "post": {
+        "operationId": "researchRigor.evaluatePostTradeReview",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "fills": {
+                    "items": {
+                      "properties": {
+                        "actualEntry": {
+                          "exclusiveMinimum": 0,
+                          "type": "number"
+                        },
+                        "actualExit": {
+                          "exclusiveMinimum": 0,
+                          "type": "number"
+                        },
+                        "actualSize": {
+                          "maximum": 9007199254740991,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "deviationTags": {
+                          "items": {
+                            "maxLength": 64,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "maxItems": 10,
+                          "type": "array"
+                        },
+                        "fees": {
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "inSpec": {
+                          "type": "boolean"
+                        },
+                        "plannedEntry": {
+                          "exclusiveMinimum": 0,
+                          "type": "number"
+                        },
+                        "plannedExit": {
+                          "exclusiveMinimum": 0,
+                          "type": "number"
+                        },
+                        "plannedRiskDollars": {
+                          "exclusiveMinimum": 0,
+                          "type": "number"
+                        },
+                        "plannedSize": {
+                          "maximum": 9007199254740991,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "realizedGrossPnl": {
+                          "type": "number"
+                        },
+                        "side": {
+                          "enum": [
+                            "buy",
+                            "sell"
+                          ],
+                          "type": "string"
+                        },
+                        "symbol": {
+                          "maxLength": 32,
+                          "minLength": 1,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "actualEntry",
+                        "actualExit",
+                        "actualSize",
+                        "deviationTags",
+                        "fees",
+                        "inSpec",
+                        "plannedEntry",
+                        "plannedExit",
+                        "plannedRiskDollars",
+                        "plannedSize",
+                        "realizedGrossPnl",
+                        "side",
+                        "symbol"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 2000,
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "fills"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "averageRMultiple": {
+                      "type": "number"
+                    },
+                    "averageSlippageBps": {
+                      "type": "number"
+                    },
+                    "expectancyDollars": {
+                      "type": "number"
+                    },
+                    "netPnlDollars": {
+                      "type": "number"
+                    },
+                    "oneLesson": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "planAdherencePct": {
+                      "maximum": 100,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "repeatedMistakes": {
+                      "items": {
+                        "properties": {
+                          "count": {
+                            "maximum": 9007199254740991,
+                            "minimum": 1,
+                            "type": "integer"
+                          },
+                          "tag": {
+                            "minLength": 1,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "count",
+                          "tag"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "totalSlippageDollars": {
+                      "type": "number"
+                    },
+                    "tradeCount": {
+                      "maximum": 9007199254740991,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "version": {
+                      "const": "research-rigor-v1"
+                    },
+                    "winRatePct": {
+                      "maximum": 100,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "averageRMultiple",
+                    "averageSlippageBps",
+                    "expectancyDollars",
+                    "netPnlDollars",
+                    "oneLesson",
+                    "planAdherencePct",
+                    "repeatedMistakes",
+                    "totalSlippageDollars",
+                    "tradeCount",
+                    "version",
+                    "winRatePct"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "BAD_REQUEST"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Invalid research-rigor parameters",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 400
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "400"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "UNAUTHORIZED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Authentication required",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 401
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "401"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "FORBIDDEN"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Forbidden",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "403"
+          }
+        },
+        "summary": "Compare completed trade fills against plan for slippage, adherence, expectancy, and recurring mistakes (read-only)",
+        "tags": [
+          "Strategy validation"
+        ]
+      }
+    },
+    "/research-rigor/scan-lookahead": {
+      "post": {
+        "operationId": "researchRigor.scanLookahead",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "filename": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "source": {
+                    "maxLength": 200000,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "source"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "filename": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "findings": {
+                      "items": {
+                        "properties": {
+                          "excerpt": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "line": {
+                            "maximum": 9007199254740991,
+                            "minimum": 1,
+                            "type": "integer"
+                          },
+                          "reason": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "ruleId": {
+                            "enum": [
+                              "negative-shift",
+                              "centered-rolling-window",
+                              "backfill-future",
+                              "full-sample-scaler",
+                              "shuffled-time-split",
+                              "same-bar-close-fill",
+                              "survivorship-universe"
+                            ],
+                            "type": "string"
+                          },
+                          "severity": {
+                            "enum": [
+                              "critical",
+                              "high",
+                              "medium"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "excerpt",
+                          "line",
+                          "reason",
+                          "ruleId",
+                          "severity"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "lineCount": {
+                      "maximum": 9007199254740991,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "enum": [
+                        "clean",
+                        "review-required"
+                      ],
+                      "type": "string"
+                    },
+                    "version": {
+                      "const": "research-rigor-v1"
+                    }
+                  },
+                  "required": [
+                    "filename",
+                    "findings",
+                    "lineCount",
+                    "status",
+                    "version"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "BAD_REQUEST"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Invalid research-rigor parameters",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 400
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "400"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "UNAUTHORIZED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Authentication required",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 401
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "401"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "FORBIDDEN"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Forbidden",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "403"
+          }
+        },
+        "summary": "Scan backtest source text for look-ahead bias, data leakage, and survivorship patterns (read-only)",
+        "tags": [
+          "Strategy validation"
+        ]
+      }
+    },
+    "/research-rigor/verify-decision-ledger": {
+      "post": {
+        "operationId": "researchRigor.verifyDecisionLedger",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "entries": {
+                    "items": {
+                      "properties": {
+                        "entryHash": {
+                          "pattern": "^[0-9a-f]{64}$",
+                          "type": "string"
+                        },
+                        "kind": {
+                          "enum": [
+                            "research-verdict",
+                            "paper-signal",
+                            "paper-fill",
+                            "post-trade-review",
+                            "kill-switch-drill"
+                          ],
+                          "type": "string"
+                        },
+                        "payload": {
+                          "additionalProperties": {},
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "prevHash": {
+                          "pattern": "^[0-9a-f]{64}$",
+                          "type": "string"
+                        },
+                        "seq": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "strategyId": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "timestamp": {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "entryHash",
+                        "kind",
+                        "payload",
+                        "prevHash",
+                        "seq",
+                        "strategyId",
+                        "timestamp"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 5000,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "entries"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "checkedCount": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "firstFailureIndex": {
+                      "anyOf": [
+                        {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "firstFailureReason": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "genesisHash": {
+                      "pattern": "^[0-9a-f]{64}$",
+                      "type": "string"
+                    },
+                    "headHash": {
+                      "pattern": "^[0-9a-f]{64}$",
+                      "type": "string"
+                    },
+                    "valid": {
+                      "type": "boolean"
+                    },
+                    "version": {
+                      "const": "research-rigor-v1"
+                    }
+                  },
+                  "required": [
+                    "checkedCount",
+                    "firstFailureIndex",
+                    "firstFailureReason",
+                    "genesisHash",
+                    "headHash",
+                    "valid",
+                    "version"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "BAD_REQUEST"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Invalid research-rigor parameters",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 400
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "400"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "UNAUTHORIZED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Authentication required",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 401
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "401"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "FORBIDDEN"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Forbidden",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "403"
+          }
+        },
+        "summary": "Verify a SHA-256 hash-chained decision audit trail for tamper evidence (read-only)",
+        "tags": [
+          "Strategy validation"
+        ]
+      }
+    },
     "/research-screen/status": {
       "get": {
         "operationId": "researchScreen.status",
