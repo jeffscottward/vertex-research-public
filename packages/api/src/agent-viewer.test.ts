@@ -288,6 +288,7 @@ const REVIEWED_READS: readonly string[] = [
   "featureItems.list",
   "flow.control",
   "flow.events",
+  "flow.failedBreaks",
   "flow.hedgingPressure",
   "flow.liquidityHeatmap",
   "flow.liveDom",

@@ -39,6 +39,7 @@ import {
   type FlowTapeSpeedParsedInput,
   type FlowTradeBubblesParsedInput,
 } from "../contracts/flow.ts";
+import type { FlowFailedBreaksParsedInput } from "../contracts/flow-failed-breaks.ts";
 import { ResearchStudyDocumentSchema } from "../contracts/research-studies.ts";
 import {
   FLOW_CONTROL_STUDY_ID,
@@ -78,6 +79,10 @@ import {
   buildFlowLiquidityHeatmapFromRows,
   readFlowLiquidityHeatmapRows,
 } from "./flow/flow-liquidity-heatmap.ts";
+import {
+  buildFlowFailedBreaks,
+  readFlowFailedBreaksRows,
+} from "./flow/flow-failed-breaks.ts";
 import {
   type FlowLiveDomDeps,
   openFlowLiveDomStream,
@@ -997,6 +1002,21 @@ const liquidityHeatmap = api.flow.liquidityHeatmap
     return assemble(failures, buildFlowLiquidityHeatmapFromRows, rows);
   });
 
+const failedBreaks = api.flow.failedBreaks
+  .use(requireOperator)
+  .handler(async ({ context, input, errors }) => {
+    const failures = errors as unknown as Failures;
+    const repository = repositoryFor(context, failures);
+    const rows = await readRows(failures, () =>
+      readFlowFailedBreaksRows(repository, input as FlowFailedBreaksParsedInput)
+    );
+    return assemble(
+      failures,
+      (stored: typeof rows) => buildFlowFailedBreaks(stored, clock()),
+      rows
+    );
+  });
+
 const liveDomDepsFor = (
   context: ApiContext,
   failures: Failures
@@ -1156,6 +1176,7 @@ export const flowRouter = {
   collect,
   control,
   events,
+  failedBreaks,
   hedgingPressure,
   liquidityHeatmap,
   liveDom,

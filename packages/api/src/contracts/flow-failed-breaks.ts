@@ -1,0 +1,112 @@
+// What: the flow.failedBreaks document (flow-failed-breaks.v1): sweeps of a session level on the NQ
+// future that closed back inside, found in the stored 1-minute tape with the frozen rules of the study.
+// Research only: a marker describes a price pattern. It is never an order, a draft or advice.
+// Used by: contracts/flow.ts (route), flow/flow-failed-break-rules.ts, server/flow/flow-failed-breaks.ts.
+// See: docs/vertex-rebuild/designs/nq-failed-break/design.md; docs/specs/strategies/failed-break-reversion-nq.md.
+import { z } from "zod";
+
+export const FLOW_FAILED_BREAKS_VERSION = "flow-failed-breaks.v1" as const;
+export const FLOW_FAILED_BREAK_RULES_VERSION =
+  "flow-failed-break-rules.v1" as const;
+export const FLOW_FAILED_BREAK_SYMBOLS = ["NQ"] as const;
+export const FLOW_FAILED_BREAK_LEVELS = [
+  "PDH",
+  "PDL",
+  "ONH",
+  "ONL",
+  "SH",
+  "SL",
+] as const;
+export const FLOW_FAILED_BREAK_SIDES = ["long", "short"] as const;
+export const FLOW_FAILED_BREAK_STATES = [
+  "ok",
+  "partial",
+  "not_a_full_session",
+  "empty",
+] as const;
+export const FLOW_FAILED_BREAK_LEVEL_NOTES = [
+  "contract_roll",
+  "contract_unknown",
+  "prior_incomplete",
+] as const;
+/** One signal per 5-minute candle from 09:30 to 16:25 at most, so the list is never cut. */
+export const FLOW_FAILED_BREAK_MAX_SIGNALS = 83;
+
+const timestamp = z.iso.datetime({ offset: true });
+const price = z.number().positive();
+
+export const FlowFailedBreaksInputSchema = z
+  .object({ symbol: z.enum(FLOW_FAILED_BREAK_SYMBOLS) })
+  .strict();
+
+export const FlowFailedBreakSignalSchema = z
+  .object({
+    /** Close of the confirmation candle. */
+    close: price,
+    /** The farthest price beyond the level before the close back inside. */
+    extreme: price,
+    /** Start of the minute that printed the extreme. */
+    extremeAt: timestamp,
+    /** The swept level nearest to the extreme. */
+    level: price,
+    /** Every level that the same candle confirmed. */
+    levels: z.array(z.enum(FLOW_FAILED_BREAK_LEVELS)).min(1).max(3),
+    /**
+     * True when a session minute before `t` is not stored. A late fill can still add, change or remove
+     * this signal.
+     */
+    provisional: z.boolean(),
+    /** `long`: closed back above a swept low. `short`: closed back below a swept high. */
+    side: z.enum(FLOW_FAILED_BREAK_SIDES),
+    /** End of the confirmation candle. */
+    t: timestamp,
+  })
+  .strict();
+
+export const FlowFailedBreaksSchema = z
+  .object({
+    /** End of the newest minute that the rules used, or null. */
+    asOf: timestamp.nullable(),
+    /** Why a previous-day or overnight level is missing, or null. */
+    levelNote: z.enum(FLOW_FAILED_BREAK_LEVEL_NOTES).nullable(),
+    levels: z
+      .object({
+        onh: price.nullable(),
+        onl: price.nullable(),
+        pdh: price.nullable(),
+        pdl: price.nullable(),
+      })
+      .strict(),
+    /**
+     * Regular-session minutes (09:30-16:00 New York). `expected` runs to the server clock, so a tape
+     * that stopped shows as missing minutes.
+     */
+    minutes: z
+      .object({
+        expected: z.number().int().min(0).max(390),
+        recorded: z.number().int().min(0).max(390),
+      })
+      .strict(),
+    /** Session behind the previous-day levels, or null. */
+    priorSession: z.iso.date().nullable(),
+    /** The study and its verdict belong to exactly this version of the rules. */
+    rulesVersion: z.literal(FLOW_FAILED_BREAK_RULES_VERSION),
+    schemaVersion: z.literal(FLOW_FAILED_BREAKS_VERSION),
+    /** New York date of the newest session whose regular hours have started, or null. */
+    session: z.iso.date().nullable(),
+    signals: z
+      .array(FlowFailedBreakSignalSchema)
+      .max(FLOW_FAILED_BREAK_MAX_SIGNALS),
+    state: z.enum(FLOW_FAILED_BREAK_STATES),
+    symbol: z.enum(FLOW_FAILED_BREAK_SYMBOLS),
+  })
+  .strict();
+
+export type FlowFailedBreakLevel = (typeof FLOW_FAILED_BREAK_LEVELS)[number];
+export type FlowFailedBreakSide = (typeof FLOW_FAILED_BREAK_SIDES)[number];
+export type FlowFailedBreaksInput = z.input<typeof FlowFailedBreaksInputSchema>;
+export type FlowFailedBreaksParsedInput = z.output<
+  typeof FlowFailedBreaksInputSchema
+>;
+export type FlowFailedBreakSignal = z.infer<typeof FlowFailedBreakSignalSchema>;
+export type FlowFailedBreaks = z.infer<typeof FlowFailedBreaksSchema>;
