@@ -401,7 +401,12 @@ export type OpenbbRepository = Readonly<{
     from: string | null,
     limit: number
   ) => Promise<OpenbbFtdRow[]>;
-  secFilings: (symbol: string, limit: number) => Promise<OpenbbSecFilingRow[]>;
+  /** Newest `limit` filings of a symbol, of the given form types when `forms` is set. */
+  secFilings: (
+    symbol: string,
+    limit: number,
+    forms?: readonly string[]
+  ) => Promise<OpenbbSecFilingRow[]>;
   /** Newest `limit` Form 4 transaction rows of parsed filings whose issuer symbol is `symbol`. */
   insiderTrades: (symbol: string, limit: number) => Promise<OpenbbInsiderRow[]>;
   /**
@@ -1388,11 +1393,18 @@ export const createOpenbbRepository = (
         desc(openbbSec13fFilings.periodEnding),
         asc(openbbSec13fFilings.filedOn)
       ),
-  secFilings: async (symbol, limit) =>
+  secFilings: async (symbol, limit, forms) =>
     await database
       .select()
       .from(openbbSecFilings)
-      .where(eq(openbbSecFilings.symbol, symbol))
+      .where(
+        and(
+          eq(openbbSecFilings.symbol, symbol),
+          forms === undefined
+            ? undefined
+            : inArray(openbbSecFilings.formType, [...forms])
+        )
+      )
       .orderBy(
         desc(openbbSecFilings.filingDate),
         desc(openbbSecFilings.accessionNumber)
