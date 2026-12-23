@@ -1,6 +1,8 @@
 # Failed-break markers on the NQ liquidity view (card vertex-qliquidity-orderbook-signal)
 
 - **Author:** Jeff Scott Ward (written by an agent)
+- **Result:** the study is finished. Verdict **NO EDGE**, see the
+  [results](../../../specs/strategies/failed-break-reversion-nq.md#results). The page shows it next to the markers.
 - **Status:** reviewed (EGM consolidated review of 2026-12-23; fixes applied, see
   [goldfish_review_report.md](goldfish_review_report.md))
 - **Date:** 2026-12-23
@@ -75,7 +77,7 @@ prints, but nothing marks when price swept a level and came back.
 
 - `services/research/strategies/failed_break.py`: pure rules, bracket simulator, wall filter, bootstrap and grade.
 - `services/research/strategies/failed_break_run.py`: loads files, builds sessions, runs every variant, writes one result
-  file on the rig. Market data stays out of the repository.
+  file on the rig. It stops without a result when a trading day has no bars, and it ignores sessions after 2026-12-22. Market data stays out of the repository.
 - Data: IBKR 1-minute TRADES bars of each front NQ contract, all hours, about 2 years (the oldest that IBKR serves for
   expired contracts), fetched once by a read-only historical-data client on QuantVPS; IBKR 5-minute QQQ bars from
   2004-12 that are already on the rig; and a copy of all recorded NQ book rows.
@@ -90,14 +92,15 @@ every `GET` procedure. It is **not** on the guest list: guest access is an owner
 
 | Field | Meaning |
 | --- | --- |
+| `schemaVersion`, `symbol` | `flow-failed-breaks.v1`, `NQ` |
 | `session` | New York date of the newest weekday whose regular hours have started, or null when nothing is stored |
-| `asOf` | end of the newest minute that the rules used, or null |
+| `asOf` | end of the newest stored minute of the session that the rules may use, or null |
 | `state` | see the table below |
 | `minutes` | `recorded` and `expected` regular-session minutes; `expected` runs to the server clock |
 | `levels` | `pdh`, `pdl`, `onh`, `onl`, each a price or null |
 | `priorSession` | date behind `pdh` and `pdl`, or null |
-| `levelNote` | why a level is missing: `prior_incomplete`, `contract_unknown`, `contract_roll` (first match wins), or null |
-| `signals` | at most 83 rows, one per candle, so the list is never cut: `t` (end of the confirmation candle), `side`, `levels` (all confirmed names), `level` (the price nearest to the extreme), `extreme`, `extremeAt` (start of its minute), `close`, `provisional` |
+| `levelNote` | why a level is missing: `prior_incomplete`, `contract_not_stored`, `contract_roll`, `night_incomplete` (first match wins), or null |
+| `signals` | at most 83 rows, one per candle, so the list is never cut: `t` (end of the confirmation candle), `side` (`long`: back above a low, `short`: back below a high), `levels` (all confirmed names), `level` (the price nearest to the extreme), `extreme`, `extremeAt` (start of its minute), `close`, `provisional` |
 | `rulesVersion` | `flow-failed-break-rules.v1`; the verdict belongs to exactly this version |
 
 | `state`, first match wins | When | Signals |
@@ -112,22 +115,28 @@ every `GET` procedure. It is **not** on the guest list: guest access is an owner
 | Newest stored minute (New York) | `session` |
 | --- | --- |
 | Tuesday 11:00, 16:30 or 20:00 | Tuesday |
-| Wednesday 08:00 | Tuesday |
+| Wednesday 08:00 | Tuesday (before 09:30 always the previous NYSE trading day) |
 | Friday 16:59 to Monday 09:29 | Friday |
 | Holiday Monday 11:00 | that Monday, `not_a_full_session` |
+| Tuesday 08:00 after a holiday Monday | Friday |
 
 - **Reads** (`packages/api/src/server/flow/flow-failed-breaks.ts`), all through the existing repository: `newestMinuteAt`,
   `readMinutes` for 18:00 of the evening before to 17:00 of the session, `readMinutes` for 09:30-16:00 of the previous NYSE
-  trading day, and one `readTapeSeconds` row each for the first and newest minute of the session and the last stored minute
-  of the previous day. Calendar and clock helpers are reused: `nyse-calendar.ts`, `newYorkClock`, `newYorkTime`.
+  trading day, and `readTapeSeconds` for the first and last 5 stored minutes of the session and the last 5 of the previous
+  day. Calendar and clock helpers are reused: `nyse-calendar.ts`, `newYorkClock`, `newYorkTime`.
 - **Contract roll:** levels are used only when their contract equals the newest contract. After a roll the older prices sit
-  about 1% away. The bare name `NQ` means that IBKR did not name the contract, so it counts as unknown.
+  about 1% away. The bare name `NQ` means that IBKR did not name the contract, so it counts as not stored. The same holds when none of those 5
+  minutes has a contract row.
 - **Rules** (`packages/api/src/flow/flow-failed-break-rules.ts`): pure twin of the Python `find_signals`. Both read
   `packages/api/src/fixtures/flow-failed-break/session.json` (synthetic bars with gaps and a second sweep after 16:00).
 - **Forming candle:** the collector may still update the newest stored minute, so that minute is never used. A candle counts
   only when it ends at or before the start of the newest minute. A marker appears about 1 to 2 minutes after the close.
 - **Missing minutes:** the collector can fill gaps later, and that can add, change or remove a signal. Each signal after the
-  first missing regular minute carries `provisional: true`, and the page shows it.
+  first missing minute from 09:30 on, also after 16:00, carries `provisional: true`, and the page shows it. A minute that the
+  tape covered only in part counts as stored: its row can still change without that flag.
+- **Limits for levels:** the previous day may miss at most 10 minutes (of 390, or of 210 on a half-day), and the night needs
+  95% of its 930 minutes. The study is looser for the previous day (200 minutes), but its bars have no such gaps. The study
+  skips sessions with more than 10 missing minutes; the page still shows their signals, marked.
 
 ### Page
 
@@ -135,16 +144,17 @@ every `GET` procedure. It is **not** on the guest list: guest access is an owner
   timer. The usual guard drops answers of an older request. The document is cleared when the index group changes and kept
   when only the window changes. A forbidden answer (a guest) hides the feature and does not affect the page. Any other
   failure shows one line and leaves the heatmap as it is.
-- `flow-liquidity-heatmap-panel.tsx` gets a toggle "Failed breaks: On/Off" (NQ only, on by default). An up triangle marks a
+- `flow-liquidity-heatmap-panel.tsx` gets a toggle "Failed breaks: On/Off" (NQ only, on by default). "Off" hides
+  the markers, the table, the status and the verdict; the page still loads the data. An up triangle marks a
   close back above a swept low, a down triangle a close back below a swept high, at the confirmation close. A dashed line at
   the level runs from the extreme to the confirmation. Provisional markers are hollow. A marker outside the time window or
-  the drawn price range is not drawn; a line is cut at the left edge.
-- Below the chart: a "Failed breaks" table of the whole session, newest first (time, pattern, level, sweep extreme, close),
+  the drawn price range is not drawn; a line is cut at the left edge and is left out when only its level is outside. The section appears once the
+  heatmap itself has loaded.
+- Below the chart: a "Failed breaks" table of the whole session, newest first (time, pattern, level, level price, sweep extreme, close),
   a line with the session date, `asOf` and any gap or missing level, and the verdict line.
 - **Words:** "Back above low" and "Back below high". The page never says buy, sell, long or short.
 - **Verdict line:** a constant in the view-model with the primary grade, both periods, trade counts, means and intervals. It
-  is typed to one `rulesVersion`. A test compares its numbers with the results table in the spec. `WEAK` reads "not
-  distinguishable from zero". It also says that the study traded one position at a time and that the page shows every signal.
+  names one `rulesVersion`; for another version the line says that there is no study result. A test compares its numbers with the results table in the spec. It also says that the study traded one position at a time and that the page shows every signal.
 
 ### Alternatives considered
 
@@ -160,10 +170,10 @@ every `GET` procedure. It is **not** on the guest list: guest access is an owner
 
 | Risk | Handling |
 | --- | --- |
-| A reader treats a marker as a trade call | Verdict line, neutral words, no price target, no stop, no profit figure. |
+| A reader treats a marker as a trade call | Verdict line, neutral words, no price target, no stop, no per-signal profit figure. |
 | Live and studied rules drift apart | Shared fixture tested in both languages. |
 | The recorded book is too short for the wall filter | The report says "not proven" and gives the dates and count. No wall claim on the page. |
-| The live tape and the IBKR bars differ | The release check runs both sources through the rules for the recorded sessions and reports the mismatches. |
+| The live tape and the IBKR bars differ | The study runner compares both sources (`--live`). Result: the same 60 signals in 16 sessions. |
 | Different roll days | The study picks the contract by volume, the stream by IBKR's continuous contract. In roll week the levels can differ; the page drops levels across a roll. |
 | New read access | Operator session only. No guest or API-key access is added. |
 | Extra database load | About 1,800 indexed rows per refresh, only while NQ or QQQ is selected. |
@@ -171,7 +181,7 @@ every `GET` procedure. It is **not** on the guest list: guest access is an owner
 ## Detailed Implementation Plan
 
 1. **Study code:** `failed_break.py`, `failed_break_run.py`, `services/research/tests/test_failed_break.py` (listed in
-   `tests/ci-suites.txt`), and the shared fixture.
+   `services/research/tests/ci-suites.txt`), and the shared fixture.
 2. **Study run on the rig** (from `services/research`), only after the review findings are fixed:
    `python -m strategies.failed_break_run --nq <bars> --book <book.csv.gz> --qqq <QQQ.csv.gz> --ndx <ndx.json>
    --qqq-daily <qqq.json> --out <results.json>`. Write the results table into the spec.
@@ -182,7 +192,7 @@ every `GET` procedure. It is **not** on the guest list: guest access is an owner
    `flow/flow-tape-speed.contract.test.ts` and `agent-viewer.test.ts`; `bun run openapi:generate`.
 5. **Web:** `features/flow/failed-break-view-model.ts` (an exported coordinate helper from
    `liquidity-heatmap-view-model.ts`, marker geometry with explicit range checks, table rows, status and verdict lines) with
-   `failed-break-view-model.test.ts`; a `failed-breaks-section.tsx` component; the panel; `FlowGateway`,
+   `failed-break-view-model.test.ts`; a `flow-failed-breaks-section.tsx` component; the panel; `FlowGateway`,
    `createBrowserFlowGateway` and state in `flow-workspace.tsx`; the lab fixture and entry.
 6. **Docs:** a subsection under the liquidity heatmap in `docs/vertex-rebuild/flow-pipeline.md`, `CHANGELOG.md`, and the
    report on the rig.

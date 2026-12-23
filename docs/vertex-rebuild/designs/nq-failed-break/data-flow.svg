@@ -1,22 +1,266 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 500" role="img" aria-label="Data flow: stored NQ minutes go through one rule set to the live markers; two years of bars go through the same rules to the study report"><rect width="1200" height="500" fill="#07090e"/>
-<text x="30" y="44" font-size="22" fill="#cfd6e6" text-anchor="start" font-weight="700" font-family="Public Sans, sans-serif">One rule set, two uses</text>
-<text x="40" y="100" font-size="15" fill="#7fb4ff" text-anchor="start" font-weight="700" font-family="Public Sans, sans-serif">LIVE (Vertex)</text>
-<text x="40" y="310" font-size="15" fill="#48d597" text-anchor="start" font-weight="700" font-family="Public Sans, sans-serif">STUDY (rig)</text>
-<g stroke="#7fb4ff" fill="#101b30" stroke-width="3"><path d="M116,142 v56 a34,12 0 0 0 68,0 v-56"/><ellipse cx="150" cy="142" rx="34" ry="12"/><path d="M116,170 a34,12 0 0 0 68,0" fill="none"/></g>
-<text x="150" y="236" font-size="15" fill="#e6e6e6" text-anchor="middle" font-weight="400" font-family="Public Sans, sans-serif">stored NQ minutes</text>
-<line x1="122" x2="122" y1="349" y2="401" stroke="#ff7a7a" stroke-width="3"/><rect x="114" y="361" width="16" height="28" fill="#ff7a7a"/><line x1="150" x2="150" y1="367" y2="423" stroke="#ff7a7a" stroke-width="3"/><rect x="142" y="379" width="16" height="32" fill="#ff7a7a"/><line x1="178" x2="178" y1="359" y2="421" stroke="#48d597" stroke-width="3"/><rect x="170" y="371" width="16" height="38" fill="#48d597"/>
-<text x="150" y="446" font-size="15" fill="#e6e6e6" text-anchor="middle" font-weight="400" font-family="Public Sans, sans-serif">IBKR 1-minute bars, 2 years</text>
-<rect x="514" y="238" width="12" height="16" fill="#e8b64c" transform="rotate(0 520 280)"/><rect x="514" y="238" width="12" height="16" fill="#e8b64c" transform="rotate(45 520 280)"/><rect x="514" y="238" width="12" height="16" fill="#e8b64c" transform="rotate(90 520 280)"/><rect x="514" y="238" width="12" height="16" fill="#e8b64c" transform="rotate(135 520 280)"/><rect x="514" y="238" width="12" height="16" fill="#e8b64c" transform="rotate(180 520 280)"/><rect x="514" y="238" width="12" height="16" fill="#e8b64c" transform="rotate(225 520 280)"/><rect x="514" y="238" width="12" height="16" fill="#e8b64c" transform="rotate(270 520 280)"/><rect x="514" y="238" width="12" height="16" fill="#e8b64c" transform="rotate(315 520 280)"/><circle cx="520" cy="280" r="29" fill="#e8b64c"/><circle cx="520" cy="280" r="12" fill="#07090e"/>
-<text x="520" y="346" font-size="16" fill="#e6e6e6" text-anchor="middle" font-weight="700" font-family="Public Sans, sans-serif">same frozen rules</text>
-<text x="520" y="368" font-size="14" fill="#9aa4ba" text-anchor="middle" font-weight="400" font-family="Public Sans, sans-serif">TypeScript = Python, one shared test file</text>
-<rect x="878" y="132" width="104" height="70" rx="6" fill="#101b30" stroke="#7fb4ff" stroke-width="3"/><polyline points="888,160 908,174 926,188 944,170 970,148" fill="none" stroke="#f4f4f4" stroke-width="3"/><polygon points="944,158 953,174 935,174" fill="#48d597"/>
-<text x="930" y="232" font-size="15" fill="#e6e6e6" text-anchor="middle" font-weight="400" font-family="Public Sans, sans-serif">markers on /flow</text>
-<path d="M900,345 h42 l18,18 v62 h-60 z" fill="#101b30" stroke="#48d597" stroke-width="3"/><rect x="912" y="393" width="9" height="18" fill="#ff7a7a"/><rect x="926" y="381" width="9" height="30" fill="#ff7a7a"/><rect x="940" y="399" width="9" height="12" fill="#48d597"/>
-<text x="930" y="446" font-size="15" fill="#e6e6e6" text-anchor="middle" font-weight="400" font-family="Public Sans, sans-serif">report with a verdict</text>
-<line x1="205" y1="185" x2="447.3" y2="255.8" stroke="#7fb4ff" stroke-width="3"/><polygon points="455.0,258.0 444.6,248.6 441.2,260.3" fill="#7fb4ff"/>
-<line x1="205" y1="370" x2="447.3" y2="304.1" stroke="#48d597" stroke-width="3"/><polygon points="455.0,302.0 441.2,299.4 444.4,311.2" fill="#48d597"/>
-<line x1="585" y1="258" x2="852.3" y2="187.1" stroke="#7fb4ff" stroke-width="3"/><polygon points="860.0,185.0 846.3,182.3 849.4,194.1" fill="#7fb4ff"/>
-<line x1="585" y1="302" x2="872.2" y2="368.2" stroke="#48d597" stroke-width="3"/><polygon points="880.0,370.0 869.1,361.2 866.3,373.1" fill="#48d597"/>
-<line x1="930" y1="335" x2="930.0" y2="258.0" stroke="#e8b64c" stroke-width="3"/><polygon points="930.0,250.0 923.9,262.6 936.1,262.6" fill="#e8b64c"/>
-<text x="945" y="298" font-size="14" fill="#e8b64c" text-anchor="start" font-weight="400" font-family="Public Sans, sans-serif">verdict shown next to the markers</text>
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1200 500"
+  role="img"
+  aria-label="Data flow: stored NQ minutes go through one rule set to the live markers; two years of bars go through the same rules to the study report"
+>
+  <rect width="1200" height="500" fill="#07090e" />
+  <text
+    x="30"
+    y="44"
+    font-size="22"
+    fill="#cfd6e6"
+    text-anchor="start"
+    font-weight="700"
+    font-family="Public Sans, sans-serif"
+  >
+    One rule set, two uses
+  </text>
+  <text
+    x="40"
+    y="100"
+    font-size="15"
+    fill="#7fb4ff"
+    text-anchor="start"
+    font-weight="700"
+    font-family="Public Sans, sans-serif"
+  >
+    LIVE (Vertex)
+  </text>
+  <text
+    x="40"
+    y="310"
+    font-size="15"
+    fill="#48d597"
+    text-anchor="start"
+    font-weight="700"
+    font-family="Public Sans, sans-serif"
+  >
+    STUDY (rig)
+  </text>
+  <g stroke="#7fb4ff" fill="#101b30" stroke-width="3">
+    <path d="M116,142 v56 a34,12 0 0 0 68,0 v-56" />
+    <ellipse cx="150" cy="142" rx="34" ry="12" />
+    <path d="M116,170 a34,12 0 0 0 68,0" fill="none" />
+  </g>
+  <text
+    x="150"
+    y="236"
+    font-size="15"
+    fill="#e6e6e6"
+    text-anchor="middle"
+    font-weight="400"
+    font-family="Public Sans, sans-serif"
+  >
+    stored NQ minutes
+  </text>
+  <line x1="122" x2="122" y1="349" y2="401" stroke="#ff7a7a" stroke-width="3" />
+  <rect x="114" y="361" width="16" height="28" fill="#ff7a7a" />
+  <line x1="150" x2="150" y1="367" y2="423" stroke="#ff7a7a" stroke-width="3" />
+  <rect x="142" y="379" width="16" height="32" fill="#ff7a7a" />
+  <line x1="178" x2="178" y1="359" y2="421" stroke="#48d597" stroke-width="3" />
+  <rect x="170" y="371" width="16" height="38" fill="#48d597" />
+  <text
+    x="150"
+    y="446"
+    font-size="15"
+    fill="#e6e6e6"
+    text-anchor="middle"
+    font-weight="400"
+    font-family="Public Sans, sans-serif"
+  >
+    IBKR 1-minute bars, 2 years
+  </text>
+  <rect
+    x="514"
+    y="238"
+    width="12"
+    height="16"
+    fill="#e8b64c"
+    transform="rotate(0 520 280)"
+  />
+  <rect
+    x="514"
+    y="238"
+    width="12"
+    height="16"
+    fill="#e8b64c"
+    transform="rotate(45 520 280)"
+  />
+  <rect
+    x="514"
+    y="238"
+    width="12"
+    height="16"
+    fill="#e8b64c"
+    transform="rotate(90 520 280)"
+  />
+  <rect
+    x="514"
+    y="238"
+    width="12"
+    height="16"
+    fill="#e8b64c"
+    transform="rotate(135 520 280)"
+  />
+  <rect
+    x="514"
+    y="238"
+    width="12"
+    height="16"
+    fill="#e8b64c"
+    transform="rotate(180 520 280)"
+  />
+  <rect
+    x="514"
+    y="238"
+    width="12"
+    height="16"
+    fill="#e8b64c"
+    transform="rotate(225 520 280)"
+  />
+  <rect
+    x="514"
+    y="238"
+    width="12"
+    height="16"
+    fill="#e8b64c"
+    transform="rotate(270 520 280)"
+  />
+  <rect
+    x="514"
+    y="238"
+    width="12"
+    height="16"
+    fill="#e8b64c"
+    transform="rotate(315 520 280)"
+  />
+  <circle cx="520" cy="280" r="29" fill="#e8b64c" />
+  <circle cx="520" cy="280" r="12" fill="#07090e" />
+  <text
+    x="520"
+    y="346"
+    font-size="16"
+    fill="#e6e6e6"
+    text-anchor="middle"
+    font-weight="700"
+    font-family="Public Sans, sans-serif"
+  >
+    same frozen rules
+  </text>
+  <text
+    x="520"
+    y="368"
+    font-size="14"
+    fill="#9aa4ba"
+    text-anchor="middle"
+    font-weight="400"
+    font-family="Public Sans, sans-serif"
+  >
+    TypeScript = Python, one shared test file
+  </text>
+  <rect
+    x="878"
+    y="132"
+    width="104"
+    height="70"
+    rx="6"
+    fill="#101b30"
+    stroke="#7fb4ff"
+    stroke-width="3"
+  />
+  <polyline
+    points="888,160 908,174 926,188 944,170 970,148"
+    fill="none"
+    stroke="#f4f4f4"
+    stroke-width="3"
+  />
+  <polygon points="944,158 953,174 935,174" fill="#48d597" />
+  <text
+    x="930"
+    y="232"
+    font-size="15"
+    fill="#e6e6e6"
+    text-anchor="middle"
+    font-weight="400"
+    font-family="Public Sans, sans-serif"
+  >
+    markers on /flow
+  </text>
+  <path
+    d="M900,345 h42 l18,18 v62 h-60 z"
+    fill="#101b30"
+    stroke="#48d597"
+    stroke-width="3"
+  />
+  <rect x="912" y="393" width="9" height="18" fill="#ff7a7a" />
+  <rect x="926" y="381" width="9" height="30" fill="#ff7a7a" />
+  <rect x="940" y="399" width="9" height="12" fill="#48d597" />
+  <text
+    x="930"
+    y="446"
+    font-size="15"
+    fill="#e6e6e6"
+    text-anchor="middle"
+    font-weight="400"
+    font-family="Public Sans, sans-serif"
+  >
+    report with a verdict
+  </text>
+  <line
+    x1="205"
+    y1="185"
+    x2="447.3"
+    y2="255.8"
+    stroke="#7fb4ff"
+    stroke-width="3"
+  />
+  <polygon points="455.0,258.0 444.6,248.6 441.2,260.3" fill="#7fb4ff" />
+  <line
+    x1="205"
+    y1="370"
+    x2="447.3"
+    y2="304.1"
+    stroke="#48d597"
+    stroke-width="3"
+  />
+  <polygon points="455.0,302.0 441.2,299.4 444.4,311.2" fill="#48d597" />
+  <line
+    x1="585"
+    y1="258"
+    x2="852.3"
+    y2="187.1"
+    stroke="#7fb4ff"
+    stroke-width="3"
+  />
+  <polygon points="860.0,185.0 846.3,182.3 849.4,194.1" fill="#7fb4ff" />
+  <line
+    x1="585"
+    y1="302"
+    x2="872.2"
+    y2="368.2"
+    stroke="#48d597"
+    stroke-width="3"
+  />
+  <polygon points="880.0,370.0 869.1,361.2 866.3,373.1" fill="#48d597" />
+  <line
+    x1="930"
+    y1="335"
+    x2="930.0"
+    y2="258.0"
+    stroke="#e8b64c"
+    stroke-width="3"
+  />
+  <polygon points="930.0,250.0 923.9,262.6 936.1,262.6" fill="#e8b64c" />
+  <text
+    x="945"
+    y="298"
+    font-size="14"
+    fill="#e8b64c"
+    text-anchor="start"
+    font-weight="400"
+    font-family="Public Sans, sans-serif"
+  >
+    verdict shown next to the markers
+  </text>
 </svg>

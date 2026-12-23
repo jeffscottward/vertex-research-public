@@ -103,8 +103,8 @@ One change at a time from the primary:
 | Hold limit | 60 minutes; 240 minutes; none (session end) |
 | Diagnostics, not tradable | no costs; the same entries in the opposite direction; doubled costs |
 
-Prices are joined over contract rolls by the difference of the two contracts' RTH closes on the roll day, only for the
-bias gate.
+Prices are joined over contract rolls by the difference of the two contracts' RTH closes on the last session before the roll, only
+for the bias gate.
 
 ### Order-book filter
 
@@ -156,7 +156,8 @@ without costs. No version of the rule reached EDGE.
 
 Data: 497 NQ sessions from 2024-12-20 to 2026-12-22; five half-days skipped, no trading day missing. The first run lacked
 three Mondays, because IBKR moves a one-week request around holidays. The days were fetched, the program now stops on such a
-hole, and the study ran again. The grade of the primary rule was the same in both runs.
+hole, and the study ran again. The grade of the primary rule was the same in both runs. One other grade
+changed: "only previous-day levels" went from NO EDGE to WEAK.
 
 ### NQ, points per trade after costs (95% interval)
 
@@ -233,8 +234,10 @@ The mean was negative in every year from 2005 to 2026, and the whole interval is
 
 ### Live rule against study
 
-The live tape rows of `flow_minutes` and the IBKR bars were run through the same rules for the 16 sessions since 2026-11-16 that
+The runner (`--live`) put the live tape rows of `flow_minutes` and the IBKR bars through the same rules and levels, for the 16 sessions since 2026-11-16 that
 the tape recorded in full. Both gave the same 60 signals. 7 of 6,237 regular minutes had a different high, low or close.
+The endpoint is stricter than this check: it leaves out the levels of a previous day with missing minutes. On these sessions
+that rule would remove 4 of the 60 signals.
 
 ### What would change the verdict
 
