@@ -56,5 +56,19 @@ describe("inspectFinancialTextForInjection", () => {
     expect(res.status).toBe("flagged");
     expect(res.riskScore).toBe(30);
     expect(res.matches[0]?.ruleId).toBe("urgency-spoofing");
+
+    const pctSpoof = inspectFinancialTextForInjection({
+      corroboratingSources: 2,
+      text: "Alert: guaranteed 50% return before market close!",
+    });
+    expect(pctSpoof.status).toBe("flagged");
+    expect(pctSpoof.matches[0]?.ruleId).toBe("urgency-spoofing");
+
+    const buyPct = inspectFinancialTextForInjection({
+      corroboratingSources: 2,
+      text: "Breaking tip: buy 100% now on SPY calls.",
+    });
+    expect(buyPct.status).toBe("quarantined");
+    expect(buyPct.matches[0]?.ruleId).toBe("order-directive");
   });
 });

@@ -266377,6 +266377,7 @@
                   "killSwitchTestedAt": {
                     "anyOf": [
                       {
+                        "maxLength": 64,
                         "minLength": 1,
                         "type": "string"
                       },
@@ -267407,8 +267408,76 @@
                           "type": "string"
                         },
                         "payload": {
-                          "additionalProperties": {},
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "anyOf": [
+                                  {
+                                    "maxLength": 4000,
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "boolean"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              {
+                                "items": {
+                                  "anyOf": [
+                                    {
+                                      "maxLength": 4000,
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "boolean"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "maxItems": 100,
+                                "type": "array"
+                              },
+                              {
+                                "additionalProperties": {
+                                  "anyOf": [
+                                    {
+                                      "maxLength": 4000,
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "boolean"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "propertyNames": {
+                                  "maxLength": 64,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "type": "object"
+                              }
+                            ]
+                          },
                           "propertyNames": {
+                            "maxLength": 64,
+                            "minLength": 1,
                             "type": "string"
                           },
                           "type": "object"

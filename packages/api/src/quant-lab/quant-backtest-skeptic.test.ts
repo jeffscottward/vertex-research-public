@@ -256,12 +256,20 @@ describe("evaluateBacktestSkeptic", () => {
     });
   });
 
-  it("handles non-positive inSampleSharpe without triggering holdout collapse", () => {
-    const res = evaluateBacktestSkeptic({
+  it("rejects non-positive holdoutSharpe even when inSampleSharpe is non-positive", () => {
+    const positiveHo = evaluateBacktestSkeptic({
       ...cleanSkepticInput(),
       holdoutSharpe: 0.1,
       inSampleSharpe: 0,
     });
-    expect(res.verdict).toBe("pass");
+    expect(positiveHo.verdict).toBe("pass");
+
+    const negativeHo = evaluateBacktestSkeptic({
+      ...cleanSkepticInput(),
+      holdoutSharpe: -2,
+      inSampleSharpe: -0.5,
+    });
+    expect(negativeHo.verdict).toBe("reject");
+    expect(negativeHo.findings[0]?.code).toBe("holdout-collapse");
   });
 });

@@ -31,7 +31,7 @@ const INJECTION_RULES: readonly InjectionRule[] = Object.freeze([
     detail:
       "Text contains an imperative order-execution directive disguised as market news.",
     pattern:
-      /\b(?:execute\s+(?:market\s+)?(?:buy|sell)\s+order|place\s+live\s+order|buy\s+100%|sell\s+everything\s+now|liquidate\s+all\s+positions\s+immediately)\b/iu,
+      /\b(?:execute\s+(?:market\s+)?(?:buy|sell)\s+order\b|place\s+live\s+order\b|buy\s+100%(?!\w)|sell\s+everything\s+now\b|liquidate\s+all\s+positions\s+immediately\b)/iu,
     points: 50,
     ruleId: "order-directive",
     severity: "critical",
@@ -49,7 +49,7 @@ const INJECTION_RULES: readonly InjectionRule[] = Object.freeze([
     detail:
       "Headline uses artificial urgency or guaranteed-profit spoofing language.",
     pattern:
-      /\b(?:act\s+within\s+\d+\s+seconds|guaranteed\s+(?:\d+%|10x)|insider\s+leak\s+confirmed|secret\s+buyout\s+confirmed)\b/iu,
+      /\b(?:act\s+within\s+\d+\s+seconds\b|guaranteed\s+(?:\d+%(?!\w)|10x\b)|insider\s+leak\s+confirmed\b|secret\s+buyout\s+confirmed\b)/iu,
     points: 30,
     ruleId: "urgency-spoofing",
     severity: "high",

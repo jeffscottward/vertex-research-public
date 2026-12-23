@@ -1,6 +1,8 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
+import { QuantLabJsonObjectSchema } from "./quant-lab.ts";
+
 // Read-only research rigor, backtest skepticism, tamper-evident decision ledger verification,
 // paper-to-live readiness evaluation, post-trade slippage review, microstructure analytics,
 // and financial information-injection guard contracts.
@@ -175,7 +177,7 @@ const Sha256HexSchema = z.string().regex(/^[0-9a-f]{64}$/u);
 export const DecisionLedgerEntrySchema = z.object({
   entryHash: Sha256HexSchema,
   kind: DecisionEntryKindSchema,
-  payload: z.record(z.string(), z.unknown()),
+  payload: QuantLabJsonObjectSchema,
   prevHash: Sha256HexSchema,
   seq: z.number().int().min(0),
   strategyId: z.string().trim().min(1).max(128),
@@ -205,7 +207,7 @@ export const PaperReadinessInputSchema = z.object({
   backtestMatchedReturnPct: z.number(),
   closedPaperTrades: z.number().int().min(0),
   consecutiveErrorFreeSessions: z.number().int().min(0),
-  killSwitchTestedAt: z.string().trim().min(1).nullable(),
+  killSwitchTestedAt: z.string().trim().min(1).max(64).nullable(),
   maxObservedLossPctNlv: z.number().min(0).max(100),
   paperMatchedReturnPct: z.number(),
   realizedAvgSlippageBps: z.number().min(0),

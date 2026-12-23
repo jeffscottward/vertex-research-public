@@ -137,6 +137,33 @@ describe("evaluatePostTradeReview", () => {
     expect(res.oneLesson).toContain("slippage");
   });
 
+  it("deduplicates per-fill deviation tags so a single fill cannot count twice", () => {
+    const res = evaluatePostTradeReview({
+      fills: [
+        {
+          actualEntry: 2.0,
+          actualExit: 1.5,
+          actualSize: 3,
+          deviationTags: ["off-spec-entry", "off-spec-entry", "size-deviation"],
+          fees: 1.5,
+          inSpec: false,
+          plannedEntry: 2.0,
+          plannedExit: 2.5,
+          plannedRiskDollars: 100,
+          plannedSize: 2,
+          realizedGrossPnl: -150,
+          side: "buy",
+          symbol: "SPY",
+        },
+      ],
+    });
+    expect(res.repeatedMistakes).toEqual([
+      { count: 1, tag: "off-spec-entry" },
+      { count: 1, tag: "size-deviation" },
+    ]);
+    expect(res.oneLesson).toContain("(1/1 trades)");
+  });
+
   it("gives steady-execution lesson when adherence is 100% and slippage is <= 10 bps", () => {
     const res = evaluatePostTradeReview({
       fills: [

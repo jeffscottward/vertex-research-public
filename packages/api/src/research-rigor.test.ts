@@ -228,4 +228,43 @@ describe("researchRigor oRPC procedures", () => {
       })
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
+
+  it("rejects deeply nested ledger payloads and oversized killSwitchTestedAt", async () => {
+    const client = clientFor();
+    const entry = await appendDecisionLedgerEntry([], {
+      kind: "research-verdict",
+      payload: { verdict: "pass" },
+      strategyId: "strat-1",
+      timestamp: "2026-12-22T18:00:00Z",
+    });
+    await expect(
+      client.researchRigor.verifyDecisionLedger({
+        entries: [
+          {
+            ...entry,
+            payload: {
+              nested: { tooDeep: { level3: true } },
+            } as unknown as typeof entry.payload,
+          },
+        ],
+      })
+    ).rejects.toBeInstanceOf(ORPCError);
+
+    await expect(
+      client.researchRigor.evaluatePaperReadiness({
+        assumedSlippageBps: 8,
+        backtestMatchedReturnPct: 5,
+        closedPaperTrades: 60,
+        consecutiveErrorFreeSessions: 12,
+        killSwitchTestedAt: "2".repeat(65),
+        maxObservedLossPctNlv: 1.2,
+        paperMatchedReturnPct: 4.8,
+        realizedAvgSlippageBps: 6,
+        shareOpeningEntriesCount: 0,
+        signalMatchRatePct: 98,
+        tradingDaysObserved: 24,
+        undefinedRiskEntriesCount: 0,
+      })
+    ).rejects.toBeInstanceOf(ORPCError);
+  });
 });

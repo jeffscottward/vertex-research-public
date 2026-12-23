@@ -124,6 +124,15 @@ describe("quant-microstructure primitives", () => {
       isMeanReverting: false,
     });
 
+    // IEEE-754 decimal drift on a linear trend must not report -Infinity half-life
+    const linearDecimal = meanReversionHalfLife([100, 100.1, 100.2, 100.3]);
+    expect(linearDecimal).toEqual({
+      beta: 0,
+      halfLifePeriods: null,
+      isMeanReverting: false,
+    });
+    expect(Object.is(linearDecimal.beta, -0)).toBe(false);
+
     expect(() => meanReversionHalfLife([1, 2])).toThrow(
       MicrostructureInputError
     );

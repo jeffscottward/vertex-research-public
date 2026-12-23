@@ -215,13 +215,14 @@ export const meanReversionHalfLife = (
     return { beta: 0, halfLifePeriods: null, isMeanReverting: false };
   }
   const beta = covXY / varX;
-  const isMeanReverting = beta < 0 && beta > -1;
+  const isMeanReverting = beta < -1e-9 && beta > -1;
   const halfLifePeriods = isMeanReverting
-    ? Number((-Math.LN2 / Math.log(1 + beta)).toFixed(4))
+    ? Number((-Math.LN2 / Math.log1p(beta)).toFixed(4))
     : null;
+  const roundedBeta = Number(beta.toFixed(6));
 
   return {
-    beta: Number(beta.toFixed(6)),
+    beta: roundedBeta === 0 ? 0 : roundedBeta,
     halfLifePeriods,
     isMeanReverting,
   };

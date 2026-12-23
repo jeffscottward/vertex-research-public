@@ -14,7 +14,7 @@ export const DECISION_LEDGER_GENESIS_HASH = "0".repeat(64);
 
 export type NewDecisionLedgerInput = Readonly<{
   kind: DecisionEntryKind;
-  payload: Readonly<Record<string, unknown>>;
+  payload: DecisionLedgerEntry["payload"];
   strategyId: string;
   timestamp: string;
 }>;

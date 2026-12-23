@@ -346,7 +346,14 @@ export const evaluateBacktestSkeptic = (
     });
   }
 
-  if (
+  if (input.holdoutSharpe <= 0) {
+    findings.push({
+      category: "overfitting",
+      code: "holdout-collapse",
+      detail: `Hold-out Sharpe (${input.holdoutSharpe.toFixed(2)}) is non-positive; strategy shows no out-of-sample edge.`,
+      severity: "critical",
+    });
+  } else if (
     input.inSampleSharpe > 0 &&
     input.holdoutSharpe < input.inSampleSharpe * 0.5
   ) {

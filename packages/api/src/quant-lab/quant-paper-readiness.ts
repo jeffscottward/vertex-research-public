@@ -149,20 +149,15 @@ export const evaluatePostTradeReview = (
     totalSlippageBps += slippageBps;
     totalSlippageDollars += rawEntryDiff * fill.actualSize;
 
-    for (const tag of fill.deviationTags) {
-      mistakeCounts.set(tag, (mistakeCounts.get(tag) ?? 0) + 1);
-    }
+    const fillTags = new Set<string>(fill.deviationTags);
     if (!fill.inSpec) {
-      mistakeCounts.set(
-        "off-spec-entry",
-        (mistakeCounts.get("off-spec-entry") ?? 0) + 1
-      );
+      fillTags.add("off-spec-entry");
     }
     if (!sizeMatched) {
-      mistakeCounts.set(
-        "size-deviation",
-        (mistakeCounts.get("size-deviation") ?? 0) + 1
-      );
+      fillTags.add("size-deviation");
+    }
+    for (const tag of fillTags) {
+      mistakeCounts.set(tag, (mistakeCounts.get(tag) ?? 0) + 1);
     }
   }
 
