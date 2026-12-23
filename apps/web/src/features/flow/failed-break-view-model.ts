@@ -153,26 +153,31 @@ const LEVEL_NOTES: Readonly<
 > = Object.freeze({
   contract_roll:
     "The futures contract changed, so levels of the old contract are not used.",
-  contract_unknown:
+  contract_not_stored:
     "The contract name of some minutes is not stored, so those levels are not used.",
+  night_incomplete:
+    "The night has missing minutes, so the overnight high and low are not used.",
   prior_incomplete:
     "The previous day has missing minutes, so its high and low are not used.",
 });
 
+/** As in the rule: a session with at most this many missing minutes counts as complete. */
+const MAX_MISSING_MINUTES = 10;
+
 /** Which session the table shows, how complete it is, and what is missing. */
 export const failedBreakStatusLine = (document: FlowFailedBreaks): string => {
-  if (document.state === "empty" || document.asOf === null) {
-    return document.session === null
-      ? "No NQ minutes are stored yet."
-      : `${document.session} is a holiday or a half-day. The study skips those days, so the rule does not run.`;
-  }
+  if (document.state === "empty") return "No NQ minutes are stored yet.";
+  if (document.state === "not_a_full_session")
+    return `${document.session} is a holiday or a half-day. The study skips those days, so the rule does not run.`;
+  if (document.asOf === null)
+    return `Session ${document.session}: no NQ minutes are stored.`;
   const { expected, recorded } = document.minutes;
   const count = document.signals.length;
   const found = count === 1 ? "1 failed break" : `${count} failed breaks`;
   const parts = [
     `Session ${document.session}: ${found} up to ${formatNyTime(document.asOf)}.`,
   ];
-  if (document.state === "partial")
+  if (recorded + MAX_MISSING_MINUTES < expected)
     parts.push(
       `Data is incomplete: ${recorded} of ${expected} regular minutes stored.`
     );

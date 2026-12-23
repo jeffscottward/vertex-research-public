@@ -45,11 +45,11 @@ describe("failed-break view-model", () => {
       ["Back above low", "Session low", true],
     ]);
     expect(rows[0]).toMatchObject({
-      close: "20,634.25",
+      close: "20,633.25",
       extreme: "20,630.75",
       levelPrice: "20,632.00",
       provisional: true,
-      time: "3:47 PM EDT",
+      time: "3:45 PM EDT",
     });
     expect(JSON.stringify(rows)).not.toMatch(/\b(buy|sell|long|short)\b/iu);
   });
@@ -64,7 +64,7 @@ describe("failed-break view-model", () => {
     const [mark] = marks;
     expect(mark).toMatchObject({ key: low.t, provisional: false, up: true });
     expect(mark?.label).toBe(
-      "Back above low: Session low 20,632.00, extreme 20,630.75, closed 20,634.25 at 3:47 PM EDT"
+      "Back above low: Session low 20,632.00, extreme 20,630.75, closed 20,633.25 at 3:45 PM EDT"
     );
     const [tip, right] = (mark?.points ?? "")
       .split(" ")
@@ -126,7 +126,21 @@ describe("failed-break view-model", () => {
     ).toBe(
       "Session 2026-10-30: 1 failed break up to 3:59 PM EDT. Data is incomplete: 300 of 390 regular minutes stored. The futures contract changed, so levels of the old contract are not used."
     );
+    // A short night alone never blames the regular minutes.
+    expect(
+      failedBreakStatusLine({
+        ...withSignals(),
+        levelNote: "night_incomplete",
+        minutes: { expected: 390, recorded: 390 },
+        state: "partial",
+      })
+    ).toBe(
+      "Session 2026-10-30: 0 failed breaks up to 3:59 PM EDT. The night has missing minutes, so the overnight high and low are not used."
+    );
     const none = { ...withSignals(), asOf: null };
+    expect(failedBreakStatusLine({ ...none, state: "partial" })).toBe(
+      "Session 2026-10-30: no NQ minutes are stored."
+    );
     expect(
       failedBreakStatusLine({ ...none, session: null, state: "empty" })
     ).toBe("No NQ minutes are stored yet.");
