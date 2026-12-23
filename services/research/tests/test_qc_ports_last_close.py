@@ -138,6 +138,20 @@ class FillLastCloseTest(unittest.TestCase):
         raw = [bar("2026-12-21", 731.48), bar("2026-12-22", NAN)]
         self.assertEqual(self.fill(raw, {}, cboe=list), (raw[:1], None))
 
+    def test_futures_are_never_filled(self):
+        """Yahoo can quote another futures contract than the one of its bars."""
+        class Frame:
+            def iterrows(self):
+                for day, close in (("2026-12-21", 41.925), ("2026-12-22", NAN)):
+                    yield datetime.fromisoformat(day), dict.fromkeys(fetch_data.BAR_COLUMNS, close)
+
+        meta = quote("2026-12-22", "16:59", 41.345)
+        ticker = SimpleNamespace(history=lambda **_: Frame(), history_metadata=meta)
+        for symbol, days in (("SI=F", 1), ("SLV", 2)):
+            notes: dict = {}
+            rows = fetch_data._yahoo_rows(SimpleNamespace(Ticker=lambda _: ticker), symbol, TODAY, notes)
+            self.assertEqual((len(rows), bool(notes)), (days, days == 2), symbol)
+
     def test_failed_extra_reads_keep_the_yahoo_rows(self):
         class Frame:
             def iterrows(self):

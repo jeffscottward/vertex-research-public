@@ -16,7 +16,7 @@ yield (IRX 3-month, TNX 10-year) only when nothing else reaches the start.
 Late Yahoo close: before the open Yahoo sometimes serves the last session's daily bar with an empty close (seen
 2026-12-16 and 2026-12-23), while its quote metadata already holds that close. ``fill_last_close`` takes it from
 there, else from the CBOE CSV or the quote's previousClose (the symbol already trades today), for completed
-sessions only; SOURCES.json notes it as ``last_close_filled``.
+sessions only and never for futures; SOURCES.json notes it as ``last_close_filled``.
 
 Output (not committed: the IBKR, Yahoo, CBOE and Shiller terms do not allow redistribution):
 - <SYMBOL>.csv, header `date,open,high,low,close,adj_close`: daily bars for the Core 7 ETF twins
@@ -162,6 +162,8 @@ def _yahoo_rows(yf, symbol: str, end: str | None, notes: dict, cboe_name: str | 
             **{key: float(row[col]) for key, col in zip(BAR_FIELDS, BAR_COLUMNS, strict=True)},
             "dividend": float(row.get("Dividends", 0.0))}
            for stamp, row in frame.iterrows()]
+    if symbol.endswith("=F"):
+        end = None  # no fill: the quote can be of another contract than the bars (SI=F on 2026-12-23)
     today = datetime.now(NEW_YORK).strftime("%Y-%m-%d")
     meta = {} if end is None else _optional(f"{symbol} quote metadata", lambda: ticker.history_metadata) or {}
     cboe = None if cboe_name is None else lambda: _optional(
