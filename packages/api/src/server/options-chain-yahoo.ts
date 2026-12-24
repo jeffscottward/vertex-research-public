@@ -189,9 +189,11 @@ const refusedPauseMs = (response: Response): number => {
     : REFUSED_PAUSE_MS;
 };
 
+const noAnswer = (message: string): OptionsChainSourceError =>
+  new OptionsChainSourceError("UNAVAILABLE", message);
+
 const refusedError = (): OptionsChainSourceError =>
-  new OptionsChainSourceError(
-    "UNAVAILABLE",
+  noAnswer(
     "Yahoo refuses requests from this server (HTTP 429); paused, retries later"
   );
 
@@ -216,10 +218,7 @@ export const createYahooOptionsSource = (
   };
   let session: Promise<Session> | null = null;
   const requestFailedError = () =>
-    new OptionsChainSourceError(
-      "UNAVAILABLE",
-      "Yahoo options request failed or timed out"
-    );
+    noAnswer("Yahoo options request failed or timed out");
 
   const readTextEffect = (
     response: Response
@@ -241,7 +240,7 @@ export const createYahooOptionsSource = (
 
   /**
    * Keeps one timeout scope active across both response headers and body streaming. Every request
-   * goes through here, so none leaves during a pause after HTTP 429.
+   * goes through here: HTTP 429 starts the pause, and none leaves during it.
    */
   const scopedGetEffect = <A>(
     url: string,
@@ -261,44 +260,31 @@ export const createYahooOptionsSource = (
                 redirect: "manual",
               },
               signal
-            ).pipe(Effect.mapError(requestFailedError), Effect.flatMap(consume))
+            ).pipe(
+              Effect.mapError(requestFailedError),
+              Effect.flatMap((response) =>
+                response.status === 429 ? refuse(response) : consume(response)
+              )
+            )
           )
     );
   const openSessionEffect: Effect.Effect<Session, OptionsChainSourceError> =
     Effect.gen(function* () {
       // fc.yahoo.com answers 404 but sets the session cookie.
-      const cookie = yield* scopedGetEffect(
-        COOKIE_URL,
-        {},
-        (response): Effect.Effect<string, OptionsChainSourceError> =>
-          response.status === 429
-            ? refuse(response)
-            : Effect.succeed(cookieHeader(response))
+      const cookie = yield* scopedGetEffect(COOKIE_URL, {}, (response) =>
+        Effect.succeed(cookieHeader(response))
       );
       if (cookie === "") {
-        return yield* Effect.fail(
-          new OptionsChainSourceError(
-            "UNAVAILABLE",
-            "Yahoo did not start a session"
-          )
-        );
+        return yield* Effect.fail(noAnswer("Yahoo did not start a session"));
       }
-      const crumb = yield* scopedGetEffect(
-        CRUMB_URL,
-        { cookie },
-        (response): Effect.Effect<string, OptionsChainSourceError> => {
-          if (response.status === 429) return refuse(response);
-          return response.status === 200
-            ? readTextEffect(response).pipe(Effect.map((text) => text.trim()))
-            : Effect.succeed("");
-        }
+      const crumb = yield* scopedGetEffect(CRUMB_URL, { cookie }, (response) =>
+        response.status === 200
+          ? readTextEffect(response).pipe(Effect.map((text) => text.trim()))
+          : Effect.succeed("")
       );
       if (!/^[\w./-]{1,64}$/u.test(crumb)) {
         return yield* Effect.fail(
-          new OptionsChainSourceError(
-            "UNAVAILABLE",
-            "Yahoo did not issue a session token"
-          )
+          noAnswer("Yahoo did not issue a session token")
         );
       }
       return { cookie, crumb };
@@ -362,13 +348,9 @@ export const createYahooOptionsSource = (
               )
             );
           }
-          if (response.status === 429) return refuse(response);
           if (response.status >= 500) {
             return Effect.fail(
-              new OptionsChainSourceError(
-                "UNAVAILABLE",
-                `Yahoo options returned HTTP ${response.status}`
-              )
+              noAnswer(`Yahoo options returned HTTP ${response.status}`)
             );
           }
           if (response.status !== 200) {
