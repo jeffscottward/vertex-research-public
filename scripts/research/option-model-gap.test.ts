@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -239,43 +239,62 @@ describe("studySymbol", () => {
   });
 
   it("closes a loser three trading days before expiry and lets a winner run", () => {
-    // 2027-01-15 is a Friday: the loser day is Tuesday 2027-01-12.
-    const cheap = (day: string, bump: number) =>
+    // 2027-01-15 is a Friday: the loser day is Tuesday 2027-01-12, the planned exit 2027-01-14.
+    const near = (day: string, bump: number) =>
       runOf(day, quotesOf(day, { 104: bump }, { volatility: 1 }));
-    const runs = (after: number) => [
-      cheap("2027-01-07", -0.4),
-      cheap("2027-01-08", -0.4),
-      cheap("2027-01-11", after),
-      cheap("2027-01-12", after),
-      runOf("2027-01-15", quotesOf("2027-01-14", {}, { volatility: 1 })),
-    ];
-    const fiveDays = (after: number) =>
-      pick(study(runs(after)).trades, { hold: 5 })[0];
-    // Still as cheap on the 12th: closed there at a loss.
+    const fiveDays = (after: number, ...more: readonly Run[]) =>
+      pick(
+        study([
+          near("2027-01-06", -0.4),
+          near("2027-01-07", -0.4),
+          near("2027-01-11", after),
+          near("2027-01-12", after),
+          ...more,
+        ]).trades,
+        { hold: 5 }
+      )[0];
+    // Still as cheap on the 12th: closed there at a loss, no later run needed.
     expect(fiveDays(-0.4)?.net).toBeLessThan(0);
-    // Recovered on the 12th: a winner, closed at the last run on the expiry day.
-    expect(fiveDays(0)?.net).toBeGreaterThan(0);
+    // Recovered on the 12th: the winner waits for the planned day.
+    expect(fiveDays(0)?.status).toBe("open");
+    expect(fiveDays(0, near("2027-01-14", 0))?.net).toBeGreaterThan(0);
+    expect(fiveDays(0, near("2027-01-15", 0))?.status).toBe("open");
   });
 
-  it("never holds past the expiry", () => {
-    const day = (iso: string, bump = 0) =>
-      runOf(iso, quotesOf(iso, { 104: bump }, { volatility: 1 }));
-    const runs = [
-      day("2027-01-07", -0.4),
-      day("2027-01-08", -0.4),
-      {
-        ...day("2027-01-08"),
-        atMs: Date.parse("2027-01-19T17:00:00Z"),
-        day: "2027-01-19",
-      },
-    ];
-    expect(pick(study(runs).trades, { hold: 5 })[0]?.status).toBe("open");
+  it("leaves out a holding period that reaches the expiry", () => {
+    const near = (day: string) =>
+      runOf(day, quotesOf(day, { 104: -0.4 }, { volatility: 1 }));
+    const { trades } = study([near("2027-01-07"), near("2027-01-08")]);
+    expect(pick(trades, { hold: 1 })).toHaveLength(1);
+    expect(pick(trades, { hold: 5 })).toEqual([]);
+  });
+
+  it("knows the maximum loss between half-dollar strikes", () => {
+    // 62.50, 65 and 67.50: every number is 0.625 of the usual chain, so the shares stay the same
+    // but for the commission.
+    const small = RECOVERS.map(({ day }, index) => ({
+      ...runOf(day, quotesOf(day, index < 2 ? CHEAP : {}, { scale: 0.625 })),
+      spot: 62.5,
+    }));
+    const usual = pick(study(RECOVERS).trades)[0]?.mid ?? 0;
+    const half = pick(study(small).trades, { strike: 65 })[0]?.mid ?? 0;
+    expect(half / usual).toBeGreaterThan(0.97);
+    expect(half / usual).toBeLessThan(1.01);
+  });
+
+  it("does not count a gap that turned around as closed", () => {
+    const [first, second] = RECOVERS as [Run, Run];
+    const day = "2026-12-09";
+    const turned = runOf(day, quotesOf(day, { 104: 0.4 }));
+    expect(pick(study([first, second, turned]).trades)[0]?.halved).toBe(false);
   });
 
   it("trades no 3x fund, no stock without earnings dates and no earnings week", () => {
     expect(study(RECOVERS, "TQQQ").trades).toEqual([]);
     expect(study(RECOVERS, "AAPL").trades).toEqual([]);
     expect(study(RECOVERS, "AAPL", ["2026-12-10"]).trades).toEqual([]);
+    // Planned for the 9th; three days late is Monday the 14th, so that week counts too.
+    expect(pick(study(RECOVERS, "AAPL", ["2026-12-16"]).trades)).toEqual([]);
     expect(
       study(RECOVERS, "AAPL", ["2026-11-02"]).trades.length
     ).toBeGreaterThan(0);
@@ -452,6 +471,12 @@ describe("command line", () => {
     });
     await mkdir(join(root, "store", "cache"));
     await mkdir(join(root, "dolthub", "2026-12-10"));
+    // The database repeats a chain on a holiday (Labor Day): not a run.
+    await cp(
+      join(root, "dolthub", "2026-12-07"),
+      join(root, "dolthub", "2026-09-07"),
+      { recursive: true }
+    );
     const common = [
       "--earnings",
       join(root, "earnings.csv"),

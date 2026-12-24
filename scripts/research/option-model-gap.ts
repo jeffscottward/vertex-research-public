@@ -262,16 +262,19 @@ const valueAt = (
 // outside them (the quantities of a vertical and a butterfly sum to zero).
 const lowestPayoff = (legs: readonly Leg[], direction: number): number =>
   Math.min(
-    ...[0, ...legs.map(({ strike }) => strike), Number.MAX_SAFE_INTEGER].map(
-      (spot) =>
-        legs.reduce(
-          (sum, { quantity, right, strike }) =>
-            sum +
-            quantity *
-              direction *
-              Math.max(0, right === "call" ? spot - strike : strike - spot),
-          0
-        )
+    ...[
+      0,
+      ...legs.map(({ strike }) => strike),
+      2 * Math.max(...legs.map(({ strike }) => strike)),
+    ].map((spot) =>
+      legs.reduce(
+        (sum, { quantity, right, strike }) =>
+          sum +
+          quantity *
+            direction *
+            Math.max(0, right === "call" ? spot - strike : strike - spot),
+        0
+      )
     )
   );
 
@@ -350,8 +353,8 @@ const exitOf = (
   let covered = false;
   for (let index = from + 1; index < runs.length; index += 1) {
     const run = runs[index] as Run;
-    if (run.atMs >= expiryCloseMs(expiry) || run.day > lastDay) break;
-    const due = run.day >= plannedDay || run.day === expiry;
+    if (run.day >= expiry || run.day > lastDay) break;
+    const due = run.day >= plannedDay;
     covered ||= due;
     if (!due && run.day < loserDay) continue;
     const fills = fillsOf(run, expiry, legs);
@@ -473,7 +476,7 @@ export const studySymbol = ({
     for (const curve of curves) {
       if (byAll) judge(curve, index, key, own);
       const signals = signalsOf(curve, index, expiry, structures);
-      if (signals.length > 0) curve.flagged += 1;
+      if (byAll && signals.length > 0) curve.flagged += 1;
       if (tradable)
         trades.push(
           ...signals.flatMap((signal) =>
@@ -545,8 +548,11 @@ const tradesOf = ({
       const variant = `${key} ${structure.kind} ${hold} ${entry}`;
       if (run.day <= (busyUntil.get(variant) ?? "")) return [];
       const plannedDay = shiftTradingDays(run.day, hold);
-      if (inEarningsWeek(earnings, run.day, plannedDay)) return [];
-      busyUntil.set(variant, plannedDay);
+      // Without a price of the stock a position cannot be settled at expiry.
+      if (plannedDay >= expiry) return [];
+      // The exit can be late, and its week counts too.
+      const lastDay = shiftTradingDays(plannedDay, LATE_DAYS);
+      if (inEarningsWeek(earnings, run.day, lastDay)) return [];
       const exit = exitOf(
         runs,
         at,
@@ -555,6 +561,10 @@ const tradesOf = ({
         position,
         direction,
         plannedDay
+      );
+      busyUntil.set(
+        variant,
+        typeof exit === "string" ? plannedDay : (runs[exit.run] as Run).day
       );
       const base = {
         entry,
@@ -574,8 +584,7 @@ const tradesOf = ({
       return [
         {
           ...base,
-          halved:
-            after === null ? null : after * direction <= Math.abs(edge) / 2,
+          halved: after === null ? null : Math.abs(after) <= Math.abs(edge) / 2,
           mid: share(
             direction *
               (valueAt(legs, exit.fills, "mid") -
@@ -885,8 +894,9 @@ const loadDolthubRuns = async (
         quoteOf(row, row["call_put"] === "Call" ? "call" : "put"),
       ]);
     }
-    // expiryCloseMs is the New York close of any day.
-    if (expiries.size > 0)
+    // The database repeats the last chain on some holidays. expiryCloseMs is the New York close of
+    // any day.
+    if (expiries.size > 0 && isNyseTradingDay(utcDayOfIso(day)))
       runs.push({ atMs: expiryCloseMs(day), day, expiries, spot: null });
   }
   return runs;
