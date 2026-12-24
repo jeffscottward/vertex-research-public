@@ -306,7 +306,7 @@ describe("createYahooOptionsSource", () => {
     let refused = new Response("Too Many Requests", { status: 429 });
     let refuse = true;
     const doFetch = vi.fn<YahooFetch>(async (url) => {
-      if (url.startsWith("https://fc.yahoo.com")) return sessionResponse();
+      if (url === "https://fc.yahoo.com/") return sessionResponse();
       if (url.includes("/getcrumb"))
         return refuse
           ? refused.clone()
@@ -416,7 +416,7 @@ describe("createYahooOptionsSource", () => {
     let cookies = 0;
     let sendCookie = (_response: Response): void => undefined;
     const doFetch = vi.fn<YahooFetch>(async (url) => {
-      if (url.startsWith("https://fc.yahoo.com")) {
+      if (url === "https://fc.yahoo.com/") {
         cookies += 1;
         return cookies === 1
           ? sessionResponse()
