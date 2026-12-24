@@ -192,6 +192,15 @@ const fakeContract = (
     iv,
     last,
     lastTradeAt: now.toISOString(),
+    // One percent above the dummy mid, so the lab shows a gap.
+    ...(model === null
+      ? {}
+      : {
+          model: {
+            gap: price * 1.01 - (bid + ask) / 2,
+            price: price * 1.01,
+          },
+        }),
     openInterest: volume * 7 + 13,
     sources: {
       delta: model === null ? null : "model",

@@ -18,6 +18,8 @@ import { useState } from "react";
 type ColumnKey =
   | "bid"
   | "ask"
+  | "model"
+  | "gap"
   | "last"
   | "volume"
   | "openInterest"
@@ -50,6 +52,16 @@ type Column = Readonly<{ key: ColumnKey; label: string; title: string }>;
 const COLUMNS: readonly Column[] = [
   { key: "bid", label: "Bid", title: "Bid" },
   { key: "ask", label: "Ask", title: "Ask" },
+  {
+    key: "model",
+    label: "Model",
+    title: "Model price: what the other strikes of this expiry imply",
+  },
+  {
+    key: "gap",
+    label: "Gap",
+    title: "Gap: model price minus the mid of bid and ask. Not proven.",
+  },
   { key: "last", label: "Last", title: "Last trade price" },
   { key: "volume", label: "Vol", title: "Volume" },
   { key: "openInterest", label: "OI", title: "Open interest" },
@@ -140,7 +152,9 @@ const GREEK_SET_LABELS: Readonly<Record<GreekSet, string>> = {
 const COLUMN_SETS: Readonly<Record<GreekSet, readonly Column[]>> = {
   core: COLUMNS,
   higher: [
-    ...COLUMNS.filter((column) => ["bid", "ask", "iv"].includes(column.key)),
+    ...COLUMNS.filter((column) =>
+      ["bid", "ask", "model", "gap", "iv"].includes(column.key)
+    ),
     ...HIGHER_ORDER_COLUMNS,
   ],
 };
@@ -164,6 +178,10 @@ const cellValue = (contract: OptionContract, key: ColumnKey): number | null => {
     case "openInterest":
     case "iv":
       return contract[key];
+    case "model":
+      return contract.model?.price ?? null;
+    case "gap":
+      return contract.model?.gap ?? null;
     default:
       return contract.greeks?.[key] ?? null;
   }
@@ -192,9 +210,19 @@ const MISSING_CELLS: Readonly<Partial<Record<ColumnKey, MissingCell>>> = {
   bid: NO_QUOTE,
   delta: NO_GREEKS,
   gamma: NO_GREEKS,
+  gap: {
+    text: "no gap",
+    title:
+      "The gap needs a model price and a recent quote with a bid and a normal spread",
+  },
   iv: { text: "no IV", title: "IV not computed by the source" },
   lambda: NO_GREEKS,
   last: { text: "no trade" },
+  model: {
+    text: "no model",
+    title:
+      "The model price needs an expiry after today and at least six usable quotes at other strikes, on both sides of this one",
+  },
   openInterest: {
     text: "no OI",
     title: "Open interest not sent by the source",
@@ -221,7 +249,12 @@ const valueText = (value: number, key: ColumnKey): string => {
     case "ask":
     case "last":
     case "lambda":
+    case "model":
       return fixed(value, 2);
+    case "gap": {
+      const text = fixed(value, 2);
+      return Number(text) > 0 ? `+${text}` : text;
+    }
     case "volume":
     case "openInterest":
       return value.toLocaleString("en-US");
@@ -304,7 +337,7 @@ const inTheMoney = (
   return row[side]?.inTheMoney ?? false;
 };
 
-// Tight horizontal padding: 23 columns must fit a laptop-width panel without scrolling.
+// Tight horizontal padding: the split table has 29 columns, and a narrow panel scrolls sideways.
 const headClass =
   "h-9 whitespace-nowrap px-1.5 text-right font-medium text-[11px] text-muted-foreground";
 const cellClass = "h-10 whitespace-nowrap px-1.5 text-right tabular-nums";
@@ -606,6 +639,12 @@ export const OptionsChainTable = ({
             {LIVE_QUOTE_LEGEND}
           </span>
         ) : null}
+      </p>
+      <p className="px-4 pb-3 text-muted-foreground text-xs" data-model-note="">
+        Model is the price that the other strikes of this expiry imply; the
+        quotes of the strike itself are left out. Gap is Model minus the mid of
+        bid and ask, in dollars per share. Not proven: in a test on stored
+        chains, trades on large gaps lost money after bid, ask and commissions.
       </p>
     </div>
   );

@@ -158,6 +158,42 @@ describe("formatCell", () => {
   });
 });
 
+describe("model price and gap", () => {
+  const model = { gap: 0.054, price: 1.404 };
+
+  it("shows two decimals and the sign of the gap, and names a missing value", () => {
+    const priced = { ...contract, model };
+    expect(formatCell(priced, "model")).toBe("1.40");
+    expect(formatCell(priced, "gap")).toBe("+0.05");
+    const gapText = (gap: number | null) =>
+      formatCell({ ...contract, model: { ...model, gap } }, "gap");
+    expect(gapText(-0.05)).toBe("-0.05");
+    expect(gapText(-0.001)).toBe("0.00");
+    expect(gapText(null)).toBe("no gap");
+    expect(formatCell(contract, "model")).toBe("no model");
+    expect(formatCell(contract, "gap")).toBe("no gap");
+    expect(cellTitle(contract, "model")).toContain("six usable quotes");
+    expect(cellTitle(contract, "gap")).toContain("needs a model price");
+  });
+
+  it("puts both columns after Ask in both column sets, with the not-proven note", async () => {
+    const container = await render(await chain(), 10);
+    const heads = () =>
+      [
+        ...container.querySelectorAll("[data-chain-layout=calls] thead abbr"),
+      ].map((node) => node.textContent);
+    expect(heads().slice(0, 4)).toEqual(["Bid", "Ask", "Model", "Gap"]);
+    const higher = [...container.querySelectorAll("button")].find(
+      (node) => node.textContent === "Higher-order Greeks"
+    );
+    await act(async () => higher?.click());
+    expect(heads().slice(0, 5)).toEqual(["Bid", "Ask", "Model", "Gap", "IV"]);
+    const note = container.querySelector("[data-model-note]")?.textContent;
+    expect(note).toContain("Not proven");
+    expect(note).not.toMatch(/\b(?:buy|sell)\b/iu);
+  });
+});
+
 describe("cellTitle", () => {
   it("names the full cause for a cell without a value, and nothing for a value", () => {
     expect(cellTitle(null, "bid")).toBe("No contract listed at this strike");
@@ -296,8 +332,8 @@ describe("OptionsChainTable", () => {
       expect(cell.hasAttribute("title")).toBe(false);
     }
     expect(row?.querySelectorAll("td span.sr-only")).toHaveLength(2);
-    // 12 columns per side (including Lambda).
-    expect(row?.querySelectorAll("td")).toHaveLength(24);
+    // 14 columns per side (including Model, Gap and Lambda).
+    expect(row?.querySelectorAll("td")).toHaveLength(28);
     expect(
       container.querySelector("[data-strike-count] [data-quote-legend=split]")
         ?.textContent

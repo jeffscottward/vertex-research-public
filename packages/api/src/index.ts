@@ -332,6 +332,7 @@ export {
   OPTIMIZATION_ANALYTICS_VERSION,
   PROFILE_BINS,
 } from "./optimization-analytics.ts";
+export { crrParams, priceCrr } from "./options/binomial-tree.ts";
 export {
   type BlackScholesInput,
   type BlackScholesResult,

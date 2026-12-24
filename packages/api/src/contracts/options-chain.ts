@@ -132,6 +132,13 @@ export const OptionContractFlowSchema = z
   })
   .strict();
 
+// Price that the other strikes of the expiry imply, and that price minus the mid of bid and ask,
+// in dollars per share (options/option-model-gap.ts). gap is null when the contract has no usable
+// quote of its own. Not proven as a trading edge; research display only.
+export const OptionModelSchema = z
+  .object({ gap: finite.nullable(), price: finite.nonnegative() })
+  .strict();
+
 export const OptionContractSchema = z
   .object({
     ask: price,
@@ -145,6 +152,8 @@ export const OptionContractSchema = z
     iv: finite.nonnegative().nullable(),
     last: price,
     lastTradeAt: z.string().nullable(),
+    // Only optionsChain.chain sends it; absent for a contract without a model price.
+    model: OptionModelSchema.optional(),
     openInterest: count,
     sources: OptionContractSourcesSchema,
     volume: count,

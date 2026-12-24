@@ -228086,6 +228086,30 @@
                                       }
                                     ]
                                   },
+                                  "model": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "gap": {
+                                        "anyOf": [
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "price": {
+                                        "minimum": 0,
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "gap",
+                                      "price"
+                                    ],
+                                    "type": "object"
+                                  },
                                   "openInterest": {
                                     "anyOf": [
                                       {
@@ -228405,6 +228429,30 @@
                                         "type": "null"
                                       }
                                     ]
+                                  },
+                                  "model": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "gap": {
+                                        "anyOf": [
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "price": {
+                                        "minimum": 0,
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "gap",
+                                      "price"
+                                    ],
+                                    "type": "object"
                                   },
                                   "openInterest": {
                                     "anyOf": [

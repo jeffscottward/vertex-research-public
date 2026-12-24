@@ -12,7 +12,6 @@ import {
   OPTIONS_CHAIN_ERRORS,
   type OptionsChainOutput,
 } from "../contracts/options-chain.ts";
-import { OPTIONS_CHAIN_PRIORITY } from "./options-chain-merge.ts";
 import { createApiContext } from "../server/context.ts";
 import type { DeployStatusConfig } from "../server/deploy-status.ts";
 import { handleApiRequest } from "../server/handler.ts";
@@ -42,6 +41,7 @@ import type {
   QuantDataConfig,
   QuantDataFetch,
 } from "../server/quantdata-client.ts";
+import { OPTIONS_CHAIN_PRIORITY } from "./options-chain-merge.ts";
 
 const NOW = new Date("2026-11-04T20:00:00.000Z");
 
@@ -608,6 +608,47 @@ describe("optionsChain procedures", () => {
     now = new Date(NOW.getTime() + 61_000);
     await api.optionsChain.chain({ symbol: "DEMO" });
     expect(source.read).toHaveBeenCalledTimes(2);
+  });
+
+  it("sends model prices with the chain, computed once per cached read", async () => {
+    const strikes = Array.from({ length: 15 }, (_, index) => 86 + 2 * index);
+    const template = snapshot.calls[0] as OptionsChainSnapshot["calls"][number];
+    // Parity holds on a forward of 100, with a time value that falls away from it.
+    const quotes = (sign: 1 | -1) =>
+      strikes.map((strike) => {
+        const price =
+          Math.max(0, sign * (100 - strike)) +
+          3 * Math.exp(-(((strike - 100) / 12) ** 2));
+        return {
+          ...template,
+          ask: price + 0.02,
+          bid: price - 0.02,
+          contractSymbol: `DEMO${sign}${strike}`,
+          lastTradeAt: NOW.toISOString(),
+          strike,
+        };
+      });
+    const wide = {
+      ...snapshot,
+      calls: quotes(1),
+      expiries: ["2026-11-20"],
+      expiry: "2026-11-20",
+      puts: quotes(-1),
+    };
+    let now = NOW;
+    setOptionsChainForTesting({
+      now: () => now,
+      yahoo: yahooFake(async () => wide),
+    });
+    const api = operator();
+    const first = await api.optionsChain.chain({ symbol: "DEMO" });
+    const model = atmCall(first)?.model;
+    expect(model?.price).toBeGreaterThan(2);
+    expect(model?.gap).toBeCloseTo((model?.price ?? 0) - 3, 9);
+    now = new Date(NOW.getTime() + 30_000);
+    const second = await api.optionsChain.chain({ symbol: "DEMO" });
+    // The same numbers although the time to expiry is shorter.
+    expect(atmCall(second)?.model).toEqual(model);
   });
 
   it("returns a selected expiry and refuses one that is not listed", async () => {
@@ -1205,8 +1246,8 @@ describe("optionsChain source fallback", () => {
     ]);
     // A Quant Data answer without an open expiry gives no candidate: IBKR is next.
     setOptionsChainForTesting({
-      nasdaq: nasdaqOff(),
       ibkr: ibkrFake(async () => ({ ...ibkrSnapshot, expiry: "2026-11-20" })),
+      nasdaq: nasdaqOff(),
       now: () => NOW,
       quantData: quantDataFake(async () => ({
         ...quantData,
