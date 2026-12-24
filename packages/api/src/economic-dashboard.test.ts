@@ -1164,6 +1164,68 @@ describe("computeEconomicDashboard domain engine", () => {
       marketOnlyOut.pillars.find((p) => p.id === "Liquidity")?.marketDirection
     ).toBe("Tightening");
 
+    // 5b. Official releases for the latest month are not out yet: name the month, do not claim missing history
+    const officialUntil = (last: string, keep: readonly string[] = []) => {
+      const { macroSeries } = buildFullFixture({
+        growthSlope: 1,
+        inflationSlope: -1,
+      });
+      return new Map(
+        [...macroSeries].map(([id, entry]) => [
+          id,
+          {
+            points: keep.includes(id)
+              ? entry.points
+              : entry.points.filter((p) => p.date.slice(0, 7) <= last),
+            unit: entry.unit,
+          },
+        ])
+      );
+    };
+    const awaiting = (
+      macroSeries: ReadonlyMap<string, RawMacroSeriesInput>,
+      daily: ReadonlyMap<string, readonly DatePoint[]>
+    ) =>
+      computeEconomicDashboard({
+        asOf: AS_OF,
+        calendarEvents: [],
+        cotEs: [],
+        dailySeries: daily,
+        generatedAt: GENERATED_AT,
+        macroSeries,
+      });
+    const fullDaily = buildFullFixture().dailySeries;
+    const lateInflation = awaiting(
+      officialUntil("2026-11", ["GACDISA066MSFRBNY", "UMCSENT"]),
+      fullDaily
+    );
+    expect(lateInflation.summary.headline).toMatch(
+      /^Official growth and inflation data for December 2026 is not fully published yet; market prices point to /
+    );
+    const lateInflationPillar = lateInflation.pillars.find(
+      (p) => p.id === "Inflation"
+    );
+    expect(lateInflationPillar?.dataDirection).toBe("Insufficient data");
+    expect(lateInflationPillar?.summary).toMatch(
+      /^Official .+ reports for December 2026 are not published yet; market pricing signals /
+    );
+    // Two months late still counts as awaited, three months late does not.
+    expect(
+      awaiting(officialUntil("2026-10"), fullDaily).summary.headline
+    ).toContain("not fully published yet");
+    expect(
+      awaiting(officialUntil("2026-09"), fullDaily).summary.headline
+    ).toContain("official data history is still building");
+    // A single market series sets the latest month, so there is no market regime.
+    expect(
+      awaiting(
+        officialUntil("2026-11"),
+        new Map([["CPER", fullDaily.get("CPER") ?? []]])
+      ).summary.headline
+    ).toBe(
+      "Official growth and inflation data for December 2026 is not fully published yet; market-pricing signals are still building."
+    );
+
     // 6. Sharp last-month regime flip across multiple pillars (triggers biggestMoves sort + Inflation favorable + streak break + Falling toward fear + in-sync gap + neutral sentiment input)
     const flipFixture = buildFullFixture({
       growthSlope: 1,
