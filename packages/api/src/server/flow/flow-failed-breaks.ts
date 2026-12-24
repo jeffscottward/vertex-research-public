@@ -12,6 +12,7 @@ import {
   type FlowFailedBreaks,
   type FlowFailedBreaksParsedInput,
 } from "../../contracts/flow-failed-breaks.ts";
+import { FLOW_FUTURES_RULES } from "../../flow/flow-control-rules.ts";
 import {
   FAILED_BREAK_RULES,
   type FailedBreakBar,
@@ -28,6 +29,7 @@ import {
 } from "../../nyse-calendar.ts";
 import { newYorkClock } from "../../signal-alerts.ts";
 import { newYorkTime } from "../merged-bars.ts";
+import { flowSessionDate } from "./flow-snapshot.ts";
 
 const MINUTE_MS = 60_000;
 const OPEN_MINUTE = 9 * 60 + 30;
@@ -206,12 +208,35 @@ const levelsOf = (
 const clamp = (value: number, high: number): number =>
   Math.max(0, Math.min(high, value));
 
-/** First regular or later minute without a stored bar; every later signal is provisional. */
-const firstGap = (bars: readonly FailedBreakBar[]): number => {
-  const stored = new Set(bars.map((bar) => bar.minute));
+/**
+ * First regular or later minute that is not stored or was recorded only in part; every later signal
+ * is provisional. The limit is below 60 because an out-of-order print costs a complete minute a few
+ * covered seconds for good (docs/vertex-rebuild/designs/vertex-failed-break-review-p3/plan.md).
+ */
+const firstGap = (
+  rows: readonly FlowMinuteRecord[],
+  minuteOf: (time: Date) => number
+): number => {
+  const whole = new Set(
+    rows
+      .filter(
+        (row) => row.coveredSeconds >= FLOW_FUTURES_RULES.minCoveredSeconds
+      )
+      .map((row) => minuteOf(row.minute))
+  );
   let minute = 0;
-  while (stored.has(minute)) minute += 1;
+  while (whole.has(minute)) minute += 1;
   return minute;
+};
+
+/**
+ * The newest NYSE session that has started at `now`, when it is later than `session`: the tape
+ * stopped before it. Its first minutes are tolerated as missing, as inside a session.
+ */
+const laterSessionOf = (session: string, now: Date): string | null => {
+  const tolerated = (MAX_MISSING_MINUTES + 1) * MINUTE_MS;
+  const started = flowSessionDate(new Date(now.getTime() - tolerated));
+  return started > session ? started : null;
 };
 
 /** Builds flow-failed-breaks.v1. The newest stored minute may still change, so it is not used. */
@@ -221,6 +246,7 @@ export const buildFlowFailedBreaks = (
 ): FlowFailedBreaks => {
   const base: FlowFailedBreaks = {
     asOf: null,
+    laterSession: null,
     levelNotes: [],
     levels: NO_LEVELS,
     minutes: { expected: 0, recorded: 0 },
@@ -233,8 +259,14 @@ export const buildFlowFailedBreaks = (
     symbol: "NQ",
   };
   if (rows === null) return base;
+  const laterSession = laterSessionOf(rows.session, now);
   if (rows.prior === null)
-    return { ...base, session: rows.session, state: "not_a_full_session" };
+    return {
+      ...base,
+      laterSession,
+      session: rows.session,
+      state: "not_a_full_session",
+    };
   const openMs = newYorkTime(rows.session, OPEN_MINUTE).getTime();
   const minuteOf = (time: Date): number =>
     Math.floor((time.getTime() - openMs) / MINUTE_MS);
@@ -261,13 +293,16 @@ export const buildFlowFailedBreaks = (
   ).length;
   const expected = clamp(minuteOf(now), regularMinutes);
   const { levels, notes } = levelsOf(rows.contracts, rows.prior, night);
-  const gap = firstGap(bars);
+  const gap = firstGap(rows.rows, minuteOf);
   const complete =
-    notes.length === 0 && recorded + MAX_MISSING_MINUTES >= expected;
+    laterSession === null &&
+    notes.length === 0 &&
+    recorded + MAX_MISSING_MINUTES >= expected;
   const newestUsed = bars.at(-1);
   return {
     ...base,
     asOf: newestUsed === undefined ? null : at(newestUsed.minute + 1),
+    laterSession,
     levelNotes: notes,
     levels,
     minutes: { expected, recorded },

@@ -114,7 +114,7 @@ describe("failed-break view-model", () => {
 
   it("says which session is shown and what is missing", () => {
     expect(failedBreakStatusLine(breaks)).toBe(
-      "Session 2026-10-30: 3 failed breaks up to 3:59 PM EDT. Provisional rows follow a missing minute and can change when it is filled."
+      "Session 2026-10-30: 3 failed breaks up to 3:59 PM EDT. Provisional rows follow a missing or partly recorded minute. They can be wrong, and they can change if that minute is filled later."
     );
     expect(
       failedBreakStatusLine({
@@ -136,6 +136,21 @@ describe("failed-break view-model", () => {
       })
     ).toBe(
       "Session 2026-10-30: 0 failed breaks up to 3:59 PM EDT. The night has missing minutes, so the overnight high and low are not used."
+    );
+    // The shown session is complete, but the tape stopped before a later one.
+    const later = { ...withSignals(), laterSession: "2026-11-02" };
+    expect(failedBreakStatusLine({ ...later, state: "partial" })).toBe(
+      "Session 2026-10-30: 0 failed breaks up to 3:59 PM EDT. No regular minutes are stored for the later session 2026-11-02."
+    );
+    expect(
+      failedBreakStatusLine({ ...later, asOf: null, state: "partial" })
+    ).toBe(
+      "Session 2026-10-30: no NQ minutes are stored. No regular minutes are stored for the later session 2026-11-02."
+    );
+    expect(
+      failedBreakStatusLine({ ...later, state: "not_a_full_session" })
+    ).toMatch(
+      /the rule does not run\. No regular minutes are stored for the later session 2026-11-02\.$/u
     );
     const none = { ...withSignals(), asOf: null };
     expect(failedBreakStatusLine({ ...none, state: "partial" })).toBe(
