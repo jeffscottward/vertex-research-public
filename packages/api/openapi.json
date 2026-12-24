@@ -169491,6 +169491,17 @@
                             }
                           ]
                         },
+                        "noPositionsAsOf": {
+                          "anyOf": [
+                            {
+                              "maxLength": 40,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "ordersAsOf": {
                           "anyOf": [
                             {
@@ -247584,6 +247595,17 @@
                           ]
                         },
                         "marginAsOf": {
+                          "anyOf": [
+                            {
+                              "maxLength": 40,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "noPositionsAsOf": {
                           "anyOf": [
                             {
                               "maxLength": 40,

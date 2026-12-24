@@ -2,7 +2,7 @@
   "schema": "vertex-portfolio-snapshot-v1",
   "source": "ibkr-gateway",
   "clientId": 78,
-  "version": "1.2.0",
+  "version": "1.3.0",
   "generatedAt": 1800000000.0,
   "state": "live",
   "connected": true,
@@ -16,6 +16,7 @@
   "dataAsOf": 1800000000.0,
   "ordersAsOf": 1800000000.0,
   "summaryAsOf": 1800000000.0,
+  "noPositionsAsOf": null,
   "summary": {
     "NetLiquidation": 1250.0,
     "Cushion": 0.5

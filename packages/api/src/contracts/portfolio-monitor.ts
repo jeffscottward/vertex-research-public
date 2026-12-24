@@ -53,6 +53,9 @@ export const PortfolioMonitorStatusSchema = z
     // connection keeps that time current also when the account values stopped. Absent from a reader
     // that does not send it (vertex-portfolio before 1.2.0, ibkr-monitor).
     marginAsOf: isoTime.nullable().optional(),
+    // Last time when no account had a position (the snapshot time while there is none): a maintenance
+    // margin of 0 was right then. Null: a position during the whole session. Absent before 1.3.0.
+    noPositionsAsOf: isoTime.nullable().optional(),
     // Service clock when it built the snapshot, and when this server received it.
     generatedAt: isoTime,
     receivedAt: isoTime,
@@ -212,7 +215,8 @@ export const PortfolioMonitorOutputSchema = z
     account: PortfolioMonitorAccountSchema,
     summary: PortfolioMonitorSummarySchema,
     // Margin values of the account with the highest margin use. `summary` is the total of all
-    // accounts. Not `complete`: some account sent no margin values, so the highest use can be higher.
+    // accounts. Not `complete`: an account that needs margin values sent none, so the highest use can
+    // be higher.
     // Null: no account sent them. Absent from a reader that does not send it (like `marginAsOf`).
     highestMarginUse: z
       .object({
