@@ -10,14 +10,26 @@ from ..values import label, num
 from .fed import td_auction_date, td_list
 from .macro import point
 
-TGA_CLOSING = "Treasury General Account (TGA) Closing Balance (Open Today)"
+# The closing-balance column of the Daily Treasury Statement: since 2022-04-18, from 2021-10-01, and
+# before that. Each statement date has one of them.
+TGA_CLOSING = (
+    "Treasury General Account (TGA) Closing Balance (Open Today)",
+    "Treasury General Account (TGA) (Close Today)",
+    "Federal Reserve Account (Close Today)",
+)
 TD_AUCTIONED = "https://www.treasurydirect.gov/TA_WS/securities/auctioned?format=json&days={days}"
+
+
+def tga_closing(item: dict[str, Any]) -> float | None:
+    # A window over a format change gets "<sub-table> - " in front of every column name.
+    balances = {key.rsplit(" - ", 1)[-1]: value for key, value in item.items()}
+    return next((value for name in TGA_CLOSING if (value := num(balances.get(name))) is not None), None)
 
 
 def tga_rows(statements: list[dict[str, Any]], first: str) -> list[dict[str, Any]]:
     rows = []
     for item in statements:
-        value = num(item.get(TGA_CLOSING))
+        value = tga_closing(item)
         row = point("TGA", item.get("date"), value, 2)
         if value is not None and row["date"] and row["date"] >= first:
             rows.append(row)
