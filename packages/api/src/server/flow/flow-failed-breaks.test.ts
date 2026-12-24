@@ -263,6 +263,33 @@ describe("flow.failedBreaks assembly", () => {
     expect(document.state).toBe("ok");
   });
 
+  it("marks signals after a partly recorded minute as provisional", async () => {
+    const partAt = Date.parse("2026-12-15T14:50:00Z");
+    const provisionalWith = async (coveredSeconds: number) => {
+      const tuesday = session(TUESDAY, -930, 90, {
+        5: [111, 99, 100],
+        62: [130, 99, 100],
+      }).map((item) =>
+        item.minute.getTime() === partAt ? { ...item, coveredSeconds } : item
+      );
+      const document = await load(repositoryOf([...monday, ...tuesday]));
+      expect(document).toMatchObject({
+        minutes: { expected: 90, recorded: 89 },
+        state: "ok",
+      });
+      return document.signals.map((signal) => [signal.t, signal.provisional]);
+    };
+    expect(await provisionalWith(54)).toEqual([
+      ["2026-12-15T14:40:00.000Z", false],
+      ["2026-12-15T15:35:00.000Z", true],
+    ]);
+    // An out-of-order print costs a complete minute 2 to 4 covered seconds for good; that is no gap.
+    expect(await provisionalWith(55)).toEqual([
+      ["2026-12-15T14:40:00.000Z", false],
+      ["2026-12-15T15:35:00.000Z", false],
+    ]);
+  });
+
   it("measures missing minutes against the clock, so a stopped tape is partial", async () => {
     const repository = repositoryOf([...monday, ...session(TUESDAY, -930, 60)]);
     expect(
@@ -272,6 +299,59 @@ describe("flow.failedBreaks assembly", () => {
       minutes: { expected: 120, recorded: 59 },
       state: "partial",
     });
+  });
+
+  it("is partial when the tape stopped before a later session started", async () => {
+    const repository = repositoryOf([
+      ...monday,
+      ...session(TUESDAY, -930, 450, { 32: [111, 99, 100] }),
+    ]);
+    const stale = await load(repository, new Date("2026-12-16T19:00:00Z"));
+    expect(stale).toMatchObject({
+      laterSession: "2026-12-16",
+      levelNotes: [],
+      minutes: { expected: 390, recorded: 390 },
+      session: TUESDAY,
+      state: "partial",
+    });
+    expect(stale.signals).toHaveLength(1);
+    // As inside a session, 10 minutes without a row are tolerated: 09:40 is ok, 09:41 is not.
+    for (const [now, laterSession, state] of [
+      ["2026-12-16T14:40:59Z", null, "ok"],
+      ["2026-12-16T14:41:00Z", "2026-12-16", "partial"],
+      ["2026-12-17T13:00:00Z", "2026-12-16", "partial"],
+      ["2026-12-19T19:00:00Z", "2026-12-18", "partial"],
+    ] as const)
+      expect(await load(repository, new Date(now))).toMatchObject({
+        laterSession,
+        state,
+      });
+  });
+
+  it("stays ok until the next session starts: before 09:30, on a weekend and on a holiday", async () => {
+    // Thursday 2027-03-25; Good Friday 2027-03-26 is an NYSE holiday (New York is at UTC-4).
+    const summer = (day: string, from: number, to: number) =>
+      session(day, from - 60, to - 60);
+    const repository = repositoryOf([
+      ...summer("2027-03-24", 0, 445),
+      ...summer("2027-03-25", -930, 450),
+    ]);
+    for (const now of [
+      "2027-03-25T21:00:00Z", // Thursday 17:00
+      "2027-03-26T12:00:00Z", // Good Friday 08:00
+      "2027-03-26T18:00:00Z", // Good Friday 14:00
+      "2027-03-27T18:00:00Z", // Saturday 14:00
+      "2027-03-28T18:00:00Z", // Sunday 14:00
+      "2027-03-29T13:29:00Z", // Monday 09:29
+    ])
+      expect(await load(repository, new Date(now))).toMatchObject({
+        laterSession: null,
+        session: "2027-03-25",
+        state: "ok",
+      });
+    expect(
+      await load(repository, new Date("2027-03-29T18:00:00Z"))
+    ).toMatchObject({ laterSession: "2027-03-29", state: "partial" });
   });
 
   it("drops the overnight levels when much of the night is missing", async () => {
@@ -355,9 +435,18 @@ describe("flow.failedBreaks assembly", () => {
     // Monday 2027-01-18 is Martin Luther King Jr. Day.
     const holiday = repositoryOf(session("2027-01-18", 0, 60));
     expect(await load(holiday)).toMatchObject({
+      laterSession: null,
       session: "2027-01-18",
       state: "not_a_full_session",
     });
+    // The tape stopped on the holiday: on Tuesday 14:00 the document names the session without data.
+    expect(await load(holiday, new Date("2027-01-19T19:00:00Z"))).toMatchObject(
+      {
+        laterSession: "2027-01-19",
+        session: "2027-01-18",
+        state: "not_a_full_session",
+      }
+    );
   });
 
   it("answers empty when nothing is stored", async () => {
