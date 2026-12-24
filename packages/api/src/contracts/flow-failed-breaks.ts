@@ -53,8 +53,9 @@ export const FlowFailedBreakSignalSchema = z
     /** Every level that the same candle confirmed. */
     levels: z.array(z.enum(FLOW_FAILED_BREAK_LEVELS)).min(1).max(3),
     /**
-     * True when a session minute before `t` is not stored or was recorded only in part. The signal can
-     * be wrong, and a later fill can still add, change or remove it.
+     * True when a session minute before `t` is not stored or has fewer than 55 covered seconds
+     * (FLOW_FUTURES_RULES.minCoveredSeconds). The signal can be wrong, and a later fill can still add,
+     * change or remove it.
      */
     provisional: z.boolean(),
     /** `long`: closed back above a swept low. `short`: closed back below a swept high. */
@@ -100,7 +101,7 @@ export const FlowFailedBreaksSchema = z
     /** The study and its verdict belong to exactly this version of the rules. */
     rulesVersion: z.literal(FLOW_FAILED_BREAK_RULES_VERSION),
     schemaVersion: z.literal(FLOW_FAILED_BREAKS_VERSION),
-    /** New York date of the newest session whose regular hours have started, or null. */
+    /** New York date of the newest session whose regular hours had started at the newest stored minute, or null. */
     session: z.iso.date().nullable(),
     signals: z
       .array(FlowFailedBreakSignalSchema)

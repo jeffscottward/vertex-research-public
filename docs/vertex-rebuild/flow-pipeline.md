@@ -526,8 +526,8 @@ pattern. It is never an order, a draft or a trade signal.
   `flow_tape_seconds`. It finds sweeps of the previous-day, overnight or session high and low that a 5-minute candle closed
   back inside within 3 candles, from 09:35 to 16:25 New York.
 - **Session.** The page keeps the finished session until the next 09:30. Holidays and half-days do not run the rule. When
-  the tape stopped before a later session, the state is `partial` from 09:41 of that session on, `laterSession` holds its date,
-  and the page names it.
+  the tape stopped before a later session, `laterSession` holds its date from 09:41 of that session on, the page names it, and
+  `ok` becomes `partial` (a holiday or half-day stays `not_a_full_session`).
 - **Gaps.** The newest stored minute is never used. A signal after a minute from 09:30 on that is missing or has fewer
   than 55 covered seconds is `provisional`. Levels are left out with a note when their contract differs or its name is not stored, when the previous day
   misses more than 10 minutes, or when less than 95% of the night is stored.

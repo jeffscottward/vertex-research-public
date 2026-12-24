@@ -94,7 +94,7 @@ every `GET` procedure. It is **not** on the guest list: guest access is an owner
 | Field | Meaning |
 | --- | --- |
 | `schemaVersion`, `symbol` | `flow-failed-breaks.v1`, `NQ` |
-| `session` | New York date of the newest weekday whose regular hours have started, or null when nothing is stored |
+| `session` | New York date of the newest weekday whose regular hours had started at the newest stored minute, or null when nothing is stored |
 | `asOf` | end of the newest stored minute of the session that the rules may use, or null |
 | `state` | see the table below |
 | `laterSession` | the newest NYSE session that started at least 11 minutes ago (from 09:41 New York) by the server clock, when it is later than `session`; else null. The tape stopped before it |
