@@ -12,6 +12,11 @@ import {
   type OptionsPrimaryChainReads,
   type OptionsSourceRead,
 } from "../options/options-chain-merge.ts";
+import {
+  type ChainModelPrices,
+  chainModelPrices,
+  withModelPrices,
+} from "../options/options-chain-model.ts";
 import { computeOptionsExpectedMove } from "../options/options-expected-move.ts";
 import { STRATEGY_IV_INDEX } from "../strategy-dsl.ts";
 import { waitAtMost } from "./bounded-wait.ts";
@@ -94,6 +99,9 @@ const systemClock = (): Date => new Date();
 let clock = systemClock;
 const cache = new Map<string, CacheEntry>();
 const nasdaqCache = new Map<string, NasdaqCacheEntry>();
+// The model prices of a cached read: the math takes up to half a second for the largest chains,
+// so it runs once per read and not once per view.
+const modelPrices = new WeakMap<ChainRead, ChainModelPrices>();
 
 const NASDAQ_NOT_ASKED_ENDPOINT = {
   message: "Not asked: endpoint does not display open interest",
@@ -442,7 +450,17 @@ const chain = api.optionsChain.chain
       read.reads,
       now
     );
-    return mergeOptionsChain({ ...read.reads, nasdaq }, read.expiry, now);
+    const merged = mergeOptionsChain(
+      { ...read.reads, nasdaq },
+      read.expiry,
+      now
+    );
+    const { yahoo } = read.reads;
+    const prices =
+      modelPrices.get(read) ??
+      chainModelPrices(merged, yahoo.status === "ok" ? yahoo.data : null, now);
+    modelPrices.set(read, prices);
+    return withModelPrices(merged, prices);
   });
 
 const expectedMove = api.optionsChain.expectedMove
