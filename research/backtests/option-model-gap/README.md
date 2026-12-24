@@ -11,7 +11,7 @@ Research only. No order, no account data. Card `vertex-option-model-gap-chain`, 
 - **Most gaps close on data A.** With the curve of the page (`local`), 81 % of the vertical gaps and 85 % of the butterfly gaps were at least half as small one trading day later. Data B has too few cases to confirm it (20 % of the vertical gaps, 11 trades).
 - **The close does not pay.** One day later the vertical made +2.6 % of its maximum loss at mid prices and -26.6 % after bid, ask and commissions (494 trades). The butterfly made +4.9 % and -63.5 % (290 trades).
 - **All six variants of the page's curve lose** after costs on data A, and every one with a trade loses on data B and in the cross-check.
-- **Two results of the other curves are above 0, on samples too small to use:** `quadratic` vertical, 10 days, on data A (+2.7 %, t = 0.2, 3 blocks; the median trade lost 23.5 %) and `quadratic` butterfly, 10 days, on data B (one trade).
+- **With entry at the next run, two results of the other curves are above 0, on samples too small to use:** `quadratic` vertical, 10 days, on data A (+2.7 %, t = 0.2, 3 blocks; the median trade lost 23.5 %) and `quadratic` butterfly, 10 days, on data B (one trade).
 - **Large gaps are rare.** The model price of the `local` curve lies inside bid and ask for 93 % of the contracts of data A. About 1 contract in 700 has a structure whose gap is larger than its cost.
 
 The likely reason is an inference, not a measurement: a gap larger than the cost mostly marks a quote that is wrong or old for a moment. The quote moves back, and the wide market around it takes more than the move gives.
@@ -30,10 +30,10 @@ The likely reason is an inference, not a measurement: a gap larger than the cost
 
 ## Limits
 
-- The Yahoo quotes are 15 minutes or more old when they are stored. Entry at the next run avoids a trade on a price that is already gone, but the fill prices can still be wrong. The entry at the signal's own quotes (second table of each sample) is a best case. On data A it loses too, for every variant of the page's curve.
+- The Yahoo quotes are 15 minutes or more old when they are stored. Entry at the next run mostly avoids a trade on a price that is already gone (some runs of 2026-11-11 and 2026-12-17 are only 1 to 10 minutes apart), but the fill prices can still be wrong. The entry at the signal's own quotes (second table of each sample) is a best case. On data A it loses too, for every variant of the page's curve.
 - The funds SPY, QQQ, DIA, IWM, GLD, SLV and USO can contain some live IBKR quotes in data A. The files do not mark them.
 - Cash dividends before expiry are only in the forward price. Early assignment, exchange fees and the size behind a quote are not modelled.
-- Every structure has a short leg, so entries near an earnings week and stocks without a date in the DoltHub earnings calendar are left out. No 3x fund is in the data.
+- Every structure has a short leg, so entries near an earnings week and stocks without a date in the DoltHub earnings calendar are left out. A date that the calendar misses is not detected (FDX has none for December 2026). No 3x fund is in the data.
 - A result is a share of the maximum loss of one structure ($10 to $2,000).
 - The pass rule was made stricter after a first run on data A. The design names the changes. Two code reviews then corrected the test itself (holidays, late exits, half-dollar strikes); no verdict changed.
 

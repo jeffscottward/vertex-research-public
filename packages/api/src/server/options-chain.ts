@@ -99,8 +99,8 @@ const systemClock = (): Date => new Date();
 let clock = systemClock;
 const cache = new Map<string, CacheEntry>();
 const nasdaqCache = new Map<string, NasdaqCacheEntry>();
-// The model prices of a cached read: the math takes up to half a second for the largest chains,
-// so it runs once per read and not once per view.
+// The model prices of a cached read: the math blocks the server for a fraction of a second on the
+// largest chains, so it runs once per read and not once per view.
 const modelPrices = new WeakMap<ChainRead, ChainModelPrices>();
 
 const NASDAQ_NOT_ASKED_ENDPOINT = {
