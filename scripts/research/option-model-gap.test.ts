@@ -183,29 +183,27 @@ describe("studySymbol", () => {
     expect(same[0]?.halved).toBe(false);
   });
 
-  it("tells a missing exit quote from data that ends", () => {
-    const [first, second] = RECOVERS as [Run, Run];
-    const gone = [
-      first,
-      second,
-      runOf("2026-12-09", without("2026-12-09", 104)),
-    ];
-    expect(pick(study(gone).trades)[0]).toMatchObject({
-      halved: null,
-      net: 0,
-      status: "missing",
-    });
-    expect(pick(study([first, second]).trades)[0]?.status).toBe("open");
-    const late = [first, second, runOf("2026-12-22")];
-    expect(pick(study(late).trades)[0]?.status).toBe("open");
-    // The quote is back one day later.
-    expect(pick(study([...gone, runOf("2026-12-10")]).trades)[0]?.status).toBe(
-      "closed"
-    );
+  // One study per test from here on: a study takes about a second on a CI coverage shard.
+  const [first, second] = RECOVERS as [Run, Run];
+  const gone = runOf("2026-12-09", without("2026-12-09", 104));
+
+  it.each([
+    ["missing without the quote on the exit day", [gone], "missing"],
+    [
+      "closed when the quote is back one day later",
+      [gone, runOf("2026-12-10")],
+      "closed",
+    ],
+    ["open when the data ends", [], "open"],
+    ["open when the data has a hole there", [runOf("2026-12-22")], "open"],
+  ] as const)("an exit is %s", (_, later, status) => {
+    const [trade] = pick(study([first, second, ...later]).trades);
+    expect(trade?.status).toBe(status);
+    if (status !== "closed")
+      expect(trade).toMatchObject({ halved: null, net: 0 });
   });
 
   it("does not know if a gap closed when a leg has no model price at the exit", () => {
-    const [first, second] = RECOVERS as [Run, Run];
     // Both quotes are there, but too wide for the model.
     const wide = quotesOf("2026-12-09").map((quote) =>
       quote.strike === 104 ? { ...quote, ask: 9, bid: 0 } : quote
@@ -216,17 +214,27 @@ describe("studySymbol", () => {
     expect(trade).toMatchObject({ halved: null, net: -1, status: "closed" });
   });
 
-  it("enters only when the next run is near and quotes every leg", () => {
-    const [first] = RECOVERS as [Run];
-    const next = (run: Run) => pick(study([first, run]).trades);
-    expect(next(runOf("2026-12-14"))).toEqual([]);
-    expect(next(runOf("2026-12-08", without("2026-12-08", 108)))).toEqual([]);
-    expect(next({ ...runOf("2026-12-08"), expiries: new Map() })).toEqual([]);
-    const locked = quotesOf("2026-12-08").map((quote) =>
-      quote.strike === 108 ? { ...quote, ask: 1, bid: 1 } : quote
-    );
-    expect(next(runOf("2026-12-08", locked))).toEqual([]);
-    expect(next(runOf("2026-12-08"))).toHaveLength(1);
+  it.each([
+    ["a run too many days later", runOf("2026-12-14"), 0],
+    [
+      "a leg without a quote",
+      runOf("2026-12-08", without("2026-12-08", 108)),
+      0,
+    ],
+    ["no quotes of the expiry", { ...second, expiries: new Map() }, 0],
+    [
+      "a leg with a locked market",
+      runOf(
+        "2026-12-08",
+        quotesOf("2026-12-08").map((quote) =>
+          quote.strike === 108 ? { ...quote, ask: 1, bid: 1 } : quote
+        )
+      ),
+      0,
+    ],
+    ["every leg quoted", runOf("2026-12-08"), 1],
+  ] as const)("the next run has %s", (_, next, entries) => {
+    expect(pick(study([first, next]).trades)).toHaveLength(entries);
   });
 
   it("leaves out structures that risk more than 2 % of the example account", () => {
@@ -238,33 +246,40 @@ describe("studySymbol", () => {
     expect(pick(trades, { strike: 2080 })).toEqual([]);
   });
 
-  it("closes a loser three trading days before expiry and lets a winner run", () => {
-    // 2027-01-15 is a Friday: the loser day is Tuesday 2027-01-12, the planned exit 2027-01-14.
-    const near = (day: string, bump: number) =>
-      runOf(day, quotesOf(day, { 104: bump }, { volatility: 1 }));
-    const fiveDays = (after: number, ...more: readonly Run[]) =>
-      pick(
-        study([
-          near("2027-01-06", -0.4),
-          near("2027-01-07", -0.4),
-          near("2027-01-11", after),
-          near("2027-01-12", after),
-          ...more,
-        ]).trades,
-        { hold: 5 }
-      )[0];
+  // 2027-01-15 is a Friday: the loser day is Tuesday 2027-01-12, the planned exit 2027-01-14.
+  const near = (day: string, bump: number) =>
+    runOf(day, quotesOf(day, { 104: bump }, { volatility: 1 }));
+
+  it.each([
     // Still as cheap on the 12th: closed there at a loss, no later run needed.
-    expect(fiveDays(-0.4)?.net).toBeLessThan(0);
-    // Recovered on the 12th: the winner waits for the planned day.
-    expect(fiveDays(0)?.status).toBe("open");
-    expect(fiveDays(0, near("2027-01-14", 0))?.net).toBeGreaterThan(0);
-    expect(fiveDays(0, near("2027-01-15", 0))?.status).toBe("open");
+    ["a loser closes three trading days before expiry", -0.4, [], "closed", -1],
+    ["a winner waits for the planned day", 0, [], "open", 0],
+    [
+      "a winner closes on the planned day",
+      0,
+      [near("2027-01-14", 0)],
+      "closed",
+      1,
+    ],
+    ["nothing closes on the expiry day", 0, [near("2027-01-15", 0)], "open", 0],
+  ] as const)("%s", (_, after, later, status, sign) => {
+    const { trades } = study([
+      near("2027-01-06", -0.4),
+      near("2027-01-07", -0.4),
+      near("2027-01-11", after),
+      near("2027-01-12", after),
+      ...later,
+    ]);
+    const [trade] = pick(trades, { hold: 5 });
+    expect(trade?.status).toBe(status);
+    expect(Math.sign(trade?.net ?? 9)).toBe(sign);
   });
 
   it("leaves out a holding period that reaches the expiry", () => {
-    const near = (day: string) =>
-      runOf(day, quotesOf(day, { 104: -0.4 }, { volatility: 1 }));
-    const { trades } = study([near("2027-01-07"), near("2027-01-08")]);
+    const { trades } = study([
+      near("2027-01-07", -0.4),
+      near("2027-01-08", -0.4),
+    ]);
     expect(pick(trades, { hold: 1 })).toHaveLength(1);
     expect(pick(trades, { hold: 5 })).toEqual([]);
   });
@@ -283,21 +298,29 @@ describe("studySymbol", () => {
   });
 
   it("does not count a gap that turned around as closed", () => {
-    const [first, second] = RECOVERS as [Run, Run];
     const day = "2026-12-09";
     const turned = runOf(day, quotesOf(day, { 104: 0.4 }));
     expect(pick(study([first, second, turned]).trades)[0]?.halved).toBe(false);
   });
 
-  it("trades no 3x fund, no stock without earnings dates and no earnings week", () => {
-    expect(study(RECOVERS, "TQQQ").trades).toEqual([]);
-    expect(study(RECOVERS, "AAPL").trades).toEqual([]);
-    expect(study(RECOVERS, "AAPL", ["2026-12-10"]).trades).toEqual([]);
+  it.each([
+    ["a 3x fund", "TQQQ", null],
+    ["a stock without earnings dates", "AAPL", null],
+    ["a stock in its earnings week", "AAPL", ["2026-12-10"]],
     // Planned for the 9th; three days late is Monday the 14th, so that week counts too.
-    expect(pick(study(RECOVERS, "AAPL", ["2026-12-16"]).trades)).toEqual([]);
-    expect(
-      study(RECOVERS, "AAPL", ["2026-11-02"]).trades.length
-    ).toBeGreaterThan(0);
+    [
+      "a stock with earnings in the week of a late exit",
+      "AAPL",
+      ["2026-12-16"],
+    ],
+  ])("does not trade %s", (_, symbol, earnings) => {
+    expect(pick(study(RECOVERS, symbol, earnings).trades)).toEqual([]);
+  });
+
+  it("trades a stock with earnings in another week", () => {
+    expect(pick(study(RECOVERS, "AAPL", ["2026-11-02"]).trades)).toHaveLength(
+      1
+    );
   });
 });
 
