@@ -180,6 +180,20 @@ describe("modelGaps", () => {
     for (const { gap } of gaps) expect(Math.abs(gap ?? 9)).toBeLessThan(0.02);
   });
 
+  it("works at any interest rate", () => {
+    const rate = 0.12;
+    const quotes = STRIKES.flatMap((strike) => {
+      const tree = priceCrr(SPOT, strike, YEARS, rate, 0, smile(strike), 400);
+      return [
+        quoteAt("call", strike, tree.americanCall),
+        quoteAt("put", strike, tree.americanPut),
+      ];
+    });
+    const gaps = modelGaps(inputOf(quotes, { rate }), "local");
+    expect(gaps.length).toBeGreaterThan(30);
+    for (const { gap } of gaps) expect(Math.abs(gap ?? 9)).toBeLessThan(0.03);
+  });
+
   it("gives a price without a gap when the contract has no usable quote", () => {
     const bidless = chain.map((quote) =>
       quote.strike === 110 && quote.right === "call"
@@ -236,7 +250,7 @@ describe("modelGaps", () => {
   });
 
   it("prices without an early-exercise premium where the tree has no answer", () => {
-    // 4 % volatility against a 90 % rate: the tree's probability leaves (0, 1).
+    // 3 % volatility against a 90 % rate: the tree's probability leaves (0, 1).
     const rate = 0.9;
     const quotes = Array.from(
       { length: 15 },
@@ -249,14 +263,16 @@ describe("modelGaps", () => {
           right,
           spot: SPOT,
           strike,
-          volatility: 0.04,
+          volatility: 0.03,
           years: YEARS,
         })?.price;
         return quoteAt(right, strike, price ?? Number.NaN, 0.0005);
       })
     );
     const gaps = modelGaps(inputOf(quotes, { rate }), "quadratic");
-    expect(gaps.length).toBeGreaterThan(5);
-    for (const { gap } of gaps) expect(Math.abs(gap ?? 0)).toBeLessThan(0.01);
+    expect(gaps.length).toBeGreaterThan(10);
+    // Calls without a dividend are never exercised early, so their price is the European one.
+    for (const { gap, right } of gaps)
+      if (right === "call") expect(Math.abs(gap ?? 0)).toBeLessThan(0.01);
   });
 });

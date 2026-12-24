@@ -221,7 +221,7 @@ const MISSING_CELLS: Readonly<Partial<Record<ColumnKey, MissingCell>>> = {
   model: {
     text: "no model",
     title:
-      "The model price needs at least six usable quotes at other strikes, on both sides of this one",
+      "The model price needs an expiry after today and at least six usable quotes at other strikes, on both sides of this one",
   },
   openInterest: {
     text: "no OI",

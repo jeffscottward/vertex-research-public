@@ -17,6 +17,7 @@ import { median } from "../intraday-planner/statistics.ts";
 import {
   impliedVolatility,
   MIN_VOLATILITY,
+  RISK_FREE_RATE,
 } from "../portfolio-risk/portfolio-risk-math.ts";
 import { checkArbitrage } from "../server/iv-arbitrage.ts";
 import { crrParams, priceCrr } from "./binomial-tree.ts";
@@ -155,7 +156,11 @@ const americanPrice = (
   });
   return european === null
     ? null
-    : european.price + exercisePremium(market, right, strike, volatility);
+    : // Rounding can leave a worthless option a hair below zero.
+      Math.max(
+        0,
+        european.price + exercisePremium(market, right, strike, volatility)
+      );
 };
 
 type QuoteVolatility = Readonly<{ volatility: number; premium: number }>;
@@ -165,14 +170,16 @@ const quoteVolatility = (
   market: Market,
   { mid, right, strike }: UsableQuote
 ): QuoteVolatility | null => {
-  // impliedVolatility has no dividend yield, so it takes the spot without the dividends.
-  const spot = market.forward * Math.exp(-market.rate * market.years);
+  // impliedVolatility has its own fixed rate and no dividend yield. A European price is the
+  // discount factor times a function of the forward, so spot and price are restated at that rate.
+  const spot = market.forward * Math.exp(-RISK_FREE_RATE * market.years);
+  const restated = Math.exp((market.rate - RISK_FREE_RATE) * market.years);
   let premium = 0;
   let volatility = 0;
   for (let round = 0; round < PREMIUM_ROUNDS; round += 1) {
     const solved = impliedVolatility(
       right,
-      mid - premium,
+      (mid - premium) * restated,
       spot,
       strike,
       market.years
@@ -207,14 +214,10 @@ const pairsNearForward = (quotes: readonly UsableQuote[]): readonly Pair[] => {
 
 // Forward price from put-call parity; from the spot without a pair; null when the two disagree.
 // Parity holds for European prices, so a second pass takes the early-exercise premiums out.
-const forwardOf = (
-  quotes: readonly UsableQuote[],
-  input: GapInput
-): number | null => {
+const forwardOf = (pairs: readonly Pair[], input: GapInput): number | null => {
   const { dividendYield, rate, spot, years } = input;
   const fromSpot =
     spot === null ? null : spot * Math.exp((rate - dividendYield) * years);
-  const pairs = pairsNearForward(quotes);
   const growth = Math.exp(rate * years);
   const parity = (premiumGap: (pair: Pair) => number): number | null =>
     median(
@@ -293,6 +296,12 @@ const withoutArbitrage = (
   return points.filter(({ strike }) => !broken.has(strike));
 };
 
+type MarketSmile = Readonly<{
+  // Null without a forward price.
+  market: Market | null;
+  points: readonly SmilePoint[];
+}>;
+
 /** Model price and gap of every contract whose strike lies inside the smile of the others. */
 export const modelGaps = (
   input: GapInput,
@@ -305,23 +314,32 @@ export const modelGaps = (
   const strikes = [...new Set(quotes.map(({ strike }) => strike))].sort(
     (a, b) => a - b
   );
-  // Solving the volatilities is the slow part, and only the few strikes that set the forward
-  // change it: the points are kept per forward. The strike being judged is left out afterwards.
-  const pointsByForward = new Map<number, readonly SmilePoint[]>();
-  const pointsAt = (market: Market): readonly SmilePoint[] => {
-    const known = pointsByForward.get(market.forward);
+  // Solving the volatilities is the slow part. It depends only on the pairs that set the forward,
+  // and most strikes leave the same pairs, so the result is kept per set of pairs. The strike being
+  // judged is left out of the points afterwards.
+  const marketByPairs = new Map<string, MarketSmile>();
+  const marketOf = (pairs: readonly Pair[]): MarketSmile => {
+    const key = pairs.map(({ call }) => call.strike).join(" ");
+    const known = marketByPairs.get(key);
     if (known !== undefined) return known;
-    const points = smilePoints(usable, market);
-    pointsByForward.set(market.forward, points);
-    return points;
+    const forward = forwardOf(pairs, input);
+    const market =
+      forward === null ? null : { dividendYield, forward, rate, years };
+    const result = {
+      market,
+      points: market === null ? [] : smilePoints(usable, market),
+    };
+    marketByPairs.set(key, result);
+    return result;
   };
   return strikes.flatMap((strike): ModelGap[] => {
-    const others = usable.filter((quote) => quote.strike !== strike);
-    const forward = forwardOf(others, input);
-    if (forward === null) return [];
-    const market = { dividendYield, forward, rate, years };
+    const { market, points: all } = marketOf(
+      pairsNearForward(usable.filter((quote) => quote.strike !== strike))
+    );
+    if (market === null) return [];
+    const { forward } = market;
     const points = withoutArbitrage(
-      pointsAt(market).filter((point) => point.strike !== strike),
+      all.filter((point) => point.strike !== strike),
       forward,
       input
     );
