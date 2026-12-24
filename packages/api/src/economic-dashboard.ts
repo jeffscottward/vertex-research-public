@@ -51,7 +51,6 @@ import {
   evaluateIndicator,
   type IndicatorEvalResult,
   monthLabel,
-  nextMonthKey,
   resampleMonthly,
   resampleWeekly,
   scoreWeeklySeries,
@@ -256,35 +255,31 @@ const describeMarketRegime = (regime: EconomicDashboardRegime): string => {
   return "cooling growth and easing inflation";
 };
 
-/**
- * Official releases lag the calendar month. True when the latest month has no official score but one
- * of the two months before it does: the figures are not published yet, the history is not missing.
- */
-const isAwaitingRelease = (
-  scoreByMonth: ReadonlyMap<string, number | null>,
-  latestMonth: string
-): boolean => {
-  if (typeof scoreByMonth.get(latestMonth) === "number") return false;
-  return [-1, -2].some(
-    (offset) =>
-      typeof scoreByMonth.get(nextMonthKey(latestMonth, offset)) === "number"
-  );
-};
+/** Latest month in which every given pillar has an official score (maps hold months in order). */
+const lastScoredMonth = (
+  first: ReadonlyMap<string, number | null>,
+  ...rest: readonly ReadonlyMap<string, number | null>[]
+): string | null =>
+  [...first.keys()]
+    .filter((month) =>
+      [first, ...rest].every((scores) => typeof scores.get(month) === "number")
+    )
+    .at(-1) ?? null;
 
 const buildTwoViewHeadline = (
   growthData: number | null,
   inflationData: number | null,
   growthMarket: number | null,
   inflationMarket: number | null,
-  awaitingMonth: string | null
+  officialThrough: string | null
 ): string => {
   const dataRegime = computeMacroRegime(growthData, inflationData);
   const marketRegime = computeMacroRegime(growthMarket, inflationMarket);
-  if (awaitingMonth !== null) {
-    const pending = `Official growth and inflation data for ${monthLabel(awaitingMonth)} is not fully published yet`;
+  if (officialThrough !== null) {
+    const through = `Official growth and inflation data runs through ${monthLabel(officialThrough)}`;
     return marketRegime === "Insufficient data"
-      ? `${pending}; market-pricing signals are still building.`
-      : `${pending}; market prices point to ${describeMarketRegime(marketRegime)}.`;
+      ? `${through}; market-pricing signals are still building.`
+      : `${through}; market prices point to ${describeMarketRegime(marketRegime)}.`;
   }
   if (
     dataRegime === "Insufficient data" &&
@@ -1208,15 +1203,15 @@ const buildPillarDetail = (
   const verdict = computeVerdict(dataVal, marketVal);
   const st = pillarStatusFromScore(meta.id, score);
 
-  const awaitingRelease =
-    args.latestMonth !== null &&
-    marketVal !== null &&
-    isAwaitingRelease(dataMap, args.latestMonth);
+  // Official releases lag the calendar month, so the latest month often has market scores only.
+  const officialThrough =
+    dataVal === null && marketVal !== null ? lastScoredMonth(dataMap) : null;
 
-  const summary = awaitingRelease
-    ? `Official ${meta.title.toLowerCase()} reports for ${monthLabel(args.latestMonth)} are not published yet; market pricing signals ${marketDir.label.toLowerCase()}.`
-    : verdict === "Insufficient data"
-      ? `Stored ${meta.title.toLowerCase()} series do not yet cover both official reports and market pricing.`
+  const summary =
+    verdict === "Insufficient data"
+      ? officialThrough === null
+        ? `Stored ${meta.title.toLowerCase()} series do not yet cover both official reports and market pricing.`
+        : `Official ${meta.title.toLowerCase()} data runs through ${monthLabel(officialThrough)}; market pricing signals ${marketDir.label.toLowerCase()}.`
       : verdict === "Aligned"
         ? `Official ${meta.title.toLowerCase()} reports are ${dataDir.label.toLowerCase()}, and market pricing agrees (${marketDir.label.toLowerCase()}).`
         : `Official ${meta.title.toLowerCase()} reports are ${dataDir.label.toLowerCase()}, while market pricing signals ${marketDir.label.toLowerCase()} (divergent).`;
@@ -1437,18 +1432,12 @@ export const computeEconomicDashboard = (
   const inflData = readMap(maps.dataByMonth, "Inflation");
   const growthMarket = readMap(maps.marketByMonth, "Growth");
   const inflMarket = readMap(maps.marketByMonth, "Inflation");
-  const isPending = (pillar: EconomicDashboardPillarId): boolean =>
-    latestMonth !== null &&
-    isAwaitingRelease(
-      maps.dataByMonth.get(pillar) as Map<string, number | null>,
-      latestMonth
-    );
-  // Each side needs a current score or a recent one; a side without either is missing history.
-  const awaitingMonth =
-    (growthData === null || inflData === null) &&
-    (growthData !== null || isPending("Growth")) &&
-    (inflData !== null || isPending("Inflation"))
-      ? latestMonth
+  const officialThrough =
+    growthData === null || inflData === null
+      ? lastScoredMonth(
+          maps.dataByMonth.get("Growth") as Map<string, number | null>,
+          maps.dataByMonth.get("Inflation") as Map<string, number | null>
+        )
       : null;
 
   const biggestMoves: EconomicDashboardBiggestMove[] = pillars
@@ -1516,7 +1505,7 @@ export const computeEconomicDashboard = (
         inflData,
         growthMarket,
         inflMarket,
-        awaitingMonth
+        officialThrough
       ),
       indexLabel,
       indexScore,
