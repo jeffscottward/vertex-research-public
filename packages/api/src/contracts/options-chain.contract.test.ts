@@ -16,6 +16,7 @@ import {
   OptionsChainOutputSchema,
   OptionsChainSnapshotIngestInputSchema,
   OptionsChainSnapshotReadInputSchema,
+  OptionsExpectedMoveInputSchema,
   OptionsExpectedMoveOutputSchema,
   OptionsSpreadInputSchema,
 } from "./options-chain.ts";
@@ -92,6 +93,16 @@ describe("optionsChain contract", () => {
       { other: true, symbol: "NVDA" },
     ])
       expect(OptionsChainInputSchema.safeParse(input).success).toBe(false);
+  });
+
+  it("gives past quotes only to a chain reader that asks for them by name", () => {
+    const input = { quoteFallback: "stored", symbol: "NVDA" } as const;
+    expect(OptionsChainInputSchema.parse(input)).toEqual(input);
+    expect(
+      OptionsChainInputSchema.safeParse({ ...input, quoteFallback: "yes" })
+        .success
+    ).toBe(false);
+    expect(OptionsExpectedMoveInputSchema.safeParse(input).success).toBe(false);
   });
 
   it("keeps contracts strict and Greeks nullable", () => {

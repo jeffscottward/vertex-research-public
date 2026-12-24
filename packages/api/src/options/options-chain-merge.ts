@@ -32,6 +32,7 @@ import type {
   OptionsLiveQuote,
   OptionsOpenInterestSnapshot,
   OptionsQuoteSnapshot,
+  OptionsStoredQuoteSnapshot,
 } from "../server/options-chain-source.ts";
 
 type ContractSources = OptionContract["sources"];
@@ -45,7 +46,8 @@ type ContractSources = OptionContract["sources"];
 export const OPTIONS_CHAIN_PRIORITY = {
   // Bid and ask together. Quant Data has no live chain bid and ask: its order-flow prints
   // carry the bid and ask at the time of a past trade, and that is never shown as a quote.
-  quote: ["ibkr", "yahoo"],
+  // stored: a past chain snapshot, only when the page asked for it and Yahoo has no quotes.
+  quote: ["ibkr", "yahoo", "stored"],
   iv: ["quantdata", "yahoo"],
   // Yahoo first (positive values only), then Nasdaq fallback, then Quant Data print value
   // (positive values only). Both Yahoo Finance and Quant Data prints can report false 0s
@@ -88,6 +90,8 @@ export type OptionsPrimaryChainReads = Readonly<{
 export type OptionsChainReads = OptionsPrimaryChainReads &
   Readonly<{
     nasdaq: OptionsSourceRead<OptionsOpenInterestSnapshot>;
+    // Past quotes to fill missing bid and ask with; absent when they were not asked for.
+    stored?: OptionsStoredQuoteSnapshot | null;
   }>;
 
 const SOURCE_MESSAGE_MAX = 200;
@@ -97,10 +101,13 @@ const EMPTY_MESSAGES: Readonly<Record<OptionsChainSourceId, string>> = {
   quantdata: "Quant Data answered without a usable value",
   yahoo: "Yahoo Finance has no option rows for this expiry",
 };
-const NOTE_NAMES: Readonly<Record<OptionsChainSourceId | "model", string>> = {
+const NOTE_NAMES: Readonly<
+  Record<OptionsChainSourceId | "model" | "stored", string>
+> = {
   ...OPTIONS_CHAIN_SOURCE_LABELS,
   ibkr: `${OPTIONS_CHAIN_SOURCE_LABELS.ibkr} live quotes`,
   model: "Black-Scholes",
+  stored: "stored snapshot",
 };
 
 const dataOf = <Data>(read: OptionsSourceRead<Data>): Data | null =>
@@ -184,6 +191,7 @@ type ContractIndex = Readonly<{
   analytics: ReadonlyMap<string, OptionsAnalyticsRow>;
   snapshot: ReadonlyMap<string, OptionQuote>;
   nasdaqOpenInterest: ReadonlyMap<string, number>;
+  stored: ReadonlyMap<string, OptionsLiveQuote>;
 }>;
 
 const positiveOpenInterest = (
@@ -205,7 +213,8 @@ const indexContracts = (
   ibkr: OptionsQuoteSnapshot | null,
   quantData: OptionsAnalyticsSnapshot | null,
   yahoo: OptionsChainSnapshot | null,
-  nasdaq: OptionsOpenInterestSnapshot | null
+  nasdaq: OptionsOpenInterestSnapshot | null,
+  storedQuotes: OptionsStoredQuoteSnapshot | null
 ): ContractIndex => {
   const live = new Map<string, OptionsLiveQuote>();
   if (ibkr?.expiry === expiry)
@@ -229,7 +238,11 @@ const indexContracts = (
       if (count !== null)
         nasdaqOpenInterest.set(contractKey(row.right, row.strike), count);
     }
-  return { analytics, live, nasdaqOpenInterest, snapshot };
+  const stored = new Map<string, OptionsLiveQuote>();
+  if (storedQuotes?.expiry === expiry)
+    for (const quote of storedQuotes.quotes)
+      stored.set(contractKey(quote.right, quote.strike), quote);
+  return { analytics, live, nasdaqOpenInterest, snapshot, stored };
 };
 
 /**
@@ -246,6 +259,7 @@ export const nasdaqSkipReason = (
     liveQuotes(reads.ibkr),
     dataOf(reads.quantdata),
     dataOf(reads.yahoo),
+    null,
     null
   );
   const keys = new Set<string>([
@@ -290,9 +304,17 @@ const fittingDelta = (
   return delta >= low && delta <= high ? delta : null;
 };
 
-// Yahoo's bid and ask; null when it has neither side.
-const yahooPair = (row: OptionQuote | undefined): OptionQuote | null =>
-  row === undefined || (row.bid === null && row.ask === null) ? null : row;
+// Yahoo's bid and ask; null when it has neither side, or when it has no ask above zero (as it can
+// outside market hours) and a stored quote can take its place.
+const yahooPair = (
+  row: OptionQuote | undefined,
+  stored: OptionsLiveQuote | undefined
+): OptionQuote | null => {
+  if (row === undefined || (row.bid === null && row.ask === null)) return null;
+  return stored !== undefined && !(row.ask !== null && row.ask > 0)
+    ? null
+    : row;
+};
 
 const mergeContract = (
   facts: ChainFacts,
@@ -304,6 +326,9 @@ const mergeContract = (
   const quoteRow = index.live.get(key);
   const analyticsRow = index.analytics.get(key);
   const yahooRow = index.snapshot.get(key);
+  const storedRow = index.stored.get(key);
+  // A stored quote only fills a contract that a current source lists: an old strike without IV
+  // would become the at-the-money strike of the page and hide the IV and expected move beside it.
   if (
     quoteRow === undefined &&
     analyticsRow === undefined &&
@@ -312,7 +337,8 @@ const mergeContract = (
     return null;
   const quote = pick(OPTIONS_CHAIN_PRIORITY.quote, {
     ibkr: quoteRow,
-    yahoo: yahooPair(yahooRow),
+    stored: storedRow,
+    yahoo: yahooPair(yahooRow, storedRow),
   });
   const iv = pick(OPTIONS_CHAIN_PRIORITY.iv, {
     quantdata: analyticsRow?.iv,
@@ -345,7 +371,9 @@ const mergeContract = (
         });
   const { ask, bid } = quote.value ?? NO_QUOTE;
   const { change, last, lastTradeAt, volume } = yahooRow ?? NO_YAHOO_ROW;
-  const mark = optionMarkPrice(bid, ask, last);
+  // Lambda divides today's delta and spot by the option price: a past price does not fit them.
+  const priced = quote.source === "stored" ? NO_QUOTE : { ask, bid };
+  const mark = optionMarkPrice(priced.bid, priced.ask, last);
   return {
     ask,
     bid,
@@ -443,7 +471,7 @@ const chainNotes = (facts: NoteFacts): string[] => {
   const { contracts } = facts;
   const count = (
     field: keyof ContractSources,
-    source: OptionsChainSourceId | "model"
+    source: OptionsChainSourceId | "model" | "stored"
   ): number =>
     contracts.filter((item) => item.sources[field] === source).length;
   // "IBKR live quotes for 12, Yahoo Finance for 28", in priority order.
@@ -604,7 +632,14 @@ const merge = (
     yahoo: yahoo?.quoteTime ?? null,
   };
 
-  const index = indexContracts(expiry, ibkr, quantData, yahoo, nasdaq);
+  const index = indexContracts(
+    expiry,
+    ibkr,
+    quantData,
+    yahoo,
+    nasdaq,
+    reads.stored ?? null
+  );
   const years = expiry === null ? 0 : yearsToExpiry(expiry, now);
   const strikes = shownStrikes(
     [

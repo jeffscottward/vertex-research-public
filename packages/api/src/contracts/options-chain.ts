@@ -76,13 +76,22 @@ export const OptionsChainExpiriesInputSchema = z
   .strict();
 
 // A missing expiry selects the nearest listed expiry.
-export const OptionsChainInputSchema = z
+export const OptionsExpectedMoveInputSchema = z
   .object({ expiry: isoDate.optional(), symbol: OptionsChainSymbolSchema })
   .strict();
 
+// quoteFallback "stored": when Yahoo Finance gives no bid and ask for the expiry, fill them from the
+// newest stored chain snapshot, tagged `sources.quote: "stored"`. Only for a reader that shows the
+// age. Without it no past quote is sent: the snapshot collector reads this procedure too, and must
+// never store an old quote again as a new one.
+export const OptionsChainInputSchema = OptionsExpectedMoveInputSchema.extend({
+  quoteFallback: z.literal("stored").optional(),
+}).strict();
+
 // Greeks per contract: delta and gamma per $1 of the underlying, theta per calendar day,
 // vega per 1 volatility point, rho per 1 rate point, and lambda (elasticity/omega: % option
-// move per 1% underlying move; null when option price is zero or missing). Null when IV or spot is missing.
+// move per 1% underlying move; null when the current option price is zero or missing, also when only
+// a stored quote is shown). Null when IV or spot is missing.
 // Higher-order Greeks (Black-Scholes from the chosen IV; units in
 // options/options-chain-greeks.ts): epsilon per dividend-yield point; vanna, zomma,
 // vomma, vera and ultima per volatility point; charm, veta and color per calendar day as
@@ -117,8 +126,9 @@ export const OptionContractSourcesSchema = z
     delta: z.enum(["quantdata", "model"]).nullable(),
     iv: z.enum(["quantdata", "yahoo"]).nullable(),
     openInterest: z.enum(["yahoo", "nasdaq", "quantdata"]).nullable(),
-    // Bid and ask come from one source together.
-    quote: z.enum(["ibkr", "yahoo"]).nullable(),
+    // Bid and ask come from one source together. stored: a past chain snapshot, only with
+    // `quoteFallback: "stored"`; its time is in `storedQuotes`.
+    quote: z.enum(["ibkr", "yahoo", "stored"]).nullable(),
   })
   .strict();
 
@@ -232,6 +242,19 @@ export const OptionsChainAssumptionsSchema = z
   })
   .strict();
 
+// The stored bid and ask of a chain answer, or why there are none.
+export const OptionsStoredQuotesSchema = z
+  .object({
+    // Says the time and age of the stored quotes, or the reason. Safe to show.
+    message: z.string().max(600),
+    // Contracts of this answer that show a stored quote.
+    quoteCount: z.number().int().nonnegative(),
+    snapshotAt: z.iso.datetime({ offset: true }).nullable(),
+    // The providers the collector named for the snapshot ("ibkr+yahoo"); null without quotes.
+    source: z.string().min(1).max(64).nullable(),
+  })
+  .strict();
+
 export const OptionsChainOutputSchema = z
   .object({
     ...quoteFields,
@@ -244,6 +267,8 @@ export const OptionsChainOutputSchema = z
     // Data limits the reader must know (sources used, delay, computed Greeks, missing IV).
     notes: z.array(z.string().max(300)).max(10),
     rows: z.array(OptionsChainRowSchema).max(OPTIONS_CHAIN_MAX_ROWS),
+    // Only with `quoteFallback: "stored"`, and only when Yahoo Finance gave no bid and ask.
+    storedQuotes: OptionsStoredQuotesSchema.optional(),
   })
   .strict();
 
@@ -740,7 +765,7 @@ const expectedMove = optionsChain
       "Read-only ATM straddle expected move bands (±1σ and straddle breakeven) for one symbol and expiry",
     tags: ["Market data"],
   })
-  .input(OptionsChainInputSchema)
+  .input(OptionsExpectedMoveInputSchema)
   .output(OptionsExpectedMoveOutputSchema);
 
 export const optionsChainContract = {
@@ -761,6 +786,7 @@ export type OptionsChainExpiriesOutput = z.infer<
   typeof OptionsChainExpiriesOutputSchema
 >;
 export type OptionsChainOutput = z.infer<typeof OptionsChainOutputSchema>;
+export type OptionsStoredQuotes = z.infer<typeof OptionsStoredQuotesSchema>;
 export type OptionsChainRow = z.infer<typeof OptionsChainRowSchema>;
 export type OptionContract = z.infer<typeof OptionContractSchema>;
 export type OptionContractSources = z.infer<typeof OptionContractSourcesSchema>;
@@ -781,8 +807,12 @@ export type OptionsChainExpiry = z.infer<typeof OptionsChainExpirySchema>;
 export type OptionsChainAssumptions = z.infer<
   typeof OptionsChainAssumptionsSchema
 >;
-export type OptionsExpectedMoveInput = OptionsChainInput;
-export type OptionsExpectedMoveParsedInput = OptionsChainParsedInput;
+export type OptionsExpectedMoveInput = z.input<
+  typeof OptionsExpectedMoveInputSchema
+>;
+export type OptionsExpectedMoveParsedInput = z.output<
+  typeof OptionsExpectedMoveInputSchema
+>;
 export type OptionsExpectedMoveBand = z.infer<
   typeof OptionsExpectedMoveBandSchema
 >;

@@ -223,6 +223,15 @@ describe("cellTitle", () => {
         "lambda"
       )
     ).toBe("Lambda (Λ) needs a positive option price");
+    const stored = {
+      ...contract,
+      greeks: { ...contract.greeks!, lambda: null },
+      sources: { ...contract.sources, quote: "stored" as const },
+    };
+    expect(formatCell(stored, "lambda")).toBe("no live price");
+    expect(cellTitle(stored, "lambda")).toBe(
+      "Lambda (Λ) is not computed from a stored quote"
+    );
     // The short reason says it all for a quote, a trade and a volume.
     expect(cellTitle({ ...contract, bid: null }, "bid")).toBeUndefined();
     expect(cellTitle(contract, "last")).toBeUndefined();
@@ -344,6 +353,64 @@ describe("OptionsChainTable", () => {
         "[data-chain-layout=split] td[data-quote-source=ibkr]"
       )
     ).toHaveLength(13 * 4);
+  });
+
+  it("marks a stored bid, ask, model and gap in italics, with its own legend", async () => {
+    const data = await chain();
+    const past = (quote: "ibkr" | "stored") => ({
+      ...contract,
+      model: { gap: 0.1, price: 1.45 },
+      sources: { ...contract.sources, quote },
+    });
+    const container = await render(
+      {
+        ...data,
+        rows: [{ call: past("stored"), put: past("ibkr"), strike: 100 }],
+      },
+      10
+    );
+    const cells = [
+      ...container.querySelectorAll(
+        "[data-chain-layout=split] td[data-quote-source=stored]"
+      ),
+    ];
+    expect(cells.map((cell) => cell.textContent)).toEqual([
+      "+0.10 (stored quote)",
+      "1.45 (stored quote)",
+      "1.40 (stored quote)",
+      "1.30 (stored quote)",
+    ]);
+    for (const cell of cells) expect(cell.className).toContain("italic");
+    // A cell without a value names no source.
+    const bare = await render(
+      {
+        ...data,
+        rows: [
+          {
+            call: {
+              ...contract,
+              sources: { ...contract.sources, quote: "stored" },
+            },
+            put: null,
+            strike: 100,
+          },
+        ],
+      },
+      10
+    );
+    expect(
+      bare.querySelectorAll(
+        "[data-chain-layout=split] td[data-quote-source=stored]"
+      )
+    ).toHaveLength(2);
+    const legend = (view: string) =>
+      container.querySelector(`[data-quote-legend=${view}]`)?.textContent;
+    expect(legend("split")).toBe(
+      " A dotted underline marks an IBKR live quote. Italics mark a stored quote and its model price and gap."
+    );
+    expect(legend("call")).toBe(
+      " Italics mark a stored quote and its model price and gap."
+    );
   });
 
   it("shows the legend only when a cell of the current view has an IBKR quote", async () => {

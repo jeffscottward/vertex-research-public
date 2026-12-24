@@ -15,8 +15,18 @@ import {
 import {
   type ChainModelPrices,
   chainModelPrices,
+  type ModelsByContract,
+  storedModelPrices,
   withModelPrices,
 } from "../options/options-chain-model.ts";
+import {
+  needsStoredQuotes,
+  noStoredQuotes,
+  olderStoredRuns,
+  shownStoredQuotes,
+  type StoredQuotesRead,
+  storedQuotesFrom,
+} from "../options/options-chain-stored.ts";
 import { computeOptionsExpectedMove } from "../options/options-expected-move.ts";
 import { STRATEGY_IV_INDEX } from "../strategy-dsl.ts";
 import { waitAtMost } from "./bounded-wait.ts";
@@ -37,6 +47,7 @@ import {
   type OptionsOpenInterestSnapshot,
   type OptionsOpenInterestSource,
   type OptionsQuoteSource,
+  type OptionsStoredQuoteSnapshot,
 } from "./options-chain-source.ts";
 import { createYahooOptionsSource } from "./options-chain-yahoo.ts";
 import { buildOptionsSpread, type StoredCloses } from "./options-spread.ts";
@@ -46,7 +57,8 @@ import { buildOptionsSpread, type StoredCloses } from "./options-spread.ts";
 // Quant Data analytics (context.quantData), IBKR live quotes (context.marketHistory) and the Yahoo
 // snapshot (always). The reads of one symbol and expiry are cached for 60 s. One source failing
 // is not an error while another has a chain: Quant Data alone can serve it (without bid and
-// ask). Operator-only. Nothing here can place, change or cancel orders.
+// ask). optionsChain.chain can fill missing bid and ask from the stored chain snapshots, only when
+// the caller asks for it. Operator-only. Nothing here can place, change or cancel orders.
 
 const CACHE_TTL_MS = 60_000;
 // The longest a request waits for a chain read that another request started: above the usual
@@ -102,6 +114,12 @@ const nasdaqCache = new Map<string, NasdaqCacheEntry>();
 // The model prices of a cached read: the math blocks the server for a fraction of a second on the
 // largest chains, so it runs once per read and not once per view.
 const modelPrices = new WeakMap<ChainRead, ChainModelPrices>();
+// The stored quotes of a cached read, with the same life. A failed database read is not kept.
+const storedQuotes = new WeakMap<ChainRead, StoredQuotesRead>();
+const storedPrices = new WeakMap<
+  OptionsStoredQuoteSnapshot,
+  ModelsByContract
+>();
 
 const NASDAQ_NOT_ASKED_ENDPOINT = {
   message: "Not asked: endpoint does not display open interest",
@@ -136,7 +154,7 @@ const outcome = async <Data>(
 
 const sourcesFor = (context: ApiContext) => {
   const quantData = context.quantData ?? null;
-  yahooSource ??= injected.yahoo ?? createYahooOptionsSource();
+  yahooSource ??= injected.yahoo ?? createYahooOptionsSource({ now: clock });
   return {
     ibkr:
       injected.ibkr ??
@@ -394,6 +412,48 @@ const readNasdaqOpenInterest = (
   return value;
 };
 
+// The stored quotes for a chain without Yahoo quotes; null when Yahoo has them. A failure is an
+// answer with its reason: the chain is served without bid and ask.
+const readStoredQuotes = async (
+  context: ApiContext,
+  read: ChainRead,
+  symbol: string,
+  expiry: string,
+  now: Date
+): Promise<StoredQuotesRead | null> => {
+  if (!needsStoredQuotes(read.reads, expiry)) return null;
+  const hit = storedQuotes.get(read);
+  if (hit !== undefined) return hit;
+  const repository = context.repositories.optionChainSnapshots;
+  if (repository === undefined)
+    return noStoredQuotes("This server has no store of past chains.");
+  try {
+    const newest = await repository.readSnapshot({
+      expiry,
+      underlying: symbol,
+    });
+    let stored = storedQuotesFrom(newest, expiry, now);
+    for (const snapshotAt of olderStoredRuns(newest, expiry, now)) {
+      if (stored.snapshot !== null) break;
+      const older = storedQuotesFrom(
+        await repository.readSnapshot({
+          expiry,
+          snapshotAt,
+          underlying: symbol,
+        }),
+        expiry,
+        now
+      );
+      // Without a usable older one, the reason names the newest snapshot.
+      if (older.snapshot !== null) stored = older;
+    }
+    storedQuotes.set(read, stored);
+    return stored;
+  } catch {
+    return noStoredQuotes("Reading the stored chain failed; retry.");
+  }
+};
+
 const api = implement(appContract).$context<ApiContext>();
 
 type ChainErrors = Readonly<
@@ -444,14 +504,15 @@ const chain = api.optionsChain.chain
             ? `No listed options for ${input.symbol}`
             : `No ${input.symbol} options expire on ${input.expiry}`,
       });
-    const nasdaq = await readNasdaqOpenInterest(
-      input.symbol,
-      read.expiry,
-      read.reads,
-      now
-    );
+    const [nasdaq, stored] = await Promise.all([
+      readNasdaqOpenInterest(input.symbol, read.expiry, read.reads, now),
+      input.quoteFallback === undefined
+        ? null
+        : readStoredQuotes(context, read, input.symbol, read.expiry, now),
+    ]);
+    const snapshot = stored?.snapshot ?? null;
     const merged = mergeOptionsChain(
-      { ...read.reads, nasdaq },
+      { ...read.reads, nasdaq, stored: snapshot },
       read.expiry,
       now
     );
@@ -460,7 +521,16 @@ const chain = api.optionsChain.chain
       modelPrices.get(read) ??
       chainModelPrices(merged, yahoo.status === "ok" ? yahoo.data : null, now);
     modelPrices.set(read, prices);
-    return withModelPrices(merged, prices);
+    if (stored === null) return withModelPrices(merged, prices);
+    if (snapshot === null)
+      return { ...withModelPrices(merged, prices), storedQuotes: stored.info };
+    const past =
+      storedPrices.get(snapshot) ?? storedModelPrices(merged, snapshot);
+    storedPrices.set(snapshot, past);
+    return {
+      ...withModelPrices(merged, prices, past),
+      storedQuotes: shownStoredQuotes(stored.info, merged),
+    };
   });
 
 const expectedMove = api.optionsChain.expectedMove

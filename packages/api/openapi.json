@@ -227765,6 +227765,16 @@
               "pattern": "^[A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?$",
               "type": "string"
             }
+          },
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "in": "query",
+            "name": "quoteFallback",
+            "required": false,
+            "schema": {
+              "const": "stored"
+            }
           }
         ],
         "responses": {
@@ -228173,7 +228183,8 @@
                                           {
                                             "enum": [
                                               "ibkr",
-                                              "yahoo"
+                                              "yahoo",
+                                              "stored"
                                             ],
                                             "type": "string"
                                           },
@@ -228517,7 +228528,8 @@
                                           {
                                             "enum": [
                                               "ibkr",
-                                              "yahoo"
+                                              "yahoo",
+                                              "stored"
                                             ],
                                             "type": "string"
                                           },
@@ -228751,6 +228763,50 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "storedQuotes": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "message": {
+                          "maxLength": 600,
+                          "type": "string"
+                        },
+                        "quoteCount": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "snapshotAt": {
+                          "anyOf": [
+                            {
+                              "format": "date-time",
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "source": {
+                          "anyOf": [
+                            {
+                              "maxLength": 64,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "message",
+                        "quoteCount",
+                        "snapshotAt",
+                        "source"
+                      ],
+                      "type": "object"
                     },
                     "symbol": {
                       "type": "string"
