@@ -164,8 +164,7 @@ const LEVEL_NOTES: Readonly<
 /** As in the rule: a session with at most this many missing minutes counts as complete. */
 const MAX_MISSING_MINUTES = 10;
 
-/** Which session the table shows, how complete it is, and what is missing. */
-export const failedBreakStatusLine = (document: FlowFailedBreaks): string => {
+const sessionStatus = (document: FlowFailedBreaks): string => {
   if (document.state === "empty") return "No NQ minutes are stored yet.";
   if (document.state === "not_a_full_session")
     return `${document.session} is a holiday or a half-day. The study skips those days, so the rule does not run.`;
@@ -184,9 +183,17 @@ export const failedBreakStatusLine = (document: FlowFailedBreaks): string => {
   parts.push(...document.levelNotes.map((note) => LEVEL_NOTES[note]));
   if (document.signals.some((signal) => signal.provisional))
     parts.push(
-      "Provisional rows follow a missing minute and can change when it is filled."
+      "Provisional rows follow a missing or partly recorded minute. They can be wrong, and they can change if that minute is filled later."
     );
   return parts.join(" ");
+};
+
+/** Which session the table shows, how complete it is, what is missing, and a later session without data. */
+export const failedBreakStatusLine = (document: FlowFailedBreaks): string => {
+  const status = sessionStatus(document);
+  return document.laterSession
+    ? `${status} No regular minutes are stored for the later session ${document.laterSession}.`
+    : status;
 };
 
 /**

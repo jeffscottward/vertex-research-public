@@ -143556,6 +143556,17 @@
                         }
                       ]
                     },
+                    "laterSession": {
+                      "anyOf": [
+                        {
+                          "format": "date",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "levelNotes": {
                       "items": {
                         "enum": [
@@ -143757,6 +143768,7 @@
                   },
                   "required": [
                     "asOf",
+                    "laterSession",
                     "levelNotes",
                     "levels",
                     "minutes",

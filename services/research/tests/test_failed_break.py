@@ -330,6 +330,24 @@ def test_a_hole_in_the_bars_stops_the_run(tmp_path, capsys):
     assert run.build_nq_days({}) == ([], {"sessions": 0, "missing": [], "first": None, "last": None, "skipped": [], "rolls": []})
 
 
+@pytest.mark.parametrize("minutes", [None, range(-30, 0)])
+def test_a_roll_without_bars_of_the_old_contract_names_the_contract_and_the_day(tmp_path, capsys, minutes):
+    days = weekdays(date(2026, 2, 17), 20)
+    hole = days[17]  # the new contract has bars, so the day is not missing for every contract
+    write_contract(tmp_path, "202603", [d for d in days if d < hole], 1000, lambda _d: 5)
+    if minutes is not None:  # only the night of the old contract is stored
+        with open(tmp_path / "202603_2.csv", "w", newline="") as f:
+            csv.writer(f).writerows([epoch(hole, m), 1000, 1001, 999, 1000, 5] for m in minutes)
+    write_contract(tmp_path, "202606", days, 1100, lambda _d: 1)
+    with pytest.raises(run.MissingBarsError, match=f"202603.*{hole.isoformat()}"):
+        run.build_nq_days(run.load_contracts(str(tmp_path)))
+    with pytest.raises(SystemExit):
+        run.main(["--nq", str(tmp_path), "--out", str(tmp_path / "out.json")])
+    message = capsys.readouterr().err
+    assert "202603" in message and hole.isoformat() in message
+    assert not (tmp_path / "out.json").exists()
+
+
 def yahoo(path, days, value):
     stamps = [epoch(d, 0) for d in days]
     path.write_text(json.dumps({"chart": {"result": [{"timestamp": stamps, "indicators": {

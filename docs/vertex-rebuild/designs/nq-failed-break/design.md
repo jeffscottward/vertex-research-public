@@ -77,7 +77,8 @@ prints, but nothing marks when price swept a level and came back.
 
 - `services/research/strategies/failed_break.py`: pure rules, bracket simulator, wall filter, bootstrap and grade.
 - `services/research/strategies/failed_break_run.py`: loads files, builds sessions, runs every variant, writes one result
-  file on the rig. It stops without a result when a trading day has no bars, and it ignores sessions after 2026-12-22. Market data stays out of the repository.
+  file on the rig. It stops without a result when a trading day has no bars or when the old contract has no regular bars on
+  the day before a contract roll, and it ignores sessions after 2026-12-22. Market data stays out of the repository.
 - Data: IBKR 1-minute TRADES bars of each front NQ contract, all hours, about 2 years (the oldest that IBKR serves for
   expired contracts), fetched once by a read-only historical-data client on QuantVPS; IBKR 5-minute QQQ bars from
   2004-12 that are already on the rig; and a copy of all recorded NQ book rows.
@@ -93,9 +94,10 @@ every `GET` procedure. It is **not** on the guest list: guest access is an owner
 | Field | Meaning |
 | --- | --- |
 | `schemaVersion`, `symbol` | `flow-failed-breaks.v1`, `NQ` |
-| `session` | New York date of the newest weekday whose regular hours have started, or null when nothing is stored |
+| `session` | New York date of the newest weekday whose regular hours had started at the newest stored minute, or null when nothing is stored |
 | `asOf` | end of the newest stored minute of the session that the rules may use, or null |
 | `state` | see the table below |
+| `laterSession` | the newest NYSE session that started at least 11 minutes ago (from 09:41 New York) by the server clock, when it is later than `session`; else null. The tape stopped before it |
 | `minutes` | `recorded` and `expected` regular-session minutes; `expected` runs to the server clock |
 | `levels` | `pdh`, `pdl`, `onh`, `onl`, each a price or null |
 | `priorSession` | date behind `pdh` and `pdl`, or null |
@@ -107,7 +109,7 @@ every `GET` procedure. It is **not** on the guest list: guest access is an owner
 | --- | --- | --- |
 | `empty` | no NQ minute is stored | none |
 | `not_a_full_session` | the session is an NYSE holiday or an early close; the study skips those days | none |
-| `partial` | a level is missing, more than 10 regular minutes are missing, or under 95% of the night is stored | yes |
+| `partial` | a level is missing, more than 10 regular minutes are missing, under 95% of the night is stored, or `laterSession` is set | yes |
 | `ok` | everything else | yes |
 
 - **Session choice:** the page keeps the finished session until the next 09:30, so its signals stay readable.
@@ -132,8 +134,12 @@ every `GET` procedure. It is **not** on the guest list: guest access is an owner
 - **Forming candle:** the collector may still update the newest stored minute, so that minute is never used. A candle counts
   only when it ends at or before the start of the newest minute. A marker appears about 1 to 2 minutes after the close.
 - **Missing minutes:** the collector can fill gaps later, and that can add, change or remove a signal. Each signal after the
-  first missing minute from 09:30 on, also after 16:00, carries `provisional: true`, and the page shows it. A minute that the
-  tape covered only in part counts as stored: its row can still change without that flag.
+  first missing minute from 09:30 on, also after 16:00, carries `provisional: true`, and the page shows it. A minute with
+  fewer than 55 covered seconds counts as missing here (the reason for 55 and the limits that stay are in the
+  [plan of the review fixes](../vertex-failed-break-review-p3/plan.md)). It still counts as stored in `minutes.recorded` and
+  for the levels.
+- **Stopped tape:** `expected` shows a stop inside the session. After a stop, the finished session stays on the page; from
+  09:41 of the next NYSE session on, `laterSession` names the session without data, and `ok` becomes `partial`.
 - **Limits for levels:** the previous day may miss at most 10 minutes (of 390, or of the 210 before 13:00 on a half-day), and the night needs
   95% of its 930 minutes. The study is looser for the previous day (200 minutes), but its bars have no such gaps. The study
   skips sessions with more than 10 missing minutes; the page still shows their signals, marked.
