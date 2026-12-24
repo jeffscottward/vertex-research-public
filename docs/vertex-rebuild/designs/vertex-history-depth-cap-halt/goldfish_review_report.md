@@ -29,4 +29,12 @@ The review changed the design. The first version cancelled ES and NQ on every er
 | 15 | Nit | design critic | Pause the one-shots after an empty one | Declined: 4 of the 6 empty minutes caused no error, so the pause loses more snapshots than it saves; added to the rejected options |
 | 16 | Nit | structural | Non-goals, the three-slot check and the graphic | Fixed |
 
+## Second check of the new version
+
+A second zoom-out review, a drift report (document against code) and a code review read commit 2734209f9.
+
+- Zoom-out: no Blocker, no Major, 2 Nits. The three-slot test could not fail, and the retry rate was wrong for the first minutes. Both fixed.
+- Drift report: 1 Blocker, 2 Major, 7 Nits, all text or test names. The Blocker: `/flow` shows the last recorded order book during an outage, not an empty one. All fixed.
+- Code review: clean, one optional test name. Fixed.
+
 No finding needs an owner decision.

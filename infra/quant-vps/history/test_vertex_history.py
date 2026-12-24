@@ -1532,7 +1532,7 @@ class Extend130Test(unittest.TestCase):
             with self.assertRaises(vh.BadRequest, msg=bad):
                 vh.validate({"symbol": [bad]}, now=NOW)
 
-    def test_health_reports_1_8_0(self):
+    def test_health_reports_the_version(self):
         svc, _gw, _c = make_service()
         self.assertEqual(svc.health()[1]["version"], "1.8.1")
 
@@ -4325,36 +4325,39 @@ class DepthStreamAndHistoryTest(unittest.TestCase):
 
     def _slot_server(self, held=0):
         """The real IbGateway with a client that allows 3 depth slots and refuses the next request with error 309.
-        `held` slots belong to someone else. server.stick = seconds the server keeps the next cancelled slot."""
+        `held` slots belong to someone else. server.stick = seconds the server keeps the next cancelled slot.
+        server.peak = the most subscriptions the service itself had open at one time, a refused one included."""
         t = [1000.0]
         gw = vh.IbGateway("/nonexistent", clock=lambda: t[0])
 
         class Server:
             slots = {}  # request id -> None (open) or the time when the server frees it
-            asked, refused, cancelled = [], [], []
-            stick, peak = 0.0, 0
+            asked, refused = [], []
+            own, stick, peak = set(), 0.0, 0
 
             def isConnected(self):
                 return True
 
             def reqMktDepth(self, rid, spec, *_args):
                 self.asked.append((t[0] - 1000.0, spec))
+                self.own = self.own | {rid}
+                self.peak = max(self.peak, len(self.own))
                 self.slots = {k: free for k, free in self.slots.items() if free is None or free > t[0]}
                 if len(self.slots) >= 3:
                     self.refused.append((t[0] - 1000.0, spec))
+                    self.own = self.own - {rid}
                     gw.on_error(rid, 309, "Max number (3) of market depth requests has been reached")
                     return
                 self.slots[rid] = None
-                self.peak = max(self.peak, len(self.slots))
 
             def cancelMktDepth(self, rid, _smart):
-                self.cancelled.append(rid)
+                self.own = self.own - {rid}
                 if rid in self.slots:
                     self.slots[rid], self.stick = t[0] + self.stick, 0.0
 
         server = gw._client = Server()
         server.slots = {"other-%d" % i: None for i in range(held)}
-        server.asked, server.refused, server.cancelled = [], [], []
+        server.asked, server.refused = [], []
         gw.ready.set()
         gw.depth_collect = 0.001
         gw._contract = lambda req, remaining=None: ({"conId": 1, "localSymbol": req["symbol"]}, 1, 0.25)
@@ -4401,7 +4404,7 @@ class DepthStreamAndHistoryTest(unittest.TestCase):
         # Refused in one pass, dropped in the next one (+1 s); then the waits 30, 60, 120, 240, 300, 300 s.
         self.assertEqual([at for at, s in server.asked if s == "NQ"], [0.0, 31.0, 92.0, 213.0, 454.0, 755.0, 1056.0, 1357.0])
         self.assertEqual([at for at, _ in server.refused], [0.0, 31.0, 92.0, 213.0, 454.0, 755.0, 1056.0])
-        self.assertEqual((server.peak, nq.state(t[0]), nq.delay), (3, "live", vh.DEPTH_RETRY_SECONDS))
+        self.assertEqual((server.peak, nq.state(t[0]), nq.delay), (2, "live", vh.DEPTH_RETRY_SECONDS))
 
     def test_gateway_error_317_309_and_farm_notices_route_to_depth_feed(self):
         t = [2000.0]

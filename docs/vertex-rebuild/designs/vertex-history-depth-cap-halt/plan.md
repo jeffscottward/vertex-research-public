@@ -24,7 +24,7 @@ Not in this change: error 309 can still occur, and it still costs one SPY or QQQ
 
 ## Problem
 
-When any depth request gets error 309, `DepthStream` cancels ES and NQ and sets `halted`. Nothing clears `halted` or the flag `depth_cap_reached`, so the stream stays off until the process restarts. In that time `/depth-history` gets no new snapshots, the live order book on `/flow` is empty, and the flow collector records "depth stream halted".
+When any depth request gets error 309, `DepthStream` cancels ES and NQ and sets `halted`. Nothing clears `halted` or the flag `depth_cap_reached`, so the stream stays off until the process restarts. In that time `/depth-history` gets no new snapshots, `/flow` shows the last recorded order book (up to 72 hours old) in place of the live one, and the flow collector records "depth stream halted".
 
 This happened two times between 2026-12-10 and 2026-12-24:
 
@@ -55,11 +55,11 @@ The service had 2 subscriptions open when IBKR refused the third. The probable c
 
 The code for the permanent stop is deleted. No new constant, timer or state is added.
 
-The service opens at most 3 subscriptions: 2 for the stream and 1 for the one-shot. A refused request holds no slot. While the limit stays reached, a refused feed sends at most one request per 300 seconds.
+The service opens at most 3 subscriptions: 2 for the stream and 1 for the one-shot. A refused request holds no slot. While the limit stays reached, a refused feed sends one request per 300 seconds after the first waits of 30 to 240 seconds. While a feed is down, the collector also asks for one-shots of that future each minute.
 
 ### Visible changes
 
-- After error 309 on a feed, its state is `down` and its `error` holds the IBKR message. Before, the state was `halted`. The web app and the collector know both values. For `down`, the collector asks for a one-shot of that future as a replacement.
+- After error 309 on a feed, its state is `down` and its `error` holds the IBKR message. At each new request the state is `starting` and the error is empty for about 1 second. Before, the state was `halted`. The web app and the collector know both values. For `down`, the collector asks for a one-shot of that future as a replacement.
 - The API contract keeps the value `halted`, because a rollback to 1.8.0 can send it again.
 - `/health` has no `depth.halted` field. The log has no `depth_stream_halted` event. A refused feed logs `depth_stream_lost` with code 309.
 
@@ -74,7 +74,8 @@ The service opens at most 3 subscriptions: 2 for the stream and 1 for the one-sh
 | Risk | Answer |
 | --- | --- |
 | IBKR keeps a slot for a long time | ES and NQ continue. SPY and QQQ snapshots fail with error 309 until the slot is free, and the collector records each failure |
-| Another program of the account needs depth slots | The off switch `/etc/vertex-history/depth-off` frees both stream slots in about 1 second, as today. No such program exists now |
+| IBKR refuses ES or NQ for a long time | The feed tries again without end, and the collector stores one-minute snapshots when a slot is free |
+| Another program of the account needs depth slots | The off switch `/etc/vertex-history/depth-off` cancels both subscriptions in about 1 second, as today. IBKR can free the slots later. No such program exists now |
 | The deploy cuts the tape stream during the restart | Deploy only outside 07:00-16:00 New York time on trading days |
 
 The change does not touch orders, the trading engine, the IB gateway or risk settings.
@@ -83,7 +84,7 @@ The change does not touch orders, the trading engine, the IB gateway or risk set
 
 1. Test: a one-shot that gets error 309 does not end ES or NQ, and the stream sends no new request.
 2. Test: a feed that gets error 309 is requested again after 30, 60, 120, 240, 300 and 300 seconds, and it is `live` when a slot is free. The other feed keeps its slot.
-3. Test: the service never holds more than 3 slots, also when the server frees a cancelled slot 65 seconds late.
+3. Test: the service itself never has more than 3 subscriptions open, also when the server frees a cancelled slot 65 seconds late.
 4. Test: the off switch still ends both subscriptions, and they come back when it is removed.
 5. Deploy check: the file hash on QuantVPS equals the merged commit; `/health` shows version 1.8.1 and `connected` true.
 6. Deploy check when the futures market is open: `/health` shows ES and NQ `live`, `lastUpdate` moves, and the snapshot count grows to at most 720.
@@ -106,7 +107,7 @@ The older design `vertex-viz-liquidity-heatmap/design.md` describes the permanen
 
 In `vertex_history.py`:
 
-1. `IbGateway`: delete `depth_cap_reached` and the code in `on_error` that sets it. `on_error` already gives an error to the holder of its request id, and to no other holder.
+1. `IbGateway`: delete `depth_cap_reached` and the code in `on_error` that sets it. `on_error` already gives error 309 to the holder of its request id, and to no other holder.
 2. `DepthStream`: delete `halted` and both checks for error 309 in `step()`. A feed that failed goes through the existing `_drop(..., failed=not feed.updated())`, which doubles the wait of a feed that never got an update. `reason()` returns only "switched off" or `None`.
 3. `DepthFeed.state` and `_state_locked`: delete the `halted` result. `HistoryService.health`: delete `depth.halted`.
 4. Delete `DEPTH_CAP_CODE`. Set `VERSION` to `1.8.1` and describe the change in the file header.
@@ -117,6 +118,7 @@ In `test_vertex_history.py`:
 - `test_error_309_on_a_feed_is_retried_with_backoff_until_a_slot_is_free` (checks 2 and 3)
 - `test_depth_stream_lifecycle_and_off_switch` (check 4, renamed; the part about the permanent stop is deleted)
 - `test_gateway_error_317_309_and_farm_notices_route_to_depth_feed` (error 309 goes only to its own request)
+- The version checks and one state check in the live order book test change with the code.
 
 The two new tests use the real `IbGateway` with a client that allows 3 slots.
 
@@ -124,7 +126,7 @@ Verify: `python3 infra/quant-vps/history/test_vertex_history.py` (215 tests).
 
 ### Phase 2: documents
 
-- `flow-pipeline.md`: replace "IBKR error 309 halts both subscriptions until restart".
+- `flow-pipeline.md`: replace "IBKR error 309 halts both subscriptions until restart", limit the `halted` sentence to versions before 1.8.1, and remove `depth.halted` from the health check.
 - `quantvps-status-endpoint.md`: version, test count, the `/depth-history` row, and the name of the deploy script (`deploy-history-from-dir.mjs`).
 
 ### Phase 3: pull request
@@ -136,9 +138,9 @@ Verify: `python3 infra/quant-vps/history/test_vertex_history.py` (215 tests).
 `install-history.sh` is a template. A script on the rig (the development machine) fills it and runs it as root on QuantVPS.
 
 1. Make a clean checkout of the merged commit. Check that `VERSION` is `1.8.1`.
-2. Compare the live `/opt/vertex-status/Caddyfile.tailnet` with the version that the installer would write. Stop if they differ, because the installer replaces this file and reloads the `vertex-status-tailnet` container.
+2. Compare the live `/opt/vertex-status/Caddyfile.tailnet` with the version that the installer would write. Fill the three placeholders (host name, server addresses, rig addresses) before the comparison. Stop if they differ, because the installer replaces this file and reloads the `vertex-status-tailnet` container (it restarts the container if the reload fails).
 3. Check the New York time. The installer refuses Monday to Friday 08:30-16:00. The operator must also not deploy from 07:00 to 08:30.
-4. Run `VERTEX_INFRA_DIR=<checkout>/infra/quant-vps node ~/.local/state/vertex-vps-status/deploy-history-from-dir.mjs`. It runs the tests on the server, saves the old files in `/opt/vertex-history/rollback-<ts>`, restarts `vertex-history` and prints `<ts>`.
+4. Run `VERTEX_INFRA_DIR=<checkout>/infra/quant-vps node ~/.local/state/vertex-vps-status/deploy-history-from-dir.mjs`. It saves the old files in `/opt/vertex-history/rollback-<ts>`, runs the tests on the server and restarts `vertex-history`. The last line must be `[ts=<ts> rc=0]`. If the switch or a live data check fails, the installer restores the old version itself. A later failure needs the manual rollback.
 5. Do acceptance checks 5 and 6.
 
-Rollback: `/opt/vertex-history/rollback-history.sh <ts>`. It also restarts the service, and it has no time guard.
+Rollback: `/opt/vertex-history/rollback-history.sh <ts>`. It also restarts the service and restores the old Caddyfile if it differs. It has no time guard.
