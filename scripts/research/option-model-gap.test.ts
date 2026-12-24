@@ -307,14 +307,13 @@ describe("studySymbol", () => {
     ["a 3x fund", "TQQQ", null],
     ["a stock without earnings dates", "AAPL", null],
     ["a stock in its earnings week", "AAPL", ["2026-12-10"]],
-    // Planned for the 9th; three days late is Monday the 14th, so that week counts too.
-    [
-      "a stock with earnings in the week of a late exit",
-      "AAPL",
-      ["2026-12-16"],
-    ],
   ])("does not trade %s", (_, symbol, earnings) => {
-    expect(pick(study(RECOVERS, symbol, earnings).trades)).toEqual([]);
+    expect(study(RECOVERS, symbol, earnings).trades).toEqual([]);
+  });
+
+  it("does not trade a stock with earnings in the week of a late exit", () => {
+    // Planned for the 9th; three days late is Monday the 14th, so that week counts too.
+    expect(pick(study(RECOVERS, "AAPL", ["2026-12-16"]).trades)).toEqual([]);
   });
 
   it("trades a stock with earnings in another week", () => {
