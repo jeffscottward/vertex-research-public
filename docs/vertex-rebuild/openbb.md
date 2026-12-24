@@ -173,7 +173,8 @@ worktree so bulk worktree cleanup leaves it intact, and syncs the venv with `uv 
 
 After an install that adds a job, the timer loads only the job's default window. Long history (5Y and
 Max charts, 10-year percentiles) needs one manual run per job on the rig. Run it once after the
-install. A merged PR does not install the loader or start a backfill:
+install. A merged PR does not install the loader or start a backfill. These commands load the macro
+and cross-asset jobs; the job table above gives the backfill start of the other jobs:
 
 ```bash
 since="$(date -d '12 years ago' +%F)"
@@ -187,6 +188,8 @@ done
 
 Each run replaces rows by date, so a repeated run is safe. Fetch times measured on 2026-12-24, without
 the store step: `macro-dashboard-fred` 139 s of the 240 s deadline, every other job below 30 s.
+
+![Treasury cash balance backfill since 2015: 0 daily balances before the account-name fix, 3,007 after](treasury-tga-backfill-before-after.svg)
 
 `flow.control` reads the `openbb_event_calendar` rows of kind `fomc_meeting` and source `federal_reserve` for the session date to set `session.event`; when the job has not run there is no FOMC mark, and the document says "not read" only when the read itself failed.
 

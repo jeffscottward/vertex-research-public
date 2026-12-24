@@ -21,7 +21,7 @@ TD_AUCTIONED = "https://www.treasurydirect.gov/TA_WS/securities/auctioned?format
 
 
 def tga_closing(item: dict[str, Any]) -> float | None:
-    # A window over a format change gets "<sub-table> - " in front of every column name.
+    # A window over the 2022-04-18 change gets "<sub-table> - " in front of every column name.
     balances = {key.rsplit(" - ", 1)[-1]: value for key, value in item.items()}
     return next((value for name in TGA_CLOSING if (value := num(balances.get(name))) is not None), None)
 
