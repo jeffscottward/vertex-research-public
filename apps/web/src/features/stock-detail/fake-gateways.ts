@@ -26,7 +26,8 @@ import type { OptionsChainGateway } from "./options-chain-client.ts";
 // tagged Yahoo. The real merge takes the open interest from Yahoo first and tags it "Quant Data"
 // only for a contract that Yahoo does not have; the fake keeps that tag on the 13 strikes so
 // the page shows both source tags.
-// Special symbols: NOOPT lists no options, FAIL makes every request fail.
+// Special symbols: NOOPT lists no options, FAIL makes every request fail. STORED is an evening on
+// which Yahoo refuses: the nearest expiry has no quotes, the others have stored ones.
 
 export const FAKE_NOW = new Date("2026-11-04T15:00:00.000Z");
 const RATE = 0.04;
@@ -192,6 +193,15 @@ const fakeContract = (
     iv,
     last,
     lastTradeAt: now.toISOString(),
+    // One percent above the dummy mid, so the lab shows a gap.
+    ...(model === null
+      ? {}
+      : {
+          model: {
+            gap: price * 1.01 - (bid + ask) / 2,
+            price: price * 1.01,
+          },
+        }),
     openInterest: volume * 7 + 13,
     sources: {
       delta: model === null ? null : "model",
@@ -200,6 +210,66 @@ const fakeContract = (
       quote: near ? "ibkr" : "yahoo",
     },
     volume,
+  };
+};
+
+// The chain of STORED: no live or Yahoo quote, and stored ones except for the nearest expiry.
+const withStoredQuotes = (chain: OptionsChainOutput): OptionsChainOutput => {
+  const has = chain.expiry !== chain.expiries[0]?.date;
+  // Every dummy row has a call and a put.
+  const past = (contract: OptionContract | null): OptionContract => {
+    const { model, ...rest } = contract as OptionContract;
+    return {
+      ...rest,
+      ...(has && model !== undefined ? { model } : {}),
+      ask: has ? rest.ask : null,
+      bid: has ? rest.bid : null,
+      change: null,
+      greeks: rest.greeks === null ? null : { ...rest.greeks, lambda: null },
+      last: null,
+      lastTradeAt: null,
+      sources: { ...rest.sources, quote: has ? "stored" : null },
+      volume: null,
+    };
+  };
+  const [quantdata, , , nasdaq] = chain.sources;
+  const reason = "Yahoo Finance gave no bid and ask for this expiry.";
+  return {
+    ...chain,
+    rows: chain.rows.map(({ call, put, strike }) => ({
+      call: past(call),
+      put: past(put),
+      strike,
+    })),
+    sources: [
+      quantdata,
+      {
+        message:
+          "IBKR is asked only during the US regular session (09:30 to 16:00 New York)",
+        source: "ibkr",
+        status: "off",
+      },
+      {
+        message:
+          "Yahoo refuses requests from this server (HTTP 429); paused, retries later",
+        source: "yahoo",
+        status: "failed",
+      },
+      nasdaq,
+    ],
+    storedQuotes: has
+      ? {
+          message: `${reason} Stored ones are shown: chain snapshot of 2026-11-03 14:00 New York time, 20 h old, collected from yahoo. They are not live quotes.`,
+          quoteCount: 2 * chain.rows.length,
+          snapshotAt: "2026-11-03T19:00:00.000Z",
+          source: "yahoo",
+        }
+      : {
+          message: `${reason} No stored chain of it either: the newest one (2026-11-03 14:00 New York time) has 2026-12-18, 2027-01-15.`,
+          quoteCount: 0,
+          snapshotAt: null,
+          source: null,
+        },
   };
 };
 
@@ -272,7 +342,7 @@ export const createFakeOptionsChainGateway = (
           };
         }),
       };
-      return output;
+      return upper === "STORED" ? withStoredQuotes(output) : output;
     });
   return Object.freeze({
     chain: readChain,

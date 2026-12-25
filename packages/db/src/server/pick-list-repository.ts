@@ -10,6 +10,7 @@ import {
   PICK_LIST_NAME_MAX_LENGTH,
   PICK_LIST_SLUG_PATTERN,
   type PickList,
+  pickListBucketSectors,
   pickListMembers,
   pickListSnapshots,
   pickLists,
@@ -76,9 +77,22 @@ export type PickListSnapshotRecord = Readonly<{
   members: PickListMemberRow[];
 }>;
 
+/** A bucket member's sector as of the last Make or Refresh bucket. */
+export type PickListBucketSectorRow = Readonly<{
+  symbol: string;
+  sector: string;
+  /** Date (YYYY-MM-DD) of the snapshot that named the sector. */
+  asOf: string;
+}>;
+
 export type PickListWithLatest = Readonly<{
   list: PickListRecord;
   latest: PickListSnapshotRecord;
+  /**
+   * Stored member sectors of the last synced bucket, by symbol. They stay when its basket is
+   * deleted, so Make bucket again can keep them.
+   */
+  bucketSectors: PickListBucketSectorRow[];
   snapshotCount: number;
 }>;
 
@@ -129,12 +143,16 @@ export type PickListRepository = Readonly<{
     pickListIds: readonly string[],
     symbols: readonly string[]
   ) => Promise<PickListMemberSector[]>;
-  /** Sets bucket_symbol and bucket_basket_id; null when the list is missing for that user. */
+  /**
+   * Sets bucket_symbol and bucket_basket_id and replaces the stored member sectors in one
+   * transaction; null when the list is missing for that user.
+   */
   setBucket: (
     id: string,
     userId: string,
     bucketSymbol: string,
-    basketId: string
+    basketId: string,
+    sectors: readonly PickListBucketSectorRow[]
   ) => Promise<PickListWithLatest | null>;
 }>;
 
@@ -365,6 +383,19 @@ export const createPickListRepository = (
               asc(pickListMembers.rank),
               asc(pickListMembers.symbol)
             );
+    const sectorRows = await executor
+      .select()
+      .from(pickListBucketSectors)
+      .where(
+        inArray(
+          pickListBucketSectors.pickListId,
+          rows.map((row) => row.id)
+        )
+      )
+      .orderBy(
+        asc(pickListBucketSectors.pickListId),
+        asc(pickListBucketSectors.symbol)
+      );
     const result: PickListWithLatest[] = [];
     for (const row of rows) {
       const entry = latestByList.get(row.id);
@@ -390,6 +421,9 @@ export const createPickListRepository = (
         )
         .sort(comparePickListMembers);
       result.push({
+        bucketSectors: sectorRows
+          .filter((sector) => sector.pickListId === row.id)
+          .map(({ asOf, sector, symbol }) => ({ asOf, sector, symbol })),
         latest: {
           asOf: snapshot.asOf,
           id: snapshot.id,
@@ -606,7 +640,7 @@ export const createPickListRepository = (
       }
     },
 
-    setBucket: async (id, userId, bucketSymbol, basketId) => {
+    setBucket: async (id, userId, bucketSymbol, basketId, sectors) => {
       requireNonBlank(id, "id");
       requireNonBlank(userId, "userId");
       requireNonBlank(basketId, "basketId");
@@ -628,6 +662,18 @@ export const createPickListRepository = (
             .where(andWhere(eq(pickLists.id, id), eq(pickLists.userId, userId)))
             .returning({ id: pickLists.id });
           if (updated.length === 0) return null;
+          await transaction
+            .delete(pickListBucketSectors)
+            .where(eq(pickListBucketSectors.pickListId, id));
+          if (sectors.length > 0)
+            await transaction.insert(pickListBucketSectors).values(
+              sectors.map(({ asOf, sector, symbol: memberSymbol }) => ({
+                asOf,
+                pickListId: id,
+                sector,
+                symbol: memberSymbol,
+              }))
+            );
           return await loadOne(transaction, id, userId);
         });
       } catch (error) {

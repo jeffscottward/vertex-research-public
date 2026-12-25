@@ -395,6 +395,51 @@ describe("portfolioMonitor derivation", () => {
     });
   });
 
+  it("passes on the margin time only when the reader sends it", () => {
+    const at = new Date(GENERATED * 1000);
+    const marginAsOf = (overrides: Record<string, unknown>) =>
+      toPortfolioMonitorOutput(upstream(overrides), at).status.marginAsOf;
+    expect(marginAsOf({})).toBeUndefined();
+    expect(marginAsOf({ summaryAsOf: null })).toBeNull();
+    expect(marginAsOf({ summaryAsOf: GENERATED - 60 })).toBe(
+      new Date((GENERATED - 60) * 1000).toISOString()
+    );
+    expect(
+      marginAsOf({
+        accountMode: null,
+        modeError: "mismatch",
+        modeSource: null,
+        summaryAsOf: GENERATED,
+      })
+    ).toBeNull();
+  });
+
+  it("passes on the margin values of the account with the highest use", () => {
+    const highest = (overrides: Record<string, unknown>) =>
+      toPortfolioMonitorOutput(upstream(overrides), new Date(GENERATED * 1000))
+        .highestMarginUse;
+    const pair = {
+      EquityWithLoanValue: 100,
+      MaintMarginReq: 95,
+      complete: true,
+    };
+    expect(highest({})).toBeUndefined();
+    expect(highest({ highestMarginUse: null })).toBeNull();
+    expect(highest({ highestMarginUse: pair })).toEqual({
+      complete: true,
+      equityWithLoanValue: 100,
+      maintMarginReq: 95,
+    });
+    expect(
+      highest({
+        accountMode: null,
+        highestMarginUse: pair,
+        modeError: "mismatch",
+        modeSource: null,
+      })
+    ).toBeNull();
+  });
+
   it("reports a mode mismatch as an error and withholds every account value", () => {
     const output = toPortfolioMonitorOutput(
       upstream({

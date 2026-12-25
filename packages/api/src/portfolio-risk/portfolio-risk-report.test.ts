@@ -1,11 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import type { DailyClose } from "../basket-index.ts";
-import type {
-  PortfolioMonitorOutput,
-  PortfolioMonitorPosition,
-} from "../contracts/portfolio-monitor.ts";
 import { PortfolioRiskReportOutputSchema } from "../contracts/portfolio-risk.ts";
+import { position, snapshot } from "./portfolio-risk.test-support.ts";
 import {
   buildPortfolioRiskReport,
   type RiskHistory,
@@ -15,74 +12,6 @@ import {
 // Fictional positions and prices only.
 const now = new Date("2026-12-22T15:00:00.000Z");
 const DAYS = 120;
-
-const position = (
-  overrides: Partial<PortfolioMonitorPosition> = {}
-): PortfolioMonitorPosition => ({
-  avgPrice: null,
-  costBasis: null,
-  currency: "USD",
-  dailyPnl: null,
-  description: "AAA",
-  id: "1",
-  last: 100,
-  marketValue: 10_000,
-  position: 100,
-  realized: null,
-  secType: "STK",
-  symbol: "AAA",
-  unrealized: null,
-  unrealizedPct: null,
-  weightPct: null,
-  ...overrides,
-});
-
-const snapshot = (
-  positions: readonly PortfolioMonitorPosition[],
-  netLiquidation: number | null = 50_000
-): PortfolioMonitorOutput => ({
-  account: {
-    count: 1,
-    mode: "paper",
-    modeConfirmedAt: null,
-    modeError: null,
-    modeSource: "confirmed",
-  },
-  completed: [],
-  executions: [],
-  messages: [],
-  orders: [],
-  pnl: { daily: null, realized: null, unrealized: null },
-  positions: [...positions],
-  readOnly: true,
-  source: "ibkr-gateway",
-  status: {
-    clientId: 195,
-    connected: true,
-    dataAsOf: "2026-12-22T14:59:00.000Z",
-    gateway: "live",
-    generatedAt: "2026-12-22T14:59:30.000Z",
-    lastError: null,
-    ordersAsOf: null,
-    receivedAt: "2026-12-22T14:59:31.000Z",
-    since: null,
-  },
-  summary: {
-    availableFunds: null,
-    buyingPower: null,
-    cushion: null,
-    equityWithLoanValue: null,
-    excessLiquidity: null,
-    grossPositionValue: null,
-    initMarginReq: null,
-    leverage: null,
-    lookAheadExcessLiquidity: null,
-    maintMarginReq: null,
-    netLiquidation,
-    settledCash: null,
-    totalCashValue: null,
-  },
-});
 
 const dateAt = (day: number): string =>
   new Date(Date.UTC(2026, 0, 1 + day)).toISOString().slice(0, 10);
@@ -243,6 +172,7 @@ describe("buildPortfolioRiskReport", () => {
   const report = buildPortfolioRiskReport({
     history: histories,
     now,
+    quotes: new Map(),
     snapshot: portfolio,
   });
 
@@ -364,7 +294,7 @@ describe("buildPortfolioRiskReport", () => {
       /^SPY-beta stress: -5% -\$[\d,]+ \(-\d+\.\d% NLV\), -10% .*, -20% .*\. Net delta \$[\d,]+ \(SPY-beta weighted \$[\d,]+\), gamma .* per 1%, vega .* per vol point, theta .* per day\.$/u
     );
     expect(flags).toMatch(
-      /^1 name over 10% NLV: AAA \d+\.\d%; 1 pair above 0\.8 correlation: AAA\/BBB (0\.\d\d|1\.00)\. 10 positions not modelled\.$/u
+      /^1 name over 10% NLV: AAA \d+\.\d%; 1 pair above 0\.8 correlation: AAA\/BBB (0\.\d\d|1\.00)\. 10 positions not modelled\. Options that can turn into shares: 4 not fully checked\.$/u
     );
     expect(report.assumptions).toContain(
       "1 option had a mark outside the model range; volatility was set to the 1% or 500% bound."
@@ -373,10 +303,67 @@ describe("buildPortfolioRiskReport", () => {
 });
 
 describe("buildPortfolioRiskReport edge cases", () => {
+  it("counts the options that can turn into shares in the summary", () => {
+    const short = (id: string, contract: string, last: number) =>
+      position({
+        description: `AAA ${contract}`,
+        id,
+        last,
+        marketValue: -100 * last,
+        position: -1,
+        secType: "OPT",
+      });
+    const report = buildPortfolioRiskReport({
+      history: [],
+      now,
+      quotes: new Map([["AAA", { dividends: [], price: 100 }]]),
+      snapshot: snapshot([
+        short("1", "20261222 95 C", 5.5),
+        short("2", "20261224 90 C", 10.5),
+        short("3", "20270319 110 C", 3),
+        short("4", "no contract", 3),
+      ]),
+    });
+    expect(report.shareRisk.rows.map((row) => row.status)).toEqual([
+      "high",
+      "watch",
+      "clear",
+    ]);
+    // The longest line that the limits of the snapshot allow still fits the contract.
+    const long = (index: number) =>
+      `${String(index).padStart(2, "0")}${"W".repeat(22)}`;
+    const names = Array.from({ length: 60 }, (_, index) => long(index));
+    const closes = Array.from({ length: 80 }, (_, index) => ({
+      close: 100 * (1 + 0.01 * Math.sin(index)),
+      date: dateAt(index),
+    }));
+    const longest = buildPortfolioRiskReport({
+      history: names.map((symbol) => ({ closes, reason: null, symbol })),
+      now,
+      quotes: new Map(),
+      snapshot: snapshot([
+        ...names.map((symbol, index) =>
+          position({ id: `s${index}`, marketValue: 500_000_000, symbol })
+        ),
+        ...Array.from({ length: 440 }, (_, index) =>
+          short(`o${index}`, "no contract", 3)
+        ),
+      ]),
+    });
+    expect(longest.summary[2]?.length).toBeGreaterThan(400);
+    expect(PortfolioRiskReportOutputSchema.safeParse(longest).success).toBe(
+      true
+    );
+    expect(report.summary[2]).toMatch(
+      / Options that can turn into shares: 1 at risk now, 1 to watch, 1 not fully checked\.$/u
+    );
+  });
+
   it("reports an empty account without numbers it cannot know", () => {
     const report = buildPortfolioRiskReport({
       history: [],
       now,
+      quotes: new Map(),
       snapshot: snapshot([], null),
     });
     expect(report.valueAtRisk).toBeNull();
@@ -389,7 +376,7 @@ describe("buildPortfolioRiskReport edge cases", () => {
     expect(report.coverage.missingHistory).toEqual([
       { reason: "No daily history loaded", symbol: "SPY" },
     ]);
-    expect(report.assumptions).toHaveLength(5);
+    expect(report.assumptions).toHaveLength(6);
   });
 
   it("names the history failures when no closes load", () => {
@@ -399,6 +386,7 @@ describe("buildPortfolioRiskReport edge cases", () => {
         history("AAA", null),
       ],
       now,
+      quotes: new Map(),
       snapshot: snapshot([position({ marketValue: 1000 })], 0),
     });
     expect(report.valueAtRiskNote).toBe("No position has enough daily history");
@@ -424,6 +412,7 @@ describe("buildPortfolioRiskReport edge cases", () => {
         history("BBB", closesOf(market, 100, 70)),
       ],
       now,
+      quotes: new Map(),
       snapshot: snapshot([
         position({ id: "1", marketValue: 1000, symbol: "AAA" }),
         position({ id: "2", marketValue: 1000, symbol: "BBB" }),
@@ -451,6 +440,7 @@ describe("buildPortfolioRiskReport edge cases", () => {
         history("AAA", [{ close: 0, date: "2026-01-01" }]),
       ],
       now,
+      quotes: new Map(),
       snapshot: snapshot(
         [
           position({ id: "1", marketValue: 5000, symbol: "SPY" }),
@@ -475,6 +465,7 @@ describe("buildPortfolioRiskReport edge cases", () => {
       snapshot: snapshot([position({ symbol: "SPY", marketValue: 5000 })]),
       history: [history("SPY", null, "Market history endpoint not configured")],
       now,
+      quotes: new Map(),
     });
     expect(report.coverage.missingHistory).toEqual([
       { symbol: "SPY", reason: "Market history endpoint not configured" },
@@ -498,6 +489,7 @@ describe("buildPortfolioRiskReport edge cases", () => {
         ),
       ],
       now,
+      quotes: new Map(),
       snapshot: snapshot([
         ...names.map((symbol, index) =>
           position({ id: String(index), marketValue: 20_000, symbol })
@@ -540,6 +532,7 @@ describe("buildPortfolioRiskReport edge cases", () => {
         ),
       ],
       now,
+      quotes: new Map(),
     });
     expect(report.correlation.flaggedCount).toBe(210);
     expect(report.correlation.flagged).toHaveLength(200);

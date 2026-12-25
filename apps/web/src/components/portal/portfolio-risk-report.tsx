@@ -94,6 +94,100 @@ const DataTable = ({
   </ScrollRegion>
 );
 
+type ShareRiskRow = PortfolioRiskReportOutput["shareRisk"]["rows"][number];
+
+const SHARE_RISK_STATUS = {
+  clear: ["success", "Clear"],
+  high: ["destructive", "At risk now"],
+  incomplete: ["neutral", "Not fully checked"],
+  watch: ["warning", "Watch"],
+} as const satisfies Record<ShareRiskRow["status"], readonly [string, string]>;
+
+const shares = (value: number): string =>
+  `${value > 0 ? "+" : ""}${value.toLocaleString("en-US")}`;
+
+const optionName = (row: ShareRiskRow): string =>
+  `${row.underlying} ${row.expiry} ${row.strike} ${row.right}`;
+
+const ShareRisk = ({
+  report,
+}: {
+  readonly report: PortfolioRiskReportOutput;
+}) => {
+  const { cashSettled, feedProblem, notChecked, rows } = report.shareRisk;
+  const notes = [
+    rows.length === 0 && feedProblem === null && notChecked.length === 0
+      ? "No short stock or fund option, and no long one that expiry can turn into shares now."
+      : null,
+    notChecked.length === 0
+      ? null
+      : `${notChecked.length} option rows not checked (${[...new Set(notChecked)].join(", ")}): futures options, or contracts that cannot be read.`,
+    cashSettled === 0
+      ? null
+      : `${cashSettled} index option rows settle in cash and never create shares.`,
+  ].filter((note): note is string => note !== null);
+  return (
+    <Section id="risk-shares" title="Options that can turn into shares">
+      {feedProblem === null ? null : (
+        <p className="rounded-md border border-warning-border bg-warning-subtle px-3 py-2 text-sm text-warning-foreground">
+          {feedProblem}
+        </p>
+      )}
+      {rows.length === 0 ? null : (
+        <DataTable
+          caption="Short stock and fund options and options close to expiry, with the shares that an exercise creates; the worst first."
+          head={[
+            "Option",
+            "Status",
+            "Why",
+            "Net shares at expiry",
+            "Time value",
+            "Next ex-dividend (earliest estimate)",
+          ]}
+          label="Options that can turn into shares table"
+          rows={rows.map((row) => {
+            const [status, label] = SHARE_RISK_STATUS[row.status];
+            return [
+              row.id,
+              [
+                <div key="option">
+                  <p>{optionName(row)}</p>
+                  <p className="text-muted-foreground">
+                    {`${row.side} ${row.contracts}: ${row.shares === null ? "IBKR values do not show 100 shares per contract" : `${shares(row.shares)} shares if exercised`}`}
+                  </p>
+                </div>,
+                <StatusBadge key="status" status={status}>
+                  {label}
+                </StatusBadge>,
+                <ul
+                  className="max-w-xs space-y-1 whitespace-normal"
+                  key="reasons"
+                >
+                  {row.reasons.map((reason) => (
+                    <li key={reason}>{reason}</li>
+                  ))}
+                </ul>,
+                row.netSharesAtExpiry === null
+                  ? "Not calculated"
+                  : shares(row.netSharesAtExpiry),
+                usd(row.extrinsic, 2, "No mark or price"),
+                row.nextDividend === null
+                  ? "No estimate"
+                  : `from ${row.nextDividend.earliestExDate}, ${usd(row.nextDividend.amount, 2)}`,
+              ],
+            ];
+          })}
+        />
+      )}
+      {notes.map((note) => (
+        <p className={NOTE} key={note}>
+          {note}
+        </p>
+      ))}
+    </Section>
+  );
+};
+
 const ValueAtRisk = ({
   report,
 }: {
@@ -396,6 +490,7 @@ export const PortfolioRiskReport = ({
               ))}
             </ol>
           </section>
+          <ShareRisk report={report} />
           <ValueAtRisk report={report} />
           <Stress report={report} />
           <Greeks report={report} />

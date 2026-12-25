@@ -69,6 +69,26 @@ describe("fake options chain gateway", () => {
     expect(later.rows[20]?.call?.greeks?.delta).toBeGreaterThan(0.4);
   });
 
+  it("shows an evening without Yahoo quotes for the symbol STORED", async () => {
+    const nearest = OptionsChainOutputSchema.parse(
+      await gateway.chain({ symbol: "STORED" })
+    );
+    expect(nearest.storedQuotes?.quoteCount).toBe(0);
+    expect(nearest.rows[20]?.call).toMatchObject({
+      ask: null,
+      sources: { quote: null },
+    });
+    expect(nearest.rows[20]?.call).not.toHaveProperty("model");
+    const monthly = OptionsChainOutputSchema.parse(
+      await gateway.chain({ expiry: "2026-12-18", symbol: "STORED" })
+    );
+    expect(monthly.storedQuotes?.quoteCount).toBe(82);
+    expect(monthly.rows[20]?.put).toMatchObject({
+      model: { price: expect.any(Number) },
+      sources: { quote: "stored" },
+    });
+  });
+
   it("uses small strike steps for cheap symbols and fails on request", async () => {
     const cheap = createFakeOptionsChainGateway({
       now: new Date("2026-11-06T12:00:00Z"),

@@ -72,6 +72,15 @@ export type OptionsQuoteSnapshot = Readonly<{
   warning: string | null;
 }>;
 
+/** Usable bid and ask of one expiry from a stored chain snapshot (options-chain-stored.ts). */
+export type OptionsStoredQuoteSnapshot = Readonly<{
+  expiry: string;
+  quotes: readonly OptionsLiveQuote[];
+  snapshotAt: Date;
+  // The underlying price at the time of the snapshot.
+  spot: number | null;
+}>;
+
 export interface OptionsQuoteSource {
   /**
    * Reads live quotes of one expiry, or of the nearest open expiry when omitted. Throws

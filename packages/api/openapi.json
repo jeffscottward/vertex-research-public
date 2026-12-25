@@ -143556,6 +143556,17 @@
                         }
                       ]
                     },
+                    "laterSession": {
+                      "anyOf": [
+                        {
+                          "format": "date",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "levelNotes": {
                       "items": {
                         "enum": [
@@ -143757,6 +143768,7 @@
                   },
                   "required": [
                     "asOf",
+                    "laterSession",
                     "levelNotes",
                     "levels",
                     "minutes",
@@ -167525,6 +167537,218 @@
                         }
                       ]
                     },
+                    "shareRisk": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "cashSettled": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "feedProblem": {
+                          "anyOf": [
+                            {
+                              "maxLength": 300,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "notChecked": {
+                          "items": {
+                            "maxLength": 24,
+                            "type": "string"
+                          },
+                          "maxItems": 500,
+                          "type": "array"
+                        },
+                        "rows": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "contracts": {
+                                "exclusiveMinimum": 0,
+                                "type": "number"
+                              },
+                              "daysToExpiry": {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "expiry": {
+                                "maxLength": 10,
+                                "type": "string"
+                              },
+                              "extrinsic": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "id": {
+                                "maxLength": 24,
+                                "type": "string"
+                              },
+                              "moneynessPct": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "netSharesAtExpiry": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "nextDividend": {
+                                "anyOf": [
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "amount": {
+                                        "exclusiveMinimum": 0,
+                                        "type": "number"
+                                      },
+                                      "earliestExDate": {
+                                        "maxLength": 10,
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "amount",
+                                      "earliestExDate"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "price": {
+                                "anyOf": [
+                                  {
+                                    "exclusiveMinimum": 0,
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "priceSource": {
+                                "anyOf": [
+                                  {
+                                    "enum": [
+                                      "quote",
+                                      "last-known"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "reasons": {
+                                "items": {
+                                  "maxLength": 300,
+                                  "type": "string"
+                                },
+                                "maxItems": 8,
+                                "minItems": 1,
+                                "type": "array"
+                              },
+                              "right": {
+                                "enum": [
+                                  "call",
+                                  "put"
+                                ],
+                                "type": "string"
+                              },
+                              "shares": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "side": {
+                                "enum": [
+                                  "long",
+                                  "short"
+                                ],
+                                "type": "string"
+                              },
+                              "status": {
+                                "enum": [
+                                  "high",
+                                  "watch",
+                                  "incomplete",
+                                  "clear"
+                                ],
+                                "type": "string"
+                              },
+                              "strike": {
+                                "exclusiveMinimum": 0,
+                                "type": "number"
+                              },
+                              "underlying": {
+                                "maxLength": 24,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "contracts",
+                              "daysToExpiry",
+                              "expiry",
+                              "extrinsic",
+                              "id",
+                              "moneynessPct",
+                              "netSharesAtExpiry",
+                              "nextDividend",
+                              "price",
+                              "priceSource",
+                              "reasons",
+                              "right",
+                              "shares",
+                              "side",
+                              "status",
+                              "strike",
+                              "underlying"
+                            ],
+                            "type": "object"
+                          },
+                          "maxItems": 500,
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "cashSettled",
+                        "feedProblem",
+                        "notChecked",
+                        "rows"
+                      ],
+                      "type": "object"
+                    },
                     "stress": {
                       "additionalProperties": false,
                       "properties": {
@@ -167629,7 +167853,7 @@
                     },
                     "summary": {
                       "items": {
-                        "maxLength": 400,
+                        "maxLength": 600,
                         "type": "string"
                       },
                       "maxItems": 3,
@@ -167739,6 +167963,7 @@
                     "dataAsOf",
                     "greeks",
                     "netLiquidation",
+                    "shareRisk",
                     "stress",
                     "summary",
                     "valueAtRisk",
@@ -169206,6 +169431,33 @@
                       "maxItems": 500,
                       "type": "array"
                     },
+                    "highestMarginUse": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "complete": {
+                              "type": "boolean"
+                            },
+                            "equityWithLoanValue": {
+                              "type": "number"
+                            },
+                            "maintMarginReq": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "complete",
+                            "equityWithLoanValue",
+                            "maintMarginReq"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "messages": {
                       "items": {
                         "additionalProperties": false,
@@ -169664,6 +169916,17 @@
                           "anyOf": [
                             {
                               "maxLength": 300,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "marginAsOf": {
+                          "anyOf": [
+                            {
+                              "maxLength": 40,
                               "type": "string"
                             },
                             {
@@ -227957,6 +228220,16 @@
               "pattern": "^[A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?$",
               "type": "string"
             }
+          },
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "in": "query",
+            "name": "quoteFallback",
+            "required": false,
+            "schema": {
+              "const": "stored"
+            }
           }
         ],
         "responses": {
@@ -228278,6 +228551,30 @@
                                       }
                                     ]
                                   },
+                                  "model": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "gap": {
+                                        "anyOf": [
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "price": {
+                                        "minimum": 0,
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "gap",
+                                      "price"
+                                    ],
+                                    "type": "object"
+                                  },
                                   "openInterest": {
                                     "anyOf": [
                                       {
@@ -228341,7 +228638,8 @@
                                           {
                                             "enum": [
                                               "ibkr",
-                                              "yahoo"
+                                              "yahoo",
+                                              "stored"
                                             ],
                                             "type": "string"
                                           },
@@ -228598,6 +228896,30 @@
                                       }
                                     ]
                                   },
+                                  "model": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "gap": {
+                                        "anyOf": [
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "price": {
+                                        "minimum": 0,
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "gap",
+                                      "price"
+                                    ],
+                                    "type": "object"
+                                  },
                                   "openInterest": {
                                     "anyOf": [
                                       {
@@ -228661,7 +228983,8 @@
                                           {
                                             "enum": [
                                               "ibkr",
-                                              "yahoo"
+                                              "yahoo",
+                                              "stored"
                                             ],
                                             "type": "string"
                                           },
@@ -228895,6 +229218,50 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "storedQuotes": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "message": {
+                          "maxLength": 600,
+                          "type": "string"
+                        },
+                        "quoteCount": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "snapshotAt": {
+                          "anyOf": [
+                            {
+                              "format": "date-time",
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "source": {
+                          "anyOf": [
+                            {
+                              "maxLength": 64,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "message",
+                        "quoteCount",
+                        "snapshotAt",
+                        "source"
+                      ],
+                      "type": "object"
                     },
                     "symbol": {
                       "type": "string"
@@ -245938,6 +246305,849 @@
         ]
       }
     },
+    "/portfolio-monitor/margin-alert/chat-delivery": {
+      "post": {
+        "operationId": "marginAlert.recordChat",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "delivery": {
+                    "enum": [
+                      "sent",
+                      "failed"
+                    ],
+                    "type": "string"
+                  },
+                  "eventId": {
+                    "maxLength": 80,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "delivery",
+                  "eventId"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "committed": {
+                      "type": "boolean"
+                    },
+                    "delivery": {
+                      "enum": [
+                        "sent",
+                        "failed"
+                      ],
+                      "type": "string"
+                    },
+                    "eventId": {
+                      "maxLength": 80,
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "delivery",
+                    "eventId",
+                    "committed"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "BAD_REQUEST"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Invalid request",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 400
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "400"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "UNAUTHORIZED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Authentication required",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 401
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "401"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "FORBIDDEN"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Forbidden",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "403"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "NOT_CONFIGURED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Portfolio monitor endpoint not configured",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "STORAGE_ERROR"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Margin alert storage: database request failed",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "503"
+          }
+        },
+        "summary": "Scheduler: acknowledge chat fallback delivery of a pending margin alert",
+        "tags": [
+          "Portfolio monitor"
+        ]
+      }
+    },
+    "/portfolio-monitor/margin-alert/check": {
+      "post": {
+        "operationId": "marginAlert.check",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dryRun": {
+                    "default": false,
+                    "type": "boolean"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "accountMode": {
+                      "anyOf": [
+                        {
+                          "enum": [
+                            "live",
+                            "paper"
+                          ],
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "action": {
+                      "enum": [
+                        "noop",
+                        "in-flight",
+                        "prune-active",
+                        "clear-pending",
+                        "alert",
+                        "recovery"
+                      ],
+                      "type": "string"
+                    },
+                    "activeAlertKeys": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "checkedAt": {
+                      "format": "date-time",
+                      "type": "string",
+                      "x-native-type": "date"
+                    },
+                    "dataState": {
+                      "enum": [
+                        "fresh",
+                        "stale",
+                        "waiting",
+                        "off-hours",
+                        "not-reported"
+                      ],
+                      "type": "string"
+                    },
+                    "delivery": {
+                      "anyOf": [
+                        {
+                          "enum": [
+                            "sent",
+                            "not-configured",
+                            "failed",
+                            "dry-run"
+                          ],
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "dryRun": {
+                      "type": "boolean"
+                    },
+                    "marginAsOf": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "marginUseComplete": {
+                      "type": "boolean"
+                    },
+                    "marginUseLevel": {
+                      "anyOf": [
+                        {
+                          "enum": [
+                            "ok",
+                            "warning",
+                            "critical"
+                          ],
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "marginUsePct": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "ntfyConfigured": {
+                      "type": "boolean"
+                    },
+                    "pendingChat": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "body": {
+                              "type": "string"
+                            },
+                            "eventId": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "enum": [
+                                "alert",
+                                "recovery"
+                              ],
+                              "type": "string"
+                            },
+                            "title": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "body",
+                            "kind",
+                            "title",
+                            "eventId"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "plannedAlert": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "body": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "enum": [
+                                "alert",
+                                "recovery"
+                              ],
+                              "type": "string"
+                            },
+                            "title": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "body",
+                            "kind",
+                            "title"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "staleReason": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "accountMode",
+                    "action",
+                    "activeAlertKeys",
+                    "checkedAt",
+                    "dataState",
+                    "delivery",
+                    "dryRun",
+                    "marginAsOf",
+                    "marginUseComplete",
+                    "marginUseLevel",
+                    "marginUsePct",
+                    "ntfyConfigured",
+                    "pendingChat",
+                    "plannedAlert",
+                    "staleReason"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "BAD_REQUEST"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Invalid request",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 400
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "400"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "UNAUTHORIZED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Authentication required",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 401
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "401"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "FORBIDDEN"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Forbidden",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "403"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "NOT_CONFIGURED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Portfolio monitor endpoint not configured",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "STORAGE_ERROR"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Margin alert storage: database request failed",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "503"
+          }
+        },
+        "summary": "Scheduler: read the IBKR margin use and margin data age, and send an alert when a limit is crossed (read-only for the account)",
+        "tags": [
+          "Portfolio monitor"
+        ]
+      }
+    },
     "/portfolio-monitor/snapshot": {
       "get": {
         "operationId": "portfolioMonitor.snapshot",
@@ -246323,6 +247533,33 @@
                       },
                       "maxItems": 500,
                       "type": "array"
+                    },
+                    "highestMarginUse": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "complete": {
+                              "type": "boolean"
+                            },
+                            "equityWithLoanValue": {
+                              "type": "number"
+                            },
+                            "maintMarginReq": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "complete",
+                            "equityWithLoanValue",
+                            "maintMarginReq"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "messages": {
                       "items": {
@@ -246782,6 +248019,17 @@
                           "anyOf": [
                             {
                               "maxLength": 300,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "marginAsOf": {
+                          "anyOf": [
+                            {
+                              "maxLength": 40,
                               "type": "string"
                             },
                             {
@@ -272153,6 +273401,12 @@
                         },
                         "inSpec": {
                           "type": "boolean"
+                        },
+                        "multiplier": {
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991,
+                          "minimum": -9007199254740991,
+                          "type": "integer"
                         },
                         "plannedEntry": {
                           "exclusiveMinimum": 0,

@@ -53,8 +53,9 @@ export const FlowFailedBreakSignalSchema = z
     /** Every level that the same candle confirmed. */
     levels: z.array(z.enum(FLOW_FAILED_BREAK_LEVELS)).min(1).max(3),
     /**
-     * True when a session minute before `t` is not stored. A late fill can still add, change or remove
-     * this signal.
+     * True when a session minute before `t` is not stored or has fewer than 55 covered seconds
+     * (FLOW_FUTURES_RULES.minCoveredSeconds). The signal can be wrong, and a later fill can still add,
+     * change or remove it.
      */
     provisional: z.boolean(),
     /** `long`: closed back above a swept low. `short`: closed back below a swept high. */
@@ -68,6 +69,11 @@ export const FlowFailedBreaksSchema = z
   .object({
     /** End of the newest stored minute of the session that the rules may use, or null. */
     asOf: timestamp.nullable(),
+    /**
+     * New York date of the newest NYSE session that started at least 11 minutes ago, when it is later
+     * than `session`: the tape stopped before it. Else null. Never set in the state `ok`.
+     */
+    laterSession: z.iso.date().nullable(),
     /** Every reason why a previous-day or overnight level is missing. */
     levelNotes: z
       .array(z.enum(FLOW_FAILED_BREAK_LEVEL_NOTES))
@@ -81,8 +87,8 @@ export const FlowFailedBreaksSchema = z
       })
       .strict(),
     /**
-     * Regular-session minutes (09:30-16:00 New York). `expected` runs to the server clock, so a tape
-     * that stopped shows as missing minutes.
+     * Regular minutes (09:30-16:00 New York) of `session`. `expected` runs to the server clock, so a
+     * tape that stopped in the session shows as missing minutes; see `laterSession` for the days after.
      */
     minutes: z
       .object({
@@ -95,7 +101,7 @@ export const FlowFailedBreaksSchema = z
     /** The study and its verdict belong to exactly this version of the rules. */
     rulesVersion: z.literal(FLOW_FAILED_BREAK_RULES_VERSION),
     schemaVersion: z.literal(FLOW_FAILED_BREAKS_VERSION),
-    /** New York date of the newest session whose regular hours have started, or null. */
+    /** New York date of the newest session whose regular hours had started at the newest stored minute, or null. */
     session: z.iso.date().nullable(),
     signals: z
       .array(FlowFailedBreakSignalSchema)

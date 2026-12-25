@@ -29,7 +29,7 @@ from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 SCHEMA = "vertex-portfolio-snapshot-v1"
 HEALTH_SCHEMA = "vertex-portfolio-health-v1"
 SOURCE = "ibkr-gateway"
@@ -341,6 +341,7 @@ class PortfolioState:
             self.pnl_req = {}
             self.pnl_acct = {"daily": None, "unrealized": None, "realized": None}
             self.summary = {}
+            self.summary_ts = None  # last account summary value (margin, equity, cash)
             self.orders_buf, self.orders = {}, []
             self.orders_ts = None
             self.completed_buf, self.completed = [], []
@@ -461,6 +462,7 @@ class PortfolioState:
         with self.lock:
             self.summary.setdefault(str(account), {})[tag] = value
             self._touch()
+            self.summary_ts = self.data_ts
 
     def accountSummaryEnd(self, reqId):
         self._feed_done("summary")
@@ -558,6 +560,21 @@ class PortfolioState:
         with self.lock:
             return {con for (acct, con), p in self.positions.items() if acct == self.main_acct and p["position"]}
 
+    def _highest_margin_use(self):
+        """Margin values of the account nearest to its limit; the summary totals can hide it.
+        `complete` is False when some account sent no usable pair: the real highest use can be higher."""
+        best, best_use, complete = None, None, True
+        for acct in set(self.accounts) | set(self.summary):
+            tags = self.summary.get(acct, {})
+            maint, equity = num(tags.get("MaintMarginReq")), num(tags.get("EquityWithLoanValue"))
+            if maint is None or equity is None:
+                complete = False
+                continue
+            use = 0.0 if maint <= 0 else maint / equity if equity > 0 else float("inf")
+            if best_use is None or use > best_use:
+                best, best_use = {"MaintMarginReq": maint, "EquityWithLoanValue": equity}, use
+        return None if best is None else dict(best, complete=complete)
+
     def snapshot(self):
         with self.lock:
             live = self.state == "live" and not self.mode.mismatch
@@ -607,7 +624,9 @@ class PortfolioState:
                 "accountCount": len(self.accounts), "dataAsOf": self.data_ts if live else None,
                 # Until the core feeds have ended (state live), account data is unknown: withhold it
                 # instead of showing a partial book as if it were complete.
-                "ordersAsOf": self.orders_ts if live else None, "summary": totals if live else {},
+                "ordersAsOf": self.orders_ts if live else None,
+                "summaryAsOf": self.summary_ts if live else None, "summary": totals if live else {},
+                "highestMarginUse": self._highest_margin_use() if live else None,
                 "pnl": dict(self.pnl_acct) if live else {"daily": None, "unrealized": None, "realized": None},
                 "positions": rows[:MAX_ROWS] if live else [],
                 "orders": [dict(o) for o in self.orders[:MAX_ROWS]] if live else [],

@@ -12,12 +12,15 @@ import { useState } from "react";
 // Options chain for one expiry. Desktop: calls left, strike in the middle, puts right.
 // Narrow screens: a Calls/Puts switch and one table that scrolls sideways. The at-the-money
 // row is highlighted; in-the-money cells are shaded. A bid or ask from IBKR has a dotted
-// underline, screen-reader text naming the source and a visible legend under the table.
+// underline, a stored (past) one and its model price and gap are in italics; both have
+// screen-reader text naming the source and a visible legend under the table.
 // Read-only: no order controls.
 
 type ColumnKey =
   | "bid"
   | "ask"
+  | "model"
+  | "gap"
   | "last"
   | "volume"
   | "openInterest"
@@ -50,6 +53,16 @@ type Column = Readonly<{ key: ColumnKey; label: string; title: string }>;
 const COLUMNS: readonly Column[] = [
   { key: "bid", label: "Bid", title: "Bid" },
   { key: "ask", label: "Ask", title: "Ask" },
+  {
+    key: "model",
+    label: "Model",
+    title: "Model price: what the other strikes of this expiry imply",
+  },
+  {
+    key: "gap",
+    label: "Gap",
+    title: "Gap: model price minus the mid of bid and ask. Not proven.",
+  },
   { key: "last", label: "Last", title: "Last trade price" },
   { key: "volume", label: "Vol", title: "Volume" },
   { key: "openInterest", label: "OI", title: "Open interest" },
@@ -140,7 +153,9 @@ const GREEK_SET_LABELS: Readonly<Record<GreekSet, string>> = {
 const COLUMN_SETS: Readonly<Record<GreekSet, readonly Column[]>> = {
   core: COLUMNS,
   higher: [
-    ...COLUMNS.filter((column) => ["bid", "ask", "iv"].includes(column.key)),
+    ...COLUMNS.filter((column) =>
+      ["bid", "ask", "model", "gap", "iv"].includes(column.key)
+    ),
     ...HIGHER_ORDER_COLUMNS,
   ],
 };
@@ -164,6 +179,10 @@ const cellValue = (contract: OptionContract, key: ColumnKey): number | null => {
     case "openInterest":
     case "iv":
       return contract[key];
+    case "model":
+      return contract.model?.price ?? null;
+    case "gap":
+      return contract.model?.gap ?? null;
     default:
       return contract.greeks?.[key] ?? null;
   }
@@ -184,6 +203,10 @@ const NO_LAMBDA_PRICE: MissingCell = {
   text: "no price",
   title: "Lambda (Λ) needs a positive option price",
 };
+const STORED_LAMBDA_PRICE: MissingCell = {
+  text: "no live price",
+  title: "Lambda (Λ) is not computed from a stored quote",
+};
 
 // The reason shown in place of a null value (status language rule 2), by column.
 // Greek columns without an entry (the higher-order set) use NO_GREEKS.
@@ -192,9 +215,19 @@ const MISSING_CELLS: Readonly<Partial<Record<ColumnKey, MissingCell>>> = {
   bid: NO_QUOTE,
   delta: NO_GREEKS,
   gamma: NO_GREEKS,
+  gap: {
+    text: "no gap",
+    title:
+      "The gap needs a model price and a recent quote with a bid and a normal spread",
+  },
   iv: { text: "no IV", title: "IV not computed by the source" },
   lambda: NO_GREEKS,
   last: { text: "no trade" },
+  model: {
+    text: "no model",
+    title:
+      "The model price needs an expiry after today and at least six usable quotes at other strikes, on both sides of this one",
+  },
   openInterest: {
     text: "no OI",
     title: "Open interest not sent by the source",
@@ -211,7 +244,10 @@ const missingCell = (
 ): MissingCell | null => {
   if (contract === null) return NO_CONTRACT;
   if (cellValue(contract, key) !== null) return null;
-  if (key === "lambda" && contract.greeks !== null) return NO_LAMBDA_PRICE;
+  if (key === "lambda" && contract.greeks !== null)
+    return contract.sources.quote === "stored"
+      ? STORED_LAMBDA_PRICE
+      : NO_LAMBDA_PRICE;
   return MISSING_CELLS[key] ?? NO_GREEKS;
 };
 
@@ -221,7 +257,12 @@ const valueText = (value: number, key: ColumnKey): string => {
     case "ask":
     case "last":
     case "lambda":
+    case "model":
       return fixed(value, 2);
+    case "gap": {
+      const text = fixed(value, 2);
+      return Number(text) > 0 ? `+${text}` : text;
+    }
     case "volume":
     case "openInterest":
       return value.toLocaleString("en-US");
@@ -249,11 +290,10 @@ export const formatCell = (
   contract: OptionContract | null,
   key: ColumnKey
 ): string => {
-  if (contract === null) return NO_CONTRACT.text;
-  const value = cellValue(contract, key);
-  if (value !== null) return valueText(value, key);
-  if (key === "lambda" && contract.greeks !== null) return NO_LAMBDA_PRICE.text;
-  return (MISSING_CELLS[key] ?? NO_GREEKS).text;
+  const value = contract === null ? null : cellValue(contract, key);
+  return value === null
+    ? (missingCell(contract, key) as MissingCell).text
+    : valueText(value, key);
 };
 /** The `title` of a cell without a value: the full cause, when the short reason needs one. */
 export const cellTitle = (
@@ -304,7 +344,7 @@ const inTheMoney = (
   return row[side]?.inTheMoney ?? false;
 };
 
-// Tight horizontal padding: 23 columns must fit a laptop-width panel without scrolling.
+// Tight horizontal padding: the split table has 29 columns, and a narrow panel scrolls sideways.
 const headClass =
   "h-9 whitespace-nowrap px-1.5 text-right font-medium text-[11px] text-muted-foreground";
 const cellClass = "h-10 whitespace-nowrap px-1.5 text-right tabular-nums";
@@ -323,8 +363,36 @@ const HeadCells = ({ columns }: { readonly columns: readonly Column[] }) =>
     </th>
   ));
 
+type QuoteMark = Readonly<{
+  className: string;
+  columns: readonly ColumnKey[];
+  label: string;
+  legend: string;
+}>;
 const LIVE_QUOTE_LABEL = `${OPTIONS_CHAIN_SOURCE_LABELS.ibkr} live quote`;
-const LIVE_QUOTE_LEGEND = ` A dotted underline marks an ${LIVE_QUOTE_LABEL}.`;
+// The quote sources that are marked; an unmarked quote is the delayed Yahoo one.
+const QUOTE_MARKS: Readonly<Record<"ibkr" | "stored", QuoteMark>> = {
+  ibkr: {
+    className: "underline decoration-dotted underline-offset-4",
+    columns: ["bid", "ask"],
+    label: LIVE_QUOTE_LABEL,
+    legend: ` A dotted underline marks an ${LIVE_QUOTE_LABEL}.`,
+  },
+  stored: {
+    className: "text-muted-foreground italic",
+    // The model price and gap of a stored quote come from the same snapshot.
+    columns: ["bid", "ask", "model", "gap"],
+    label: "stored quote",
+    legend: " Italics mark a stored quote and its model price and gap.",
+  },
+};
+
+const quoteMarkOf = (
+  contract: OptionContract | null
+): keyof typeof QUOTE_MARKS | null => {
+  const source = contract?.sources.quote;
+  return source === "ibkr" || source === "stored" ? source : null;
+};
 
 const ContractCells = ({
   columns,
@@ -336,23 +404,24 @@ const ContractCells = ({
   readonly shaded: boolean;
 }) =>
   columns.map((column) => {
-    // The live pair, as opposed to the delayed Yahoo quote.
-    const live =
-      (column.key === "bid" || column.key === "ask") &&
-      contract?.sources.quote === "ibkr";
+    const source = quoteMarkOf(contract);
+    const mark =
+      source !== null &&
+      missingCell(contract, column.key) === null &&
+      QUOTE_MARKS[source].columns.includes(column.key)
+        ? QUOTE_MARKS[source]
+        : null;
     return (
       <td
-        className={cn(
-          cellClass,
-          shaded && itmClass,
-          live && "underline decoration-dotted underline-offset-4"
-        )}
-        data-quote-source={live ? "ibkr" : undefined}
+        className={cn(cellClass, shaded && itmClass, mark?.className)}
+        data-quote-source={mark === null ? undefined : source}
         key={column.key}
         title={cellTitle(contract, column.key)}
       >
         {formatCell(contract, column.key)}
-        {live ? <span className="sr-only"> ({LIVE_QUOTE_LABEL})</span> : null}
+        {mark === null ? null : (
+          <span className="sr-only"> ({mark.label})</span>
+        )}
       </td>
     );
   });
@@ -519,11 +588,17 @@ export const OptionsChainTable = ({
   const atm = atmIndex(chain.rows, chain.spot);
   const rows = windowRows(chain.rows, atm, strikes);
   const atmStrike = chain.rows[atm]?.strike ?? null;
-  // Which sides of the shown rows have a marked cell: the legend follows the view.
-  const liveSides = {
-    call: rows.some((row) => row.call?.sources.quote === "ibkr"),
-    put: rows.some((row) => row.put?.sources.quote === "ibkr"),
+  // The legends of the marked cells on the given sides of the shown rows: they follow the view.
+  const legendOf = (sides: readonly ("call" | "put")[]): string => {
+    const shown = new Set(
+      rows.flatMap((row) => sides.map((item) => quoteMarkOf(row[item])))
+    );
+    return (["ibkr", "stored"] as const)
+      .map((source) => (shown.has(source) ? QUOTE_MARKS[source].legend : ""))
+      .join("");
   };
+  const splitLegend = legendOf(["call", "put"]);
+  const sideLegend = legendOf([side]);
   if (chain.rows.length === 0)
     return (
       <p className="p-4 text-muted-foreground text-sm" role="status">
@@ -596,16 +671,22 @@ export const OptionsChainTable = ({
         Showing {rows.length} of {chain.rows.length} strikes. Shaded cells are
         in the money.
         {/* Wide screens show both sides; narrow screens show the chosen side. */}
-        {liveSides.call || liveSides.put ? (
+        {splitLegend === "" ? null : (
           <span className="hidden lg:inline" data-quote-legend="split">
-            {LIVE_QUOTE_LEGEND}
+            {splitLegend}
           </span>
-        ) : null}
-        {liveSides[side] ? (
+        )}
+        {sideLegend === "" ? null : (
           <span className="lg:hidden" data-quote-legend={side}>
-            {LIVE_QUOTE_LEGEND}
+            {sideLegend}
           </span>
-        ) : null}
+        )}
+      </p>
+      <p className="px-4 pb-3 text-muted-foreground text-xs" data-model-note="">
+        Model is the price that the other strikes of this expiry imply; the
+        quotes of the strike itself are left out. Gap is Model minus the mid of
+        bid and ask, in dollars per share. Not proven: in a test on stored
+        chains, trades on large gaps lost money after bid, ask and commissions.
       </p>
     </div>
   );

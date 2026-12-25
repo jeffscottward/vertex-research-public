@@ -288,6 +288,8 @@ describe("agent API key scope", () => {
       "connectivity.health",
       "connectivity.checkAlerts",
       "connectivity.recordAlertChat",
+      "marginAlert.check",
+      "marginAlert.recordChat",
       "breadth90.collect",
       "breadth90.get",
       "marketReadouts.get",

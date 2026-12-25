@@ -9,7 +9,7 @@ import { captureMockEvidence, findLayoutProblems } from "./helpers/evidence.ts";
 
 // Portfolio > Risk (card vertex-quants-md-risk-report). The E2E server has no ibkr-monitor URL, so
 // the browser's snapshot and risk report requests are stubbed. The stubbed report is built by the
-// real report engine from fictional positions and made-up daily closes. Read-only page: it has
+// real report engine from fictional positions, quotes and made-up daily closes. Read-only page: it has
 // no order control.
 
 const snapshot = fixtureSnapshot({
@@ -32,6 +32,26 @@ const snapshot = fixtureSnapshot({
       secType: "OPT",
       symbol: "MOCKB",
     }),
+    // A held spread that expires today, and a short put close to an exercise.
+    ...(
+      [
+        ["4004", "MOCKD 20261222 90 C", 2, 10.05],
+        ["4005", "MOCKD 20261222 95 C", -2, 5.05],
+        ["4006", "MOCKD 20270319 110 P", -1, 10.03],
+        ["4007", "MOCKD 20270319 97 C", -1, 6.4],
+        ["4008", "MOCKE 20270319 60 C", -1, 1.2],
+      ] as const
+    ).map(([id, description, quantity, last]) =>
+      fixturePosition({
+        description,
+        id,
+        last,
+        marketValue: quantity * last * 100,
+        position: quantity,
+        secType: "OPT",
+        symbol: description.slice(0, 5),
+      })
+    ),
     fixturePosition({
       description: "MOCKC",
       id: "4003",
@@ -61,6 +81,7 @@ const closes = (daily: (index: number) => number): DailyClose[] => {
 const report = buildPortfolioRiskReport({
   snapshot: {
     ...snapshot,
+    status: { ...snapshot.status, dataAsOf: "2026-12-22T14:59:00.000Z" },
     summary: { ...snapshot.summary, netLiquidation: 60_000 },
   },
   history: [
@@ -78,6 +99,18 @@ const report = buildPortfolioRiskReport({
     },
   ],
   now: new Date("2026-12-22T15:00:00.000Z"),
+  quotes: new Map([
+    [
+      "MOCKD",
+      {
+        dividends: [
+          { amount: 0.6, exDate: "2026-06-22" },
+          { amount: 0.6, exDate: "2026-09-21" },
+        ],
+        price: 100,
+      },
+    ],
+  ]),
 });
 
 for (const viewport of [
@@ -104,6 +137,12 @@ for (const viewport of [
     await expect(view.getByRole("heading", { name: "Summary" })).toBeVisible();
     await expect(view.locator("ol > li")).toHaveCount(3);
     await expect(view.getByText("Over 10%").first()).toBeVisible();
+    const shares = view.getByRole("region", {
+      name: "Options that can turn into shares table",
+    });
+    await expect(shares.getByText("At risk now")).toHaveCount(3);
+    await expect(shares.getByText("Not fully checked")).toHaveCount(1);
+    await expect(shares.getByText("Clear")).toHaveCount(1);
     await expect(
       view.getByRole("region", { name: "Value at risk table" })
     ).toBeVisible();

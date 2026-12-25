@@ -1,7 +1,7 @@
 // What: builds the read-only portfolio risk report (ibkrMonitor.riskReport) from one positions
 // snapshot and daily closes: historical 1-day VaR and ES (full repricing), concentration over 10%
-// of net liquidation, return correlation over 0.8, SPY-beta stress at -5/-10/-20%, net Greeks and a
-// 3-line summary. Card vertex-quants-md-risk-report; see docs/vertex-rebuild/portfolio-risk-report.md.
+// of net liquidation, return correlation over 0.8, SPY-beta stress at -5/-10/-20%, net Greeks,
+// options that can turn into shares (share-risk.ts) and a 3-line summary. Card vertex-quants-md-risk-report; see docs/vertex-rebuild/portfolio-risk-report.md.
 // Why: the Portfolio page showed positions but no combined risk view.
 // Pure function of its inputs, no I/O. Research numbers only: nothing here places, changes or
 // cancels an order, and no risk setting, cap or gate is read or changed.
@@ -28,6 +28,7 @@ import {
   type PortfolioRiskSkip,
   type PortfolioRiskStressScenario,
   type PortfolioRiskVar,
+  type PortfolioShareRisk,
 } from "../contracts/portfolio-risk.ts";
 import {
   blackScholes,
@@ -47,6 +48,8 @@ import {
   returnColumns,
   tailRisk,
 } from "./portfolio-risk-math.ts";
+import { buildShareRisk } from "./share-risk.ts";
+import type { UnderlyingQuote } from "./underlying-quote.ts";
 
 export type RiskHistory = Readonly<{
   symbol: string;
@@ -58,6 +61,8 @@ export type RiskHistory = Readonly<{
 export type PortfolioRiskInput = Readonly<{
   snapshot: PortfolioMonitorOutput;
   history: readonly RiskHistory[];
+  // Current price and dividends of the underlyings of shareRiskSymbols(snapshot, now).
+  quotes: ReadonlyMap<string, UnderlyingQuote>;
   now: Date;
 }>;
 
@@ -492,12 +497,28 @@ const stressLine = (
   return `${stress} Net delta ${dollars(greeks.deltaDollars)}${weighted}, gamma ${dollars(greeks.gammaDollarsPer1Pct)} per 1%, vega ${dollars(greeks.vegaPerVolPoint)} per vol point, theta ${dollars(greeks.thetaPerDay)} per day.`;
 };
 
+const shareRiskText = ({ notChecked, rows }: PortfolioShareRisk): string => {
+  const count = (status: PortfolioShareRisk["rows"][number]["status"]) =>
+    rows.filter((row) => row.status === status).length;
+  const parts = [
+    [count("high"), "at risk now"],
+    [count("watch"), "to watch"],
+    [count("incomplete") + notChecked.length, "not fully checked"],
+  ]
+    .filter(([size]) => size !== 0)
+    .map(([size, label]) => `${size} ${label}`);
+  return parts.length === 0
+    ? ""
+    : ` Options that can turn into shares: ${parts.join(", ")}.`;
+};
+
 const flagLine = (
   rows: readonly PortfolioRiskConcentrationRow[],
   pairs: readonly PortfolioRiskCorrelationPair[],
   pairCount: number,
   nlvKnown: boolean,
-  skipped: number
+  skipped: number,
+  shareRisk: PortfolioShareRisk
 ): string => {
   const heavy = rows.filter((row) => row.flagged);
   const concentration = nlvKnown
@@ -525,13 +546,14 @@ const flagLine = (
         )}`;
   const left =
     skipped === 0 ? "" : ` ${plural(skipped, "position")} not modelled.`;
-  return `${concentration}; ${correlated}.${left}`;
+  return `${concentration}; ${correlated}.${left}${shareRiskText(shareRisk)}`;
 };
 
 /** The whole report. `history` holds one entry per symbol of riskReportSymbols(snapshot). */
 export const buildPortfolioRiskReport = ({
   snapshot,
   history,
+  quotes,
   now,
 }: PortfolioRiskInput): PortfolioRiskReportOutput => {
   const nlv = snapshot.summary.netLiquidation;
@@ -542,6 +564,13 @@ export const buildPortfolioRiskReport = ({
     history.map((entry) => [upper(entry.symbol), entry])
   );
   const prices = underlyingPrices(snapshot.positions, historyBySymbol);
+
+  const shareRisk = buildShareRisk({
+    lastPrices: prices,
+    now,
+    quotes,
+    snapshot,
+  });
 
   const instruments: Instrument[] = [];
   const skipped: PortfolioRiskSkip[] = [];
@@ -624,6 +653,7 @@ export const buildPortfolioRiskReport = ({
       `VaR and ES replay each of the last ${PORTFOLIO_RISK_MAX_OBSERVATIONS} or fewer daily returns of every name on today's positions; options are repriced one day closer to expiry.`,
       `Option volatility is implied from each IBKR option mark (Black-Scholes, ${RISK_FREE_RATE * 100}% rate, no dividends) and held constant in the stress and the Greeks.`,
       `Stress moves each name by its daily-return beta to ${PORTFOLIO_RISK_BENCHMARK} times the ${PORTFOLIO_RISK_BENCHMARK} move; names without a beta are left out of the stress and count as 0 in the beta-weighted delta.`,
+      "An option can turn into shares when it is in the money at expiry or when the holder of a short option exercises early. The next ex-dividend date is estimated from past dividends. Adjusted contracts are found by their value only.",
       "Concentration compares market value and dollar delta per underlying with net liquidation.",
       ...(clamped === 0
         ? []
@@ -649,6 +679,7 @@ export const buildPortfolioRiskReport = ({
     dataAsOf: snapshot.status.dataAsOf,
     greeks,
     netLiquidation: nlv,
+    shareRisk,
     stress: { benchmark: PORTFOLIO_RISK_BENCHMARK, betas, scenarios },
     summary: [
       varLine(valueAtRisk, note),
@@ -658,7 +689,8 @@ export const buildPortfolioRiskReport = ({
         correlated.flagged,
         correlated.flaggedCount,
         base !== null,
-        skipped.length
+        skipped.length,
+        shareRisk
       ),
     ],
     valueAtRisk,

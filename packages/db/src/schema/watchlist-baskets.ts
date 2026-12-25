@@ -219,6 +219,29 @@ export const pickListMembers = pgTable(
   ]
 );
 
+// The sector of each bucket member as of the last Make or Refresh bucket. A same-date re-import
+// deletes the snapshot it replaces, so without this copy a member the re-import dropped would lose
+// its sector while its bucket still holds it. Members without a known sector have no row.
+export const pickListBucketSectors = pgTable(
+  "pick_list_bucket_sectors",
+  {
+    pickListId: text("pick_list_id")
+      .notNull()
+      .references(() => pickLists.id, { onDelete: "cascade" }),
+    symbol: text("symbol").notNull(),
+    sector: text("sector").notNull(),
+    /** Date of the snapshot that named the sector. */
+    asOf: date("as_of").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.pickListId, table.symbol] }),
+    check(
+      "pick_list_bucket_sectors_fields_check",
+      sql`${table.symbol} ~ '^[A-Z][A-Z0-9.\\-]{0,9}$' and char_length(trim(${table.sector})) between 1 and 60`
+    ),
+  ]
+);
+
 // Operator's options plays (research ideas with defined risk). Options only; never orders.
 // legs: [{ side, right, strike, expiry, quantity }]; validated by the repository on write and
 // shape-checked here (non-empty array). Defined risk is required: max_loss_usd > 0 and
@@ -287,6 +310,8 @@ export type PickList = typeof pickLists.$inferSelect;
 export type PickListSnapshot = typeof pickListSnapshots.$inferSelect;
 
 export type PickListMember = typeof pickListMembers.$inferSelect;
+
+export type PickListBucketSector = typeof pickListBucketSectors.$inferSelect;
 
 export type Play = typeof plays.$inferSelect;
 

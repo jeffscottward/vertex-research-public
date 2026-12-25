@@ -18,6 +18,7 @@ const MIN_SIGNAL_MATCH_PCT = 95;
 const MAX_RETURN_GAP_PCT = 10;
 const MIN_ERROR_FREE_SESSIONS = 10;
 const VERTEX_MAX_LOSS_PCT_CAP = 2;
+const US_OPTION_MULTIPLIER = 100;
 
 export const evaluatePaperToLiveReadiness = (
   input: PaperReadinessInput
@@ -147,7 +148,10 @@ export const evaluatePostTradeReview = (
         : fill.plannedEntry - fill.actualEntry;
     const slippageBps = (rawEntryDiff / fill.plannedEntry) * 10_000;
     totalSlippageBps += slippageBps;
-    totalSlippageDollars += rawEntryDiff * fill.actualSize;
+    totalSlippageDollars +=
+      rawEntryDiff *
+      fill.actualSize *
+      (fill.multiplier ?? US_OPTION_MULTIPLIER);
 
     const fillTags = new Set<string>(fill.deviationTags);
     if (!fill.inSpec) {

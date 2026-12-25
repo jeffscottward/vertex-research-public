@@ -125,6 +125,10 @@ def trading_days(ordered: Sequence[date]) -> list[date]:
     return [d for d in days if d.weekday() < 5 and not is_nyse_holiday(d) and d not in SPECIAL_CLOSURES]
 
 
+class MissingBarsError(ValueError):
+    """The stored files have no regular bars where the study needs them."""
+
+
 def build_nq_days(contracts: dict[str, dict[date, list[Bar]]]) -> tuple[list[Day], dict]:
     """The front contract of a session has the most RTH volume in the previous session (rule 1)."""
     volume: dict[date, dict[str, float]] = defaultdict(dict)
@@ -147,7 +151,11 @@ def build_nq_days(contracts: dict[str, dict[date, list[Bar]]]) -> tuple[list[Day
         previous = rth(contracts[front][previous_day])
         if front_last is not None and front != front_last:
             rolls.append(day.isoformat())
-            shift = previous[-1].close - rth(contracts[front_last][previous_day])[-1].close
+            old = rth(contracts[front_last].get(previous_day, []))
+            if not old:
+                raise MissingBarsError(f"no regular bars of contract {front_last} on {previous_day}, the day before the "
+                                       f"roll to {front}, fetch them first")
+            shift = previous[-1].close - old[-1].close
             closes = [c + shift for c in closes]
         front_last = front
         closes.append(previous[-1].close)
@@ -386,7 +394,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--resamples", type=int, default=10_000)
     ap.add_argument("--out", required=True)
     a = ap.parse_args(argv)
-    days, info = build_nq_days(load_contracts(a.nq))
+    try:
+        days, info = build_nq_days(load_contracts(a.nq))
+    except MissingBarsError as error:
+        ap.error(str(error))
     if info["missing"]:
         ap.error(f"no bars for {len(info['missing'])} trading days, fetch them first: {info['missing'][:10]}")
     result = {"spec": "docs/specs/strategies/failed-break-reversion-nq.md", "data": info,

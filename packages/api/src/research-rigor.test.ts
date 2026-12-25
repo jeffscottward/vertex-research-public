@@ -166,7 +166,7 @@ describe("researchRigor oRPC procedures", () => {
     const postTrade = await client.researchRigor.evaluatePostTradeReview({
       fills: [
         {
-          actualEntry: 2.0,
+          actualEntry: 2.1,
           actualExit: 2.8,
           actualSize: 1,
           deviationTags: [],
@@ -183,6 +183,8 @@ describe("researchRigor oRPC procedures", () => {
       ],
     });
     expect(postTrade.planAdherencePct).toBe(100);
+    // One option contract is 100 shares when the caller sends no multiplier.
+    expect(postTrade.totalSlippageDollars).toBe(10);
 
     const micro = await client.researchRigor.analyzeMicrostructure({
       bookSnapshot: { ask: 100.1, askQty: 100, bid: 100, bidQty: 300 },

@@ -50,6 +50,7 @@ export {
   formatConnectivityAlert,
   formatConnectivityRecovery,
 } from "./connectivity-health.ts";
+export { assessMargin } from "./margin-alert.ts";
 export type {
   AccountProfileOutput,
   AddressCreateInput,
@@ -332,6 +333,7 @@ export {
   OPTIMIZATION_ANALYTICS_VERSION,
   PROFILE_BINS,
 } from "./optimization-analytics.ts";
+export { crrParams, priceCrr } from "./options/binomial-tree.ts";
 export {
   type BlackScholesInput,
   type BlackScholesResult,
