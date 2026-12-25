@@ -1532,7 +1532,7 @@ class Extend130Test(unittest.TestCase):
             with self.assertRaises(vh.BadRequest, msg=bad):
                 vh.validate({"symbol": [bad]}, now=NOW)
 
-    def test_health_reports_1_9_0(self):
+    def test_health_reports_the_version(self):
         svc, _gw, _c = make_service()
         self.assertEqual(svc.health()[1]["version"], "1.9.0")
 
@@ -4282,7 +4282,6 @@ class FakeDepthGateway:
     def __init__(self, clock):
         self.clock = clock
         self.is_connected = True
-        self.depth_cap_reached = False
         self.next_id = 500
         self.subscribed = []
         self.unsubscribed = []
@@ -4350,7 +4349,7 @@ class DepthStreamAndHistoryTest(unittest.TestCase):
         self.assertIsNotNone(feed.live_snapshot(10, 1005.0))
         self.assertIsNone(feed.live_snapshot(11, 1005.0))
 
-    def test_depth_stream_lifecycle_off_switch_and_cap_halt(self):
+    def test_depth_stream_lifecycle_and_off_switch(self):
         t = [1000.0]
         gw = FakeDepthGateway(lambda: t[0])
         with tempfile.TemporaryDirectory() as tmp:
@@ -4382,14 +4381,101 @@ class DepthStreamAndHistoryTest(unittest.TestCase):
             self.assertTrue(ds.feeds["ES"].attached())
             self.assertTrue(ds.feeds["NQ"].attached())
             self.assertIn("depth_on", events)
-            # Cap code 309 on gateway releases BOTH feeds and halts stream
-            gw.depth_cap_reached = True
-            t[0] = 1041.0
+
+    def _slot_server(self, held=0):
+        """The real IbGateway with a client that allows 3 depth slots and refuses the next request with error 309.
+        `held` slots belong to someone else. server.stick = seconds the server keeps the next cancelled slot.
+        server.peak = the most subscriptions the service itself had open at one time, a refused one included."""
+        t = [1000.0]
+        gw = vh.IbGateway("/nonexistent", clock=lambda: t[0])
+
+        class Server:
+            slots = {}  # request id -> None (open) or the time when the server frees it
+            asked, refused = [], []
+            own, stick, peak = set(), 0.0, 0
+
+            def isConnected(self):
+                return True
+
+            def reqMktDepth(self, rid, spec, *_args):
+                self.asked.append((t[0] - 1000.0, spec))
+                self.own = self.own | {rid}
+                self.peak = max(self.peak, len(self.own))
+                self.slots = {k: free for k, free in self.slots.items() if free is None or free > t[0]}
+                if len(self.slots) >= 3:
+                    self.refused.append((t[0] - 1000.0, spec))
+                    self.own = self.own - {rid}
+                    gw.on_error(rid, 309, "Max number (3) of market depth requests has been reached")
+                    return
+                self.slots[rid] = None
+
+            def cancelMktDepth(self, rid, _smart):
+                self.own = self.own - {rid}
+                if rid in self.slots:
+                    self.slots[rid], self.stick = t[0] + self.stick, 0.0
+
+        server = gw._client = Server()
+        server.slots = {"other-%d" % i: None for i in range(held)}
+        server.asked, server.refused = [], []
+        gw.ready.set()
+        gw.depth_collect = 0.001
+        gw._contract = lambda req, remaining=None: ({"conId": 1, "localSymbol": req["symbol"]}, 1, 0.25)
+        gw._resolved_spec = lambda req, info: req["symbol"]
+        return t, gw, server, vh.DepthStream(gw, clock=lambda: t[0])
+
+    def test_error_309_on_a_one_shot_leaves_the_stream_subscribed(self):
+        """2026-12-23: IBKR kept the slot of a cancelled one-shot and refused the next one a minute later."""
+        t, gw, server, ds = self._slot_server()
+        spy, codes = vh.validate_depth(q(symbol="SPY")), []
+        for second in range(300):
+            t[0] = 1000.0 + second
             ds.step()
-            self.assertIsNotNone(ds.halted)
-            self.assertFalse(ds.feeds["ES"].attached())
-            self.assertFalse(ds.feeds["NQ"].attached())
-            self.assertEqual(ds.feeds["ES"].state(t[0], ds.reason()), "halted")
+            self.assertTrue(ds.feeds["ES"].attached() and ds.feeds["NQ"].attached())
+            for feed in ds.feeds.values():
+                gw.depth_update(feed.req_id, 0, 0, 1, 6000.0, 5.0, None)
+            if second % 60 == 4:
+                server.stick = 65.0 if second == 64 else 0.0
+                try:
+                    gw.fetch_depth(spy, lambda: None)
+                    codes.append(None)
+                except vh.IbError as e:
+                    codes.append(e.code)
+        self.assertEqual(codes, [None, None, 309, None, None])  # one refused snapshot, the next one works
+        self.assertEqual([s for _, s in server.asked if s != "SPY"], ["ES", "NQ"])  # subscribed once, never again
+        self.assertEqual((server.peak, ds.reason()), (3, None))
+        self.assertEqual({f.state(t[0], ds.reason()) for f in ds.feeds.values()}, {"live"})
+
+    def test_the_off_switch_gives_both_slots_back_to_ibkr(self):
+        t, _gw, server, ds = self._slot_server()
+        ds.step()
+        self.assertEqual((len(server.own), len(server.slots)), (2, 2))
+        with tempfile.TemporaryDirectory() as tmp:
+            ds.off_file = os.path.join(tmp, "depth-off")
+            with open(ds.off_file, "w", encoding="utf-8") as f:
+                f.write("1")
+            t[0] = 1001.0
+            ds.step()
+        self.assertEqual(len(server.own), 0)  # cancelMktDepth was sent for both
+
+    def test_error_309_on_a_feed_is_retried_with_backoff_until_a_slot_is_free(self):
+        t, gw, server, ds = self._slot_server(held=2)
+        for second in range(1500):
+            t[0] = 1000.0 + second
+            if second == 1100:
+                server.slots.pop("other-0")
+            ds.step()
+            for feed in ds.feeds.values():
+                if feed.attached() and not feed.done.is_set():
+                    gw.depth_update(feed.req_id, 0, 0, 1, 6000.0, 5.0, None)
+            if second == 1000:
+                nq = ds.feeds["NQ"]
+                self.assertEqual((ds.feeds["ES"].state(t[0]), nq.state(t[0])), ("live", "down"))
+                self.assertIn("Max number (3)", nq.cause())
+        self.assertEqual([at for at, s in server.asked if s == "ES"], [0.0])  # ES has its slot and keeps it
+        # Refused in one pass, dropped in the next one (+1 s); then the waits 30, 60, 120, 240, 300, 300 s.
+        self.assertEqual([at for at, s in server.asked if s == "NQ"], [0.0, 31.0, 92.0, 213.0, 454.0, 755.0, 1056.0, 1357.0])
+        self.assertEqual([at for at, _ in server.refused], [0.0, 31.0, 92.0, 213.0, 454.0, 755.0, 1056.0])
+        self.assertEqual((server.peak, nq.state(t[0]), nq.delay), (2, "live", vh.DEPTH_RETRY_SECONDS))
 
     def test_gateway_error_317_309_and_farm_notices_route_to_depth_feed(self):
         t = [2000.0]
@@ -4413,9 +4499,14 @@ class DepthStreamAndHistoryTest(unittest.TestCase):
         self.assertEqual(feed.book.snapshot(10)[0], [])
         gw.on_error(-1, 1101, "Connectivity between IBKR and Trader Workstation has been restored- data lost")
         self.assertTrue(feed.done.is_set())
-        # Cap code 309 on another req_id sets depth_cap_reached latch
-        gw.on_error(999, vh.DEPTH_CAP_CODE, "Max number (3) of market depth requests has been reached")
-        self.assertTrue(gw.depth_cap_reached)
+        # Error 309 fails only the request that got it
+        other = vh.DepthFeed("NQ")
+        other.attach({"conId": 2, "localSymbol": "NQZ6"}, 0.25, 702, 2008.0)
+        gw.holders[702] = other
+        gw.on_error(999, 309, "Max number (3) of market depth requests has been reached")
+        self.assertFalse(other.done.is_set())
+        gw.on_error(702, 309, "Max number (3) of market depth requests has been reached")
+        self.assertEqual((other.done.is_set(), other.error.code), (True, 309))
 
     def test_service_depth_reuses_live_stream_and_serves_depth_history_and_health(self):
         svc, gw, clock = make_service()
@@ -4506,9 +4597,9 @@ class LiveDomTest(unittest.TestCase):
         off = feed.live_dom_book(10, 1002.0, halted="switched off")
         self.assertEqual(off["bids"], [])
         self.assertEqual(off["depthStream"]["state"], "off")
-        halted = feed.live_dom_book(10, 1002.0, halted="account U1234567 cap")
-        self.assertEqual(halted["depthStream"]["state"], "halted")
-        self.assertNotIn("U1234567", halted["depthStream"]["error"])
+        redacted = feed.live_dom_book(10, 1002.0, halted="account U1234567 cap")
+        self.assertEqual(redacted["depthStream"]["state"], "off")
+        self.assertNotIn("U1234567", redacted["depthStream"]["error"])
 
     def test_tape_feed_rollover_clears_ring_and_live_volume_signs_caches_and_caps(self):
         feed = vh.TapeFeed("ES")

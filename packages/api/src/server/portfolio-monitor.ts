@@ -174,6 +174,8 @@ export const VertexPortfolioUpstreamSchema = z
     ordersAsOf: epoch.nullable(),
     // Service 1.2.0 and later: the last account summary callback.
     summaryAsOf: epoch.nullable().optional(),
+    // Service 1.3.0 and later: the last time when no account had a position.
+    noPositionsAsOf: epoch.nullable().optional(),
     // Service 1.2.0 and later: margin values of the account with the highest margin use.
     highestMarginUse: z
       .object({
@@ -467,6 +469,7 @@ export const withholdOnModeMismatch = (
           dataAsOf: null,
           ordersAsOf: null,
           marginAsOf: null,
+          noPositionsAsOf: null,
         },
         summary: toSummary({}),
         highestMarginUse: null,
@@ -505,6 +508,9 @@ export const toPortfolioMonitorOutput = (
       ...(document.summaryAsOf === undefined
         ? {}
         : { marginAsOf: isoOrNull(document.summaryAsOf) }),
+      ...(document.noPositionsAsOf === undefined
+        ? {}
+        : { noPositionsAsOf: isoOrNull(document.noPositionsAsOf) }),
       generatedAt: iso(document.generatedAt),
       receivedAt: receivedAt.toISOString(),
       lastError:

@@ -19,6 +19,7 @@ interface SnapshotOptions {
   connected?: boolean;
   equity?: number | null;
   maintenance?: number | null;
+  noPositionsMinutes?: number | null | undefined;
   now?: Date;
   reportsTime?: boolean;
   sinceMinutes?: number | null;
@@ -56,6 +57,14 @@ const snapshot = (options: SnapshotOptions = {}): PortfolioMonitorOutput => {
             marginAsOf:
               asOfMinutes === null ? null : minutesBefore(now, asOfMinutes),
           }),
+      ...(options.noPositionsMinutes === undefined
+        ? {}
+        : {
+            noPositionsAsOf:
+              options.noPositionsMinutes === null
+                ? null
+                : minutesBefore(now, options.noPositionsMinutes),
+          }),
       ordersAsOf: null,
       receivedAt: now.toISOString(),
       since: sinceMinutes === null ? null : minutesBefore(now, sinceMinutes),
@@ -78,24 +87,6 @@ const snapshot = (options: SnapshotOptions = {}): PortfolioMonitorOutput => {
       totalCashValue: null,
     },
   };
-};
-
-const POSITION: PortfolioMonitorOutput["positions"][number] = {
-  avgPrice: 1,
-  costBasis: 1,
-  currency: "USD",
-  dailyPnl: null,
-  description: "SPY",
-  id: "1",
-  last: 1,
-  marketValue: 1,
-  position: 1,
-  realized: null,
-  secType: "OPT",
-  symbol: "SPY",
-  unrealized: null,
-  unrealizedPct: null,
-  weightPct: null,
 };
 
 const at = (pct: number, options: SnapshotOptions = {}): MarginAssessment =>
@@ -152,18 +143,28 @@ describe("assessMargin", () => {
     });
   });
 
-  it("does not call unchanged values stale in an account without positions", () => {
-    const flat = snapshot({ asOfMinutes: 200, maintenance: 0 });
-    expect(assessMargin(flat, NOW).dataState).toBe("fresh");
-    // `positions` covers one account: with two, or an unknown number, an old zero is unknown.
-    for (const count of [0, 2])
-      expect(
-        assessMargin({ ...flat, account: { ...flat.account, count } }, NOW)
-          .dataState
-      ).toBe("stale");
-    // With a position, an old zero is unknown.
-    expect(assessMargin({ ...flat, positions: [POSITION] }, NOW)).toMatchObject(
-      { dataState: "stale", usePct: null }
+  it("counts the age of a zero margin from the last time without positions", () => {
+    const zero = (noPositionsMinutes?: number | null, asOfMinutes = 200) =>
+      at(0, { asOfMinutes, noPositionsMinutes });
+    // No position now, or a first position 19 minutes ago: IBKR had no 20 minutes to send values.
+    for (const minutes of [0, 19])
+      expect(zero(minutes)).toMatchObject({
+        dataState: "fresh",
+        useLevel: "ok",
+        usePct: 0,
+      });
+    // Null: a position during the whole session. Undefined: a reader before 1.3.0.
+    for (const minutes of [20, null, undefined])
+      expect(zero(minutes)).toMatchObject({
+        dataState: "stale",
+        staleReason: "the last IBKR account update is 200 min old",
+        usePct: null,
+      });
+    // A newer account value counts, although the last time without positions is old.
+    expect(zero(300, 19).dataState).toBe("fresh");
+    // A margin requirement comes from a position, so only its own time counts.
+    expect(at(10, { asOfMinutes: 200, noPositionsMinutes: 0 }).dataState).toBe(
+      "stale"
     );
   });
 

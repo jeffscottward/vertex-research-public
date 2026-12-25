@@ -414,6 +414,25 @@ describe("portfolioMonitor derivation", () => {
     ).toBeNull();
   });
 
+  it("passes on the last time without positions only when the service sends it", () => {
+    const noPositionsAsOf = (overrides: Record<string, unknown>) =>
+      toPortfolioMonitorOutput(upstream(overrides), new Date(GENERATED * 1000))
+        .status.noPositionsAsOf;
+    expect(noPositionsAsOf({})).toBeUndefined();
+    expect(noPositionsAsOf({ noPositionsAsOf: null })).toBeNull();
+    expect(noPositionsAsOf({ noPositionsAsOf: GENERATED - 60 })).toBe(
+      new Date((GENERATED - 60) * 1000).toISOString()
+    );
+    expect(
+      noPositionsAsOf({
+        accountMode: null,
+        modeError: "mismatch",
+        modeSource: null,
+        noPositionsAsOf: GENERATED,
+      })
+    ).toBeNull();
+  });
+
   it("passes on the margin values of the account with the highest use", () => {
     const highest = (overrides: Record<string, unknown>) =>
       toPortfolioMonitorOutput(upstream(overrides), new Date(GENERATED * 1000))
