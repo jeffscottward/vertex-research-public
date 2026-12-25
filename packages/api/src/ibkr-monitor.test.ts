@@ -9,6 +9,10 @@ import { ORPCError } from "@orpc/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "./client.ts";
+import {
+  IBKR_SCANNER_PRESET_INFO,
+  IBKR_SCANNER_PRESETS,
+} from "./contracts/ibkr-scanner.ts";
 import { createApiContext } from "./server/context.ts";
 import {
   AGENT_API_KEY_PROCEDURE_ROOTS,
@@ -22,9 +26,11 @@ import {
   fetchIbkrMonitorRoundHandles,
   fetchIbkrMonitorVolatility,
   fetchIbkrMonitorSnapshot,
+  fetchIbkrScanner,
   ibkrBridgeGateway,
   setIbkrMonitorFetchOptionsForTesting,
   toIbkrMonitorOutput,
+  toIbkrScannerOutput,
   toMarketVolatility,
   toRoundHandleCheck,
 } from "./server/ibkr-monitor.ts";
@@ -502,11 +508,12 @@ describe("ibkrMonitor mapping", () => {
 });
 
 describe("ibkrMonitor proxy (read-only allow-list)", () => {
-  it("allows only the GET snapshot, health and volatility paths on a loopback http base", () => {
+  it("allows only the GET snapshot, health, volatility and scanner paths on a loopback http base", () => {
     expect(IBKR_MONITOR_ALLOWED_PATHS).toEqual([
       "/api/snapshot",
       "/api/health",
       "/api/volatility",
+      "/api/scanner",
     ]);
     expect(buildIbkrMonitorUrl(BASE, "/api/snapshot")).toBe(
       "http://127.0.0.1:3461/api/snapshot"
@@ -518,6 +525,7 @@ describe("ibkrMonitor proxy (read-only allow-list)", () => {
       "/api/ibkr-2fa",
       "/api/ibkr-2fa?action=cooldown",
       "/api/volatility?x=1",
+      "/api/scanner?preset=top-momentum",
       "/api/snapshot/../ibkr-2fa",
       "/",
       "/ws/reentry",
@@ -1277,6 +1285,190 @@ describe("ibkrMonitor market volatility", () => {
       503
     );
     expect(AGENT_API_KEY_READ_PROCEDURES.has("ibkrMonitor.volatility")).toBe(
+      false
+    );
+  });
+});
+
+// Shape of ibkr-monitor GET /api/scanner (server/scanner.mjs). The price fields are always null there.
+const scannerItem = (overrides: Record<string, unknown> = {}) => ({
+  benchmark: null,
+  changePct: null,
+  conId: "1001",
+  distance: null,
+  exchange: "NASDAQ",
+  impliedVolatility: null,
+  industry: null,
+  lastPrice: null,
+  marketName: "NMS",
+  projection: null,
+  rank: 1,
+  sector: null,
+  symbol: "AAA",
+  volume: null,
+  ...overrides,
+});
+const scannerAnswer = (overrides: Record<string, unknown> = {}) => ({
+  asOf: "2026-10-21T14:00:00.000Z",
+  error: null,
+  items: [
+    scannerItem(),
+    scannerItem({
+      exchange: "NYSE",
+      industry: "Insurance",
+      rank: 2,
+      sector: "Financial",
+      symbol: "BRK.B",
+    }),
+  ],
+  status: { bridge: "live", dataAsOf: SERVER_MS, lastError: "", stale: false },
+  ...overrides,
+});
+
+describe("ibkrMonitor scanner", () => {
+  it("sends the preset with the filters it reports, for every preset", async () => {
+    for (const preset of IBKR_SCANNER_PRESETS) {
+      const doFetch = vi.fn(async (_url: string, _init?: RequestInit) =>
+        jsonResponse(scannerAnswer())
+      );
+      const output = await fetchIbkrScanner(BASE, preset, {
+        fetch: doFetch as never,
+        now: () => at,
+      });
+      expect(doFetch).toHaveBeenCalledTimes(1);
+      const [target, init] = doFetch.mock.calls[0] ?? [];
+      const url = new URL(String(target));
+      const info = IBKR_SCANNER_PRESET_INFO[preset];
+      expect(url.origin + url.pathname).toBe(`${BASE}/api/scanner`);
+      expect(Object.fromEntries(url.searchParams)).toEqual({
+        abovePrice: String(info.minPrice),
+        aboveVolume: String(info.minVolume),
+        preset,
+        rows: "50",
+      });
+      expect(init?.method).toBe("GET");
+      expect(output).toMatchObject({
+        filters: {
+          minPrice: info.minPrice,
+          minVolume: info.minVolume,
+          rows: 50,
+        },
+        preset,
+        receivedAt: at.toISOString(),
+        scanCode: info.scanCode,
+      });
+    }
+  });
+
+  it("keeps rank, symbol and the texts IBKR sent, and drops the rest", () => {
+    const output = toIbkrScannerOutput(scannerAnswer(), "top-momentum", at);
+    expect(output.items).toEqual([
+      {
+        exchange: "NASDAQ",
+        industry: null,
+        rank: 1,
+        sector: null,
+        symbol: "AAA",
+      },
+      {
+        exchange: "NYSE",
+        industry: "Insurance",
+        rank: 2,
+        sector: "Financial",
+        symbol: "BRK.B",
+      },
+    ]);
+    expect(output).toMatchObject({
+      asOf: "2026-10-21T14:00:00.000Z",
+      error: null,
+    });
+  });
+
+  it("states why a scan did not run and removes account codes", () => {
+    const output = toIbkrScannerOutput(
+      scannerAnswer({
+        error: `IBKR bridge is disconnected for ${FAKE_ACCOUNT}`,
+        items: [],
+        status: { bridge: "disconnected", stale: true },
+      }),
+      "high-iv-options",
+      at
+    );
+    expect(output).toMatchObject({
+      error: "IBKR bridge is disconnected for [account]",
+      items: [],
+    });
+    expect(
+      toIbkrScannerOutput(
+        scannerAnswer({ status: { bridge: "live", stale: true } }),
+        "top-momentum",
+        at
+      ).error
+    ).toBe("ibkr-monitor marked the scan as stale");
+    expect(
+      toIbkrScannerOutput(
+        scannerAnswer({ items: [scannerItem({ sector: " " })] }),
+        "top-momentum",
+        at
+      ).items[0]?.sector
+    ).toBeNull();
+  });
+
+  it("refuses an answer with an unexpected shape", () => {
+    for (const raw of [
+      {},
+      scannerAnswer({ asOf: "today" }),
+      scannerAnswer({ items: [scannerItem({ symbol: "bad symbol" })] }),
+      scannerAnswer({
+        items: Array.from({ length: 51 }, () => scannerItem()),
+      }),
+    ])
+      expect(() => toIbkrScannerOutput(raw, "top-momentum", at)).toThrow(
+        /unexpected shape/u
+      );
+  });
+
+  it("is operator-only and maps a busy or missing service to its error", async () => {
+    const doFetch = vi.fn(async () => jsonResponse(scannerAnswer()));
+    setIbkrMonitorFetchOptionsForTesting({ fetch: doFetch });
+    const input = { preset: "top-momentum" } as const;
+    await expectCode(
+      clientFor(null, BASE).ibkrMonitor.scanner(input),
+      "UNAUTHORIZED",
+      401
+    );
+    await expectCode(
+      clientFor(session("outsider"), BASE).ibkrMonitor.scanner(input),
+      "FORBIDDEN",
+      403
+    );
+    expect(doFetch).not.toHaveBeenCalled();
+    const operator = clientFor(session("operator"), BASE);
+    expect((await operator.ibkrMonitor.scanner(input)).items).toHaveLength(2);
+    await expect(
+      operator.ibkrMonitor.scanner({ preset: "TOP_PERC_GAIN" as never })
+    ).rejects.toMatchObject({ status: 400 });
+    expect(doFetch).toHaveBeenCalledTimes(1);
+    for (const [status, message] of [
+      [502, "ibkr-monitor returned HTTP 502"],
+      [503, "ibkr-monitor already runs 2 scans"],
+      [504, "IBKR did not answer the scan in time"],
+    ] as const) {
+      setIbkrMonitorFetchOptionsForTesting({
+        fetch: async () => jsonResponse({ error: "x" }, { status }),
+      });
+      await expect(operator.ibkrMonitor.scanner(input)).rejects.toMatchObject({
+        code: "UNAVAILABLE",
+        message: expect.stringContaining(message),
+        status: 503,
+      });
+    }
+    await expectCode(
+      clientFor(session("operator"), null).ibkrMonitor.scanner(input),
+      "NOT_CONFIGURED",
+      503
+    );
+    expect(AGENT_API_KEY_READ_PROCEDURES.has("ibkrMonitor.scanner")).toBe(
       false
     );
   });

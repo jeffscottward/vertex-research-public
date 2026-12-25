@@ -34,7 +34,8 @@ import { storageNotConfiguredMessage } from "./storage-not-configured.ts";
 // collector, operator agent WRITE key; a read key gets 403 from requireOperator and a session gets
 // 403 here) classifies every pushed row and replaces the run of its date. list (portal read)
 // returns the newest run filtered by list, P/S and market cap, each row with the insider-buying
-// flag from the stored SEC Form 4 purchases of the last 30 days. Research only: no order path.
+// flag from the stored SEC Form 4 purchases of the last 30 days. sectors names the sector of the
+// symbols of an IBKR scan from the same run. Research only: no order path.
 
 const api = implement(appContract).$context<ApiContext>();
 
@@ -213,4 +214,37 @@ const list = api.valuationScan.list
     };
   });
 
-export const valuationScanRouter = { collect, list };
+/** Stored forms of a class share: IBKR writes BRK.B, the stock universe BRK-B or BRK.B. */
+const storedForms = (symbol: string): string[] => {
+  const [root, suffix] = symbol.split(/[.-]/u);
+  return suffix === undefined
+    ? [symbol]
+    : [`${root}-${suffix}`, `${root}.${suffix}`];
+};
+
+const sectors = api.valuationScan.sectors
+  .use(requireOperator)
+  .handler(async ({ context, input, errors }) => {
+    const failures = errors as unknown as Failures;
+    const repository = repositoryFor(context, failures);
+    const run = await storage(failures, () => repository.latestRun());
+    if (run === null) return { asOf: null, items: [] };
+    const symbols = [...new Set(input.symbols)];
+    const rows = await storage(failures, () =>
+      repository.sectorsOf(run.asOf, symbols.flatMap(storedForms))
+    );
+    const bySymbol = new Map(rows.map((row) => [row.symbol, row]));
+    return {
+      asOf: run.asOf,
+      items: symbols.flatMap((symbol) => {
+        const row = storedForms(symbol)
+          .map((form) => bySymbol.get(form))
+          .find((found) => found !== undefined);
+        return row === undefined
+          ? []
+          : [{ industry: row.industry, sector: row.sector, symbol }];
+      }),
+    };
+  });
+
+export const valuationScanRouter = { collect, list, sectors };

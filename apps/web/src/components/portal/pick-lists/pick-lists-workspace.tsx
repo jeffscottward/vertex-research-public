@@ -37,6 +37,12 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { useCallback, useEffect, useId, useState } from "react";
+import type { IbkrScannerGateway } from "../ibkr-scanner/ibkr-scanner-client.ts";
+import { IbkrScannerPanel } from "../ibkr-scanner/ibkr-scanner-panel.tsx";
+import {
+  QUADRANT_CHIP,
+  QUADRANT_LABELS,
+} from "../sector-rotation/sector-rotation-chart.tsx";
 import { PickListImportPanel } from "./pick-list-import-panel.tsx";
 import { PickListProposalPanel } from "./pick-list-proposal-panel.tsx";
 import {
@@ -48,13 +54,10 @@ import {
   type PickListGateway,
   STATUS_LABELS,
 } from "./pick-lists-client.ts";
-import {
-  QUADRANT_CHIP,
-  QUADRANT_LABELS,
-} from "../sector-rotation/sector-rotation-chart.tsx";
 
 export interface PickListsWorkspaceProps {
   readonly gateway?: PickListGateway;
+  readonly scannerGateway?: IbkrScannerGateway;
 }
 
 type ScreenState =
@@ -458,6 +461,7 @@ const PickListCard = ({
 
 export const PickListsWorkspace = ({
   gateway: suppliedGateway,
+  scannerGateway,
 }: PickListsWorkspaceProps) => {
   const [gateway] = useState(
     () => suppliedGateway ?? createBrowserPickListGateway()
@@ -510,10 +514,15 @@ export const PickListsWorkspace = ({
       {loaded ? (
         <PickListProposalPanel gateway={gateway} lists={items} />
       ) : null}
+      <IbkrScannerPanel
+        {...(scannerGateway === undefined ? {} : { gateway: scannerGateway })}
+        onSaved={() => void load()}
+        save={gateway.import}
+      />
       <PickListImportPanel gateway={gateway} onImported={() => void load()} />
       {loaded && items.length === 0 ? (
         <p className="text-muted-foreground text-sm">
-          No pick lists. Import one above.
+          No pick lists. Save a scan or import a list above.
         </p>
       ) : null}
       {items.map((list) => (
