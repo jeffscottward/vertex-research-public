@@ -101,7 +101,7 @@ const askedUrl = (doFetch: Mock<DeployStatusFetch>): URL =>
 /** Nothing live, with the reason on every value. */
 const expectNothingLive = (result: OrderMarketRead, reason: string): void => {
   expect(result.asOf).toBeNull();
-  expect(result.halt).toEqual({ kind: null, reason, state: "unknown" });
+  expect(result.halt).toEqual({ kind: null, reason, state: "unconfirmed" });
   for (const row of [result.underlying, ...result.legs])
     expect(row).toMatchObject({ quote: null, quoteReason: reason });
 };
@@ -214,7 +214,7 @@ describe("createHistoryOrderMarket, halt", () => {
     expect(result.halt).toEqual({
       kind: null,
       reason: "missing",
-      state: "unknown",
+      state: "unconfirmed",
     });
     expect(result.legs[0]?.quote).toEqual({ ask: 1.42, bid: 1.38 });
   });
@@ -225,7 +225,7 @@ describe("createHistoryOrderMarket, halt", () => {
       const haltOf = async (halted: number) =>
         (await read(document({ underlying: stock({ dataType, halted }) })))
           .halt;
-      const unknown = { reason: "not-live", state: "unknown" };
+      const unknown = { reason: "not-live", state: "unconfirmed" };
       expect(await haltOf(0)).toEqual({ ...unknown, kind: null });
       expect(await haltOf(1)).toEqual({ ...unknown, kind: "general" });
       expect(await haltOf(2)).toEqual({ ...unknown, kind: "volatility" });
@@ -236,7 +236,7 @@ describe("createHistoryOrderMarket, halt", () => {
     "never takes the halt value %j as not halted",
     async (halted) => {
       const result = await read(document({ underlying: stock({ halted }) }));
-      expect(result.halt.state).toBe("unknown");
+      expect(result.halt.state).toBe("unconfirmed");
     }
   );
 
@@ -244,7 +244,7 @@ describe("createHistoryOrderMarket, halt", () => {
     const result = await read(
       document({ underlying: stock({ halted: undefined }) })
     );
-    expect(result.halt.state).toBe("unknown");
+    expect(result.halt.state).toBe("unconfirmed");
   });
 });
 
@@ -274,9 +274,9 @@ describe("createHistoryOrderMarket, quotes", () => {
     [
       "failed at IBKR",
       { ask: null, bid: null, dataType: null, error: "ib_error" },
-      "unavailable",
+      "no-answer",
     ],
-    ["with an error next to values", { error: "ib_error" }, "unavailable"],
+    ["with an error next to values", { error: "ib_error" }, "no-answer"],
   ])(
     "gives no quote %s, and keeps the price steps",
     async (_name, row, reason) => {
@@ -308,7 +308,7 @@ describe("createHistoryOrderMarket, quotes", () => {
 
   it.each([
     ["ambiguous_contract", "ambiguous-contract"],
-    ["no_security_definition", "unknown-contract"],
+    ["no_security_definition", "no-contract"],
   ])("names the contract problem %s on both values", async (error, reason) => {
     const result = await read(
       document({
@@ -340,9 +340,9 @@ describe("createHistoryOrderMarket, quotes", () => {
 describe("createHistoryOrderMarket, live part failed", () => {
   it.each([
     ["busy", "busy"],
-    ["timeout", "unavailable"],
-    ["unavailable", "unavailable"],
-    ["internal", "unavailable"],
+    ["timeout", "no-answer"],
+    ["unavailable", "no-answer"],
+    ["internal", "no-answer"],
   ])(
     "keeps only the price steps for liveError %s",
     async (liveError, reason) => {
@@ -391,7 +391,7 @@ describe("createHistoryOrderMarket, time of the data", () => {
     "gives nothing live from the future: %s",
     async (fetchedAt) => {
       const result = await read(document({ fetchedAt }));
-      expectNothingLive(result, "unavailable");
+      expectNothingLive(result, "no-answer");
       expect(result.legs[0]?.bands).toEqual(BANDS);
     }
   );
@@ -400,7 +400,7 @@ describe("createHistoryOrderMarket, time of the data", () => {
     "gives nothing live for the read time %j",
     async (fetchedAt) => {
       const result = await read(document({ fetchedAt }));
-      expectNothingLive(result, "unavailable");
+      expectNothingLive(result, "no-answer");
     }
   );
 
@@ -413,16 +413,16 @@ describe("createHistoryOrderMarket, time of the data", () => {
 
 describe("createHistoryOrderMarket, failures", () => {
   it.each([
-    [302, "unavailable"],
-    [400, "unavailable"],
-    [401, "unavailable"],
+    [302, "no-answer"],
+    [400, "no-answer"],
+    [401, "no-answer"],
     [403, "switched-off"],
     [404, "unsupported"],
-    [422, "unknown-contract"],
+    [422, "no-contract"],
     [429, "busy"],
-    [500, "unavailable"],
-    [503, "unavailable"],
-    [504, "unavailable"],
+    [500, "no-answer"],
+    [503, "no-answer"],
+    [504, "no-answer"],
   ])("gives nothing for HTTP %d", async (status, reason) => {
     // A full body does not make a failed answer usable.
     const { market } = marketFor(async () => json(document(), status));
@@ -470,7 +470,7 @@ describe("createHistoryOrderMarket, failures", () => {
     ],
     ["an HTML page", async () => new Response("<html></html>")],
   ])("does not throw for %s", async (_name, respond) => {
-    expectNothing(await marketFor(respond).market.read(OPTION), "unavailable");
+    expectNothing(await marketFor(respond).market.read(OPTION), "no-answer");
   });
 
   it.each([
@@ -496,7 +496,7 @@ describe("createHistoryOrderMarket, failures", () => {
       }),
     ],
   ])("gives nothing for a body with %s", async (_name, body) => {
-    expectNothing(await read(body), "unavailable");
+    expectNothing(await read(body), "no-answer");
   });
 
   it.each([
@@ -506,7 +506,7 @@ describe("createHistoryOrderMarket, failures", () => {
     ["no leg", []],
     ["one leg too many", [option(), option()]],
   ])("gives nothing when the answer repeats %s", async (_name, legs) => {
-    expectNothing(await read(document({ legs })), "unavailable");
+    expectNothing(await read(document({ legs })), "no-answer");
   });
 
   it("gives nothing when the answer has the legs in another order", async () => {
@@ -516,7 +516,7 @@ describe("createHistoryOrderMarket, failures", () => {
         legs: [LEG, put],
         symbol: "DEMO",
       }),
-      "unavailable"
+      "no-answer"
     );
   });
 });

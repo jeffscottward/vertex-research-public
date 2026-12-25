@@ -120,7 +120,7 @@ export type LimitSuggestions =
       wide: boolean;
     }>
   | Readonly<{
-      state: "unknown";
+      state: "none";
       reason: OrderMarketUnknown | "mixed-steps";
     }>;
 
@@ -209,14 +209,14 @@ export const suggestLimits = (
   const priced: PricedLeg[] = [];
   for (const leg of legs) {
     const result = pricedLeg(leg);
-    if (typeof result === "string") return { reason: result, state: "unknown" };
+    if (typeof result === "string") return { reason: result, state: "none" };
     priced.push(result);
   }
   const [first] = priced;
-  if (first === undefined) return { reason: "missing", state: "unknown" };
+  if (first === undefined) return { reason: "missing", state: "none" };
   const step = Math.max(...priced.map((leg) => leg.step));
   if (priced.some((leg) => toUnits(step) % toUnits(leg.step) !== 0))
-    return { reason: "mixed-steps", state: "unknown" };
+    return { reason: "mixed-steps", state: "none" };
   const single = priced.length === 1;
   const wide = priced.some(isWide);
   const wait = netOf(priced, (leg) => (leg.side === "BUY" ? leg.bid : leg.ask));

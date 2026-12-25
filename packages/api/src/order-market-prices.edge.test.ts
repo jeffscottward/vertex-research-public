@@ -342,7 +342,7 @@ describe("suggestLimits, combos", () => {
   });
 
   it("gives nothing when the coarsest step is no multiple of another", () => {
-    const mixed = { reason: "mixed-steps", state: "unknown" };
+    const mixed = { reason: "mixed-steps", state: "none" };
     const dime = leg("BUY", 4, 4.1, DIME);
     const quarter = leg("SELL", 2, 2.25, QUARTER);
     expect(suggestLimits([dime, quarter])).toEqual(mixed);
@@ -426,7 +426,7 @@ describe("suggestLimits, unusable data", () => {
     "no-permission",
   ] as const)("gives nothing for a %s quote, alone or in a combo", (reason) => {
     const bad = without({ quote: null, quoteReason: reason });
-    const unknown = { reason, state: "unknown" };
+    const unknown = { reason, state: "none" };
     expect(suggestLimits([bad])).toEqual(unknown);
     expect(suggestLimits([good, bad])).toEqual(unknown);
     expect(suggestLimits([bad, good])).toEqual(unknown);
@@ -434,13 +434,13 @@ describe("suggestLimits, unusable data", () => {
 
   it("gives nothing without a price step", () => {
     const bad = without({ bands: null, bandsReason: "ambiguous-contract" });
-    const unknown = { reason: "ambiguous-contract", state: "unknown" };
+    const unknown = { reason: "ambiguous-contract", state: "none" };
     expect(suggestLimits([bad])).toEqual(unknown);
     expect(suggestLimits([good, bad])).toEqual(unknown);
   });
 
   it("gives nothing without a leg", () => {
-    expect(suggestLimits([])).toMatchObject({ state: "unknown" });
+    expect(suggestLimits([])).toMatchObject({ state: "none" });
   });
 });
 
@@ -606,7 +606,7 @@ describe("suggestLimits, seeded property test", () => {
       const result = suggestLimits(legs.map(toLeg));
       if (steps.some((other) => step % other !== 0)) {
         seen.mixed += 1;
-        if (result.state !== "unknown" || result.reason !== "mixed-steps")
+        if (result.state !== "none" || result.reason !== "mixed-steps")
           wrong.push({ legs, result });
         continue;
       }

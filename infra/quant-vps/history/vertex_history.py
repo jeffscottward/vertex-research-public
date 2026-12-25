@@ -282,7 +282,8 @@ class BadRequest(Exception):
 
 
 class IbError(Exception):
-    """kind: no_contract | entitlement | ibkr_error | unavailable | timeout | no_option_chain | expiry_not_listed"""
+    """kind: no_contract | entitlement | ibkr_error | unavailable | timeout | no_option_chain | expiry_not_listed
+    | ambiguous_contract"""
 
     def __init__(self, kind, message, code=None):
         super().__init__(message)
@@ -1101,7 +1102,7 @@ class HistoryService:
     def _ib_error(self, e, fallback):
         """Same status and body for every endpoint; unavailable and timeout may serve a stale copy."""
         status = {"no_contract": 422, "unavailable": 503, "timeout": 504, "no_option_chain": 404,
-                  "expiry_not_listed": 404}.get(e.kind, 502)
+                  "expiry_not_listed": 404, "ambiguous_contract": 409}.get(e.kind, 502)
         body = {"error": e.kind, "message": scrub(e.message)}
         if e.code is not None:
             body["ibkr_code"] = e.code
@@ -3085,6 +3086,8 @@ class IbGateway:
         self._connect()
         inst = dict(OPTION_UNDERLYING, symbol=req["symbol"])
         info = self._details(inst, remaining)
+        if info["matches"] > 1:  # never the halt status or the quote of another listing
+            raise IbError("ambiguous_contract", "more than one stock contract matches this symbol")
         stock, legs = self._resolved_spec(inst, info), req["legs"]
         increments, error = (None, None) if legs else self._price_increments(stock, remaining)
         contracts = [{"spec": stock, "share": not legs, "increments": increments, "error": error}]

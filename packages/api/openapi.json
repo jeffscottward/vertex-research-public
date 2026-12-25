@@ -320299,8 +320299,8 @@
                                 "not-live",
                                 "one-sided",
                                 "switched-off",
-                                "unavailable",
-                                "unknown-contract",
+                                "no-answer",
+                                "no-contract",
                                 "unsupported"
                               ],
                               "type": "string"
@@ -320314,7 +320314,7 @@
                           "enum": [
                             "halted",
                             "not-halted",
-                            "unknown"
+                            "unconfirmed"
                           ],
                           "type": "string"
                         }
@@ -320371,8 +320371,8 @@
                                   "not-live",
                                   "one-sided",
                                   "switched-off",
-                                  "unavailable",
-                                  "unknown-contract",
+                                  "no-answer",
+                                  "no-contract",
                                   "unsupported"
                                 ],
                                 "type": "string"
@@ -320418,8 +320418,8 @@
                                   "not-live",
                                   "one-sided",
                                   "switched-off",
-                                  "unavailable",
-                                  "unknown-contract",
+                                  "no-answer",
+                                  "no-contract",
                                   "unsupported"
                                 ],
                                 "type": "string"
@@ -320485,8 +320485,8 @@
                                 "not-live",
                                 "one-sided",
                                 "switched-off",
-                                "unavailable",
-                                "unknown-contract",
+                                "no-answer",
+                                "no-contract",
                                 "unsupported"
                               ],
                               "type": "string"
@@ -320532,8 +320532,8 @@
                                 "not-live",
                                 "one-sided",
                                 "switched-off",
-                                "unavailable",
-                                "unknown-contract",
+                                "no-answer",
+                                "no-contract",
                                 "unsupported"
                               ],
                               "type": "string"

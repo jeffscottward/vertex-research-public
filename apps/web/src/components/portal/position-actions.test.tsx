@@ -906,6 +906,8 @@ describe("market checks in the dialogs", () => {
     expect(host.querySelector('[role="alert"]')?.textContent).toContain(
       "Trading in MOCKA is halted"
     );
+    // The mark of the fixture minus 5%, as before the market check.
+    expect(inputs()[1]?.value).toBe("1.9");
     expect(byText("Review order").disabled).toBe(false);
     await click(byText("Review order"));
     expect(byText("Confirm: send SELL (simulated)").disabled).toBe(false);
@@ -954,7 +956,8 @@ describe("market checks in the dialogs", () => {
     await click(byText("Check again"));
     const [limit, marketable] = inputs();
     await click(byText("Middle"));
-    expect(Math.abs(Number(limit?.value))).toBeGreaterThan(2.9);
+    // Close sells the first leg (4.10 to 4.30) and buys the second (1.10 to 1.20): a credit.
+    expect(limit?.value).toBe("-3.05");
     expect(marketable?.checked).toBe(false);
   });
 });

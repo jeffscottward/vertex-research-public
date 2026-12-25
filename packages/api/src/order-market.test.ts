@@ -9,6 +9,19 @@ afterEach(() => {
 });
 
 describe("history order market adapter", () => {
+  it("names a stock that IBKR lists more than once", async () => {
+    const market = createHistoryOrderMarket(
+      { token: "h".repeat(43), url: "https://history.domain.test/" },
+      { fetch: async () => Response.json({ error: "x" }, { status: 409 }) }
+    );
+    await expect(
+      market.read({ legs: [], symbol: "DEMO" })
+    ).resolves.toMatchObject({
+      halt: { reason: "ambiguous-contract", state: "unconfirmed" },
+      underlying: { quote: null, quoteReason: "ambiguous-contract" },
+    });
+  });
+
   it("uses the global fetch and clock when none are given", async () => {
     // Wednesday 2026-11-04, 15:00 New York.
     vi.useFakeTimers({ now: new Date("2026-11-04T20:00:00Z") });

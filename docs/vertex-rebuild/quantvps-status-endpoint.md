@@ -125,7 +125,7 @@ State on 2026-10-03:
 
 ## Read-only IBKR history service (2026-10-04)
 
-Sources: `infra/quant-vps/history/` (`vertex_history.py` 1.10.0, `test_vertex_history.py` 236 tests incl. a static scan that fails on any order, account or position API name and an AST allow-list of IB client calls, `vertex-history.service`, `resolve-gateway.sh`, `install-history.sh`, `python-history.test.ts`, which runs the test file in pre-push and the full CI lane). Rig deployer: `VERTEX_INFRA_DIR=<clean checkout of the merged commit>/infra/quant-vps node ~/.local/state/vertex-vps-status/deploy-history-from-dir.mjs` (the older `deploy-history.mjs` there reads a retired checkout with service version 1.0.0; do not use it).
+Sources: `infra/quant-vps/history/` (`vertex_history.py` 1.10.0, `test_vertex_history.py` 237 tests incl. a static scan that fails on any order, account or position API name and an AST allow-list of IB client calls, `vertex-history.service`, `resolve-gateway.sh`, `install-history.sh`, `python-history.test.ts`, which runs the test file in pre-push and the full CI lane). Rig deployer: `VERTEX_INFRA_DIR=<clean checkout of the merged commit>/infra/quant-vps node ~/.local/state/vertex-vps-status/deploy-history-from-dir.mjs` (the older `deploy-history.mjs` there reads a retired checkout with service version 1.0.0; do not use it).
 
 | Item | Value |
 | --- | --- |
@@ -293,7 +293,8 @@ strike, bid, ask, dataType, error, increments}`, `liveError`, `fetchedAt` (the t
   not remove the prices.
 - When only the live part fails, the answer is 200 with the steps, empty live fields and `liveError` (`busy`, `timeout`,
   `unavailable`, `internal` or another IB error kind). It is not cached.
-- Errors: 400 bad parameters, 403 switched off, 422 no such stock or no option chain, 429 busy or pacing, 503, 504.
+- Errors: 400 bad parameters, 403 switched off, 409 more than one stock
+  matches, 422 no such stock or no option chain, 429 busy or pacing, 503, 504.
 - The IB call allow-list grew by exactly `reqMarketRule` (pinned).
 
 **Check after the deploy, in a regular session (read-only):** ask for several liquid stocks, and for a halted stock when

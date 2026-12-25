@@ -49,21 +49,32 @@ const REASONS: Readonly<Record<OrderMarketUnknown | "mixed-steps", string>> = {
   missing: "IBKR sent no value",
   "mixed-steps": "the legs have price steps that do not fit together",
   "no-permission": "no IBKR market data permission",
-  "not-configured": "the IBKR data service is not set up",
+  "not-configured": "no IBKR data service is configured",
   "not-live": "IBKR sent data that is not live",
   "one-sided": "only a bid or only an ask",
   "switched-off": "IBKR option quotes are switched off",
-  unavailable: "IBKR data did not arrive, check again",
-  "unknown-contract": "IBKR found no US stock or stock option for this order",
+  "no-answer": "IBKR data did not arrive, check again",
+  "no-contract": "IBKR found no US stock or stock option for this order",
   unsupported: "the IBKR data service needs an update",
 };
 
 type Read = Readonly<{
   check: OrderMarketCheck;
   key: string;
-  // performance.now() when the answer arrived: a wrong or changed clock cannot make it look new.
-  receivedAt: number;
+  receivedAt: Instant;
 }>;
+
+// Two clocks, and the larger difference counts: performance.now() can stop while the computer
+// sleeps, and the wall clock can be set back. Neither alone may make old data look new.
+type Instant = Readonly<{ monotonic: number; wall: number }>;
+const instant = (): Instant => ({
+  monotonic: performance.now(),
+  wall: Date.now(),
+});
+const elapsedMs = (since: Instant): number => {
+  const now = instant();
+  return Math.max(now.monotonic - since.monotonic, now.wall - since.wall);
+};
 
 export type MarketCheckState = Readonly<{
   busy: boolean;
@@ -115,7 +126,7 @@ export const useOrderMarketCheck = (
           JSON.parse(wanted) as OrderMarketRequest
         );
         if (turn !== latest.current) return;
-        setRead({ check, key: wanted, receivedAt: performance.now() });
+        setRead({ check, key: wanted, receivedAt: instant() });
         setError(null);
       } catch (failure) {
         if (turn !== latest.current) return;
@@ -140,18 +151,23 @@ export const useOrderMarketCheck = (
   }, [key, load]);
 
   const current = read !== null && read.key === key ? read : null;
-  const receivedAt = useRef<number | null>(null);
-  receivedAt.current = current?.receivedAt ?? null;
+  // What the review finds when it opens: old data, or a first read that failed.
+  const shown = useRef({ current, error });
+  shown.current = { current, error };
   useEffect(() => {
-    if (!reviewing || key === null || receivedAt.current === null) return;
-    if (performance.now() - receivedAt.current > REVIEW_REREAD_MS)
-      void load(key);
+    if (!reviewing || key === null) return;
+    const before = shown.current;
+    const outdated =
+      before.current === null
+        ? before.error !== null
+        : elapsedMs(before.current.receivedAt) > REVIEW_REREAD_MS;
+    if (outdated) void load(key);
   }, [reviewing, key, load]);
 
   return {
     busy,
     checkAgain: () => {
-      if (key !== null) void load(key);
+      if (key !== null && !busy) void load(key);
     },
     error,
     order: key === null ? null : order,
@@ -285,10 +301,10 @@ const Suggestions = ({
             : [{ instrument, ratio: leg.ratio, side: leg.side }];
         })
   );
-  if (stale || suggested.state === "unknown")
+  if (stale || suggested.state === "none")
     return (
       <p className="text-muted-foreground text-sm">
-        {`No suggested prices: ${suggested.state === "unknown" ? REASONS[suggested.reason] : `bid and ask unknown, last read ${age}`}.`}
+        {`No suggested prices: ${suggested.state === "none" ? REASONS[suggested.reason] : `bid and ask unknown, last read ${age}`}.`}
       </p>
     );
   return (
@@ -330,19 +346,22 @@ const useAgeMs = (read: Read | null): number | null => {
   }, [ages]);
   return read === null || read.check.ageMs === null
     ? null
-    : read.check.ageMs + Math.max(0, performance.now() - read.receivedAt);
+    : read.check.ageMs + elapsedMs(read.receivedAt);
 };
 
 /**
  * The checks as text, and price buttons: `onUse` fills the limit field like typing does. Without
  * `onUse`, or `locked` (a review is shown, a request runs, the order is sent), there are no buttons.
+ * Focus goes to the panel after a press, because the pressed button can disappear.
  */
 export const OrderMarketPanel = ({
+  className = "",
   limit,
   locked = false,
   onUse: fill,
   state,
 }: Readonly<{
+  className?: string;
   limit: string;
   locked?: boolean;
   onUse?: (price: number) => void;
@@ -350,8 +369,15 @@ export const OrderMarketPanel = ({
 }>) => {
   const { busy, checkAgain, error, order, read } = state;
   const ageMs = useAgeMs(read);
+  const panel = useRef<HTMLElement>(null);
   if (order === null) return null;
-  const onUse = locked ? undefined : fill;
+  const onUse =
+    locked || fill === undefined
+      ? undefined
+      : (price: number) => {
+          panel.current?.focus();
+          fill(price);
+        };
   const symbol = order.symbol.trim().toUpperCase();
   const stale = ageMs !== null && ageMs > ORDER_MARKET_MAX_AGE_MS;
   const age = `${Math.floor((ageMs ?? 0) / 1000)} s ago`;
@@ -362,8 +388,10 @@ export const OrderMarketPanel = ({
   return (
     <section
       aria-label="Market check"
-      className="space-y-3 rounded-lg border border-border p-3"
+      className={`space-y-3 rounded-lg border border-border p-3 outline-none ${className}`}
       data-order-market-check="true"
+      ref={panel}
+      tabIndex={-1}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-muted-foreground text-xs">
@@ -372,7 +400,7 @@ export const OrderMarketPanel = ({
           {busy ? " · checking…" : ""}
         </p>
         <Button
-          disabled={busy}
+          aria-disabled={busy}
           onClick={checkAgain}
           size="sm"
           type="button"

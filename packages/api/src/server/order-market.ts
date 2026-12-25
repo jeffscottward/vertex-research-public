@@ -85,13 +85,14 @@ type Upstream = z.infer<typeof UpstreamSchema>;
 const HTTP_REASONS: ReadonlyMap<number | null, OrderMarketUnknown> = new Map([
   [403, "switched-off"],
   [404, "unsupported"],
-  [422, "unknown-contract"],
+  [409, "ambiguous-contract"],
+  [422, "no-contract"],
   [429, "busy"],
 ]);
 const CONTRACT_ERRORS: ReadonlyMap<string | null, OrderMarketUnknown> = new Map(
   [
     ["ambiguous_contract", "ambiguous-contract"],
-    ["no_security_definition", "unknown-contract"],
+    ["no_security_definition", "no-contract"],
   ]
 );
 const QUOTE_ERRORS: ReadonlyMap<string, OrderMarketUnknown> = new Map([
@@ -111,7 +112,7 @@ const nothing = (
   };
   return {
     asOf: null,
-    halt: { kind: null, reason, state: "unknown" },
+    halt: { kind: null, reason, state: "unconfirmed" },
     legs: order.legs.map(() => instrument),
     underlying: instrument,
   };
@@ -124,7 +125,7 @@ const quoteProblem = (
     return (
       CONTRACT_ERRORS.get(row.error) ??
       QUOTE_ERRORS.get(row.error) ??
-      "unavailable"
+      "no-answer"
     );
   const bid = row.bid ?? 0;
   const ask = row.ask ?? 0;
@@ -162,13 +163,13 @@ const toHalt = (
   notLive: OrderMarketUnknown | null
 ): OrderMarketHalt => {
   if (notLive !== null)
-    return { kind: null, reason: notLive, state: "unknown" };
+    return { kind: null, reason: notLive, state: "unconfirmed" };
   if (halted === null)
-    return { kind: null, reason: "missing", state: "unknown" };
+    return { kind: null, reason: "missing", state: "unconfirmed" };
   const kind = HALT_KINDS[halted];
   // A halt in old data is still worth a word; "not halted" in old data is not.
   if (dataType !== "live")
-    return { kind, reason: "not-live", state: "unknown" };
+    return { kind, reason: "not-live", state: "unconfirmed" };
   return { kind, reason: null, state: kind === null ? "not-halted" : "halted" };
 };
 
@@ -210,7 +211,7 @@ const liveProblem = (
   // NaN (a date that does not exist) is not within the tolerance either.
   return liveError === null && aheadMs <= CLOCK_TOLERANCE_MS
     ? null
-    : "unavailable";
+    : "no-answer";
 };
 
 /** The vertex-history adapter. `config` is the history endpoint (ApiContext.marketHistory). */
@@ -243,11 +244,11 @@ export const createHistoryOrderMarket = (
         }
       );
     } catch {
-      return nothing(order, HTTP_REASONS.get(status) ?? "unavailable");
+      return nothing(order, HTTP_REASONS.get(status) ?? "no-answer");
     }
     const parsed = UpstreamSchema.safeParse(raw);
-    if (!parsed.success) return nothing(order, "unavailable");
-    if (!answersOrder(parsed.data, order)) return nothing(order, "unavailable");
+    if (!parsed.success) return nothing(order, "no-answer");
+    if (!answersOrder(parsed.data, order)) return nothing(order, "no-answer");
     const { fetchedAt, legs, liveError, underlying } = parsed.data;
     const asOf = new Date(fetchedAt);
     const problem = liveProblem(

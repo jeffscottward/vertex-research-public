@@ -145,21 +145,22 @@ export const VertexOrders = ({
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const typed = toOrderInput(form);
+  // The review checks the order it shows, also when the form changed while the review was loading.
+  const checked = review?.review.order ?? toOrderInput(form);
   const market = useOrderMarketCheck(
     gateway,
     {
       legs: [
         {
-          expiry: typed.expiry,
+          expiry: checked.expiry,
           ratio: 1,
-          right: form.right,
-          side: typed.side,
-          strike: typed.strike,
+          right: checked.right === "P" ? "P" : "C",
+          side: checked.side,
+          strike: checked.strike,
         },
       ],
-      side: typed.side,
-      symbol: typed.symbol,
+      side: checked.side,
+      symbol: checked.symbol,
     },
     review !== null
   );
@@ -317,17 +318,18 @@ export const VertexOrders = ({
           </div>
           <TicketHint />
           <div className="sm:col-span-2 lg:col-span-3">
+            <Button disabled={busy} type="submit">
+              Review order
+            </Button>
+          </div>
+          {/* Below the button: a late answer must not move it under the pointer. */}
+          <div className="sm:col-span-2 lg:col-span-3">
             <OrderMarketPanel
               limit={form.limitPrice}
               locked={busy}
               onUse={(price) => setForm({ ...form, limitPrice: String(price) })}
               state={market}
             />
-          </div>
-          <div className="sm:col-span-2 lg:col-span-3">
-            <Button disabled={busy} type="submit">
-              Review order
-            </Button>
           </div>
         </form>
       ) : (
@@ -359,7 +361,7 @@ export const VertexOrders = ({
               value={`${money(review.review.cap.afterOrder)} (${review.review.cap.afterOrderPct}% NLV)`}
             />
           </dl>
-          <OrderMarketPanel limit={form.limitPrice} state={market} />
+          <OrderMarketPanel limit={String(checked.limitPrice)} state={market} />
           <FinalGatePanel gate={review.review.finalGate} />
           {review.review.accepted ? (
             <StatusBadge status="success">Passes all order rules</StatusBadge>

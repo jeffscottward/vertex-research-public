@@ -84,12 +84,12 @@ describe("order market prices", () => {
       suggestLimits([{ instrument, ratio: 1, side: "BUY" }]);
     expect(unknown(quoted(1, 1.1, { quote: null }))).toEqual({
       reason: "missing",
-      state: "unknown",
+      state: "none",
     });
     expect(unknown(quoted(1, 1.1, { bands: null }))).toEqual({
       reason: "missing",
-      state: "unknown",
+      state: "none",
     });
-    expect(suggestLimits([])).toEqual({ reason: "missing", state: "unknown" });
+    expect(suggestLimits([])).toEqual({ reason: "missing", state: "none" });
   });
 });

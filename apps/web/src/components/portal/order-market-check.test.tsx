@@ -141,13 +141,15 @@ describe("halt status", () => {
 
   it("says unknown with the reason, and what old data said about a halt", async () => {
     await show(
-      check({ halt: { kind: null, reason: "missing", state: "unknown" } })
+      check({ halt: { kind: null, reason: "missing", state: "unconfirmed" } })
     );
     expect(text()).toContain("Halt status unknown: IBKR sent no value.");
     await act(async () => root.unmount());
     root = createRoot(host);
     await show(
-      check({ halt: { kind: "general", reason: "not-live", state: "unknown" } })
+      check({
+        halt: { kind: "general", reason: "not-live", state: "unconfirmed" },
+      })
     );
     expect(text()).toContain(
       "Halt status unknown: IBKR sent data that is not live, it said MOCKD was halted."
@@ -170,6 +172,24 @@ describe("halt status", () => {
     expect(marketCheck).toHaveBeenCalledTimes(1);
   });
 
+  it("counts the time a computer slept, when only the wall clock moved on", async () => {
+    const marketCheck = await show(check());
+    vi.setSystemTime(Date.now() + 3_600_000);
+    await wait(1000);
+    expect(text()).toContain("Halt status unknown: last read 3602 s ago.");
+    expect(button("Middle")).toBeUndefined();
+    await render({ marketCheck, reviewing: true });
+    await wait(0);
+    expect(marketCheck).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not look newer when the wall clock is set back", async () => {
+    await show(check());
+    vi.setSystemTime(Date.now() - 3_600_000);
+    await wait(31_000);
+    expect(text()).toContain("Halt status unknown: last read 32 s ago.");
+  });
+
   it("keeps the memory of a halt when the data is too old", async () => {
     await show(
       check({
@@ -187,7 +207,7 @@ describe("halt status", () => {
     await show(
       check({
         ageMs: null,
-        halt: { kind: null, reason: null, state: "unknown" },
+        halt: { kind: null, reason: null, state: "unconfirmed" },
         legs: [{ ...NONE, quoteReason: "market-closed" }],
       })
     );
@@ -210,6 +230,8 @@ describe("price step and suggestions", () => {
     expect(text()).toContain("does not fit");
     await click("Use $4.15");
     expect(limit()).toBe("4.15");
+    // The pressed button is gone: focus is in the panel, not on the page body.
+    expect(document.activeElement).toBe(host.querySelector("section"));
     expect(text()).not.toContain("does not fit");
   });
 
@@ -349,7 +371,35 @@ describe("when the ticket reads", () => {
     expect(marketCheck).toHaveBeenCalledTimes(1);
   });
 
-  it("clears the old answer on a contract change and drops a late one", async () => {
+  it("never shows the answer of the old contract for the new one", async () => {
+    const marketCheck = await show(check());
+    expect(text()).toContain("is not halted");
+    await render({ marketCheck, order: { ...ORDER, symbol: "MOCKE" } });
+    expect(text()).toContain("not read yet");
+    expect(text()).not.toContain("halted.");
+    expect(button("Middle")).toBeUndefined();
+  });
+
+  it("reads again when the review opens after a failed first read", async () => {
+    const marketCheck = vi
+      .fn<() => Promise<OrderMarketCheck>>()
+      .mockRejectedValueOnce(new Error("busy"))
+      .mockResolvedValueOnce(check());
+    await render({ marketCheck });
+    await wait(600);
+    await render({ marketCheck, reviewing: true });
+    await wait(0);
+    expect(text()).toContain("MOCKD is not halted.");
+  });
+
+  it("does not read twice when the review opens before the first read", async () => {
+    const marketCheck = vi.fn(async () => check());
+    await render({ marketCheck, reviewing: true });
+    await wait(5000);
+    expect(marketCheck).toHaveBeenCalledTimes(1);
+  });
+
+  it("drops the late answer of an earlier contract", async () => {
     let finish: (value: OrderMarketCheck) => void = () => undefined;
     const marketCheck = vi
       .fn<() => Promise<OrderMarketCheck>>()
@@ -363,7 +413,9 @@ describe("when the ticket reads", () => {
     await render({ marketCheck });
     await wait(600);
     expect(text()).toContain("checking…");
-    expect(button("Check again")?.disabled).toBe(true);
+    expect(button("Check again")?.getAttribute("aria-disabled")).toBe("true");
+    await click("Check again");
+    expect(marketCheck).toHaveBeenCalledTimes(1);
     const other = { ...ORDER, symbol: "MOCKE" };
     await render({ marketCheck, order: other });
     finish(check());

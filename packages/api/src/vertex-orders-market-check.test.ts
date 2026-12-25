@@ -129,7 +129,7 @@ describe("vertexOrders.marketCheck", () => {
   it("is unknown without a data service", async () => {
     await expect(check(contextWith())).resolves.toEqual({
       ageMs: null,
-      halt: { kind: null, reason: "not-configured", state: "unknown" },
+      halt: { kind: null, reason: "not-configured", state: "unconfirmed" },
       legs: [
         {
           bands: null,
@@ -183,12 +183,34 @@ describe("vertexOrders.marketCheck", () => {
   });
 
   it("allows 30 reads per minute and does not use up the previews", async () => {
-    const context = contextWith({ orderMarket: portOf(READ) });
+    const context = contextWith({
+      orderMarket: portOf(READ),
+      vertexOrders: {
+        bridgeUrl: null,
+        confirmSecret: "s".repeat(40),
+        enabled: false,
+        submission: "disabled",
+      },
+    });
     for (let index = 0; index < 30; index += 1) await check(context);
     await expect(check(context)).rejects.toMatchObject({
       code: "RATE_LIMITED",
       message: "Too many order requests: at most 30 per minute",
     });
+    const order = {
+      expiry: "20280121",
+      limitPrice: 1,
+      orderType: "LMT",
+      quantity: 1,
+      right: "C" as const,
+      secType: "OPT",
+      side: "BUY" as const,
+      strike: 100,
+      symbol: "MOCKD",
+    };
+    await expect(
+      call(vertexOrdersRouter.preview, order, { context })
+    ).resolves.toMatchObject({ review: { order } });
   });
 
   it("counts the rate, then releases the database slot, then reads", async () => {

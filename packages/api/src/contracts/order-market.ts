@@ -44,17 +44,17 @@ export const OrderMarketUnknownSchema = z.enum([
   "not-live", // delayed or frozen data
   "one-sided", // a bid or an ask, not both
   "switched-off", // the option quotes switch of the history service is off
-  "unavailable", // the service or IBKR did not answer
-  "unknown-contract", // IBKR has no such stock or option
+  "no-answer", // the service or IBKR did not answer
+  "no-contract", // IBKR has no such stock or option
   "unsupported", // the history service is older than this check
 ]);
 export type OrderMarketUnknown = z.infer<typeof OrderMarketUnknownSchema>;
 
 export const OrderMarketHaltSchema = z.object({
-  // With state "unknown": what IBKR reported in data that is not live.
+  // With state "unconfirmed": what IBKR reported in data that is not live.
   kind: z.enum(["general", "volatility"]).nullable(),
   reason: OrderMarketUnknownSchema.nullable(),
-  state: z.enum(["halted", "not-halted", "unknown"]),
+  state: z.enum(["halted", "not-halted", "unconfirmed"]),
 });
 export type OrderMarketHalt = z.infer<typeof OrderMarketHaltSchema>;
 

@@ -481,4 +481,33 @@ describe("market check in the order form", () => {
       vi.useRealTimers();
     }
   });
+
+  it("checks the reviewed order, not a form that changed while the review loaded", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const g = gateway();
+      let answer: (value: VertexOrderPreviewOutput) => void = () => undefined;
+      g.preview.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          })
+      );
+      await render(g);
+      await fillAndReview();
+      await type("order-strike", "105");
+      await type("order-symbol", "other");
+      await act(async () => answer(review(true)));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(600);
+      });
+      expect(host.textContent).toContain("MOCKD 20280121 100 call");
+      expect(g.marketCheck).toHaveBeenLastCalledWith({
+        legs: [{ expiry: "20280121", right: "C", strike: 100 }],
+        symbol: "MOCKD",
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

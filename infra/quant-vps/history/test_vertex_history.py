@@ -2541,6 +2541,13 @@ class OrderMarketTest(unittest.TestCase):
         svc, _gw, _c = order_market_service(details={(602.5, "C"): (504, "Not connected")})
         self.assertEqual(svc.order_market(q(symbol="SPY", legs=SPREAD))[0], 503)
 
+    def test_more_than_one_stock_match_is_refused(self):
+        svc, gw, _c = order_market_service(details={"STK": "twice"})
+        for raw in (q(symbol="SPY"), q(symbol="SPY", legs=LEG)):
+            status, body = svc.order_market(raw)
+            self.assertEqual((status, body["error"]), (409, "ambiguous_contract"))
+        self.assertEqual(snapshot_calls(gw), [])
+
     def test_failures_never_serve_an_old_copy(self):
         svc, gw, c = order_market_service()
         self.assertEqual(svc.order_market(q(symbol="SPY"))[0], 200)

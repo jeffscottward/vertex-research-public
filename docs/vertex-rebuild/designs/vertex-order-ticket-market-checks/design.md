@@ -120,8 +120,9 @@ It also works while orders are disabled (simulated mode): it reads market data o
 
 A hook reads when the contract is complete (600 ms after its last change; not on price, side or quantity changes), on
 "Check again", and when the review opens and the last read is more than 10 s old. No polling. A changed contract clears
-the old result at once; late answers are dropped. The age on screen is `ageMs` plus the time since the answer, from a
-clock that does not jump, so the 30 s limit also works on an open page.
+the old result at once; late answers are dropped. The age on screen is `ageMs` plus the time since the answer. Two
+clocks measure it and the larger value counts, so neither a sleeping computer nor a clock that is set back makes old
+data look new. A review checks the order that it shows, not the form behind it.
 
 |State|Text|
 |---|---|
@@ -132,7 +133,8 @@ clock that does not jump, so the 30 s limit also works on an open page.
 |Suggestions|Buttons: wait, middle, fill sooner|
 
 A press on a price does what typing does: it fills the field and clears an existing review, so the old order cannot be
-sent. The buttons are hidden while a review is shown, a request runs or the order is sent.
+sent. The buttons are hidden while a review is shown, a request runs or the order is sent. A late answer does not move
+the review and send buttons: in the forms the panel is below them, in the dialogs they stay at the bottom.
 
 The approve button of a go-live draft also uses `comboPreview`. It sends a stored, approved order in one step and has
 no ticket and no price field, so it does not get the checks.

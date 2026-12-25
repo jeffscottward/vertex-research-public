@@ -79,10 +79,11 @@ export const VerticalTicket = ({
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const { legs, symbol } = toVerticalInput(form);
+  // The review checks the order it shows, also when the form changed while the review was loading.
+  const checked = review?.review.order ?? toVerticalInput(form);
   const market = useOrderMarketCheck(
     gateway,
-    { legs, side: "BUY", symbol },
+    { legs: checked.legs, side: "BUY", symbol: checked.symbol },
     review !== null
   );
 
@@ -206,15 +207,15 @@ export const VerticalTicket = ({
             />
           </div>
           <div className="space-y-4 sm:col-span-2 lg:col-span-3">
+            <Button disabled={busy} type="submit">
+              Review vertical
+            </Button>
             <OrderMarketPanel
               limit={form.netLimit}
               locked={busy}
               onUse={(price) => setForm({ ...form, netLimit: String(price) })}
               state={market}
             />
-            <Button disabled={busy} type="submit">
-              Review vertical
-            </Button>
           </div>
         </form>
       ) : (
@@ -227,7 +228,7 @@ export const VerticalTicket = ({
             Net {review.review.netAmount >= 0 ? "debit" : "credit"} $
             {Math.abs(review.review.netAmount).toLocaleString("en-US")}
           </p>
-          <OrderMarketPanel limit={form.netLimit} state={market} />
+          <OrderMarketPanel limit={String(checked.limitPrice)} state={market} />
           <FinalGatePanel gate={review.review.finalGate} />
           {review.review.accepted ? (
             <StatusBadge status="success">Passes all order rules</StatusBadge>

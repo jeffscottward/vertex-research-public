@@ -249,11 +249,13 @@ const PositionOrderDialog = ({
           %)
         </label>
         <OrderMarketPanel
+          className="sm:min-h-64"
           limit={limit}
           locked={[review !== null, busy, sent].some(Boolean)}
           onUse={(chosen) => {
             setMarketable(false);
             setLimit(String(chosen));
+            setReview(null);
           }}
           state={market}
         />
@@ -283,7 +285,8 @@ const PositionOrderDialog = ({
             ))}
           </ul>
         )}
-        <div className="flex flex-wrap justify-end gap-3">
+        {/* Sticky, and room for the market check: a late answer must not move the buttons. */}
+        <div className="sticky bottom-0 -mb-4 flex flex-wrap justify-end gap-3 bg-background pt-3 pb-4">
           <Button
             disabled={busy}
             onClick={onClose}
