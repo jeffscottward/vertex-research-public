@@ -4,7 +4,7 @@ import { z } from "zod";
 // Read-only listed options chain for one stock symbol (optionsChain.*): the expiry list and,
 // per expiry, calls and puts by strike with quotes and Black-Scholes Greeks. The chain merges
 // three primary sources (Quant Data analytics first, then IBKR live quotes, then Yahoo Finance)
-// plus Nasdaq as a conditional open-interest fallback, and names the source of each value;
+// plus Nasdaq open interest where Quant Data has none, and names the source of each value;
 // the order per field is OPTIONS_CHAIN_PRIORITY (options-chain-merge.ts). Market data only:
 // nothing here places, changes or cancels orders.
 
@@ -80,8 +80,9 @@ export const OptionsExpectedMoveInputSchema = z
   .object({ expiry: isoDate.optional(), symbol: OptionsChainSymbolSchema })
   .strict();
 
-// quoteFallback "stored": when Yahoo Finance gives no bid and ask for the expiry, fill them from the
-// newest stored chain snapshot, tagged `sources.quote: "stored"`. Only for a reader that shows the
+// quoteFallback "stored": while the market is closed, show the stored IBKR quotes of the last session
+// before Yahoo's; when Yahoo Finance gives no bid and ask for the expiry, fill them from the newest
+// stored chain snapshot. Both are tagged `sources.quote: "stored"`. Only for a reader that shows the
 // age. Without it no past quote is sent: the snapshot collector reads this procedure too, and must
 // never store an old quote again as a new one.
 export const OptionsChainInputSchema = OptionsExpectedMoveInputSchema.extend({
@@ -125,7 +126,7 @@ export const OptionContractSourcesSchema = z
     // model: Black-Scholes from the chosen IV.
     delta: z.enum(["quantdata", "model"]).nullable(),
     iv: z.enum(["quantdata", "yahoo"]).nullable(),
-    openInterest: z.enum(["yahoo", "nasdaq", "quantdata"]).nullable(),
+    openInterest: z.enum(["quantdata", "nasdaq", "yahoo"]).nullable(),
     // Bid and ask come from one source together. stored: a past chain snapshot, only with
     // `quoteFallback: "stored"`; its time is in `storedQuotes`.
     quote: z.enum(["ibkr", "yahoo", "stored"]).nullable(),
@@ -267,7 +268,8 @@ export const OptionsChainOutputSchema = z
     // Data limits the reader must know (sources used, delay, computed Greeks, missing IV).
     notes: z.array(z.string().max(300)).max(10),
     rows: z.array(OptionsChainRowSchema).max(OPTIONS_CHAIN_MAX_ROWS),
-    // Only with `quoteFallback: "stored"`, and only when Yahoo Finance gave no bid and ask.
+    // Only with `quoteFallback: "stored"`, and only when Yahoo Finance gave no bid and ask or the
+    // answer shows stored IBKR quotes of the last session.
     storedQuotes: OptionsStoredQuotesSchema.optional(),
   })
   .strict();
@@ -326,6 +328,12 @@ export const OPTIONS_CHAIN_SNAPSHOT_QUOTE_SOURCES = [
   "mixed",
 ] as const;
 
+/** Providers of the bid and ask of a stored quote. */
+export const OPTIONS_CHAIN_SNAPSHOT_BID_ASK_SOURCES = [
+  "ibkr",
+  "yahoo",
+] as const;
+
 const snapshotTimestamp = z.iso.datetime({ offset: true });
 const int32Count = z
   .number()
@@ -341,6 +349,12 @@ export const OptionsChainSnapshotQuoteSchema = z
     iv: finite.nonnegative().max(OPTIONS_CHAIN_SNAPSHOT_MAX_IV).nullable(),
     last: price,
     openInterest: int32Count,
+    // Who gave bid and ask (`source` covers every field, so it can be "mixed"). Null or absent:
+    // not known (stored before migration 0127) or no bid and ask.
+    quoteSource: z
+      .enum(OPTIONS_CHAIN_SNAPSHOT_BID_ASK_SOURCES)
+      .nullable()
+      .optional(),
     right: z.enum(OPTIONS_CHAIN_SNAPSHOT_RIGHTS),
     source: z.enum(OPTIONS_CHAIN_SNAPSHOT_QUOTE_SOURCES),
     strike: finite.positive(),

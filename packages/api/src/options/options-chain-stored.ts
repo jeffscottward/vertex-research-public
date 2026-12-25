@@ -1,6 +1,7 @@
 // Stored bid and ask for the options chain page: the newest chain snapshot in Postgres of the expiry
-// being shown (optionsChain.ingestSnapshot), used only when Yahoo Finance gives no bid and ask for
-// that expiry. These are past quotes: the caller must ask for them (`quoteFallback: "stored"`), and
+// being shown (optionsChain.ingestSnapshot). Used when Yahoo Finance gives no bid and ask for that
+// expiry, and, while the market is closed, before Yahoo's: then only the quotes that the collector
+// took from IBKR during the last session. These are past quotes: the caller must ask for them (`quoteFallback: "stored"`), and
 // the answer always carries the snapshot time and age. Pure, no I/O, no clock reads. Read-only
 // research display: nothing here places, changes or cancels orders.
 
@@ -44,6 +45,16 @@ const ageText = (ageMs: number): string => {
   if (ageMs < 2 * DAY_MS) return `${Math.floor(ageMs / HOUR_MS)} h`;
   return `${Math.floor(ageMs / DAY_MS)} days`;
 };
+
+// Usable in a page: ask > 0 and ask >= bid >= 0, the rule of a live quote.
+const usableQuotes = (
+  quotes: OptionChainSnapshotReadResult["expiries"][number]["quotes"]
+): OptionsLiveQuote[] =>
+  quotes.flatMap(({ ask, bid, right, strike }) =>
+    ask !== null && bid !== null && ask > 0 && bid >= 0 && ask >= bid
+      ? [{ ask, bid, right, strike }]
+      : []
+  );
 
 /** No stored quotes to show, with the reason. */
 export const noStoredQuotes = (
@@ -135,13 +146,7 @@ export const storedQuotesFrom = (
       `The newest stored ones are from ${at(snapshotAt)} (${ageText(ageMs)} old): too old to show.`,
       snapshotAt
     );
-  // The rule of a live quote: ask > 0 and ask >= bid >= 0.
-  const quotes = stored.quotes.flatMap(
-    ({ ask, bid, right, strike }): OptionsLiveQuote[] =>
-      ask !== null && bid !== null && ask > 0 && bid >= 0 && ask >= bid
-        ? [{ ask, bid, right, strike }]
-        : []
-  );
+  const quotes = usableQuotes(stored.quotes);
   if (quotes.length === 0)
     return noStoredQuotes(
       `The stored chain of ${at(snapshotAt)} has none either.`,
@@ -154,6 +159,49 @@ export const storedQuotesFrom = (
       snapshotAt: snapshotAt.toISOString(),
       source: stored.source,
     },
-    snapshot: { expiry, quotes, snapshotAt, spot: stored.spot },
+    snapshot: {
+      beforeYahoo: false,
+      expiry,
+      quotes,
+      snapshotAt,
+      spot: stored.spot,
+    },
+  };
+};
+
+/**
+ * The stored IBKR quotes of `expiry` to show before Yahoo's while the market is closed, or null. Only
+ * a snapshot taken since `sessionStart` (the open of the last session) counts: an older one says less
+ * about the last close than Yahoo's quote. A quote without a stored provider is not taken as IBKR's.
+ */
+export const storedIbkrQuotesFrom = (
+  read: OptionChainSnapshotReadResult,
+  expiry: string,
+  now: Date,
+  sessionStart: Date
+): StoredQuotesRead | null => {
+  const { snapshotAt } = read;
+  const stored = read.expiries.find((item) => item.expiry === expiry);
+  if (snapshotAt === null || stored === undefined || snapshotAt < sessionStart)
+    return null;
+  const quotes = usableQuotes(
+    stored.quotes.filter(({ quoteSource }) => quoteSource === "ibkr")
+  );
+  if (quotes.length === 0) return null;
+  const ageMs = Math.max(0, now.getTime() - snapshotAt.getTime());
+  return {
+    info: {
+      message: `The US option market is closed. Stored IBKR quotes are shown first: chain snapshot of ${at(snapshotAt)}, ${ageText(ageMs)} old. They are not live quotes. Yahoo Finance fills the other contracts.`,
+      quoteCount: quotes.length,
+      snapshotAt: snapshotAt.toISOString(),
+      source: "ibkr",
+    },
+    snapshot: {
+      beforeYahoo: true,
+      expiry,
+      quotes,
+      snapshotAt,
+      spot: stored.spot,
+    },
   };
 };

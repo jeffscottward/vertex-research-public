@@ -606,13 +606,16 @@ def test_overlay_ibkr_chain_prefers_ibkr_quotes_and_keeps_yahoo_gaps() -> None:
         ],
     }
     merged, spot, header_source = snapshot.overlay_ibkr_chain(yahoo_quotes, api_chain, SPOT, EXPIRY, TODAY)
-    assert spot == SPOT
+    assert spot == 100.5  # the spot of the API (Quant Data or IBKR) goes before Yahoo's
     assert "ibkr" in header_source and "yahoo" in header_source
     by_key = {(q["strike"], q["right"]): q for q in merged}
     # Strike 100 call overwritten with IBKR bid/ask and Quant Data IV/OI -> source "mixed"
     assert by_key[(100.0, "call")]["bid"] == 2.95
     assert by_key[(100.0, "call")]["ask"] == 3.05
     assert by_key[(100.0, "call")]["source"] == "mixed"
+    assert by_key[(100.0, "call")]["quoteSource"] == "ibkr"
+    assert (by_key[(100.0, "call")]["iv"], by_key[(100.0, "call")]["openInterest"]) == (0.21, 5000)
+    assert by_key[(80.0, "call")]["quoteSource"] == "yahoo"
     # Outer strike 80 call preserved from Yahoo
     assert by_key[(80.0, "call")]["source"] == "yahoo"
     # Total strikes preserved (all 41 strikes * 2 sides = 82, not truncated to IBKR 12)
@@ -1826,3 +1829,134 @@ def test_collect_and_remeasure_fall_back_to_stored_near_monthly_when_primary_unu
     assert called == ["2027-01-15", "2027-02-19"]
     assert partial_items == [{"expiry": "2027-01-15"}]
     assert partial_err == "1 of 2 expiries without usable quotes"
+
+
+def test_overlay_takes_iv_and_open_interest_of_quant_data_and_nasdaq_before_yahoo() -> None:
+    base = snapshot.build_yahoo_quotes(rows(True), rows(False), SPOT, EXPIRY, TODAY)
+    contract = {"bid": 1.0, "ask": 1.1, "iv": 0.33, "openInterest": 77}
+    chain = {
+        "spot": None,
+        "sources": [],
+        "rows": [
+            {"strike": 80.0, "call": {**contract, "sources": {"quote": "yahoo", "iv": "quantdata", "openInterest": "nasdaq"}}},
+            {"strike": 90.0, "call": {**contract, "sources": {"quote": "yahoo", "iv": "yahoo", "openInterest": "yahoo"}}},
+        ],
+    }
+    before = {(q["strike"], q["right"]): dict(q) for q in base}
+    merged, spot, _ = snapshot.overlay_ibkr_chain(base, chain, SPOT, EXPIRY, TODAY)
+    after = {(q["strike"], q["right"]): q for q in merged}
+    assert spot == SPOT
+    row = after[(80.0, "call")]
+    assert (row["iv"], row["openInterest"], row["source"], row["quoteSource"]) == (0.33, 77, "mixed", "yahoo")
+    assert row["bid"] == before[(80.0, "call")]["bid"]
+    # Yahoo values of the API do not replace the collector's own Yahoo values.
+    assert after[(90.0, "call")]["iv"] == before[(90.0, "call")]["iv"]
+
+
+class VertexOnly:
+    """Vertex without Yahoo: IBKR quotes of 41 strikes and Quant Data IV."""
+
+    def __init__(self, listed: tuple[str, ...], quote: str = "ibkr") -> None:
+        self.listed, self.quote = listed, quote
+        self.asked: list[tuple[str, str]] = []
+        self.posted: list[dict] = []
+
+    def expiries(self, symbol: str) -> list[str]:
+        return list(self.listed)
+
+    def chain(self, symbol: str, expiry: str) -> dict:
+        self.asked.append((symbol, expiry))
+        sources = {"quote": self.quote, "iv": "quantdata", "openInterest": "quantdata"}
+
+        def contract(row) -> dict:
+            return {"bid": row.bid, "ask": row.ask, "last": None, "volume": None, "openInterest": 9, "iv": 0.2, "sources": sources}
+
+        sides = zip(rows(True), rows(False), strict=True)
+        return {
+            "spot": SPOT,
+            "sources": [{"source": "ibkr", "status": "used"}, {"source": "quantdata", "status": "used"}],
+            "rows": [{"strike": call.strike, "call": contract(call), "put": contract(put)} for call, put in sides],
+        }
+
+    def ingest_snapshot(self, payload: dict) -> dict:
+        self.posted.append(payload)
+        return {"snapshotId": "id", "created": True}
+
+
+class RefusedTicker:
+    asked: list[str] = []
+
+    def __init__(self, symbol: str) -> None:
+        self.symbol = symbol
+
+    @property
+    def options(self):
+        self.asked.append(self.symbol)
+        raise RuntimeError("YFRateLimitError 429")
+
+
+def test_collect_gives_every_chain_from_vertex_when_yahoo_refuses(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(snapshot.clock, "sleep", lambda seconds: None)
+    monkeypatch.setattr(RefusedTicker, "asked", [])
+    listed = ("2026-12-18", "2027-01-15", "2028-01-21")
+    api = VertexOnly(listed)
+    logs: list = []
+    code = snapshot.collect(RefusedTicker, NOW, tmp_path, "fake", log=lambda *parts: logs.append(parts), api_client=api)
+    summary = json.loads(next(tmp_path.glob("*/*/summary.json")).read_text())
+    assert (code, summary["errors"], summary["complete"]) == (0, {}, True)
+    assert "429" in summary["yahooError"]
+    assert set(RefusedTicker.asked) == {"SPY"}  # one refusal stops the requests to Yahoo
+    assert {(p["underlying"], p["expiry"]) for p in api.posted} == {(s, e) for s in snapshot.SYMBOLS for e in listed}
+    assert {q["quoteSource"] for p in api.posted for q in p["quotes"]} == {"ibkr"}
+    assert "yahoo" not in {q["source"] for p in api.posted for q in p["quotes"]}
+    assert all(summary["symbols"][symbol] for symbol in snapshot.SYMBOLS)
+    assert list(tmp_path.glob("*/*/*.csv")) == []  # a CSV is a Yahoo chain; a backfill would tag it as one
+
+
+def test_collect_without_yahoo_needs_live_ibkr_quotes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(snapshot.clock, "sleep", lambda seconds: None)
+    listed = ("2026-12-18",)
+
+    class NoExpiries(VertexOnly):
+        def expiries(self, symbol: str) -> list[str]:
+            raise snapshot.OptionChainApiError("expiries", 503, "UNAVAILABLE")
+
+    for api, use_ibkr in ((None, True), (VertexOnly(listed), False), (VertexOnly(listed, "yahoo"), True), (NoExpiries(listed), True)):
+        with pytest.raises(RuntimeError, match="429"):
+            snapshot.collect(RefusedTicker, NOW, tmp_path, "fake", log=lambda *parts: None, api_client=api, use_ibkr=use_ibkr)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_collect_takes_one_refused_symbol_from_vertex(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(snapshot.clock, "sleep", lambda seconds: None)
+    listed = ("2026-12-18", "2027-01-15", "2028-01-21")
+    api = VertexOnly(listed)
+    code = snapshot.collect(
+        lambda symbol: RefusedTicker(symbol) if symbol == "GLD" else Ticker(symbol, listed=listed),
+        NOW, tmp_path, "fake", log=lambda *parts: None, api_client=api, symbols=("SPY", "GLD"), ibkr_expiries=1,
+    )
+    assert code == 0
+    # Only the nearest expiry of each symbol asks Vertex; Yahoo still gives the others of SPY.
+    assert api.asked == [("SPY", listed[0]), ("GLD", listed[0])]
+    assert [(p["underlying"], p["expiry"]) for p in api.posted] == [*(("SPY", e) for e in listed), ("GLD", listed[0])]
+
+
+def test_ingest_drops_the_quote_source_for_an_older_server_and_expiries_are_read() -> None:
+    client = snapshot.VertexOptionChainClient("https://vertex.test", "dfk_x")
+    calls: list[dict] = []
+
+    def call(procedure: str, payload: dict) -> dict:
+        calls.append(payload)
+        if procedure == "expiries":
+            return {"expiries": [{"date": "2026-12-18", "dte": 1}]}
+        if "quoteSource" in payload["quotes"][0]:
+            raise snapshot.OptionChainApiError(procedure, 400, "BAD_REQUEST")
+        return {"snapshotId": "id"}
+
+    client._call = call  # type: ignore[method-assign]
+    assert client.expiries("SPY") == ["2026-12-18"]
+    assert client.ingest_snapshot({"quotes": [{"strike": 1.0, "quoteSource": "ibkr"}]}) == {"snapshotId": "id"}
+    assert calls[-1] == {"quotes": [{"strike": 1.0}]}
+    client._call = lambda procedure, payload: {}  # type: ignore[method-assign]
+    with pytest.raises(snapshot.OptionChainApiError):
+        client.expiries("SPY")

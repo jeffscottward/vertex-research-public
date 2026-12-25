@@ -1,6 +1,5 @@
 // Pure merge of the options chain sources into one optionsChain.* response: Quant Data
-// analytics first, then IBKR live quotes, then Yahoo Finance, with Nasdaq as conditional
-// open-interest fallback. Each merged value names the source it came from. The order per
+// analytics first, then IBKR live quotes, then Nasdaq open interest, and Yahoo Finance last. Each merged value names the source it came from. The order per
 // field is OPTIONS_CHAIN_PRIORITY; nothing else in the code decides which source wins.
 // No I/O and no clock reads.
 
@@ -15,15 +14,6 @@ import {
   type OptionsChainRow,
   type OptionsChainSourceId,
 } from "../contracts/options-chain.ts";
-import {
-  blackScholes,
-  daysToExpiry,
-  expiryCloseMs,
-  optionLambda,
-  optionMarkPrice,
-  type OptionRight,
-  yearsToExpiry,
-} from "./options-chain-greeks.ts";
 import type {
   OptionQuote,
   OptionsAnalyticsRow,
@@ -34,37 +24,49 @@ import type {
   OptionsQuoteSnapshot,
   OptionsStoredQuoteSnapshot,
 } from "../server/options-chain-source.ts";
+import {
+  blackScholes,
+  daysToExpiry,
+  expiryCloseMs,
+  type OptionRight,
+  optionLambda,
+  optionMarkPrice,
+  yearsToExpiry,
+} from "./options-chain-greeks.ts";
 
 type ContractSources = OptionContract["sources"];
 
 /**
  * Source order per field (owner decision 2026-11-13: Quant Data first for chains, then IBKR
- * live bid and ask, Yahoo fills gaps). For a value the first source that has it wins; the
+ * live bid and ask; owner request 2026-12-24: Yahoo only as fallback). For a value the first source that has it wins; the
  * expiry list is the union of the lists, and `expiries` is also the order in which the service
  * tries the nearest expiry of each source.
  */
 export const OPTIONS_CHAIN_PRIORITY = {
+  // model: Black-Scholes from the chosen IV.
+  delta: ["quantdata", "model"],
+  expiries: ["quantdata", "ibkr", "yahoo"],
+  iv: ["quantdata", "yahoo"],
+  // The value on the newest Quant Data print of the contract, then Nasdaq, then Yahoo (positive
+  // values only). Quant Data prints and Yahoo Finance can report false 0s for contracts with
+  // real OCC open interest (numbers in
+  // docs/vertex-rebuild/designs/vertex-chain-oi-yahoo-false-zero/plan.md). Open interest
+  // below 1 is read as not reported so the next source fills it or leaves it null ("no OI").
+  openInterest: ["quantdata", "nasdaq", "yahoo"],
   // Bid and ask together. Quant Data has no live chain bid and ask: its order-flow prints
   // carry the bid and ask at the time of a past trade, and that is never shown as a quote.
   // stored: a past chain snapshot, only when the page asked for it and Yahoo has no quotes.
   quote: ["ibkr", "yahoo", "stored"],
-  iv: ["quantdata", "yahoo"],
-  // Yahoo first (positive values only), then Nasdaq fallback, then Quant Data print value
-  // (positive values only). Both Yahoo Finance and Quant Data prints can report false 0s
-  // for contracts with real OCC open interest (numbers in
-  // docs/vertex-rebuild/designs/vertex-chain-oi-yahoo-false-zero/plan.md). Open interest
-  // below 1 is read as not reported so fallback fills it or leaves it null ("no OI").
-  openInterest: ["yahoo", "nasdaq", "quantdata"],
-  // model: Black-Scholes from the chosen IV.
-  delta: ["quantdata", "model"],
+  // The same while the market is closed and the stored quotes are IBKR's of the last session.
+  quoteClosed: ["ibkr", "stored", "yahoo"],
   spot: ["quantdata", "ibkr", "yahoo"],
-  expiries: ["quantdata", "ibkr", "yahoo"],
 } as const satisfies Readonly<
   {
     [Field in keyof ContractSources]: readonly NonNullable<
       ContractSources[Field]
     >[];
   } & {
+    quoteClosed: readonly NonNullable<ContractSources["quote"]>[];
     spot: readonly OptionsChainPrimarySourceId[];
     expiries: readonly OptionsChainPrimarySourceId[];
   }
@@ -192,6 +194,8 @@ type ContractIndex = Readonly<{
   snapshot: ReadonlyMap<string, OptionQuote>;
   nasdaqOpenInterest: ReadonlyMap<string, number>;
   stored: ReadonlyMap<string, OptionsLiveQuote>;
+  // The stored quotes go before Yahoo's (OptionsStoredQuoteSnapshot.beforeYahoo).
+  storedFirst: boolean;
 }>;
 
 const positiveOpenInterest = (
@@ -242,12 +246,19 @@ const indexContracts = (
   if (storedQuotes?.expiry === expiry)
     for (const quote of storedQuotes.quotes)
       stored.set(contractKey(quote.right, quote.strike), quote);
-  return { analytics, live, nasdaqOpenInterest, snapshot, stored };
+  return {
+    analytics,
+    live,
+    nasdaqOpenInterest,
+    snapshot,
+    stored,
+    storedFirst: storedQuotes?.beforeYahoo ?? false,
+  };
 };
 
 /**
  * Reason Nasdaq open-interest fallback is skipped for `expiry`, or `null` when Nasdaq should
- * be queried because at least one contract of `expiry` lacks a positive Yahoo open interest.
+ * be queried because at least one contract of `expiry` lacks a positive Quant Data open interest.
  */
 export const nasdaqSkipReason = (
   reads: OptionsPrimaryChainReads,
@@ -269,9 +280,9 @@ export const nasdaqSkipReason = (
   ]);
   if (keys.size === 0) return "Not asked: no option contracts for this expiry";
   for (const key of keys)
-    if (positiveOpenInterest(index.snapshot.get(key)?.openInterest) === null)
+    if (positiveOpenInterest(index.analytics.get(key)?.openInterest) === null)
       return null;
-  return "Not asked: Yahoo Finance reported open interest for every contract";
+  return "Not asked: Quant Data reported open interest for every contract";
 };
 
 type ChainFacts = Readonly<{
@@ -316,6 +327,9 @@ const yahooPair = (
     : row;
 };
 
+const quoteOrder = ({ storedFirst }: ContractIndex): "quote" | "quoteClosed" =>
+  storedFirst ? "quoteClosed" : "quote";
+
 const mergeContract = (
   facts: ChainFacts,
   index: ContractIndex,
@@ -335,7 +349,7 @@ const mergeContract = (
     yahooRow === undefined
   )
     return null;
-  const quote = pick(OPTIONS_CHAIN_PRIORITY.quote, {
+  const quote = pick(OPTIONS_CHAIN_PRIORITY[quoteOrder(index)], {
     ibkr: quoteRow,
     stored: storedRow,
     yahoo: yahooPair(yahooRow, storedRow),
@@ -451,7 +465,8 @@ const FLOW_FIRST_PAGE_NOTE =
 // open interest note so total notes stay <= 10 and every note stays <= 300 characters
 // (note: the age note above is already 297/300 chars; never append Nasdaq text to `age`).
 const ZERO_OPEN_INTEREST_NOTE = "Open interest of 0 is read as not reported.";
-const PRINT_OPEN_INTEREST_NOTE = "Quant Data print OI fills gaps only.";
+const PRINT_OPEN_INTEREST_NOTE =
+  "Quant Data OI is the value on the contract's newest print.";
 
 type NoteFacts = Readonly<{
   contracts: readonly OptionContract[];
@@ -718,8 +733,8 @@ const merge = (
       hasDividendData: trailingYield !== null,
       quantDataRows: index.analytics.size > 0,
       spotSource: spot.source,
-      years,
       yahooValues,
+      years,
     }),
     rows,
   };

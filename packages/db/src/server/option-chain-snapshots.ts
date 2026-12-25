@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 
 import {
+  type OptionChainSnapshotBidAskSource,
   type OptionChainSnapshotQuoteRow,
   type OptionChainSnapshotQuoteSource,
   type OptionChainSnapshotRight,
@@ -26,6 +27,7 @@ export type OptionChainSnapshotQuoteInput = Readonly<{
   iv: number | null;
   last: number | null;
   openInterest: number | null;
+  quoteSource: OptionChainSnapshotBidAskSource | null;
   right: OptionChainSnapshotRight;
   source: OptionChainSnapshotQuoteSource;
   strike: number;
@@ -170,6 +172,7 @@ const toQuoteOutput = (
   iv: row.iv,
   last: row.last,
   openInterest: row.openInterest,
+  quoteSource: row.quoteSource,
   right: row.right,
   source: row.source,
   strike: row.strike,
@@ -244,6 +247,7 @@ export const createOptionChainSnapshotsRepository = (
             iv: quote.iv,
             last: quote.last,
             openInterest: quote.openInterest,
+            quoteSource: quote.quoteSource,
             right: quote.right,
             snapshotId: persistedId,
             source: quote.source,

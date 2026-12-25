@@ -1532,9 +1532,9 @@ class Extend130Test(unittest.TestCase):
             with self.assertRaises(vh.BadRequest, msg=bad):
                 vh.validate({"symbol": [bad]}, now=NOW)
 
-    def test_health_reports_1_8_0(self):
+    def test_health_reports_1_9_0(self):
         svc, _gw, _c = make_service()
-        self.assertEqual(svc.health()[1]["version"], "1.8.0")
+        self.assertEqual(svc.health()[1]["version"], "1.9.0")
 
 
 class IbapiPinTest(unittest.TestCase):
@@ -1704,7 +1704,7 @@ class OptionChainTest(unittest.TestCase):
         self.assertEqual(vh.validate_option_chain(q(symbol="BRK B", expiry="20270115", strikes="12")),
                          {"symbol": "BRK B", "expiry": "20270115", "strikes": 12})
         self.assertEqual(vh.validate_option_chain(q(symbol="SPY", strikes="1"))["strikes"], 1)
-        for raw in (q(), q(symbol="SPY$"), q(symbol="SPY", strikes="0"), q(symbol="SPY", strikes="13"),
+        for raw in (q(), q(symbol="SPY$"), q(symbol="SPY", strikes="0"), q(symbol="SPY", strikes="61"),
                     q(symbol="SPY", strikes="x"), q(symbol="SPY", strikes=""), q(symbol="SPY", expiry=""),
                     q(symbol="SPY", expiry="2027011"), q(symbol="SPY", expiry="202701155"),
                     q(symbol="SPY", expiry="20270230"), q(symbol="SPY", expiry="20271301"),
@@ -1715,7 +1715,7 @@ class OptionChainTest(unittest.TestCase):
             with self.assertRaises(vh.BadRequest, msg=raw):
                 vh.validate_option_chain(raw)
         svc, gw, _c = chain_service()
-        for raw in (q(symbol="SPY", strikes="13"), q(symbol="SPY", secType="FUT"), {"symbol": ["SPY", "QQQ"]}):
+        for raw in (q(symbol="SPY", strikes="61"), q(symbol="SPY", secType="FUT"), {"symbol": ["SPY", "QQQ"]}):
             status, body = svc.option_chain(raw)
             self.assertEqual((status, body["error"]), (400, "bad_request"), raw)
         self.assertEqual(gw._client.calls, [])
@@ -1741,7 +1741,7 @@ class OptionChainTest(unittest.TestCase):
             self.assertIn("VERTEX_HISTORY_OPTION_QUOTES", body["message"])
         self.assertEqual((gw._client.calls, connects, svc.logs), ([], [], []))
         health = make_service()[0].health()[1]
-        self.assertEqual((health["optionQuotes"], health["version"]), (False, "1.8.0"))
+        self.assertEqual((health["optionQuotes"], health["version"]), (False, "1.9.0"))
         self.assertEqual(make_service(option_quotes=True)[0].health()[1]["optionQuotes"], True)
 
     def test_happy_path_shape_order_and_nearest_strikes(self):
@@ -2161,16 +2161,57 @@ class OptionChainTest(unittest.TestCase):
         self.assertEqual((status, body["count"]), (200, 24))
         self.assertEqual(len(snapshot_calls(gw)), 25)
         self.assertEqual(vh.OPTION_SNAPSHOT_MAX, 2 * 12 + 1)
-        self.assertEqual(svc.option_chain(q(symbol="SPY", strikes="13"))[0], 400)
+        self.assertEqual(svc.option_chain(q(symbol="SPY", strikes="61"))[0], 400)
         # the gateway holds the cap even for a request that skipped validation
         gw = fake_gateway(sec_def=many, quotes={"STK": SPY_QUOTE})
         chain = gw.fetch_option_chain({"symbol": "SPY", "expiry": None, "strikes": 500})
-        self.assertEqual((len(chain["quotes"]), len(snapshot_calls(gw))), (24, 25))
+        self.assertEqual((len(chain["quotes"]), len(snapshot_calls(gw))), (120, 121))
         spec = types.SimpleNamespace(secType="STK")
         for wave in ([], [spec] * 25):
             with self.assertRaises(vh.IbError):
                 gw._snapshots(wave)
-        self.assertEqual(len(snapshot_calls(gw)), 25)  # a wave outside the cap sends nothing
+        self.assertEqual(len(snapshot_calls(gw)), 121)  # a wave outside the cap sends nothing
+
+    def test_more_than_12_strikes_go_out_in_waves_nearest_first(self):
+        many = [("SMART", "SPY", "100", {"20270115"}, {float(k) for k in range(500, 700)})]
+        svc, gw, _c = chain_service(sec_def=many)
+        waves, windows, send = [], [], gw._snapshots
+
+        def recorded(specs, *args, **kw):
+            waves.append(sorted({getattr(spec, "strike", None) for spec in specs}))
+            windows.append(kw.get("window"))
+            self.assertEqual(gw.holders, {})  # the wave before is closed: never more than 24 lines open
+            return send(specs, *args, **kw)
+
+        gw._snapshots = recorded
+        status, body = svc.option_chain(q(symbol="SPY", strikes="30"))
+        self.assertEqual((status, body["count"]), (200, 60))
+        rows = [(row["strike"], row["right"]) for row in body["quotes"]]
+        self.assertEqual(rows, sorted(rows))
+        self.assertEqual(rows[0][0], rows[-1][0] - 29)
+        self.assertEqual([len(wave) for wave in waves[1:]], [12, 12, 6])
+        price = body["underlying"]["price"]
+        reach = [max(abs(strike - price) for strike in wave) for wave in waves[1:]]
+        self.assertEqual(reach, sorted(reach))
+        self.assertEqual(windows[1:], [vh.OPTION_FIRST_WAVE_SECONDS, vh.OPTION_NEXT_WAVE_SECONDS, vh.OPTION_NEXT_WAVE_SECONDS])
+
+    def test_waves_stop_at_the_budget_and_at_a_refused_wave(self):
+        many = [("SMART", "SPY", "100", {"20270115"}, {float(k) for k in range(500, 700)})]
+        gw = fake_gateway(sec_def=many, quotes={"STK": SPY_QUOTE})
+        sent, left = gw._snapshots, {"value": 14.0}
+
+        def spending(specs, *args, **kw):
+            rows = sent(specs, *args, **kw)
+            left["value"] -= 4.0
+            return rows
+
+        gw._snapshots = spending
+        chain = gw.fetch_option_chain({"symbol": "SPY", "expiry": None, "strikes": 60}, lambda: left["value"])
+        self.assertEqual(len(chain["quotes"]), 48)  # underlying 4 s, two waves of 4 s, then 2 s are left
+        svc, gw, _c = chain_service(sec_def=many, quotes={"STK": SPY_QUOTE})
+        gw._client.default_quote = NOT_SUBSCRIBED
+        self.assertEqual(svc.option_chain(q(symbol="SPY", strikes="60"))[0], 502)
+        self.assertEqual(len(snapshot_calls(gw)), 25)
 
     def test_every_snapshot_is_one_shot_non_regulatory_without_generic_ticks(self):
         svc, gw, _c = chain_service(quotes={"STK": SPY_QUOTE, (600.0, "C"): "silent", (600.0, "P"): (200, "none")})
@@ -2298,14 +2339,14 @@ class OptionChainTest(unittest.TestCase):
                 self.assertEqual(status, expected)
                 if enabled:
                     self.assertEqual((body["expiry"], body["quotes"][1]["error"]), ("20270122", "timeout"))
-                    self.assertEqual(call("/option-chain?symbol=SPY&strikes=13")[0], 400)
+                    self.assertEqual(call("/option-chain?symbol=SPY&strikes=61")[0], 400)
                     self.assertEqual(call("/option-chain?symbol=SPY&symbol=QQQ")[0], 400)
                 else:
                     self.assertEqual(body["error"], "disabled")
                     self.assertEqual(gw.calls, [])
                 self.assertEqual(call("/option-chain?symbol=SPY", token=None)[0], 401)
                 self.assertEqual(call("/health")[1]["optionQuotes"], enabled)
-                self.assertEqual(call("/health")[1]["version"], "1.8.0")
+                self.assertEqual(call("/health")[1]["version"], "1.9.0")
             finally:
                 server.shutdown()
                 server.server_close()
@@ -2524,7 +2565,7 @@ class OptionSubscriptionMemoTest(unittest.TestCase):
             self.assertEqual(svc.option_chain(raw), self.refused(rest), seconds)
         self.assertEqual((len(gw._client.calls), connects, len(svc.logs)), (sent, [1], logged))
         self.assertFalse(svc.option_lock.locked())
-        self.assertEqual(svc.option_chain(q(symbol="SPY", strikes="13"))[0], 400)  # validation comes first
+        self.assertEqual(svc.option_chain(q(symbol="SPY", strikes="61"))[0], 400)  # validation comes first
         # after 900 s IB is asked again: one more wave, and the memo is set again
         c.sleep(0.5)
         self.assertEqual(svc.option_chain(q(symbol="SPY", strikes="3")), self.refused(900))

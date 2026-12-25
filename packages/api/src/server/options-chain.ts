@@ -25,6 +25,7 @@ import {
   olderStoredRuns,
   shownStoredQuotes,
   type StoredQuotesRead,
+  storedIbkrQuotesFrom,
   storedQuotesFrom,
 } from "../options/options-chain-stored.ts";
 import { computeOptionsExpectedMove } from "../options/options-expected-move.ts";
@@ -33,7 +34,10 @@ import { waitAtMost } from "./bounded-wait.ts";
 import type { ApiContext } from "./context.ts";
 import { requireOperator } from "./operator-access.ts";
 import { quantDataClientFor } from "./options-analytics.ts";
-import { createIbkrOptionsQuoteSource } from "./options-chain-ibkr.ts";
+import {
+  createIbkrOptionsQuoteSource,
+  lastUsSession,
+} from "./options-chain-ibkr.ts";
 import { createNasdaqOptionsOpenInterestSource } from "./options-chain-nasdaq.ts";
 import { createQuantDataOptionsSource } from "./options-chain-quantdata.ts";
 import { optionsChainSnapshotHandlers } from "./options-chain-snapshots.ts";
@@ -55,10 +59,12 @@ import { buildOptionsSpread, type StoredCloses } from "./options-spread.ts";
 // Read-only options chain (optionsChain.expiries, optionsChain.chain, optionsChain.expectedMove, optionsChain.spread). One
 // request reads three sources in parallel and merges them (options-chain-merge.ts), Quant Data first:
 // Quant Data analytics (context.quantData), IBKR live quotes (context.marketHistory) and the Yahoo
-// snapshot (always). The reads of one symbol and expiry are cached for 60 s. One source failing
-// is not an error while another has a chain: Quant Data alone can serve it (without bid and
-// ask). optionsChain.chain can fill missing bid and ask from the stored chain snapshots, only when
-// the caller asks for it. Operator-only. Nothing here can place, change or cancel orders.
+// snapshot (always read: only it has last, change, volume and the dividend yield, and it fills gaps).
+// The reads of one symbol and expiry are cached for 60 s. One source failing is not an error while
+// another has a chain: Quant Data alone can serve it (without bid and ask). optionsChain.chain can take
+// bid and ask from the stored chain snapshots, only when the caller asks for it: IBKR's of the last
+// session while the market is closed, or any when Yahoo has none. Operator-only. Nothing here can
+// place, change or cancel orders.
 
 const CACHE_TTL_MS = 60_000;
 // The longest a request waits for a chain read that another request started: above the usual
@@ -115,7 +121,7 @@ const nasdaqCache = new Map<string, NasdaqCacheEntry>();
 // largest chains, so it runs once per read and not once per view.
 const modelPrices = new WeakMap<ChainRead, ChainModelPrices>();
 // The stored quotes of a cached read, with the same life. A failed database read is not kept.
-const storedQuotes = new WeakMap<ChainRead, StoredQuotesRead>();
+const storedQuotes = new WeakMap<ChainRead, StoredQuotesRead | null>();
 const storedPrices = new WeakMap<
   OptionsStoredQuoteSnapshot,
   ModelsByContract
@@ -412,8 +418,10 @@ const readNasdaqOpenInterest = (
   return value;
 };
 
-// The stored quotes for a chain without Yahoo quotes; null when Yahoo has them. A failure is an
-// answer with its reason: the chain is served without bid and ask.
+// The stored quotes for a chain: IBKR's of the last session while the market is closed; without
+// Yahoo quotes, the newest usable ones of any source. null when there is nothing to say: Yahoo has
+// quotes, and the market is open or no IBKR quote of the last session is stored. A failure is an
+// answer with its reason (without Yahoo quotes): the chain is served without bid and ask.
 const readStoredQuotes = async (
   context: ApiContext,
   read: ChainRead,
@@ -421,17 +429,39 @@ const readStoredQuotes = async (
   expiry: string,
   now: Date
 ): Promise<StoredQuotesRead | null> => {
-  if (!needsStoredQuotes(read.reads, expiry)) return null;
+  const needed = needsStoredQuotes(read.reads, expiry);
+  const session = lastUsSession(now);
+  if (!needed && session.running) return null;
   const hit = storedQuotes.get(read);
   if (hit !== undefined) return hit;
   const repository = context.repositories.optionChainSnapshots;
   if (repository === undefined)
-    return noStoredQuotes("This server has no store of past chains.");
+    return needed
+      ? noStoredQuotes("This server has no store of past chains.")
+      : null;
   try {
     const newest = await repository.readSnapshot({
       expiry,
       underlying: symbol,
     });
+    if (!needed) {
+      let fromIbkr = storedIbkrQuotesFrom(newest, expiry, now, session.open);
+      for (const snapshotAt of olderStoredRuns(newest, expiry, now)) {
+        if (fromIbkr !== null || snapshotAt < session.open) break;
+        fromIbkr = storedIbkrQuotesFrom(
+          await repository.readSnapshot({
+            expiry,
+            snapshotAt,
+            underlying: symbol,
+          }),
+          expiry,
+          now,
+          session.open
+        );
+      }
+      storedQuotes.set(read, fromIbkr);
+      return fromIbkr;
+    }
     let stored = storedQuotesFrom(newest, expiry, now);
     for (const snapshotAt of olderStoredRuns(newest, expiry, now)) {
       if (stored.snapshot !== null) break;
@@ -450,7 +480,9 @@ const readStoredQuotes = async (
     storedQuotes.set(read, stored);
     return stored;
   } catch {
-    return noStoredQuotes("Reading the stored chain failed; retry.");
+    return needed
+      ? noStoredQuotes("Reading the stored chain failed; retry.")
+      : null;
   }
 };
 
@@ -527,9 +559,13 @@ const chain = api.optionsChain.chain
     const past =
       storedPrices.get(snapshot) ?? storedModelPrices(merged, snapshot);
     storedPrices.set(snapshot, past);
+    const shown = shownStoredQuotes(stored.info, merged);
     return {
       ...withModelPrices(merged, prices, past),
-      storedQuotes: shownStoredQuotes(stored.info, merged),
+      // Yahoo has quotes and no contract shows a stored one: nothing to explain.
+      ...(snapshot.beforeYahoo && shown.quoteCount === 0
+        ? {}
+        : { storedQuotes: shown }),
     };
   });
 

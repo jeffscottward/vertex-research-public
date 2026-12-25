@@ -1,0 +1,2 @@
+ALTER TABLE "option_chain_snapshot_quotes" ADD COLUMN "quote_source" text;--> statement-breakpoint
+ALTER TABLE "option_chain_snapshot_quotes" ADD CONSTRAINT "option_chain_snapshot_quotes_quote_source_check" CHECK ("option_chain_snapshot_quotes"."quote_source" in ('ibkr', 'yahoo'));

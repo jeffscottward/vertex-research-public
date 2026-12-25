@@ -1,6 +1,7 @@
 // IBKR adapter of the options chain (OptionsQuoteSource): live bid and ask of the strikes nearest
 // the money, the live underlying price and the expiry list, from the vertex-history endpoint
-// GET /option-chain (schema vertex-history-option-chain-v1, service 1.4.0). Same transport as the
+// GET /option-chain (schema vertex-history-option-chain-v1, service 1.4.0; more than 12 strikes from
+// 1.9.0). Same transport as the
 // bars client (fetchHistoryDocument: bearer, GET, timeout, 2 MiB cap, no redirects). The body is
 // parsed with Zod and only live values leave this file. IBKR is asked only while the US regular
 // session is open: outside it a snapshot wave waits about 11 s and returns nothing live.
@@ -9,6 +10,7 @@
 
 import { z } from "zod";
 
+import { expiryCloseMs } from "../options/options-chain-greeks.ts";
 import {
   isNyseHoliday,
   parseDay,
@@ -21,12 +23,7 @@ import {
   MarketDataError,
   type MarketDataErrorCode,
 } from "./market-data.ts";
-import {
-  historyDate,
-  historyInstrument,
-  sessionOpen,
-  sessionRunning,
-} from "./merged-bars.ts";
+import { historyDate, historyInstrument, sessionOpen } from "./merged-bars.ts";
 import {
   OptionsChainSourceError,
   type OptionsChainSourceErrorCode,
@@ -36,8 +33,11 @@ import {
 
 // The service answers one /option-chain request within 14 s.
 const TIMEOUT_MS = 15_000;
-// The service quotes at most 12 strikes (a call and a put each) nearest the underlying price.
-const STRIKES = 12;
+// Strikes nearest the underlying price to ask for (a call and a put each). Service 1.9.0 quotes them
+// in waves of 12 until its time budget ends; an older one refuses more than 12 with HTTP 400 before
+// any IBKR call and is asked again for 12.
+const STRIKES = 60;
+const STRIKES_BEFORE_1_9 = 12;
 const STALE_WARNING = "IBKR sent an old copy, not live quotes";
 
 const finite = z.number().finite();
@@ -77,7 +77,7 @@ const OptionChainUpstreamSchema = z
           strike: finite.positive(),
         })
       )
-      .max(64),
+      .max(2 * STRIKES),
     schema: z.literal("vertex-history-option-chain-v1"),
     underlying: z.object({ dataType, price: finite.nullable() }),
   })
@@ -126,18 +126,28 @@ const failure = (error: unknown, status: number | null): Error => {
     : new OptionsChainSourceError(code, message);
 };
 
-/** True while the US regular session (09:30 to 16:00 New York, NYSE trading days) is open. */
-const usRegularSessionOpen = (now: Date): boolean => {
-  const open = sessionOpen(now);
-  // 09:30 New York falls on the same calendar day in UTC.
-  const day = historyDate(open.getTime() / 1000);
-  const dayNumber = parseDay(day);
-  return (
-    now.getTime() >= open.getTime() &&
-    sessionRunning(day, now) &&
-    weekday(dayNumber) < 5 &&
-    !isNyseHoliday(dayNumber)
-  );
+const DAY_MS = 86_400_000;
+
+/**
+ * The newest US regular session that has started (09:30 New York on an NYSE trading day): its open,
+ * and whether it is still running (16:00 New York, 13:00 on an early close).
+ */
+export const lastUsSession = (
+  now: Date
+): Readonly<{ open: Date; running: boolean }> => {
+  // At most 3 closed days in a row by the calendar rules; 09:30 of `now` can also be ahead.
+  for (let back = 0; ; back += 1) {
+    const open = sessionOpen(new Date(now.getTime() - back * DAY_MS));
+    // 09:30 New York falls on the same calendar day in UTC.
+    const day = historyDate(open.getTime() / 1000);
+    const dayNumber = parseDay(day);
+    if (
+      open.getTime() <= now.getTime() &&
+      weekday(dayNumber) < 5 &&
+      !isNyseHoliday(dayNumber)
+    )
+      return { open, running: now.getTime() < expiryCloseMs(day) };
+  }
 };
 
 /**
@@ -157,34 +167,43 @@ export const createIbkrOptionsQuoteSource = (
       throw new OptionsChainSourceOff(
         "IBKR option quotes cover plain US stock tickers only"
       );
-    if (!usRegularSessionOpen(options.now()))
+    if (!lastUsSession(options.now()).running)
       throw new OptionsChainSourceOff(
         "IBKR is asked only during the US regular session (09:30 to 16:00 New York)"
       );
-    const params = new URLSearchParams({
-      strikes: String(STRIKES),
-      symbol: symbol.toUpperCase(),
-    });
-    if (expiry !== undefined) params.set("expiry", expiry.replaceAll("-", ""));
     const doFetch =
       options.fetch ?? ((url, init) => globalThis.fetch(url, init));
     let status: number | null = null;
-    const raw = await fetchHistoryDocument(
-      config,
-      (base) =>
-        `${base.replace(/\/+$/u, "")}/option-chain?${params.toString()}`,
-      TIMEOUT_MS,
-      {
-        ...options,
-        fetch: async (url, init) => {
-          const response = await doFetch(url, init);
-          status = response.status;
-          return response;
-        },
-      }
-    ).catch((error: unknown) => {
-      throw failure(error, status);
-    });
+    const ask = (strikes: number): Promise<unknown> => {
+      const params = new URLSearchParams({
+        strikes: String(strikes),
+        symbol: symbol.toUpperCase(),
+      });
+      if (expiry !== undefined)
+        params.set("expiry", expiry.replaceAll("-", ""));
+      return fetchHistoryDocument(
+        config,
+        (base) =>
+          `${base.replace(/\/+$/u, "")}/option-chain?${params.toString()}`,
+        TIMEOUT_MS,
+        {
+          ...options,
+          fetch: async (url, init) => {
+            const response = await doFetch(url, init);
+            status = response.status;
+            return response;
+          },
+        }
+      );
+    };
+    const raw = await ask(STRIKES)
+      .catch((error: unknown) => {
+        if (status === 400) return ask(STRIKES_BEFORE_1_9);
+        throw error;
+      })
+      .catch((error: unknown) => {
+        throw failure(error, status);
+      });
     const parsed = OptionChainUpstreamSchema.safeParse(raw);
     if (!parsed.success)
       throw new OptionsChainSourceError(

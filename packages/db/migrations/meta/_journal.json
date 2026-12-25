@@ -890,6 +890,13 @@
       "when": 1798045418629,
       "tag": "0126_pick_list_bucket_sectors",
       "breakpoints": true
+    },
+    {
+      "idx": 127,
+      "version": "7",
+      "when": 1798160481100,
+      "tag": "0127_option_chain_quote_source",
+      "breakpoints": true
     }
   ]
 }

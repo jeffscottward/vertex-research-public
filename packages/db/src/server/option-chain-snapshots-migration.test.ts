@@ -48,12 +48,19 @@ describe(`${TAG} migration`, () => {
     const sqlColumns = [...body.matchAll(/^\s+"([a-z_0-9]+)" /gm)].map(
       (match) => match[1]
     );
+    // Added by 0127_option_chain_quote_source (see below).
+    const later = ["quote_source"];
     expect([...sqlColumns].sort()).toEqual(
-      config.columns.map((column) => column.name).sort()
+      config.columns
+        .map((column) => column.name)
+        .filter((name) => !later.includes(name))
+        .sort()
     );
     for (const fk of config.foreignKeys)
       expect(fk.reference().foreignTable).toBeDefined();
-    for (const check of config.checks)
+    for (const check of config.checks.filter(
+      ({ name }) => !later.some((column) => name.includes(column))
+    ))
       expect(body).toContain(`CONSTRAINT "${check.name}" CHECK`);
     for (const index of config.indexes)
       expect(migration).toContain(
@@ -88,5 +95,25 @@ describe(`${TAG} migration`, () => {
       "option_chain_snapshots",
     ])
       expect(rollback).toContain(`DROP TABLE "public"."${table}";`);
+  });
+});
+
+describe("0127_option_chain_quote_source migration", () => {
+  const read = (path: string) =>
+    readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
+
+  it("only adds one nullable column with its check, and the rollback drops both", () => {
+    const statements = read("migrations/0127_option_chain_quote_source.sql")
+      .split("--> statement-breakpoint")
+      .map((statement) => statement.trim());
+    expect(statements).toEqual([
+      'ALTER TABLE "option_chain_snapshot_quotes" ADD COLUMN "quote_source" text;',
+      `ALTER TABLE "option_chain_snapshot_quotes" ADD CONSTRAINT "option_chain_snapshot_quotes_quote_source_check" CHECK ("option_chain_snapshot_quotes"."quote_source" in ('ibkr', 'yahoo'));`,
+    ]);
+    const down = read("rollback/0127_option_chain_quote_source.down.sql");
+    expect(down).toContain('DROP COLUMN IF EXISTS "quote_source"');
+    expect(down).toContain(
+      'DROP CONSTRAINT IF EXISTS "option_chain_snapshot_quotes_quote_source_check"'
+    );
   });
 });

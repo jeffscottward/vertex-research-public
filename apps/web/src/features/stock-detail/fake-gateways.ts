@@ -23,9 +23,7 @@ import type { OptionsChainGateway } from "./options-chain-client.ts";
 // volumes and open interest are generated from the symbol; none of it is real market data.
 // The chain mimics the merged response (Quant Data first, then IBKR, then Yahoo): the 13 strikes
 // nearest the spot carry an "IBKR" quote and "Quant Data" open interest and flow, the rest are
-// tagged Yahoo. The real merge takes the open interest from Yahoo first and tags it "Quant Data"
-// only for a contract that Yahoo does not have; the fake keeps that tag on the 13 strikes so
-// the page shows both source tags.
+// tagged Yahoo, as the real merge does for contracts that Quant Data and IBKR do not have.
 // Special symbols: NOOPT lists no options, FAIL makes every request fail. STORED is an evening on
 // which Yahoo refuses: the nearest expiry has no quotes, the others have stored ones.
 

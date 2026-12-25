@@ -26,6 +26,7 @@ import {
   noStoredQuotes,
   olderStoredRuns,
   STORED_QUOTE_MAX_AGE_MS,
+  storedIbkrQuotesFrom,
   storedQuotesFrom,
 } from "./options-chain-stored.ts";
 import { computeOptionsExpectedMove } from "./options-expected-move.ts";
@@ -50,6 +51,7 @@ const storedQuote = (overrides: Partial<StoredQuote> = {}): StoredQuote => ({
   iv: 0.3,
   last: 1.35,
   openInterest: 10,
+  quoteSource: null,
   right: "call",
   source: "yahoo",
   strike: 100,
@@ -148,6 +150,7 @@ const reads = (
 const snapshotOf = (
   quotes: OptionsStoredQuoteSnapshot["quotes"]
 ): OptionsStoredQuoteSnapshot => ({
+  beforeYahoo: false,
   expiry: EXPIRY,
   quotes,
   snapshotAt: SNAPSHOT_AT,
@@ -190,6 +193,7 @@ describe("storedQuotesFrom", () => {
       NOW
     );
     expect(read.snapshot).toEqual({
+      beforeYahoo: false,
       expiry: EXPIRY,
       quotes: [
         { ask: 1.4, bid: 0, right: "call", strike: 100 },
@@ -315,7 +319,73 @@ describe("olderStoredRuns", () => {
   });
 });
 
+describe("storedIbkrQuotesFrom", () => {
+  const SESSION = new Date("2026-11-04T14:30:00.000Z");
+
+  it("gives the IBKR quotes of the last session only, with their time and age", () => {
+    const quotes = [
+      storedQuote({ quoteSource: "ibkr", source: "mixed" }),
+      storedQuote({ ask: 0, quoteSource: "ibkr", strike: 105 }),
+      storedQuote({ quoteSource: "yahoo", strike: 110 }),
+      // Stored before the provider of bid and ask was kept.
+      storedQuote({ source: "ibkr", strike: 115 }),
+    ];
+    const read = storedIbkrQuotesFrom(stored(quotes), EXPIRY, NOW, SESSION);
+    expect(read?.snapshot).toEqual({
+      ...snapshotOf([CALL]),
+      beforeYahoo: true,
+    });
+    expect(OptionsStoredQuotesSchema.parse(read?.info)).toEqual({
+      message:
+        "The US option market is closed. Stored IBKR quotes are shown first: chain snapshot of 2026-11-04 14:00 New York time, 6 h old. They are not live quotes. Yahoo Finance fills the other contracts.",
+      quoteCount: 1,
+      snapshotAt: "2026-11-04T19:00:00.000Z",
+      source: "ibkr",
+    });
+    const next = new Date("2026-11-05T14:30:00.000Z");
+    expect(storedIbkrQuotesFrom(stored(quotes), EXPIRY, NOW, next)).toBeNull();
+    expect(
+      storedIbkrQuotesFrom(stored(quotes.slice(2)), EXPIRY, NOW, SESSION)
+    ).toBeNull();
+    expect(
+      storedIbkrQuotesFrom(stored(quotes), "2026-11-06", NOW, SESSION)
+    ).toBeNull();
+    expect(
+      storedIbkrQuotesFrom(
+        stored([], { expiries: [], snapshotAt: null }),
+        EXPIRY,
+        NOW,
+        SESSION
+      )
+    ).toBeNull();
+  });
+});
+
 describe("mergeOptionsChain with stored quotes", () => {
+  it("puts stored IBKR quotes before Yahoo's, and Yahoo fills the rest", () => {
+    const quoted = { ask: 2.4, bid: 2.2 };
+    const input = reads({
+      yahoo: {
+        data: yahoo([yahooRow(quoted), yahooRow({ ...quoted, strike: 110 })]),
+        status: "ok",
+      },
+    });
+    const calls = (beforeYahoo: boolean) =>
+      mergeOptionsChain(
+        { ...input, stored: { ...snapshotOf([CALL]), beforeYahoo } },
+        EXPIRY,
+        NOW
+      ).rows.map(({ call }) => [call?.bid, call?.sources.quote]);
+    expect(calls(true)).toEqual([
+      [1.3, "stored"],
+      [2.2, "yahoo"],
+    ]);
+    expect(calls(false)).toEqual([
+      [2.2, "yahoo"],
+      [2.2, "yahoo"],
+    ]);
+  });
+
   it("fills missing bid and ask of listed contracts, tags them and keeps lambda empty", () => {
     const chain = mergeOptionsChain(
       {

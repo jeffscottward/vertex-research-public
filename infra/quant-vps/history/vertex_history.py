@@ -47,6 +47,9 @@ IB's "no bid" tick (-1). Such a row is a good row with bid null; it no longer ho
 1.7.1 (card vertex-history-stock-depth-verify): SPY SMART depth size units verified with ibapi 10.30.1 (live probe
 2026-11-24 UTC: Decimal share counts with sizeMultiplier 1; 9.81.1 sent lots of 40 with warning 2176). Sets
 STOCK_DEPTH_VERIFIED = True.
+1.9.0 (card vertex-options-chain-yahoo-last): /option-chain takes up to 60 strikes. They go out in waves of 12,
+nearest the money first, so the number of market data lines open at one time stays 24. A wave starts only while the
+request budget (14 s) allows it; strikes without a wave are left out of the answer.
 
 Tests: python3 infra/quant-vps/history/test_vertex_history.py
 """
@@ -65,7 +68,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo
 
-VERSION = "1.8.0"
+VERSION = "1.9.0"
 SCHEMA = "vertex-history-bars-v2"
 MIN_CLIENT_VER = 163  # lowest ibapi.server_versions.MAX_CLIENT_VER accepted (10.30.1 has 187); older clients get wrong sizes
 # The client's UNSET_DECIMAL is Decimal(2**127 - 1); any size at or above this bound is "not set".
@@ -194,8 +197,9 @@ HEADLINE_META_RE = re.compile(r"^\{[^{}]{0,300}\}")  # IBKR prefixes some headli
 # is never called, so the session keeps the gateway's default (live) market data type.
 OPTION_CHAIN_SCHEMA = "vertex-history-option-chain-v1"
 OPTION_QUOTES_ENV = "VERTEX_HISTORY_OPTION_QUOTES"
-OPTION_STRIKES_MAX, OPTION_STRIKES_DEFAULT = 12, 8
-OPTION_SNAPSHOT_MAX = 2 * OPTION_STRIKES_MAX + 1  # snapshot requests per /option-chain call, underlying included
+OPTION_STRIKES_MAX, OPTION_STRIKES_DEFAULT = 60, 8
+OPTION_WAVE_STRIKES = 12  # strikes per snapshot wave; it bounds the market data lines open at one time (24)
+OPTION_SNAPSHOT_MAX = 2 * OPTION_WAVE_STRIKES + 1  # a wave has fewer snapshot requests than this
 OPTION_TTL = 30
 OPTION_STALE_MAX = 300
 OPTION_MIN_INTERVAL = 5.0
@@ -205,6 +209,8 @@ OPTION_MIN_WINDOW = 3.0  # no snapshot wave is sent with less budget left than t
 # client; a full call (25 requests, 25 cancels) would send 50 in about a second without this limit.
 OPTION_MESSAGES_PER_SECOND = 40
 OPTION_SNAPSHOT_SECONDS = 12.0  # IBKR ends a snapshot after about 11 s at the latest
+# Longest wait of a wave when the request has more than one: a silent row must not use up the budget of the others.
+OPTION_FIRST_WAVE_SECONDS, OPTION_NEXT_WAVE_SECONDS = 5.0, 3.0
 # Longest wait for the underlying snapshot; then the price rule takes what is there (last, midpoint, close). With the
 # lock wait (2 s) and the spacing (5 s) this leaves OPTION_MIN_WINDOW of the budget for the option wave.
 OPTION_UNDERLYING_SECONDS = 4.0
@@ -2764,8 +2770,10 @@ class IbGateway:
 
     def fetch_option_chain(self, req, remaining=None):
         """The chain of one stock: the option chain definition, one snapshot of the underlying, then one snapshot
-        per call and put of the req["strikes"] listed strikes nearest the underlying price. At most
-        OPTION_SNAPSHOT_MAX snapshot requests; a failed option contract is reported in its row, not raised."""
+        per call and put of the req["strikes"] listed strikes nearest the underlying price, in waves of
+        OPTION_WAVE_STRIKES strikes, nearest first and one after the other. The next wave starts only with
+        OPTION_MIN_WINDOW of budget left and when IB did not refuse the whole wave before it for the subscription;
+        strikes without a wave have no row. A failed option contract is reported in its row, not raised."""
         if req["expiry"] is not None and expiry_close_ts(req["expiry"]) <= self.clock():  # before any IB call
             raise IbError("expiry_not_listed", "expiry %s has passed its 16:00 New York close" % req["expiry"])
         self._connect()
@@ -2796,16 +2804,27 @@ class IbGateway:
         strikes = nearest_strikes(definition["strikes"], price, min(req["strikes"], OPTION_STRIKES_MAX))
         if not strikes:
             raise IbError("no_option_chain", "the option chain lists no strikes")
-        legs = [(strike, right) for strike in strikes for right in ("C", "P")]
-        self.log("ib_option_chain", symbol=req["symbol"], expiry=expiry, strikes=len(strikes), snapshots=len(legs) + 1)
-        holders = self._snapshots([self._option_spec(inst, definition, expiry, strike, right)
-                                   for strike, right in legs], remaining)
+        near = sorted(strikes, key=lambda strike: (abs(strike - price), strike))
+        waves = [sorted(near[start:start + OPTION_WAVE_STRIKES]) for start in range(0, len(near), OPTION_WAVE_STRIKES)]
         quotes = []
-        for (strike, right), holder in zip(legs, holders):
-            error = holder.error
-            if isinstance(error, IbError) and error.kind == "unavailable":
-                raise error  # the gateway went away: not a per-contract problem
-            quotes.append(option_quote_row(strike, right, holder))
+        for index, wave in enumerate(waves):
+            if index and remaining is not None and remaining() < OPTION_MIN_WINDOW:
+                break
+            window = None if len(waves) == 1 else OPTION_NEXT_WAVE_SECONDS if index else OPTION_FIRST_WAVE_SECONDS
+            legs = [(strike, right) for strike in wave for right in ("C", "P")]
+            holders = self._snapshots([self._option_spec(inst, definition, expiry, strike, right)
+                                       for strike, right in legs], remaining, window=window)
+            rows = []
+            for (strike, right), holder in zip(legs, holders):
+                error = holder.error
+                if isinstance(error, IbError) and error.kind == "unavailable":
+                    raise error  # the gateway went away: not a per-contract problem
+                rows.append(option_quote_row(strike, right, holder))
+            quotes += rows
+            if all(row["error"] == "not_subscribed" for row in rows):
+                break
+        quotes.sort(key=lambda row: (row["strike"], row["right"]))
+        self.log("ib_option_chain", symbol=req["symbol"], expiry=expiry, strikes=len(strikes), snapshots=len(quotes) + 1)
         return {"expirations": definition["expirations"], "expiry": expiry,
                 "tradingClass": definition["tradingClass"], "multiplier": definition["multiplier"],
                 "underlying": dict(under.prices, price=price, dataType=under.reported_type()), "quotes": quotes}

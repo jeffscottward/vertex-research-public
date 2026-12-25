@@ -4,7 +4,10 @@ import type {
   DeployStatusConfig,
   DeployStatusFetch,
 } from "../server/deploy-status.ts";
-import { createIbkrOptionsQuoteSource } from "../server/options-chain-ibkr.ts";
+import {
+  createIbkrOptionsQuoteSource,
+  lastUsSession,
+} from "../server/options-chain-ibkr.ts";
 import {
   OptionsChainSourceError,
   OptionsChainSourceOff,
@@ -102,8 +105,8 @@ describe("createIbkrOptionsQuoteSource", () => {
     });
     await source.read("DEMO");
     expect(doFetch.mock.calls.map(([url]) => url)).toEqual([
-      "https://history.domain.test/option-chain?strikes=12&symbol=DEMO&expiry=20261106",
-      "https://history.domain.test/option-chain?strikes=12&symbol=DEMO",
+      "https://history.domain.test/option-chain?strikes=60&symbol=DEMO&expiry=20261106",
+      "https://history.domain.test/option-chain?strikes=60&symbol=DEMO",
     ]);
     const init = doFetch.mock.calls[0]?.[1];
     expect(init).toMatchObject({
@@ -111,6 +114,28 @@ describe("createIbkrOptionsQuoteSource", () => {
       method: "GET",
       redirect: "manual",
     });
+  });
+
+  it("asks a service before 1.9.0, which refuses 60 strikes, again for 12", async () => {
+    const { doFetch, source } = sourceFor(() =>
+      doFetch.mock.calls.length === 1
+        ? json({ error: "bad_request" }, 400)
+        : json(document())
+    );
+    const snapshot = await source.read("DEMO", "2026-11-06");
+    expect(snapshot.quotes).toHaveLength(2);
+    expect(doFetch.mock.calls.map(([url]) => url)).toEqual([
+      "https://history.domain.test/option-chain?strikes=60&symbol=DEMO&expiry=20261106",
+      "https://history.domain.test/option-chain?strikes=12&symbol=DEMO&expiry=20261106",
+    ]);
+  });
+
+  it("reads the 120 quotes of 60 strikes", async () => {
+    const quotes = Array.from({ length: 60 }, (_, index) =>
+      (["C", "P"] as const).map((right) => quote({ right, strike: 1 + index }))
+    ).flat();
+    const { source } = sourceFor(() => json(document({ quotes })));
+    expect((await source.read("DEMO")).quotes).toHaveLength(120);
   });
 
   it("keeps only usable live quotes", async () => {
@@ -201,6 +226,7 @@ describe("createIbkrOptionsQuoteSource", () => {
       ["on a Saturday", "2026-11-07T17:00:00.000Z"],
       ["on a Sunday", "2026-11-08T17:00:00.000Z"],
       ["on Thanksgiving", "2026-11-26T17:00:00.000Z"],
+      ["after the early close", "2026-11-27T18:00:00.000Z"],
     ];
     for (const [label, time] of closed) {
       const { doFetch, source } = sourceFor(
@@ -306,7 +332,7 @@ describe("createIbkrOptionsQuoteSource", () => {
       ],
     ];
     for (const [response, code, message] of cases) {
-      const { source } = sourceFor(() => response);
+      const { source } = sourceFor(() => response.clone());
       const error = await failure(source.read("DEMO"));
       expect(error).toBeInstanceOf(OptionsChainSourceError);
       expect(error).toMatchObject({ code, message });
@@ -380,7 +406,7 @@ describe("createIbkrOptionsQuoteSource", () => {
     }).read("DEMO");
     expect(snapshot.quotes).toHaveLength(2);
     expect(String(spy.mock.calls[0]?.[0])).toBe(
-      "https://history.domain.test/option-chain?strikes=12&symbol=DEMO"
+      "https://history.domain.test/option-chain?strikes=60&symbol=DEMO"
     );
     spy.mockRestore();
   });
@@ -444,5 +470,30 @@ describe("createIbkrOptionsQuoteSource", () => {
     await expect(source.read("DEMO")).rejects.toMatchObject({
       code: "UPSTREAM_ERROR",
     });
+  });
+});
+
+describe("lastUsSession", () => {
+  it("is the newest session that has started, and says whether it runs", () => {
+    const cases: readonly (readonly [string, string, boolean])[] = [
+      ["2026-11-04T14:29:59Z", "2026-11-03T14:30:00.000Z", false],
+      ["2026-11-04T14:30:00Z", "2026-11-04T14:30:00.000Z", true],
+      ["2026-11-04T21:00:00Z", "2026-11-04T14:30:00.000Z", false],
+      // Monday before the open: Friday. Thanksgiving: Wednesday.
+      ["2026-11-09T12:00:00Z", "2026-11-06T14:30:00.000Z", false],
+      ["2026-11-26T17:00:00Z", "2026-11-25T14:30:00.000Z", false],
+      // The early close at 13:00 New York.
+      ["2026-11-27T17:59:59Z", "2026-11-27T14:30:00.000Z", true],
+      ["2026-11-27T18:00:00Z", "2026-11-27T14:30:00.000Z", false],
+      // The evening in New York is the next day in UTC; daylight time.
+      ["2026-07-08T02:00:00Z", "2026-07-07T13:30:00.000Z", false],
+    ];
+    for (const [now, open, running] of cases) {
+      const session = lastUsSession(new Date(now));
+      expect([session.open.toISOString(), session.running], now).toEqual([
+        open,
+        running,
+      ]);
+    }
   });
 });
