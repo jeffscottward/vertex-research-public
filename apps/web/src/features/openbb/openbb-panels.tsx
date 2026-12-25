@@ -12,6 +12,7 @@ import {
 import { useState } from "react";
 
 import { IvRankHistoryPanel } from "../../components/portal/iv-rank-history-panel.tsx";
+import { MarketCatalysts, StockCatalysts } from "./catalyst-panels.tsx";
 import { createBrowserOpenbbGateway, type OpenbbGateway } from "./gateway.ts";
 import { Block, DataTable, LoadStatus, useLoad } from "./panel-parts.tsx";
 import { StockSmartMoneySections } from "./smart-money-filings-sections.tsx";
@@ -285,26 +286,29 @@ export const OpenbbMarketsSection = ({
   const status = useLoad(async () => (await gateway.status()).runs, "status");
   const runs = status.type === "ready" ? status.data : NO_RUNS;
   return (
-    <section
-      aria-labelledby="openbb-markets"
-      className="space-y-4"
-      data-openbb="markets"
-    >
-      <div>
-        <h2 className="font-semibold text-lg" id="openbb-markets">
-          Vol, positioning and macro (OpenBB)
-        </h2>
-        <p className="text-muted-foreground text-sm">
-          Cboe, CFTC, Fed, Treasury, OECD and FRED data collected by the OpenBB
-          jobs. Research input, not a trade signal.
-        </p>
-      </div>
-      {state.type === "ready" ? (
-        <MarketsBlocks data={state.data} gateway={gateway} runs={runs} />
-      ) : (
-        <LoadStatus state={state} what="OpenBB market data" />
-      )}
-    </section>
+    <>
+      <section
+        aria-labelledby="openbb-markets"
+        className="space-y-4"
+        data-openbb="markets"
+      >
+        <div>
+          <h2 className="font-semibold text-lg" id="openbb-markets">
+            Vol, positioning and macro (OpenBB)
+          </h2>
+          <p className="text-muted-foreground text-sm">
+            Cboe, CFTC, Fed, Treasury, OECD and FRED data collected by the
+            OpenBB jobs. Research input, not a trade signal.
+          </p>
+        </div>
+        {state.type === "ready" ? (
+          <MarketsBlocks data={state.data} gateway={gateway} runs={runs} />
+        ) : (
+          <LoadStatus state={state} what="OpenBB market data" />
+        )}
+      </section>
+      <MarketCatalysts gateway={gateway} now={now} runs={runs} />
+    </>
   );
 };
 
@@ -530,8 +534,9 @@ const FilingBlocks = ({
 
 export const OpenbbFilingsTab = ({
   gateway: supplied,
+  now = () => new Date(),
   symbol,
-}: Readonly<{ gateway?: OpenbbGateway; symbol: string }>) => {
+}: Readonly<{ gateway?: OpenbbGateway; now?: () => Date; symbol: string }>) => {
   const [gateway] = useState(() => supplied ?? createBrowserOpenbbGateway());
   const state = useLoad(async () => {
     const [sec, shorts] = await Promise.all([
@@ -541,7 +546,8 @@ export const OpenbbFilingsTab = ({
     return { sec, shorts };
   }, symbol);
   return (
-    <div className="space-y-4" data-openbb="filings">
+    <div className="space-y-6" data-openbb="filings">
+      <StockCatalysts gateway={gateway} now={now} symbol={symbol} />
       {state.type === "ready" ? (
         <FilingBlocks sec={state.data.sec} shorts={state.data.shorts} />
       ) : (
