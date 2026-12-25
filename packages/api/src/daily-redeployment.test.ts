@@ -352,6 +352,96 @@ describe("dailyRedeployment contract validation", () => {
       DailyRedeploymentIngestInputSchema.safeParse(dupKeyAndRank);
     expect(parsedDup.success).toBe(false);
   });
+
+  it("keeps payloads valid that predate the bid/ask check, blocked list, and bottom verdict", () => {
+    const old = validIngestPayload();
+    expect(old).not.toHaveProperty("blockedProposals");
+    expect(old).not.toHaveProperty("bottomVerdict");
+    expect(old.positions[0]).not.toHaveProperty("bidAskCheck");
+    expect(DailyRedeploymentIngestInputSchema.parse(old)).toEqual(old);
+  });
+
+  it("requires a known status and a reason for the new verdicts", () => {
+    const position = validIngestPayload().positions[0]!;
+    const accepts = (overrides: Record<string, unknown>) =>
+      DailyRedeploymentIngestInputSchema.safeParse({
+        ...validIngestPayload(),
+        ...overrides,
+      }).success;
+    const withCheck = (bidAskCheck: unknown) => ({
+      positions: [{ ...position, bidAskCheck }],
+    });
+
+    for (const status of ["pass", "blocked", "not_live"]) {
+      expect(accepts(withCheck({ detail: "reason", status }))).toBe(true);
+      expect(accepts(withCheck({ detail: " ", status }))).toBe(false);
+    }
+    expect(accepts(withCheck({ detail: "reason", status: "unknown" }))).toBe(
+      false
+    );
+    for (const verdict of ["wait", "confirmed_bottom"]) {
+      expect(accepts({ bottomVerdict: { reason: "reason", verdict } })).toBe(
+        true
+      );
+      expect(accepts({ bottomVerdict: { reason: "", verdict } })).toBe(false);
+    }
+    expect(
+      accepts({ bottomVerdict: { reason: "reason", verdict: "buy" } })
+    ).toBe(false);
+  });
+
+  it("rejects a blocked list with duplicates or that contradicts its position", () => {
+    const position = validIngestPayload().positions[0]!;
+    const blocked = {
+      positionKey: position.positionKey,
+      reason: "Spread too wide",
+      structure: position.structure,
+      symbol: position.symbol,
+    };
+    const issues = (overrides: Partial<DailyRedeploymentIngestInput>) =>
+      DailyRedeploymentIngestInputSchema.safeParse(
+        validIngestPayload(overrides)
+      ).error?.issues.map((issue) => issue.message) ?? [];
+
+    expect(
+      issues({ blockedProposals: [blocked, blocked], positions: [] })
+    ).toEqual(["Duplicate blocked positionKey: spy-trend-call-debit"]);
+
+    const contradiction =
+      "spy-trend-call-debit is on the blocked list but its position is not blocked by the bid/ask check";
+    expect(issues({ blockedProposals: [blocked] })).toEqual([contradiction]);
+    expect(
+      issues({
+        blockedProposals: [blocked],
+        positions: [
+          { ...position, bidAskCheck: { detail: "ok", status: "pass" } },
+        ],
+      })
+    ).toEqual([contradiction]);
+    expect(
+      issues({
+        blockedProposals: [blocked],
+        positions: [
+          { ...position, bidAskCheck: { detail: "wide", status: "blocked" } },
+        ],
+      })
+    ).toEqual([]);
+    for (const mismatch of [
+      { symbol: "QQQ" },
+      { structure: "putDebitVertical" as const },
+    ]) {
+      expect(
+        issues({
+          blockedProposals: [{ ...blocked, ...mismatch }],
+          positions: [
+            { ...position, bidAskCheck: { detail: "wide", status: "blocked" } },
+          ],
+        })
+      ).toEqual([
+        "spy-trend-call-debit has another symbol or structure on the blocked list than in its position",
+      ]);
+    }
+  });
 });
 
 describe("dailyRedeployment procedures, auth boundaries, and redaction", () => {
@@ -572,6 +662,148 @@ describe("dailyRedeployment procedures, auth boundaries, and redaction", () => {
         })
       )
     ).toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it.each([
+    { form: "absent", plan: {}, position: {} },
+    {
+      form: "null",
+      plan: { blockedProposals: null, bottomVerdict: null },
+      position: { bidAskCheck: null },
+    },
+  ])(
+    "serves plans with $form new fields as five gates, no verdict, and an empty blocked list",
+    async ({ plan: planFields, position }) => {
+      const client = makeClient({
+        repo: createInMemoryRepo(),
+        session: makeSession("operator@domain.test"),
+      });
+      expect(
+        await client.dailyRedeployment.ingest(
+          validIngestPayload({
+            ...planFields,
+            positions: [{ ...validIngestPayload().positions[0]!, ...position }],
+          })
+        )
+      ).toMatchObject({
+        allPassedCount: 1,
+        blockedCount: 0,
+        quotesNotLiveCount: 0,
+      });
+      const { plan } = await client.dailyRedeployment.latest({});
+      expect(plan?.blockedProposals).toEqual([]);
+      expect(plan?.bottomVerdict).toBeNull();
+      expect(plan?.positions[0]?.gates).toHaveLength(5);
+      expect(plan?.positions[0]?.allGatesPassed).toBe(true);
+    }
+  );
+
+  it("stores and serves the sixth gate, blocked list, and bottom verdict", async () => {
+    const repo = createInMemoryRepo();
+    const client = makeClient({
+      repo,
+      session: makeSession("operator@domain.test"),
+    });
+    const base = validIngestPayload().positions[0]!;
+    const blockedProposals = [
+      {
+        positionKey: "eem-put-credit",
+        reason: "Short leg has no bid",
+        structure: "putCreditVertical" as const,
+        symbol: "EEM",
+      },
+    ];
+    const bottomVerdict = {
+      reason: "2 of 4 bottom signals confirmed",
+      verdict: "wait" as const,
+    };
+    const ingested = await client.dailyRedeployment.ingest(
+      validIngestPayload({
+        blockedProposals,
+        bottomVerdict,
+        positions: (["pass", "blocked", "not_live"] as const).map(
+          (status, index) => ({
+            ...base,
+            bidAskCheck: { detail: `${status} detail`, status },
+            positionKey: `spy-${status}`,
+            rank: index + 1,
+          })
+        ),
+      })
+    );
+    expect(ingested).toMatchObject({
+      allPassedCount: 1,
+      blockedCount: 1,
+      positionCount: 3,
+      quotesNotLiveCount: 1,
+    });
+
+    for (const reader of [client, makeClient({ apiKeyAccess: "read", repo })]) {
+      const { plan } = await reader.dailyRedeployment.latest({});
+      // The blocked position that the generator left off the list is added.
+      expect(plan?.blockedProposals).toEqual([
+        ...blockedProposals,
+        {
+          positionKey: "spy-blocked",
+          reason: "blocked detail",
+          structure: "callDebitVertical",
+          symbol: "SPY",
+        },
+      ]);
+      expect(plan?.bottomVerdict).toEqual(bottomVerdict);
+      expect(plan?.positions.map((pos) => pos.gates[5])).toEqual(
+        (["pass", "blocked", "not_live"] as const).map((status) => ({
+          detail: `${status} detail`,
+          id: "bid_ask_spread",
+          label: "Bid/ask spread",
+          passed: status === "pass",
+          status,
+        }))
+      );
+      expect(plan?.positions.map((pos) => pos.allGatesPassed)).toEqual([
+        true,
+        false,
+        false,
+      ]);
+    }
+
+    // A blocked position that is already on the list is not added twice.
+    const listed = {
+      positionKey: "spy-blocked",
+      reason: "Reported reason",
+      structure: base.structure,
+      symbol: base.symbol,
+    };
+    await client.dailyRedeployment.ingest(
+      validIngestPayload({
+        blockedProposals: [listed],
+        planDate: "2026-12-17",
+        positions: [
+          {
+            ...base,
+            bidAskCheck: { detail: "Gate reason", status: "blocked" },
+            positionKey: "spy-blocked",
+          },
+        ],
+      })
+    );
+    expect(
+      (await client.dailyRedeployment.latest({ planDate: "2026-12-17" })).plan
+        ?.blockedProposals
+    ).toEqual([listed]);
+
+    // A spread that is wide or was never checked against live quotes is not approvable.
+    for (const positionKey of ["spy-blocked", "spy-not_live"]) {
+      expect(
+        await failure(
+          client.dailyRedeployment.setPreference({
+            planDate: "2026-12-18",
+            positionKey,
+            preference: "approved_proposal",
+          })
+        )
+      ).toMatchObject({ code: "BAD_REQUEST" });
+    }
   });
 
   it("sets Cache-Control private, no-store on dailyRedeployment responses", () => {

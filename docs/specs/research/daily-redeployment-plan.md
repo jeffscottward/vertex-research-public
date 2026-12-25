@@ -88,6 +88,8 @@ Requirement classification: **Implementation** (proposal-only tables; zero edits
      - `current_at_risk_pct` (`double precision`, not null, `CHECK (>= 0 and <= 100)`)
      - `target_at_risk_pct` (`double precision`, not null, `CHECK (>= 0 and <= 100)`)
      - `summary_headline` (`text`, not null, `CHECK (char_length(...) between 1 and 280)`)
+     - `bottom_verdict` (`text`, nullable — `CHECK` in `('wait','confirmed_bottom')`) and `bottom_verdict_reason` (`text`, nullable, 1 to 400 characters); both are null or both are set
+     - `blocked_proposals_json` (`jsonb`, not null, default `[]` — `CHECK (jsonb_typeof(...) = 'array')`: `{ positionKey, symbol, structure, reason }[]`)
      - `buckets_json` (`jsonb`, not null — `CHECK (jsonb_typeof(...) = 'array')`: `{ id, name, currentPct, targetPct, status: 'funded' | 'underweight' | 'overweight' | 'paused' }[]`; `deltaPct` derived on read)
      - `phases_json` (`jsonb`, not null — `CHECK (jsonb_typeof(...) = 'array')`: `{ id, label, startDayOffset, durationDays, triggerCondition, executionMode: 'manual_approval' | 'auto_eligible_intraday' }[]`)
      - `market_notes_json` (`jsonb`, not null — `CHECK (jsonb_typeof(...) = 'array')`: `{ id, theme, stance: 'risk-on' | 'risk-off' | 'neutral', confidence: 'low' | 'medium' | 'high', reviewBy: string | null, claimCounts: { supported, contradicted, unverified, cannotCheck } }[]`)
@@ -114,7 +116,7 @@ Requirement classification: **Implementation** (proposal-only tables; zero edits
      - `exit_rule` (`text`, not null — `CHECK (exit_rule = 'owner_standing_rule_v1')`)
      - `legs_json` (`jsonb`, not null — `CHECK (jsonb_typeof(...) = 'array' and jsonb_array_length(...) between 1 and 2)`)
      - `gate_inputs_json` (`jsonb`, not null — `{ existingOpenPremiumUsd, earningsWithin7Days, qualityHoldPassed }`)
-     - `gates_json` (`jsonb`, not null — `CHECK (jsonb_typeof(...) = 'array' and jsonb_array_length(...) = 5)`)
+     - `gates_json` (`jsonb`, not null — `CHECK (jsonb_typeof(...) = 'array' and jsonb_array_length(...) between 5 and 6)`; the sixth gate is present only when the generator sent `bidAskCheck`)
      - `rationale` (`text`, not null, `CHECK (char_length(...) between 1 and 1000)`)
      - `operator_preference` (`text`, not null, default `'manual_pending'` — `CHECK` in `('manual_pending','approved_proposal','auto_rebalance_eligible','skipped')`)
      - `operator_note` (`text`, nullable, `CHECK (operator_note IS NULL OR char_length(operator_note) <= 500)`)
@@ -122,7 +124,7 @@ Requirement classification: **Implementation** (proposal-only tables; zero edits
      - `preference_updated_by` (`text`, nullable)
      - Table `CHECK`: `(operator_preference <> 'auto_rebalance_eligible' OR execution_mode = 'auto_eligible_intraday')` and `((preference_updated_at IS NULL) = (preference_updated_by IS NULL))`.
 4. **Repository**: `packages/db/src/server/daily-redeployment-repository.ts` (wired into `createRepositories` in `packages/db/src/server/repositories.ts` and exported from `packages/db/src/server/index.ts`):
-   - `upsertPlan(plan, positions)`: single transaction. Computes canonical structural fingerprint `{ structure, contracts, legs: sortedBy(side, optionType, expiry, strike).map(({ side, optionType, strike, expiry }) => ({ side, optionType, strike, expiry })) }` per position; preserves `operator_preference`, `operator_note`, `preference_updated_at`, `preference_updated_by` on identical fingerprints (so live Greek/mid ticks never wipe operator intent), resets to `manual_pending` if structure/strikes/expiry/contracts changed, and deletes positions no longer present for that `plan_date`.
+   - `upsertPlan(plan, positions)`: single transaction. Computes canonical structural fingerprint `{ structure, contracts, legs: sortedBy(side, optionType, expiry, strike).map(({ side, optionType, strike, expiry }) => ({ side, optionType, strike, expiry })) }` per position; preserves `operator_preference`, `operator_note`, `preference_updated_at`, `preference_updated_by` on identical fingerprints (so live Greek/mid ticks never wipe operator intent), resets to `manual_pending` if structure/strikes/expiry/contracts changed, if an approved or auto-eligible position no longer passes every gate, or if an auto-eligible position lost its intraday execution mode, and deletes positions no longer present for that `plan_date`.
    - `getByDateOrLatest(planDate?)`: returns the requested date's plan + ordered positions (or latest `plan_date` when omitted) plus the most recent 30 plan summaries (`planDate`, `regimeSummary`, `targetAtRiskPct`, `positionCount`, `passedGateCount`, `approvedCount`, `autoEligibleCount`).
    - `setPreference({ planDate, positionKey, preference, note, updatedBy })`: updates `(plan_date, position_key)` and returns the updated row or `null`.
 
@@ -150,6 +152,7 @@ Requirement classification: **Core domain logic** (pure TypeScript, deterministi
      3. `premium_cap_per_name`: sums `existingOpenPremiumUsd` + all proposed debit premium (`max(0, -netDebitOrCreditUsd)`) for the same `symbol` across the plan; verifies `<= 6.0%` NLV if all positions in that symbol are LEAPS (`dte >= OWNER_RISK_CAPS.leapsMinDte`), else `<= 2.0%` NLV (`OWNER_RISK_CAPS.shortPremiumPct`).
      4. `short_option_exclusions`: for `putCreditVertical` and `callCreditVertical`, verifies symbol is NOT in `LEVERAGED_3X_ETF_DENYLIST` union `extra3xSymbols` (from `leveraged_etf_universe` where `abs(leverage) >= 3`), `earningsWithin7Days === false`, and `qualityHoldPassed === true`.
      5. `standing_exit_rule`: verifies `exitRule === GOLIVE_EXIT_RULE` (`"owner_standing_rule_v1"`).
+     6. `bid_ask_spread` (section 3.6): recorded as the generator reported it, because the payload carries no bid/ask quotes.
 
 ### 3.3 oRPC Contract, Server Router, and Auth Boundaries (`packages/api`)
 
@@ -161,7 +164,7 @@ Requirement classification: **Core API contract**.
    - Enforce `Cache-Control: private, no-store` on `dailyRedeployment.*` responses in `packages/api/src/server/handler.ts`.
 2. **Three Procedures**:
    - `dailyRedeployment.latest` (`GET /daily-redeployment/latest`, `{ planDate?: CalendarDate }`): returns `{ proposalOnly: true, liveExecutionEnabled: false, viewerReadOnly: boolean, plan, recentDates }`. Derived fields (`deltaPct`, `deltaNlvPct`, `isLeaps`, `allGatesPassed`, `greeks`, `cashReservePct`, `bucketName`, `phaseWindowLabel`) are computed in one pure mapper on read. Redacts `nlvReferenceUsd`, `maxLossUsd`, `maxProfitUsd`, `contracts`, `reportUrls`, `operatorNote`, and `preferenceUpdatedBy` when `context.agentApiKeyPresented === true`.
-   - `dailyRedeployment.ingest` (`POST /daily-redeployment/ingest`): validates full payload with Zod (bounds: max 50 positions, max 20 buckets, max 12 phases, max 40 market notes, NUL-free strings via `isStorableText`, exact leg geometry `.superRefine`), loads 3x ETF symbols from `repositories.leveragedEtfUniverse`, recomputes `maxLossUsd` / `maxProfitUsd` / `maxLossNlvPct` / all 5 gates server-side, upserts into Postgres, and returns `{ planDate, positionCount, allPassedCount, blockedCount, storedAt }`.
+   - `dailyRedeployment.ingest` (`POST /daily-redeployment/ingest`): validates full payload with Zod (bounds: max 50 positions, max 20 buckets, max 12 phases, max 40 market notes, NUL-free strings via `isStorableText`, exact leg geometry `.superRefine`), loads 3x ETF symbols from `repositories.leveragedEtfUniverse`, recomputes `maxLossUsd` / `maxProfitUsd` / `maxLossNlvPct` / all 5 standing gates server-side, appends the reported bid/ask gate, upserts into Postgres, and returns `{ planDate, positionCount, allPassedCount, blockedCount, quotesNotLiveCount, storedAt }`.
    - `dailyRedeployment.setPreference` (`POST /daily-redeployment/preference`): `{ planDate, positionKey, preference, note? }`. Returns `NOT_FOUND` if missing; returns `BAD_REQUEST` if `preference === "auto_rebalance_eligible"` and `executionMode !== "auto_eligible_intraday"`, or if `preference` is `"approved_proposal"` / `"auto_rebalance_eligible"` and `!allGatesPassed`. Records `preferenceUpdatedBy = context.principal.userId` and returns `{ proposalOnly: true, liveExecutionEnabled: false, position }`.
 3. **Access Control Matrix**:
 
@@ -192,11 +195,11 @@ Requirement classification: **Feature vertical slice** (`apps/web/src/app/(porta
    - **Visual Charts Row** (pure semantic-token SVGs, explicit empty/zero-sum fallbacks so arcs never produce `NaN`):
      - **Portfolio Risk Allocation Donut Chart** (reusing the `donutArc` SVG pattern from `portfolio-monitor-model.ts`): target risk buckets + Current / Target / Delta legend.
      - **Phased Deployment Gantt Timeline**: horizontal SVG bars across upcoming day offsets with trigger labels and execution class badges.
-   - **Portfolio Breakdown & Rebalance Table**: Symbol + Structure, Bucket, Action, Current % / Target % / Delta %, Max Loss % NLV, Execution Mode (`Manual approval` vs `Auto-eligible intraday/0DTE`), Gate Verdict (`Pass` vs `Blocked`), Saved Preference badge, and `"Inspect payoff"` button (`>= 44×44 px`). Responsive at `375 / 768 / 1024 / 1440 px` with zero page-level horizontal scroll.
+   - **Portfolio Breakdown & Rebalance Table**: Symbol + Structure, Bucket, Action, Current % / Target % / Delta %, Max Loss % NLV, Execution Mode (`Manual approval` vs `Auto-eligible intraday/0DTE`), Gate Verdict (`Pass`, `Blocked`, or `Quotes not live`), Saved Preference badge, and `"Inspect payoff"` button (`>= 44×44 px`). Responsive at `375 / 768 / 1024 / 1440 px` with zero page-level horizontal scroll.
    - **Clickable Option Position Detail Drawer** (keyboard accessible, `Escape` closes and restores focus):
      - **Both-Sides Option Payoff SVG Chart** powered by `computeOptionPayoffProfile`: plots Long Leg(s) dashed curve, Short Leg(s) dashed curve, Combined Net Structure solid curve, vertical Spot Price line, Breakeven vertical markers, Max Profit (`"Unlimited"` when `null`) and Max Loss callouts, and `scaleMode` subtitle (`"0 staged (per-contract preview)"` when `contracts === 0`).
      - **Parameters & Greeks Table**: per-leg side, call/put, strike, expiry, DTE, entry price, delta/gamma/theta/vega/IV, net debit/credit, breakevens.
-     - **Gate-by-Gate Breakdown & Standing Exit Rule**: all 5 Vertex safety gates with Pass/Fail icon + text + detail, plus the standing exit rule text.
+     - **Gate-by-Gate Breakdown & Standing Exit Rule**: all 5 Vertex safety gates, and the bid/ask gate when the plan has one, with status icon + text + detail, plus the standing exit rule text.
      - **Preference Controls**: radio/button selection (`Manual pending`, `Approve proposal`, `Auto-rebalance eligible` [disabled unless `executionMode === "auto_eligible_intraday"` and `allGatesPassed`], `Skip`) + optional note input (max 500 chars) + `"Save preference"` button (`>= 44×44 px`). Shows disabled pending state while saving, preserves typed note on error with inline error alert, and renders disabled with `"Read-only viewer"` notice when `viewerReadOnly === true`.
    - **Active Market Notes Context (`<details>`)**: lists each note's theme, stance, confidence, review-by date, and explicit claim verification counts (`supported / contradicted / unverified / cannotCheck`).
    - **Complete States**: Loading skeleton (fixed height), Empty state (no daily plan ingested yet), Error state with retry, and Viewer read-only state.
@@ -231,6 +234,25 @@ Requirement classification: **Host automation** (installed on the private operat
      - Exit codes: `0` success, `1` generation/ingest/delivery failure or missing both live and local data, `2` invalid CLI args or insecure key-file permissions.
    - **Schedule**: Systemd user unit `vertex-daily-redeployment.service` + `vertex-daily-redeployment.timer` on `*-*-* 15:45:00 America/New_York` with `AccuracySec=1s` (pre-16:00 ET close, 24/7 including weekends; moved from `00:00 ET` on 2026-12-19 per owner Discord message (private) after benchmarking runtime under 5 minutes) with `Persistent=true` (guarded by `flock -n` and explicit `scheduledSlot` vs `generatedAt` timestamps).
 
+### 3.6 Bid/Ask Check, Blocked List, and Bottom Verdict
+
+Added 2026-12-24 (card `vertex-portal-redeploy-bid-ask-gate`, migration `0128_redeployment_bid_ask_gate`). Display and proposal intent only: no order, arming, or risk-cap change.
+
+All three `dailyRedeployment.ingest` fields may be absent or `null`, so older payloads and stored plans stay valid:
+
+| Field | Shape | Without the field |
+| --- | --- | --- |
+| `positions[].bidAskCheck` | `{ status: "pass" \| "blocked" \| "not_live", detail }` | The position keeps five gates (`Pass (5/5)`); the page does not invent a sixth verdict |
+| `blockedProposals` | Up to 50 `{ positionKey, symbol, structure, reason }` | Empty list, section hidden |
+| `bottomVerdict` | `{ verdict: "wait" \| "confirmed_bottom", reason }` | `null`, banner hidden |
+
+- **Sixth gate**: `latest` returns it as `gates[]` entry `bid_ask_spread` with `status` next to `passed`. Only `pass` sets `passed: true`. `not_live` means that the spread was not verified, so it is shown as `Quotes not live`, never as a pass or a block.
+- **Approval**: `setPreference` refuses `approved_proposal` and `auto_rebalance_eligible` for `blocked` and `not_live`, the same rule as the other gates. A same-day re-ingest whose check is no longer `pass` resets such a saved preference to `manual_pending`.
+- **Ingest counts**: `allPassedCount + blockedCount + quotesNotLiveCount = positionCount`. A position with any blocked gate counts as blocked, also when its quotes were not live.
+- **Blocked list**: every trade that the bid/ask check blocked. The generator reports the trades that it left out of `positions`; ingest adds each blocked position that the list omits, with its check detail as the reason. A listed trade that is also in `positions` must have `bidAskCheck.status: "blocked"` and the same symbol and structure. Ingest rejects contradictions and duplicate keys.
+- **Free text**: `detail` and `reason` are returned unredacted to API keys, like `rationale`. The generator must keep account dollar amounts and contract counts out of them.
+- **Generator**: it must send these fields only after the off-hours `vertex-web` deploy, because an older portal rejects unknown keys.
+
 ---
 
 ## 4. Acceptance Criteria & Verification Plan
@@ -250,6 +272,6 @@ Requirement classification: **Host automation** (installed on the private operat
 | Live Vertex endpoint unreachable at midnight | Logs exact HTTP error and falls back to local CSVs + option-chain snapshots with explicit stale `asOf` timestamps; exits `1` if both live and local data are absent | Operator sees exact data age; no `"unknown"` placeholder |
 | `dailyRedeployment.ingest` returns `404` before off-hours `vertex-web` deploy | With `--allow-predeploy-404`, logs `PORTAL_SYNC_SKIPPED (pre-deploy)` in output + FIRSTMATE post and completes PDF/HTML/ntfy delivery; non-404 errors exit `1` | Once off-hours `vertex-web` deploy lands, remove `--allow-predeploy-404` and backfill Postgres cleanly |
 | Proposal breaches 2% max loss, premium cap, or selling exclusion | Server recomputes metrics from `legs`, stores position with `allGatesPassed: false` (`Blocked`), and `setPreference` refuses `approved_proposal` / `auto_rebalance_eligible` | Visible as `Blocked` with exact failing gate detail |
-| Re-run on same date after operator saved preference | Compares canonical structural fingerprint `(structure, contracts, sorted legs)` | Preserves preference across Greek/price ticks; resets to `manual_pending` only if structure/strikes/expiry/contracts changed |
+| Re-run on same date after operator saved preference | Compares canonical structural fingerprint `(structure, contracts, sorted legs)` | Preserves preference across Greek/price ticks; resets to `manual_pending` only if structure/strikes/expiry/contracts changed, an approved position no longer passes every gate, or an auto-eligible position lost its intraday mode |
 | Local `md2pdf`, `report-page`, FIRSTMATE, or `ntfy` error | Atomic temp staging prevents corrupting previous live HTML; script prints failing step and exits `1` | Prior live HTML report remains intact; systemd flags unit failure for retry/triage |
 | Weekend / holiday midnight run | Uses latest Friday close + option-chain snapshot with explicit `asOf` timestamps | Proposals remain valid for next session open and 24/7 review |
