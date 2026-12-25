@@ -382,8 +382,63 @@ describe("PickListsWorkspace", () => {
     const container = await render(
       <PickListsWorkspace gateway={fakeGateway({ list: async () => [] })} />
     );
-    expect(container.textContent).toContain("No pick lists. Import one above.");
+    expect(container.textContent).toContain(
+      "No pick lists. Save a scan or import a list above."
+    );
     expect(container.querySelector('[role="status"]')).toBeNull();
+  });
+
+  it("saves an IBKR scan as a pick list and reloads the lists", async () => {
+    const list = vi.fn(async (): Promise<PickListOutput[]> => []);
+    const save = vi.fn<PickListGateway["import"]>(async (input) => ({
+      bucketSymbol: null,
+      id: "scan-list",
+      latest: {
+        asOf: input.asOf,
+        id: "scan-snapshot",
+        importedAt: "2026-12-22T19:31:00.000Z",
+        members: [],
+        method: input.method,
+      },
+      name: input.list.name,
+      slug: input.list.slug,
+      snapshotCount: 1,
+      source: input.source,
+      sourceLabel: input.sourceLabel,
+    }));
+    const container = await render(
+      <PickListsWorkspace
+        gateway={fakeGateway({ import: save, list })}
+        scannerGateway={{
+          scan: async (preset) => ({
+            asOf: "2026-12-22T19:30:00.000Z",
+            error: null,
+            filters: { minPrice: 10, minVolume: 500_000, rows: 50 },
+            items: [
+              {
+                exchange: "NYSE",
+                industry: null,
+                rank: 1,
+                sector: "Energy",
+                symbol: "AAA",
+              },
+            ],
+            preset,
+            receivedAt: "2026-12-22T19:30:01.000Z",
+            scanCode: "TOP_PERC_GAIN",
+          }),
+          sectors: async () => ({ asOf: null, items: [] }),
+        }}
+      />
+    );
+    const scanner = card(container, "IBKR scanner") as HTMLElement;
+    await click(buttonByText(scanner, "Run scan"));
+    await click(buttonByText(scanner, "Save as pick list"));
+    expect(save.mock.calls[0]?.[0]).toMatchObject({
+      members: [{ rank: 1, sector: "Energy", symbol: "AAA" }],
+      source: "ibkr-scanner",
+    });
+    expect(list).toHaveBeenCalledTimes(2);
   });
 
   it("reloads the lists after a manual import", async () => {

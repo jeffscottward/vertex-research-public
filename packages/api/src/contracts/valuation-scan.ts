@@ -196,6 +196,30 @@ export const VALUATION_SCAN_API_ERRORS = {
   UNAUTHORIZED: { message: "Authentication required", status: 401 },
 } as const;
 
+/** Symbols one sector lookup takes (the rows of one IBKR scan). */
+export const VALUATION_SCAN_SECTORS_MAX_SYMBOLS = 50;
+
+export const ValuationScanSectorsInputSchema = z.strictObject({
+  symbols: z
+    .array(z.string().regex(/^[A-Z][A-Z0-9.-]{0,11}$/u))
+    .min(1)
+    .max(VALUATION_SCAN_SECTORS_MAX_SYMBOLS),
+});
+
+export const ValuationScanSectorSchema = z.object({
+  industry: z.string().nullable(),
+  sector: z.string().nullable(),
+  /** The symbol as it was asked for (BRK.B also when the scan stores BRK-B). */
+  symbol: z.string(),
+});
+
+export const ValuationScanSectorsOutputSchema = z.object({
+  /** Market date of the scan that was read; null when no scan is stored. */
+  asOf: date.nullable(),
+  /** Only the symbols the scan has. */
+  items: z.array(ValuationScanSectorSchema),
+});
+
 const valuationScan = oc.errors(VALUATION_SCAN_API_ERRORS);
 const tags = ["Valuation scan"];
 
@@ -223,7 +247,18 @@ const list = valuationScan
   .input(ValuationScanListInputSchema)
   .output(ValuationScanListOutputSchema);
 
-export const valuationScanContract = { collect, list };
+const sectors = valuationScan
+  .route({
+    method: "GET",
+    operationId: "valuationScan.sectors",
+    path: "/valuation-scan/sectors",
+    summary: "Sector and industry of up to 50 symbols from the newest scan",
+    tags,
+  })
+  .input(ValuationScanSectorsInputSchema)
+  .output(ValuationScanSectorsOutputSchema);
+
+export const valuationScanContract = { collect, list, sectors };
 
 export type ValuationScanCollectInput = z.input<
   typeof ValuationScanCollectInputSchema
@@ -239,6 +274,10 @@ export type ValuationScanListInput = z.input<
 >;
 export type ValuationScanListOutput = z.infer<
   typeof ValuationScanListOutputSchema
+>;
+export type ValuationScanSector = z.infer<typeof ValuationScanSectorSchema>;
+export type ValuationScanSectorsOutput = z.infer<
+  typeof ValuationScanSectorsOutputSchema
 >;
 export type ValuationScanRow = z.infer<typeof ValuationScanRowSchema>;
 export type ValuationScanInsider = z.infer<typeof ValuationScanInsiderSchema>;

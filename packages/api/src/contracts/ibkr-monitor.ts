@@ -2,6 +2,10 @@ import { oc } from "@orpc/contract";
 import { z } from "zod";
 
 import {
+  IbkrScannerInputSchema,
+  IbkrScannerOutputSchema,
+} from "./ibkr-scanner.ts";
+import {
   PORTFOLIO_MONITOR_ERRORS,
   PORTFOLIO_MONITOR_MAX_ROWS,
   PortfolioMonitorInputSchema,
@@ -150,9 +154,23 @@ const riskReport = ibkrMonitor
   .input(PortfolioMonitorInputSchema)
   .output(PortfolioRiskReportOutputSchema);
 
+// Names IBKR ranks highest for one factor preset (see ibkr-scanner.ts). No account data.
+const scanner = ibkrMonitor
+  .route({
+    method: "GET",
+    path: "/ibkr-monitor/scanner",
+    operationId: "ibkrMonitor.scanner",
+    summary:
+      "Read-only IBKR market scan of one factor preset (discovery only, not a signal)",
+    tags: ["Portfolio monitor"],
+  })
+  .input(IbkrScannerInputSchema)
+  .output(IbkrScannerOutputSchema);
+
 export const ibkrMonitorContract = {
   snapshot,
   riskReport,
   roundHandles,
+  scanner,
   volatility,
 };
