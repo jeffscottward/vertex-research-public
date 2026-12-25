@@ -199,6 +199,16 @@ describe("halt status", () => {
     expect(button("Middle")).toBeUndefined();
   });
 
+  it("does not fill a price that got too old since the last render", async () => {
+    await show(check(), { initial: "5" });
+    vi.setSystemTime(Date.now() + 3_600_000);
+    // No tick since the computer woke: the button is still there.
+    await act(async () => button("Middle $4.20")?.click());
+    expect(limit()).toBe("5");
+    expect(button("Middle")).toBeUndefined();
+    expect(text()).toContain("Halt status unknown: last read");
+  });
+
   it("does not look newer when the wall clock is set back", async () => {
     await show(check());
     vi.setSystemTime(Date.now() - 3_600_000);

@@ -339,18 +339,24 @@ const Suggestions = ({
   );
 };
 
-// Re-renders the panel once a second while it shows data that ages.
-const useAgeMs = (read: Read | null): number | null => {
-  const ages = read !== null && read.check.ageMs !== null;
-  const [, tick] = useState(0);
-  useEffect(() => {
-    if (!ages) return;
-    const timer = setInterval(() => tick((count) => count + 1), 1000);
-    return () => clearInterval(timer);
-  }, [ages]);
-  return read === null || read.check.ageMs === null
+const ageOf = (read: Read | null): number | null =>
+  read === null || read.check.ageMs === null
     ? null
     : read.check.ageMs + elapsedMs(read.sentAt);
+const isStale = (ageMs: number | null): boolean =>
+  ageMs !== null && ageMs > ORDER_MARKET_MAX_AGE_MS;
+
+// Re-renders the panel once a second while it shows data that ages.
+const useTick = (read: Read | null): (() => void) => {
+  const ages = read !== null && read.check.ageMs !== null;
+  const [, setCount] = useState(0);
+  const tick = useCallback(() => setCount((count) => count + 1), []);
+  useEffect(() => {
+    if (!ages) return;
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [ages, tick]);
+  return tick;
 };
 
 /**
@@ -372,7 +378,8 @@ export const OrderMarketPanel = ({
   state: MarketCheckState;
 }>) => {
   const { busy, checkAgain, error, order, read } = state;
-  const ageMs = useAgeMs(read);
+  const tick = useTick(read);
+  const ageMs = ageOf(read);
   const panel = useRef<HTMLElement>(null);
   if (order === null) return null;
   const onUse =
@@ -383,7 +390,12 @@ export const OrderMarketPanel = ({
           fill(price);
         };
   const symbol = order.symbol.trim().toUpperCase();
-  const stale = ageMs !== null && ageMs > ORDER_MARKET_MAX_AGE_MS;
+  const stale = isStale(ageMs);
+  // Just after a computer wakes, the panel can still show the quote from before its sleep.
+  const onSuggestion =
+    onUse === undefined
+      ? undefined
+      : (price: number) => (isStale(ageOf(read)) ? tick() : onUse(price));
   const age = `${Math.floor((ageMs ?? 0) / 1000)} s ago`;
   const only =
     order.legs.length > 1
@@ -439,7 +451,7 @@ export const OrderMarketPanel = ({
           <Suggestions
             age={age}
             check={read.check}
-            onUse={onUse}
+            onUse={onSuggestion}
             order={order}
             stale={stale}
           />

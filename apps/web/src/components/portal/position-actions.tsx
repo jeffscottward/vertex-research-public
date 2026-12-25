@@ -183,133 +183,143 @@ const PositionOrderDialog = ({
       <div
         aria-labelledby={titleId}
         aria-modal="true"
-        className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-lg border border-border bg-background p-4 shadow-lg"
+        className="flex max-h-[90vh] w-full max-w-md flex-col rounded-lg border border-border bg-background shadow-lg"
         role="dialog"
       >
-        <h2 className="font-semibold text-lg" id={titleId}>
-          {title}
-        </h2>
-        <dl>
-          <Row label="Symbol" value={contract.symbol} />
-          <Row label="Side" value={draft.side} />
-          <Row
-            label={shares ? "Held shares" : "Held contracts"}
-            value={String(position.position)}
-          />
-          <Row label="Order type" value="Limit (LMT), day" />
-          <Row
-            label={
-              draft.side === "BUY" ? "Estimated cost" : "Estimated proceeds"
-            }
-            value={usd(amount, amountMissing(qty))}
-          />
-        </dl>
-        <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1.5">
-            <Label htmlFor={`${titleId}-qty`}>
-              {shares ? "Shares" : "Contracts"}
-            </Label>
-            <Input
-              id={`${titleId}-qty`}
-              inputMode="numeric"
-              min="1"
-              onChange={(event) => {
-                setQuantity(event.target.value);
-                setReview(null);
-              }}
-              step="1"
-              type="number"
-              value={quantity}
+        <div className="min-h-0 space-y-4 overflow-y-auto p-4">
+          <h2 className="font-semibold text-lg" id={titleId}>
+            {title}
+          </h2>
+          <dl>
+            <Row label="Symbol" value={contract.symbol} />
+            <Row label="Side" value={draft.side} />
+            <Row
+              label={shares ? "Held shares" : "Held contracts"}
+              value={String(position.position)}
             />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor={`${titleId}-limit`}>Limit price</Label>
-            <Input
-              id={`${titleId}-limit`}
-              inputMode="decimal"
-              min="0.01"
-              onChange={(event) => {
-                setLimit(event.target.value);
-                setReview(null);
-              }}
-              step="0.01"
-              type="number"
-              value={limit}
+            <Row label="Order type" value="Limit (LMT), day" />
+            <Row
+              label={
+                draft.side === "BUY" ? "Estimated cost" : "Estimated proceeds"
+              }
+              value={usd(amount, amountMissing(qty))}
             />
+          </dl>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor={`${titleId}-qty`}>
+                {shares ? "Shares" : "Contracts"}
+              </Label>
+              <Input
+                id={`${titleId}-qty`}
+                inputMode="numeric"
+                min="1"
+                onChange={(event) => {
+                  setQuantity(event.target.value);
+                  setReview(null);
+                }}
+                step="1"
+                type="number"
+                value={quantity}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor={`${titleId}-limit`}>Limit price</Label>
+              <Input
+                id={`${titleId}-limit`}
+                inputMode="decimal"
+                min="0.01"
+                onChange={(event) => {
+                  setLimit(event.target.value);
+                  setReview(null);
+                }}
+                step="0.01"
+                type="number"
+                value={limit}
+              />
+            </div>
           </div>
-        </div>
-        <label className="flex min-h-11 items-center gap-2 text-sm">
-          <input
-            checked={marketable}
-            className="size-4"
-            onChange={(event) => onMarketable(event.target.checked)}
-            type="checkbox"
+          <label className="flex min-h-11 items-center gap-2 text-sm">
+            <input
+              checked={marketable}
+              className="size-4"
+              onChange={(event) => onMarketable(event.target.checked)}
+              type="checkbox"
+            />
+            Marketable limit (mark {draft.side === "BUY" ? "+" : "−"}{" "}
+            {offsetPct}
+            %)
+          </label>
+          <OrderMarketPanel
+            className="sm:min-h-88"
+            limit={String(review?.review.order.limitPrice ?? limit)}
+            locked={[review !== null, busy, sent].some(Boolean)}
+            onUse={(chosen) => {
+              setMarketable(false);
+              setLimit(String(chosen));
+              setReview(null);
+            }}
+            state={market}
           />
-          Marketable limit (mark {draft.side === "BUY" ? "+" : "−"} {offsetPct}
-          %)
-        </label>
-        <OrderMarketPanel
-          className="sm:min-h-88"
-          limit={String(review?.review.order.limitPrice ?? limit)}
-          locked={[review !== null, busy, sent].some(Boolean)}
-          onUse={(chosen) => {
-            setMarketable(false);
-            setLimit(String(chosen));
-            setReview(null);
-          }}
-          state={market}
-        />
-        <p className="text-muted-foreground text-xs">
-          Default limit is the IBKR mark (
-          {usd(position.last, "no IBKR mark received")}). Options are never
-          exercised.
-        </p>
-        {message === null ? null : (
-          <p
-            className="rounded-md border border-border p-3 text-sm"
-            role="alert"
-          >
-            {message}
+          <p className="text-muted-foreground text-xs">
+            Default limit is the IBKR mark (
+            {usd(position.last, "no IBKR mark received")}). Options are never
+            exercised.
           </p>
-        )}
-        {review === null ? null : review.review.accepted ? (
-          <StatusBadge status="success">
-            {review.gates.mode === "live"
-              ? "Passes all order rules · LIVE IBKR"
-              : "Passes all order rules · simulated (orders disabled)"}
-          </StatusBadge>
-        ) : (
-          <ul className="list-disc space-y-1 pl-5 text-destructive text-sm">
-            {review.review.reasons.map((reason) => (
-              <li key={reason}>{reason}</li>
-            ))}
-          </ul>
-        )}
-        {/* Sticky, and room for the market check: a late answer must not move the buttons. */}
-        <div className="sticky bottom-0 -mb-4 flex flex-wrap justify-end gap-3 bg-background pt-3 pb-4">
-          <Button
-            disabled={busy}
-            onClick={onClose}
-            ref={cancelRef}
-            variant="outline"
-          >
-            {sent ? "Close" : "Cancel"}
-          </Button>
-          {sent ? null : review?.confirmToken ? (
+        </div>
+        {/* Outside the scroll area: the result and the buttons are always in view, and a late
+            market check does not move them. */}
+        <div className="shrink-0 space-y-3 border-border border-t p-4">
+          <div className="max-h-40 space-y-3 overflow-y-auto empty:hidden">
+            {message === null ? null : (
+              <p
+                className="rounded-md border border-border p-3 text-sm"
+                role="alert"
+              >
+                {message}
+              </p>
+            )}
+            {review === null ? null : review.review.accepted ? (
+              <StatusBadge status="success">
+                {review.gates.mode === "live"
+                  ? "Passes all order rules · LIVE IBKR"
+                  : "Passes all order rules · simulated (orders disabled)"}
+              </StatusBadge>
+            ) : (
+              <ul className="list-disc space-y-1 pl-5 text-destructive text-sm">
+                {review.review.reasons.map((reason) => (
+                  <li key={reason}>{reason}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <div className="flex flex-wrap justify-end gap-3">
             <Button
               disabled={busy}
-              onClick={() => void onSend(review, review.confirmToken as string)}
-              variant={action === "buy" ? "primary" : "destructive"}
+              onClick={onClose}
+              ref={cancelRef}
+              variant="outline"
             >
-              {review.gates.mode === "live"
-                ? `Confirm: send ${draft.side} to IBKR`
-                : `Confirm: send ${draft.side} (simulated)`}
+              {sent ? "Close" : "Cancel"}
             </Button>
-          ) : (
-            <Button disabled={busy || !valid} onClick={() => void onReview()}>
-              Review order
-            </Button>
-          )}
+            {sent ? null : review?.confirmToken ? (
+              <Button
+                disabled={busy}
+                onClick={() =>
+                  void onSend(review, review.confirmToken as string)
+                }
+                variant={action === "buy" ? "primary" : "destructive"}
+              >
+                {review.gates.mode === "live"
+                  ? `Confirm: send ${draft.side} to IBKR`
+                  : `Confirm: send ${draft.side} (simulated)`}
+              </Button>
+            ) : (
+              <Button disabled={busy || !valid} onClick={() => void onReview()}>
+                Review order
+              </Button>
+            )}
+          </div>
         </div>
       </div>
     </div>

@@ -134,7 +134,8 @@ data look new. A review checks the order that it shows, not the form behind it.
 
 A press on a price does what typing does: it fills the field and clears an existing review, so the old order cannot be
 sent. The buttons are hidden while a review is shown, a request runs or the order is sent. A late answer does not move
-the review and send buttons: in the forms and their reviews the panel is below them; the dialogs reserve its height.
+the review and send buttons: in the forms and their reviews the panel is below them; in the dialogs the result and the buttons are outside the
+scroll area, so they are always in view.
 
 The approve button of a go-live draft also uses `comboPreview`. It sends a stored, approved order in one step and has
 no ticket and no price field, so it does not get the checks.

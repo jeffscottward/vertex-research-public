@@ -193,3 +193,29 @@ test("status rows at 375 px put Details and Open below the summary instead of sq
   expect(wide.actionsBelowSummary).toBe(false);
   expect(wide.actionsOverflowRight).toBeLessThanOrEqual(0);
 });
+
+// The market check panel made the dialog taller than the screen (review of 2026-12-25): the result
+// of a review or a send must stay in view. The lab refuses each review, so the message is an error.
+for (const viewport of [
+  { height: 667, width: 375 },
+  { height: 800, width: 1440 },
+])
+  test(`position dialog keeps its result and buttons in view at ${viewport.width}x${viewport.height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/lab/portfolio?tab=positions");
+    await expectHydrated(page.locator("[data-lab-frame]"));
+    await page
+      .locator('[data-position-action="close"]:visible')
+      .first()
+      .click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByText("is not halted")).toBeVisible();
+    const review = dialog.getByRole("button", { name: "Review order" });
+    await expect(review).toBeInViewport({ ratio: 1 });
+    await review.click();
+    const message = dialog.getByText("UI lab: dummy data only");
+    await expect(message).toBeInViewport({ ratio: 1 });
+    await expect(review).toBeInViewport({ ratio: 1 });
+  });
