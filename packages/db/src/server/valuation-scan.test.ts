@@ -192,6 +192,25 @@ describe("valuation scan repository", () => {
     expect(open.params).toEqual(["2026-12-22", "full", 2]);
   });
 
+  it("reads the sectors of the given symbols of one run", async () => {
+    const { database, operations } = createDouble([
+      [{ industry: "Steel", sector: "Industrials", symbol: "SIF" }],
+    ]);
+    await expect(
+      createValuationScanRepository(database).sectorsOf("2026-12-22", [
+        "SIF",
+        "BRK-B",
+      ])
+    ).resolves.toEqual([
+      { industry: "Steel", sector: "Industrials", symbol: "SIF" },
+    ]);
+    expect(query(operations[0]?.where).params).toEqual([
+      "2026-12-22",
+      "SIF",
+      "BRK-B",
+    ]);
+  });
+
   it("turns Postgres failures into DatabasePersistenceError and keeps other errors", async () => {
     const failing = (error: unknown) => {
       const reject = () => Promise.reject(error);

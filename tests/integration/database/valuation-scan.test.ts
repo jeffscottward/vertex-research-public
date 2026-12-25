@@ -122,6 +122,16 @@ describe("valuation scan repository (Postgres)", () => {
     });
     expect(small.map((item) => item.symbol)).toEqual(["SIF"]);
 
+    await expect(
+      repository.sectorsOf("2026-12-22", ["BRK-B", "BRK.B", "NOPE"])
+    ).resolves.toEqual([
+      {
+        industry: row("BRK-B").industry,
+        sector: row("BRK-B").sector,
+        symbol: "BRK-B",
+      },
+    ]);
+
     // keepRuns 1: the 2026-12-21 run and its rows go.
     await repository.replaceRun(run("2026-12-23"), [row("SIF")], 1);
     const remaining = await database()
