@@ -33,6 +33,10 @@ import { goLiveSendRefusals } from "./golive-send-gate.ts";
 import { ensureFreshJevVerdicts, readCachedJevVerdict } from "./jev-verdict.ts";
 import { nautilusArmRouter } from "./nautilus-arm.ts";
 import { requireOperator } from "./operator-access.ts";
+import {
+  type OrderQuoteCapture,
+  withOrderQuoteCapture,
+} from "./order-quote-capture.ts";
 import type { VertexOrdersConfig } from "./service-config.ts";
 import { utcClock } from "./status-time.ts";
 import {
@@ -511,6 +515,28 @@ const onePlacementAtATime = api.middleware(
   }
 );
 
+// Fill cost measurement (docs/order-costs.md): the handler copies the quote the server already had
+// just before the gateway call. It is stored after everything below this middleware is done, the
+// placement lease included, and never changes the result of the order.
+const quoteCaptureAfterOrder = api.middleware(
+  async ({ context, next }) =>
+    await withOrderQuoteCapture(context, (orderQuote) =>
+      Promise.resolve(next({ context: { orderQuote } }))
+    )
+);
+
+const captureOrderQuote = (
+  orderQuote: OrderQuoteCapture,
+  gateway: OrderGatewayPort,
+  orderRef: string,
+  symbol: string,
+  legs: readonly VertexComboLeg[]
+): void => {
+  // Simulated orders never fill.
+  if (gateway.mode === "live")
+    orderQuote.capture({ legs, orderRef, submittedAt: deps().now(), symbol });
+};
+
 // Runs a gateway call and maps adapter failures to contract errors. On submit and cancel,
 // `onFailure` writes the audit record before the error leaves the handler.
 const guarded = async <T>(
@@ -973,6 +999,7 @@ const preview = api.vertexOrders.preview
 const submit = api.vertexOrders.submit
   .use(requireOperator)
   .use(requireOwner)
+  .use(quoteCaptureAfterOrder)
   .use(onePlacementAtATime)
   .handler(async ({ context, input, errors }) => {
     const failures = errors as unknown as Failures;
@@ -1052,6 +1079,11 @@ const submit = api.vertexOrders.submit
         message: intentWriteFailed(now),
       });
     }
+    const { expiry, right, secType, side, strike, symbol } = input.order;
+    if (secType === "OPT" && right !== "")
+      captureOrderQuote(context.orderQuote, gateway, orderRef, symbol, [
+        { expiry, ratio: 1, right, side, strike },
+      ]);
     // A failed or timed-out place call may still reach IBKR: the intent stays "unknown" and the next
     // preview reconciles it before any new order.
     let result: Awaited<ReturnType<OrderGatewayPort["place"]>>;
@@ -1070,7 +1102,10 @@ const submit = api.vertexOrders.submit
     }
     // "unconfirmed" and "unknown" may still be live: stored as an unknown outcome and reconciled.
     // "aborted" and other states are "not-taken", never stored as placed.
-    await outcomeOf(bridgeOutcome(result.state));
+    const sendOutcome = bridgeOutcome(result.state);
+    if (sendOutcome === "refused" || sendOutcome === "not-taken")
+      context.orderQuote.discard();
+    await outcomeOf(sendOutcome);
     // Only "submitted" and "unconfirmed" reached IBKR; any other state is audited as a failure.
     await audit(
       context,
@@ -1170,6 +1205,7 @@ const comboPreview = api.vertexOrders.comboPreview
 const comboSubmit = api.vertexOrders.comboSubmit
   .use(requireOperator)
   .use(requireOwner)
+  .use(quoteCaptureAfterOrder)
   .use(onePlacementAtATime)
   .handler(async ({ context, input, errors }) => {
     const failures = errors as unknown as Failures;
@@ -1294,6 +1330,13 @@ const comboSubmit = api.vertexOrders.comboSubmit
       throw failures.ORDER_REJECTED({ message: claimRefused });
     }
     const outcomeOf = outcomeRecorder(context, store, orderRef);
+    captureOrderQuote(
+      context.orderQuote,
+      gateway,
+      orderRef,
+      order.symbol,
+      order.legs
+    );
     let result: Awaited<ReturnType<OrderGatewayPort["placeCombo"]>>;
     try {
       result = await gateway.placeCombo(order, orderRef);
@@ -1309,7 +1352,10 @@ const comboSubmit = api.vertexOrders.comboSubmit
       throw error;
     }
     const engineRefused = result.state === "engine_refused";
-    const outcomeRecorded = await outcomeOf(bridgeOutcome(result.state));
+    const sendOutcome = bridgeOutcome(result.state);
+    if (sendOutcome === "refused" || sendOutcome === "not-taken")
+      context.orderQuote.discard();
+    const outcomeRecorded = await outcomeOf(sendOutcome);
     if (engineRefused && outcomeRecorded) release();
     // Only "submitted" and "unconfirmed" reached IBKR. A bridge "unknown" may have reached it
     // (stored as an unknown outcome, reconciled and never resent); the audit outcome is binary,

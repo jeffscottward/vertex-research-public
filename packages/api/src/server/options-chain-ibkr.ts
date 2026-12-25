@@ -24,6 +24,7 @@ import {
   type MarketDataErrorCode,
 } from "./market-data.ts";
 import { historyDate, historyInstrument, sessionOpen } from "./merged-bars.ts";
+import { rememberOrderQuotes } from "./order-quote-book.ts";
 import {
   OptionsChainSourceError,
   type OptionsChainSourceErrorCode,
@@ -214,6 +215,26 @@ export const createIbkrOptionsQuoteSource = (
     // A stale copy (the service's answer when IB fails) holds old prices: nothing in it is live.
     const stale = document.cache.stale;
     const { price } = document.underlying;
+    // The order capture uses the raw live rows, also a one-sided or crossed one.
+    if (!stale)
+      rememberOrderQuotes(
+        document.quotes.flatMap((quote) =>
+          quote.dataType === "live" && quote.error === null
+            ? [
+                {
+                  ask: quote.ask,
+                  bid: quote.bid,
+                  expiry: document.expiry,
+                  quoteAt: new Date(document.fetchedAt),
+                  right: quote.right,
+                  source: "ibkr-chain" as const,
+                  strike: quote.strike,
+                  symbol,
+                },
+              ]
+            : []
+        )
+      );
     return {
       asOf: document.fetchedAt,
       expiries: [...new Set(document.expirations)].sort(),
