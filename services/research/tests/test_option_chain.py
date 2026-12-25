@@ -1965,6 +1965,18 @@ def test_collect_stops_asking_yahoo_after_three_refused_symbols(tmp_path: Path, 
     assert {p["underlying"] for p in api.posted} >= {"USO", "TLT"}
 
 
+def test_collect_measures_the_probe_that_answered_before_yahoo_refused_the_others(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(snapshot.clock, "sleep", lambda seconds: None)
+    listed = ("2026-12-18", "2027-01-15", "2028-01-21")
+    snapshot.collect(
+        lambda symbol: Ticker(symbol, listed=listed) if symbol == "SPY" else RefusedTicker(symbol),
+        NOW, tmp_path, "fake", log=lambda *parts: None, api_client=VertexOnly(listed), symbols=("QQQ", "IWM", "DIA", "SPY"),
+    )
+    summary = json.loads(next(tmp_path.glob("*/*/summary.json")).read_text())
+    assert set(summary["errors"]) == {"QQQ", "IWM", "DIA"}
+    assert summary["symbols"]["SPY"] and summary["spots"]["SPY"] == SPOT
+
+
 def test_ingest_drops_the_quote_source_for_an_older_server_and_expiries_are_read() -> None:
     client = snapshot.VertexOptionChainClient("https://vertex.test", "dfk_x")
     calls: list[dict] = []

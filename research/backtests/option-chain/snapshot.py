@@ -1070,6 +1070,7 @@ def collect(
         "symbols": {},
     }
     hard_errors: set[str] = set()
+    probe_error = yahoo_error
     refused_in_a_row = 0  # symbols; at YAHOO_REFUSALS_MAX the run stops asking Yahoo
     for index, symbol in enumerate(target_symbols):
         if index > 0 and symbol_delay_s > 0:
@@ -1078,7 +1079,7 @@ def collect(
         try:
             ticker = probe if symbol == PROBE else ticker_for(symbol)
             vertex = VertexChains(api_client, symbol, ibkr_expiries, log) if api_client is not None and use_ibkr else None
-            symbol_yahoo_error = yahoo_error
+            symbol_yahoo_error = probe_error if symbol == PROBE else yahoo_error
             expiry_errors: dict[str, str] = {}
             if symbol == PROBE:
                 chains, expiry_errors = probe_chains, dict(probe_expiry_errors)

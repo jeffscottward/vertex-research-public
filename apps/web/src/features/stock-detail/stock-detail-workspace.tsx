@@ -708,23 +708,25 @@ export const StockDetailWorkspace = ({
   }, [optionsChain, symbol, expiry, ready, attempt]);
 
   // Stored quotes in the table hide the current ones, and a past price gives no expected move. The
-  // server computes it without stored quotes from the same cached read. Without an answer the move
-  // computed from the shown chain stays.
+  // server computes it without stored quotes; the same input as the chain request reuses its cached
+  // read. Without an answer for the shown expiry the move computed from the shown chain stays.
   useEffect(() => {
     if (chain.type !== "ready") return;
     const shown = chain.chain;
     if ((shown.storedQuotes?.quoteCount ?? 0) === 0) return;
     let active = true;
-    optionsChain.expectedMove({ expiry: shown.expiry, symbol }).then(
+    const input = expiry === null ? { symbol } : { expiry, symbol };
+    optionsChain.expectedMove(input).then(
       (data) => {
-        if (active) setCurrentMove({ chain: shown, data });
+        if (active && data.expiry === shown.expiry)
+          setCurrentMove({ chain: shown, data });
       },
       () => undefined
     );
     return () => {
       active = false;
     };
-  }, [chain, optionsChain, symbol]);
+  }, [chain, expiry, optionsChain, symbol]);
 
   const expectedMoveState = useMemo((): ExpectedMoveLoadState => {
     if (chain.type === "loading") return { type: "loading" };

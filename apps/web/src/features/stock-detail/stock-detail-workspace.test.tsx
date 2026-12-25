@@ -1055,11 +1055,33 @@ describe("expected move on stock chart tab", () => {
     const gateways = spies();
     gateways.chain.chain.mockResolvedValue(closed);
     const host = await mount(workspace("NVDA", gateways));
+    // The input of the chain request, so the server reuses its cached read.
     expect(gateways.chain.expectedMove).toHaveBeenCalledExactlyOnceWith({
-      expiry: base.expiry,
       symbol: "NVDA",
     });
     expect(basis(host)).toContain("ATM straddle mid");
+
+    window.history.pushState(null, "", `/stock/NVDA?expiry=${base.expiry}`);
+    const linked = spies();
+    linked.chain.chain.mockResolvedValue(closed);
+    await mount(workspace("NVDA", linked));
+    expect(linked.chain.expectedMove).toHaveBeenCalledExactlyOnceWith({
+      expiry: base.expiry,
+      symbol: "NVDA",
+    });
+    window.history.pushState(null, "", "/stock/NVDA");
+
+    // An answer for another expiry (the nearest one has just closed) is not used.
+    const rolled = spies();
+    rolled.chain.chain.mockResolvedValue(closed);
+    rolled.chain.expectedMove.mockResolvedValue({
+      ...(await createFakeOptionsChainGateway().expectedMove({
+        symbol: "NVDA",
+      })),
+      expiry: "2030-01-18",
+    });
+    const rolledHost = await mount(workspace("NVDA", rolled));
+    expect(basis(rolledHost)).not.toContain("ATM straddle mid");
 
     // Without an answer of the server, the move of the shown chain stays.
     const failing = spies();
