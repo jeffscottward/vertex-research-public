@@ -371,6 +371,7 @@ const REVIEWED_READS: readonly string[] = [
   "optionsChain.expiries",
   "optionsChain.snapshot",
   "optionsChain.spread",
+  "orderCosts.report",
   "paperOrders.status",
   "papers.list",
   "pickLists.list",
