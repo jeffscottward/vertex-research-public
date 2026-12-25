@@ -48,23 +48,32 @@ const failure = (error: unknown): string =>
     .replace(/^Error: /u, "")
     .slice(0, 200);
 
+type QuotedLeg = Readonly<{
+  contract: OptionContract;
+  quoteSource: OptionsSpreadQuotes["legs"][number]["quoteSource"];
+}>;
+
 const legOf = (
   chain: OptionsChainOutput,
   right: "put" | "call",
   strike: number
-): Part<OptionContract> => {
+): Part<QuotedLeg> => {
   const row = chain.rows.find((candidate) => candidate.strike === strike);
   const contract = row === undefined ? null : row[right];
   if (contract === null)
     return missing(`No ${strike} ${right} in the ${chain.expiry} chain`);
   if (contract.bid === null || contract.ask === null)
     return missing(`No bid and ask for the ${strike} ${right}`);
-  return { reason: null, value: contract };
+  // The handler never asks for stored quotes: a spread is not priced from past quotes.
+  const { quote } = contract.sources;
+  if (quote === "stored")
+    return missing(`Only a stored bid and ask for the ${strike} ${right}`);
+  return { reason: null, value: { contract, quoteSource: quote } };
 };
 
 const quoteOf = (
   strike: number,
-  contract: OptionContract
+  { contract }: QuotedLeg
 ): VerticalLegQuote => ({
   ask: contract.ask as number,
   bid: contract.bid as number,
@@ -105,7 +114,7 @@ const quotesPart = (
   const leg = (
     side: "long" | "short",
     strike: number,
-    contract: OptionContract,
+    { contract, quoteSource }: QuotedLeg,
     mid: number
   ) => ({
     ask: contract.ask as number,
@@ -114,7 +123,7 @@ const quotesPart = (
     iv: contract.iv,
     lastTradeAt: contract.lastTradeAt,
     mid,
-    quoteSource: contract.sources.quote,
+    quoteSource,
     side,
     strike,
   });

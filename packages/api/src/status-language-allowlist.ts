@@ -997,7 +997,7 @@ export const STATUS_LANGUAGE_ALLOWLIST: readonly StatusLanguageEntry[] = [
   {
     file: "server/options-chain-yahoo.ts",
     text: "UNAVAILABLE",
-    count: 4,
+    count: 1,
     reason:
       "Error or reason code, not a sentence. Code compares it and maps it to a typed contract error. The message of that error is a text of its own, with its own entry when it is vague.",
   },
