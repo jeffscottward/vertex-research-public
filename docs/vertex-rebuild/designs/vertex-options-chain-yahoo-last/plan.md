@@ -51,17 +51,30 @@ storage only: no order, arming, sizing or risk path.
 ## Rollout order
 
 1. vertex-web with migration `0129`. It works with the old history service and the old collector.
-2. vertex-history 1.9.0, outside market hours.
+2. vertex-history 1.9.0, outside the [deploy blackout](../../../../infra/quant-vps/web/README.md#deploy-blackout).
 3. The collector checkout and the leaders unit on the rig. It also works before step 1: it drops `quoteSource`
    when the server refuses it.
+
+## Measured before the rollout
+
+Production API on 2026-12-25 at 00:04 New York time (market closed), expiry 2027-01-15. Yahoo refused the server at
+that time, so no live value came from Yahoo. The stored bid and ask below do not count as live.
+
+| Symbol | Contracts | Bid and ask | IV and delta | Open interest |
+| --- | ---: | --- | --- | --- |
+| AAPL | 108 | stored from Yahoo 90, none 18 | Quant Data 108 | Nasdaq 106, none 2 |
+| SPY | 293 | stored from IBKR and Yahoo 265, none 28 | Quant Data 293 | Nasdaq 291, none 2 |
+| PLUG | 10 | none 10 (no stored chain) | Quant Data 10 | Nasdaq 10 |
+
+The bid and ask are for the page (`quoteFallback: "stored"`). Without that option all three symbols had none.
 
 ## Not measured yet
 
 This change was built in a sandbox without access to QuantVPS, IBKR, Quant Data or the production API. No number
 below is assumed; each needs one live run.
 
-- The share of values from Yahoo per field for AAPL, SPY and one small-cap, in the session and outside it, before
-  and after the rollout.
+- The share of values from Yahoo per field for AAPL, SPY and one small-cap, in the session, and outside it
+  after the rollout.
 - How many waves fit in 14 s, so how many strikes IBKR really gives.
 - Whether IBKR gives frozen bid and ask to this account.
 
