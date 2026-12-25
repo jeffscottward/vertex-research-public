@@ -449,7 +449,7 @@ export const OpenbbShortSqueezeDilutionOutputSchema = z.object({
   }),
   missingSignals: z.array(z.string()),
   noSharesNote: z.string(),
-  /** Set when offering filings are not scored, with the reason. */
+  /** Set when no stored row shows that S-3 and 424B5 filings were read: offerings are unscored or a minimum. */
   note: z.string().optional(),
   quadrant: z.enum([
     "squeeze_with_low_dilution",

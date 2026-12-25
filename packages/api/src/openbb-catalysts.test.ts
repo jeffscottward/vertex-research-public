@@ -1495,10 +1495,12 @@ describe("findings on live data, 2026-12-25", () => {
     ];
 
     const alone = score({ catalysts: [lockup] });
-    expect(alone.availableSignals).not.toContain("sec_equity_catalysts");
+    expect(alone.availableSignals).toEqual(["sec_ipo_lockup"]);
     expect(alone.missingSignals).toContain("sec_equity_catalysts");
     expect(alone.metrics.activeShelfOrAtmCount).toBeNull();
-    expect(alone.note).toMatch(/^No stored S-3 or 424B5 .* EXMP/u);
+    expect(alone.note).toMatch(
+      /^No stored S-3 or 424B5 .* EXMP: .* Offerings are not scored\.$/u
+    );
     // The lockup stays visible, but it is one signal: no score.
     expect(alone.metrics.upcomingLockupDays).toBe(13);
     expect(alone.factors.map((f) => f.code)).toEqual(["sec:upcoming_lockup"]);
@@ -1508,12 +1510,33 @@ describe("findings on live data, 2026-12-25", () => {
     // Lockup 20 of 20 and a 10-month runway 14 of 20; the 40 offering points do not count.
     const withCash = score({ catalysts: [lockup], fundamentals: cash });
     expect(withCash.dilutionScore).toBe(85);
+    expect(withCash.quadrant).toBe("dilution_overhang");
+    expect(withCash.confidence).toBe("partial");
 
-    // A lockup that has ended is no second signal.
-    const ended = makeCatalyst({ eventDate: "2026-12-01" });
-    expect(
-      score({ catalysts: [ended], fundamentals: cash }).dilutionScore
-    ).toBeNull();
+    // A lockup that has ended, or has no date yet (SPAC), is no second signal.
+    for (const eventDate of ["2026-12-01", null]) {
+      const out = score({
+        catalysts: [makeCatalyst({ eventDate })],
+        fundamentals: cash,
+      });
+      expect(out.dilutionScore).toBeNull();
+      expect(out.quadrant).toBe("insufficient_data");
+      expect(out.availableSignals).toEqual(["sec_xbrl_cash_runway"]);
+    }
+
+    // Two XBRL signals score without it: 0 of 20 lockup, 17 of 20 growth, 14 of 20 runway.
+    const xbrl = score({
+      catalysts: [makeCatalyst({ eventDate: "2026-12-01" })],
+      fundamentals: [
+        ...cash,
+        ...fundamentalShares({
+          "2025-09-30": 100_000_000,
+          "2026-09-30": 121_000_000,
+        }),
+      ],
+    });
+    expect(xbrl.dilutionScore).toBe(52);
+    expect(xbrl.confidence).toBe("partial");
 
     // Nothing stored at all reads the same way.
     const none = score();
@@ -1545,6 +1568,7 @@ describe("findings on live data, 2026-12-25", () => {
     expect(out.availableSignals).toContain("sec_equity_catalysts");
     expect(out.metrics.activeShelfOrAtmCount).toBe(0);
     expect(out.dilutionScore).toBe(33);
+    expect(out.availableSignals).not.toContain("sec_ipo_lockup");
     expect(out.note).toBeUndefined();
   });
 
@@ -1561,7 +1585,7 @@ describe("findings on live data, 2026-12-25", () => {
     expect(out.metrics.activeShelfOrAtmCount).toBe(1);
     expect(out.availableSignals).toContain("sec_equity_catalysts");
     expect(out.dilutionScore).toBe(25);
-    expect(out.note).toBeUndefined();
+    expect(out.note).toContain("The offering count is a minimum.");
   });
 
   it("counts a preliminary and final supplement, or a shelf and its amendment, once", () => {

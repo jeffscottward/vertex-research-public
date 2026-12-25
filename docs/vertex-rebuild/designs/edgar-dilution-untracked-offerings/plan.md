@@ -14,15 +14,23 @@ any stored row as proof that offerings were checked, so an IPO stock outside the
 
 ## Rule
 
-- A stored row with a form other than 424B4 proves that the stock's own filing list was read. Only then
+- A stored row with a form other than 424B4 shows that the stock's own filing list was read. Only then
   does "no offering" score 0 of 40.
-- An offering that is stored, also from a 424B4, always scores.
+- An offering that is stored, also from a 424B4, always scores. With only 424B4 rows, `note` says that the
+  offering count is a minimum.
 - Otherwise `sec_equity_catalysts` is a missing signal, `metrics.activeShelfOrAtmCount` is null and `note`
   says "No stored S-3 or 424B5 offering filings".
-- Without offering filings, a dilution score needs two of: coming lockup, share growth, cash runway.
+- Without offering filings, a dilution score needs two of: coming lockup, share growth, cash runway. A
+  scored lockup then counts as the signal `sec_ipo_lockup`.
 
-A tracked stock whose only stored row is a 424B4 also reads as missing. That is the safe side, and it is
-rare: an IPO has its public S-1 or F-1 in the same 365 days.
+## Limits
+
+- The rows cannot tell an unread list from a read list without share offerings. A tracked stock with no
+  row (for example one that files only bonds) or with only a 424B4 therefore also reads as missing, and
+  `note` names both reasons.
+- The rows do not say when the list was last read. A stock that leaves the tracked list, or one that was
+  read once with `--symbols`, can score 0 of 40 until its rows are older than 365 days. A stored read
+  date for each stock would fix that; it needs a migration.
 
 ## Acceptance check
 

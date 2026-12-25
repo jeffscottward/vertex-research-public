@@ -845,7 +845,8 @@ const countDistinctOfferings = (
 /**
  * True when the stored rows show that the collector read the stock's own SEC filing list, which has its
  * S-3 and 424B5 filings. It reads that list only for tracked stocks. The market-wide IPO scan stores
- * 424B4 prospectuses of any company, so a 424B4 alone proves nothing about other offerings.
+ * 424B4 prospectuses of any company, so a 424B4 alone proves nothing about other offerings. The rows do
+ * not say when the list was last read: a stock that is no longer tracked keeps its rows.
  */
 const filingListWasRead = (
   rows: readonly OpenbbSecEquityCatalystRow[]
@@ -1059,7 +1060,8 @@ export const computeShortSqueezeDilution = ({
   );
   const offeringCount = countDistinctOfferings(recentOfferings);
   // A stored offering counts wherever it came from; "none" needs a filing list that was read.
-  const offeringsKnown = offeringCount > 0 || filingListWasRead(catalysts);
+  const listWasRead = filingListWasRead(catalysts);
+  const offeringsKnown = offeringCount > 0 || listWasRead;
   const hasAtm = recentOfferings.some(
     (row) => row.catalystKind === "atm_offering"
   );
@@ -1101,6 +1103,8 @@ export const computeShortSqueezeDilution = ({
   if (catalysts.length > 0) dilutionMax += 20;
   if (upcomingLockupDays !== null) {
     supportingSignals += 1;
+    // With known offerings, "sec_equity_catalysts" already stands for the stored filings.
+    if (!offeringsKnown) availableSignals.push("sec_ipo_lockup");
     const lockupPts =
       upcomingLockupDays <= 30 ? 20 : upcomingLockupDays <= 90 ? 12 : 4;
     dilutionEarned += lockupPts;
@@ -1237,10 +1241,10 @@ export const computeShortSqueezeDilution = ({
     },
     missingSignals,
     noSharesNote: OPENBB_NO_SHARES_RESEARCH_NOTE,
-    ...(offeringsKnown
+    ...(listWasRead
       ? {}
       : {
-          note: `No stored S-3 or 424B5 offering filings for ${symbol}. The SEC collector reads them only for tracked stocks, so the dilution score leaves them out.`,
+          note: `No stored S-3 or 424B5 offering filings for ${symbol}: the SEC collector does not read the filing list of this stock, or found no share offering in it. ${offeringCount === 0 ? "Offerings are not scored." : "The offering count is a minimum."}`,
         }),
     quadrant,
     researchOnly: true,
