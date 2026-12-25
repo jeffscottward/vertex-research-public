@@ -482,7 +482,9 @@ signal.
   720-entry memory ring (1 hour) and serves `GET /vertex-history/v1/depth-history?symbol=ES|NQ&since=<epoch>`
   with zero extra IBKR requests. `/v1/depth` reuses the live stream snapshot for ES and NQ when
   ready. Kill switch: `/etc/vertex-history/depth-off` cancels both L2 subscriptions within ~1 s
-  without a restart; IBKR error 309 halts both subscriptions until restart.
+  without a restart. IBKR error 309 (no free slot) fails only the request that got it: a refused
+  one-shot leaves ES and NQ subscribed, and a refused feed is `down` and subscribes again after
+  30 s, doubled up to 300 s (1.8.1; before, any 309 stopped both until a restart).
 - **Storage (`flow_book_snapshots`, migration 0094).** One row per `(symbol, captured_at)` for
   ES and NQ holding finite positive 1D arrays (`bid_prices`, `bid_sizes`, `ask_prices`,
   `ask_sizes`, max 20 levels per side), `best_bid`, `best_ask`, `min_tick`, `contract`, and
@@ -492,7 +494,7 @@ signal.
   stream is `off`, `down`, or unreachable, it falls back to one-shot `/v1/depth` and stores a
   1-minute `'sampled'` snapshot. While the stream is `starting` (or `live` with no settled snapshot
   yet), the collector records `empty` and `/v1/depth` refuses one-shot `fetch_depth` so no
-  duplicate L2 slot is opened. When the stream reports `halted`, the collector records
+  duplicate L2 slot is opened. When the stream reports `halted` (service before 1.8.1), the collector records
   `unavailable` and avoids adding another L2 request.
 - **Tape bubbles storage (`flow_tape_second_bubbles`, migration 0112).** Design:
   [vertex-bookmap-tape-bubbles/design.md](designs/vertex-bookmap-tape-bubbles/design.md). One row
@@ -1436,7 +1438,7 @@ locks no existing table.
    records 1-minute `sampled` L2 snapshots even before `vertex-history` upgrades.
 4. Upgrade `vertex-history` to 1.7.0 under `/opt/vertex-history` (backup first, run
    `test_vertex_history.py`, copy `vertex_history.py`, restart `vertex-history` outside the [deploy blackout](../../infra/quant-vps/web/README.md#deploy-blackout),
-   verify `/vertex-history/v1/health` shows `depth.off = false`, `depth.halted = null`, and
+   verify `/vertex-history/v1/health` shows `depth.off = false` and
    `depth.feeds.ES`/`NQ` live).
 5. Rollback: `sudo touch /etc/vertex-history/depth-off` disables continuous L2 streaming within
    1 s without restart; optional DB rollback uses
