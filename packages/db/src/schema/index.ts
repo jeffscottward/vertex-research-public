@@ -42,6 +42,7 @@ export * from "./academy-content.ts";
 export * from "./golive.ts";
 export * from "./leveraged-etf.ts";
 export * from "./option-chain-snapshots.ts";
+export * from "./order-costs.ts";
 export * from "./vertex-order-claims.ts";
 export * from "./paper-orders.ts";
 export * from "./sealed-holdout.ts";
