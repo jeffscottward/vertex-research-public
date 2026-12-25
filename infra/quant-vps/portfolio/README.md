@@ -46,7 +46,13 @@ with P&L callbacks, so it cannot show that the margin values stopped. The margin
 ([docs](../../../docs/vertex-rebuild/margin-alert.md)) uses `summaryAsOf`.
 
 `summary` is the total of all accounts. `highestMarginUse` (1.2.0) holds the maintenance margin and equity of the
-account with the highest margin use, without its code. `complete` is false when some account sent no usable values.
+account with the highest margin use, without its code. `complete` is false when an account that sent some rows, or
+has a position, sent no usable values. An account without rows and without positions has no margin and is skipped.
+
+`noPositionsAsOf` (1.3.0) is the last time when no account had a position: the snapshot time while there is none, then
+the time of the first position. It is null when the snapshot is not live or when a position was open during the whole
+session. IBKR sends only changed values, so without positions `summaryAsOf` can be hours old although a margin of 0 is
+right.
 
 ## Endpoints (bearer `VERTEX_STATUS_TOKEN`)
 
@@ -63,7 +69,8 @@ account with the highest margin use, without its code. `complete` is false when 
 ## Deploy
 
 Order: deploy the Vertex API and web build first, then this service. The API before 1.1.0 support has a
-strict upstream schema and rejects the new snapshot fields. The same applies to 1.2.0 (`summaryAsOf`, `highestMarginUse`).
+strict upstream schema and rejects the new snapshot fields. The same applies to 1.2.0 (`summaryAsOf`, `highestMarginUse`)
+and 1.3.0 (`noPositionsAsOf`).
 
 From the rig: `node ~/.local/state/vertex-vps-status/deploy-portfolio.mjs`
 (set `VERTEX_INFRA_DIR` to another `infra/quant-vps` checkout if needed). It runs `install-portfolio.sh` as
@@ -73,7 +80,16 @@ through its admin socket.
 
 ## Rollback
 
-The installer prints `rollback=/opt/vertex-portfolio/rollback-<ts>`. On the VPS:
+The installer prints `rollback=/opt/vertex-portfolio/rollback-<ts>`, a copy of the version that it replaced. Check its
+`VERSION`: 1.2.0 sends a false stale margin alert when a second account is empty, so use a folder with 1.1.0 or 1.3.0.
+Go back to that version on the VPS, outside 08:30-16:00 New York on weekdays:
+
+    cd <rollback> && install -m 644 vertex_portfolio.py test_vertex_portfolio.py /opt/vertex-portfolio/
+    install -m 755 resolve-gateway.sh /opt/vertex-portfolio/
+    install -m 644 vertex-portfolio.service /etc/systemd/system/
+    systemctl daemon-reload && systemctl restart vertex-portfolio
+
+Remove the service (the margin alert then reports stale data):
 
     systemctl disable --now vertex-portfolio
     cat <rollback>/Caddyfile.tailnet.before > /opt/vertex-status/Caddyfile.tailnet
