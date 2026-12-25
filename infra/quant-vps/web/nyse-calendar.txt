@@ -12,10 +12,10 @@
 # Format:
 #   years <YYYY>-<YYYY>               covered year range (exactly one header line)
 #   <YYYY-MM-DD> closed               full-day NYSE closure (allowed all day)
-#   <YYYY-MM-DD> early:<HHMM>         NYSE early close at <HHMM> New York time (blocked 08:30-<HHMM>)
+#   <YYYY-MM-DD> early:<HHMM>         NYSE early close at <HHMM> New York time (the deploy blackout stays)
 #
-# Extend this table before the end of the covered range. Years outside the range fail closed during
-# Monday to Friday 08:30-16:00 New York time.
+# Extend this table before the end of the covered range. Years outside the range fail closed:
+# every weekday counts as a trading day.
 
 years 2025-2028
 

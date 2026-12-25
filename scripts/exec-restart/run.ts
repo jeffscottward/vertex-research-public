@@ -1,7 +1,7 @@
 // Safe restart of one Vertex exec engine (docs/exec-safe-restart.md).
 // Usage: bun run vertex:exec:safe-restart -- --engine <nautilus|order-bridge> [--check]
 //          [--wait <minutes>] [--poll <seconds>] [--calendar <file>]
-// The engine restarts only when (1) the New York time is outside 07:00-16:00 on an NYSE trading
+// The engine restarts only when (1) the New York time is outside 07:00-19:00 on an NYSE trading
 // day, and (2) every read-only check reports no order in flight. Otherwise it checks again every
 // --poll seconds until --wait minutes have passed, then stops with exit 3 and the reasons.
 // --check runs the checks once and never restarts. Read-only: no order is placed, changed or

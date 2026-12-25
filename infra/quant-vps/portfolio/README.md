@@ -82,7 +82,7 @@ through its admin socket.
 
 The installer prints `rollback=/opt/vertex-portfolio/rollback-<ts>`, a copy of the version that it replaced. Check its
 `VERSION`: 1.2.0 sends a false stale margin alert when a second account is empty, so use a folder with 1.1.0 or 1.3.0.
-Go back to that version on the VPS, outside 08:30-16:00 New York on weekdays:
+Go back to that version on the VPS. A rollback can run at any time:
 
     cd <rollback> && install -m 644 vertex_portfolio.py test_vertex_portfolio.py /opt/vertex-portfolio/
     install -m 755 resolve-gateway.sh /opt/vertex-portfolio/

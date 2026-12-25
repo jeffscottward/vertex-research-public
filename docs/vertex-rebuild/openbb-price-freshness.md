@@ -50,7 +50,7 @@ Mounted under the `openbb.*` oRPC namespace:
 
 ## Deploy
 
-Deploy after 16:00 or before 08:30 New York time, or on a weekend (owner rule 2026-11-16). This deploy restarts `vertex-web` only; it does not touch the gateway, the trading engine or a trading container. Order: migration, then web app, then timer.
+Deploy outside the [deploy blackout](../../infra/quant-vps/web/README.md#deploy-blackout). This deploy restarts `vertex-web` only; it does not touch the gateway, the trading engine or a trading container. Order: migration, then web app, then timer.
 
 1. Take the web deploy claim: `fm claim <card> deploy:quantvps-web`.
 2. Apply `packages/db/migrations/0092_price_freshness_state.sql` alone with `psql -v ON_ERROR_STOP=1 --single-transaction` in the `vertex-postgres` container. Never run `db:migrate` against the QuantVPS database: its Drizzle ledger is incomplete ([flow-pipeline.md](flow-pipeline.md#deploy)). Never use `ibkr-nautilus-exec-node-postgres-1`: it belongs to the trading exec node.

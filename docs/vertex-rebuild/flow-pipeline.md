@@ -1255,15 +1255,14 @@ Deep trades and catalog terms (migrations 0078 and 0081; 0076 is already applied
 ### Streamed tape (service 1.5.0, migration 0083)
 
 The order is that of the plan, section 9
-([flow-streaming-tape/plan.md](designs/flow-streaming-tape/plan.md)). No deploy between 08:30 and
-16:00 New York time.
+([flow-streaming-tape/plan.md](designs/flow-streaming-tape/plan.md)). Deploy outside the [deploy blackout](../../infra/quant-vps/web/README.md#deploy-blackout).
 
 1. Owner answer: the owner answers the question about the four tick-by-tick subscriptions. No
    probe and no deploy before a yes.
 2. RTH probe: a read-only script runs the tape-feed code of the pull request with its own client id
    on QuantVPS from 09:28 to 09:40 New York time. If one of its pass rules fails, nothing is
    deployed and the plan is revised.
-3. After 16:00 New York time: merge with `scripts/merge-pr`.
+3. After 19:00 New York time: merge with `scripts/merge-pr`.
 4. Install `vertex-history` 1.5.0 with the existing install script
    (`infra/quant-vps/history/install-history.sh`). It runs the service tests on the server before it
    installs, and it keeps a copy of the previous program file. One restart of `vertex-history`
@@ -1296,7 +1295,7 @@ The order is that of the plan, section 9
 
 ### Market premium (migration 0088)
 
-Deploy after 16:00 ET or before 08:30 ET (owner rule 2026-11-16). The tick script does not change.
+Deploy outside the [deploy blackout](../../infra/quant-vps/web/README.md#deploy-blackout). The tick script does not change.
 
 1. Pause the timer: `systemctl stop vertex-flow.timer`.
 2. Apply `packages/db/migrations/0088_flow_market_premium.sql` alone with
@@ -1316,7 +1315,7 @@ Deploy after 16:00 ET or before 08:30 ET (owner rule 2026-11-16). The tick scrip
 
 ### Tape speed (migration 0091)
 
-Deploy after 16:00 ET or before 08:30 ET (owner rule 2026-11-16). The migration adds one table and
+Deploy outside the [deploy blackout](../../infra/quant-vps/web/README.md#deploy-blackout). The migration adds one table and
 locks no existing table. The tick script and `vertex-history` do not change.
 
 1. Apply `packages/db/migrations/0091_flow_tape_seconds.sql` alone with
@@ -1368,7 +1367,7 @@ locks no existing table. The tick script and `vertex-history` do not change.
 
 ### Tape check and catch-up (migration 0101)
 
-Deploy after 16:00 ET or before 08:30 ET (owner rule 2026-11-16). The migration adds two tables
+Deploy outside the [deploy blackout](../../infra/quant-vps/web/README.md#deploy-blackout). The migration adds two tables
 and locks no existing table. The tick script and `vertex-history` do not change.
 
 1. Apply `packages/db/migrations/0101_flow_tape_audit_catchup.sql` alone with
@@ -1411,7 +1410,7 @@ and locks no existing table. The tick script and `vertex-history` do not change.
 
 ### Liquidity heatmap (service 1.7.0, migration 0094)
 
-Deploy after 16:00 ET or before 08:30 ET (owner rule 2026-11-16). The migration adds one table and
+Deploy outside the [deploy blackout](../../infra/quant-vps/web/README.md#deploy-blackout). The migration adds one table and
 locks no existing table.
 
 1. Apply `packages/db/migrations/0094_flow_book_snapshots.sql` alone with
@@ -1438,7 +1437,7 @@ locks no existing table.
 3. Deploy `vertex-web` with `infra/quant-vps/web/restart-when-idle.sh`. The collector immediately
    records 1-minute `sampled` L2 snapshots even before `vertex-history` upgrades.
 4. Upgrade `vertex-history` to 1.7.0 under `/opt/vertex-history` (backup first, run
-   `test_vertex_history.py`, copy `vertex_history.py`, restart `vertex-history` off-hours,
+   `test_vertex_history.py`, copy `vertex_history.py`, restart `vertex-history` outside the [deploy blackout](../../infra/quant-vps/web/README.md#deploy-blackout),
    verify `/vertex-history/v1/health` shows `depth.off = false` and
    `depth.feeds.ES`/`NQ` live).
 5. Rollback: `sudo touch /etc/vertex-history/depth-off` disables continuous L2 streaming within
@@ -1447,14 +1446,13 @@ locks no existing table.
 
 ### Live DOM ladder (service 1.8.0)
 
-No PostgreSQL migration is required. Deploy off-hours (after 16:00 ET or before 08:30 ET, owner
-rule 2026-11-16):
+No PostgreSQL migration is required. Deploy outside the [deploy blackout](../../infra/quant-vps/web/README.md#deploy-blackout):
 
 1. Deploy `vertex-web` via `infra/quant-vps/web/restart-when-idle.sh`. Until `vertex-history` upgrades
    to `1.8.0`, `/flow` Live DOM gracefully shows the latest recorded `flow_book_snapshots` +
    `flow_large_trades` fallback and retries every 5 s.
 2. Upgrade `vertex-history` to `1.8.0` under `/opt/vertex-history` (backup first, run
-   `test_vertex_history.py`, copy `vertex_history.py`, restart `vertex-history` off-hours,
+   `test_vertex_history.py`, copy `vertex_history.py`, restart `vertex-history` outside the [deploy blackout](../../infra/quant-vps/web/README.md#deploy-blackout),
    verify `/vertex-history/v1/dom?symbol=ES` returns `vertex-history-dom-v1`).
 3. Rollback: no schema change to revert; restoring `vertex_history.py` `1.7.0` drops `/dom` back
    to `404` and `FlowLiveDomPanel` returns cleanly to recorded fallback.
@@ -1499,7 +1497,7 @@ so they add zero IBKR requests, zero GEX fetches, and zero net-drift fetches.
   newest prints, freshness, unread gap count, source, and per-ticker delay for all 6 tickers. The
   `/flow` page mounts `<FlowOptionTapePanel />`, and MCP exposes read-only `flow_option_prints`
   (deferred from the in-app assistant until semantic-layer evals are re-recorded).
-- **Deploy (after 16:00 ET or before 08:30 ET, owner rule 2026-11-16):**
+- **Deploy** (outside the [deploy blackout](../../infra/quant-vps/web/README.md#deploy-blackout)):
   1. Pause the flow timer on QuantVPS: `sudo systemctl stop vertex-flow.timer`.
   2. Apply `packages/db/migrations/0095_flow_option_tickers.sql` alone with
      `psql -v ON_ERROR_STOP=1 --single-transaction` in the `vertex-postgres` container (never

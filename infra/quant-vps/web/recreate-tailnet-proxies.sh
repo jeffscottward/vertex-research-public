@@ -34,10 +34,11 @@
 # It never touches tailscaled itself, vertex-web, Nautilus, the IB gateway, the exec node, the recovery
 # bridge or any trading container.
 #
-# Usage: infra/quant-vps/web/recreate-tailnet-proxies.sh [--caddyfile-only] [--dry-run]
+# Usage: infra/quant-vps/web/recreate-tailnet-proxies.sh [--caddyfile-only] [--dry-run] [--repair]
 #   --caddyfile-only  install the committed Caddyfile and reload vertex-web-tailnet; recreate nothing.
 #   --dry-run         print the remote program only; change nothing.
-# Exit codes: 0 done (full mode: the inodes match); 2 usage error; 3 a precondition failed (nothing changed);
+#   --repair          run during the deploy blackout; only when a tailnet proxy is down.
+# Exit codes: 0 done (full mode: the inodes match); 2 usage error; 3 a precondition failed or the deploy blackout (nothing changed);
 #   4 a container does not see the host socket inode after the recreate; 5 the drop-in was written but
 #   systemd does not report it (containers unchanged); 6 a `docker run` failed or vertex-web-tailnet did not stay up: that proxy is down;
 #   7 (--caddyfile-only) `caddy reload` failed: Caddy keeps the old config and its file is back.
@@ -47,11 +48,13 @@ set -euo pipefail
 
 DRY=0
 MODE=full
+REPAIR=0
 for arg in "$@"; do
   case "$arg" in
+    --repair) REPAIR=1 ;;
     --dry-run) DRY=1 ;;
     --caddyfile-only) MODE=caddyfile ;;
-    *) echo "usage: $0 [--caddyfile-only] [--dry-run]" >&2; exit 2 ;;
+    *) echo "usage: $0 [--caddyfile-only] [--dry-run] [--repair]" >&2; exit 2 ;;
   esac
 done
 
@@ -194,5 +197,11 @@ REMOTE
 }
 
 if [ "$DRY" = 1 ]; then remote_program; exit 0; fi
+if [ "$REPAIR" = 1 ]; then
+  echo "WARNING: --repair skips the deploy blackout guard"
+else
+  # shellcheck source=infra/quant-vps/lib/market-hours-guard.sh
+  source "$HERE/../lib/market-hours-guard.sh"
+fi
 read -r -a SSH_CMD <<<"${VERTEX_TAILNET_SSH:-ssh -o BatchMode=yes -o ConnectTimeout=15 quantvps sudo -n bash -s}"
 remote_program | "${SSH_CMD[@]}"

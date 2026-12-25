@@ -205,8 +205,11 @@ same_sha() {
   [[ "$1" == "$2"* || "$2" == "$1"* ]]
 }
 
-# Market hours guard (owner rule 2026-11-16): no restart of the web app on NYSE trading days from
-# 08:30 to 16:00 New York time (08:30 to early close, 13:00, on NYSE early-close days).
+# Market hours guard: no restart of the web app on NYSE trading days during the deploy blackout
+# (windows and Fed decision days: infra/quant-vps/lib/deploy-blackout.sh). Early-close days keep every
+# window; NYSE holidays are open all day.
+# shellcheck source=infra/quant-vps/lib/deploy-blackout.sh
+source "$SCRIPT_DIR/../lib/deploy-blackout.sh" || { echo "NOT RESTARTED: cannot read lib/deploy-blackout.sh" >&2; exit 14; }
 ny_now() {
   if [ -z "${VERTEX_DEPLOY_NY_TIME:-}" ]; then TZ=America/New_York date +'%Y-%m-%d %u %H%M %Z' 2>/dev/null
   elif [ -f "$VERTEX_DEPLOY_NY_TIME" ] && [ -x "$VERTEX_DEPLOY_NY_TIME" ]; then "$VERTEX_DEPLOY_NY_TIME"
@@ -278,7 +281,7 @@ nyse_calendar_lookup() {
       if (f[2] == "closed") { entries[f[1]] = "closed" }
       else if (f[2] ~ /^early:[0-9][0-9][0-9][0-9]$/) {
         ch = substr(f[2], 7, 2) + 0; cm = substr(f[2], 9, 2) + 0; chm = ch * 100 + cm
-        if (ch > 23 || cm > 59 || chm <= 830 || chm >= 1600) { err = "invalid early close time at line " NR; next }
+        if (ch > 23 || cm > 59 || chm <= 930 || chm >= 1600) { err = "invalid early close time at line " NR; next }
         entries[f[1]] = f[2]
       } else { err = "invalid action at line " NR; next }
     }
@@ -305,8 +308,7 @@ nyse_calendar_lookup() {
 MARKET_ALLOWED_LINE=""
 MARKET_REFUSE_WHEN=""
 market_window() {
-  local ny_line a b c d extra day_date dow hm z hm_num when
-  local cal_res cal_status cal_arg cal_rest close_hm close_fmt cal_warn cal_detail
+  local ny_line a b c d extra day_date dow hm z when cal_status cal_arg cal_rest cal_warn
   MARKET_ALLOWED_LINE=""; MARKET_REFUSE_WHEN=""
   if ! ny_line="$(ny_now)"; then MARKET_REFUSE_WHEN="New York time unknown (clock command failed)"; return 1; fi
   if [[ "$ny_line" == *$'\n'* ]]; then MARKET_REFUSE_WHEN="New York time unknown (multiline output)"; return 1; fi
@@ -326,43 +328,22 @@ market_window() {
   else
     MARKET_REFUSE_WHEN="New York time unknown (${ny_line:-empty})"; return 1
   fi
-  hm_num=$((10#$hm))
-  if [ -z "$day_date" ]; then
-    if [ "$dow" -gt 5 ] || [ "$hm_num" -lt 830 ] || [ "$hm_num" -ge 1600 ]; then
-      MARKET_ALLOWED_LINE="market hours: outside Monday to Friday 08:30-16:00 New York time ($when)"; return 0
-    fi
-    MARKET_REFUSE_WHEN="$when"; return 1
+  cal_warn=""
+  if [ -n "$day_date" ]; then
+    IFS=$' \t' read -r cal_status cal_arg cal_rest <<<"$(nyse_calendar_lookup "$day_date")" || true
+    case "$cal_status" in
+      ok)
+        if [ "$dow" -le 5 ] && [ "$cal_arg" = "closed" ]; then
+          MARKET_ALLOWED_LINE="market hours: NYSE holiday closed ($when)"; return 0
+        fi ;;
+      uncovered) cal_warn="; WARNING: NYSE calendar covers $cal_arg, year ${day_date:0:4} not covered" ;;
+      *) cal_warn="; WARNING: NYSE calendar error: ${cal_arg:-unknown}${cal_rest:+ $cal_rest}" ;;
+    esac
   fi
-  cal_res="$(nyse_calendar_lookup "$day_date")"
-  IFS=$' \t' read -r cal_status cal_arg cal_rest <<<"$cal_res" || true
-  case "$cal_status" in
-    ok)
-      if [ "$dow" -gt 5 ]; then MARKET_ALLOWED_LINE="market hours: outside Monday to Friday 08:30-16:00 New York time ($when)"; return 0; fi
-      if [ "$cal_arg" = "closed" ]; then MARKET_ALLOWED_LINE="market hours: NYSE holiday closed ($when)"; return 0; fi
-      if [ "$cal_arg" = "early" ]; then
-        close_hm=$((10#$cal_rest)); close_fmt="${cal_rest:0:2}:${cal_rest:2:2}"
-        if [ "$hm_num" -lt 830 ] || [ "$hm_num" -ge "$close_hm" ]; then
-          MARKET_ALLOWED_LINE="market hours: outside Monday to Friday 08:30-$close_fmt New York time (NYSE early close; $when)"; return 0
-        fi
-        MARKET_REFUSE_WHEN="$when (NYSE early close at $close_fmt)"; return 1
-      fi
-      if [ "$hm_num" -lt 830 ] || [ "$hm_num" -ge 1600 ]; then
-        MARKET_ALLOWED_LINE="market hours: outside Monday to Friday 08:30-16:00 New York time ($when)"; return 0
-      fi
-      MARKET_REFUSE_WHEN="$when"; return 1 ;;
-    uncovered)
-      cal_warn="NYSE calendar covers $cal_arg, year ${day_date:0:4} not covered"
-      if [ "$dow" -gt 5 ] || [ "$hm_num" -lt 830 ] || [ "$hm_num" -ge 1600 ]; then
-        MARKET_ALLOWED_LINE="market hours: outside Monday to Friday 08:30-16:00 New York time ($when; WARNING: $cal_warn)"; return 0
-      fi
-      MARKET_REFUSE_WHEN="$when ($cal_warn; counting weekday as regular 08:30-16:00)"; return 1 ;;
-    *)
-      cal_detail="${cal_arg:-}${cal_rest:+ $cal_rest}"; cal_warn="NYSE calendar error: ${cal_detail:-unknown}"
-      if [ "$dow" -gt 5 ] || [ "$hm_num" -lt 830 ] || [ "$hm_num" -ge 1600 ]; then
-        MARKET_ALLOWED_LINE="market hours: outside Monday to Friday 08:30-16:00 New York time ($when; WARNING: $cal_warn)"; return 0
-      fi
-      MARKET_REFUSE_WHEN="$when ($cal_warn; counting weekday as regular 08:30-16:00)"; return 1 ;;
-  esac
+  if ! deploy_allowed "${day_date:--} $dow $hm $z"; then
+    MARKET_REFUSE_WHEN="$when, ${BLACKOUT_REASON:-guard error}$cal_warn"; return 1
+  fi
+  MARKET_ALLOWED_LINE="market hours: outside the deploy blackout ($when$cal_warn)"
 }
 MARKET_ALERTED=0
 market_guard() {
@@ -379,7 +360,7 @@ market_guard() {
     fi
     return 0
   fi
-  echo "NOT RESTARTED: market hours guard: $MARKET_REFUSE_WHEN. No restart of the web app on trading days from 08:30 to 16:00 New York time (08:30 to early close on NYSE early-close days; NYSE holidays are closed; an unknown time counts as market hours). Run this script after the close or before 08:30 New York time. --allow-market-hours <reason> skips this guard; use it only with an owner decision."
+  echo "NOT RESTARTED: market hours guard: $MARKET_REFUSE_WHEN. No restart of the web app on NYSE trading days, New York time, 07:00-10:00, 16:00-19:00 and, on Fed decision days, 13:00-16:00 (an unknown time or Fed calendar counts as blocked). Run this script outside these windows. --allow-market-hours <reason> skips this guard; use it only with an owner decision."
   return 1
 }
 

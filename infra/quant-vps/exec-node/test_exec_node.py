@@ -4,7 +4,9 @@ Run: python3 -W ignore infra/quant-vps/exec-node/test_exec_node.py
 The compose test runs real `docker compose config` when Docker Compose is installed (QuantVPS, rig).
 """
 
+import argparse
 import copy
+import datetime as _dt
 import hashlib
 import json
 import os
@@ -1291,6 +1293,33 @@ class HostConfigTests(unittest.TestCase):
     def test_committed_tool_names_no_tailnet_address(self):
         source = (HERE / "exec_node.py").read_text()
         self.assertNotRegex(source, r"\b100\.\d+\.\d+\.\d+\b|fd7a:|\.ts\.net\b")
+
+
+class SwitchWindowTest(unittest.TestCase):
+    def test_blocks_weekdays_from_0700_to_1900_new_york_time(self):
+        utc = _dt.timezone.utc
+        for moment, blocked in (
+            (_dt.datetime(2026, 12, 1, 11, 59, tzinfo=utc), False),  # Tue 06:59 EST
+            (_dt.datetime(2026, 12, 1, 12, 0, tzinfo=utc), True),  # Tue 07:00 EST
+            (_dt.datetime(2026, 12, 1, 23, 59, tzinfo=utc), True),  # Tue 18:59 EST
+            (_dt.datetime(2026, 12, 2, 0, 0, tzinfo=utc), False),  # Tue 19:00 EST
+            (_dt.datetime(2026, 7, 1, 11, 0, tzinfo=utc), True),  # Wed 07:00 EDT
+            (_dt.datetime(2026, 12, 5, 15, 0, tzinfo=utc), False),  # Saturday
+        ):
+            self.assertEqual(bool(en.switch_window_problems(moment)), blocked, moment)
+
+    def test_switch_stops_in_the_window_before_any_command(self):
+        runner = mock.Mock()
+        gate = {"ok": True, "problems": [], "recreate": [], "kept": []}
+        args = argparse.Namespace(old_root="/old", new_root="/new", dry_run=False)
+        with mock.patch.object(en, "switch_preflight", return_value=[]), mock.patch.object(
+            en, "run_gate", return_value=gate
+        ), mock.patch.object(en, "switch_window_problems", return_value=["engine restart block"]), mock.patch(
+            "builtins.print"
+        ):
+            with self.assertRaisesRegex(en.ExecNodeError, "engine restart block"):
+                en.cmd_switch(args, runner)
+        self.assertEqual(runner.mock_calls, [])
 
 
 class HttpJsonRedirectTest(unittest.TestCase):

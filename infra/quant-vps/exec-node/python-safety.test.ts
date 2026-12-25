@@ -47,6 +47,7 @@ const SUITES: ReadonlyArray<{ name: string; args: readonly string[] }> = [
       "VerifyLogicTests.test_arm_mark_dirs_checked",
       "RunLiveArmTests",
       "RigScriptTests",
+      "SwitchWindowTest",
     ],
     name: "test_exec_node.py",
   },

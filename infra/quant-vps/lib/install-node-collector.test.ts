@@ -73,7 +73,7 @@ describe("install-node-collector.sh shared helper", () => {
     }
   });
 
-  it("refuses live deploys during weekday market hours before calling SSH", () => {
+  it("refuses live deploys during the deploy blackout before calling SSH", () => {
     const dir = mkdtempSync(join(tmpdir(), "collector-guard-"));
     temps.push(dir);
     const sshSentinel = join(dir, "ssh-called");
@@ -87,7 +87,7 @@ describe("install-node-collector.sh shared helper", () => {
         encoding: "utf8",
         env: {
           ...process.env,
-          VERTEX_DEPLOY_NY_TIME: "3 1130 EDT",
+          VERTEX_DEPLOY_NY_TIME: "3 0830 EDT",
           [`${envPrefix}_ALLOW_DIRTY`]: "1",
           [`${envPrefix}_SSH`]: fakeSsh,
         },
@@ -100,7 +100,47 @@ describe("install-node-collector.sh shared helper", () => {
     }
   });
 
-  it("allows --build-only during weekday market hours because it never touches QuantVPS", {
+  it("refuses when a window opens during the build", {
+    timeout: 60_000,
+  }, () => {
+    const dir = mkdtempSync(join(tmpdir(), "collector-clock-"));
+    temps.push(dir);
+    const used = join(dir, "clock-used");
+    const sshSentinel = join(dir, "ssh-called");
+    const fakeSsh = join(dir, "ssh");
+    writeFileSync(fakeSsh, `#!/usr/bin/env bash\ntouch "${sshSentinel}"\n`);
+    chmodSync(fakeSsh, 0o755);
+    writeFileSync(
+      join(dir, "date"),
+      `#!/usr/bin/env bash
+if [[ "$*" == *%u* ]]; then
+  if [ -e "${used}" ]; then echo "2026-12-01 2 0700 EST"; else touch "${used}"; echo "2026-12-01 2 0659 EST"; fi
+else exec /usr/bin/date "$@"; fi
+`
+    );
+    chmodSync(join(dir, "date"), 0o755);
+    const wrapper = WRAPPERS[0];
+    const result = spawnSync(
+      "bash",
+      [fileURLToPath(new URL(wrapper.rel, import.meta.url))],
+      {
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          PATH: `${dir}:${process.env["PATH"] ?? ""}`,
+          VERTEX_DEPLOY_NY_TIME: "",
+          [`${wrapper.envPrefix}_ALLOW_DIRTY`]: "1",
+          [`${wrapper.envPrefix}_SSH`]: fakeSsh,
+        },
+      }
+    );
+    expect(existsSync(used)).toBe(true);
+    expect(result.status, result.stderr).toBe(3);
+    expect(result.stdout).toContain("data releases");
+    expect(existsSync(sshSentinel)).toBe(false);
+  });
+
+  it("allows --build-only during the deploy blackout because it never touches QuantVPS", {
     timeout: 60_000,
   }, () => {
     const dir = mkdtempSync(join(tmpdir(), "collector-build-"));
@@ -113,7 +153,7 @@ describe("install-node-collector.sh shared helper", () => {
       encoding: "utf8",
       env: {
         ...process.env,
-        VERTEX_DEPLOY_NY_TIME: "3 1130 EDT",
+        VERTEX_DEPLOY_NY_TIME: "3 0830 EDT",
         VERTEX_FLOW_ALLOW_DIRTY: "1",
       },
     });

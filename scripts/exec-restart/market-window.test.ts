@@ -78,14 +78,15 @@ describe("newYorkTime", () => {
 describe("restartWindow", () => {
   it("allows a restart off hours on a trading day", () => {
     expect(at("2026-12-01T11:59:00Z")).toMatchObject({ allowed: true }); // Tue 06:59 EST
-    expect(at("2026-12-01T21:00:00Z")).toMatchObject({ allowed: true }); // Tue 16:00 EST
-    expect(at("2026-12-02T03:00:00Z").reason).toMatch(/^outside 07:00-16:00/u);
+    expect(at("2026-12-02T00:00:00Z")).toMatchObject({ allowed: true }); // Tue 19:00 EST
+    expect(at("2026-12-02T03:00:00Z").reason).toMatch(/^outside 07:00-19:00/u);
   });
 
-  it("blocks 07:00-16:00 New York time on a trading day, early close days included", () => {
+  it("blocks 07:00-19:00 New York time on a trading day, early close days included", () => {
     expect(at("2026-12-01T12:00:00Z")).toMatchObject({ allowed: false }); // Tue 07:00
-    expect(at("2026-12-01T20:59:00Z").reason).toMatch(/^NYSE trading day/u); // Tue 15:59
+    expect(at("2026-12-01T23:59:00Z").reason).toMatch(/^NYSE trading day/u); // Tue 18:59
     expect(at("2026-11-27T19:00:00Z")).toMatchObject({ allowed: false }); // early close, 14:00
+    expect(at("2026-11-27T23:59:00Z")).toMatchObject({ allowed: false }); // early close, 18:59
   });
 
   it("allows weekends and NYSE full-day closures", () => {

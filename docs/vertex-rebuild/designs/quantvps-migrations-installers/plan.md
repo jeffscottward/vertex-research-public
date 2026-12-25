@@ -62,7 +62,7 @@
 ### Non-goals
 
 - Do not add a speculative custom `--apply` migration runner (defer to a dedicated PR with `SET ROLE vertex_research` or Drizzle's own migrator).
-- Do not touch `infra/quant-vps/exec-node/`, `infra/quant-vps/portfolio/install-portfolio.sh`, `infra/quant-vps/odte-quotes/install.sh`, or `infra/quant-vps/history/install-history-market-hours.test.ts` (avoid conflict with open PR #667).
+- Do not touch `infra/quant-vps/exec-node/`, `infra/quant-vps/portfolio/install-portfolio.sh`, `infra/quant-vps/odte-quotes/install.sh`, or the history guard test (now `infra/quant-vps/market-hours-guard.test.ts`) (avoid conflict with open PR #667).
 - Do not modify `packages/db/migrations/` SQL files, Drizzle schema, or live systemd unit schedules/permissions.
 
 ## 2. Acceptance Criteria

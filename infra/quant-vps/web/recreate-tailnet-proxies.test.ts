@@ -48,6 +48,7 @@ const fake = (bin: string, name: string, body: string): void => {
 };
 
 interface Fake {
+  nyTime?: string;
   readonly args?: readonly string[];
   readonly hosts?: string | null;
   /** Content of the installed caddy/Caddyfile; null leaves the old single-file layout. */
@@ -136,6 +137,7 @@ const run = (containerInode: string, options: Fake = {}) => {
     env: {
       ...process.env,
       PATH: `${env.bin}:${process.env["PATH"] ?? ""}`,
+      VERTEX_DEPLOY_NY_TIME: options.nyTime ?? "6 1200 EST",
       VERTEX_TAILNET_ROOT: env.root,
       VERTEX_TAILNET_SETTLE_SECONDS: "0",
       VERTEX_TAILNET_SSH: "bash -s",
@@ -145,6 +147,18 @@ const run = (containerInode: string, options: Fake = {}) => {
   const web = join(env.root, webDir);
   return { ...result, calls, root: env.root, web };
 };
+
+describe("deploy blackout", () => {
+  it("refuses before any remote call, and runs with --repair", () => {
+    const blocked = run("111", { nyTime: "2 1700 EST" });
+    expect(blocked.status).toBe(3);
+    expect(blocked.stdout).toContain("deploy blackout (");
+    expect(blocked.calls).toBe("");
+    const repair = run("111", { args: ["--repair"], nyTime: "2 1700 EST" });
+    expect(repair.stdout).toContain("--repair skips the deploy blackout");
+    expect(repair.calls).not.toBe("");
+  });
+});
 
 const reloadOnly: Fake = {
   args: ["--caddyfile-only"],

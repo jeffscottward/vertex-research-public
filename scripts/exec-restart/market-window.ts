@@ -1,7 +1,7 @@
 // Restart time window for the Vertex exec engines (docs/exec-safe-restart.md).
-// A restart may run only from 16:00 to 07:00 New York time on NYSE trading days, and all day on
+// A restart may run only from 19:00 to 07:00 New York time on NYSE trading days, and all day on
 // weekends and NYSE full-day closures (infra/quant-vps/web/nyse-calendar.txt). An early-close day keeps
-// the whole 07:00-16:00 block. A calendar that is missing, malformed or does not cover the year
+// the whole 07:00-19:00 block. A calendar that is missing, malformed or does not cover the year
 // fails closed: the day counts as a trading day.
 
 export type NyseCalendar = Readonly<{
@@ -18,7 +18,7 @@ export type WindowDecision = Readonly<{ allowed: boolean; reason: string }>;
 
 /** Start (inclusive) and end (exclusive) of the blocked block, in HHMM New York time. */
 const BLOCK_START_HHMM = 700;
-const BLOCK_END_HHMM = 1600;
+const BLOCK_END_HHMM = 1900;
 
 const YEARS_LINE = /^years (\d{4})-(\d{4})$/u;
 const DAY_LINE = /^(\d{4})-(\d{2})-(\d{2}) (closed|early:(\d{2})(\d{2}))$/u;
@@ -149,20 +149,20 @@ export const restartWindow = (
   if (ny.hhmm < BLOCK_START_HHMM || ny.hhmm >= BLOCK_END_HHMM) {
     return {
       allowed: true,
-      reason: `outside 07:00-16:00 New York time (${ny.label})`,
+      reason: `outside 07:00-19:00 New York time (${ny.label})`,
     };
   }
   if (!calendar.ok) {
     return {
       allowed: false,
-      reason: `07:00-16:00 New York time and the NYSE calendar cannot be read (${calendar.error}); counted as a trading day (${ny.label})`,
+      reason: `07:00-19:00 New York time and the NYSE calendar cannot be read (${calendar.error}); counted as a trading day (${ny.label})`,
     };
   }
   const { closed, firstYear, lastYear } = calendar.calendar;
   if (ny.year < firstYear || ny.year > lastYear) {
     return {
       allowed: false,
-      reason: `07:00-16:00 New York time and the NYSE calendar covers ${firstYear}-${lastYear} only; counted as a trading day (${ny.label})`,
+      reason: `07:00-19:00 New York time and the NYSE calendar covers ${firstYear}-${lastYear} only; counted as a trading day (${ny.label})`,
     };
   }
   if (closed.has(ny.date)) {
@@ -170,6 +170,6 @@ export const restartWindow = (
   }
   return {
     allowed: false,
-    reason: `NYSE trading day, 07:00-16:00 New York time: no engine restart (${ny.label})`,
+    reason: `NYSE trading day, 07:00-19:00 New York time: no engine restart (${ny.label})`,
   };
 };
