@@ -39,9 +39,9 @@ Owner decision 2026-12-24 (owner Discord message (private)). All times are New Y
 
 |Window|Days|Reason|Blocks|
 |---|---|---|---|
-|07:00-10:00|Monday to Friday|08:30 data releases|Installs, upgrades, deploys, web restarts, release pruning|
+|07:00-10:00|NYSE trading days|08:30 data releases|Installs, upgrades, deploys, web restarts, release pruning|
 |13:00-16:00|Fed decision days|Statement and press conference|The same|
-|16:00-19:00|Monday to Friday, early-close days included|Earnings reports|The same|
+|16:00-19:00|NYSE trading days, early-close days included|Earnings reports|The same|
 |07:00-19:00|NYSE trading days|All of the above|Exec-engine restarts ([docs/exec-safe-restart.md](../../../docs/exec-safe-restart.md))|
 
 The start minute is blocked and the end minute is allowed. Weekends are open.
@@ -55,7 +55,8 @@ The start minute is blocked and the end minute is allowed. Weekends are open.
   [Federal Reserve calendar](https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm) before
   2028 starts. The Fed can move a meeting, so compare the dates when you do this.
 - **Holidays.** `restart-when-idle.sh` and the engine restart read `nyse-calendar.txt` and are open on
-  full-day NYSE closures. The installers count a holiday as a trading day.
+  full-day NYSE closures. The installers and
+  `prune-releases.sh` have no holiday list and count a holiday as a trading day.
 - **Start time.** The web restart checks again before it restarts, and the rig-side collector installers
   check again after their build. The other installers check once, at the start: do not start one in the
   last minutes before a window.

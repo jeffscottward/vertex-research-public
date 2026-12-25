@@ -59,11 +59,16 @@ const fakeHost = (
   return { base, calls, root };
 };
 
-const install = (host: FakeHost, nyTime = "6 1200 EST") =>
+const install = (
+  host: FakeHost,
+  nyTime = "6 1200 EST",
+  path = process.env["PATH"]
+) =>
   spawnSync("bash", [script], {
     encoding: "utf8",
     env: {
       ...process.env,
+      PATH: path,
       VERTEX_COLLECTOR_ALLOW_DIRTY: "1",
       VERTEX_COLLECTOR_SSH: join(host.base, "ssh"),
       VERTEX_DEPLOY_NY_TIME: nyTime,
@@ -73,6 +78,27 @@ const install = (host: FakeHost, nyTime = "6 1200 EST") =>
   });
 
 describe("infra/collector-worker/quant-vps/install.sh", () => {
+  it("refuses when a window opens during the build", {
+    timeout: 60_000,
+  }, () => {
+    const host = fakeHost();
+    const used = join(host.base, "clock-used");
+    writeFileSync(
+      join(host.base, "date"),
+      `#!/usr/bin/env bash
+if [[ "$*" == *%u* ]]; then
+  if [ -e "${used}" ]; then echo "2026-12-01 2 0700 EST"; else touch "${used}"; echo "2026-12-01 2 0659 EST"; fi
+else exec /usr/bin/date "$@"; fi
+`
+    );
+    chmodSync(join(host.base, "date"), 0o755);
+    const blocked = install(host, "", `${host.base}:${process.env["PATH"]}`);
+    expect(existsSync(used)).toBe(true);
+    expect(blocked.status, blocked.stderr).toBe(3);
+    expect(blocked.stdout).toContain("data releases");
+    expect(existsSync(host.calls)).toBe(false);
+  });
+
   it("refuses during the deploy blackout before calling ssh", () => {
     const host = fakeHost();
     const blocked = install(host, "2 0830 EST");

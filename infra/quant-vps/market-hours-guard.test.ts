@@ -157,7 +157,9 @@ describe("QuantVPS market-hours-guard parity", () => {
     });
     const scripts = listed.stdout.split("\n").filter(
       (path) =>
-        /quant-vps\/.*\.sh$/u.test(path) &&
+        /quant-vps\/.*\.sh$|^infra\/openbb\/(?:freshness|overdue)\/.*\.sh$/u.test(
+          path
+        ) &&
         // Programs that services run on the host, not install or deploy scripts.
         !/\/exec-node\/(?:runtime|consumers)\/|\/resolve-gateway\.sh$/u.test(
           path
@@ -168,7 +170,7 @@ describe("QuantVPS market-hours-guard parity", () => {
       (path) =>
         !(
           exempt.has(path) ||
-          /market-hours-guard|deploy-blackout\.sh|install-node-collector\.sh/u.test(
+          /^(?:# market-hours-guard:start$|\s*source ".*\/(?:market-hours-guard|deploy-blackout|install-node-collector)\.sh")/mu.test(
             readFileSync(`${root}${path}`, "utf8")
           )
         )

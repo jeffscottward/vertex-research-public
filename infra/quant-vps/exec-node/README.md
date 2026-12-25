@@ -53,7 +53,7 @@ Copy `infra/quant-vps` to the host (for example `/opt/vertex-exec-node-bundle/<c
 ```sh
 python3 exec-node/exec_node.py stage --commit <sha>    # builds /opt/vertex-exec-node; no service changes; rerunnable
 python3 exec-node/exec_node.py gate                    # must print "ok": true
-python3 exec-node/exec_node.py --dry-run switch        # prints the switch commands
+python3 exec-node/exec_node.py --dry-run switch        # prints the switch commands; same time block as switch
 python3 exec-node/exec_node.py switch                  # refuses Mon-Fri 07:00-19:00 New York time; prints switchDir=/var/lib/vertex-exec-node/switch-<ts>
 python3 exec-node/exec_node.py verify --switch-dir <switchDir> --wait 1200
 python3 exec-node/exec_node.py rollback --switch-dir <switchDir>   # only when verify fails

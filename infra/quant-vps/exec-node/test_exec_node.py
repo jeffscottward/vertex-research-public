@@ -4,6 +4,7 @@ Run: python3 -W ignore infra/quant-vps/exec-node/test_exec_node.py
 The compose test runs real `docker compose config` when Docker Compose is installed (QuantVPS, rig).
 """
 
+import argparse
 import copy
 import datetime as _dt
 import hashlib
@@ -1306,6 +1307,19 @@ class SwitchWindowTest(unittest.TestCase):
             (_dt.datetime(2026, 12, 5, 15, 0, tzinfo=utc), False),  # Saturday
         ):
             self.assertEqual(bool(en.switch_window_problems(moment)), blocked, moment)
+
+    def test_switch_stops_in_the_window_before_any_command(self):
+        runner = mock.Mock()
+        gate = {"ok": True, "problems": [], "recreate": [], "kept": []}
+        args = argparse.Namespace(old_root="/old", new_root="/new", dry_run=False)
+        with mock.patch.object(en, "switch_preflight", return_value=[]), mock.patch.object(
+            en, "run_gate", return_value=gate
+        ), mock.patch.object(en, "switch_window_problems", return_value=["engine restart block"]), mock.patch(
+            "builtins.print"
+        ):
+            with self.assertRaisesRegex(en.ExecNodeError, "engine restart block"):
+                en.cmd_switch(args, runner)
+        self.assertEqual(runner.mock_calls, [])
 
 
 class HttpJsonRedirectTest(unittest.TestCase):

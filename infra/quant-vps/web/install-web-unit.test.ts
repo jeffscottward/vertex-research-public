@@ -177,7 +177,8 @@ describe("install-web-unit.sh", () => {
     expect(backups).toHaveLength(1);
     const [backup] = backups;
     const timestamp = String(backup).replace("unit-backup-", "");
-    const rollback = run(["--rollback", timestamp], host);
+    // A rollback also runs during the deploy blackout.
+    const rollback = run(["--rollback", timestamp], host, "2 0830 EST");
     expect(rollback.status, rollback.output).toBe(0);
     expect(rollback.unit).toBe(OLD_UNIT);
   });
