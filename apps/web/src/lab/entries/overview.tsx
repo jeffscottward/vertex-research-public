@@ -20,6 +20,7 @@ import {
 } from "../../components/portal/portfolio-tabs.tsx";
 import type { TodosGateway } from "../../components/portal/todos-client.ts";
 import { TodosWorkspace } from "../../components/portal/todos-workspace.tsx";
+import { OrderCosts } from "../../components/portal/order-costs.tsx";
 import { TradeJournal } from "../../components/portal/trade-journal.tsx";
 import type { VertexOrdersGateway } from "../../components/portal/vertex-orders-client.ts";
 import {
@@ -50,6 +51,7 @@ import {
   labPortfolioMonitorSnapshot,
   labWallClock,
 } from "../fixtures/overview.ts";
+import { labOrderCostReport } from "../fixtures/order-costs.ts";
 import { readLabChoice } from "../params.ts";
 import type { LabEntry } from "../registry.ts";
 
@@ -62,6 +64,7 @@ export const createLabIbkrMonitorGateway = (
 });
 
 const labIbkrMonitor = createLabIbkrMonitorGateway();
+const loadLabOrderCosts = async () => labOrderCostReport;
 
 const labNautilus: NautilusArmGateway = {
   arm: labReadOnly,
@@ -232,6 +235,7 @@ export const OVERVIEW_LAB_ENTRIES: readonly LabEntry[] = [
       <div className="space-y-6">
         <PageHeader title="Trade journal" />
         <TradeJournal load={labIbkrMonitor.snapshot} source="ibkr-monitor" />
+        <OrderCosts load={loadLabOrderCosts} />
       </div>
     ),
     route: "/journal",
