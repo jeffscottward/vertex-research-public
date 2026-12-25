@@ -230,7 +230,7 @@ export const OptionsLambdaChart = ({
         </div>
         <p className="mt-2 text-muted-foreground text-xs" role="status">
           Not computed: Lambda (Λ) requires spot price, implied volatility, and
-          a positive option price that is not a stored one.
+          a positive option price that is not a closing or stored one.
         </p>
       </section>
     );
