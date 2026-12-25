@@ -4,10 +4,7 @@ import type {
   OptionContract,
   OptionsChainOutput,
 } from "../contracts/options-chain.ts";
-import type {
-  OptionsChainSnapshot,
-  OptionsStoredQuoteSnapshot,
-} from "../server/options-chain-source.ts";
+import type { OptionsChainSnapshot } from "../server/options-chain-source.ts";
 import { type GapQuote, modelGaps } from "./option-model-gap.ts";
 import type { SmileFit } from "./option-smile.ts";
 import { yearsToExpiry } from "./options-chain-greeks.ts";
@@ -53,10 +50,17 @@ const modelsOf = (
     ])
   );
 
-/** Model prices from the stored quotes alone, with the spot and time to expiry of the snapshot. */
-export const storedModelPrices = (
+/** Bid and ask of the past with their time; `spot` null: the forward price comes from put-call parity. */
+export type PastQuotes = Readonly<{
+  quotes: readonly Omit<GapQuote, "lastTradeAt">[];
+  snapshotAt: Date;
+  spot: number | null;
+}>;
+
+/** Model prices from past quotes alone (stored or closing), with their spot and time to expiry. */
+export const pastModelPrices = (
   chain: OptionsChainOutput,
-  { quotes, snapshotAt, spot }: OptionsStoredQuoteSnapshot
+  { quotes, snapshotAt, spot }: PastQuotes
 ): ModelsByContract =>
   modelsOf(
     chain,
@@ -110,11 +114,15 @@ export const chainModelPrices = (
 export const withModelPrices = (
   chain: OptionsChainOutput,
   prices: ChainModelPrices,
-  stored: ModelsByContract = new Map()
+  past: Readonly<
+    Partial<Record<"closing" | "stored", ModelsByContract | null>>
+  > = {}
 ): OptionsChainOutput => {
+  const none: ModelsByContract = new Map();
   const bySource = {
+    closing: past.closing ?? none,
     ibkr: prices.live,
-    stored,
+    stored: past.stored ?? none,
     yahoo: prices.delayed,
   } as const;
   const priced = (
