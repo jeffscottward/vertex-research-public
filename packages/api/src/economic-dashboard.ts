@@ -50,6 +50,7 @@ import {
   type DatePoint,
   evaluateIndicator,
   type IndicatorEvalResult,
+  monthLabel,
   resampleMonthly,
   resampleWeekly,
   scoreWeeklySeries,
@@ -254,14 +255,32 @@ const describeMarketRegime = (regime: EconomicDashboardRegime): string => {
   return "cooling growth and easing inflation";
 };
 
+/** Latest month in which every given pillar has an official score (maps hold months in order). */
+const lastScoredMonth = (
+  first: ReadonlyMap<string, number | null>,
+  ...rest: readonly ReadonlyMap<string, number | null>[]
+): string | null =>
+  [...first.keys()]
+    .filter((month) =>
+      [first, ...rest].every((scores) => typeof scores.get(month) === "number")
+    )
+    .at(-1) ?? null;
+
 const buildTwoViewHeadline = (
   growthData: number | null,
   inflationData: number | null,
   growthMarket: number | null,
-  inflationMarket: number | null
+  inflationMarket: number | null,
+  officialThrough: string | null
 ): string => {
   const dataRegime = computeMacroRegime(growthData, inflationData);
   const marketRegime = computeMacroRegime(growthMarket, inflationMarket);
+  if (officialThrough !== null) {
+    const through = `Official growth and inflation data runs through ${monthLabel(officialThrough)}`;
+    return marketRegime === "Insufficient data"
+      ? `${through}; market-pricing signals are still building.`
+      : `${through}; market prices point to ${describeMarketRegime(marketRegime)}.`;
+  }
   if (
     dataRegime === "Insufficient data" &&
     marketRegime === "Insufficient data"
@@ -1184,9 +1203,15 @@ const buildPillarDetail = (
   const verdict = computeVerdict(dataVal, marketVal);
   const st = pillarStatusFromScore(meta.id, score);
 
+  // Official releases lag the calendar month, so the latest month often has market scores only.
+  const officialThrough =
+    dataVal === null && marketVal !== null ? lastScoredMonth(dataMap) : null;
+
   const summary =
     verdict === "Insufficient data"
-      ? `Stored ${meta.title.toLowerCase()} series do not yet cover both official reports and market pricing.`
+      ? officialThrough === null
+        ? `Stored ${meta.title.toLowerCase()} series do not yet cover both official reports and market pricing.`
+        : `Official ${meta.title.toLowerCase()} data runs through ${monthLabel(officialThrough)}; market pricing signals ${marketDir.label.toLowerCase()}.`
       : verdict === "Aligned"
         ? `Official ${meta.title.toLowerCase()} reports are ${dataDir.label.toLowerCase()}, and market pricing agrees (${marketDir.label.toLowerCase()}).`
         : `Official ${meta.title.toLowerCase()} reports are ${dataDir.label.toLowerCase()}, while market pricing signals ${marketDir.label.toLowerCase()} (divergent).`;
@@ -1407,6 +1432,13 @@ export const computeEconomicDashboard = (
   const inflData = readMap(maps.dataByMonth, "Inflation");
   const growthMarket = readMap(maps.marketByMonth, "Growth");
   const inflMarket = readMap(maps.marketByMonth, "Inflation");
+  const officialThrough =
+    growthData === null || inflData === null
+      ? lastScoredMonth(
+          maps.dataByMonth.get("Growth") as Map<string, number | null>,
+          maps.dataByMonth.get("Inflation") as Map<string, number | null>
+        )
+      : null;
 
   const biggestMoves: EconomicDashboardBiggestMove[] = pillars
     .filter(
@@ -1472,7 +1504,8 @@ export const computeEconomicDashboard = (
         growthData,
         inflData,
         growthMarket,
-        inflMarket
+        inflMarket,
+        officialThrough
       ),
       indexLabel,
       indexScore,

@@ -50,6 +50,11 @@ import {
   toResearchScreenViewModel,
 } from "../../features/research-screen/view-model.ts";
 import { describeApiFailure } from "./api-failure.ts";
+import type { IbkrScannerGateway } from "./ibkr-scanner/ibkr-scanner-client.ts";
+import {
+  IbkrScannerPanel,
+  type IbkrScannerReport,
+} from "./ibkr-scanner/ibkr-scanner-panel.tsx";
 import { PaginationBar, SegmentedPills } from "./wave4-controls.tsx";
 
 // Research screen page (researchScreen.status): the scheduler, the runs, the slots, the stored
@@ -827,9 +832,24 @@ const ScreenGate = ({
   );
 };
 
+/** The shown row of each symbol, for the scanner's "Research screen" column. */
+const scannerReports = (
+  view: ResearchScreenViewModel
+): ReadonlyMap<string, IbkrScannerReport> =>
+  new Map(
+    view.rows.map((row) => [
+      row.symbol,
+      { label: row.actionLabel, score: row.score, tone: row.actionTone },
+    ])
+  );
+
 export const ResearchScreenWorkspace = ({
   gateway: supplied,
-}: Readonly<{ gateway?: ResearchScreenGateway }>) => {
+  scannerGateway,
+}: Readonly<{
+  gateway?: ResearchScreenGateway;
+  scannerGateway?: IbkrScannerGateway;
+}>) => {
   const [gateway] = useState(
     () => supplied ?? createBrowserResearchScreenGateway()
   );
@@ -886,6 +906,13 @@ export const ResearchScreenWorkspace = ({
         </p>
       )}
       <ScreenGate onRetry={() => void load(false)} state={state} view={view} />
+      {/* Mounted also while the rows reload, so a manual reload keeps the scan. */}
+      {state.type !== "forbidden" && (
+        <IbkrScannerPanel
+          {...(scannerGateway === undefined ? {} : { gateway: scannerGateway })}
+          {...(view === null ? {} : { reports: scannerReports(view) })}
+        />
+      )}
     </div>
   );
 };

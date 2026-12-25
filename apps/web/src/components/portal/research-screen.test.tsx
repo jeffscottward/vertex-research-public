@@ -542,6 +542,63 @@ describe("research screen workspace", () => {
     ).toBeNull();
   });
 
+  it("shows the stored row of each scanned name, without a save control", async () => {
+    let answer: (value: ResearchScreenStatusOutput) => void = () => undefined;
+    const read = vi
+      .fn<ResearchScreenGateway["status"]>()
+      .mockResolvedValueOnce(status())
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          answer = resolve;
+        })
+      );
+    const { host } = await mount(
+      <ResearchScreenWorkspace
+        gateway={{ status: read }}
+        scannerGateway={{
+          scan: async (preset) => ({
+            asOf: "2026-11-13T14:30:00.000Z",
+            error: null,
+            filters: { minPrice: 10, minVolume: 500_000, rows: 50 },
+            items: ["AAA", "ZZZ"].map((symbol, index) => ({
+              exchange: null,
+              industry: null,
+              rank: index + 1,
+              sector: null,
+              symbol,
+            })),
+            preset,
+            receivedAt: "2026-11-13T14:30:01.000Z",
+            scanCode: "TOP_PERC_GAIN",
+          }),
+          sectors: async () => ({ asOf: null, items: [] }),
+        }}
+      />
+    );
+    const panel = host.querySelector('[aria-label="IBKR scanner"]');
+    expect(panel?.textContent).not.toContain("Save as pick list");
+    const run = [...(panel?.querySelectorAll("button") ?? [])].find((entry) =>
+      entry.textContent?.includes("Run scan")
+    );
+    await act(async () => run?.click());
+    const cells = () =>
+      [...(panel?.querySelectorAll("tbody tr") ?? [])].map(
+        (entry) => entry.children[2]?.textContent
+      );
+    expect(cells()).toEqual(["Status:WatchScore 71.0", "No report"]);
+
+    // A manual reload keeps the scan; the report column returns with the rows.
+    const reload = [...host.querySelectorAll("button")].find((entry) =>
+      entry.textContent?.includes("Reload")
+    );
+    await act(async () => reload?.click());
+    expect(stateOf(host)).toBe("loading");
+    expect(panel?.textContent).toContain("AAA");
+    expect(panel?.textContent).not.toContain("No report");
+    await act(async () => answer(status({ rows: [row({ score: 80 })] })));
+    expect(cells()).toEqual(["Status:WatchScore 80.0", "No report"]);
+  });
+
   it("shows the operator-only state", async () => {
     const { host } = await mount(
       <ResearchScreenWorkspace

@@ -43,7 +43,7 @@ export type MarginAssessment = Readonly<{
   asOf: string | null;
   dataState: MarginDataState;
   staleReason: string | null;
-  /** False: some account sent no margin values, so the real use can be higher than `usePct`. */
+  /** False: an account that needs margin values sent none, so the real use can be higher. */
   useComplete: boolean;
   useLevel: MarginUseLevel | null;
   usePct: number | null;
@@ -160,18 +160,16 @@ export const assessMargin = (
   if (status.marginAsOf === undefined)
     return { ...base, dataState: "not-reported", staleReason: null, ...use };
   const age = minutesBetween(status.marginAsOf, status.generatedAt);
-  if (age < MARGIN_STALE_MINUTES)
+  // Without positions the values can stay the same all day, because IBKR sends only changes. A
+  // margin of 0 was right at the last time without positions, so it is not older than that.
+  const zeroAge =
+    maintenance <= 0 && status.noPositionsAsOf
+      ? minutesBetween(status.noPositionsAsOf, status.generatedAt)
+      : age;
+  if (Math.min(age, zeroAge) < MARGIN_STALE_MINUTES)
     return { ...base, dataState: "fresh", staleReason: null, ...use };
   if (!due)
     return { ...base, dataState: "off-hours", staleReason: null, ...use };
-  // In an account without positions the values can stay the same all day: IBKR sends only changes.
-  // `positions` covers one account, so with more accounts an old zero is unknown.
-  if (
-    maintenance <= 0 &&
-    snapshot.positions.length === 0 &&
-    snapshot.account.count === 1
-  )
-    return { ...base, dataState: "fresh", staleReason: null, ...use };
   return {
     ...base,
     ...noData(`the last IBKR account update is ${age} min old`, due),
