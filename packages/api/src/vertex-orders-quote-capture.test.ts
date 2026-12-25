@@ -426,59 +426,62 @@ describe("order quote capture", () => {
   });
 });
 
-describe("an order behaves the same when the capture fails", () => {
-  const ORDER_LOG = ["lease", "intent", "send", "outcome placed", "release"];
-  const PLACED = { mode: "live", permId: 42, state: "submitted" };
+describe.each(["submit", "submitCombo"] as const)(
+  "%s behaves the same when the capture fails",
+  (send) => {
+    const ORDER_LOG = ["lease", "intent", "send", "outcome placed", "release"];
+    const PLACED = { mode: "live", permId: 42, state: "submitted" };
 
-  it("when the write is refused: only an event without a price", async () => {
-    const { events, log, submit, tasks } = harness({
-      recordQuote: () => Promise.reject(new Error("db down")),
+    it("when the write is refused: only an event without a price", async () => {
+      const { events, log, tasks, ...client } = harness({
+        recordQuote: () => Promise.reject(new Error("db down")),
+      });
+      seen();
+      const result = await client[send]();
+      expect(result).toMatchObject(PLACED);
+      await Promise.all(tasks);
+      expect(log).toEqual(ORDER_LOG);
+      expect(events.at(-1)).toMatchObject({
+        attributes: { orderRef: result.orderRef },
+        name: "vertex.orderCosts.quoteCapture",
+        outcome: "failure",
+      });
     });
-    seen();
-    const result = await submit();
-    expect(result).toMatchObject(PLACED);
-    await Promise.all(tasks);
-    expect(log).toEqual(ORDER_LOG);
-    expect(events.at(-1)).toMatchObject({
-      attributes: { orderRef: result.orderRef },
-      name: "vertex.orderCosts.quoteCapture",
-      outcome: "failure",
-    });
-  });
 
-  it("when the write never answers: the response and the next order do not wait", async () => {
-    const { log, submit, tasks } = harness({
-      recordQuote: () => new Promise(() => undefined),
+    it("when the write never answers: the response and the next order do not wait", async () => {
+      const { log, tasks, ...client } = harness({
+        recordQuote: () => new Promise(() => undefined),
+      });
+      expect(await client[send]()).toMatchObject(PLACED);
+      expect(await client[send]()).toMatchObject(PLACED);
+      expect(log).toEqual([...ORDER_LOG, ...ORDER_LOG]);
+      expect(tasks).toHaveLength(2);
     });
-    expect(await submit()).toMatchObject(PLACED);
-    expect(await submit()).toMatchObject(PLACED);
-    expect(log).toEqual([...ORDER_LOG, ...ORDER_LOG]);
-    expect(tasks).toHaveLength(2);
-  });
 
-  it("when the scheduler throws, or there is none, or no store", async () => {
-    const throwing = harness({
-      schedule: () => {
-        throw new TypeError("closing");
-      },
+    it("when the scheduler throws, or there is none, or no store", async () => {
+      const throwing = harness({
+        schedule: () => {
+          throw new TypeError("closing");
+        },
+      });
+      expect(await throwing[send]()).toMatchObject(PLACED);
+      const unscheduled = harness({ schedule: null });
+      expect(await unscheduled[send]()).toMatchObject(PLACED);
+      expect(unscheduled.quotes).toEqual([]);
+      const storeless = harness({ recordQuote: null });
+      expect(await storeless[send]()).toMatchObject(PLACED);
+      expect(storeless.tasks).toEqual([]);
     });
-    expect(await throwing.submit()).toMatchObject(PLACED);
-    const unscheduled = harness({ schedule: null });
-    expect(await unscheduled.submit()).toMatchObject(PLACED);
-    expect(unscheduled.quotes).toEqual([]);
-    const storeless = harness({ recordQuote: null });
-    expect(await storeless.submit()).toMatchObject(PLACED);
-    expect(storeless.tasks).toEqual([]);
-  });
 
-  it("when the quote cannot be read from memory", async () => {
-    seen({
+    it("when the quote cannot be read from memory", async () => {
       // A broken entry: reading its time as text throws.
-      quoteAt: { getTime: () => 0, valueOf: () => 0 } as unknown as Date,
+      const quoteAt = { getTime: () => 0, valueOf: () => 0 } as unknown as Date;
+      seen({ quoteAt });
+      seen({ quoteAt, right: "P", symbol: "MOCKS" });
+      const { log, tasks, ...client } = harness();
+      expect(await client[send]()).toMatchObject(PLACED);
+      expect(log).toEqual(ORDER_LOG);
+      expect(tasks).toEqual([]);
     });
-    const { log, submit, tasks } = harness();
-    expect(await submit()).toMatchObject(PLACED);
-    expect(log).toEqual(ORDER_LOG);
-    expect(tasks).toEqual([]);
-  });
-});
+  }
+);

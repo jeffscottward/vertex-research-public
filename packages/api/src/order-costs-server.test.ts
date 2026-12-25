@@ -97,6 +97,7 @@ const position = {
 const snapshotOf = (
   fields: Readonly<{
     connected?: boolean;
+    marginAsOf?: Date | null;
     executions?: readonly Partial<typeof execution>[];
     mode?: "live" | "paper";
     positions?: readonly object[];
@@ -109,7 +110,15 @@ const snapshotOf = (
       ...row,
     })),
     positions: fields.positions ?? [position],
-    status: { connected: fields.connected ?? true },
+    status: {
+      connected: fields.connected ?? true,
+      generatedAt: NOW.toISOString(),
+      marginAsOf:
+        fields.marginAsOf === null
+          ? null
+          : (fields.marginAsOf ?? minutesAgo(1)).toISOString(),
+    },
+    summary: { equityWithLoanValue: 50_000, maintMarginReq: 5000 },
   }) as unknown as PortfolioMonitorOutput;
 
 const fillRow = (fields: Partial<OrderFillRow> = {}): OrderFillRow => ({
@@ -192,8 +201,7 @@ describe("recordOrderFills", () => {
 
   it.each([
     ["unreadable", "soon"],
-    // UTC text without a zone, read as New York time: 5 hours ahead.
-    ["in the future", "20261222-15:20:00"],
+    ["in the future", "20261222 15:20:00 US/Eastern"],
     ["older than 7 days", "20261214 10:20:00 US/Eastern"],
   ])(
     "keeps a fill with a time that is %s, without the time",
@@ -208,6 +216,25 @@ describe("recordOrderFills", () => {
       expect(repository.recordMark).not.toHaveBeenCalled();
     }
   );
+
+  it("reads the UTC form of an IBKR time", async () => {
+    const { repository, store } = memoryStore();
+    await recordOrderFills(
+      repository,
+      snapshotOf({ executions: [{ time: "20261222-15:20:00" }] }),
+      NOW
+    );
+    expect(store.fills.get("0001.01.01")?.executedAt).toEqual(minutesAgo(10));
+  });
+
+  it("stores fills but no mark while IBKR sends no new account values", async () => {
+    for (const marginAsOf of [minutesAgo(30), null]) {
+      const { repository, store } = memoryStore([fillRow()]);
+      await recordOrderFills(repository, snapshotOf({ marginAsOf }), NOW);
+      expect(store.fills.size).toBe(2);
+      expect(repository.recordMark).not.toHaveBeenCalled();
+    }
+  });
 
   it("does nothing for a disconnected reader or a paper account", async () => {
     const { repository } = memoryStore([fillRow()]);
@@ -462,7 +489,11 @@ describe("marginAlert.check feeds the recorder", () => {
   };
   const check = async (
     orderCosts: OrderCostsRepository | undefined,
-    options: Readonly<{ body?: unknown; dryRun?: boolean }> = {}
+    options: Readonly<{
+      body?: unknown;
+      dryRun?: boolean;
+      settle?: boolean;
+    }> = {}
   ) => {
     setMarginAlertOptionsForTesting({
       clock: () => NOW,
@@ -485,7 +516,7 @@ describe("marginAlert.check feeds the recorder", () => {
       { openbbFreshness, orderCosts },
       { events, tasks }
     ).marginAlert.check({ dryRun: options.dryRun ?? false });
-    await Promise.all(tasks);
+    if (options.settle !== false) await Promise.all(tasks);
     return { events, output, tasks };
   };
 
@@ -510,6 +541,17 @@ describe("marginAlert.check feeds the recorder", () => {
         outcome: "failure",
       }),
     ]);
+  });
+
+  it("answers while the store never does", async () => {
+    const { repository } = memoryStore();
+    const hanging = {
+      ...repository,
+      recordFills: () => new Promise<void>(() => undefined),
+    };
+    expect((await check(hanging, { settle: false })).output.marginUsePct).toBe(
+      10
+    );
   });
 
   it("stores nothing in a dry run, without a store, or without a snapshot", async () => {

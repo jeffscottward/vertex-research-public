@@ -71,9 +71,9 @@ A group (symbol and structure) shows averages weighted by units, the sum of the 
 - **30 minutes:** the first mark from 30 to 60 minutes after the fill.
 - **1 day:** the first mark from 24 to 120 hours after the fill. The long window covers weekends and holidays.
 
-Marks are stored only during the US regular session, at the 5-minute margin check. A fill in about the last 35 minutes of the session has no 30-minute markout. An order has a markout only when every one of its fills has a mark.
+Marks are stored only during the US regular session, at the 5-minute margin check, and only while the account values from IBKR are fresh (the same test as the margin alert). A fill in about the last 35 minutes of the session has no 30-minute markout. An order has a markout only when every one of its fills has a mark.
 
-The mark is the IBKR position mark, so no new market data request is needed. IBKR reports it only for contracts that are still held. **An order that closes a position has no markout, and neither has a position that was closed before the mark time.** The markout therefore describes opened positions that were held. The report shows how many orders each markout covers.
+The mark is the IBKR position mark, so no new market data request is needed. IBKR reports it only for contracts that are still held. **An order that closes the whole position has no markout, and neither has a position that was fully closed before the mark time.** The markout therefore describes contracts that were still held: opening orders and partial closes. The report shows how many orders each markout covers.
 
 ## Structures
 

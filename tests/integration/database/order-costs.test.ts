@@ -7,6 +7,7 @@ import {
   type OrderCostsRepository,
   type OrderFillInput,
   type OrderQuoteRow,
+  openRequestScope,
 } from "@darkfactory/db/server";
 import { migrate } from "@darkfactory/db/server/migration";
 import {
@@ -15,6 +16,9 @@ import {
   type PostgresTestDatabase,
 } from "@darkfactory/testkit/postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import type { ApiContext } from "../../../packages/api/src/server/context.ts";
+import { withOrderQuoteCapture } from "../../../packages/api/src/server/order-quote-capture.ts";
 
 // Order-time quotes, fills and marks in Postgres (docs/order-costs.md): repository rules, table
 // checks, and the migration with its rollback on a clean database. Fictional values only.
@@ -182,6 +186,55 @@ describe("order costs (Postgres)", () => {
       mark30m: 2.3,
       mark30mAt: at(11),
     });
+  });
+
+  it("does not hold back an order while the table is locked: the real request scope", async () => {
+    if (testDatabase === undefined || resource === undefined)
+      throw new Error("Database not started");
+    const scope = await openRequestScope({
+      connectionString: testDatabase.databaseUrl,
+      schedule: () => undefined,
+    });
+    const context = {
+      repositories: { orderCosts: createOrderCostsRepository(scope.db) },
+      requestId: "request-locked",
+      scheduleDatabaseTask: scope.schedule,
+    } as unknown as ApiContext;
+    const store = repository();
+    const lockedRow = async () =>
+      (await store.readSince(at(1))).quotes.filter(
+        (row) => row.orderRef === "vertex-locked"
+      );
+    let finalized: Promise<void> | undefined;
+    await resource.db.transaction(async (locker) => {
+      await locker.execute(
+        "lock table vertex_order_quotes in access exclusive mode"
+      );
+      const result = await withOrderQuoteCapture(context, async (order) => {
+        order.capture({
+          legs: [
+            {
+              expiry: "20270115",
+              ratio: 1,
+              right: "C",
+              side: "BUY",
+              strike: 100,
+            },
+          ],
+          orderRef: "vertex-locked",
+          submittedAt: at(9),
+          symbol: "MOCKA",
+        });
+        // The order still uses the one connection of the request.
+        await scope.db.execute("select 1");
+        return "placed";
+      });
+      // The answer is here while the insert still waits for the lock.
+      expect(result).toBe("placed");
+      finalized = scope.finalize();
+    });
+    await finalized;
+    expect(await lockedRow()).toHaveLength(1);
   });
 
   it.each([

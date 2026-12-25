@@ -9,6 +9,7 @@ import type {
   PortfolioMonitorOutput,
 } from "../contracts/portfolio-monitor.ts";
 import { parseIbkrClock } from "../ibkr-executions.ts";
+import { assessMargin } from "../margin-alert.ts";
 import {
   type PositionOptionContract,
   parsePositionOptionContract,
@@ -41,9 +42,15 @@ const SIDES: ReadonlyMap<string, "BUY" | "SELL"> = new Map([
   ["SELL", "SELL"],
 ]);
 
+// IBKR writes UTC as "20261222-15:20:00", with a dash and without a zone.
+const IBKR_UTC = /^\d{8}-\d{2}:\d{2}:\d{2}$/u;
+
 /** IBKR sends the fills of the current day. Another time was read in the wrong time zone. */
 const executedAt = (time: string, now: Date): Date | null => {
-  const epochMs = parseIbkrClock(time)?.epochMs;
+  const text = time.trim();
+  const epochMs = parseIbkrClock(
+    IBKR_UTC.test(text) ? `${text} UTC` : text
+  )?.epochMs;
   if (epochMs === undefined) return null;
   const age = now.getTime() - epochMs;
   return age >= -MINUTE_MS && age <= 7 * 24 * HOUR_MS
@@ -114,7 +121,13 @@ export const recordOrderFills = async (
       return fill === null ? [] : [fill];
     })
   );
-  if (!lastUsSession(now).running) return;
+  // The connection can be live while IBKR stopped sending account values. The first mark stays, so an
+  // old price must not become one.
+  if (
+    !lastUsSession(now).running ||
+    assessMargin(snapshot, now).dataState !== "fresh"
+  )
+    return;
   const marks = heldMarks(snapshot);
   if (marks.size === 0) return;
   const waiting = await repository.fillsAwaitingMark(

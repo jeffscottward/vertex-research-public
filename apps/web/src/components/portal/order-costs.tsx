@@ -30,8 +30,8 @@ import { describeApiFailure } from "./api-failure.ts";
 import { newYorkText } from "./intraday-planner-format.ts";
 import { useLoadOnce } from "./trade-journal-client.ts";
 import {
+  formatMoney,
   formatNumber,
-  formatSignedMoney,
   pnlTextClass,
 } from "./trade-journal-model.ts";
 
@@ -132,7 +132,7 @@ const GroupRow = ({ group }: Readonly<{ group: OrderCostGroup }>) => (
       {group.symbol}
       <Detail>{group.structure}</Detail>
     </TableCell>
-    <TableCell numeric>{formatSignedMoney(group.costUsd)}</TableCell>
+    <TableCell numeric>{formatMoney(group.costUsd)}</TableCell>
     <TableCell numeric>
       {group.orders}
       <Detail>{plural(group.fills, "fill")}</Detail>
@@ -199,10 +199,13 @@ const HowToRead = () => (
         "Slippage",
         "Your fill against the ask for a buy, or the bid for a sell. Negative is better than the quote.",
       ],
-      ["Cost", "Dollars paid above the midpoint."],
+      [
+        "Cost",
+        "Dollars paid above the midpoint. Negative means better than the midpoint.",
+      ],
       [
         "Markout",
-        "The price later against your fill. Positive moved your way. A closed position has no markout.",
+        "The price later against your fill. Positive moved your way. A position that is fully closed has no markout.",
       ],
       [
         "Filled late",
@@ -220,7 +223,11 @@ const HowToRead = () => (
 const OrderCostContent = ({ report }: Readonly<{ report: OrderCostReport }>) =>
   report.coverage.ordersWithFills === 0 ? (
     <EmptyState
-      description="IBKR fills of orders sent from Vertex appear here after the next 5-minute check on a trading day."
+      description={
+        report.coverage.ordersWithoutFill === 0
+          ? "IBKR fills of orders sent from Vertex appear here after the next 5-minute check on a trading day."
+          : `${plural(report.coverage.ordersWithoutFill, "sent order")} with no fill stored. If one of them filled, the 5-minute check did not store it.`
+      }
       icon={<Scale />}
       title="No fills stored yet"
     />
@@ -229,7 +236,7 @@ const OrderCostContent = ({ report }: Readonly<{ report: OrderCostReport }>) =>
       <Coverage report={report} />
       {report.groups.length === 0 ? (
         <p className="px-4 py-3 text-sm">
-          No fill has a usable quote yet, so there is no cost to show.
+          No filled order could be measured yet, for the reasons above.
         </p>
       ) : (
         <>

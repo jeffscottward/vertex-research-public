@@ -85,7 +85,7 @@ describe("OrderCosts", () => {
       ].map((cell) => textOf(cell));
     expect(row("MOCKA single call")).toEqual([
       "MOCKAsingle call",
-      "+$186.00",
+      "$186.00",
       "1114 fills2 filled late",
       "0.4024 s old",
       "0.3178% of quoted",
@@ -95,7 +95,7 @@ describe("OrderCosts", () => {
     ]);
     expect(row("MOCKB vertical")).toEqual([
       "MOCKBvertical",
-      "+$48.00",
+      "$48.00",
       "412 fillsSmall sample",
       "0.3041 s old",
       "0.1240% of quoted",
@@ -103,6 +103,7 @@ describe("OrderCosts", () => {
       "+0.192 orders",
       "No mark",
     ]);
+    expect(row("MOCKA single put")[1]).toBe("-$15.00");
     expect(row("MOCKA single put")[7]).toBe("-0.201 order");
   });
 
@@ -132,14 +133,26 @@ describe("OrderCosts", () => {
     expect(text).not.toContain("of quoted");
   });
 
-  it("says when there are no fills, or no fill with a usable quote", async () => {
+  it("says when there are no fills, or no measured order", async () => {
+    expect(
+      textOf(
+        await show(
+          withCoverage(
+            { ordersWithFills: 0, ordersWithoutFill: 0 },
+            { groups: [] }
+          )
+        )
+      )
+    ).toContain("after the next 5-minute check");
     expect(
       textOf(await show(withCoverage({ ordersWithFills: 0 }, { groups: [] })))
-    ).toContain("No fills stored yet");
+    ).toContain("No fills stored yet3 sent orders with no fill stored");
     const unmeasured = await show(
       withCoverage({ ordersMeasured: 0 }, { groups: [] })
     );
-    expect(textOf(unmeasured)).toContain("No fill has a usable quote yet");
+    expect(textOf(unmeasured)).toContain(
+      "No filled order could be measured yet"
+    );
     expect(unmeasured.querySelector("table")).toBeNull();
   });
 

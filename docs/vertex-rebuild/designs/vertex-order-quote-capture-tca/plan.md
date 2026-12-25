@@ -99,9 +99,9 @@ A group (symbol and structure) shows averages weighted by units, the sum of the 
 - **30 minutes:** the first mark from 30 to 60 minutes after the fill.
 - **1 day:** the first mark from 24 to 120 hours after the fill. The long window covers weekends and holidays.
 
-Marks are stored only during the US regular session, at the 5-minute margin check. A fill in about the last 35 minutes of the session has no 30-minute markout. An order has a markout only when every one of its fills has a mark.
+Marks are stored only during the US regular session, at the 5-minute margin check, and only while the account values from IBKR are fresh (the same test as the margin alert). A fill in about the last 35 minutes of the session has no 30-minute markout. An order has a markout only when every one of its fills has a mark.
 
-The mark is the IBKR position mark, so no new market data request is needed. IBKR reports it only for contracts that are still held. **An order that closes a position has no markout, and neither has a position that was closed before the mark time.** The markout therefore describes opened positions that were held. The report shows how many orders each markout covers.
+The mark is the IBKR position mark, so no new market data request is needed. IBKR reports it only for contracts that are still held. **An order that closes the whole position has no markout, and neither has a position that was fully closed before the mark time.** The markout therefore describes contracts that were still held: opening orders and partial closes. The report shows how many orders each markout covers.
 
 ### Structures
 
@@ -199,9 +199,9 @@ Both have checks on every field and a grant for the app role (`SELECT, INSERT`, 
 Runs as a scheduled database task after the margin check has its answer, so it cannot delay or fail the check. It needs a connected snapshot with the account mode `live`.
 
 - **Fills:** rows with `secType` `OPT` whose order ref starts with `vertex-`. The contract comes from `parsePositionOptionContract`. Rows with an unreadable contract, side, price or quantity are skipped. IBKR also sends a `BAG` row per combo; it is ignored because the leg rows hold the same fill. A known `exec_id` is not written again.
-- **Time:** `parseIbkrClock`; a time without a zone is New York time. IBKR sends the current day only, so a time in the future (more than 1 minute, for the clock difference) or older than 7 days was read in the wrong zone and is stored as null. Such a fill has a cost but no markout, and does not count as a late fill.
+- **Time:** `parseIbkrClock`; a time without a zone is New York time, except the IBKR form with a dash (`20261222-15:20:00`), which is UTC. IBKR sends the current day only, so a time in the future (more than 1 minute, for the clock difference) or older than 7 days was read in the wrong zone and is stored as null. Such a fill has a cost but no markout, and does not count as a late fill.
 - **Corrections:** IBKR corrects a fill by sending a row whose execution id differs only in the number after the last dot. Both rows are stored; `latestExecutions` keeps the highest number when the report is built. A correction gets its own marks.
-- **Marks:** only while `lastUsSession(now).running`. Each stored fill of the last 120 hours that is inside a window and has no mark for it gets the position mark of its contract. The first mark stays.
+- **Marks:** only while `lastUsSession(now).running` and `assessMargin(snapshot, now).dataState` is `fresh`. The connection can be live while the account values stopped. Each stored fill of the last 120 hours that is inside a window and has no mark for it gets the position mark of its contract. The first mark stays.
 
 ### Report
 
@@ -211,7 +211,7 @@ Groups are sorted by cost, highest first. Output: `asOf`, `since`, `lastFillStor
 
 ### View
 
-Panel "Fill costs" on `/journal`, below the trade journal. A coverage line, one table row per group, and a short explanation of the signs. States: loading, error with a retry button, "No fills stored yet", and "No fill has a usable quote yet" with the reasons.
+Panel "Fill costs" on `/journal`, below the trade journal. A coverage line, one table row per group, and a short explanation of the signs. States: loading, error with a retry button, "No fills stored yet" (with the number of sent orders without a fill), and "No filled order could be measured yet" with the reasons.
 
 ### Steps and checks
 

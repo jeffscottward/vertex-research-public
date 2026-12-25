@@ -371,7 +371,12 @@ describe("recorder", () => {
       account: { mode: "live" },
       executions: [{ ...contract, ...ids, ...trade, localSymbol: description }],
       positions: [{ ...contract, last }],
-      status: { connected: true },
+      status: {
+        connected: true,
+        generatedAt: NOW.toISOString(),
+        marginAsOf: NOW.toISOString(),
+      },
+      summary: { equityWithLoanValue: 50_000, maintMarginReq: 5000 },
     } as unknown as PortfolioMonitorOutput;
     await recordOrderFills(repository, snapshot, NOW);
     return { recordMark, stored };
