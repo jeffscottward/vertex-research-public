@@ -3,7 +3,11 @@ import {
   AuthAuthorizationError,
   type SafeAuthSession,
 } from "@darkfactory/auth/server";
-import type { Repositories } from "@darkfactory/db/server";
+import type {
+  OptionChainSnapshotReadResult,
+  OptionChainSnapshotsRepository,
+  Repositories,
+} from "@darkfactory/db/server";
 import { ORPCError } from "@orpc/client";
 import { afterEach, describe, expect, it, type Mock, vi } from "vitest";
 
@@ -295,6 +299,162 @@ describe("createYahooOptionsSource", () => {
     await expect(denied.read("DEMO")).rejects.toMatchObject({
       message: "Yahoo did not issue a session token",
     });
+  });
+
+  it("sends nothing for a while after Yahoo refuses the session token (HTTP 429)", async () => {
+    let time = NOW.getTime();
+    let refused = new Response("Too Many Requests", { status: 429 });
+    let refuse = true;
+    const doFetch = vi.fn<YahooFetch>(async (url) => {
+      if (url === "https://fc.yahoo.com/") return sessionResponse();
+      if (url.includes("/getcrumb"))
+        return refuse
+          ? refused.clone()
+          : new Response("dummyCrumb1", { status: 200 });
+      return json(fixture);
+    });
+    const source = createYahooOptionsSource({
+      fetch: doFetch,
+      now: () => new Date(time),
+    });
+    const expectRefused = async (calls: number): Promise<void> => {
+      await expect(source.read("DEMO")).rejects.toMatchObject({
+        code: "UNAVAILABLE",
+        message:
+          "Yahoo refuses requests from this server (HTTP 429); paused, retries later",
+      });
+      expect(doFetch).toHaveBeenCalledTimes(calls);
+    };
+    await expectRefused(2);
+    time += 10 * 60_000 - 1;
+    await expectRefused(2);
+    // The pause ends; Yahoo now names its own: 30 seconds.
+    refused = new Response("", {
+      headers: { "retry-after": "30" },
+      status: 429,
+    });
+    time += 1;
+    await expectRefused(4);
+    time += 29_999;
+    await expectRefused(4);
+    // A pause of a day is cut to one hour.
+    refused = new Response("", {
+      headers: { "retry-after": "86400" },
+      status: 429,
+    });
+    time += 1;
+    await expectRefused(6);
+    time += 60 * 60_000 - 1;
+    await expectRefused(6);
+    // A date in Retry-After gets the default pause.
+    refused = new Response("", {
+      headers: { "retry-after": "Wed, 04 Nov 2026 23:00:00 GMT" },
+      status: 429,
+    });
+    time += 1;
+    await expectRefused(8);
+    refuse = false;
+    time += 10 * 60_000;
+    await expect(source.read("DEMO")).resolves.toMatchObject({ spot: 100 });
+    // A refusal does not change the user agent.
+    for (const [, init] of doFetch.mock.calls)
+      expect(new Headers(init.headers).get("user-agent")).toBe(
+        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
+      );
+  });
+
+  it("pauses after HTTP 429 on the cookie request", async () => {
+    const doFetch = vi.fn<YahooFetch>(
+      async () =>
+        new Response("", {
+          headers: { "set-cookie": "A3=d=dummy-cookie" },
+          status: 429,
+        })
+    );
+    const source = createYahooOptionsSource({ fetch: doFetch });
+    for (const symbol of ["DEMO", "OTHER"])
+      await expect(source.read(symbol)).rejects.toThrow("HTTP 429");
+    expect(doFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the longest pause of parallel reads and does not renew a session in it", async () => {
+    let time = NOW.getTime();
+    const answers = new Map<string, (response: Response) => void>();
+    const doFetch = yahooFetch(
+      (url) =>
+        new Promise<Response>((resolve) => {
+          answers.set(new URL(url).pathname.split("/").at(-1) ?? "", resolve);
+        })
+    );
+    const source = createYahooOptionsSource({
+      fetch: doFetch,
+      now: () => new Date(time),
+    });
+    const reads = ["LONG", "SHORT", "EXPIRED"].map((symbol) =>
+      source.read(symbol).catch((error: unknown) => error)
+    );
+    await vi.waitFor(() => expect(answers.size).toBe(3));
+    const refused = (seconds: string) =>
+      new Response("", { headers: { "retry-after": seconds }, status: 429 });
+    answers.get("LONG")?.(refused("3600"));
+    await reads[0];
+    answers.get("SHORT")?.(refused("30"));
+    await reads[1];
+    answers.get("EXPIRED")?.(json({}, { status: 401 }));
+    for (const read of reads)
+      await expect(read).resolves.toMatchObject({
+        message: expect.stringContaining("HTTP 429"),
+      });
+    time += 31_000;
+    await expect(source.read("DEMO")).rejects.toThrow("HTTP 429");
+    // Cookie, crumb and the three options requests; nothing after the refusals.
+    expect(doFetch).toHaveBeenCalledTimes(5);
+  });
+
+  it("stops a session renewal that is running when Yahoo refuses another read", async () => {
+    const answers = new Map<string, (response: Response) => void>();
+    let cookies = 0;
+    let sendCookie = (_response: Response): void => undefined;
+    const doFetch = vi.fn<YahooFetch>(async (url) => {
+      if (url === "https://fc.yahoo.com/") {
+        cookies += 1;
+        return cookies === 1
+          ? sessionResponse()
+          : await new Promise<Response>((resolve) => {
+              sendCookie = resolve;
+            });
+      }
+      if (url.includes("/getcrumb"))
+        return new Response("dummyCrumb1", { status: 200 });
+      return await new Promise<Response>((resolve) => {
+        answers.set(new URL(url).pathname.split("/").at(-1) ?? "", resolve);
+      });
+    });
+    const source = createYahooOptionsSource({ fetch: doFetch, now: () => NOW });
+    const expired = source.read("EXPIRED").catch((error: unknown) => error);
+    const refused = source.read("REFUSED").catch((error: unknown) => error);
+    await vi.waitFor(() => expect(answers.size).toBe(2));
+    answers.get("EXPIRED")?.(json({}, { status: 401 }));
+    await vi.waitFor(() => expect(cookies).toBe(2));
+    answers.get("REFUSED")?.(json({}, { status: 429 }));
+    await refused;
+    const sent = doFetch.mock.calls.length;
+    sendCookie(sessionResponse());
+    await expect(expired).resolves.toMatchObject({
+      message: expect.stringContaining("HTTP 429"),
+    });
+    // No crumb and no options request after the refusal.
+    expect(doFetch).toHaveBeenCalledTimes(sent);
+  });
+
+  it("pauses after HTTP 429 on the options request too", async () => {
+    const doFetch = yahooFetch(() => json({}, { status: 429 }));
+    const source = createYahooOptionsSource({ fetch: doFetch });
+    for (const symbol of ["DEMO", "OTHER"])
+      await expect(source.read(symbol)).rejects.toMatchObject({
+        code: "UNAVAILABLE",
+      });
+    expect(doFetch).toHaveBeenCalledTimes(3);
   });
 
   it("reports network failures and timeouts as unavailable", async () => {
@@ -846,6 +1006,256 @@ describe("optionsChain source fallback", () => {
         "Yahoo options returned HTTP 503"
       );
     });
+
+  describe("stored quotes", () => {
+    const SNAPSHOT_AT = new Date("2026-11-04T19:00:00.000Z");
+    const storedRead: OptionChainSnapshotReadResult = {
+      availableDays: ["2026-11-04"],
+      availableSnapshots: [],
+      expiries: [
+        {
+          expiry: "2026-11-06",
+          quoteCount: 1,
+          quotes: [
+            {
+              ask: 1.6,
+              bid: 1.5,
+              iv: 0.3,
+              last: null,
+              openInterest: null,
+              right: "call",
+              source: "yahoo",
+              strike: 100,
+              volume: null,
+            },
+          ],
+          source: "yahoo",
+          spot: 100,
+        },
+      ],
+      snapshotAt: SNAPSHOT_AT,
+      tradingDay: "2026-11-04",
+      underlying: "DEMO",
+    };
+    const storeFake = (
+      read: OptionChainSnapshotsRepository["readSnapshot"]
+    ) => ({ ingestSnapshot: vi.fn(), readSnapshot: vi.fn(read) });
+    const withStore = (optionChainSnapshots?: OptionChainSnapshotsRepository) =>
+      apiFor(session("operator"), {}, {
+        optionChainSnapshots,
+      } as unknown as Repositories);
+    const quantData = () => quantDataFake(async () => quantDataSnapshot);
+    const input = { quoteFallback: "stored", symbol: "DEMO" } as const;
+
+    it("fills bid and ask with their age when Yahoo refuses, read once per cached chain", async () => {
+      setOptionsChainForTesting({
+        nasdaq: nasdaqOff(),
+        now: () => NOW,
+        quantData: quantData(),
+        yahoo: yahooDown(),
+      });
+      const store = storeFake(async () => storedRead);
+      const api = withStore(store);
+      const chain = await api.optionsChain.chain(input);
+      expect(atmCall(chain)).toMatchObject({
+        ask: 1.6,
+        bid: 1.5,
+        sources: { iv: "quantdata", quote: "stored" },
+      });
+      expect(chain.storedQuotes).toMatchObject({
+        quoteCount: 1,
+        snapshotAt: "2026-11-04T19:00:00.000Z",
+        source: "yahoo",
+      });
+      expect(chain.storedQuotes?.message).toContain("60 min old");
+      expect(chain.sources[2]).toMatchObject({ status: "failed" });
+      expect(await api.optionsChain.chain(input)).toEqual(chain);
+      expect(store.readSnapshot).toHaveBeenCalledTimes(1);
+      expect(store.readSnapshot).toHaveBeenCalledWith({
+        expiry: "2026-11-06",
+        underlying: "DEMO",
+      });
+      // The snapshot collector does not ask for past quotes, so it never stores one again.
+      const plain = await api.optionsChain.chain({ symbol: "DEMO" });
+      expect(atmCall(plain)).toMatchObject({
+        ask: null,
+        bid: null,
+        sources: { quote: null },
+      });
+      expect(plain).not.toHaveProperty("storedQuotes");
+    });
+
+    it("adds the model price and gap of the stored quotes", async () => {
+      const strikes = Array.from({ length: 15 }, (_, index) => 86 + 2 * index);
+      const expiry = "2026-11-20";
+      const contracts = strikes.flatMap((strike) =>
+        (["call", "put"] as const).map((right) => ({ right, strike }))
+      );
+      setOptionsChainForTesting({
+        nasdaq: nasdaqOff(),
+        now: () => NOW,
+        quantData: quantDataFake(async () => ({
+          ...quantDataSnapshot,
+          expiries: [expiry],
+          rows: contracts.map((contract) => ({
+            ...quantDataRow,
+            ...contract,
+            expiry,
+          })),
+        })),
+        yahoo: yahooDown(),
+      });
+      const [template] = storedRead.expiries[0]?.quotes ?? [];
+      // Parity holds on a forward of 100, with a time value that falls away from it.
+      const quotes = contracts.map(({ right, strike }) => {
+        const price =
+          Math.max(0, right === "call" ? 100 - strike : strike - 100) +
+          3 * Math.exp(-(((strike - 100) / 12) ** 2));
+        return {
+          ...(template as NonNullable<typeof template>),
+          ask: price + 0.02,
+          bid: price - 0.02,
+          right,
+          strike,
+        };
+      });
+      const store = storeFake(async () => ({
+        ...storedRead,
+        expiries: [
+          { expiry, quoteCount: 30, quotes, source: "yahoo", spot: 100 },
+        ],
+      }));
+      const api = withStore(store);
+      const chain = await api.optionsChain.chain(input);
+      const model = atmCall(chain)?.model;
+      expect(atmCall(chain)?.sources.quote).toBe("stored");
+      expect(model?.price).toBeGreaterThan(2);
+      expect(model?.gap).toBeCloseTo((model?.price ?? 0) - 3, 9);
+      expect(await api.optionsChain.chain(input)).toEqual(chain);
+    });
+
+    it("tries older snapshots when the newest has no usable quote", async () => {
+      const runAt = (hours: number) =>
+        new Date(SNAPSHOT_AT.getTime() - hours * 3_600_000);
+      const availableSnapshots = [0, 3, 24, 27].map((hours) => ({
+        expiries: ["2026-11-06"],
+        quoteCount: 1,
+        snapshotAt: runAt(hours),
+        source: "yahoo",
+        spot: 100,
+        tradingDay: "2026-11-04",
+      }));
+      const bare = {
+        ...storedRead,
+        availableSnapshots,
+        expiries: storedRead.expiries.map((item) => ({
+          ...item,
+          quotes: item.quotes.map((quote) => ({
+            ...quote,
+            ask: null,
+            bid: null,
+          })),
+        })),
+      };
+      setOptionsChainForTesting({
+        nasdaq: nasdaqOff(),
+        now: () => NOW,
+        quantData: quantData(),
+        yahoo: yahooDown(),
+      });
+      // The run of 24 hours before is the newest with a quote.
+      const store = storeFake(async ({ snapshotAt }) =>
+        snapshotAt?.getTime() === runAt(24).getTime()
+          ? { ...storedRead, availableSnapshots, snapshotAt }
+          : { ...bare, snapshotAt: snapshotAt ?? SNAPSHOT_AT }
+      );
+      const chain = await withStore(store).optionsChain.chain(input);
+      expect(atmCall(chain)?.sources.quote).toBe("stored");
+      expect(chain.storedQuotes?.snapshotAt).toBe("2026-11-03T19:00:00.000Z");
+      expect(store.readSnapshot).toHaveBeenCalledTimes(3);
+      // None has one: the reason names the newest.
+      setOptionsChainForTesting({
+        nasdaq: nasdaqOff(),
+        now: () => NOW,
+        quantData: quantData(),
+        yahoo: yahooDown(),
+      });
+      const none = storeFake(async ({ snapshotAt }) => ({
+        ...bare,
+        snapshotAt: snapshotAt ?? SNAPSHOT_AT,
+      }));
+      const empty = await withStore(none).optionsChain.chain(input);
+      expect(empty.storedQuotes?.message).toContain(
+        "The stored chain of 2026-11-04 14:00 New York time has none either."
+      );
+      expect(none.readSnapshot).toHaveBeenCalledTimes(4);
+    });
+
+    it("does not say stored quotes are shown when every contract has a live one", async () => {
+      setOptionsChainForTesting({
+        ibkr: ibkrFake(async () => ibkrSnapshot),
+        nasdaq: nasdaqOff(),
+        now: () => NOW,
+        yahoo: yahooDown(),
+      });
+      const chain = await withStore(
+        storeFake(async () => storedRead)
+      ).optionsChain.chain(input);
+      expect(atmCall(chain)?.sources.quote).toBe("ibkr");
+      expect(chain.storedQuotes).toEqual({
+        message:
+          "Yahoo Finance gave no bid and ask for this expiry. No stored ones are shown: each listed contract has a live quote or is not in the stored chain.",
+        quoteCount: 0,
+        snapshotAt: "2026-11-04T19:00:00.000Z",
+        source: null,
+      });
+    });
+
+    it("does not read the store while Yahoo has quotes", async () => {
+      setOptionsChainForTesting({ now: () => NOW, yahoo: yahoo() });
+      const store = storeFake(async () => storedRead);
+      const chain = await withStore(store).optionsChain.chain(input);
+      expect(atmCall(chain)?.sources.quote).toBe("yahoo");
+      expect(chain).not.toHaveProperty("storedQuotes");
+      expect(store.readSnapshot).not.toHaveBeenCalled();
+    });
+
+    it("serves the chain with the reason when the store is missing, fails or is empty", async () => {
+      setOptionsChainForTesting({
+        nasdaq: nasdaqOff(),
+        now: () => NOW,
+        quantData: quantData(),
+        yahoo: yahooDown(),
+      });
+      const messageOf = async (
+        store?: OptionChainSnapshotsRepository
+      ): Promise<string | undefined> => {
+        const chain = await withStore(store).optionsChain.chain(input);
+        expect(atmCall(chain)?.sources.quote).toBeNull();
+        return chain.storedQuotes?.message;
+      };
+      const reason = "Yahoo Finance gave no bid and ask for this expiry.";
+      expect(await messageOf()).toBe(
+        `${reason} This server has no store of past chains.`
+      );
+      const failing = storeFake(async () => {
+        throw new Error("connection string with a secret");
+      });
+      expect(await messageOf(failing)).toBe(
+        `${reason} Reading the stored chain failed; retry.`
+      );
+      // A failure is not kept: the next request reads again.
+      const empty = storeFake(async () => ({
+        ...storedRead,
+        expiries: [],
+        snapshotAt: null,
+      }));
+      expect(await messageOf(empty)).toBe(
+        `${reason} No stored chain of DEMO with an open expiry either.`
+      );
+      expect(empty.readSnapshot).toHaveBeenCalledTimes(1);
+    });
+  });
 
   it("IBKR live quote present: bid and ask are the IBKR values", async () => {
     const ibkr = ibkrFake(async () => ibkrSnapshot);

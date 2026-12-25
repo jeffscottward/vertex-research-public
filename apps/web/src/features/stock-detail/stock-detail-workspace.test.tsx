@@ -183,7 +183,10 @@ describe("StockDetailWorkspace", () => {
         symbol: "NVDA",
       })
     );
-    expect(gateways.chain.chain).toHaveBeenCalledWith({ symbol: "NVDA" });
+    expect(gateways.chain.chain).toHaveBeenCalledWith({
+      quoteFallback: "stored",
+      symbol: "NVDA",
+    });
     expect(chartProps.last?.["candles"]).toHaveLength(252);
     expect(chartProps.last?.["studies"]).toMatchObject({
       extra: ["macd"],
@@ -217,6 +220,29 @@ describe("StockDetailWorkspace", () => {
     expect(link(container, "Chart").getAttribute("aria-current")).toBe("page");
   });
 
+  it("says where stored quotes come from, how old they are and why there are none", async () => {
+    window.history.replaceState(null, "", "/stock/STORED?expiry=2026-12-18");
+    const container = await mount(workspace("STORED", spies()));
+    const banner = () => container.querySelector("[data-stored-quotes]");
+    expect(banner()?.textContent).toContain(
+      "chain snapshot of 2026-11-03 14:00 New York time, 20 h old, collected from yahoo"
+    );
+    expect(container.querySelector("[data-stored-asks]")?.textContent).toBe(
+      "Includes stored asks, not live."
+    );
+    // The expected move is not taken from past prices.
+    expect(container.textContent).not.toMatch(/straddle mid/iu);
+    const nearest = await mount(workspace("NVDA", spies()));
+    expect(nearest.querySelector("[data-stored-quotes]")).toBeNull();
+    expect(nearest.querySelector("[data-stored-asks]")).toBeNull();
+    window.history.replaceState(null, "", "/stock/STORED");
+    const none = await mount(workspace("STORED", spies()));
+    expect(none.querySelector("[data-stored-quotes]")?.textContent).toContain(
+      "No stored chain of it either"
+    );
+    expect(none.querySelector("[data-stored-asks]")).toBeNull();
+  });
+
   it("switches expiry, strikes, interval and tab through the URL", async () => {
     window.history.replaceState(null, "", "/stock/NVDA");
     const gateways = spies();
@@ -236,6 +262,7 @@ describe("StockDetailWorkspace", () => {
     await pickCombo("Expiry", "2026-12-18");
     expect(gateways.chain.chain).toHaveBeenLastCalledWith({
       expiry: "2026-12-18",
+      quoteFallback: "stored",
       symbol: "NVDA",
     });
     expect(window.location.search).toBe("?expiry=2026-12-18");
@@ -320,9 +347,13 @@ describe("StockDetailWorkspace", () => {
     const container = await mount(workspace("NVDA", gateways));
     expect(gateways.chain.chain).toHaveBeenCalledWith({
       expiry: "2030-01-18",
+      quoteFallback: "stored",
       symbol: "NVDA",
     });
-    expect(gateways.chain.chain).toHaveBeenLastCalledWith({ symbol: "NVDA" });
+    expect(gateways.chain.chain).toHaveBeenLastCalledWith({
+      quoteFallback: "stored",
+      symbol: "NVDA",
+    });
     expect(window.location.search).toBe("?tab=options");
     expect(container.textContent).toContain(
       "No options expire on 2030-01-18. Showing the nearest expiry."
@@ -361,7 +392,10 @@ describe("StockDetailWorkspace", () => {
     expect(gateways.market.bars).toHaveBeenCalledWith(
       expect.objectContaining({ symbol: "BF.B" })
     );
-    expect(gateways.chain.chain).toHaveBeenCalledWith({ symbol: "BF-B" });
+    expect(gateways.chain.chain).toHaveBeenCalledWith({
+      quoteFallback: "stored",
+      symbol: "BF-B",
+    });
   });
 
   it("shows provider errors for the chain and the chart", async () => {
@@ -961,6 +995,7 @@ describe("expected move on stock chart tab", () => {
     });
     expect(gateways.chain.chain).toHaveBeenLastCalledWith({
       expiry: secondDate,
+      quoteFallback: "stored",
       symbol: "SPY",
     });
 

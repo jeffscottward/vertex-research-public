@@ -53,7 +53,8 @@ export const formatLambdaSide = (
   const contract = row[side];
   if (contract === null) return "no contract";
   if (contract.greeks === null) return "no greeks";
-  if (contract.greeks.lambda === null) return "no price";
+  if (contract.greeks.lambda === null)
+    return contract.sources.quote === "stored" ? "no live price" : "no price";
   return formatLambda(contract.greeks.lambda);
 };
 
@@ -225,7 +226,7 @@ export const OptionsLambdaChart = ({
         </div>
         <p className="mt-2 text-muted-foreground text-xs" role="status">
           Not computed: Lambda (Λ) requires spot price, implied volatility, and
-          a positive option price.
+          a positive option price that is not a stored one.
         </p>
       </section>
     );

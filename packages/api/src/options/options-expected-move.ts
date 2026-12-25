@@ -58,14 +58,15 @@ type PricedLeg = Readonly<{
 }>;
 
 // Midpoint requires positive bid and ask >= bid from a named quote source so after-hours zero bids
-// never halve a leg price.
+// never halve a leg price. A stored quote is a past price and does not fit the spot shown.
 const legMid = (contract: OptionContract): PricedLeg | null => {
   if (
     contract.bid === null ||
     contract.ask === null ||
     contract.bid <= 0 ||
     contract.ask < contract.bid ||
-    contract.sources.quote === null
+    contract.sources.quote === null ||
+    contract.sources.quote === "stored"
   )
     return null;
   return {
