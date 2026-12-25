@@ -45,32 +45,6 @@ const amount = (value: Num): number => value ?? 0;
 const isClosing = (execution: PortfolioMonitorExecution): boolean =>
   execution.realized !== null && execution.realized !== 0;
 
-/**
- * IBKR re-sends a corrected execution with a higher execId suffix ("….01.01" -> "….01.02");
- * keep only the latest version of each, in the order the originals arrived.
- */
-export const latestExecutions = (
-  executions: readonly PortfolioMonitorExecution[]
-): PortfolioMonitorExecution[] => {
-  const split = (execId: string): [string, number] | null => {
-    const dot = execId.lastIndexOf(".");
-    if (dot <= 0) return null;
-    const version = Number(execId.slice(dot + 1));
-    return Number.isInteger(version) ? [execId.slice(0, dot), version] : null;
-  };
-  const latest = new Map<string, number>();
-  for (const execution of executions) {
-    const parts = split(execution.execId);
-    if (parts === null) continue;
-    const [base, version] = parts;
-    if ((latest.get(base) ?? -1) < version) latest.set(base, version);
-  }
-  return executions.filter((execution) => {
-    const parts = split(execution.execId);
-    return parts === null || latest.get(parts[0]) === parts[1];
-  });
-};
-
 /** Realized P&L per closing order: fills of one IBKR order (permId) are one trade. */
 const closingTrades = (
   executions: readonly PortfolioMonitorExecution[]

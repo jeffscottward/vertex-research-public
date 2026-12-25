@@ -7,6 +7,7 @@
 import {
   type ApiClient,
   createApiClient,
+  latestExecutions,
   type MarketContextOutput,
   type PortfolioMonitorOutput,
   type WatchlistItemOutput,
@@ -43,7 +44,6 @@ import {
   formatPercent,
   formatSignedMoney,
   journalKpis,
-  latestExecutions,
   pnlTextClass,
 } from "./trade-journal-model.ts";
 import { describeWatchlistFailure } from "./watchlist-client.ts";

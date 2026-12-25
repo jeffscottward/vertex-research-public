@@ -50,6 +50,11 @@ export {
   formatConnectivityAlert,
   formatConnectivityRecovery,
 } from "./connectivity-health.ts";
+export {
+  type IbkrClock,
+  latestExecutions,
+  parseIbkrClock,
+} from "./ibkr-executions.ts";
 export { assessMargin } from "./margin-alert.ts";
 export type {
   AccountProfileOutput,
