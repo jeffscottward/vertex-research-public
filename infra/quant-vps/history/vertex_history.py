@@ -53,6 +53,11 @@ backoff. Before, any 309 stopped the stream until the process restarted.
 1.9.0 (card vertex-options-chain-yahoo-last): /option-chain takes up to 60 strikes. They go out in waves of 12,
 nearest the money first, so the number of market data lines open at one time stays 24. A wave starts only while the
 request budget (14 s) allows it; strikes without a wave are left out of the answer.
+1.10.0 (card vertex-order-ticket-market-checks): /order-market gives the order ticket the halt status of one stock
+(IBKR tick 49), live bid and ask of the stock and of up to 6 named option legs, and their price increments
+(reqContractDetails, then reqMarketRule). Read-only, one-shot snapshots only, behind the /option-chain switch. The
+increments are read without the /option-chain lock; only the snapshots take it. When the snapshots fail, the answer
+still has the increments and names the failure in liveError. live=0 sends no market data request.
 
 Tests: python3 infra/quant-vps/history/test_vertex_history.py
 """
@@ -71,7 +76,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo
 
-VERSION = "1.9.0"
+VERSION = "1.10.0"
 SCHEMA = "vertex-history-bars-v2"
 MIN_CLIENT_VER = 163  # lowest ibapi.server_versions.MAX_CLIENT_VER accepted (10.30.1 has 187); older clients get wrong sizes
 # The client's UNSET_DECIMAL is Decimal(2**127 - 1); any size at or above this bound is "not set".
@@ -237,6 +242,17 @@ PRICE_TICKS = {1: "bid", 2: "ask", 4: "last", 9: "close", 66: "bid", 67: "ask", 
 DELAYED_PRICE_TICKS = {66, 67, 68, 75}
 MARKET_DATA_TYPES = {1: "live", 2: "frozen", 3: "delayed", 4: "delayed-frozen"}  # marketDataType callback
 OPTION_UNDERLYING = {"secType": "STK", "exchange": "SMART", "currency": "USD"}  # stock underlyings only
+# Order ticket checks (1.10.0): halt status, bid, ask and price increments of one order. The snapshots use the switch,
+# the lock and the message limit of /option-chain, so one wave at a time holds market data lines.
+ORDER_MARKET_SCHEMA = "vertex-history-order-market-v1"
+ORDER_MARKET_LEGS_MAX = 6  # legs of one combo order; with the stock this is 7 snapshots, below OPTION_SNAPSHOT_MAX
+ORDER_MARKET_TTL = 5
+ORDER_MARKET_DEADLINE = 14.0  # one budget per request: lookups, lock, spacing, snapshots. The consumer waits 15 s.
+ORDER_MARKET_MIN_INTERVAL = 2.0  # between two snapshot waves of this endpoint
+ORDER_MARKET_WINDOW = 4.0  # longest wait for the snapshots; a stock without a Halted tick uses all of it
+ORDER_MARKET_LIVE_RESERVE = 5.0  # budget the contract and increment lookups leave for the snapshots
+HALTED_TICK = 49  # tickGeneric "Halted": -1 not available, 0 not halted, 1 general halt, 2 volatility halt
+HALTED_VALUES = (0, 1, 2)
 
 PARAMS = ("symbol", "secType", "exchange", "currency", "barSize", "duration", "whatToShow", "useRTH", "contractMonth",
           "endDateTime")
@@ -246,6 +262,8 @@ TAPE_PARAMS = ("symbol", "since")
 DOM_PARAMS = ("symbol", "rows", "windowSeconds", "since")
 NEWS_PARAMS = ("symbol", "secType", "exchange", "currency", "count")
 OPTION_CHAIN_PARAMS = ("symbol", "expiry", "strikes")
+ORDER_MARKET_PARAMS = ("symbol", "legs", "live")
+LEG_RE = re.compile(r"([0-9]{8}):([CP]):([0-9]{1,6}(?:\.[0-9]{1,4})?)")  # fullmatch, ASCII
 EXPIRY_RE = re.compile(r"[0-9]{8}")  # fullmatch, ASCII
 SYMBOL_RE = re.compile(r"^[A-Z][A-Z0-9.]{0,11}( [A-Z])?$")  # IBKR class shares: "BRK B"
 EXCHANGE_RE = re.compile(r"^[A-Z][A-Z0-9.]{1,15}$")
@@ -254,6 +272,7 @@ MONTH_RE = re.compile(r"^\d{6}(\d{2})?$")
 DURATION_RE = re.compile(r"^([1-9]\d{0,2}) ([DWMY])$")
 ACCOUNT_RE = re.compile(r"\b(?:D?U|F|I)\d{5,}\b")
 INT_RE = re.compile(r"^\d{1,4}$")
+MARKET_RULE_RE = re.compile(r"[0-9]{1,9}")  # fullmatch, ASCII
 SINCE_RE = re.compile(r"^\d{1,10}$")
 VENUE_RE = re.compile(r"^[A-Z][A-Z0-9.]{0,15}$")
 
@@ -546,6 +565,31 @@ def validate_option_chain(raw):
     return {"symbol": symbol, "expiry": expiry, "strikes": strikes}
 
 
+def validate_order_market(raw):
+    """One order of the ticket: `symbol` (always STK on SMART in USD), `legs` = `YYYYMMDD:C|P:strike`, comma separated
+    (absent: a share order), `live` 1 (default) or 0 = price increments only, no market data request."""
+    values = _single_values(raw, ORDER_MARKET_PARAMS)
+    symbol = values.get("symbol", "").upper()
+    if not SYMBOL_RE.match(symbol):
+        raise BadRequest("invalid symbol")
+    legs = []
+    for text in values["legs"].split(",") if "legs" in values else []:
+        m = LEG_RE.fullmatch(text)
+        if not m or float(m.group(3)) <= 0:
+            raise BadRequest("legs must be YYYYMMDD:C|P:strike, comma separated")
+        try:
+            expiry_close_ts(m.group(1))
+        except ValueError:
+            raise BadRequest("a leg expiry must be a real date") from None
+        leg = {"expiry": m.group(1), "right": m.group(2), "strike": float(m.group(3))}
+        if leg in legs:
+            raise BadRequest("repeated leg")
+        legs.append(leg)
+    if len(legs) > ORDER_MARKET_LEGS_MAX:
+        raise BadRequest("at most %d legs" % ORDER_MARKET_LEGS_MAX)
+    return {"symbol": symbol, "legs": legs, "live": _flag(values, "live", "1")}
+
+
 _option_zone = None  # the resolved OPTION_CLOSE_ZONE; set once by option_zone()
 
 
@@ -620,6 +664,44 @@ def option_price(value):
     except (TypeError, ValueError):
         return None
     return number if 0 <= number < OPTION_PRICE_MAX else None  # NaN fails both comparisons
+
+
+def halted_value(value):
+    """The IBKR Halted tick as 0, 1 or 2; None for -1 (not available) and for anything IBKR does not document."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return int(number) if number in HALTED_VALUES else None
+
+
+def smart_market_rule(details):
+    """The market rule id of SMART in ContractDetails (marketRuleIds has the order of validExchanges), else None."""
+    exchanges = str(getattr(details, "validExchanges", "") or "").split(",")
+    rules = str(getattr(details, "marketRuleIds", "") or "").split(",")
+    if len(exchanges) != len(rules):
+        return None
+    for exchange, rule in zip(exchanges, rules):
+        if exchange.strip() == "SMART":
+            return int(rule) if MARKET_RULE_RE.fullmatch(rule.strip()) else None
+    return None
+
+
+def to_increments(rows):
+    """marketRule price bands -> [{lowEdge, increment}] ascending from 0, or None when a band is not usable: a price
+    rule with a hole must not be guessed."""
+    bands = {}
+    for low, step in rows:
+        try:
+            low, step = _finite(low), _finite(step)
+        except (TypeError, ValueError):
+            return None
+        if low < 0 or not 0 < step < OPTION_PRICE_MAX or low in bands:
+            return None
+        bands[low] = step
+    if 0.0 not in bands:
+        return None
+    return [{"lowEdge": low, "increment": bands[low]} for low in sorted(bands)]
 
 
 def is_no_price(value):
@@ -996,6 +1078,8 @@ class HistoryService:
             self.log("option_quotes_forced_off", reason="tz_data_missing", zone=OPTION_CLOSE_ZONE)
         self.option_lock = threading.Lock()  # one option chain fetch at a time
         self.option_last = None
+        self.order_market_last = None  # start of the last /order-market snapshot wave, written only under option_lock
+        self.order_lookup_lock = threading.Lock()  # contract and price increment lookups of /order-market: one at a time
         # Service clock of the last wave that showed the account has no option market data (see
         # OPTION_NOT_SUBSCRIBED_SECONDS). Per process, written only under option_lock.
         self.option_unsubscribed = None
@@ -1426,6 +1510,83 @@ class HistoryService:
             self.option_lock.release()
 
 
+    def order_market(self, raw):
+        """Halt status, bid, ask and price increments of one order of the ticket (camelCase fields, like the option
+        chain). Refused without any IB call while the option quotes switch is off. The contracts and their price
+        increments come first, without the option lock. A failure of the live part leaves them in the answer, with
+        every live field null and liveError set. An old copy is never served: the ticket must say "unknown" then."""
+        if not self.option_quotes:
+            return 403, {"error": "disabled",
+                         "message": "option quotes are off; the owner enables them with %s=1" % OPTION_QUOTES_ENV}
+        try:
+            req = validate_order_market(raw)
+        except BadRequest as e:
+            return 400, {"error": "bad_request", "message": str(e)}
+        key, ttl = cache_key(dict(req, endpoint="order-market")), ORDER_MARKET_TTL
+        budget_end = self.clock() + ORDER_MARKET_DEADLINE
+
+        def remaining():
+            return budget_end - self.clock()
+
+        def lookups():
+            return remaining() - ORDER_MARKET_LIVE_RESERVE
+
+        hit = self.cache.get(key, ttl)
+        if hit:
+            return self._ok(hit[0], hit[1], ttl, True, camel=True)
+        if not self.order_lookup_lock.acquire(timeout=max(0.0, lookups())):
+            return 429, {"error": "busy", "retry_after_seconds": int(OPTION_MIN_INTERVAL)}
+        try:
+            contracts = self.gateway.fetch_order_contracts(req, lookups)
+        except IbError as e:
+            return self._ib_error(e, lambda status, body: (status, body))
+        except PacingViolation:
+            self.log("order_market_pacing_violation")
+            return 429, {"error": "pacing_violation", "retry_after_seconds": int(OPTION_MIN_INTERVAL)}
+        except Exception as e:  # never drop the connection without a JSON answer
+            self.log("order_market_failed", kind=type(e).__name__)
+            return 500, {"error": "internal", "message": "order market request failed"}
+        finally:
+            self.order_lookup_lock.release()
+        at, rows, live_error = self._order_quotes(contracts, remaining) if req["live"] else (self.clock(), None, None)
+        rows = rows or [{"bid": None, "ask": None, "dataType": None, "error": None, "halted": None} for _c in contracts]
+        merged = [dict(row, error=contract["error"] or row["error"], increments=contract["increments"])
+                  for contract, row in zip(contracts, rows)]
+        payload = {"schema": ORDER_MARKET_SCHEMA, "source": SOURCE, "client_id": CLIENT_ID, "request": req,
+                   "underlying": merged[0],
+                   "legs": [dict(leg, **{name: row[name] for name in row if name != "halted"})
+                            for leg, row in zip(req["legs"], merged[1:])],
+                   "liveError": live_error, "fetchedAt": now_iso(at)}
+        if live_error is None:
+            self.cache.put(key, payload)
+        self.log("order_market", symbol=req["symbol"], legs=len(req["legs"]), live=req["live"], live_error=live_error,
+                 halted=merged[0]["halted"])
+        return self._ok(payload, 0, ttl, False, camel=True)
+
+    def _order_quotes(self, contracts, remaining):
+        """(time before the wave, one row per contract or None, error label or None) under the option lock. The time
+        before the wave is the age of the prices: it never makes them look newer than they are."""
+        if not self.option_lock.acquire(timeout=max(0.0, remaining() - OPTION_MIN_WINDOW)):
+            return self.clock(), None, "busy"
+        try:
+            last = self.order_market_last
+            wait = 0 if last is None else min(ORDER_MARKET_MIN_INTERVAL, last + ORDER_MARKET_MIN_INTERVAL - self.clock())
+            if wait > 0 and remaining() - wait < OPTION_MIN_WINDOW:
+                return self.clock(), None, "busy"
+            if wait > 0:
+                self.sleep(wait)
+            at = self.order_market_last = self.clock()
+            return at, self.gateway.fetch_order_quotes(contracts, remaining), None
+        except IbError as e:
+            self.log("ib_error", kind=e.kind, code=e.code)
+            return self.clock(), None, e.kind
+        except Exception as e:  # the increments are still good
+            self.log("order_market_quotes_failed", kind=type(e).__name__)
+            return self.clock(), None, "internal"
+        finally:
+            self.option_lock.release()
+
+
 class _Holder:
     def __init__(self):
         self.done = threading.Event()
@@ -1723,9 +1884,12 @@ class QuoteSnapshot(_Holder):
     (IB can hold it for about 11 s). While the holder is registered every callback changes it under
     IbGateway.holders_lock; after _snapshots has popped it nothing changes it."""
 
-    def __init__(self, complete=option_quote_complete):
+    def __init__(self, complete=option_quote_complete, needs_halt=False):
         _Holder.__init__(self)
         self.complete = complete  # (prices, no_bid) -> bool
+        self.needs_halt = needs_halt  # not done on its prices before the Halted tick arrived
+        self.halt_seen = False  # a Halted tick arrived, also one without a usable value
+        self.halted = None  # 0, 1 or 2 as IB reported it; None: no usable Halted tick
         self.prices = {"bid": None, "ask": None, "last": None, "close": None}
         self.no_bid = False  # IB sent its "no bid" tick (IB_NO_PRICE) and no real bid: the bid stays null
         self.data_type = None  # live | frozen | delayed | delayed-frozen, as IB reported it for this request
@@ -1755,8 +1919,20 @@ class QuoteSnapshot(_Holder):
             self.no_bid = True
         else:
             return
-        if self.complete(self.prices, self.no_bid):  # same lock as the price: the waiter of the wave cannot miss it
+        if self.finished():  # same lock as the price: the waiter of the wave cannot miss it
             self.done.set()
+
+    def generic(self, tick_type, value):
+        """tickGeneric: only the Halted tick counts. The latest one wins, also when it has no usable value."""
+        if tick_type != HALTED_TICK:
+            return
+        self.halt_seen, self.halted = True, halted_value(value)
+        if self.finished():
+            self.done.set()
+
+    def finished(self):
+        """The request has what its caller needs, with or without tickSnapshotEnd."""
+        return (self.halt_seen or not self.needs_halt) and self.complete(self.prices, self.no_bid)
 
     def reported_type(self):
         """dataType of the request: what marketDataType said. Without it, "delayed" when a price came from a
@@ -2131,6 +2307,12 @@ def _wrapper_class():
         def tickPrice(self, reqId, tickType, price, attrib):
             self.owner.tick_price(reqId, tickType, price)
 
+        def tickGeneric(self, reqId, tickType, value):
+            self.owner.tick_generic(reqId, tickType, value)
+
+        def marketRule(self, marketRuleId, priceIncrements):
+            self.owner.add_market_rule(marketRuleId, priceIncrements)
+
         def tickSnapshotEnd(self, reqId):
             self.owner.snapshot_end(reqId)
 
@@ -2158,7 +2340,7 @@ class IbGateway:
     IB_CALLS = ("connect", "disconnect", "isConnected", "run", "reqContractDetails", "reqHistoricalData",
                 "cancelHistoricalData", "reqHistoricalTicks", "reqMktDepth", "cancelMktDepth", "reqNewsProviders",
                 "reqHistoricalNews", "reqSecDefOptParams", "reqMktData", "cancelMktData", "reqTickByTickData",
-                "cancelTickByTickData")
+                "cancelTickByTickData", "reqMarketRule")
 
     def __init__(self, gateway_file, clock=time.time, log=None):
         self.gateway_file, self.clock = gateway_file, clock
@@ -2176,6 +2358,9 @@ class IbGateway:
         self.providers = None  # (fetched at, [{code, name}])
         self.providers_rid = None
         self.option_defs = {}  # (symbol, conId) -> (fetched at, option chain definition)
+        self.increments = {}  # contract key -> (fetched at, price increments)
+        self.market_rules = {}  # market rule id -> (fetched at, price increments)
+        self.market_rule_pending = None  # (rule id, request id) of the one rule request that waits
         self.snapshot_wait = OPTION_SNAPSHOT_SECONDS
         self.underlying_wait = OPTION_UNDERLYING_SECONDS
         self.option_limiter = MessageLimiter(OPTION_MESSAGES_PER_SECOND)  # reqMktData and cancelMktData sends
@@ -2303,6 +2488,9 @@ class IbGateway:
 
     def tick_price(self, req_id, tick_type, price):
         self._snapshot_update(req_id, lambda h: h.tick(tick_type, price))
+
+    def tick_generic(self, req_id, tick_type, value):
+        self._snapshot_update(req_id, lambda h: h.generic(tick_type, value))
 
     def market_data_type(self, req_id, value):
         self._snapshot_update(req_id, lambda h: h.market_data_type(value))
@@ -2712,9 +2900,10 @@ class IbGateway:
         spec.multiplier, spec.tradingClass = definition["multiplier"] or "", definition["tradingClass"] or ""
         return spec
 
-    def _snapshots(self, specs, remaining=None, complete=option_quote_complete, window=None):
-        """One wave of one-shot market data snapshots, one QuoteSnapshot per spec in the same order. Waits until
-        every request is done: tickSnapshotEnd, a terminal error, or complete(prices, no_bid). The wait is at most
+    def _snapshots(self, specs, remaining=None, complete=option_quote_complete, window=None, holders=None):
+        """One wave of one-shot market data snapshots, one QuoteSnapshot per spec in the same order (the given holders,
+        else new ones with `complete`). Waits until
+        every request is done: tickSnapshotEnd, a terminal error, or finished(). The wait is at most
         window (default snapshot_wait) and never goes past the caller's budget; with less than OPTION_MIN_WINDOW of budget left
         nothing is sent. Every send goes through option_limiter. Then the holders are popped; a request that is not done at that moment is marked
         timed_out. cancelMktData goes only to the sent requests that are still open at IB: no tickSnapshotEnd
@@ -2728,9 +2917,9 @@ class IbGateway:
             raise IbError("timeout", "too little of the request budget is left for a market data snapshot")
         pending = []
         with self.holders_lock:
-            for spec in specs:
+            for spec, holder in zip(specs, holders or [QuoteSnapshot(complete) for _spec in specs]):
                 self.next_id += 1
-                holder = self.holders[self.next_id] = QuoteSnapshot(complete)
+                self.holders[self.next_id] = holder
                 pending.append((self.next_id, spec, holder))
         sent = []
         try:
@@ -2749,8 +2938,9 @@ class IbGateway:
             with self.holders_lock:  # one consistent read: from here on no callback can change these holders
                 for req_id, _spec, holder in pending:
                     self.holders.pop(req_id, None)
+                    # a missing Halted tick is not a missing price: the row keeps its bid and ask
                     holder.timed_out = not (holder.ended or holder.error is not None
-                                            or complete(holder.prices, holder.no_bid))
+                                            or holder.complete(holder.prices, holder.no_bid))
                     if req_id in sent and not holder.ended and not holder.refused:
                         still_open.append(req_id)
             for req_id in still_open:  # after the pop: an answer of IB to a cancel (code 300) finds no holder
@@ -2832,6 +3022,98 @@ class IbGateway:
         return {"expirations": definition["expirations"], "expiry": expiry,
                 "tradingClass": definition["tradingClass"], "multiplier": definition["multiplier"],
                 "underlying": dict(under.prices, price=price, dataType=under.reported_type()), "quotes": quotes}
+
+    def add_market_rule(self, rule_id, increments):
+        """marketRule has no request id: it answers the one pending rule request with the same rule id."""
+        pending = self.market_rule_pending
+        if pending is None or pending[0] != rule_id:
+            return
+        for band in increments or []:
+            self.add_row(pending[1], (getattr(band, "lowEdge", None), getattr(band, "increment", None)))
+        self.finish(pending[1])
+
+    def _market_rule(self, rule_id, remaining):
+        """The price bands of one market rule, kept for CONTRACT_TTL; None when IB sends no usable rule. One caller at a
+        time (HistoryService.order_lookup_lock)."""
+        cached = self.market_rules.get(rule_id)
+        if cached and self.clock() - cached[0] < CONTRACT_TTL:
+            return cached[1]
+
+        def start(rid):
+            self.market_rule_pending = (rule_id, rid)
+            self._client.reqMarketRule(rule_id)
+
+        try:
+            rows, _ = self._call(start, remaining)
+        finally:
+            self.market_rule_pending = None
+        increments = to_increments(rows)
+        if increments is not None:
+            self.market_rules[rule_id] = (self.clock(), increments)
+        return increments
+
+    def _price_increments(self, spec, remaining):
+        """(price bands or None, error label or None) of one contract on SMART, kept for CONTRACT_TTL. minTick is not a
+        substitute: it is the smallest step at any price. A contract IB does not know is the label
+        no_security_definition; every other failure leaves the bands unknown."""
+        key = (spec.symbol, spec.secType, spec.lastTradeDateOrContractMonth, getattr(spec, "strike", None),
+               getattr(spec, "right", None), getattr(spec, "tradingClass", None))
+        cached = self.increments.get(key)
+        if cached and self.clock() - cached[0] < CONTRACT_TTL:
+            return cached[1], None
+        try:
+            rows, _ = self._call(lambda rid: self._client.reqContractDetails(rid, spec), remaining)
+            if not rows:
+                return None, "no_security_definition"
+            if len(rows) > 1:  # for example an adjusted contract: never guess
+                return None, "ambiguous_contract"
+            rule = smart_market_rule(rows[0])
+            increments = None if rule is None else self._market_rule(rule, remaining)
+        except IbError as e:
+            if e.kind == "unavailable":
+                raise
+            self.log("ib_increment_failed", kind=e.kind, code=e.code)
+            return None, "no_security_definition" if e.kind == "no_contract" else None
+        if increments is not None:
+            self.increments[key] = (self.clock(), increments)
+        return increments, None
+
+    def fetch_order_contracts(self, req, remaining):
+        """[{spec, share, increments, error}]: the stock, then each leg of the order. The option legs use the trading
+        class of the SMART chain of the symbol (never an adjusted class). The stock steps are read only for a share
+        order; with legs they do not matter."""
+        self._connect()
+        inst = dict(OPTION_UNDERLYING, symbol=req["symbol"])
+        info = self._details(inst, remaining)
+        stock, legs = self._resolved_spec(inst, info), req["legs"]
+        increments, error = (None, None) if legs else self._price_increments(stock, remaining)
+        contracts = [{"spec": stock, "share": not legs, "increments": increments, "error": error}]
+        try:
+            definition = self._option_definition(inst, info, remaining) if legs else None
+        except IbError as e:
+            if e.kind == "no_option_chain":  # a 404 would read as "this service has no such endpoint"
+                raise IbError("no_contract", e.message, e.code) from None
+            raise
+        for leg in legs:
+            spec = self._option_spec(inst, definition, leg["expiry"], leg["strike"], leg["right"])
+            increments, error = self._price_increments(spec, remaining)
+            contracts.append({"spec": spec, "share": False, "increments": increments, "error": error})
+        return contracts
+
+    def fetch_order_quotes(self, contracts, remaining):
+        """One snapshot wave for fetch_order_contracts: [{bid, ask, dataType, error, halted}] in the same order. The
+        stock snapshot waits for its Halted tick; its prices matter only for a share order."""
+        stock = QuoteSnapshot(option_quote_complete if contracts[0]["share"] else (lambda prices, no_bid: True),
+                              needs_halt=True)
+        holders = [stock] + [QuoteSnapshot() for _contract in contracts[1:]]
+        self._snapshots([contract["spec"] for contract in contracts], remaining,
+                        window=min(self.snapshot_wait, ORDER_MARKET_WINDOW), holders=holders)
+        lost = next((h.error for h in holders if isinstance(h.error, IbError) and h.error.kind == "unavailable"), None)
+        if lost is not None:
+            raise lost
+        rows = [option_quote_row(None, None, holder) for holder in holders]
+        return [{"bid": row["bid"], "ask": row["ask"], "dataType": row["dataType"], "error": row["error"],
+                 "halted": holder.halted} for row, holder in zip(rows, holders)]
 
     def close(self):
         if self._client is not None:
@@ -3033,6 +3315,7 @@ def make_handler(service, token):
     routes = {PREFIX + "/bars": service.bars, PREFIX + "/ticks": service.ticks, PREFIX + "/depth": service.depth,
               PREFIX + "/depth-history": service.depth_history, PREFIX + "/dom": service.dom,
               PREFIX + "/news": service.news, PREFIX + "/option-chain": service.option_chain,
+              PREFIX + "/order-market": service.order_market,
               PREFIX + "/tape": service.tape}
 
     class Handler(BaseHTTPRequestHandler):
