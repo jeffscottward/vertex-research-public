@@ -724,7 +724,11 @@ by three keyless primary-source collectors (`docs/vertex-rebuild/designs/free-ed
   Share growth compares counts about one year apart, and every share quantity is
   put on one split basis (a filed count is in the shares of its filing day); a change that looks like an
   unstored split counts as unknown. A squeeze score needs two signals, a dilution score needs offering
-  filings or two XBRL signals.
+  filings or two of these: a coming lockup, share growth, cash runway. "No offering" scores 0 of 40 only
+  when a stored row other than a 424B4 shows that the stock's own filing list was read. The market-wide
+  IPO scan stores only 424B4 rows, so with those alone (or with no row) offering filings are a missing
+  signal, `activeShelfOrAtmCount` is null and `note` says "No stored S-3 or 424B5 offering filings". An
+  offering stored from a 424B4 still scores, and `note` then calls the count a minimum.
   Strictly research context only; Vertex never opens share positions or places orders from catalyst
   scores.
 

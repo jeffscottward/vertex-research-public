@@ -2569,5 +2569,9 @@ describe("openbb.changes13f and openbb.status overdue", () => {
     expect(squeeze.researchOnly).toBe(true);
     expect(squeeze.metrics.daysToCover).toBe(6);
     expect(squeeze.metrics.upcomingLockupDays).toBe(5);
+    // An IPO prospectus alone does not prove that S-3 and 424B5 filings were read.
+    expect(squeeze.metrics.activeShelfOrAtmCount).toBeNull();
+    expect(squeeze.missingSignals).toContain("sec_equity_catalysts");
+    expect(squeeze.note).toContain("No stored S-3 or 424B5");
   });
 });

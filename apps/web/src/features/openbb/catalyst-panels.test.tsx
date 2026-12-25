@@ -337,15 +337,16 @@ describe("StockCatalysts", () => {
   });
 
   it("does not present unread offering filings as a clean check", async () => {
-    // A recent IPO of an untracked stock: the API scores its offering filings with 0 points.
+    // A recent IPO of an untracked stock: the API leaves its offering filings out and says why.
     const container = await stock({
       shortSqueezeDilution: async () => squeezeReply({ catalysts: [LOCKUP] }),
     });
     const shown = text(container, "squeeze-dilution");
-    expect(shown).toContain("0 of 40");
-    expect(shown).toContain(
-      "tracked stocks only. For other stocks, 0 points for shelf and ATM filings does not mean that none were filed."
-    );
+    expect(shown).not.toContain("of 40");
+    expect(shown).toMatch(/Not used: [^.]*offering filings/u);
+    expect(shown).toContain("No stored S-3 or 424B5 offering filings for");
+    // With a filing list that was read, there is nothing to explain.
+    expect(text(await stock(), "squeeze-dilution")).not.toContain("No stored");
   });
 
   it("names the source of a flag that is not in the text of the 10-Q", async () => {

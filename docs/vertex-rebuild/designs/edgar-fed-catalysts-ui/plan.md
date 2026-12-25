@@ -34,8 +34,10 @@ sideways at 375, 768, 1024 and 1440 px.
   and a priced SPAC reads "Runs from the business combination".
 - **An IPO without an expiry date is left out of the 90-day list.** The API dates it by its filing day.
 - **The offerings name their scope.** The collector looks for offering filings of the tracked stocks only.
-  Both offering panels and the score panel say so in a permanent note, because a stock with only an IPO
-  lockup row looks as if it had no offerings, and the API gives it 0 of 40 points for them. The lockups come from recent IPO prospectuses of the whole market.
+  Both offering panels say so in a permanent note, because a stock with only an IPO lockup row looks as if
+  it had no offerings. The score panel shows the API's `note`, which says when offerings are not scored
+  ([plan](../edgar-dilution-untracked-offerings/plan.md)). The lockups come from recent IPO prospectuses
+  of the whole market.
 - **XBRL flags name their source.** The API adds the same accounting flags to the 10-K and the 10-Q reply,
   so the text says that they come from the accounting checks and not from the filing's text.
 - **Row caps are visible.** Calendar tables show 15 rows, then "Show all". At the 500-row cap of the
@@ -56,6 +58,9 @@ sideways at 375, 768, 1024 and 1440 px.
 ![MOCK: FOMC changes, projection medians and lockup expiries on /markets](ui-mock-markets.png)
 
 ![MOCK: score, red flags and share events on the stock Filings tab](ui-mock-stock.png)
+
+The picture is older than the API's `note`: its score panel still shows the text about 0 points for shelf
+and ATM filings, which the page no longer has.
 
 ## Rollback
 
