@@ -88,7 +88,7 @@ The mark is the IBKR position mark, so no new market data request is needed. IBK
 
 |Sign|Check|
 |---|---|
-|No fills stored|`systemctl status vertex-margin-alert.timer` on QuantVPS; the account mode must be `live`; look for the event `vertex.orderCosts.recordFills` with outcome `failure`|
+|No fills stored|`systemctl status vertex-margin-alert.timer` on QuantVPS; the account mode must be `live`; look for the event `vertex.orderCosts.recordFills` with outcome `failure`. After a deploy: migration `0130_vertex_order_costs` and `infra/quant-vps/web/web-db-role.sql` must have run|
 |All orders `missing`|The page with the order did not read live quotes before the send, or the event `vertex.orderCosts.quoteCapture` shows failed writes|
 |A filled index option (for example monthly SPX) shows as "combo filled unevenly"|IBKR can write the last trading day in one place and the settlement day in another; compare the expiry in `vertex_order_fills` with the order|
 |A combo shows as "no fill stored" but it filled|The IBKR leg rows may have no order ref; compare with the fills on `/journal`|
