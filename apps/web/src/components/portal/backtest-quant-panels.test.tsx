@@ -16,6 +16,7 @@ import {
   MultipleTestingPanel,
   PairsLensPanel,
   SignificancePanel,
+  UncertaintyPanel,
   VolatilityPanel,
 } from "./backtest-quant-panels.tsx";
 
@@ -302,5 +303,78 @@ describe("PairsLensPanel", () => {
     return expect(missing.textContent).toContain(
       "No Engle-Granger p-value reported."
     );
+  });
+});
+
+describe("UncertaintyPanel", () => {
+  it("renders Bayesian posterior and calibrated conformal prediction intervals", () => {
+    const view = render(
+      <UncertaintyPanel analytics={analyticsFor(drifting)} />
+    );
+    expect(view.textContent).toContain("Uncertainty & conformal intervals");
+    expect(
+      view.querySelector('[data-stat="Posterior mean (per period)"]')
+        ?.textContent
+    ).toContain("%");
+    expect(
+      view.querySelector('[data-stat="Empirical coverage"]')?.textContent
+    ).toContain("Calibrated");
+    expect(
+      view.querySelector('[data-stat="Next-period 90% band"]')?.textContent
+    ).toContain("to");
+  });
+
+  it("renders undercovered, overcovered, negative gap, and not-computed states", () => {
+    const shortView = render(
+      <UncertaintyPanel analytics={analyticsFor(series([100, 101, 102]))} />
+    );
+    expect(shortView.textContent).toContain("Not computed:");
+
+    const base = analyticsFor(drifting);
+    const undercovered = render(
+      <UncertaintyPanel
+        analytics={{
+          ...base,
+          uncertainty: {
+            ...base.uncertainty,
+            bayesian:
+              base.uncertainty.bayesian === null
+                ? null
+                : { ...base.uncertainty.bayesian, probPositiveMean: 0.6 },
+            conformal:
+              base.uncertainty.conformal === null
+                ? null
+                : {
+                    ...base.uncertainty.conformal,
+                    coverageGap: -0.15,
+                    status: "undercovered",
+                  },
+          },
+        }}
+      />
+    );
+    expect(undercovered.textContent).toContain("Undercovered");
+    expect(undercovered.textContent).toContain("-15.00%");
+
+    const overcovered = render(
+      <UncertaintyPanel
+        analytics={{
+          ...base,
+          uncertainty: {
+            ...base.uncertainty,
+            conformal:
+              base.uncertainty.conformal === null
+                ? null
+                : {
+                    ...base.uncertainty.conformal,
+                    coverageGap: 0.12,
+                    status: "overcovered",
+                  },
+          },
+        }}
+      />
+    );
+    expect(overcovered.textContent).toContain("Overcovered");
+    expect(overcovered.textContent).toContain("+12.00%");
   });
 });

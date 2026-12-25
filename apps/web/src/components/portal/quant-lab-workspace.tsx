@@ -33,6 +33,12 @@ import {
   type ToolHome,
 } from "../../features/quant-lab/inventory.ts";
 import { QUANT_ROADMAP_COVERAGE } from "../../features/quant-lab/roadmap-inventory.ts";
+import { GapperTriage } from "./gapper-triage.tsx";
+import { IntradayPlanner } from "./intraday-planner.tsx";
+import {
+  createBrowserIntradayPlannerGateway,
+  type IntradayPlannerGateway,
+} from "./intraday-planner-client.ts";
 import { QuantLabChart } from "./quant-lab-charts.tsx";
 import {
   QuantLabYieldCurve,
@@ -50,14 +56,17 @@ const FOUNDATIONS_SECTIONS: Readonly<Record<string, true>> = {
 const RISK_PORTFOLIO_SECTIONS: Readonly<Record<string, true>> = {
   "capm-regression": true,
   correlation: true,
+  "delta-neutral-hedge": true,
   diversification: true,
   drawdown: true,
   frontier: true,
   "monte-carlo": true,
+  "option-scaling-plan": true,
   ratios: true,
   "risk-parity": true,
   "roadmap-report": true,
   sizing: true,
+  "tail-hedge-compare": true,
   "value-at-risk": true,
 };
 const STATS_VALIDATION_SECTIONS: Readonly<Record<string, true>> = {
@@ -110,6 +119,13 @@ const SIDEBAR_GROUPS: readonly SidebarGroup[] = [
     ],
   },
   {
+    heading: "Intraday",
+    items: [
+      { id: "gap-orb-planner", label: "Gap-fill and ORB planner" },
+      { id: "gapper-triage", label: "Gapper catalyst triage" },
+    ],
+  },
+  {
     heading: "Reference",
     items: [
       { id: "roadmap-coverage", label: "Quant Roadmap coverage" },
@@ -121,6 +137,8 @@ const SIDEBAR_GROUPS: readonly SidebarGroup[] = [
 const ALL_VIEW_IDS = new Set([
   ...CALCULATORS.map((c) => c.section),
   "yield-curve",
+  "gap-orb-planner",
+  "gapper-triage",
   "roadmap-coverage",
   "coverage",
 ]);
@@ -303,7 +321,15 @@ const systemNow = () => new Date();
 export const QuantLabWorkspace = ({
   gateway: supplied,
   now = systemNow,
-}: Readonly<{ gateway?: YieldCurveGateway; now?: () => Date }>) => {
+  planner: suppliedPlanner,
+}: Readonly<{
+  gateway?: YieldCurveGateway;
+  now?: () => Date;
+  planner?: IntradayPlannerGateway;
+}>) => {
+  const [planner] = useState(
+    () => suppliedPlanner ?? createBrowserIntradayPlannerGateway()
+  );
   const [gateway] = useState(() => supplied ?? createBrowserOpenbbGateway());
   const [activeId, setActiveId] = useState<string>(
     () => (CALCULATORS[0] as Calculator).section
@@ -406,6 +432,12 @@ export const QuantLabWorkspace = ({
           )}
           {activeId === "yield-curve" ? (
             <QuantLabYieldCurve gateway={gateway} now={now} />
+          ) : null}
+          {activeId === "gap-orb-planner" ? (
+            <IntradayPlanner gateway={planner} />
+          ) : null}
+          {activeId === "gapper-triage" ? (
+            <GapperTriage gateway={planner} />
           ) : null}
           {activeId === "roadmap-coverage" ? (
             <Panel

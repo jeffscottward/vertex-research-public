@@ -4,12 +4,15 @@ import {
   DeepValueOutputSchema,
   DeepValueScoreOutputSchema,
   EconomicDashboardOutputSchema,
+  IntradayPlannerGappersOutputSchema,
+  IntradayPlannerPlanOutputSchema,
   MarketContextOutputSchema,
   MarketVolatilityOutputSchema,
   RotationMatrixOutputSchema,
   SectorRotationMapOutputSchema,
   SmartMoneyRankingOutputSchema,
   SmartMoneyUnusualActivityOutputSchema,
+  ValuationScanListOutputSchema,
   ValuationScreenRowSchema,
   Week52ScreenOutputSchema,
 } from "@darkfactory/api";
@@ -18,9 +21,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LAB_ECONOMIC_DASHBOARD } from "../fixtures/economic-dashboard.ts";
 import {
+  LAB_GAPPERS,
+  LAB_INTRADAY_PLAN,
+} from "../fixtures/intraday-planner.ts";
+import {
   LAB_MARKET_CONTEXT,
   LAB_MARKET_VOLATILITY,
   labQuadrant,
+  labValuationScanGateway,
   labValuationScreenGateway,
 } from "../fixtures/lenses.ts";
 import { mountLab, unmountLab } from "../test-support.tsx";
@@ -88,7 +96,29 @@ describe("lenses lab entries", () => {
         await Promise.resolve();
       });
       expect(host.textContent).toContain("US Treasury yield curve");
+      for (const [view, text] of [
+        ["gap-orb-planner", "SPY session plan"],
+        ["gapper-triage", "Demo Semi files results (fictional)"],
+      ]) {
+        const nav = host.querySelector<HTMLButtonElement>(
+          `[data-calculator-nav="${view}"]`
+        );
+        await act(async () => {
+          nav?.click();
+          await Promise.resolve();
+        });
+        expect(host.textContent).toContain(text);
+      }
     }
+  });
+
+  it("serves contract-valid intraday planner fixtures", () => {
+    expect(IntradayPlannerPlanOutputSchema.parse(LAB_INTRADAY_PLAN)).toEqual(
+      LAB_INTRADAY_PLAN
+    );
+    expect(IntradayPlannerGappersOutputSchema.parse(LAB_GAPPERS)).toEqual(
+      LAB_GAPPERS
+    );
   });
 
   it("serves contract-valid research lens fixtures", async () => {
@@ -128,6 +158,10 @@ describe("lenses lab entries", () => {
     await expect(
       labValuationScreenGateway.saveFavorites(["MNST"], "2026-10-30")
     ).resolves.toBeUndefined();
+    const scan = ValuationScanListOutputSchema.parse(
+      await labValuationScanGateway.list({})
+    );
+    expect(scan.rows.map((row) => row.list)).toEqual(["full", "full", "wide"]);
   });
 
   it("maps stored sectors and custom lists daily or weekly", async () => {

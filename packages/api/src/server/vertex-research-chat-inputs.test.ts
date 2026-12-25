@@ -462,6 +462,21 @@ describe("pure exact one-expert input producer", () => {
       expect(Buffer.from(prepared[key]).toString("base64")).toBe(mirror[key]);
     return expect(researchChatAdvisorySchema()).toEqual(mirror.schema);
   });
+  it("requires a claim per reply and a citation per claim, as the output boundary does", () => {
+    const schema = researchChatAdvisorySchema() as any,
+      output = schema.properties.output.anyOf[0].properties;
+    expect(output.claims).toMatchObject({ minItems: 1, maxItems: 12 });
+    expect(output.claims.items.properties.citations).toMatchObject({
+      minItems: 1,
+      maxItems: 8,
+    });
+    expect(
+      output.proposals.items.properties.rationale.properties.citations
+    ).toMatchObject({ minItems: 1, maxItems: 8 });
+    // A reply without proposals or tool requests is valid.
+    expect(output.proposals).not.toHaveProperty("minItems");
+    expect(schema.properties.tool_requests).not.toHaveProperty("minItems");
+  });
   it("binds full validated nonsecret DTOs and original selected pins without copying policy or human plaintext", async () => {
     const input = await fixture(),
       prepared = await prepareResearchChatInputs(input);

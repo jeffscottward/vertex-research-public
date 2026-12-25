@@ -597,7 +597,7 @@ def test_chat_configuration_never_guesses_descriptor_or_policy_roles(monkeypatch
 @pytest.mark.parametrize("purpose,mutation", [
     ("completionInput", "tools"), ("tokenizeInput", "tools"), ("completionInput", "output"),
     ("tokenizeInput", "role"), ("context", "response"), ("completionInput", "extra"),
-    ("completionInput", "strict-type"),
+    ("completionInput", "strict-type"), ("completionInput", "older-schema"),
 ])
 def test_governed_bytes_still_require_strict_approved_provider_shape(monkeypatch, purpose, mutation):
     f = build_boundary(monkeypatch)
@@ -609,6 +609,10 @@ def test_governed_bytes_still_require_strict_approved_provider_shape(monkeypatch
     if mutation == "response": body["response_request_id"] = "other-response"
     if mutation == "extra": body["temperature"] = 0
     if mutation == "strict-type": body["response_format"]["json_schema"]["strict"] = 1
+    if mutation == "older-schema":
+        # Input approved before the array minimums is refused with no model call.
+        output = body["response_format"]["json_schema"]["schema"]["properties"]["output"]["anyOf"][0]
+        del output["properties"]["claims"]["minItems"]
     encoded = f.authority.encode(body)
     f.control.copies[pin["copyId"]] = encoded
     pin.update(sha256=sha256(encoded).hexdigest(), byteLength=len(encoded))

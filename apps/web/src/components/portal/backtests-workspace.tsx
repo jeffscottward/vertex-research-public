@@ -45,6 +45,7 @@ import {
   MultipleTestingPanel,
   PairsLensPanel,
   SignificancePanel,
+  UncertaintyPanel,
   VolatilityPanel,
 } from "./backtest-quant-panels.tsx";
 import {
@@ -721,6 +722,7 @@ const BacktestDetail = ({
         ) : (
           <>
             <SignificancePanel analytics={backtest.analytics} />
+            <UncertaintyPanel analytics={backtest.analytics} />
             <MultipleTestingPanel analytics={backtest.analytics} />
             <PairsLensPanel metrics={backtest.metrics} />
             <section

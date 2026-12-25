@@ -70,10 +70,10 @@ const lseFeedsRollbackSql = read(
   "../../../packages/db/rollback/0105_openbb_lse_data_gap_feeds.down.sql"
 );
 const catalystsMigrationSql = read(
-  "../../../packages/db/migrations/0125_openbb_edgar_fed_catalysts.sql"
+  "../../../packages/db/migrations/0127_openbb_edgar_fed_catalysts.sql"
 );
 const catalystsRollbackSql = read(
-  "../../../packages/db/rollback/0125_openbb_edgar_fed_catalysts.down.sql"
+  "../../../packages/db/rollback/0127_openbb_edgar_fed_catalysts.down.sql"
 );
 const SHA = "e".repeat(64);
 

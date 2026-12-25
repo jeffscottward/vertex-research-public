@@ -195,3 +195,18 @@ packages/scripting/src/templates.ts.
   https://www.tradingview.com/script/GE7tSQK1-CM-Sling-Shot-System/
   (no licence header; published as open source under TradingView House Rules)
 ------------------------------------------------------------------------------
+
+------------------------------------------------------------------------------
+Algo-Trading-Skills
+https://github.com/HimanshuJ16/Algo-Trading-Skills
+Commit 925e831b1fbd0bdb7e72200536b97d7e9d191c38
+License: Apache License, Version 2.0, algo-trading-skills-contributors
+
+No Algo-Trading-Skills code is included in this repository.
+packages/api/src/portfolio-risk/share-risk.ts adapts rules of two modules:
+the time value limit and the dividend test of
+skills/early-exercise-assignment-risk-management and the signed distance to
+the strike at expiry of skills/options-pin-risk-management-at-expiry. The
+estimate of the next ex-dividend date, the net shares per expiry, the checks
+of price and data age and all TypeScript are Vertex's own.
+------------------------------------------------------------------------------

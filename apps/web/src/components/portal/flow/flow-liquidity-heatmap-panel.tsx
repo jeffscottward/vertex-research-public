@@ -5,6 +5,7 @@
 // resting walls, and recent large prints.
 // A view switch shows "Persistent levels" instead of raw depth: only price bins above the column
 // average, heated by how long they have rested (persistent-liquidity-view-model.ts).
+// On NQ it also marks failed breaks of a session level (flow.failedBreaks), with the study verdict.
 // It has its own loading and failure state, so a fault of its call changes no other panel.
 // Research only: resting depth and tape bubbles describe the book and tape, never a trade signal.
 // Used by: apps/web/src/components/portal/flow-workspace.tsx.
@@ -35,6 +36,11 @@ import {
 } from "react";
 
 import type { FlowControlFailure } from "../../../features/flow/control-view-model.ts";
+import {
+  type FailedBreakMark,
+  type FailedBreaksView,
+  failedBreakMarks,
+} from "../../../features/flow/failed-break-view-model.ts";
 import {
   BUBBLE_SIZE_OPTIONS,
   type BubbleSizeScale,
@@ -85,6 +91,11 @@ import {
 import type { FlowSymbol } from "../../../features/flow/view-model.ts";
 import { loadFailedLabel } from "../../status-time.ts";
 import { TerminalSelect } from "../terminal-controls.tsx";
+import {
+  FailedBreakLegend,
+  FailedBreakMarks,
+  FailedBreaksSection,
+} from "./flow-failed-breaks-section.tsx";
 
 /** A failed flow.liquidityHeatmap call: error code, message, and timestamp. */
 export type FlowLiquidityHeatmapFailure = FlowControlFailure &
@@ -121,11 +132,13 @@ const ICEBERG_BAND_STROKE: Readonly<Record<FlowIcebergZone, string>> =
   });
 
 const HeatmapLegend = ({
+  failedBreaks,
   paletteTheme,
   showHeatmap,
   stops,
   title,
 }: Readonly<{
+  failedBreaks: boolean;
   paletteTheme: HeatmapPaletteTheme;
   showHeatmap: boolean;
   stops: readonly HeatTierStop[];
@@ -225,6 +238,7 @@ const HeatmapLegend = ({
       />
       <span>Ask DOM</span>
     </span>
+    {failedBreaks ? <FailedBreakLegend /> : null}
   </div>
 );
 
@@ -295,6 +309,7 @@ const InspectionStrip = ({
 };
 
 const HeatmapSvg = ({
+  failedBreaks,
   inspectIndex,
   onPointerMove,
   paletteTheme,
@@ -302,6 +317,7 @@ const HeatmapSvg = ({
   showHeatmap,
   showIcebergs,
 }: Readonly<{
+  failedBreaks: readonly FailedBreakMark[];
   inspectIndex: number | null;
   onPointerMove: (event: PointerEvent<SVGSVGElement>) => void;
   paletteTheme: HeatmapPaletteTheme;
@@ -514,6 +530,7 @@ const HeatmapSvg = ({
               );
             })
           : null}
+        <FailedBreakMarks marks={failedBreaks} />
       </g>
 
       {/* Right-edge current DOM bars */}
@@ -794,12 +811,14 @@ const ViewControls = ({
   onBubbleSizeChange,
   onPaletteChange,
   onSettingsChange,
+  onToggleFailedBreaks,
   onToggleHeatmap,
   onToggleIcebergs,
   onViewChange,
   palette,
   priceStep,
   settings,
+  showFailedBreaks,
   showHeatmap,
   showIcebergs,
   view,
@@ -808,12 +827,15 @@ const ViewControls = ({
   onBubbleSizeChange: (next: BubbleSizeScale) => void;
   onPaletteChange: (next: HeatmapPalette) => void;
   onSettingsChange: (next: PersistenceSettings) => void;
+  onToggleFailedBreaks: () => void;
   onToggleHeatmap: () => void;
   onToggleIcebergs: () => void;
   onViewChange: (next: HeatmapView) => void;
   palette: HeatmapPalette;
   priceStep: number;
   settings: PersistenceSettings;
+  /** Null hides the toggle: the symbol has no failed-break rule. */
+  showFailedBreaks: boolean | null;
   showHeatmap: boolean;
   showIcebergs: boolean;
   view: HeatmapView;
@@ -867,6 +889,19 @@ const ViewControls = ({
       >
         {showIcebergs ? "Icebergs: On" : "Icebergs: Off"}
       </Button>
+      {showFailedBreaks === null ? null : (
+        <Button
+          aria-pressed={showFailedBreaks}
+          className="min-h-11 min-w-11"
+          data-flow-heatmap-failed-breaks-toggle=""
+          onClick={onToggleFailedBreaks}
+          size="sm"
+          type="button"
+          variant={showFailedBreaks ? "secondary" : "outline"}
+        >
+          {showFailedBreaks ? "Failed breaks: On" : "Failed breaks: Off"}
+        </Button>
+      )}
       <div className="space-y-1">
         <label
           className="block text-muted-foreground text-xs"
@@ -990,9 +1025,35 @@ const ViewControls = ({
   );
 };
 
+/** The toggle and the marks of the failed-break layer; `shown` is null when the symbol has no rule. */
+const useFailedBreakLayer = (
+  document: FlowLiquidityHeatmap,
+  plot: LiquidityHeatmapPlot,
+  view: FailedBreaksView | null
+) => {
+  const [on, setOn] = useState(true);
+  const visible = on ? view : null;
+  const marks = useMemo(
+    () => failedBreakMarks(document, plot, visible?.document ?? null),
+    [document, plot, visible]
+  );
+  return {
+    marks,
+    shown: view === null ? null : on,
+    toggle: () => setOn((current) => !current),
+    view: visible,
+  };
+};
+
 const HeatmapDocument = ({
   document,
-}: Readonly<{ document: FlowLiquidityHeatmap }>) => {
+  failedBreaks,
+  refreshMs,
+}: Readonly<{
+  document: FlowLiquidityHeatmap;
+  failedBreaks: FailedBreaksView | null;
+  refreshMs: number;
+}>) => {
   const captionId = useId();
   const [view, setView] = useState<HeatmapView>("depth");
   const [settings, setSettings] = useState<PersistenceSettings>(
@@ -1015,6 +1076,7 @@ const HeatmapDocument = ({
     () => ({ ...depthPlot, cells: layer.cells }),
     [depthPlot, layer.cells]
   );
+  const breaks = useFailedBreakLayer(document, depthPlot, failedBreaks);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const badge = captureBadge(document.capture);
   const walls = useMemo(() => wallRows(document), [document]);
@@ -1064,12 +1126,14 @@ const HeatmapDocument = ({
         onBubbleSizeChange={setBubbleSize}
         onPaletteChange={setPalette}
         onSettingsChange={setSettings}
+        onToggleFailedBreaks={breaks.toggle}
         onToggleHeatmap={() => setShowHeatmap((current) => !current)}
         onToggleIcebergs={() => setShowIcebergs((current) => !current)}
         onViewChange={setView}
         palette={palette}
         priceStep={document.priceStep}
         settings={settings}
+        showFailedBreaks={breaks.shown}
         showHeatmap={showHeatmap}
         showIcebergs={showIcebergs}
         view={view}
@@ -1098,6 +1162,7 @@ const HeatmapDocument = ({
             {layer.caption}
           </figcaption>
           <HeatmapLegend
+            failedBreaks={breaks.view !== null}
             paletteTheme={paletteTheme}
             showHeatmap={showHeatmap}
             stops={layer.legendStops}
@@ -1122,6 +1187,7 @@ const HeatmapDocument = ({
             tabIndex={0}
           >
             <HeatmapSvg
+              failedBreaks={breaks.marks}
               inspectIndex={activeIndex}
               onPointerMove={handlePointerMove}
               paletteTheme={paletteTheme}
@@ -1140,6 +1206,8 @@ const HeatmapDocument = ({
       <p className="text-muted-foreground text-xs" data-flow-heatmap-rule="">
         {layer.ruleLine}
       </p>
+
+      <FailedBreaksSection refreshMs={refreshMs} view={breaks.view} />
 
       {layer.levelsNote === null ||
       document.totals.recordedColumns === 0 ? null : (
@@ -1177,11 +1245,14 @@ const HeatmapDocument = ({
  */
 export const FlowLiquidityHeatmapPanel = ({
   document,
+  failedBreaks = null,
   failure,
   refreshMs,
   symbol,
 }: Readonly<{
   document: FlowLiquidityHeatmap | null;
+  /** Null when the symbol has no failed-break rule or the reader may not see it. */
+  failedBreaks?: FailedBreaksView | null;
   failure: FlowLiquidityHeatmapFailure | null;
   refreshMs: number;
   symbol: FlowSymbol;
@@ -1208,7 +1279,13 @@ export const FlowLiquidityHeatmapPanel = ({
             {LIQUIDITY_HEATMAP_LOADING}
           </p>
         ) : null}
-        {document === null ? null : <HeatmapDocument document={document} />}
+        {document === null ? null : (
+          <HeatmapDocument
+            document={document}
+            failedBreaks={failedBreaks}
+            refreshMs={refreshMs}
+          />
+        )}
       </div>
     </Panel>
   );

@@ -8,6 +8,7 @@ import { AppearanceFieldsSchema } from "./contracts/appearance.ts";
 import { adminUsersContract } from "./contracts/admin-users.ts";
 import { contactContract } from "./contracts/contact.ts";
 import { createDashboardContract } from "./contracts/dashboard.ts";
+import { valuationScanContract } from "./contracts/valuation-scan.ts";
 import { vertexReadContract } from "./contracts/vertex-read.ts";
 import { vertexExperienceContract } from "./contracts/vertex-experience.ts";
 import { vertexChartReadContract } from "./contracts/vertex-chart-read.ts";
@@ -53,6 +54,7 @@ import { stressAuditContract } from "./contracts/stress-audit.ts";
 import { researchRigorContract } from "./contracts/research-rigor.ts";
 import { playsContract } from "./contracts/plays.ts";
 import { setupReplayContract } from "./contracts/setup-replay.ts";
+import { intradayPlannerContract } from "./contracts/intraday-planner.ts";
 import { researchLensesContract } from "./contracts/research-lenses.ts";
 import { openbbContract } from "./contracts/openbb.ts";
 import { lseDataContract } from "./contracts/lse-data.ts";
@@ -71,6 +73,7 @@ import { congressTradesContract } from "./contracts/congress-trades.ts";
 import { smartMoneyContract } from "./contracts/smart-money.ts";
 import { riskAllocatorContract } from "./contracts/risk-allocator.ts";
 import { dailyRedeploymentContract } from "./contracts/daily-redeployment.ts";
+import { marginAlertContract } from "./contracts/margin-alert.ts";
 import { marketDataContract } from "./contracts/market-data.ts";
 import { optionsAnalyticsContract } from "./contracts/options-analytics.ts";
 import { jevVerdictContract } from "./contracts/jev-verdict.ts";
@@ -369,6 +372,7 @@ export const appContract = {
   stressAudit: stressAuditContract,
   researchRigor: researchRigorContract,
   setupReplay: setupReplayContract,
+  intradayPlanner: intradayPlannerContract,
   plays: playsContract,
   academy: academyContract,
   backtestRuns: backtestRunsContract,
@@ -383,6 +387,7 @@ export const appContract = {
   sectorBreadth: sectorBreadthContract,
   sectorRotation: sectorRotationContract,
   breadth90: breadth90Contract,
+  valuationScan: valuationScanContract,
   economicDashboard: economicDashboardContract,
   macroReentry: macroReentryContract,
   macroSentiment: macroSentimentContract,
@@ -393,6 +398,7 @@ export const appContract = {
   riskAllocator: riskAllocatorContract,
   dailyRedeployment: dailyRedeploymentContract,
   portfolioMonitor: portfolioMonitorContract,
+  marginAlert: marginAlertContract,
   ibkrMonitor: ibkrMonitorContract,
   engines: enginesContract,
   marketContext: marketContextContract,

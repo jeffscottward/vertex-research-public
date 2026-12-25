@@ -56,7 +56,7 @@ const LSE_FEED_TABLES = [
   "openbb_corporate_actions",
   "openbb_ais_vessels",
 ];
-/** Tables that migration 0125 (free EDGAR & Fed catalysts) adds. */
+/** Tables that migration 0127 (free EDGAR & Fed catalysts) adds. */
 const CATALYST_TABLES = [
   "openbb_fomc_statements",
   "openbb_fomc_dot_plot",
@@ -769,6 +769,7 @@ describe("openbb repository reads", () => {
       [],
       [{ symbol: "SPY" }],
       [{ symbol: "SPY" }],
+      [{ symbol: "SPY" }],
       [],
       [{ holding: { cusip: "78462F103" } }],
       [{ holding: { cusip: "78462F103" } }],
@@ -797,6 +798,7 @@ describe("openbb repository reads", () => {
     expect(await repository.ftd("SPY", "2026-09-01", 10)).toHaveLength(1);
     expect(await repository.ftd("SPY", null, 10)).toEqual([]);
     expect(await repository.secFilings("SPY", 25)).toHaveLength(1);
+    expect(await repository.secFilings("SPY", 25, ["8-K"])).toHaveLength(1);
     expect(await repository.insiderTrades("SPY", 50)).toHaveLength(1);
     expect(await repository.holdings13f("SPY", [])).toHaveLength(1);
     expect(await repository.holdings13f("SPY", ["78462F103"])).toEqual([
@@ -1214,17 +1216,17 @@ describe("openbb repository reads", () => {
   });
 });
 
-describe("0125 openbb edgar/fed catalysts migration", () => {
+describe("0127 openbb edgar/fed catalysts migration", () => {
   const migration = readFileSync(
     new URL(
-      "../../migrations/0125_openbb_edgar_fed_catalysts.sql",
+      "../../migrations/0127_openbb_edgar_fed_catalysts.sql",
       import.meta.url
     ),
     "utf8"
   );
   const rollback = readFileSync(
     new URL(
-      "../../rollback/0125_openbb_edgar_fed_catalysts.down.sql",
+      "../../rollback/0127_openbb_edgar_fed_catalysts.down.sql",
       import.meta.url
     ),
     "utf8"

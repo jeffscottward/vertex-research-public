@@ -880,8 +880,22 @@
     {
       "idx": 125,
       "version": "7",
-      "when": 1797988299740,
-      "tag": "0125_openbb_edgar_fed_catalysts",
+      "when": 1798000699456,
+      "tag": "0125_valuation_scan",
+      "breakpoints": true
+    },
+    {
+      "idx": 126,
+      "version": "7",
+      "when": 1798045418629,
+      "tag": "0126_pick_list_bucket_sectors",
+      "breakpoints": true
+    },
+    {
+      "idx": 127,
+      "version": "7",
+      "when": 1798045418630,
+      "tag": "0127_openbb_edgar_fed_catalysts",
       "breakpoints": true
     }
   ]

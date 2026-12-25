@@ -1,8 +1,9 @@
 "use client";
 
-import type {
-  PortfolioMonitorPosition,
-  VertexOrderPreviewOutput as Preview,
+import {
+  type PortfolioMonitorPosition,
+  parsePositionOptionContract,
+  type VertexOrderPreviewOutput as Preview,
 } from "@darkfactory/api";
 import { Button, Input, Label, StatusBadge } from "@darkfactory/ui";
 import { useEffect, useId, useRef, useState } from "react";
@@ -18,7 +19,6 @@ import {
   defaultLimit,
   draftFor,
   estimatedAmount,
-  parseOptionContract,
   shareContract,
   spreadGroup,
   toPositionOrderInput,
@@ -330,7 +330,7 @@ const PositionActions = ({
         </Button>
       </div>
     );
-  const contract = parseOptionContract(position);
+  const contract = parsePositionOptionContract(position);
   const group = spreadGroup(position, positions);
   if (contract === null || group === "unparsed")
     return (

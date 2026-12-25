@@ -58,14 +58,15 @@ type PricedLeg = Readonly<{
 }>;
 
 // Midpoint requires positive bid and ask >= bid from a named quote source so after-hours zero bids
-// never halve a leg price.
+// never halve a leg price. A stored quote is a past price and does not fit the spot shown.
 const legMid = (contract: OptionContract): PricedLeg | null => {
   if (
     contract.bid === null ||
     contract.ask === null ||
     contract.bid <= 0 ||
     contract.ask < contract.bid ||
-    contract.sources.quote === null
+    contract.sources.quote === null ||
+    contract.sources.quote === "stored"
   )
     return null;
   return {
@@ -121,7 +122,7 @@ const basisDescription = (basis: ExpectedMoveBasis): string => {
     return "1σ expected move = ATM straddle midpoint × √(π/2) (~1.253×); breakeven = ±1× straddle.";
   if (basis === "atm_straddle_last")
     return "1σ expected move = ATM straddle (using last trade where two-sided quotes are absent) × √(π/2) (~1.253×).";
-  return "Estimated from spot × ATM IV × √T (ACT/365 to 16:00 New York); no two-sided ATM straddle quotes available.";
+  return "Estimated from spot × ATM IV × √T (ACT/365 to the NYSE close); no two-sided ATM straddle quotes available.";
 };
 
 const quoteEnvelope = (chain: OptionsChainOutput) => ({
@@ -245,7 +246,7 @@ export const computeOptionsExpectedMove = (
   if (!(years > 0))
     return unavailable(
       chain,
-      `Expiry ${chain.expiry} has already closed (16:00 New York).`
+      `Expiry ${chain.expiry} has already closed (NYSE close: 16:00 New York, 13:00 on an early close).`
     );
   const pair = findAtmPairRow(chain.rows, chain.spot);
   if (pair === null)

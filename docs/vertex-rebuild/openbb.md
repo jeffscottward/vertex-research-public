@@ -145,7 +145,7 @@ worktree so bulk worktree cleanup leaves it intact, and syncs the venv with `uv 
 | `fed-rates` | `fixedincome/rate/{effr,sofr,overnight_bank_funding}`, `fixedincome/government/treasury_rates` (federal_reserve) | `macro_points` | 1, 4 h, any time, 240 s | 30 days (backfill: 2000-01-01) |
 | `fed-regime` | NFCI and ANFCI from keyless FRED `fredgraph.csv`; KC FSI, NY nowcast, NY GSCPI, NY CBDI, Cleveland inflation nowcast, `economy/central_bank_holdings` | `macro_points` | 1, 6 h, any time, 300 s | 400 days (backfill: full) |
 | `fed-events` | `economy/fomc_documents`, `federal_reserve/release_calendar`; upcoming auctions from TreasuryDirect public JSON (not OpenBB) | `event_calendar` | 1, 6 h, any time, 240 s | 30 days back, all future |
-| `treasury-tga` | `ustreasury/daily_statement`; auction results from TreasuryDirect public JSON (not OpenBB) | `macro_points`, `event_calendar` | 2, 4 h, any time, 240 s | 30 days (backfill: 2015-01-01) |
+| `treasury-tga` | `ustreasury/daily_statement`; auction results from TreasuryDirect public JSON (not OpenBB) | `macro_points`, `event_calendar` | 2, 4 h, any time, 240 s | 30 days (backfill: 2015-01-01; TreasuryDirect returns the newest 250 auction results at most) |
 | `oecd-cli` | `economy/composite_leading_indicator` (oecd, USA) | `macro_points` | 2, 24 h, any time, 240 s | 3 years (backfill: 1960-01-01) |
 | `fred-keyless` | FRED observations via keyless `fredgraph.csv` (OpenBB fred needs a key; owner pick pending) | `macro_points` | 2, 6 h, any time, 240 s | 400 days (backfill: full) |
 | `finra-otc` | `equity/darkpool/otc` (finra) | `finra_otc_weekly` | 2, 6 h, any time, 240 s | 8 weeks (backfill: available) |
@@ -163,13 +163,36 @@ worktree so bulk worktree cleanup leaves it intact, and syncs the venv with `uv 
 | `global-macro` | World Bank API v2 (15 economies × 4 macro indicators) + FRED keyless 3M short rates (8 economies) | `macro_points` | 2, 24 h, any time, 330 s | 5 years |
 | `sec-fundamentals` | SEC EDGAR CompanyFacts XBRL 10-K/10-Q normalized GAAP facts (`sec_guard`) | `company_fundamentals` | 7, 12 h, any time, 350 s | 5 years |
 | `yahoo-dividends` | Yahoo Finance v8 chart `events=div,splits` (Core 7 ETFs + stocks) | `corporate_actions` | 2, 12 h, any time, 330 s | 10 years |
-| `cross-asset-prices` | Yahoo Finance v8 chart daily bars + keyless FRED `DGS2` (22 cross-asset series) | `daily_series` | 2, 1 h, `daily@00:30-06:00`, 330 s | 10 days (backfill: 2011-12-01) |
+| `cross-asset-prices` | Yahoo Finance v8 chart daily bars + keyless FRED `DGS2` (30 cross-asset series) | `daily_series` | 2, 1 h, `daily@00:30-06:00`, 330 s | 10 days (backfill: 2011-12-01) |
+| `macro-dashboard-fred` | Keyless FRED `fredgraph.csv`: 55 growth, inflation, labor, housing, liquidity/fiscal and sentiment series (`jobs/macro_dashboard.py`) | `macro_points` | 2, 6 h, any time, 330 s | 400 days (backfill: 12 years, see "First load after an install") |
 | `macro-sentiment` | Keyless FRED `fredgraph.csv` for Buffett Indicator (`NCBEILQ027S`, `GDP`) and consumer stress (`UMCSENT`, `UNRATE`, `DRCCLACBS`, `REVOLSL`, `DPSACBW027SBOG`) | `macro_points` | 2, 24 h, any time, 330 s | Buffett `1950-01-01`; consumer 550 days (backfill: `--since`) |
 | `naaim-exposure` | Public weekly NAAIM Exposure Index HTML table (`index.naaim.org/embeddable/table`; 3-month public delay, 2 MB cap) | `macro_points` | 2, 24 h, any time, 330 s | full public table (backfill: `--since`) |
 | `ais-vessels` | Fintraffic Digitraffic Marine AIS live locations + vessel metadata (CC BY 4.0, Baltic/Nordic regional scope, 500-vessel cap) | `ais_vessels` | 2, 1 h, any time, 330 s | live snapshot |
 | `fed-fomc-text` | Federal Reserve FOMC statements + SEP dot-plot HTML tables (`federalreserve.gov`) | `fomc_statements`, `fomc_dot_plot` | 1, 6 h, any time, 330 s | 540 days |
 | `sec-forensic-filings` | SEC EDGAR 10-K/10-Q Item 1A Risk Factors, MD&A, and controls sections with 8 forensic red-flag counts (`sec_guard`) | `sec_forensic_sections` | 8, 12 h, any time, 350 s | 730 days |
 | `sec-equity-catalysts` | SEC EDGAR S-1/424B4 IPO lockups + S-3/424B5 shelf, ATM, secondary, and resale filings (`sec_guard`) | `sec_equity_catalysts` | 9, 12 h, any time, 350 s | 365 days |
+
+### First load after an install
+
+After an install that adds a job, the timer loads only the job's default window. Long history (5Y and
+Max charts, 10-year percentiles) needs one manual run per job on the rig. Run it once after the
+install. A merged PR does not install the loader or start a backfill. These commands load the macro
+and cross-asset jobs; the job table above gives the backfill start of the other jobs:
+
+```bash
+since="$(date -d '12 years ago' +%F)"
+for job in macro-dashboard-fred fred-keyless fed-regime fed-rates macro-sentiment treasury-tga; do
+  ~/.local/bin/vertex-openbb-run "$job" --since "$since"
+done
+~/.local/bin/vertex-openbb-run macro-sentiment   # Buffett Indicator inputs from 1950
+~/.local/bin/vertex-openbb-run naaim-exposure    # the full public table
+~/.local/bin/vertex-openbb-run cross-asset-prices --since 2011-12-01
+```
+
+Each run replaces rows by date, so a repeated run is safe. Fetch times measured on 2026-12-24, without
+the store step: `macro-dashboard-fred` 139 s of the 240 s deadline, every other job below 30 s.
+
+![Treasury cash balance backfill since 2015: 0 daily balances before the account-name fix, 3,007 after](treasury-tga-backfill-before-after.svg)
 
 `flow.control` reads the `openbb_event_calendar` rows of kind `fomc_meeting` and source `federal_reserve` for the session date to set `session.event`; when the job has not run there is no FOMC mark, and the document says "not read" only when the read itself failed.
 
@@ -181,7 +204,7 @@ manual import.
 Provenance rule (`upsertPoints`; it and `replaceSeries` take
 `pg_advisory_xact_lock(hashtextextended('market_daily_series:' || id, 0))` first): for Cboe vol
 indices a series missing from storage is created with source `cboe` (`createIfMissing: true`),
-for the 22 `cross-asset-prices` series it is created with source
+for the 30 `cross-asset-prices` series it is created with source
 `vertex-openbb cross-asset-prices: Yahoo chart` (`createIfMissing: true`), while for `daily-prices` price series `openbb.ingest` passes `createIfMissing: false` and refuses
 a missing series with `BAD_REQUEST`; a series whose source matches the writer gets a full upsert
 by date; a series another source owns (a `vertex:series:import` file) keeps its source and its
@@ -277,11 +300,12 @@ futures). A stored row never changes.
 
 ## Cross-asset prices (cross-asset-prices)
 
-Design: `docs/vertex-rebuild/designs/fom-cross-asset-series/plan.md`. Daily closes of 22 series
+Design: `docs/vertex-rebuild/designs/fom-cross-asset-series/plan.md`. Daily closes of 30 series
 for the @figuringoutmoney cross-asset readouts (`crossAsset.get`, card on `/markets`) and macro
 re-entry checklist (`macroReentry.get`): `BTC-USD`, `SPX` (`^GSPC`), `HGX` (`^HGX`), `DXY`
-(`DX-Y.NYB`), `DBC`, `KWEB`, `KRE` (SPDR S&P Regional Banking ETF), `SOXX`, `JETS` and the 11 SPDR
-sector ETFs (`OPENBB_CROSS_ASSET_SERIES_KINDS`), plus `MOVE` (`^MOVE`, ICE BofA bond volatility) and
+(`DX-Y.NYB`), `DBC`, `KWEB`, `KRE` (SPDR S&P Regional Banking ETF), `SOXX`, `JETS`, the 11 SPDR
+sector ETFs and the 8 `/macro` dashboard ETFs `CPER`, `ITB`, `XRT`, `ARKK`, `SPHB`, `SPLV`, `HYG`, `IEF`
+(`OPENBB_CROSS_ASSET_SERIES_KINDS`), plus `MOVE` (`^MOVE`, ICE BofA bond volatility) and
 `US02Y` (2-year Treasury constant maturity from keyless FRED `DGS2`; Yahoo has no 2-year yield
 history) for the market health board macro tiles and backtests (cards vertex-health-board-macro-tickers
 and vertex-macro-reentry-signals).
@@ -297,7 +321,7 @@ and vertex-macro-reentry-signals).
   window by date (Yahoo corrections within 10 days reach storage).
 - **Splits:** when an answer holds a split inside the window, the job reads that series again from
   2011-12-01, so the whole stored history moves to the new scale.
-- **Backfill:** `vertex-openbb-run cross-asset-prices --since 2011-12-01` (about 70,000 rows).
+- **Backfill:** `vertex-openbb-run cross-asset-prices --since 2011-12-01` (about 110,000 rows).
 - **Fixture:** made-up prices (Yahoo figures are not redistributed).
 
 ## Congress trades (congress-house, congress-senate)
@@ -656,8 +680,8 @@ London Strategic Edge tools (migration `0105_openbb_lse_data_gap_feeds`, researc
 
 ## Free EDGAR & Fed research catalysts (card `vertex-quants-md-free-edgar-fed-catalysts`)
 
-Migration `0125_openbb_edgar_fed_catalysts.sql` (guarded rollback in
-`packages/db/rollback/0125_openbb_edgar_fed_catalysts.down.sql`) adds four research-only tables fed
+Migration `0127_openbb_edgar_fed_catalysts.sql` (guarded rollback in
+`packages/db/rollback/0127_openbb_edgar_fed_catalysts.down.sql`) adds four research-only tables fed
 by three keyless primary-source collectors (`docs/vertex-rebuild/designs/free-edgar-fed-catalysts/plan.md`):
 
 - `fed-fomc-text` -> `openbb_fomc_statements`, `openbb_fomc_dot_plot`: fetches public FOMC

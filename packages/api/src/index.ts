@@ -50,6 +50,7 @@ export {
   formatConnectivityAlert,
   formatConnectivityRecovery,
 } from "./connectivity-health.ts";
+export { assessMargin } from "./margin-alert.ts";
 export type {
   AccountProfileOutput,
   AddressCreateInput,
@@ -168,6 +169,7 @@ export * from "./contracts/deployment-requests.ts";
 export * from "./contracts/engine-comparison.ts";
 export * from "./contracts/engines.ts";
 export * from "./contracts/flow.ts";
+export * from "./contracts/flow-failed-breaks.ts";
 export * from "./contracts/forward-drift.ts";
 export * from "./contracts/gate-profiles.ts";
 export * from "./contracts/golive-drafts.ts";
@@ -182,6 +184,7 @@ export {
   YIELD_CURVE_INVERSION_MIN_RUN,
 } from "./macro-sentiment-readouts.ts";
 export * from "./contracts/market-context.ts";
+export * from "./contracts/intraday-planner.ts";
 export * from "./contracts/market-data.ts";
 export * from "./contracts/market-health.ts";
 export * from "./contracts/market-news.ts";
@@ -203,6 +206,7 @@ export * from "./contracts/paper-orders.ts";
 export * from "./contracts/pick-lists.ts";
 export * from "./contracts/plays.ts";
 export * from "./contracts/portfolio-monitor.ts";
+export * from "./contracts/portfolio-risk.ts";
 export * from "./contracts/price-alerts.ts";
 export * from "./contracts/quant-lab.ts";
 export {
@@ -240,6 +244,7 @@ export {
 } from "./contracts/system-status.ts";
 export * from "./contracts/todos.ts";
 export * from "./contracts/top-down-thesis.ts";
+export * from "./contracts/valuation-scan.ts";
 export * from "./contracts/valuation-screen.ts";
 export * from "./contracts/vertex-chart-read.ts";
 export * from "./contracts/vertex-experience.ts";
@@ -329,6 +334,7 @@ export {
   OPTIMIZATION_ANALYTICS_VERSION,
   PROFILE_BINS,
 } from "./optimization-analytics.ts";
+export { crrParams, priceCrr } from "./options/binomial-tree.ts";
 export {
   type BlackScholesInput,
   type BlackScholesResult,
@@ -350,6 +356,7 @@ export {
 } from "./options/options-expected-move.ts";
 export * from "./paper-replay.ts";
 export * from "./pick-lists/pick-list-sources.ts";
+export * from "./position-option-contract.ts";
 export {
   auditNonEmptyTradeConcentration,
   auditTradeConcentration,
@@ -422,6 +429,13 @@ export {
   type NewDecisionLedgerInput,
   verifyDecisionLedger,
 } from "./quant-lab/quant-decision-ledger.ts";
+export {
+  type AdwinResult,
+  type DistributionDriftResult,
+  evaluateStatisticalDrift,
+  type PageHinkleyResult,
+  type StatisticalDriftDiagnostics,
+} from "./quant-lab/quant-drift-stats.ts";
 export { inspectFinancialTextForInjection } from "./quant-lab/quant-info-injection-guard.ts";
 export {
   analyzeMicrostructure,
@@ -442,6 +456,12 @@ export {
   evaluatePaperToLiveReadiness,
   evaluatePostTradeReview,
 } from "./quant-lab/quant-paper-readiness.ts";
+export {
+  type BayesianReturnUncertainty,
+  type ConformalReturnIntervals,
+  type UncertaintyDiagnostics,
+  uncertaintyDiagnostics,
+} from "./quant-lab/quant-uncertainty.ts";
 export { OWNER_RISK_CAPS, suggestAllocation } from "./risk-allocator.ts";
 export {
   type AggregateGreeks,

@@ -1,6 +1,10 @@
 import { eventIterator, oc } from "@orpc/contract";
 import { z } from "zod";
 
+import {
+  FlowFailedBreaksInputSchema,
+  FlowFailedBreaksSchema,
+} from "./flow-failed-breaks.ts";
 import { GEX_REGIMES, IV_TERM_REGIMES } from "./options-analytics.ts";
 
 // Unified order-flow + options-flow pipeline (flow.*). The scheduler (flow.collect) samples IBKR
@@ -20,6 +24,8 @@ import { GEX_REGIMES, IV_TERM_REGIMES } from "./options-analytics.ts";
 // flow.tradeBubbles reads the stored ES or NQ 1-minute prices and deep futures trades as
 // size-proportional bubbles on the price chart (flow-trade-bubbles.v1): research context only,
 // never a trade signal.
+// flow.failedBreaks marks NQ sweeps of a session level that closed back inside
+// (flow-failed-breaks.v1, contracts/flow-failed-breaks.ts): a price pattern, never a trade signal.
 // Doc: docs/vertex-rebuild/flow-pipeline.md.
 
 export const FLOW_SYMBOLS = ["SPY", "ES", "QQQ", "NQ"] as const;
@@ -2078,6 +2084,18 @@ const liquidityHeatmap = flow
   .input(FlowLiquidityHeatmapInputSchema)
   .output(FlowLiquidityHeatmapSchema);
 
+const failedBreaks = flow
+  .route({
+    method: "GET",
+    operationId: "flow.failedBreaks",
+    path: "/flow/failed-breaks",
+    summary:
+      "NQ: sweeps of a previous-day, overnight or session level that closed back inside, from stored 1-minute tape (research input)",
+    tags,
+  })
+  .input(FlowFailedBreaksInputSchema)
+  .output(FlowFailedBreaksSchema);
+
 export const FLOW_LIVE_DOM_VERSION = "flow-live-dom.v1" as const;
 export const FLOW_LIVE_DOM_RULES_VERSION = "flow-live-dom-rules.v1" as const;
 export const FLOW_LIVE_DOM_MAX_LEVELS = 80;
@@ -2514,6 +2532,7 @@ export const flowContract = {
   collect,
   control,
   events,
+  failedBreaks,
   hedgingPressure,
   liquidityHeatmap,
   liveDom,

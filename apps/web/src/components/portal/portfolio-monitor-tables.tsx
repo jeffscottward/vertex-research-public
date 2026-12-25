@@ -82,7 +82,7 @@ const SIDE_CLASS = (side: string): string => {
 };
 
 // Wide tables scroll inside a labelled, keyboard-focusable region (no page-level horizontal scroll).
-const ScrollRegion = ({
+export const ScrollRegion = ({
   children,
   label,
 }: {

@@ -151,6 +151,34 @@ def test_sec_ftd_falls_back_to_older_file_on_404() -> None:
     ]
 
 
+@pytest.mark.parametrize("since", ["2021-09-30", "2022-04-15"])
+def test_treasury_tga_backfill_spans_the_statement_format_changes(since: str) -> None:
+    # The closing balance moved column twice. A window over the 2022-04-18 change also gets the
+    # sub-table heading in front of every column name (OpenBB's pivot).
+    old, new = "Type of account - ", "Cash Balance Details - "
+    federal_reserve = f"{old}Federal Reserve Account"
+    general = f"{old}Treasury General Account (TGA)"
+    closing = f"{new}Treasury General Account (TGA) Closing Balance (Open Today)"
+    opening = f"{new}Treasury General Account (TGA) Opening Balance (Open Today)"
+    empty = {f"{federal_reserve} (Close Today)": None, f"{general} (Close Today)": None, closing: None, opening: None}
+    statements = [
+        {**empty, "date": "2022-04-18", closing: 841253000000, opening: 578473000000},
+        {**empty, "date": "2022-04-15", f"{general} (Close Today)": 578473000000, f"{general} (Open Today)": 602292000000,
+         f"{old}Short-Term Cash Investments (Table V) (Close Today)": 0},
+        {**empty, "date": "2021-09-30", f"{federal_reserve} (Close Today)": 215160000000, f"{federal_reserve} (Open Today)": 173745000000},
+    ]
+    window = json.dumps({"end_date": "2022-04-18", "start_date": since, "table": "operating_cash_balance"}, separators=(",", ":"))
+    days = (date(2022, 4, 18) - date.fromisoformat(since)).days
+    calls = [
+        call(f"fetcher:us_treasury:DailyTreasuryStatement:{window}", statements),
+        call(f"http:https://www.treasurydirect.gov/TA_WS/securities/auctioned?format=json&days={days}", "[]"),
+    ]
+    result = run(["treasury-tga", "--since", since], calls, today=date(2022, 4, 18))
+    assert result.code == 0 and not any("daily_statement" in w for w in result.document["warnings"])
+    balances = {"2021-09-30": 215160000000, "2022-04-15": 578473000000, "2022-04-18": 841253000000}
+    assert {r["date"]: r["value"] for r in result.table("macro_points")} == {d: v for d, v in balances.items() if d >= since}
+
+
 def test_treasury_and_regime_freshness_sources() -> None:
     tga_keys = [c["key"] for c in upstream_fixture("treasury-tga")["calls"]]
     assert any("treasurydirect.gov/TA_WS/securities/auctioned" in k for k in tga_keys)

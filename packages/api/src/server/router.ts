@@ -90,6 +90,7 @@ import { economicDashboardRouter } from "./economic-dashboard.ts";
 import { macroReentryRouter } from "./macro-reentry.ts";
 import { macroSentimentRouter } from "./macro-sentiment.ts";
 import { marketContextRouter } from "./market-context.ts";
+import { intradayPlannerRouter } from "./intraday-planner.ts";
 import { marketDataRouter } from "./market-data.ts";
 import { marketHealthRouter } from "./market-health.ts";
 import { marketNewsRouter } from "./market-news.ts";
@@ -108,6 +109,7 @@ import { optionsChainRouter } from "./options-chain.ts";
 import { paperOrdersRouter } from "./paper-orders.ts";
 import { pickListsRouter } from "./pick-lists.ts";
 import { playsRouter } from "./plays.ts";
+import { marginAlertRouter } from "./margin-alert.ts";
 import { portfolioMonitorRouter } from "./portfolio-monitor.ts";
 import { priceAlertsRouter } from "./price-alerts.ts";
 import { openbbPriceFreshnessRouter } from "./price-freshness.ts";
@@ -137,6 +139,7 @@ import { stressAuditRouter } from "./stress-audit.ts";
 import { researchRigorRouter } from "./research-rigor.ts";
 import { systemStatusRouter } from "./system-status.ts";
 import { todosRouter } from "./todos.ts";
+import { valuationScanRouter } from "./valuation-scan.ts";
 import { createVertexChartReadService } from "./vertex-chart-service.ts";
 import {
   type VertexExperienceErrorCode,
@@ -1799,6 +1802,7 @@ export const appRouter = api.router({
   },
   baskets: basketsRouter,
   breadth90: breadth90Router,
+  valuationScan: valuationScanRouter,
   clickLog: clickLogRouter,
   collectorJobs: collectorJobsRouter,
   congressTrades: congressTradesRouter,
@@ -1821,6 +1825,7 @@ export const appRouter = api.router({
   macroReentry: macroReentryRouter,
   macroSentiment: macroSentimentRouter,
   marketContext: marketContextRouter,
+  intradayPlanner: intradayPlannerRouter,
   marketData: marketDataRouter,
   marketHealth: marketHealthRouter,
   marketNews: marketNewsRouter,
@@ -1843,6 +1848,7 @@ export const appRouter = api.router({
   pickLists: pickListsRouter,
   plays: playsRouter,
   portfolioMonitor: portfolioMonitorRouter,
+  marginAlert: marginAlertRouter,
   preferences: {
     get: preferencesGet,
     theme: { get: themeGet, update: themeUpdate },

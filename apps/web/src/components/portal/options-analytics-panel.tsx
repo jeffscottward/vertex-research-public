@@ -55,6 +55,9 @@ const NO_IV = "no IV";
 const NO_IV_TITLE = "QuantData sent no IV for this point";
 const NO_CONTRACT = "no contract";
 const NO_CONTRACT_TITLE = "No contract at this delta for this expiry";
+const FLAGGED = "flagged";
+const FLAGGED_TITLE =
+  "Left out: the IV here breaks an arbitrage limit, and no other contract is free for this cell";
 const NOT_COMPUTED = "not computed";
 const NO_GEX_TITLE = "GEX needs option-chain IV and a spot price";
 const headCell = "py-1 pr-3 font-normal";
@@ -156,11 +159,107 @@ const SectionShell = ({
   );
 };
 
+const ARBITRAGE_LIMIT_TEXT = {
+  butterfly: "butterfly (price does not fit the neighbour strikes)",
+  calendar: "calendar (total variance falls to the later expiry)",
+} as const;
+
+// Which contracts the IV views leave out, and why.
+const ArbitrageCheck = ({
+  arbitrage,
+}: {
+  readonly arbitrage: VolatilitySection["arbitrage"];
+}) => {
+  const { checked, flagged, flaggedCount } = arbitrage;
+  if (checked === 0)
+    return (
+      <p className="text-muted-foreground text-xs" data-iv-arbitrage="not-run">
+        Arbitrage check not run: it needs a spot price and two or more contracts
+        to compare, with IV and an expiry after today.
+      </p>
+    );
+  if (flaggedCount === 0)
+    return (
+      <p className="text-muted-foreground text-xs" data-iv-arbitrage="clean">
+        Arbitrage check: none of {checked} compared contracts breaks a butterfly
+        or calendar limit.
+      </p>
+    );
+  return (
+    <details className="text-xs" data-iv-arbitrage="flagged">
+      <summary className="flex min-h-11 cursor-pointer items-center text-warning-foreground">
+        Arbitrage check: {flaggedCount} of {checked} compared contracts flagged
+        and left out of the IV views. Details
+      </summary>
+      <div className="overflow-x-auto">
+        <Table className="w-full whitespace-nowrap text-xs">
+          <TableHeader>
+            <TableRow className="border-border border-b text-left text-muted-foreground">
+              <TableHead className={columnHeadCell} scope="col">
+                Contract
+              </TableHead>
+              <TableHead
+                className={`${headCell} text-right text-muted-foreground`}
+                scope="col"
+              >
+                IV
+              </TableHead>
+              <TableHead
+                className={`${headCell} text-right text-muted-foreground`}
+                scope="col"
+              >
+                Beyond limit ($ per share)
+              </TableHead>
+              <TableHead className={columnHeadCell} scope="col">
+                Limit
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {flagged.map((row) => (
+              <TableRow
+                className="border-border border-b"
+                key={`${row.expiry} ${row.right} ${row.strike}`}
+              >
+                <TableCell className="py-1 pr-3 font-mono">
+                  {row.expiry} {row.strike} {row.right}
+                </TableCell>
+                <TableCell className={numCell}>{pct(row.iv)}</TableCell>
+                <TableCell className={numCell}>
+                  {row.excess.toFixed(2)}
+                </TableCell>
+                <TableCell className="py-1">
+                  {ARBITRAGE_LIMIT_TEXT[row.limit]}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+      {flaggedCount > flagged.length ? (
+        <p className="text-muted-foreground">
+          The {flagged.length} largest breaks are listed.
+        </p>
+      ) : null}
+    </details>
+  );
+};
+
 const Volatility = ({ section }: { readonly section: VolatilitySection }) => {
   const id = useId();
+  const { arbitrage } = section;
   const expiries = [
-    ...new Set(section.skew.map((point) => point.expiry)),
-  ].slice(0, MAX_SKEW_EXPIRIES);
+    ...new Set(
+      [...section.skew, ...arbitrage.hiddenSkew].map((point) => point.expiry)
+    ),
+  ]
+    .sort()
+    .slice(0, MAX_SKEW_EXPIRIES);
+  // Expiries whose ATM contract was flagged keep their row.
+  const termRows = [
+    ...section.termStructure,
+    ...arbitrage.hiddenTerm.map((row) => ({ ...row, atmIv: null })),
+  ].sort((a, b) => a.expiry.localeCompare(b.expiry));
   const maxIv = Math.max(
     ...section.termStructure.map((point) => point.atmIv),
     0.0001
@@ -178,6 +277,7 @@ const Volatility = ({ section }: { readonly section: VolatilitySection }) => {
       status={section.status}
       title="Implied volatility"
     >
+      <ArbitrageCheck arbitrage={arbitrage} />
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="min-w-0 space-y-1">
           <h4 className="text-muted-foreground text-xs">
@@ -211,7 +311,7 @@ const Volatility = ({ section }: { readonly section: VolatilitySection }) => {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {section.termStructure.map((point) => (
+                {termRows.map((point) => (
                   <TableRow
                     className="border-border border-b"
                     key={point.expiry}
@@ -220,15 +320,20 @@ const Volatility = ({ section }: { readonly section: VolatilitySection }) => {
                       {point.expiry}
                     </TableCell>
                     <TableCell className={numCell}>{point.dte}</TableCell>
-                    <TableCell className={numCell}>
-                      {pct(point.atmIv)}
+                    <TableCell
+                      className={numCell}
+                      title={point.atmIv === null ? FLAGGED_TITLE : undefined}
+                    >
+                      {point.atmIv === null ? FLAGGED : pct(point.atmIv)}
                     </TableCell>
                     <TableCell className="w-1/3 py-1">
-                      <div
-                        aria-hidden="true"
-                        className="h-2 rounded-sm bg-primary/60"
-                        style={{ width: `${(point.atmIv / maxIv) * 100}%` }}
-                      />
+                      {point.atmIv === null ? null : (
+                        <div
+                          aria-hidden="true"
+                          className="h-2 rounded-sm bg-primary/60"
+                          style={{ width: `${(point.atmIv / maxIv) * 100}%` }}
+                        />
+                      )}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -238,6 +343,7 @@ const Volatility = ({ section }: { readonly section: VolatilitySection }) => {
         </div>
         <div className="min-w-0 space-y-3">
           <IvSkewChart
+            screened={arbitrage.flaggedCount > 0}
             skew={section.skew}
             termStructure={section.termStructure}
           />
@@ -274,6 +380,10 @@ const Volatility = ({ section }: { readonly section: VolatilitySection }) => {
                           (row) =>
                             row.expiry === expiry && row.target === target
                         );
+                        const hidden = arbitrage.hiddenSkew.some(
+                          (cell) =>
+                            cell.expiry === expiry && cell.target === target
+                        );
                         // The chosen contract may sit up to 18 delta points from the column.
                         return (
                           <TableCell
@@ -281,11 +391,17 @@ const Volatility = ({ section }: { readonly section: VolatilitySection }) => {
                             key={target}
                             title={
                               point === undefined
-                                ? NO_CONTRACT_TITLE
+                                ? hidden
+                                  ? FLAGGED_TITLE
+                                  : NO_CONTRACT_TITLE
                                 : `Contract delta ${point.delta}`
                             }
                           >
-                            {point === undefined ? NO_CONTRACT : pct(point.iv)}
+                            {point === undefined
+                              ? hidden
+                                ? FLAGGED
+                                : NO_CONTRACT
+                              : pct(point.iv)}
                           </TableCell>
                         );
                       })}
@@ -325,22 +441,29 @@ const Volatility = ({ section }: { readonly section: VolatilitySection }) => {
                   <TableCell className="py-1 pr-3 font-mono">
                     {row.expiry} ({row.dte})
                   </TableCell>
-                  {row.ivs.map((iv, index) => (
-                    <TableCell
-                      className={numCell}
-                      key={index}
-                      style={
-                        iv === null
-                          ? undefined
-                          : {
-                              backgroundColor: `color-mix(in oklab, var(--primary) ${Math.round((iv / surfaceMax) * 45)}%, transparent)`,
-                            }
-                      }
-                      title={ivTitle(iv)}
-                    >
-                      {pct(iv)}
-                    </TableCell>
-                  ))}
+                  {row.ivs.map((iv, index) => {
+                    const hidden = arbitrage.hiddenSurface.some(
+                      (cell) =>
+                        cell.expiry === row.expiry &&
+                        cell.moneyness === section.surface.moneyness[index]
+                    );
+                    return (
+                      <TableCell
+                        className={numCell}
+                        key={index}
+                        style={
+                          iv === null
+                            ? undefined
+                            : {
+                                backgroundColor: `color-mix(in oklab, var(--primary) ${Math.round((iv / surfaceMax) * 45)}%, transparent)`,
+                              }
+                        }
+                        title={hidden ? FLAGGED_TITLE : ivTitle(iv)}
+                      >
+                        {hidden ? FLAGGED : pct(iv)}
+                      </TableCell>
+                    );
+                  })}
                 </TableRow>
               ))}
             </TableBody>

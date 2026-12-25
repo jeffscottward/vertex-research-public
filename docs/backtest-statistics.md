@@ -22,6 +22,15 @@ The bootstrap p-value uses the centred bootstrap distribution: `p = (1 + #{theta
 
 Minimum input: three returns with some variation. With fewer, the section says so.
 
+## Uncertainty and conformal intervals (Validation tab)
+
+Implemented in `packages/api/src/quant-lab/quant-uncertainty.ts` and displayed below Significance on the Validation tab (`UncertaintyPanel`). All values are research-only (`advisoryOnly: true`) and never size or authorize a trade.
+
+| Diagnostic | Method | Output |
+| --- | --- | --- |
+| Bayesian return posterior | Conjugate Normal-Inverse-Gamma update with a skeptical zero-mean prior (`priorMean = 0`, `priorStrength = 2`, `priorShape = 2`, empirical-Bayes variance scale `(priorShape - 1) * s^2`). Yields exact Student-t posterior credible intervals and posterior predictive intervals without MCMC dependencies. Needs 5 returns with non-zero variation. | Posterior mean, shrinkage factor `n / (n + 2)`, 90% and 95% credible intervals, posterior probability `P(mean > 0)`, 90% posterior predictive interval, and next-period probability `P(next > 0)` |
+| Conformal prediction intervals | Strictly causal rolling sequential split conformal intervals targeting 90% coverage (`alpha = 0.10`) using a trailing mean forecast window (`min(20, max(5, floor(n / 5)))`) and trailing absolute-residual calibration window (`min(60, max(10, floor(n / 2)))`). Distribution-free finite-sample intervals without Gaussian assumptions. Needs 20 returns with non-zero variation. | Out-of-sample empirical coverage, coverage gap, status (`calibrated`, `undercovered`, `overcovered`), mean interval width, and next-period 90% prediction band |
+
 ## Multiple testing (Validation tab)
 
 A backtest is one trial among all the backtests run for the same idea. The trial ledger of a backtest is every result recorded for its strategy. A result without a strategy link uses its ledger task instead. The database computes the per-period return mean and standard deviation of each other result (`trialLedger` in `packages/db/src/server/repositories.ts`). It reads the newest 49 other results (this bounds the cost of the detail view); the trial count uses all of them. The `backtests.record` response omits this section (`multipleTesting: null`); `backtests.get` computes it.

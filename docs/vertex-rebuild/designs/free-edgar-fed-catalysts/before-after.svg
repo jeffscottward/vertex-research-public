@@ -1276,7 +1276,7 @@
     font-family="ui-sans-serif, sans-serif"
     font-size="11"
   >
-    Migration 0125 · Role-guarded GRANT + refusal-on-data rollback · Guest &amp;
+    Migration 0127 · Role-guarded GRANT + refusal-on-data rollback · Guest &amp;
     Viewer read-only · Zero trading/order paths touched
   </text>
 </svg>

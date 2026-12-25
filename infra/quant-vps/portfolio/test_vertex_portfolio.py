@@ -232,8 +232,45 @@ class SnapshotTest(unittest.TestCase):
         self.assertEqual(d["ordersAsOf"], self.clock.t)
         self.assertEqual(set(d), {"schema", "source", "clientId", "version", "generatedAt", "state", "connected",
                                   "lastError", "accountMode", "modeSource", "modeConfirmedAt", "modeError",
-                                  "stateSince", "accountCount", "dataAsOf", "ordersAsOf", "summary",
+                                  "stateSince", "accountCount", "dataAsOf", "ordersAsOf", "summaryAsOf", "summary", "highestMarginUse",
                                   "pnl", "positions", "orders", "completed", "executions", "errors"})
+
+    def test_highest_margin_use_is_per_account(self):
+        self.assertIsNone(self.doc["highestMarginUse"])
+
+        def send(acct, maint, equity):
+            self.state.accountSummary(1, acct, "MaintMarginReq", maint, "USD")
+            self.state.accountSummary(1, acct, "EquityWithLoanValue", equity, "USD")
+            return self.state.snapshot()["highestMarginUse"]
+
+        first = {"MaintMarginReq": 9500.0, "EquityWithLoanValue": 10000.0}
+        # The other managed account sent nothing, or no equity: 95% is only the lowest possible value.
+        self.assertEqual(send("DU1111111", "9500", "10000"), dict(first, complete=False))
+        self.assertEqual(send("DU2222222", "0", ""), dict(first, complete=False))
+        self.state.summary.pop("DU2222222")
+        self.assertEqual(self.state.snapshot()["highestMarginUse"], dict(first, complete=False))
+        # The total is 8.6%, but the first account is at 95%.
+        self.assertEqual(send("DU2222222", "0", "100000"), dict(first, complete=True))
+        self.assertEqual(send("DU2222222", "5", "-1"),
+                         {"MaintMarginReq": 5.0, "EquityWithLoanValue": -1.0, "complete": True})
+        self.state.set_state("disconnected")
+        self.assertIsNone(self.state.snapshot()["highestMarginUse"])
+
+    def test_summary_time_follows_account_values_only(self):
+        # P&L and price callbacks keep dataAsOf current; they must not hide stopped margin values.
+        sent = self.clock.t
+        self.clock.t += 600
+        self.state.pnl(9002, 13.0, 101.0, 0.0)
+        snap = self.state.snapshot()
+        self.assertEqual((snap["dataAsOf"], snap["summaryAsOf"]), (sent + 600, sent))
+        self.state.accountSummary(1, "DU1111111", "NotRequested", "1", "")
+        self.assertEqual(self.state.snapshot()["summaryAsOf"], sent)
+        self.state.accountSummary(1, "DU1111111", "MaintMarginReq", "10", "USD")
+        self.assertEqual(self.state.snapshot()["summaryAsOf"], sent + 600)
+        self.state.set_state("disconnected")
+        self.assertIsNone(self.state.snapshot()["summaryAsOf"])
+        self.state.reset()
+        self.assertIsNone(self.state.summary_ts)
 
     def test_main_account_and_summary(self):
         self.assertEqual(self.state.main_acct, "DU1111111")

@@ -17,7 +17,9 @@ import { readCappedText } from "./portfolio-monitor.ts";
 // Yahoo Finance adapter for the options chain port (public GET, read-only). Yahoo's options
 // endpoint needs a session cookie and a matching "crumb" token: the adapter gets both once,
 // keeps them in memory, and renews them once when Yahoo answers HTTP 401. Neither value is
-// returned, logged or put into an error message.
+// returned, logged or put into an error message. HTTP 429 is Yahoo's refusal: the adapter then
+// sends nothing for a while (Retry-After, else REFUSED_PAUSE_MS) and says so. It never changes its
+// user agent to get around a refusal.
 
 export type YahooFetch = (
   input: string,
@@ -26,6 +28,7 @@ export type YahooFetch = (
 
 export type YahooOptionsSourceOptions = Readonly<{
   fetch?: YahooFetch;
+  now?: () => Date;
   timeoutMs?: number;
 }>;
 
@@ -36,6 +39,9 @@ const USER_AGENT =
   "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36";
 const MAX_BYTES = 6 * 1024 * 1024;
 const TIMEOUT_MS = 10_000;
+// The pause after HTTP 429 when Yahoo names no Retry-After, and the longest one it can ask for.
+const REFUSED_PAUSE_MS = 10 * 60_000;
+const REFUSED_PAUSE_MAX_MS = 60 * 60_000;
 // Added to two fetch timeouts before a read stops waiting for a session start of another request.
 const SESSION_WAIT_MARGIN_MS = 2000;
 
@@ -175,6 +181,22 @@ const cookieHeader = (response: Response): string =>
     .filter((pair) => pair.includes("="))
     .join("; ");
 
+// Retry-After as a number of seconds; Yahoo's other form (a date) gets the default pause.
+const refusedPauseMs = (response: Response): number => {
+  const seconds = Number(response.headers.get("retry-after") ?? "");
+  return seconds > 0
+    ? Math.min(seconds * 1000, REFUSED_PAUSE_MAX_MS)
+    : REFUSED_PAUSE_MS;
+};
+
+const noAnswer = (message: string): OptionsChainSourceError =>
+  new OptionsChainSourceError("UNAVAILABLE", message);
+
+const refusedError = (): OptionsChainSourceError =>
+  noAnswer(
+    "Yahoo refuses requests from this server (HTTP 429); paused, retries later"
+  );
+
 /** Yahoo options adapter. One session (cookie + crumb) per adapter instance. */
 export const createYahooOptionsSource = (
   options: YahooOptionsSourceOptions = {}
@@ -182,12 +204,21 @@ export const createYahooOptionsSource = (
   const doFetch: YahooFetch =
     options.fetch ?? ((input, init) => globalThis.fetch(input, init));
   const timeoutMs = options.timeoutMs ?? TIMEOUT_MS;
+  const now = options.now ?? (() => new Date());
+  let refusedUntilMs = 0;
+  const refuse = (
+    response: Response
+  ): Effect.Effect<never, OptionsChainSourceError> => {
+    // Reads run in parallel: a shorter pause never ends a longer one early.
+    refusedUntilMs = Math.max(
+      refusedUntilMs,
+      now().getTime() + refusedPauseMs(response)
+    );
+    return Effect.fail(refusedError());
+  };
   let session: Promise<Session> | null = null;
   const requestFailedError = () =>
-    new OptionsChainSourceError(
-      "UNAVAILABLE",
-      "Yahoo options request failed or timed out"
-    );
+    noAnswer("Yahoo options request failed or timed out");
 
   const readTextEffect = (
     response: Response
@@ -207,23 +238,35 @@ export const createYahooOptionsSource = (
         ),
     });
 
-  /** Keeps one timeout scope active across both response headers and body streaming. */
+  /**
+   * Keeps one timeout scope active across both response headers and body streaming. Every request
+   * goes through here: HTTP 429 starts the pause, and none leaves during it.
+   */
   const scopedGetEffect = <A>(
     url: string,
     headers: Record<string, string>,
     consume: (response: Response) => Effect.Effect<A, OptionsChainSourceError>
   ): Effect.Effect<A, OptionsChainSourceError> =>
-    withAbortTimeoutEffect(timeoutMs, (signal) =>
-      fetchWithSignalEffect(
-        doFetch,
-        url,
-        {
-          headers: { "user-agent": USER_AGENT, ...headers },
-          method: "GET",
-          redirect: "manual",
-        },
-        signal
-      ).pipe(Effect.mapError(requestFailedError), Effect.flatMap(consume))
+    Effect.suspend(() =>
+      now().getTime() < refusedUntilMs
+        ? Effect.fail(refusedError())
+        : withAbortTimeoutEffect(timeoutMs, (signal) =>
+            fetchWithSignalEffect(
+              doFetch,
+              url,
+              {
+                headers: { "user-agent": USER_AGENT, ...headers },
+                method: "GET",
+                redirect: "manual",
+              },
+              signal
+            ).pipe(
+              Effect.mapError(requestFailedError),
+              Effect.flatMap((response) =>
+                response.status === 429 ? refuse(response) : consume(response)
+              )
+            )
+          )
     );
   const openSessionEffect: Effect.Effect<Session, OptionsChainSourceError> =
     Effect.gen(function* () {
@@ -232,12 +275,7 @@ export const createYahooOptionsSource = (
         Effect.succeed(cookieHeader(response))
       );
       if (cookie === "") {
-        return yield* Effect.fail(
-          new OptionsChainSourceError(
-            "UNAVAILABLE",
-            "Yahoo did not start a session"
-          )
-        );
+        return yield* Effect.fail(noAnswer("Yahoo did not start a session"));
       }
       const crumb = yield* scopedGetEffect(CRUMB_URL, { cookie }, (response) =>
         response.status === 200
@@ -246,10 +284,7 @@ export const createYahooOptionsSource = (
       );
       if (!/^[\w./-]{1,64}$/u.test(crumb)) {
         return yield* Effect.fail(
-          new OptionsChainSourceError(
-            "UNAVAILABLE",
-            "Yahoo did not issue a session token"
-          )
+          noAnswer("Yahoo did not issue a session token")
         );
       }
       return { cookie, crumb };
@@ -313,12 +348,9 @@ export const createYahooOptionsSource = (
               )
             );
           }
-          if (response.status === 429 || response.status >= 500) {
+          if (response.status >= 500) {
             return Effect.fail(
-              new OptionsChainSourceError(
-                "UNAVAILABLE",
-                `Yahoo options returned HTTP ${response.status}`
-              )
+              noAnswer(`Yahoo options returned HTTP ${response.status}`)
             );
           }
           if (response.status !== 200) {

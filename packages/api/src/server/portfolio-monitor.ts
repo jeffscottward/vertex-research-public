@@ -172,6 +172,18 @@ export const VertexPortfolioUpstreamSchema = z
     accountCount: z.number().int().nonnegative(),
     dataAsOf: epoch.nullable(),
     ordersAsOf: epoch.nullable(),
+    // Service 1.2.0 and later: the last account summary callback.
+    summaryAsOf: epoch.nullable().optional(),
+    // Service 1.2.0 and later: margin values of the account with the highest margin use.
+    highestMarginUse: z
+      .object({
+        EquityWithLoanValue: z.number().finite(),
+        MaintMarginReq: z.number().finite(),
+        complete: z.boolean(),
+      })
+      .strict()
+      .nullable()
+      .optional(),
     summary: z.partialRecord(z.enum(SUMMARY_TAGS), z.number().finite()),
     pnl: z
       .object({
@@ -454,8 +466,10 @@ export const withholdOnModeMismatch = (
           connected: false,
           dataAsOf: null,
           ordersAsOf: null,
+          marginAsOf: null,
         },
         summary: toSummary({}),
+        highestMarginUse: null,
         pnl: { daily: null, unrealized: null, realized: null },
         positions: [],
         orders: [],
@@ -488,6 +502,9 @@ export const toPortfolioMonitorOutput = (
           ? iso(document.generatedAt)
           : isoOrNull(document.dataAsOf),
       ordersAsOf: isoOrNull(document.ordersAsOf),
+      ...(document.summaryAsOf === undefined
+        ? {}
+        : { marginAsOf: isoOrNull(document.summaryAsOf) }),
       generatedAt: iso(document.generatedAt),
       receivedAt: receivedAt.toISOString(),
       lastError:
@@ -507,6 +524,19 @@ export const toPortfolioMonitorOutput = (
       count: document.accountCount,
     }),
     summary: toSummary(document.summary),
+    ...(document.highestMarginUse === undefined
+      ? {}
+      : {
+          highestMarginUse:
+            document.highestMarginUse === null
+              ? null
+              : {
+                  complete: document.highestMarginUse.complete,
+                  equityWithLoanValue:
+                    document.highestMarginUse.EquityWithLoanValue,
+                  maintMarginReq: document.highestMarginUse.MaintMarginReq,
+                },
+        }),
     pnl: {
       daily: nn(document.pnl.daily),
       unrealized: nn(document.pnl.unrealized),

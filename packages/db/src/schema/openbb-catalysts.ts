@@ -12,7 +12,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { utcTimestamp } from "./timestamp.ts";
 
-// Free EDGAR & Fed research catalyst tables (migration 0125_openbb_edgar_fed_catalysts).
+// Free EDGAR & Fed research catalyst tables (migration 0127_openbb_edgar_fed_catalysts).
 // Research only: federalreserve.gov FOMC statements & SEP dot-plot medians, SEC EDGAR
 // 10-K/10-Q forensic section diffs, and SEC EDGAR IPO lockup / secondary / shelf / ATM filings.
 // Nothing here opens share positions or places orders.

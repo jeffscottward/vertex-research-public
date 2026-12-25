@@ -32,10 +32,10 @@ research capabilities identified in the quants.md 94-skill audit:
 
 ## Migration and rollback
 
-- Migration `0125_openbb_edgar_fed_catalysts.sql` creates `openbb_fomc_statements`, `openbb_fomc_dot_plot`,
+- Migration `0127_openbb_edgar_fed_catalysts.sql` creates `openbb_fomc_statements`, `openbb_fomc_dot_plot`,
   `openbb_sec_forensic_sections`, and `openbb_sec_equity_catalysts` with primary keys, indexes, strict CHECK
   constraints, and role-guarded `GRANT SELECT, INSERT, UPDATE, DELETE ... TO "vertex_research"`.
-- Rollback `packages/db/rollback/0125_openbb_edgar_fed_catalysts.down.sql` refuses to drop tables while any
+- Rollback `packages/db/rollback/0127_openbb_edgar_fed_catalysts.down.sql` refuses to drop tables while any
   row exists.
 
 ## Fresh-context review

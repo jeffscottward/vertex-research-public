@@ -1,0 +1,476 @@
+import type { OptionChainSnapshotReadResult } from "@darkfactory/db/server";
+import { describe, expect, it } from "vitest";
+
+import {
+  OptionsChainOutputSchema,
+  OptionsStoredQuotesSchema,
+} from "../contracts/options-chain.ts";
+import type {
+  OptionQuote,
+  OptionsChainSnapshot,
+  OptionsStoredQuoteSnapshot,
+} from "../server/options-chain-source.ts";
+import { buildOptionsSpread } from "../server/options-spread.ts";
+import { priceCrr } from "./binomial-tree.ts";
+import {
+  mergeOptionsChain,
+  type OptionsChainReads,
+} from "./options-chain-merge.ts";
+import {
+  chainModelPrices,
+  storedModelPrices,
+  withModelPrices,
+} from "./options-chain-model.ts";
+import {
+  needsStoredQuotes,
+  noStoredQuotes,
+  olderStoredRuns,
+  STORED_QUOTE_MAX_AGE_MS,
+  storedQuotesFrom,
+} from "./options-chain-stored.ts";
+import { computeOptionsExpectedMove } from "./options-expected-move.ts";
+
+// 14:00 New York time on a trading day, and that evening.
+const SNAPSHOT_AT = new Date("2026-11-04T19:00:00.000Z");
+const NOW = new Date("2026-11-05T01:30:00.000Z");
+const EXPIRY = "2026-12-18";
+const OFF = { message: "off in test", status: "off" } as const;
+const REFUSED = {
+  message:
+    "Yahoo refuses requests from this server (HTTP 429); paused, retries later",
+  status: "failed",
+} as const;
+const STRIKES = Array.from({ length: 17 }, (_, index) => 80 + 2.5 * index);
+
+type StoredQuote =
+  OptionChainSnapshotReadResult["expiries"][number]["quotes"][number];
+const storedQuote = (overrides: Partial<StoredQuote> = {}): StoredQuote => ({
+  ask: 1.4,
+  bid: 1.3,
+  iv: 0.3,
+  last: 1.35,
+  openInterest: 10,
+  right: "call",
+  source: "yahoo",
+  strike: 100,
+  volume: 1,
+  ...overrides,
+});
+const stored = (
+  quotes: readonly StoredQuote[] = [storedQuote()],
+  overrides: Partial<OptionChainSnapshotReadResult> = {}
+): OptionChainSnapshotReadResult => ({
+  availableDays: ["2026-11-04"],
+  availableSnapshots: [
+    {
+      expiries: ["2026-10-16", EXPIRY, "2027-12-17"],
+      quoteCount: quotes.length,
+      snapshotAt: SNAPSHOT_AT,
+      source: "yahoo",
+      spot: 100,
+      tradingDay: "2026-11-04",
+    },
+  ],
+  expiries: [
+    {
+      expiry: EXPIRY,
+      quoteCount: quotes.length,
+      quotes,
+      source: "ibkr+yahoo",
+      spot: 100,
+    },
+  ],
+  snapshotAt: SNAPSHOT_AT,
+  tradingDay: "2026-11-04",
+  underlying: "DEMO",
+  ...overrides,
+});
+
+const yahooRow = (overrides: Partial<OptionQuote> = {}): OptionQuote => ({
+  ask: 0,
+  bid: 0,
+  change: null,
+  contractSymbol: "DEMO261218C00100000",
+  inTheMoney: false,
+  iv: 0.3,
+  last: 1.2,
+  lastTradeAt: null,
+  openInterest: 5,
+  strike: 100,
+  volume: 1,
+  ...overrides,
+});
+const yahoo = (
+  calls: readonly OptionQuote[],
+  puts: readonly OptionQuote[] = []
+): OptionsChainSnapshot => ({
+  calls,
+  currency: "USD",
+  dividendYield: null,
+  expiries: [EXPIRY],
+  expiry: EXPIRY,
+  puts,
+  quoteTime: null,
+  spot: 100,
+  symbol: "DEMO",
+});
+// Quant Data gives the contracts, IV and the spot; Yahoo refuses.
+const reads = (
+  overrides: Partial<OptionsChainReads> = {},
+  strikes: readonly number[] = [100]
+) => ({
+  ibkr: OFF,
+  nasdaq: OFF,
+  quantdata: {
+    data: {
+      expiries: [EXPIRY],
+      flowFirstPageOnly: false,
+      rows: strikes.flatMap((strike) =>
+        (["call", "put"] as const).map((right) => ({
+          delta: null,
+          expiry: EXPIRY,
+          flow: null,
+          iv: 0.3,
+          openInterest: null,
+          right,
+          strike,
+        }))
+      ),
+      spot: 104,
+      warning: null,
+    },
+    status: "ok",
+  } as const,
+  symbol: "DEMO",
+  yahoo: REFUSED,
+  ...overrides,
+});
+const snapshotOf = (
+  quotes: OptionsStoredQuoteSnapshot["quotes"]
+): OptionsStoredQuoteSnapshot => ({
+  expiry: EXPIRY,
+  quotes,
+  snapshotAt: SNAPSHOT_AT,
+  spot: 100,
+});
+const CALL = { ask: 1.4, bid: 1.3, right: "call", strike: 100 } as const;
+const PUT = { ask: 1.5, bid: 1.4, right: "put", strike: 100 } as const;
+
+describe("needsStoredQuotes", () => {
+  it("is true unless Yahoo has an ask above zero for the expiry", () => {
+    const ok = (data: OptionsChainSnapshot) =>
+      reads({ yahoo: { data, status: "ok" } });
+    expect(needsStoredQuotes(reads(), EXPIRY)).toBe(true);
+    expect(needsStoredQuotes(ok(yahoo([])), EXPIRY)).toBe(true);
+    // Outside market hours Yahoo can send 0 for bid and ask.
+    expect(
+      needsStoredQuotes(
+        ok(yahoo([yahooRow()], [yahooRow({ ask: null })])),
+        EXPIRY
+      )
+    ).toBe(true);
+    const quoted = ok(yahoo([], [yahooRow({ ask: 0.01 })]));
+    expect(needsStoredQuotes(quoted, EXPIRY)).toBe(false);
+    expect(needsStoredQuotes(quoted, "2027-01-15")).toBe(true);
+  });
+});
+
+describe("storedQuotesFrom", () => {
+  it("keeps only usable quotes and says the time, age and source", () => {
+    const read = storedQuotesFrom(
+      stored([
+        storedQuote({ bid: 0 }),
+        storedQuote({ right: "put" }),
+        storedQuote({ ask: null, strike: 101 }),
+        storedQuote({ bid: null, strike: 102 }),
+        storedQuote({ ask: 0, bid: 0, strike: 103 }),
+        storedQuote({ ask: 1, bid: 2, strike: 104 }),
+      ]),
+      EXPIRY,
+      NOW
+    );
+    expect(read.snapshot).toEqual({
+      expiry: EXPIRY,
+      quotes: [
+        { ask: 1.4, bid: 0, right: "call", strike: 100 },
+        { ask: 1.4, bid: 1.3, right: "put", strike: 100 },
+      ],
+      snapshotAt: SNAPSHOT_AT,
+      spot: 100,
+    });
+    expect(OptionsStoredQuotesSchema.parse(read.info)).toEqual({
+      message:
+        "Yahoo Finance gave no bid and ask for this expiry. Stored ones are shown: chain snapshot of 2026-11-04 14:00 New York time, 6 h old, collected from ibkr+yahoo. They are not live quotes.",
+      quoteCount: 2,
+      snapshotAt: "2026-11-04T19:00:00.000Z",
+      source: "ibkr+yahoo",
+    });
+  });
+
+  it("gives the age in minutes, hours or days, and shows nothing older than five days", () => {
+    const after = (ms: number) =>
+      storedQuotesFrom(stored(), EXPIRY, new Date(SNAPSHOT_AT.getTime() + ms));
+    const minute = 60_000;
+    // A collector clock slightly ahead of this server.
+    expect(after(-minute).info.message).toContain(" 0 min old");
+    expect(after(119 * minute).info.message).toContain(" 119 min old");
+    expect(after(120 * minute).info.message).toContain(" 2 h old");
+    expect(after(47.9 * 60 * minute).info.message).toContain(" 47 h old");
+    expect(after(48 * 60 * minute).info.message).toContain(" 2 days old");
+    expect(after(STORED_QUOTE_MAX_AGE_MS).snapshot).not.toBeNull();
+    expect(after(STORED_QUOTE_MAX_AGE_MS + 1)).toEqual({
+      info: {
+        message:
+          "Yahoo Finance gave no bid and ask for this expiry. The newest stored ones are from 2026-11-04 14:00 New York time (5 days old): too old to show.",
+        quoteCount: 0,
+        snapshotAt: "2026-11-04T19:00:00.000Z",
+        source: null,
+      },
+      snapshot: null,
+    });
+  });
+
+  it("says which expiries are stored when this one is not", () => {
+    const missing = stored([], { expiries: [], snapshotAt: null });
+    expect(storedQuotesFrom(missing, "2026-11-06", NOW).info).toEqual({
+      message:
+        "Yahoo Finance gave no bid and ask for this expiry. No stored chain of it either: the newest one (2026-11-04 14:00 New York time) has 2026-12-18, 2027-12-17.",
+      quoteCount: 0,
+      snapshotAt: null,
+      source: null,
+    });
+    const none =
+      "Yahoo Finance gave no bid and ask for this expiry. No stored chain of DEMO with an open expiry either.";
+    expect(
+      storedQuotesFrom({ ...missing, availableSnapshots: [] }, EXPIRY, NOW).info
+        .message
+    ).toBe(none);
+    expect(
+      storedQuotesFrom(missing, EXPIRY, new Date("2028-01-03T15:00:00Z")).info
+        .message
+    ).toBe(none);
+  });
+
+  it("says when the stored chain has no usable quote, within the message limit", () => {
+    expect(
+      storedQuotesFrom(stored([storedQuote({ ask: 0 })]), EXPIRY, NOW)
+    ).toMatchObject({
+      info: {
+        message:
+          "Yahoo Finance gave no bid and ask for this expiry. The stored chain of 2026-11-04 14:00 New York time has none either.",
+        quoteCount: 0,
+      },
+      snapshot: null,
+    });
+    // The most expiries one snapshot can hold.
+    const expiries = Array.from(
+      { length: 20 },
+      (_, index) => `2027-01-${String(index + 1).padStart(2, "0")}`
+    );
+    const run = stored().availableSnapshots.map((item) => ({
+      ...item,
+      expiries,
+    }));
+    const { info } = storedQuotesFrom(
+      stored([], { availableSnapshots: run, expiries: [], snapshotAt: null }),
+      EXPIRY,
+      NOW
+    );
+    expect(OptionsStoredQuotesSchema.parse(info).message).toContain(
+      "2027-01-20"
+    );
+    expect(noStoredQuotes("Reason.").snapshot).toBeNull();
+  });
+});
+
+describe("olderStoredRuns", () => {
+  it("gives up to three older runs of the expiry within five days, newest first", () => {
+    const [run] = stored().availableSnapshots;
+    const hoursBefore = (hours: number) =>
+      new Date(SNAPSHOT_AT.getTime() - hours * 3_600_000);
+    const runs = [0, 2, 24, 26, 48].map((hours) => ({
+      ...(run as NonNullable<typeof run>),
+      ...(hours === 2 ? { expiries: ["2027-12-17"] } : {}),
+      snapshotAt: hoursBefore(hours),
+    }));
+    const read = stored([], { availableSnapshots: runs });
+    expect(olderStoredRuns(read, EXPIRY, NOW)).toEqual(
+      [24, 26, 48].map(hoursBefore)
+    );
+    const many = [...runs, { ...runs[4], snapshotAt: hoursBefore(50) }];
+    expect(
+      olderStoredRuns(
+        stored([], { availableSnapshots: many as typeof runs }),
+        EXPIRY,
+        NOW
+      )
+    ).toHaveLength(3);
+    // 4 days and 19 hours later only the first two are young enough.
+    expect(
+      olderStoredRuns(read, EXPIRY, new Date(NOW.getTime() + 87 * 3_600_000))
+    ).toEqual([24, 26].map(hoursBefore));
+    expect(olderStoredRuns({ ...read, snapshotAt: null }, EXPIRY, NOW)).toEqual(
+      []
+    );
+  });
+});
+
+describe("mergeOptionsChain with stored quotes", () => {
+  it("fills missing bid and ask of listed contracts, tags them and keeps lambda empty", () => {
+    const chain = mergeOptionsChain(
+      {
+        ...reads(),
+        stored: snapshotOf([CALL, { ...CALL, strike: 110 }]),
+      },
+      EXPIRY,
+      NOW
+    );
+    expect(OptionsChainOutputSchema.parse(chain)).toEqual(chain);
+    const atm = chain.rows.find((row) => row.strike === 100);
+    expect(atm?.call).toMatchObject({
+      ask: 1.4,
+      bid: 1.3,
+      greeks: { lambda: null },
+      sources: { iv: "quantdata", quote: "stored" },
+    });
+    expect(atm?.put).toMatchObject({
+      ask: null,
+      bid: null,
+      sources: { quote: null },
+    });
+    // A strike that only the stored chain has is not added.
+    expect(chain.rows.map((row) => row.strike)).toEqual([100]);
+    expect(chain.notes[0]).toContain(
+      "Bid and ask: stored snapshot for 1 (of 2 contracts)."
+    );
+  });
+
+  it("prefers IBKR, then a Yahoo pair with an ask, over a stored pair", () => {
+    const live = { ask: 2.2, bid: 2.1, right: "put", strike: 100 } as const;
+    const chain = mergeOptionsChain(
+      {
+        ...reads({
+          ibkr: {
+            data: {
+              asOf: "2026-11-05T01:29:58Z",
+              expiries: [EXPIRY],
+              expiry: EXPIRY,
+              quotes: [live],
+              spot: 104,
+              warning: null,
+            },
+            status: "ok",
+          },
+          yahoo: {
+            data: yahoo([
+              yahooRow(),
+              yahooRow({ ask: 0.9, strike: 105 }),
+              yahooRow({ strike: 110 }),
+            ]),
+            status: "ok",
+          },
+        }),
+        stored: snapshotOf([CALL, PUT, { ...CALL, strike: 105 }]),
+      },
+      EXPIRY,
+      NOW
+    );
+    const quote = (strike: number, right: "call" | "put") => {
+      const contract = chain.rows.find((row) => row.strike === strike)?.[right];
+      return [contract?.bid, contract?.ask, contract?.sources.quote];
+    };
+    // Yahoo's 0 and 0 gives way; without a stored quote it stays.
+    expect(quote(100, "call")).toEqual([1.3, 1.4, "stored"]);
+    expect(quote(100, "put")).toEqual([2.1, 2.2, "ibkr"]);
+    expect(quote(105, "call")).toEqual([0, 0.9, "yahoo"]);
+    expect(quote(110, "call")).toEqual([0, 0, "yahoo"]);
+  });
+
+  it("ignores a stored chain of another expiry", () => {
+    const chain = mergeOptionsChain(
+      { ...reads(), stored: { ...snapshotOf([CALL]), expiry: "2027-12-17" } },
+      EXPIRY,
+      NOW
+    );
+    expect(chain.rows[0]?.call?.sources.quote).toBeNull();
+  });
+});
+
+describe("readers that need a current price", () => {
+  // The stored strike 104 is nearer the spot (104) than the only listed one (100).
+  const chain = mergeOptionsChain(
+    {
+      ...reads(),
+      stored: snapshotOf([
+        CALL,
+        PUT,
+        { ...CALL, strike: 104 },
+        { ...PUT, strike: 104 },
+      ]),
+    },
+    EXPIRY,
+    NOW
+  );
+
+  it("expected move uses IV, never a stored straddle", () => {
+    const { band } = computeOptionsExpectedMove(chain, NOW);
+    expect(band).toMatchObject({
+      atmStrike: 100,
+      basis: "atm_iv_model",
+      straddlePrice: null,
+    });
+    const without = mergeOptionsChain(reads(), EXPIRY, NOW);
+    expect(band).toEqual(computeOptionsExpectedMove(without, NOW).band);
+  });
+
+  it("the spread is not priced from stored quotes", () => {
+    const spread = buildOptionsSpread(
+      chain,
+      {
+        expiry: EXPIRY,
+        longStrike: 100,
+        right: "call",
+        shortStrike: 105,
+        symbol: "DEMO",
+      },
+      { readFailure: "no closes in test" }
+    );
+    expect(spread).toMatchObject({
+      quotes: null,
+      quotesUnavailable: "Only a stored bid and ask for the 100 call",
+    });
+  });
+});
+
+describe("stored model prices", () => {
+  it("uses the spot and time of the snapshot, so a later move is not a gap", () => {
+    // American prices at 30 % volatility and a spot of 100, 44 days before expiry.
+    const quotes = STRIKES.flatMap((strike) => {
+      const tree = priceCrr(100, strike, 44 / 365, 0.04, 0, 0.3, 200);
+      return (["call", "put"] as const).map((right) => {
+        const mid = right === "call" ? tree.americanCall : tree.americanPut;
+        return { ask: mid + 0.01, bid: mid - 0.01, right, strike };
+      });
+    });
+    const snapshot = snapshotOf(quotes);
+    // The spot shown with the chain is 104.
+    const chain = mergeOptionsChain(
+      { ...reads({}, STRIKES), stored: snapshot },
+      EXPIRY,
+      NOW
+    );
+    const live = chainModelPrices(chain, null, NOW);
+    expect(live).toEqual({ delayed: new Map(), live: new Map() });
+    const priced = withModelPrices(
+      chain,
+      live,
+      storedModelPrices(chain, snapshot)
+    );
+    const gaps = priced.rows.flatMap(({ call, put }) =>
+      [call, put].flatMap((item) => (item?.model ? [item.model.gap ?? 9] : []))
+    );
+    expect(gaps).toHaveLength(2 * (STRIKES.length - 2));
+    for (const gap of gaps) expect(Math.abs(gap)).toBeLessThan(0.05);
+    expect(withModelPrices(chain, live)).toEqual(chain);
+  });
+});

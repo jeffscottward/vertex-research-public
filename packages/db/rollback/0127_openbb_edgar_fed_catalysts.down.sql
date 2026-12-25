@@ -1,4 +1,4 @@
--- Reversal of 0125_openbb_edgar_fed_catalysts: drops the four EDGAR & Fed catalyst OpenBB tables.
+-- Reversal of 0127_openbb_edgar_fed_catalysts: drops the four EDGAR & Fed catalyst OpenBB tables.
 -- Refuses while rows exist; drops only empty tables.
 -- Drizzle ledger reconciliation is deliberately not automated.
 -- Run with `psql -v ON_ERROR_STOP=1` WITHOUT `--single-transaction` (the file has its own BEGIN/COMMIT).

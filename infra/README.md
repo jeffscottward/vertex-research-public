@@ -6,12 +6,14 @@ Every deployment unit, systemd template, Docker Compose file, and host runbook l
 
 | Path | Target host | Purpose |
 | --- | --- | --- |
-| `infra/quant-vps/` | QuantVPS | Canonical execution-host directory: `web/` (`vertex-web.service`, Caddy proxy, idle-aware deploy/restart and ledger-backfill scripts, `engine-status/`), `lib/` (shared `market-hours-guard.sh` and `install-node-collector.sh` helper used by all 5 Node-bundled QuantVPS collectors), `exec-node/` (Docker Compose for IBKR Gateway + Nautilus Trader), `status/`, `history/`, `odte-quotes/`, `portfolio/`, `recovery/`, `research-lenses/`, `systemd/` |
+| `infra/quant-vps/` | QuantVPS | Canonical execution-host directory: `web/` (`vertex-web.service`, Caddy proxy, idle-aware deploy/restart and ledger-backfill scripts, `engine-status/`), `lib/` (shared `market-hours-guard.sh` and `install-node-collector.sh` helper used by the Node-bundled QuantVPS collectors), `exec-node/` (Docker Compose for IBKR Gateway + Nautilus Trader), `status/`, `history/`, `odte-quotes/`, `portfolio/`, `recovery/`, `research-lenses/`, `systemd/` |
+| `infra/quant-vps/margin-alert/` | QuantVPS | Read-only margin use / stale margin data alert timer (installs to `/opt/vertex-margin-alert`) |
 | `infra/openbb/rig/` | Rig | Scheduled OpenBB research data collector (`vertex-openbb.service`, `tick-runner`) |
 | `infra/openbb/freshness/` | QuantVPS | OpenBB daily price / 1d bar freshness alert timer (installs to `/opt/vertex-openbb-freshness`) |
 | `infra/openbb/overdue/` | QuantVPS | OpenBB & Smart Money source-overdue alert timer (installs to `/opt/vertex-openbb-overdue`) |
 | `infra/flow/quant-vps/` | QuantVPS | SPY/ES sampled flow collector timer (installs to `/opt/vertex-flow`) |
 | `infra/research-screen/quant-vps/` | QuantVPS | Scheduled research screen tick (installs to `/opt/vertex-research-screen`) |
+| `infra/valuation-scan/quant-vps/` | QuantVPS | Weekday whole-market valuation scan collector (installs to `/opt/vertex-valuation-scan`) |
 | `infra/sector-rotation/quant-vps/` | QuantVPS | Live sector rotation collector timer (installs to `/opt/vertex-sector-rotation`) |
 | `infra/sector-rotation/` | Rig (inactive) | Legacy rig user-unit template (disabled; QuantVPS `quant-vps/` is live) |
 | `infra/autopilot/` | QuantVPS / Rig | Autopilot tick timer aligned to `:00` with `vertex-flow.timer` |

@@ -105,6 +105,7 @@ tests/test_nautilus_backtest_batch_crash.py
 tests/test_qc_ports_options.py
 tests/test_qc_ports_calendar.py
 tests/test_qc_ports_data.py
+tests/test_qc_ports_last_close.py
 tests/test_qc_ports_book.py
 tests/test_qc_ports_ledger.py
 tests/test_qc_ports_nautilus.py
@@ -130,6 +131,7 @@ tests/test_qc_ports_two_expiry.py
 tests/test_qc_ports_forms_intraday.py
 tests/test_qc_ports_intraday.py
 tests/test_volspike_study.py
+tests/test_failed_break.py
 tests/test_noise_band.py
 tests/test_noise_band_0dte.py
 tests/test_noise_band_futures.py
@@ -210,3 +212,4 @@ tests/test_step_checkpoints_reaper.py
 tests/test_gate_profiles.py
 tests/test_gate_profiles_v2_wiring.py
 tests/test_calls_vs_spreads.py
+tests/test_tradetrap_eval.py

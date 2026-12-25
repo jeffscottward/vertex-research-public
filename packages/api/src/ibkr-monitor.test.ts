@@ -30,6 +30,7 @@ import {
 } from "./server/ibkr-monitor.ts";
 import { MCP_TOOLS } from "./server/mcp.ts";
 import { AGENT_API_KEY_READ_PROCEDURES } from "./server/operator-access.ts";
+import { setPortfolioRiskOptionsForTesting } from "./server/portfolio-risk.ts";
 
 // Fictional account data only. The account-code-shaped string is a synthetic test value.
 const at = new Date("2026-10-21T14:00:05.000Z");
@@ -762,6 +763,152 @@ const expectCode = async (
     expect(error).toMatchObject({ code, status });
   }
 };
+
+describe("ibkrMonitor.riskReport procedure", () => {
+  afterEach(() => {
+    setPortfolioRiskOptionsForTesting({});
+  });
+
+  it("is operator-only and never calls upstream for denied callers", async () => {
+    const doFetch = vi.fn(async () => jsonResponse(upstream()));
+    setIbkrMonitorFetchOptionsForTesting({ fetch: doFetch, now: () => at });
+    await expectCode(
+      clientFor(null, BASE).ibkrMonitor.riskReport({}),
+      "UNAUTHORIZED",
+      401
+    );
+    await expectCode(
+      clientFor(session("outsider"), BASE).ibkrMonitor.riskReport({}),
+      "FORBIDDEN",
+      403
+    );
+    expect(doFetch).not.toHaveBeenCalled();
+  });
+
+  it("reports the ibkr-monitor positions and names the missing history", async () => {
+    setIbkrMonitorFetchOptionsForTesting({
+      fetch: async () => jsonResponse(upstream()),
+      now: () => at,
+    });
+    setPortfolioRiskOptionsForTesting({ now: () => at });
+    const report = await clientFor(
+      session("operator"),
+      BASE
+    ).ibkrMonitor.riskReport({});
+    expect(report.asOf).toBe(at.toISOString());
+    expect(report.summary).toHaveLength(3);
+    expect(report.valueAtRisk).toBeNull();
+    expect(report.coverage.modelled).toBeGreaterThan(0);
+    // VERTEX_HISTORY_URL is not set in this context: every symbol says why it has no closes.
+    expect(report.coverage.missingHistory[0]?.symbol).toBe("SPY");
+    expect(
+      report.coverage.missingHistory.every((row) => row.reason.length > 0)
+    ).toBe(true);
+    setPortfolioRiskOptionsForTesting({});
+    const later = await clientFor(
+      session("operator"),
+      BASE
+    ).ibkrMonitor.riskReport({});
+    expect(later.asOf).not.toBe(at.toISOString());
+    await expectCode(
+      clientFor(session("operator"), null).ibkrMonitor.riskReport({}),
+      "NOT_CONFIGURED",
+      503
+    );
+  });
+});
+
+describe("ibkrMonitor.riskReport share risk", () => {
+  afterEach(() => {
+    setPortfolioRiskOptionsForTesting({});
+  });
+
+  const shortCall = (id: string, symbol: string) => ({
+    ...upstream().positions[0],
+    desc: `${symbol} 20270115 100 C`,
+    id,
+    last: 6,
+    marketValue: -600,
+    position: -1,
+    symbol,
+  });
+  const reportOf = async (
+    symbols: readonly string[],
+    doFetch: (url: string) => Promise<Response>
+  ) => {
+    const now = () => at;
+    setIbkrMonitorFetchOptionsForTesting({
+      fetch: async () =>
+        jsonResponse({
+          ...upstream(),
+          positions: symbols.map((symbol, index) =>
+            shortCall(String(3000 + index), symbol)
+          ),
+        }),
+      now,
+    });
+    setPortfolioRiskOptionsForTesting({
+      fetch: async (url) => await doFetch(String(url)),
+      now,
+    });
+    return await clientFor(session("operator"), BASE).ibkrMonitor.riskReport(
+      {}
+    );
+  };
+  const yahoo = (price: number) =>
+    jsonResponse({
+      chart: {
+        result: [
+          {
+            meta: {
+              regularMarketPrice: price,
+              regularMarketTime: at.getTime() / 1000,
+            },
+          },
+        ],
+      },
+    });
+
+  it("uses a Yahoo quote per underlying and names the ones without one", async () => {
+    const urls: string[] = [];
+    const report = await reportOf(["AAA", "BBB", "CCC"], async (url) => {
+      urls.push(url);
+      if (url.includes("/BBB?")) return yahoo(94);
+      if (url.includes("/CCC?")) return new Response("busy", { status: 429 });
+      return jsonResponse({ chart: { result: null } });
+    });
+    expect(urls).toHaveLength(3);
+    expect(
+      report.shareRisk.rows.map((row) => [
+        row.underlying,
+        row.price,
+        row.status,
+      ])
+    ).toEqual([
+      ["AAA", null, "incomplete"],
+      ["CCC", null, "incomplete"],
+      ["BBB", 94, "clear"],
+    ]);
+  });
+
+  it("starts no new quote request after the time budget", async () => {
+    const start = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(start);
+    const symbols = ["A", "B", "C", "D", "E", "F", "G"];
+    let calls = 0;
+    const report = await reportOf(symbols, async () => {
+      calls += 1;
+      clock.mockReturnValue(start + 9000);
+      return yahoo(94);
+    }).finally(() => clock.mockRestore());
+    expect(calls).toBe(5);
+    expect(
+      report.shareRisk.rows
+        .filter((row) => row.price === null)
+        .map((row) => row.underlying)
+    ).toEqual(["F", "G"]);
+  });
+});
 
 describe("ibkrMonitor.snapshot procedure", () => {
   it("is operator-only and never calls upstream for denied callers", async () => {
