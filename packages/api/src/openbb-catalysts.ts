@@ -1010,15 +1010,11 @@ export const computeShortSqueezeDilution = ({
     recentFtdPeakValueUsd = round2(
       Math.max(...recentFtd.map((row) => row.quantity * (row.price ?? 0)))
     );
-    const ftdPctShares =
-      latestSharePoint === undefined
-        ? null
-        : Math.max(
-            ...recentFtd.map((row) => {
-              const shares = sharesOn(row.settlementDate);
-              return shares === null ? 0 : (row.quantity / shares) * 100;
-            })
-          );
+    const ftdPcts = recentFtd.flatMap((row) => {
+      const shares = sharesOn(row.settlementDate);
+      return shares === null ? [] : [(row.quantity / shares) * 100];
+    });
+    const ftdPctShares = ftdPcts.length === 0 ? null : Math.max(...ftdPcts);
     const ftdPts =
       ftdPctShares === null
         ? Math.min(25, Math.round((recentFtdMaxQty / 500_000) * 25))
