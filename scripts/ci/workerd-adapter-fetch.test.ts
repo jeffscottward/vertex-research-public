@@ -24,6 +24,7 @@ import { fetchHistoryDocument } from "../../packages/api/src/server/market-data.
 import { fetchBoundedText } from "../../packages/api/src/server/market-news.ts";
 import { setNautilusArmDependenciesForTesting } from "../../packages/api/src/server/nautilus-arm.ts";
 import { createIbkrOptionsQuoteSource } from "../../packages/api/src/server/options-chain-ibkr.ts";
+import { createHistoryOrderMarket } from "../../packages/api/src/server/order-market.ts";
 import { createNasdaqOptionsOpenInterestSource } from "../../packages/api/src/server/options-chain-nasdaq.ts";
 import { createYahooOptionsSource } from "../../packages/api/src/server/options-chain-yahoo.ts";
 import { fetchPortfolioMonitor } from "../../packages/api/src/server/portfolio-monitor.ts";
@@ -623,6 +624,21 @@ const ADAPTER_CASES: readonly AdapterReplayCase[] = [
         fetch: (url, init) => replayFetch(url, init),
       });
       await ignoreAdapterOutcome(source.read("AAPL", "2026-12-18"));
+    },
+  },
+  {
+    expectManualRedirect: true,
+    file: "packages/api/src/server/order-market.ts",
+    name: "api/order-market: createHistoryOrderMarket",
+    run: async (replayFetch) => {
+      const market = createHistoryOrderMarket(
+        { token: TEST_TOKEN, url: "https://history.example.test" },
+        {
+          fetch: (url, init) => replayFetch(url, init),
+          now: () => US_REGULAR_SESSION,
+        }
+      );
+      await ignoreAdapterOutcome(market.read({ legs: [], symbol: "AAPL" }));
     },
   },
   {
