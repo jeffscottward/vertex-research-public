@@ -225153,9 +225153,16 @@
                     "metrics": {
                       "properties": {
                         "activeShelfOrAtmCount": {
-                          "maximum": 9007199254740991,
-                          "minimum": 0,
-                          "type": "integer"
+                          "anyOf": [
+                            {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "avgShortVolumeRatio20d": {
                           "anyOf": [
@@ -225293,6 +225300,9 @@
                       "type": "array"
                     },
                     "noSharesNote": {
+                      "type": "string"
+                    },
+                    "note": {
                       "type": "string"
                     },
                     "quadrant": {

@@ -1486,6 +1486,84 @@ describe("findings on live data, 2026-12-25", () => {
     expect(both).toBeGreaterThan(alone);
   });
 
+  it("does not score offering filings as checked when only IPO prospectuses are stored", () => {
+    // The market-wide IPO scan stores 424B4 rows of any company; S-3 and 424B5 only of tracked stocks.
+    const lockup = makeCatalyst({ eventDate: "2027-01-05" });
+    const cash = [
+      makeFundamental({ metric: "cash_and_equivalents", value: 10_000_000 }),
+      makeFundamental({ metric: "operating_cash_flow", value: -12_000_000 }),
+    ];
+
+    const alone = score({ catalysts: [lockup] });
+    expect(alone.availableSignals).not.toContain("sec_equity_catalysts");
+    expect(alone.missingSignals).toContain("sec_equity_catalysts");
+    expect(alone.metrics.activeShelfOrAtmCount).toBeNull();
+    expect(alone.note).toMatch(/^No stored S-3 or 424B5 .* EXMP/u);
+    // The lockup stays visible, but it is one signal: no score.
+    expect(alone.metrics.upcomingLockupDays).toBe(13);
+    expect(alone.factors.map((f) => f.code)).toEqual(["sec:upcoming_lockup"]);
+    expect(alone.dilutionScore).toBeNull();
+    expect(alone.dilutionBand).toBe("insufficient_data");
+
+    // Lockup 20 of 20 and a 10-month runway 14 of 20; the 40 offering points do not count.
+    const withCash = score({ catalysts: [lockup], fundamentals: cash });
+    expect(withCash.dilutionScore).toBe(85);
+
+    // A lockup that has ended is no second signal.
+    const ended = makeCatalyst({ eventDate: "2026-12-01" });
+    expect(
+      score({ catalysts: [ended], fundamentals: cash }).dilutionScore
+    ).toBeNull();
+
+    // Nothing stored at all reads the same way.
+    const none = score();
+    expect(none.metrics.activeShelfOrAtmCount).toBeNull();
+    expect(none.note).toBe(alone.note);
+  });
+
+  it("scores 0 of 40 when the filing list was read and holds no recent offering", () => {
+    // Only the per-stock read stores an S-1, so S-3 and 424B5 filings were read too.
+    const out = score({
+      catalysts: [
+        makeCatalyst(),
+        makeCatalyst({
+          accessionNumber: "0001999999-26-000002",
+          eventDate: null,
+          formType: "S-1",
+          lockupBasis: null,
+          lockupDays: null,
+        }),
+      ],
+    });
+    expect(
+      out.factors.find((f) => f.code === "sec:shelf_atm_overhang")
+    ).toMatchObject({
+      detail: "No stored S-3/ATM/secondary filings in past 365 days.",
+      maxPoints: 40,
+      points: 0,
+    });
+    expect(out.availableSignals).toContain("sec_equity_catalysts");
+    expect(out.metrics.activeShelfOrAtmCount).toBe(0);
+    expect(out.dilutionScore).toBe(33);
+    expect(out.note).toBeUndefined();
+  });
+
+  it("scores a stored follow-on offering of a stock outside the tracked list", () => {
+    const out = score({
+      catalysts: [
+        makeCatalyst({
+          catalystKind: "secondary_offering",
+          eventDate: "2026-11-01",
+          filedOn: "2026-11-01",
+        }),
+      ],
+    });
+    expect(out.metrics.activeShelfOrAtmCount).toBe(1);
+    expect(out.availableSignals).toContain("sec_equity_catalysts");
+    expect(out.dilutionScore).toBe(25);
+    expect(out.note).toBeUndefined();
+  });
+
   it("counts a preliminary and final supplement, or a shelf and its amendment, once", () => {
     const offering = (
       filedOn: string,
