@@ -65,6 +65,11 @@ export type { DeployStatusConfig } from "./deploy-status.ts";
 export { resolveDeployStatusConfig } from "./deploy-status.ts";
 export { bridgeQuotesReaderFor } from "./golive-live-quotes.ts";
 export {
+  createHistoryOrderMarket,
+  type OrderMarketPort,
+  type OrderMarketRead,
+} from "./order-market.ts";
+export {
   GUEST_ACCESS_DENIED_MESSAGE,
   GUEST_ALLOWED_PROCEDURES,
   guestAccessInterceptor,

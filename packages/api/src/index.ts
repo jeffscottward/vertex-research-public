@@ -250,6 +250,7 @@ export * from "./contracts/valuation-screen.ts";
 export * from "./contracts/vertex-chart-read.ts";
 export * from "./contracts/vertex-experience.ts";
 export * from "./contracts/vertex-notification-read.ts";
+export * from "./contracts/order-market.ts";
 export * from "./contracts/vertex-orders.ts";
 export * from "./contracts/vertex-research-chat.ts";
 export * from "./contracts/vertex-research-chat-conversation.ts";
@@ -358,6 +359,7 @@ export {
 export * from "./paper-replay.ts";
 export * from "./pick-lists/ibkr-scanner-list.ts";
 export * from "./pick-lists/pick-list-sources.ts";
+export * from "./order-market-prices.ts";
 export * from "./position-option-contract.ts";
 export {
   auditNonEmptyTradeConcentration,

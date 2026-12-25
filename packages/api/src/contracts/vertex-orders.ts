@@ -2,11 +2,17 @@ import { oc } from "@orpc/contract";
 import { z } from "zod";
 
 import { AttachedExitPlanSchema } from "./attached-exit-plan.ts";
+import {
+  OrderMarketCheckSchema,
+  OrderMarketRequestSchema,
+  OrderSymbolSchema as symbol,
+} from "./order-market.ts";
 
 // Owner order screen (Portfolio > Orders). Options only, limit orders only, one order at a time.
 // Every submit and every cancel needs a server-issued confirm token from a preview call, so the
 // browser must show the review screen first. While VERTEX_ORDERS_ENABLED is not "true" every
-// call uses the in-memory mock gateway and nothing reaches IBKR.
+// call uses the in-memory mock gateway and nothing reaches IBKR. The one exception is marketCheck:
+// it reads IBKR market data (never an account or an order) in both modes.
 
 export const VERTEX_ORDERS_ERRORS = {
   AUDIT_UNAVAILABLE: {
@@ -37,12 +43,6 @@ export const VERTEX_ORDERS_ERRORS = {
   UNAUTHORIZED: { message: "Authentication required", status: 401 },
   UPSTREAM_ERROR: { message: "Order gateway request failed", status: 502 },
 } as const;
-
-const symbol = z
-  .string()
-  .trim()
-  .toUpperCase()
-  .regex(/^[A-Z][A-Z0-9.]{0,9}$/, "Symbol must be 1-10 letters");
 
 export const VertexOrderInputSchema = z
   .object({
@@ -358,11 +358,24 @@ const comboSubmit = orders
   .input(VertexComboSubmitInputSchema)
   .output(VertexOrderResultSchema);
 
+const marketCheck = orders
+  .route({
+    method: "POST",
+    operationId: "vertexOrders.marketCheck",
+    path: "/vertex-orders/market-check",
+    summary:
+      "Read-only market checks for one order: halt status, live quotes and price steps",
+    tags,
+  })
+  .input(OrderMarketRequestSchema)
+  .output(OrderMarketCheckSchema);
+
 export const vertexOrdersContract = {
   cancelPreview,
   cancelSubmit,
   comboPreview,
   comboSubmit,
+  marketCheck,
   preview,
   status,
   submit,
