@@ -5,6 +5,10 @@
   viewBox="0 0 1600 930"
   font-family="DejaVu Sans, sans-serif"
 >
+  <title>
+    Before: one refused SPY or QQQ snapshot stops the ES and NQ depth stream.
+    After: only that snapshot is missing.
+  </title>
   <rect width="1600" height="930" fill="#0d1117" />
   <text
     x="60"
