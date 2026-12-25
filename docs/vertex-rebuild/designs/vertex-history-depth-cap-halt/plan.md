@@ -116,13 +116,14 @@ In `test_vertex_history.py`:
 
 - `test_error_309_on_a_one_shot_leaves_the_stream_subscribed` (checks 1 and 3)
 - `test_error_309_on_a_feed_is_retried_with_backoff_until_a_slot_is_free` (checks 2 and 3)
+- `test_the_off_switch_gives_both_slots_back_to_ibkr` (check 4)
 - `test_depth_stream_lifecycle_and_off_switch` (check 4, renamed; the part about the permanent stop is deleted)
 - `test_gateway_error_317_309_and_farm_notices_route_to_depth_feed` (error 309 goes only to its own request)
 - The version checks and one state check in the live order book test change with the code.
 
-The two new tests use the real `IbGateway` with a client that allows 3 slots.
+The three new tests use the real `IbGateway` with a client that allows 3 slots.
 
-Verify: `python3 infra/quant-vps/history/test_vertex_history.py` (215 tests).
+Verify: `python3 infra/quant-vps/history/test_vertex_history.py` (216 tests).
 
 ### Phase 2: documents
 

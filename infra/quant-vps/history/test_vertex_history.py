@@ -4386,6 +4386,18 @@ class DepthStreamAndHistoryTest(unittest.TestCase):
         self.assertEqual((server.peak, ds.reason()), (3, None))
         self.assertEqual({f.state(t[0], ds.reason()) for f in ds.feeds.values()}, {"live"})
 
+    def test_the_off_switch_gives_both_slots_back_to_ibkr(self):
+        t, _gw, server, ds = self._slot_server()
+        ds.step()
+        self.assertEqual((len(server.own), len(server.slots)), (2, 2))
+        with tempfile.TemporaryDirectory() as tmp:
+            ds.off_file = os.path.join(tmp, "depth-off")
+            with open(ds.off_file, "w", encoding="utf-8") as f:
+                f.write("1")
+            t[0] = 1001.0
+            ds.step()
+        self.assertEqual(len(server.own), 0)  # cancelMktDepth was sent for both
+
     def test_error_309_on_a_feed_is_retried_with_backoff_until_a_slot_is_free(self):
         t, gw, server, ds = self._slot_server(held=2)
         for second in range(1500):
