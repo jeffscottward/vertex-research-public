@@ -664,24 +664,39 @@ describe("dailyRedeployment procedures, auth boundaries, and redaction", () => {
     ).toMatchObject({ code: "NOT_FOUND" });
   });
 
-  it("serves plans without the new fields as five gates, no verdict, and an empty blocked list", async () => {
-    const client = makeClient({
-      repo: createInMemoryRepo(),
-      session: makeSession("operator@domain.test"),
-    });
-    expect(
-      await client.dailyRedeployment.ingest(validIngestPayload())
-    ).toMatchObject({
-      allPassedCount: 1,
-      blockedCount: 0,
-      quotesNotLiveCount: 0,
-    });
-    const { plan } = await client.dailyRedeployment.latest({});
-    expect(plan?.blockedProposals).toEqual([]);
-    expect(plan?.bottomVerdict).toBeNull();
-    expect(plan?.positions[0]?.gates).toHaveLength(5);
-    expect(plan?.positions[0]?.allGatesPassed).toBe(true);
-  });
+  it.each([
+    { form: "absent", plan: {}, position: {} },
+    {
+      form: "null",
+      plan: { blockedProposals: null, bottomVerdict: null },
+      position: { bidAskCheck: null },
+    },
+  ])(
+    "serves plans with $form new fields as five gates, no verdict, and an empty blocked list",
+    async ({ plan: planFields, position }) => {
+      const client = makeClient({
+        repo: createInMemoryRepo(),
+        session: makeSession("operator@domain.test"),
+      });
+      expect(
+        await client.dailyRedeployment.ingest(
+          validIngestPayload({
+            ...planFields,
+            positions: [{ ...validIngestPayload().positions[0]!, ...position }],
+          })
+        )
+      ).toMatchObject({
+        allPassedCount: 1,
+        blockedCount: 0,
+        quotesNotLiveCount: 0,
+      });
+      const { plan } = await client.dailyRedeployment.latest({});
+      expect(plan?.blockedProposals).toEqual([]);
+      expect(plan?.bottomVerdict).toBeNull();
+      expect(plan?.positions[0]?.gates).toHaveLength(5);
+      expect(plan?.positions[0]?.allGatesPassed).toBe(true);
+    }
+  );
 
   it("stores and serves the sixth gate, blocked list, and bottom verdict", async () => {
     const repo = createInMemoryRepo();

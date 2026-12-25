@@ -119764,66 +119764,80 @@
                 "additionalProperties": false,
                 "properties": {
                   "blockedProposals": {
-                    "items": {
-                      "additionalProperties": false,
-                      "properties": {
-                        "positionKey": {
-                          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
-                          "type": "string"
-                        },
-                        "reason": {
-                          "maxLength": 400,
-                          "minLength": 1,
-                          "type": "string"
-                        },
-                        "structure": {
-                          "enum": [
-                            "callDebitVertical",
-                            "putDebitVertical",
-                            "putCreditVertical",
-                            "callCreditVertical",
-                            "longCall",
-                            "longPut"
+                    "anyOf": [
+                      {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "positionKey": {
+                              "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+                              "type": "string"
+                            },
+                            "reason": {
+                              "maxLength": 400,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "structure": {
+                              "enum": [
+                                "callDebitVertical",
+                                "putDebitVertical",
+                                "putCreditVertical",
+                                "callCreditVertical",
+                                "longCall",
+                                "longPut"
+                              ],
+                              "type": "string"
+                            },
+                            "symbol": {
+                              "pattern": "^[A-Z]{1,6}(?:[.-][A-Z])?$",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "positionKey",
+                            "reason",
+                            "structure",
+                            "symbol"
                           ],
-                          "type": "string"
+                          "type": "object"
                         },
-                        "symbol": {
-                          "pattern": "^[A-Z]{1,6}(?:[.-][A-Z])?$",
-                          "type": "string"
-                        }
+                        "maxItems": 50,
+                        "type": "array"
                       },
-                      "required": [
-                        "positionKey",
-                        "reason",
-                        "structure",
-                        "symbol"
-                      ],
-                      "type": "object"
-                    },
-                    "maxItems": 50,
-                    "type": "array"
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
                   "bottomVerdict": {
-                    "additionalProperties": false,
-                    "properties": {
-                      "reason": {
-                        "maxLength": 400,
-                        "minLength": 1,
-                        "type": "string"
-                      },
-                      "verdict": {
-                        "enum": [
-                          "wait",
-                          "confirmed_bottom"
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "reason": {
+                            "maxLength": 400,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "verdict": {
+                            "enum": [
+                              "wait",
+                              "confirmed_bottom"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "reason",
+                          "verdict"
                         ],
-                        "type": "string"
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
                       }
-                    },
-                    "required": [
-                      "reason",
-                      "verdict"
-                    ],
-                    "type": "object"
+                    ]
                   },
                   "buckets": {
                     "items": {
@@ -120049,27 +120063,34 @@
                           "type": "string"
                         },
                         "bidAskCheck": {
-                          "additionalProperties": false,
-                          "properties": {
-                            "detail": {
-                              "maxLength": 400,
-                              "minLength": 1,
-                              "type": "string"
-                            },
-                            "status": {
-                              "enum": [
-                                "pass",
-                                "blocked",
-                                "not_live"
+                          "anyOf": [
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "detail": {
+                                  "maxLength": 400,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "status": {
+                                  "enum": [
+                                    "pass",
+                                    "blocked",
+                                    "not_live"
+                                  ],
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "detail",
+                                "status"
                               ],
-                              "type": "string"
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
                             }
-                          },
-                          "required": [
-                            "detail",
-                            "status"
-                          ],
-                          "type": "object"
+                          ]
                         },
                         "bucketId": {
                           "maxLength": 64,

@@ -198,8 +198,8 @@ export const DailyRedeploymentGateVerdictSchema = z
 export const DailyRedeploymentPositionInputSchema = z
   .object({
     action: DailyRedeploymentActionSchema,
-    // Optional: generators older than the bid/ask check do not send it.
-    bidAskCheck: DailyRedeploymentBidAskCheckSchema.optional(),
+    // Absent or null: the generator did not run the bid/ask check.
+    bidAskCheck: DailyRedeploymentBidAskCheckSchema.nullish(),
     bucketId: storableString(1, 64),
     contracts: z.number().int().min(0).max(10_000),
     currentNlvPct: z.number().finite().min(0).max(100),
@@ -231,12 +231,12 @@ export const DailyRedeploymentPositionInputSchema = z
 
 export const DailyRedeploymentIngestInputSchema = z
   .object({
-    // blockedProposals and bottomVerdict are optional so older payloads stay valid.
+    // blockedProposals and bottomVerdict may be absent or null, so older payloads stay valid.
     blockedProposals: z
       .array(DailyRedeploymentBlockedProposalSchema)
       .max(DAILY_REDEPLOYMENT_MAX_BLOCKED_PROPOSALS)
-      .optional(),
-    bottomVerdict: DailyRedeploymentBottomVerdictSchema.optional(),
+      .nullish(),
+    bottomVerdict: DailyRedeploymentBottomVerdictSchema.nullish(),
     buckets: z
       .array(DailyRedeploymentBucketInputSchema)
       .max(DAILY_REDEPLOYMENT_MAX_BUCKETS),

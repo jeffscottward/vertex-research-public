@@ -376,8 +376,8 @@ export type GateEvaluationPositionInput = Readonly<{
     earningsWithin7Days: boolean;
     qualityHoldPassed: boolean;
   }>;
-  /** Generator-reported; undefined on payloads older than the check. */
-  bidAskCheck?: RedeploymentBidAskCheck | undefined;
+  /** Generator-reported; absent or null when the generator did not run the check. */
+  bidAskCheck?: RedeploymentBidAskCheck | null | undefined;
 }>;
 
 export type RedeploymentGateVerdict = Readonly<{
@@ -465,9 +465,9 @@ export const summarizeRedeploymentGates = (
  * Payloads without the check keep their five gates instead of an invented verdict.
  */
 const evaluateBidAskGate = (
-  check: RedeploymentBidAskCheck | undefined
+  check: RedeploymentBidAskCheck | null | undefined
 ): readonly RedeploymentGateVerdict[] =>
-  check === undefined
+  check === undefined || check === null
     ? []
     : [
         {

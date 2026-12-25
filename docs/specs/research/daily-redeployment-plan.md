@@ -238,7 +238,7 @@ Requirement classification: **Host automation** (installed on the private operat
 
 Added 2026-12-24 (card `vertex-portal-redeploy-bid-ask-gate`, migration `0127_redeployment_bid_ask_gate`). Display and proposal intent only: no order, arming, or risk-cap change.
 
-All three `dailyRedeployment.ingest` fields are optional, so older payloads and stored plans stay valid:
+All three `dailyRedeployment.ingest` fields may be absent or `null`, so older payloads and stored plans stay valid:
 
 | Field | Shape | Without the field |
 | --- | --- | --- |
