@@ -183,6 +183,22 @@ describe("halt status", () => {
     expect(marketCheck).toHaveBeenCalledTimes(2);
   });
 
+  it("counts the time an answer was on its way or waited for a suspended page", async () => {
+    let finish: (value: OrderMarketCheck) => void = () => undefined;
+    await render({
+      marketCheck: () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    });
+    await wait(600);
+    vi.setSystemTime(Date.now() + 600_000);
+    finish(check());
+    await wait(0);
+    expect(text()).toContain("Halt status unknown: last read 601 s ago.");
+    expect(button("Middle")).toBeUndefined();
+  });
+
   it("does not look newer when the wall clock is set back", async () => {
     await show(check());
     vi.setSystemTime(Date.now() - 3_600_000);

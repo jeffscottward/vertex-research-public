@@ -228,7 +228,6 @@ export const VerticalTicket = ({
             Net {review.review.netAmount >= 0 ? "debit" : "credit"} $
             {Math.abs(review.review.netAmount).toLocaleString("en-US")}
           </p>
-          <OrderMarketPanel limit={String(checked.limitPrice)} state={market} />
           <FinalGatePanel gate={review.review.finalGate} />
           {review.review.accepted ? (
             <StatusBadge status="success">Passes all order rules</StatusBadge>
@@ -260,6 +259,7 @@ export const VerticalTicket = ({
               </Button>
             )}
           </div>
+          <OrderMarketPanel limit={String(checked.limitPrice)} state={market} />
         </section>
       )}
     </section>

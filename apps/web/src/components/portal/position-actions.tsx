@@ -249,8 +249,8 @@ const PositionOrderDialog = ({
           %)
         </label>
         <OrderMarketPanel
-          className="sm:min-h-64"
-          limit={limit}
+          className="sm:min-h-88"
+          limit={String(review?.review.order.limitPrice ?? limit)}
           locked={[review !== null, busy, sent].some(Boolean)}
           onUse={(chosen) => {
             setMarketable(false);

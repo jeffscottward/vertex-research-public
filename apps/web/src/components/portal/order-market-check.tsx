@@ -61,7 +61,10 @@ const REASONS: Readonly<Record<OrderMarketUnknown | "mixed-steps", string>> = {
 type Read = Readonly<{
   check: OrderMarketCheck;
   key: string;
-  receivedAt: Instant;
+  // When the request was sent: the server cannot count the time its answer needs to get here, or
+  // waits here while the page is suspended. The age is too high by the time of the request, never
+  // too low.
+  sentAt: Instant;
 }>;
 
 // Two clocks, and the larger difference counts: performance.now() can stop while the computer
@@ -120,13 +123,14 @@ export const useOrderMarketCheck = (
     async (wanted: string) => {
       latest.current += 1;
       const turn = latest.current;
+      const sentAt = instant();
       setBusy(true);
       try {
         const check = await gateway.marketCheck(
           JSON.parse(wanted) as OrderMarketRequest
         );
         if (turn !== latest.current) return;
-        setRead({ check, key: wanted, receivedAt: instant() });
+        setRead({ check, key: wanted, sentAt });
         setError(null);
       } catch (failure) {
         if (turn !== latest.current) return;
@@ -160,7 +164,7 @@ export const useOrderMarketCheck = (
     const outdated =
       before.current === null
         ? before.error !== null
-        : elapsedMs(before.current.receivedAt) > REVIEW_REREAD_MS;
+        : elapsedMs(before.current.sentAt) > REVIEW_REREAD_MS;
     if (outdated) void load(key);
   }, [reviewing, key, load]);
 
@@ -346,7 +350,7 @@ const useAgeMs = (read: Read | null): number | null => {
   }, [ages]);
   return read === null || read.check.ageMs === null
     ? null
-    : read.check.ageMs + elapsedMs(read.receivedAt);
+    : read.check.ageMs + elapsedMs(read.sentAt);
 };
 
 /**

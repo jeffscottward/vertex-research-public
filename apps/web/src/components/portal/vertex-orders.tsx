@@ -361,7 +361,6 @@ export const VertexOrders = ({
               value={`${money(review.review.cap.afterOrder)} (${review.review.cap.afterOrderPct}% NLV)`}
             />
           </dl>
-          <OrderMarketPanel limit={String(checked.limitPrice)} state={market} />
           <FinalGatePanel gate={review.review.finalGate} />
           {review.review.accepted ? (
             <StatusBadge status="success">Passes all order rules</StatusBadge>
@@ -396,6 +395,7 @@ export const VertexOrders = ({
               </Button>
             )}
           </div>
+          <OrderMarketPanel limit={String(checked.limitPrice)} state={market} />
         </section>
       )}
       {status?.gates.mode === "simulated" ? (

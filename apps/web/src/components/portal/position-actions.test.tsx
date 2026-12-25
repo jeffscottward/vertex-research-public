@@ -932,6 +932,27 @@ describe("market checks in the dialogs", () => {
     ]);
   });
 
+  it("checks the reviewed price when the field changed while the review loaded", async () => {
+    const g = await open(
+      '[data-position-id="2001"] [data-position-action="close"]'
+    );
+    const [, limit] = inputs();
+    await type(limit, "4.12");
+    let answer: () => void = () => undefined;
+    const load = g.preview.getMockImplementation();
+    g.preview.mockImplementationOnce(async (order) => {
+      await new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      return (load as NonNullable<typeof load>)(order);
+    });
+    await click(byText("Review order"));
+    await type(limit, "4.15");
+    await act(async () => answer());
+    await flush();
+    expect(host.textContent).toContain("$4.12 does not fit");
+  });
+
   it("asks for shares without legs", async () => {
     const g = await open(
       `[data-position-id="${shares.id}"] [data-position-action="close"]`

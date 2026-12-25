@@ -187,8 +187,8 @@ export const ComboOrderDialog = ({
           Marketable limit (net at the marks, 5% toward a fill)
         </label>
         <OrderMarketPanel
-          className="sm:min-h-64"
-          limit={limit}
+          className="sm:min-h-88"
+          limit={String(review?.review.order.limitPrice ?? limit)}
           locked={[review !== null, busy, sent].some(Boolean)}
           onUse={(chosen) => {
             setMarketable(false);
