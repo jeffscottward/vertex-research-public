@@ -186,7 +186,7 @@ export const Block = ({
 }>) => (
   <Panel
     data-openbb-block={id}
-    description={description}
+    description={<span className="text-xs">{description}</span>}
     flush
     headingId={`openbb-${id}`}
     title={title}
