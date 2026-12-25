@@ -15,6 +15,7 @@ import type {
   OptionsLiveQuote,
   OptionsStoredQuoteSnapshot,
 } from "../server/options-chain-source.ts";
+import { pastQuoteCount } from "./options-chain-closing.ts";
 import { expiryCloseMs } from "./options-chain-greeks.ts";
 import type { OptionsPrimaryChainReads } from "./options-chain-merge.ts";
 
@@ -73,11 +74,9 @@ export const noStoredQuotes = (
 /** What the page says once the chain is merged: `quoteCount` is the number of stored quotes shown. */
 export const shownStoredQuotes = (
   info: OptionsStoredQuotes,
-  { rows }: OptionsChainOutput
+  chain: OptionsChainOutput
 ): OptionsStoredQuotes => {
-  const quoteCount = rows
-    .flatMap(({ call, put }) => [call, put])
-    .filter((contract) => contract?.sources.quote === "stored").length;
+  const quoteCount = pastQuoteCount(chain, "stored");
   return quoteCount > 0
     ? { ...info, quoteCount }
     : {
@@ -191,7 +190,7 @@ export const storedIbkrQuotesFrom = (
   const ageMs = Math.max(0, now.getTime() - snapshotAt.getTime());
   return {
     info: {
-      message: `The US option market is closed. Stored IBKR quotes are shown first: chain snapshot of ${at(snapshotAt)}, ${ageText(ageMs)} old. They are not live quotes. Yahoo Finance fills the other contracts.`,
+      message: `The US option market is closed. Stored IBKR quotes are shown before Yahoo's: chain snapshot of ${at(snapshotAt)}, ${ageText(ageMs)} old. They are not live quotes.`,
       quoteCount: quotes.length,
       snapshotAt: snapshotAt.toISOString(),
       source: "ibkr",

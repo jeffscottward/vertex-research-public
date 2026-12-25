@@ -85,8 +85,11 @@ export const OptionsExpectedMoveInputSchema = z
 // stored chain snapshot. Both are tagged `sources.quote: "stored"`. Only for a reader that shows the
 // age. Without it no past quote is sent: the snapshot collector reads this procedure too, and must
 // never store an old quote again as a new one.
+// "closing": the same, and while the market is closed IBKR's closing bid and ask of the last session go
+// first, tagged `sources.quote: "closing"`. That answer can take 15 s; the answer to "stored" does not
+// wait and says in `closingQuotes.pending` that closing quotes can be asked for.
 export const OptionsChainInputSchema = OptionsExpectedMoveInputSchema.extend({
-  quoteFallback: z.literal("stored").optional(),
+  quoteFallback: z.enum(["stored", "closing"]).optional(),
 }).strict();
 
 // Greeks per contract: delta and gamma per $1 of the underlying, theta per calendar day,
@@ -127,11 +130,18 @@ export const OptionContractSourcesSchema = z
     delta: z.enum(["quantdata", "model"]).nullable(),
     iv: z.enum(["quantdata", "yahoo"]).nullable(),
     openInterest: z.enum(["quantdata", "nasdaq", "yahoo"]).nullable(),
-    // Bid and ask come from one source together. stored: a past chain snapshot, only with
-    // `quoteFallback: "stored"`; its time is in `storedQuotes`.
-    quote: z.enum(["ibkr", "yahoo", "stored"]).nullable(),
+    // Bid and ask come from one source together. ibkr: live. closing: IBKR's last quote of the last
+    // session, only with `quoteFallback: "closing"`; its date is in `closingQuotes`. stored: a past
+    // chain snapshot, only with `quoteFallback`; its time is in `storedQuotes`.
+    quote: z.enum(["closing", "ibkr", "yahoo", "stored"]).nullable(),
   })
   .strict();
+
+/** True for a bid and ask of the past: IBKR's closing quote or a stored one. Not for today's prices. */
+export const isPastQuote = (
+  source: string | null | undefined
+): source is "closing" | "stored" =>
+  source === "closing" || source === "stored";
 
 // Quant Data order-flow prints of one contract in the flow window.
 export const OptionContractFlowSchema = z
@@ -256,10 +266,26 @@ export const OptionsStoredQuotesSchema = z
   })
   .strict();
 
+// IBKR's closing bid and ask in a chain answer, or why there are none.
+export const OptionsClosingQuotesSchema = z
+  .object({
+    // Says the session of the closing quotes, or the reason why there are none. Safe to show.
+    message: z.string().max(600),
+    // True: not in this answer; ask with `quoteFallback: "closing"` (again).
+    pending: z.boolean(),
+    // Contracts of this answer that show a closing quote.
+    quoteCount: z.number().int().nonnegative(),
+    // The last US regular session. IBKR sends no time with a closing quote.
+    sessionDate: isoDate,
+  })
+  .strict();
+
 export const OptionsChainOutputSchema = z
   .object({
     ...quoteFields,
     assumptions: OptionsChainAssumptionsSchema,
+    // Only with `quoteFallback`, while the US market is closed and IBKR can be asked for the symbol.
+    closingQuotes: OptionsClosingQuotesSchema.optional(),
     dte: z.number().int().nonnegative(),
     expiry: isoDate,
     // True when the Quant Data order-flow answer had more pages than the one read: `flow` and
@@ -268,8 +294,8 @@ export const OptionsChainOutputSchema = z
     // Data limits the reader must know (sources used, delay, computed Greeks, missing IV).
     notes: z.array(z.string().max(300)).max(10),
     rows: z.array(OptionsChainRowSchema).max(OPTIONS_CHAIN_MAX_ROWS),
-    // Only with `quoteFallback: "stored"`, and only when Yahoo Finance gave no bid and ask or the
-    // answer shows stored IBKR quotes of the last session.
+    // Only with `quoteFallback`, and only when Yahoo Finance gave no bid and ask or the answer shows
+    // stored IBKR quotes of the last session. Absent when closing quotes are shown and no stored one is.
     storedQuotes: OptionsStoredQuotesSchema.optional(),
   })
   .strict();
@@ -801,6 +827,7 @@ export type OptionsChainExpiriesOutput = z.infer<
 >;
 export type OptionsChainOutput = z.infer<typeof OptionsChainOutputSchema>;
 export type OptionsStoredQuotes = z.infer<typeof OptionsStoredQuotesSchema>;
+export type OptionsClosingQuotes = z.infer<typeof OptionsClosingQuotesSchema>;
 export type OptionsChainRow = z.infer<typeof OptionsChainRowSchema>;
 export type OptionContract = z.infer<typeof OptionContractSchema>;
 export type OptionContractSources = z.infer<typeof OptionContractSourcesSchema>;

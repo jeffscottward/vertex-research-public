@@ -89,6 +89,40 @@ describe("fake options chain gateway", () => {
     });
   });
 
+  it("gives closing quotes for the symbol CLOSED once they are asked for", async () => {
+    const input = { expiry: "2026-12-18", symbol: "CLOSED" } as const;
+    const first = OptionsChainOutputSchema.parse(
+      await gateway.chain({ ...input, quoteFallback: "stored" })
+    );
+    expect(first.closingQuotes).toMatchObject({ pending: true, quoteCount: 0 });
+    expect(first.rows[20]?.call?.sources.quote).toBe("stored");
+    const closed = OptionsChainOutputSchema.parse(
+      await gateway.chain({ ...input, quoteFallback: "closing" })
+    );
+    expect(closed.closingQuotes).toMatchObject({
+      pending: false,
+      quoteCount: 26,
+      sessionDate: "2026-11-03",
+    });
+    expect(closed.rows[20]?.call).toMatchObject({
+      bid: expect.any(Number),
+      sources: { quote: "closing" },
+    });
+    expect(closed.rows[0]?.call?.sources.quote).toBe("stored");
+    const nearest = await gateway.chain({
+      quoteFallback: "closing",
+      symbol: "CLOSED",
+    });
+    expect(
+      nearest.rows.some(
+        ({ call }) =>
+          call?.sources.quote === "closing" &&
+          call.bid === null &&
+          call.ask !== null
+      )
+    ).toBe(true);
+  });
+
   it("uses small strike steps for cheap symbols and fails on request", async () => {
     const cheap = createFakeOptionsChainGateway({
       now: new Date("2026-11-06T12:00:00Z"),

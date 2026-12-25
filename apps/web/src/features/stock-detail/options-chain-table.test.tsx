@@ -230,7 +230,7 @@ describe("cellTitle", () => {
     };
     expect(formatCell(stored, "lambda")).toBe("no live price");
     expect(cellTitle(stored, "lambda")).toBe(
-      "Lambda (Λ) is not computed from a stored quote"
+      "Lambda (Λ) is not computed from a closing or stored quote"
     );
     // The short reason says it all for a quote, a trade and a volume.
     expect(cellTitle({ ...contract, bid: null }, "bid")).toBeUndefined();
@@ -421,6 +421,64 @@ describe("OptionsChainTable", () => {
     expect(legend("call")).toBe(
       " Italics mark a stored quote and its model price and gap."
     );
+  });
+
+  it("marks a closing quote with its session date, and says when there was no bid", async () => {
+    const data = await chain();
+    const closing = (bid: number | null) => ({
+      ...contract,
+      bid,
+      model: { gap: 0.1, price: 1.45 },
+      sources: { ...contract.sources, quote: "closing" as const },
+    });
+    const closed: OptionsChainOutput = {
+      ...data,
+      closingQuotes: {
+        message: "closed",
+        pending: false,
+        quoteCount: 2,
+        sessionDate: "2026-11-03",
+      },
+      rows: [{ call: closing(1.3), put: closing(null), strike: 100 }],
+    };
+    const container = await render(closed, 10);
+    const cells = [
+      ...container.querySelectorAll(
+        "[data-chain-layout=split] td[data-quote-source=closing]"
+      ),
+    ];
+    expect(cells.map((cell) => cell.textContent)).toEqual([
+      "+0.10 (IBKR closing quote)",
+      "1.45 (IBKR closing quote)",
+      "1.40 (IBKR closing quote)",
+      "1.30 (IBKR closing quote)",
+      "1.40 (IBKR closing quote)",
+      "1.45 (IBKR closing quote)",
+      "+0.10 (IBKR closing quote)",
+    ]);
+    for (const cell of cells)
+      expect(cell.className).toContain("decoration-dashed");
+    expect(formatCell(closing(null), "bid")).toBe("no bid");
+    expect(cellTitle(closing(null), "bid")).toBe(
+      "IBKR had no bid for this contract at the close"
+    );
+    const { greeks } = contract;
+    expect(
+      formatCell(
+        { ...closing(1.3), greeks: greeks && { ...greeks, lambda: null } },
+        "lambda"
+      )
+    ).toBe("no live price");
+    expect(
+      container.querySelector("[data-quote-legend=split]")?.textContent
+    ).toBe(
+      " A dashed underline marks an IBKR closing quote of 2026-11-03, not live, and its model price and gap."
+    );
+    const { closingQuotes: _omitted, ...undated } = closed;
+    expect(
+      (await render(undated, 10)).querySelector("[data-quote-legend=split]")
+        ?.textContent
+    ).toContain("an IBKR closing quote, not live");
   });
 
   it("shows the legend only when a cell of the current view has an IBKR quote", async () => {

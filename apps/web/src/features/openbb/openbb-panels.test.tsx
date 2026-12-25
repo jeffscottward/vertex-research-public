@@ -19,6 +19,7 @@ vi.mock("@darkfactory/api", async (importOriginal) => ({
   createApiClient: vi.fn(() => runtime.client as ApiClient),
 }));
 
+import { catalystReads } from "./catalyst-fixtures.ts";
 import {
   createBrowserOpenbbGateway,
   OPENBB_REQUEST_TIMEOUT_MS,
@@ -502,6 +503,7 @@ const makeIvHistory = (
 });
 
 const gatewayOf = (overrides: Partial<OpenbbGateway> = {}): OpenbbGateway => ({
+  ...catalystReads,
   cot: vi.fn(async () => ({
     from: "2026-10-01",
     rows: [
@@ -775,8 +777,13 @@ describe("OpenbbMarketsSection", () => {
     const { container } = await render(
       <OpenbbMarketsSection gateway={gateway} now={() => NOW} />
     );
-    expect(container.querySelectorAll("[data-empty]")).toHaveLength(6);
-    expect(container.querySelectorAll("[data-as-of]")).toHaveLength(6);
+    const markets = '[data-openbb="markets"]';
+    expect(container.querySelectorAll(`${markets} [data-empty]`)).toHaveLength(
+      6
+    );
+    expect(container.querySelectorAll(`${markets} [data-as-of]`)).toHaveLength(
+      6
+    );
     expect(text(container, "[data-as-of]")).toBe("Not yet collected");
   });
 
@@ -1046,6 +1053,7 @@ describe("createBrowserOpenbbGateway", () => {
     expect(container.querySelectorAll("[data-empty]")).toHaveLength(4);
     runtime.client = {
       openbb: {
+        ...catalystReads,
         sec: vi.fn(async () => SEC),
         shorts: vi.fn(async () => EMPTY_SHORTS),
       },
@@ -1056,6 +1064,7 @@ describe("createBrowserOpenbbGateway", () => {
     ).not.toBeNull();
     runtime.client = {
       openbb: {
+        ...catalystReads,
         cot: vi.fn(async () => ({ from: "x", rows: [] })),
         events: vi.fn(async () => ({ events: [], from: "x", to: "y" })),
         ivHistory: vi.fn(async (input: { symbol: string }) =>
