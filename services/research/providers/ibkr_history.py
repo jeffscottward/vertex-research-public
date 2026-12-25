@@ -1,7 +1,7 @@
 """Immutable v1 IBKR history bytes, not a mounted broker connection or dataset.
 
-Concrete same-image binding source lives in services/ibkr-history/nautilus and
-opt-in host lifecycle composition; it is NOT built, installed or activated.
+The Rust binding source (services/ibkr-history) was removed on 2026-12-25 and stays
+in Git history at commit 4306b945f; it was NOT built, installed or activated.
 Default stays unavailable. The ordinary opaque Python historical constructor
 cannot supply its Rust Arc; no second extension/client registry is a substitute.
 

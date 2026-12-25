@@ -14,8 +14,6 @@
 # The kernel-bridge parity test needs a real contract bundle. This script
 # generates it from the current sources (bun run vertex:contracts:generate) and
 # pins it with an independent sha256sum. Requires installed node_modules.
-#
-# services/ibkr-history has no Cargo.lock and is not tested here.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

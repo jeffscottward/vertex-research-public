@@ -261,14 +261,6 @@ export const KEPT_JSON_DATA: Readonly<Record<string, string>> = {
     "docs: Provenance/handoff record; not read at runtime",
   "services/host/native-approval-provenance.json":
     "docs: Provenance/handoff record; not read at runtime",
-  "services/ibkr-history/nautilus/provenance.json":
-    "docs: Provenance/handoff record; not read at runtime",
-  "services/ibkr-history/owner-source-handoff.json":
-    "docs: Provenance/handoff record; not read at runtime",
-  "services/ibkr-history/provenance.json":
-    "docs: Provenance/handoff record; not read at runtime",
-  "services/ibkr-history/source-handoff.json":
-    "docs: Provenance/handoff record; not read at runtime",
   "services/kernel-bridge/provenance.json":
     "docs: Provenance/handoff record; not read at runtime",
   "services/research/adapters/ProviderAdaptersBuild-v1.private.json":

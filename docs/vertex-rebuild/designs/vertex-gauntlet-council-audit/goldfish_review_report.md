@@ -48,7 +48,7 @@
 
 - **Raised by:** Codebase Verification & Factual Accuracy Rubric
 - ***AI Suggestion:*** `PROPOSE FIX` (applied).
-- ***Justification:*** Repo verification measured `66` `RUNTIME_JSON_READERS` keys (`304` refs), `12` production (+ `1` `*.test-support.ts`) raw-SQL files in `packages/api/src/server/`, `services/ibkr-history` lacking its own `rust-toolchain.toml` (the `1.95.0` pin lives inside `vendor/ibapi-3.3.0/rust-toolchain.toml`), exact LOCs of `3,217` (`arm_gate.py`) and `3,142` (`vertex_history.py`), and `contracts` + `kernel-bridge` being hybrid Rust+Python (`8` Py-only + `2` hybrid).
+- ***Justification:*** Repo verification measured `66` `RUNTIME_JSON_READERS` keys (`304` refs), `12` production (+ `1` `*.test-support.ts`) raw-SQL files in `packages/api/src/server/`, `ibkr-history` (service removed 2026-12-25) lacking its own `rust-toolchain.toml` (the `1.95.0` pin lives inside `vendor/ibapi-3.3.0/rust-toolchain.toml`), exact LOCs of `3,217` (`arm_gate.py`) and `3,142` (`vertex_history.py`), and `contracts` + `kernel-bridge` being hybrid Rust+Python (`8` Py-only + `2` hybrid).
 - ***Applied Edit:*** Updated all 5 metrics across `gauntlet-council-audit.md` and `gauntlet-council-dependency-graph.svg`.
 
 ### [Issue 6] Underspecified Acceptance Criteria, Burndown Arithmetic (`207 > 200`), and Global PG Timeout Risk in Section 6 — Medium
