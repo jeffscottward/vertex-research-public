@@ -712,8 +712,10 @@ by three keyless primary-source collectors (`docs/vertex-rebuild/designs/free-ed
 - `openbb.shortSqueezeDilution` / MCP `openbb_short_squeeze_dilution`: synthesizes stored FINRA
   short interest, FINRA Reg SHO daily short volume, SEC FTDs, SEC XBRL share count growth and cash
   runway, and active SEC S-3/ATM/lockup filings into transparent 0-100 squeeze and dilution scores.
-  Share growth compares counts about one year apart and is adjusted for stored
-  splits; a change that looks like an unstored split counts as unknown. A squeeze score needs two signals.
+  Share growth compares counts about one year apart, and every share quantity is
+  put on one split basis (a filed count is in the shares of its filing day); a change that looks like an
+  unstored split counts as unknown. A squeeze score needs two signals, a dilution score needs offering
+  filings or two XBRL signals.
   Strictly research context only; Vertex never opens share positions or places orders from catalyst
   scores.
 

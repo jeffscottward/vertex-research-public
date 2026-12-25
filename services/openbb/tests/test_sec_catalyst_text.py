@@ -22,7 +22,7 @@ from vertex_openbb.jobs.sec_catalyst_text import (
 )
 from vertex_openbb.jobs.sec_catalysts import classify_catalyst_filing, main_tickers, parse_efts_ipo_hits
 from vertex_openbb.jobs.fomc_text import parse_fomc_statement, parse_sep_projection_table
-from vertex_openbb.jobs.sec_forensic import count_red_flags, extract_forensic_sections
+from vertex_openbb.jobs.sec_forensic import count_red_flags, extract_forensic_sections, strip_html_to_text
 from vertex_openbb.upstream import Upstream, UpstreamError
 
 IPO_COVER = (
@@ -87,6 +87,13 @@ def _classify(form: str, text: str) -> dict[str, Any] | None:
             "Our officers, directors and 10% holders agreed to a lock-up for six months from the date of this prospectus.",
             183,
         ),
+        # Holder windows tie; the text as a whole names 180 days most (Anthropic, 180 to 365 days).
+        (
+            "Holders may not sell shares for 180 days after the date of this prospectus. "
+            "Certain holders may not sell shares for 365 days after the date of this prospectus. "
+            "The lock-up ends 180 days after the date of this prospectus.",
+            180,
+        ),
         ("The lock-up lasts 12 days after pricing and 2000 days after the offering.", None),
     ],
 )
@@ -103,6 +110,8 @@ def test_cover_kind_amount_and_shares() -> None:
     assert parse_offering_amount_usd(SPAC_COVER) == 250_000_000.0  # not the $100,000 of expenses
     assert parse_shares_offered(SPAC_COVER) == 25_000_000.0
 
+    # The cover can be an image; the closing condition still names the IPO.
+    assert is_ipo("x " * 10_000 + "Upon completion of this initial public offering, we will list on Nasdaq.")
     # Warrants without a market do not make an offering an IPO.
     assert not is_ipo("There is no established public trading market for the pre-funded warrants.")
     # Market sizes and revenue are not the offering.
@@ -184,6 +193,8 @@ def test_direct_listings_and_resales_get_no_assumed_lockup() -> None:
     form_page = "FORM S-3 REGISTRATION STATEMENT " + "check the following box " * 150
     shelf = _classify("S-3ASR", form_page + "\nPROSPECTUS\nCommon stock. In addition, any selling securityholder may sell shares.")
     assert shelf is not None and shelf["catalystKind"] == "shelf_registration"
+    either = _classify("S-3ASR", form_page + "\nPROSPECTUS\nWe or any selling securityholder may sell these securities. Selling securityholders may sell.")
+    assert either is not None and either["catalystKind"] == "shelf_registration"
     resale = _classify("S-3", form_page + "\nPROSPECTUS\nThe selling stockholders may sell 7,428,040 shares of common stock.")
     assert resale is not None and resale["catalystKind"] == "resale_registration"
 
@@ -414,6 +425,8 @@ def test_material_weakness_counts_stated_weaknesses_only() -> None:
         "Management did not identify any material weakness."
     )
     assert count_red_flags(boilerplate)["materialWeaknessHits"] == 0
+    future = "We cannot assure you that additional material weaknesses will not occur. Identification of material weaknesses, even if quickly remediated, may hurt us."
+    assert count_red_flags(future)["materialWeaknessHits"] == 0
     definition = "A material weakness is a deficiency, or a combination of deficiencies, in internal control."
     assert count_red_flags(definition)["materialWeaknessHits"] == 0
     constitutes = "We did not maintain effective controls over access, which constitutes a material weakness."
@@ -447,6 +460,12 @@ def test_sections_skip_the_table_of_contents(heading: str) -> None:
     body = f"{heading}\n{RISK_BODY * 2_000}\nItem 1B\u2014Unresolved Staff Comments\nNone."
     risk = extract_forensic_sections(f"{contents}\n{body}", "10-K")["risk_factors"]
     assert risk.startswith(heading) and len(risk) > 180_000
+
+
+def test_a_wrapped_cross_reference_is_not_a_heading() -> None:
+    html = f"<p>Our risks are described in Part II,\nItem 1A. Risk Factors of this report. {RISK_BODY}</p><p>Item 1A. Risk Factors</p><p>{RISK_BODY}</p><p>Item 2. Properties</p>"
+    risk = extract_forensic_sections(strip_html_to_text(html), "10-Q")["risk_factors"]
+    assert risk == f"Item 1A. Risk Factors\n{RISK_BODY.strip()}"
 
 
 def test_sections_without_text_or_end_heading() -> None:

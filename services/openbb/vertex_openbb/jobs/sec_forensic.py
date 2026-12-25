@@ -91,7 +91,7 @@ RED_FLAG_PATTERNS: dict[str, re.Pattern[str]] = {
 }
 
 _HYPOTHETICAL_RE = re.compile(
-    r"\b(?:risk\s+that|if|whether)\b[^.;]{0,120}$"
+    r"\b(?:risk\s+that|if|whether|cannot\s+assure\s+you\s+that|no\s+assurance\s+that|identification\s+of)\b[^.;]{0,120}$"
     r"|\b(?:no|any|without)\s+(?:\w+,?\s+){0,3}$"
     r"|\b(?:not|never)\s+(?:\w+\s+){0,3}(?:identif\w+|discover\w*|find|found|aware|have|had|result\w*|constitut\w+)\b[^.;]{0,60}$"
     r"|\b(?:could|may|might|would)\s+(?:\w+\s+){0,3}(?:identify|discover|have|find|result\s+in|constitute)\b[^.;]{0,120}$",
@@ -176,8 +176,10 @@ class _FilingTextParser(HTMLParser):
             self._skip -= 1
 
     def handle_data(self, data: str) -> None:
+        # A line break inside the HTML source is a space; only block tags start a line. Otherwise a wrapped
+        # "see Part II,\nItem 1A. Risk Factors" looks like a heading.
         if self._skip == 0:
-            self._parts.append(data)
+            self._parts.append(re.sub(r"\s+", " ", data))
 
     def text(self) -> str:
         raw = "".join(self._parts).replace("\x00", "")

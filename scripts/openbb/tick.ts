@@ -567,7 +567,7 @@ const postTables = async (
     (left, right) => order.indexOf(left.table) - order.indexOf(right.table)
   );
   for (const { table, rows } of tables) {
-    const tableChunks = chunkRows(rows);
+    const tableChunks = chunkRows<(typeof rows)[number]>(rows);
     const required = OPENBB_TABLE_REQUIRES[table]?.find((name) =>
       failedTables.has(name)
     );

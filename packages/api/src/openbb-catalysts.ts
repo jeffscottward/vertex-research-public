@@ -141,11 +141,24 @@ const looksLikeSplit = (ratio: number): boolean =>
       Math.abs(ratio * split - 1) <= SPLIT_TOLERANCE
   );
 
-type SharePoint = Readonly<{ periodEnd: string; value: number }>;
+/** FINRA settles short interest twice a month. */
+const SETTLEMENT_GAP_DAYS = 15;
+
+const shiftIsoDays = (iso: string, days: number): string =>
+  new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+
+type SharePoint = Readonly<{
+  filedOn: string;
+  periodEnd: string;
+  value: number;
+}>;
 
 /**
- * Growth of the share count over about one year in percent, adjusted for stored splits. XBRL keeps the
- * count as first filed, so an earlier count is in pre-split shares. Null without a count 330 to 400
+ * Growth of the share count over about one year in percent, adjusted for stored splits. A filing states
+ * the count in the shares of its filing day (a split between the period end and the filing is already
+ * in it), and the count stays as first filed. Null without a count 330 to 400
  * days before the newest one, or when the change looks like a split that is not stored.
  */
 const shareGrowthYoYPct = (
@@ -171,7 +184,7 @@ const shareGrowthYoYPct = (
   if (prior === undefined) return null;
   const ratio =
     newest.value /
-    (prior.value * splitFactor(splits, prior.periodEnd, newest.periodEnd));
+    (prior.value * splitFactor(splits, prior.filedOn, newest.filedOn));
   return looksLikeSplit(ratio) ? null : round2((ratio - 1) * 100);
 };
 
@@ -803,8 +816,8 @@ export type ShortSqueezeDilutionInput = Readonly<{
   splits?: readonly OpenbbCorporateActionRow[];
 }>;
 
-/** One squeeze signal alone (for example short volume) is no basis for a 0-100 score. */
-const MIN_SQUEEZE_SIGNALS = 2;
+/** One signal alone (for example short volume or cash runway) is no basis for a 0-100 score. */
+const MIN_SIGNALS = 2;
 const SAME_DEAL_DAYS = 7;
 const AMENDMENT_DAYS = 180;
 
@@ -864,7 +877,7 @@ export const computeShortSqueezeDilution = ({
     latestSharePoint === undefined || latestSharePoint.value <= 0
       ? null
       : latestSharePoint.value *
-        splitFactor(splits, latestSharePoint.periodEnd, day);
+        splitFactor(splits, latestSharePoint.filedOn, day);
 
   // ── Squeeze signals (max 100 pts across 4 components) ──
   let squeezeEarned = 0;
@@ -880,8 +893,19 @@ export const computeShortSqueezeDilution = ({
 
   const daysToCover = latestSi?.daysToCover ?? null;
   const latestShortPosition = latestSi?.shortInterest ?? null;
-  const prevShortPosition =
+  // The earlier position in the shares of the latest settlement day.
+  const rawPrevShortPosition =
     latestSi?.previousShortInterest ?? priorSi?.shortInterest ?? null;
+  const prevShortPosition =
+    rawPrevShortPosition === null || latestSi === null
+      ? null
+      : rawPrevShortPosition *
+        splitFactor(
+          splits,
+          priorSi?.settlementDate ??
+            shiftIsoDays(latestSi.settlementDate, -SETTLEMENT_GAP_DAYS),
+          latestSi.settlementDate
+        );
   const shortInterestChangePct =
     latestShortPosition !== null &&
     prevShortPosition !== null &&
@@ -986,9 +1010,15 @@ export const computeShortSqueezeDilution = ({
     recentFtdPeakValueUsd = round2(
       Math.max(...recentFtd.map((row) => row.quantity * (row.price ?? 0)))
     );
-    const sharesNow = sharesOn(asOfDate);
     const ftdPctShares =
-      sharesNow === null ? null : (recentFtdMaxQty / sharesNow) * 100;
+      latestSharePoint === undefined
+        ? null
+        : Math.max(
+            ...recentFtd.map((row) => {
+              const shares = sharesOn(row.settlementDate);
+              return shares === null ? 0 : (row.quantity / shares) * 100;
+            })
+          );
     const ftdPts =
       ftdPctShares === null
         ? Math.min(25, Math.round((recentFtdMaxQty / 500_000) * 25))
@@ -1009,6 +1039,7 @@ export const computeShortSqueezeDilution = ({
   // ── Dilution signals (max 100 pts across 4 components) ──
   let dilutionEarned = 0;
   let dilutionMax = 0;
+  let xbrlSignals = 0;
 
   // 4. Active SEC S-3 / ATM / secondary / resale filings in last 365 days (max 40 pts)
   const recentOfferings = catalysts.filter(
@@ -1077,6 +1108,7 @@ export const computeShortSqueezeDilution = ({
   } else {
     availableSignals.push("sec_xbrl_share_growth");
     dilutionMax += 20;
+    xbrlSignals += 1;
     const growthPts =
       shareCountYoYGrowthPct <= 2
         ? 0
@@ -1099,6 +1131,7 @@ export const computeShortSqueezeDilution = ({
   if (cashRow !== undefined && ocfRow !== undefined) {
     availableSignals.push("sec_xbrl_cash_runway");
     dilutionMax += 20;
+    xbrlSignals += 1;
     const annualOcf =
       ocfRow.formType === "10-Q" ? ocfRow.value * 4 : ocfRow.value;
     let burnPts = 0;
@@ -1133,11 +1166,14 @@ export const computeShortSqueezeDilution = ({
   }
 
   const squeezeScore =
-    squeezeSignals >= MIN_SQUEEZE_SIGNALS
+    squeezeSignals >= MIN_SIGNALS
       ? Math.round((squeezeEarned / squeezeMax) * 100)
       : null;
+  // Offering filings are direct evidence; share growth or cash runway alone is not.
   const dilutionScore =
-    dilutionMax > 0 ? Math.round((dilutionEarned / dilutionMax) * 100) : null;
+    catalysts.length > 0 || xbrlSignals >= MIN_SIGNALS
+      ? Math.round((dilutionEarned / dilutionMax) * 100)
+      : null;
   const squeezeBand = scoreBand(squeezeScore);
   const dilutionBand = scoreBand(dilutionScore);
 

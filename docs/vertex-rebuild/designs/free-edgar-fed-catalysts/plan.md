@@ -101,3 +101,7 @@ findings. All are fixed with tests that use the real wording. The largest ones:
 |A 10-K was compared with a 10-Q|Only the same form|
 |A failed search page dropped the pages already read; jobs went on after HTTP 403|Read pages are kept; the first refusal ends the job|
 |One POST of the sections was close to the 1 MiB request limit|The tick splits POSTs at 900,000 bytes|
+
+Round 4 (a third fresh reviewer on `15dadb41`) found 1 P1 (a type error), 4 P2 and 4 P3 findings, all
+fixed: share counts, fails and short positions use the split basis of their own day, a tie between
+lockup windows goes to the one the text names most, and IPOs whose cover is an image are recognized.

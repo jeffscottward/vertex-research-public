@@ -40,6 +40,8 @@ _IPO_RE = re.compile(
     r"|\binitial\s+public\s+offering\s+price\s+(?:is|will\s+be|per)\b",
     re.IGNORECASE,
 )
+# Some documents carry their cover as an image; "this" keeps out the past IPO of a follow-on.
+_THIS_IPO_RE = re.compile(r"\b(?:completion|closing)\s+of\s+this\s+initial\s+public\s+offering\b", re.IGNORECASE)
 _DIRECT_LISTING_RE = re.compile(
     r"\bdirect\s+listing\b|\b(?:registration|registering)\s+(?:of\s+)?the\s+resale\b|\brelates\s+to\s+the\s+(?:re)?sale\b[^.]{0,200}?"
     r"\b(?:selling|registered)\s+(?:stock|share|security)holders?\b",
@@ -50,7 +52,7 @@ _HOLDERS_SELL_RE = re.compile(
     r"(?<!\bany\s)\bselling\s+(?:stock|share|security)holders?\b|\bresale\s+(?:by|of|from\s+time\s+to\s+time)\b", re.IGNORECASE
 )
 _WE_SELL_RE = re.compile(
-    r"\bwe\s+(?:are|may|will)\s+(?:\w+,?\s+){0,8}?(?:offer(?:ing)?|sell(?:ing)?|issu(?:e|ing))\b(?!\s+any\b)", re.IGNORECASE
+    r"\bwe\s+(?:(?:or|and)\s+(?:any|the|one\s+or\s+more|certain)\s+selling\s+\w+\s+)?(?:are|may|will)\s+(?:\w+,?\s+){0,8}?(?:offer(?:ing)?|sell(?:ing)?|issu(?:e|ing))\b(?!\s+any\b)", re.IGNORECASE
 )
 # A registration statement opens with the form page; the prospectus cover follows it.
 _PROSPECTUS_START_RE = re.compile(r"^\W{0,3}(?:preliminary\s+|base\s+)?prospectus\b", re.IGNORECASE | re.MULTILINE)
@@ -150,8 +152,8 @@ def _value(number: str, unit: str | None) -> float:
 
 
 def is_ipo(text: str) -> bool:
-    """The cover says that this offering is the issuer's initial public offering."""
-    return _IPO_RE.search(text[:COVER_CHARS]) is not None
+    """The cover, or a closing condition in the text, says that this is the issuer's initial public offering."""
+    return _IPO_RE.search(text[:COVER_CHARS]) is not None or _THIS_IPO_RE.search(text) is not None
 
 
 def is_spac(text: str) -> bool:
@@ -218,7 +220,8 @@ def parse_lockup_days(text: str) -> int | None:
     """The lockup window in days (30..1095) that runs from this offering, or None. Six months = 183 days.
 
     A prospectus repeats the window several times. Windows of officers, directors and holders win over
-    the often shorter standstill of the issuer; then the most frequent one wins, a tie the longer one.
+    the often shorter standstill of the issuer; then the most frequent one wins, a tie the one that the
+    whole text names more often, then the longer one.
     """
     votes: Counter[int] = Counter()
     holder_votes: Counter[int] = Counter()
@@ -246,7 +249,7 @@ def parse_lockup_days(text: str) -> int | None:
     counted = holder_votes or votes
     if not counted:
         return None
-    return max(counted, key=lambda days: (counted[days], days))
+    return max(counted, key=lambda days: (counted[days], votes[days], days))
 
 
 def prospectus_date(text: str, filed_on: str) -> str:

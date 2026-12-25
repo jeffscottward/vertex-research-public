@@ -834,9 +834,18 @@ describe("computeShortSqueezeDilution", () => {
           symbol: "DIL",
         },
       ],
-      shortVolume: [],
+      shortVolume: [
+        {
+          date: "2026-12-15",
+          shortExemptVolume: 0,
+          shortVolume: 300_000,
+          symbol: "DIL",
+          totalVolume: 1_000_000,
+        },
+      ],
       symbol: "DIL",
     });
+    expect(dilOnly.squeezeBand).toBe("low");
     expect(dilOnly.quadrant).toBe("dilution_overhang");
     expect(dilOnly.dilutionBand).toBe("elevated");
 
@@ -908,7 +917,9 @@ describe("computeShortSqueezeDilution", () => {
       shortVolume: [],
       symbol: "LNG",
     });
-    expect(longRunway.dilutionScore).toBe(0);
+    // One XBRL signal alone gives no score; its factor stays visible.
+    expect(longRunway.dilutionScore).toBeNull();
+    expect(longRunway.metrics.impliedCashRunwayMonths).toBe(40);
     // Unmeasured squeeze cannot claim 'quiet'
     expect(longRunway.quadrant).toBe("insufficient_data");
 
@@ -1191,6 +1202,7 @@ const fundamentalShares = (
 ): OpenbbCompanyFundamentalRow[] =>
   Object.entries(points).map(([periodEnd, value]) =>
     makeFundamental({
+      filedOn: periodEnd,
       metric: "shares_outstanding",
       periodEnd,
       unit: "shares",
@@ -1288,6 +1300,95 @@ describe("findings on live data, 2026-12-25", () => {
         split("2026-06-10", 10),
       ]).quantitativeChecks.shareDilutionYoYPct
     ).toBe(2);
+  });
+
+  it("takes a filed count in the shares of its filing day", () => {
+    // LRCX: the 2024-09-29 count, filed after the 10:1 split of 2024-10-03, is already post-split.
+    const lrcx = [
+      makeFundamental({
+        filedOn: "2024-10-28",
+        metric: "shares_outstanding",
+        periodEnd: "2024-09-29",
+        value: 1_291_958_000,
+      }),
+      makeFundamental({
+        filedOn: "2023-10-27",
+        metric: "shares_outstanding",
+        periodEnd: "2023-09-24",
+        value: 131_800_000,
+      }),
+    ];
+    const out = score({
+      asOfDate: "2024-12-01",
+      ftd: [
+        {
+          cusip: "512807306",
+          price: 700,
+          quantity: 129_196,
+          settlementDate: "2024-10-30",
+          symbol: "LRCX",
+        },
+      ],
+      fundamentals: lrcx,
+      shortInterest: [
+        {
+          avgDailyVolume: 10_000_000,
+          daysToCover: 3,
+          previousShortInterest: null,
+          settlementDate: "2024-11-15",
+          shortInterest: 30_000_000,
+          symbol: "LRCX",
+        },
+      ],
+      splits: [split("2024-10-03", 10)],
+    });
+    expect(out.metrics.shortInterestPctShares).toBe(2.32);
+    expect(out.metrics.shareCountYoYGrowthPct).toBe(-1.98);
+  });
+
+  it("keeps fails and short positions from before a reverse split in their own shares", () => {
+    const position = {
+      avgDailyVolume: 100_000,
+      daysToCover: 1,
+      previousShortInterest: null,
+      settlementDate: "2026-12-15",
+      shortInterest: 50_000,
+      symbol: "EXMP",
+    };
+    const out = score({
+      ftd: [
+        {
+          cusip: "123456789",
+          price: 1,
+          quantity: 20_000,
+          settlementDate: "2026-12-01",
+          symbol: "EXMP",
+        },
+      ],
+      fundamentals: fundamentalShares({ "2026-09-30": 100_000_000 }),
+      shortInterest: [
+        position,
+        {
+          ...position,
+          settlementDate: "2026-11-30",
+          shortInterest: 1_000_000,
+        },
+      ],
+      splits: [split("2026-12-10", 1, 20)],
+    });
+    // 20,000 of 100M shares is 0.02%, not 0.4% of the 5M shares after the split.
+    expect(out.factors.find((f) => f.code === "sec:ftd_pressure")?.points).toBe(
+      1
+    );
+    // 1,000,000 before the split are 50,000 now: unchanged, not -95%.
+    expect(out.metrics.shortInterestChangePct).toBe(0);
+    // FINRA's own previous figure is about one settlement period older.
+    expect(
+      score({
+        shortInterest: [{ ...position, previousShortInterest: 1_000_000 }],
+        splits: [split("2026-12-10", 1, 20)],
+      }).metrics.shortInterestChangePct
+    ).toBe(0);
   });
 
   it("puts short interest and fails on the share count of their own day", () => {
