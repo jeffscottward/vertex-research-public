@@ -231436,7 +231436,11 @@
             "name": "quoteFallback",
             "required": false,
             "schema": {
-              "const": "stored"
+              "enum": [
+                "stored",
+                "closing"
+              ],
+              "type": "string"
             }
           }
         ],
@@ -231469,6 +231473,34 @@
                         "dividendYield",
                         "model",
                         "riskFreeRate"
+                      ],
+                      "type": "object"
+                    },
+                    "closingQuotes": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "message": {
+                          "maxLength": 600,
+                          "type": "string"
+                        },
+                        "pending": {
+                          "type": "boolean"
+                        },
+                        "quoteCount": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "sessionDate": {
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message",
+                        "pending",
+                        "quoteCount",
+                        "sessionDate"
                       ],
                       "type": "object"
                     },
@@ -231846,6 +231878,7 @@
                                           {
                                             "enum": [
                                               "ibkr",
+                                              "closing",
                                               "yahoo",
                                               "stored"
                                             ],
@@ -232191,6 +232224,7 @@
                                           {
                                             "enum": [
                                               "ibkr",
+                                              "closing",
                                               "yahoo",
                                               "stored"
                                             ],

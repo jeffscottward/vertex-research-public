@@ -11,13 +11,14 @@
 
 import type { MarketDailyLatestPoint } from "@darkfactory/db/server";
 
-import type {
-  OptionContract,
-  OptionsChainOutput,
-  OptionsSpreadModel,
-  OptionsSpreadOutput,
-  OptionsSpreadParsedInput,
-  OptionsSpreadQuotes,
+import {
+  isPastQuote,
+  type OptionContract,
+  type OptionsChainOutput,
+  type OptionsSpreadModel,
+  type OptionsSpreadOutput,
+  type OptionsSpreadParsedInput,
+  type OptionsSpreadQuotes,
 } from "../contracts/options-chain.ts";
 import { STRATEGY_IV_INDEX } from "../strategy-dsl.ts";
 import {
@@ -64,10 +65,10 @@ const legOf = (
     return missing(`No ${strike} ${right} in the ${chain.expiry} chain`);
   if (contract.bid === null || contract.ask === null)
     return missing(`No bid and ask for the ${strike} ${right}`);
-  // The handler never asks for stored quotes: a spread is not priced from past quotes.
+  // The handler never asks for stored or closing quotes: a spread is not priced from past quotes.
   const { quote } = contract.sources;
-  if (quote === "stored")
-    return missing(`Only a stored bid and ask for the ${strike} ${right}`);
+  if (isPastQuote(quote))
+    return missing(`Only a ${quote} bid and ask for the ${strike} ${right}`);
   return { reason: null, value: { contract, quoteSource: quote } };
 };
 
