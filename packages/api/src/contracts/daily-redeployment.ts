@@ -298,8 +298,8 @@ export const DailyRedeploymentIngestInputSchema = z
       seenRanks.add(pos.rank);
     }
 
-    const bidAskStatusByKey = new Map(
-      plan.positions.map((pos) => [pos.positionKey, pos.bidAskCheck?.status])
+    const positionByKey = new Map(
+      plan.positions.map((pos) => [pos.positionKey, pos])
     );
     const seenBlockedKeys = new Set<string>();
     for (const [i, blocked] of (plan.blockedProposals ?? []).entries()) {
@@ -312,13 +312,22 @@ export const DailyRedeploymentIngestInputSchema = z
         });
       }
       seenBlockedKeys.add(key);
-      if (
-        bidAskStatusByKey.has(key) &&
-        bidAskStatusByKey.get(key) !== "blocked"
-      ) {
+      const position = positionByKey.get(key);
+      if (position === undefined) continue;
+      if (position.bidAskCheck?.status !== "blocked") {
         ctx.addIssue({
           code: "custom",
           message: `${key} is on the blocked list but its position is not blocked by the bid/ask check`,
+          path: ["blockedProposals", i, "positionKey"],
+        });
+      }
+      if (
+        position.symbol !== blocked.symbol ||
+        position.structure !== blocked.structure
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          message: `${key} has another symbol or structure on the blocked list than in its position`,
           path: ["blockedProposals", i, "positionKey"],
         });
       }

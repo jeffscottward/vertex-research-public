@@ -50,18 +50,21 @@ const formatUsdNullable = (value: number | null, fallback: string): string =>
 
 const GATE_ROW_STYLES = {
   blocked: {
+    detailClass: "text-foreground",
     Icon: ShieldAlert,
     iconClass: "text-destructive",
     label: "Blocked",
     rowClass: "border-destructive/50 bg-destructive/10",
   },
   not_live: {
+    detailClass: "text-foreground",
     Icon: Clock,
     iconClass: "text-warning-foreground",
     label: "Quotes not live",
     rowClass: "border-warning-border bg-warning-subtle",
   },
   pass: {
+    detailClass: "text-muted-foreground",
     Icon: CheckCircle2,
     iconClass: "text-success",
     label: "Pass",
@@ -70,7 +73,7 @@ const GATE_ROW_STYLES = {
 } as const;
 
 const GateRow = ({ gate }: { readonly gate: DailyRedeploymentGateVerdict }) => {
-  const { Icon, iconClass, label, rowClass } =
+  const { Icon, detailClass, iconClass, label, rowClass } =
     GATE_ROW_STYLES[summarizeRedeploymentGates([gate])];
   return (
     <li
@@ -87,7 +90,7 @@ const GateRow = ({ gate }: { readonly gate: DailyRedeploymentGateVerdict }) => {
         <p className="font-medium text-foreground">
           {`${gate.label}: ${label}`}
         </p>
-        <p className="text-muted-foreground">{gate.detail}</p>
+        <p className={detailClass}>{gate.detail}</p>
       </div>
     </li>
   );

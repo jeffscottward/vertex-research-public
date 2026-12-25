@@ -34,9 +34,18 @@ describe("redeployment lab entry", () => {
 
     const savedNull = await labDailyRedeploymentGateway.setPreference({
       planDate: "2026-12-18",
-      positionKey: "lab-spy-put-debit",
+      positionKey: "lab-gld-put-debit",
       preference: "skipped",
     });
     expect(savedNull.position.operatorNote).toBeNull();
+    expect(savedNull.position.symbol).toBe("GLD");
+
+    await expect(
+      labDailyRedeploymentGateway.setPreference({
+        planDate: "2026-12-18",
+        positionKey: "lab-missing",
+        preference: "skipped",
+      })
+    ).rejects.toThrow("Demo position not found");
   });
 });

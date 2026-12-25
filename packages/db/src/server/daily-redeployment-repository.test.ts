@@ -405,6 +405,66 @@ describe("daily-redeployment schema & repository", () => {
     expect(insertedPositions[2]?.operatorPreference).toBe("manual_pending");
   });
 
+  it.each([
+    {
+      expected: "approved_proposal",
+      saved: "approved_proposal",
+      status: "pass",
+    },
+    {
+      expected: "manual_pending",
+      saved: "approved_proposal",
+      status: "blocked",
+    },
+    {
+      expected: "manual_pending",
+      saved: "approved_proposal",
+      status: "not_live",
+    },
+    { expected: "skipped", saved: "skipped", status: "blocked" },
+  ] as const)(
+    "turns a saved $saved into $expected when the re-ingested bid/ask check is $status",
+    async ({ expected, saved, status }) => {
+      const { db, insertedValues } = createFakeDb([
+        { resolve: [] }, // insert plan
+        {
+          resolve: [
+            storedPositionRow({
+              operatorNote: "Saved note",
+              operatorPreference: saved,
+              preferenceUpdatedAt: NOW,
+              preferenceUpdatedBy: "user-1",
+            }),
+          ],
+        }, // select existing positions
+      ]);
+      const base = samplePositionInput();
+      await createDailyRedeploymentRepository(db, () => NOW).upsertPlan(
+        samplePlanInput,
+        [
+          {
+            ...base,
+            gatesJson: [
+              ...base.gatesJson,
+              {
+                detail: "quote detail",
+                id: "bid_ask_spread",
+                label: "Bid/ask spread",
+                passed: status === "pass",
+                status,
+              },
+            ],
+          },
+        ]
+      );
+      const [inserted] = insertedValues[1] as DailyRedeploymentPositionRow[];
+      expect(inserted?.operatorPreference).toBe(expected);
+      expect(inserted?.operatorNote).toBe(
+        expected === saved ? "Saved note" : null
+      );
+    }
+  );
+
   it("handles upserting a plan with zero positions", async () => {
     const { db, insertedValues } = createFakeDb([
       { resolve: [] }, // insert plan

@@ -131,6 +131,32 @@ const LAB_POSITION: LabPosition = {
   targetNlvPct: 0.75,
 };
 
+const LAB_POSITIONS: readonly LabPosition[] = [
+  LAB_POSITION,
+  {
+    ...LAB_POSITION,
+    allGatesPassed: false,
+    gates: [
+      ...LAB_STANDING_GATES,
+      bidAskGate("blocked", "Demo: ask is 3x the bid on the short leg"),
+    ],
+    positionKey: "lab-gld-put-debit",
+    rank: 2,
+    symbol: "GLD",
+  },
+  {
+    ...LAB_POSITION,
+    allGatesPassed: false,
+    gates: [
+      ...LAB_STANDING_GATES,
+      bidAskGate("not_live", "Demo: quotes are from the previous close"),
+    ],
+    positionKey: "lab-iwm-put-debit",
+    rank: 3,
+    symbol: "IWM",
+  },
+];
+
 const LAB_PLAN: DailyRedeploymentLatestOutput = {
   liveExecutionEnabled: false,
   plan: {
@@ -140,6 +166,12 @@ const LAB_PLAN: DailyRedeploymentLatestOutput = {
         reason: "Demo: the short leg has no bid (fake data)",
         structure: "putCreditVertical",
         symbol: "EEM",
+      },
+      {
+        positionKey: "lab-gld-put-debit",
+        reason: "Demo: ask is 3x the bid on the short leg",
+        structure: "putDebitVertical",
+        symbol: "GLD",
       },
     ],
     bottomVerdict: {
@@ -187,31 +219,7 @@ const LAB_PLAN: DailyRedeploymentLatestOutput = {
       },
     ],
     planDate: "2026-12-18",
-    positions: [
-      LAB_POSITION,
-      {
-        ...LAB_POSITION,
-        allGatesPassed: false,
-        gates: [
-          ...LAB_STANDING_GATES,
-          bidAskGate("blocked", "Demo: ask is 3x the bid on the short leg"),
-        ],
-        positionKey: "lab-gld-put-debit",
-        rank: 2,
-        symbol: "GLD",
-      },
-      {
-        ...LAB_POSITION,
-        allGatesPassed: false,
-        gates: [
-          ...LAB_STANDING_GATES,
-          bidAskGate("not_live", "Demo: quotes are from the previous close"),
-        ],
-        positionKey: "lab-iwm-put-debit",
-        rank: 3,
-        symbol: "IWM",
-      },
-    ],
+    positions: [...LAB_POSITIONS],
     regimeSummary: "risk_off",
     reportUrls: { htmlUrl: null, pdfFilename: null },
     sourceMetadata: {
@@ -242,12 +250,20 @@ const LAB_PLAN: DailyRedeploymentLatestOutput = {
   viewerReadOnly: false,
 };
 
+const findLabPosition = (positionKey: string): LabPosition => {
+  const position = LAB_POSITIONS.find(
+    (entry) => entry.positionKey === positionKey
+  );
+  if (position === undefined) throw new Error("Demo position not found");
+  return position;
+};
+
 export const labDailyRedeploymentGateway: DailyRedeploymentGateway = {
   latest: async () => LAB_PLAN,
   setPreference: async (input) => ({
     liveExecutionEnabled: false,
     position: {
-      ...LAB_POSITION,
+      ...findLabPosition(input.positionKey),
       operatorNote: input.note ?? null,
       operatorPreference: input.preference,
       preferenceUpdatedAt: "2026-12-18T06:00:00.000Z",

@@ -3,6 +3,7 @@
 // See: packages/api/src/contracts/daily-redeployment.ts; docs/specs/research/daily-redeployment-plan.md.
 // Strictly proposal and preference storage only: zero execution, broker, order, or arming imports.
 import type {
+  DailyRedeploymentBlockedProposalRecord,
   DailyRedeploymentPlanRow,
   DailyRedeploymentPositionRow,
 } from "@darkfactory/db/schema";
@@ -11,6 +12,7 @@ import { implement } from "@orpc/server";
 
 import { appContract } from "../contract.ts";
 import type {
+  DailyRedeploymentIngestInput,
   DailyRedeploymentPlanOutput,
   DailyRedeploymentPositionOutput,
 } from "../contracts/daily-redeployment.ts";
@@ -161,6 +163,27 @@ const toPlanOutput = (
   };
 };
 
+/** The reported list plus every position that the bid/ask check blocked but the list omits. */
+const completeBlockedProposals = (
+  input: DailyRedeploymentIngestInput
+): readonly DailyRedeploymentBlockedProposalRecord[] => {
+  const reported = input.blockedProposals ?? [];
+  const reportedKeys = new Set(reported.map((entry) => entry.positionKey));
+  const omitted = input.positions.flatMap((pos) =>
+    pos.bidAskCheck?.status === "blocked" && !reportedKeys.has(pos.positionKey)
+      ? [
+          {
+            positionKey: pos.positionKey,
+            reason: pos.bidAskCheck.detail,
+            structure: pos.structure,
+            symbol: pos.symbol,
+          },
+        ]
+      : []
+  );
+  return [...reported, ...omitted];
+};
+
 const latest = api.dailyRedeployment.latest
   .use(requireOperator)
   .handler(async ({ context, input, errors }) => {
@@ -237,7 +260,7 @@ const ingest = api.dailyRedeployment.ingest
 
     const stored = await repository.upsertPlan(
       {
-        blockedProposalsJson: input.blockedProposals ?? [],
+        blockedProposalsJson: completeBlockedProposals(input),
         bottomVerdict: input.bottomVerdict?.verdict ?? null,
         bottomVerdictReason: input.bottomVerdict?.reason ?? null,
         bucketsJson: input.buckets,

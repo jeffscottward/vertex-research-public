@@ -426,6 +426,21 @@ describe("dailyRedeployment contract validation", () => {
         ],
       })
     ).toEqual([]);
+    for (const mismatch of [
+      { symbol: "QQQ" },
+      { structure: "putDebitVertical" as const },
+    ]) {
+      expect(
+        issues({
+          blockedProposals: [{ ...blocked, ...mismatch }],
+          positions: [
+            { ...position, bidAskCheck: { detail: "wide", status: "blocked" } },
+          ],
+        })
+      ).toEqual([
+        "spy-trend-call-debit has another symbol or structure on the blocked list than in its position",
+      ]);
+    }
   });
 });
 
@@ -710,7 +725,16 @@ describe("dailyRedeployment procedures, auth boundaries, and redaction", () => {
 
     for (const reader of [client, makeClient({ apiKeyAccess: "read", repo })]) {
       const { plan } = await reader.dailyRedeployment.latest({});
-      expect(plan?.blockedProposals).toEqual(blockedProposals);
+      // The blocked position that the generator left off the list is added.
+      expect(plan?.blockedProposals).toEqual([
+        ...blockedProposals,
+        {
+          positionKey: "spy-blocked",
+          reason: "blocked detail",
+          structure: "callDebitVertical",
+          symbol: "SPY",
+        },
+      ]);
       expect(plan?.bottomVerdict).toEqual(bottomVerdict);
       expect(plan?.positions.map((pos) => pos.gates[5])).toEqual(
         (["pass", "blocked", "not_live"] as const).map((status) => ({
@@ -727,6 +751,31 @@ describe("dailyRedeployment procedures, auth boundaries, and redaction", () => {
         false,
       ]);
     }
+
+    // A blocked position that is already on the list is not added twice.
+    const listed = {
+      positionKey: "spy-blocked",
+      reason: "Reported reason",
+      structure: base.structure,
+      symbol: base.symbol,
+    };
+    await client.dailyRedeployment.ingest(
+      validIngestPayload({
+        blockedProposals: [listed],
+        planDate: "2026-12-17",
+        positions: [
+          {
+            ...base,
+            bidAskCheck: { detail: "Gate reason", status: "blocked" },
+            positionKey: "spy-blocked",
+          },
+        ],
+      })
+    );
+    expect(
+      (await client.dailyRedeployment.latest({ planDate: "2026-12-17" })).plan
+        ?.blockedProposals
+    ).toEqual([listed]);
 
     // A spread that is wide or was never checked against live quotes is not approvable.
     for (const positionKey of ["spy-blocked", "spy-not_live"]) {
