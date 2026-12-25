@@ -152,6 +152,20 @@ describe("formatLambdaSide", () => {
         "call"
       )
     ).toBe("no price");
+    expect(
+      formatLambdaSide(
+        {
+          call: {
+            ...baseContract,
+            greeks: { ...baseContract.greeks!, lambda: null },
+            sources: { ...baseContract.sources, quote: "stored" },
+          },
+          put: null,
+          strike: 100,
+        },
+        "call"
+      )
+    ).toBe("no live price");
   });
 });
 

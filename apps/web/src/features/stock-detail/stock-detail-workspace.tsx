@@ -339,6 +339,13 @@ const StockInspector = ({
         <h3 className="font-medium text-muted-foreground text-xs">
           Near-ATM strikes
         </h3>
+        {nearAtm.some((row) =>
+          [row.call, row.put].some((item) => item?.sources.quote === "stored")
+        ) ? (
+          <p className="text-muted-foreground text-xs" data-stored-asks="">
+            Includes stored asks, not live.
+          </p>
+        ) : null}
         {nearAtm.length === 0 ? (
           <p className="text-muted-foreground text-xs">
             No strikes in this expiry snapshot.
@@ -571,6 +578,14 @@ const ChainPanel = ({
         </div>
       ) : (
         <>
+          {state.chain.storedQuotes === undefined ? null : (
+            <p
+              className="border-border border-b px-4 py-2 text-sm"
+              data-stored-quotes={state.chain.storedQuotes.quoteCount}
+            >
+              {state.chain.storedQuotes.message}
+            </p>
+          )}
           <OptionsLambdaChart
             chain={state.chain}
             key={`${state.chain.symbol}-${state.chain.expiry}`}
@@ -647,7 +662,9 @@ export const StockDetailWorkspace = ({
       () => setChain({ startedAt, type: "no-answer" }),
       CHAIN_REQUEST_TIMEOUT_MS
     );
-    optionsChain.chain(expiry === null ? { symbol } : { expiry, symbol }).then(
+    // This page shows the time and age of a stored quote, so it may have them.
+    const input = { quoteFallback: "stored", symbol } as const;
+    optionsChain.chain(expiry === null ? input : { ...input, expiry }).then(
       (data) => {
         window.clearTimeout(deadline);
         if (!active) return;

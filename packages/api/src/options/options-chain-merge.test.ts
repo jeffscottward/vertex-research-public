@@ -123,7 +123,7 @@ describe("OPTIONS_CHAIN_PRIORITY", () => {
       // Yahoo first (positive only), then Nasdaq fallback, then Quant Data print value.
       openInterest: ["yahoo", "nasdaq", "quantdata"],
       // Quant Data has no live bid and ask.
-      quote: ["ibkr", "yahoo"],
+      quote: ["ibkr", "yahoo", "stored"],
       spot: ["quantdata", "ibkr", "yahoo"],
     });
     // Quant Data first wherever it has the value, except open interest.
