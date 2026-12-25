@@ -3,7 +3,8 @@
 
 Read-only. One IB API session with client id 77, used for contract lookup, historical bars,
 historical ticks (time & sales), one-shot market depth snapshots and the streamed futures tape, and
-nothing else. Listens on 127.0.0.1 only; reachable solely through the tailnet Caddy site (rig allow-list plus bearer token).
+nothing else; since 1.10.0 a second one with client id 79, only for closing option quotes.
+Listens on 127.0.0.1 only; reachable solely through the tailnet Caddy site (rig allow-list plus bearer token).
 The bearer token is checked again here.
 
 Pacing (historical requests, bars and ticks alike): at least 10 s apart, at most 6 per 120 s, an
@@ -53,7 +54,12 @@ backoff. Before, any 309 stopped the stream until the process restarted.
 1.9.0 (card vertex-options-chain-yahoo-last): /option-chain takes up to 60 strikes. They go out in waves of 12,
 nearest the money first, so the number of market data lines open at one time stays 24. A wave starts only while the
 request budget (14 s) allows it; strikes without a wave are left out of the answer.
-1.10.0 (card vertex-order-ticket-market-checks): /order-market gives the order ticket the halt status of one stock
+1.10.0 (card vertex-options-chain-frozen-quotes): /option-chain?dataType=frozen gives the closing bid and ask while
+the market is closed (IBKR market data type 2). reqMarketDataType changes the type of a whole connection, so these
+requests use their own one, with client id 79 (ClosingGateway), opened by the first of them. Client id 77 never sends
+reqMarketDataType (enforced by tests), so its tape, depth and live quotes keep their type. Both kinds of request share
+one lock, one spacing and the limit of 24 market data lines.
+1.11.0 (card vertex-order-ticket-market-checks): /order-market gives the order ticket the halt status of one stock
 (IBKR tick 49), live bid and ask of the stock and of up to 6 named option legs, and their price increments
 (reqContractDetails, then reqMarketRule). Read-only, one-shot snapshots only, behind the /option-chain switch. The
 increments are read without the /option-chain lock; only the snapshots take it. When the snapshots fail, the answer
@@ -67,6 +73,7 @@ import json
 import math
 import os
 import re
+import socket
 import sys
 import threading
 import time
@@ -76,7 +83,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo
 
-VERSION = "1.10.0"
+VERSION = "1.11.0"
 SCHEMA = "vertex-history-bars-v2"
 MIN_CLIENT_VER = 163  # lowest ibapi.server_versions.MAX_CLIENT_VER accepted (10.30.1 has 187); older clients get wrong sizes
 # The client's UNSET_DECIMAL is Decimal(2**127 - 1); any size at or above this bound is "not set".
@@ -88,6 +95,7 @@ DEPTH_HISTORY_SCHEMA = "vertex-history-depth-history-v1"
 DOM_SCHEMA = "vertex-history-dom-v1"
 SOURCE = "ibkr-gateway"
 CLIENT_ID = 77
+CLOSING_CLIENT_ID = 79  # the connection of the closing option quotes (ClosingGateway)
 LISTEN_HOST = "127.0.0.1"
 LISTEN_PORT = 8791
 PREFIX = "/vertex-history/v1"
@@ -204,8 +212,10 @@ HEADLINE_META_RE = re.compile(r"^\{[^{}]{0,300}\}")  # IBKR prefixes some headli
 # snapshot per call and put of the strikes nearest the money, all in one wave. Market data snapshots use the market
 # data lines of the IB gateway that the live engine shares, so the endpoint is off by default and the owner turns it
 # on with VERTEX_HISTORY_OPTION_QUOTES=1 (read once at start-up). Every reqMktData is a one-shot snapshot with
-# regulatorySnapshot=False (a regulatory snapshot costs money per request) and no generic ticks; reqMarketDataType
-# is never called, so the session keeps the gateway's default (live) market data type.
+# regulatorySnapshot=False (a regulatory snapshot costs money per request) and no generic ticks. The session of client
+# id 77 never calls reqMarketDataType, so it keeps the gateway's default (live) market data type.
+# dataType=frozen (1.10.0) goes to the session of client id 79, which asks for type 2: the last quote recorded at the
+# close. While the market is open IB answers it with live quotes and says so in the dataType of the row.
 OPTION_CHAIN_SCHEMA = "vertex-history-option-chain-v1"
 OPTION_QUOTES_ENV = "VERTEX_HISTORY_OPTION_QUOTES"
 OPTION_STRIKES_MAX, OPTION_STRIKES_DEFAULT = 60, 8
@@ -242,7 +252,7 @@ PRICE_TICKS = {1: "bid", 2: "ask", 4: "last", 9: "close", 66: "bid", 67: "ask", 
 DELAYED_PRICE_TICKS = {66, 67, 68, 75}
 MARKET_DATA_TYPES = {1: "live", 2: "frozen", 3: "delayed", 4: "delayed-frozen"}  # marketDataType callback
 OPTION_UNDERLYING = {"secType": "STK", "exchange": "SMART", "currency": "USD"}  # stock underlyings only
-# Order ticket checks (1.10.0): halt status, bid, ask and price increments of one order. The snapshots use the switch,
+# Order ticket checks (1.11.0): halt status, bid, ask and price increments of one order. The snapshots use the switch,
 # the lock and the message limit of /option-chain, so one wave at a time holds market data lines.
 ORDER_MARKET_SCHEMA = "vertex-history-order-market-v1"
 ORDER_MARKET_LEGS_MAX = 6  # legs of one combo order; with the stock this is 7 snapshots, below OPTION_SNAPSHOT_MAX
@@ -261,7 +271,8 @@ DEPTH_PARAMS = ("symbol", "secType", "exchange", "currency", "contractMonth", "r
 TAPE_PARAMS = ("symbol", "since")
 DOM_PARAMS = ("symbol", "rows", "windowSeconds", "since")
 NEWS_PARAMS = ("symbol", "secType", "exchange", "currency", "count")
-OPTION_CHAIN_PARAMS = ("symbol", "expiry", "strikes")
+OPTION_CHAIN_PARAMS = ("symbol", "expiry", "strikes", "dataType")
+OPTION_DATA_TYPES = ("live", "frozen")
 ORDER_MARKET_PARAMS = ("symbol", "legs", "live")
 LEG_RE = re.compile(r"([0-9]{8}):([CP]):([0-9]{1,6}(?:\.[0-9]{1,4})?)")  # fullmatch, ASCII
 EXPIRY_RE = re.compile(r"[0-9]{8}")  # fullmatch, ASCII
@@ -548,7 +559,8 @@ def option_quotes_enabled(environ=None):
 
 def validate_option_chain(raw):
     """Option chain of one stock (always STK on SMART in USD; no secType parameter): `expiry` YYYYMMDD (absent = nearest listed expiry that has
-    not closed), `strikes` = how many listed strikes nearest the underlying price (a call and a put each)."""
+    not closed), `strikes` = how many listed strikes nearest the underlying price (a call and a put each),
+    `dataType` live (default) or frozen (the closing quotes)."""
     values = _single_values(raw, OPTION_CHAIN_PARAMS)
     symbol = values.get("symbol", "").upper()
     if not SYMBOL_RE.match(symbol):
@@ -563,7 +575,13 @@ def validate_option_chain(raw):
         except ValueError:
             raise BadRequest("expiry must be YYYYMMDD and a real date") from None
     strikes = _bounded_int(values, "strikes", OPTION_STRIKES_DEFAULT, 1, OPTION_STRIKES_MAX)
-    return {"symbol": symbol, "expiry": expiry, "strikes": strikes}
+    data_type = values.get("dataType", "live")
+    if data_type not in OPTION_DATA_TYPES:
+        raise BadRequest("dataType must be one of " + ", ".join(OPTION_DATA_TYPES))
+    req = {"symbol": symbol, "expiry": expiry, "strikes": strikes}
+    if data_type != "live":  # only then: live requests keep their cache key and echo
+        req["dataType"] = data_type
+    return req
 
 
 def validate_order_market(raw):
@@ -658,6 +676,13 @@ def option_quote_complete(prices, no_bid=False):
     return (prices.get("bid") is not None or bool(no_bid)) and (prices.get("ask") or 0) > 0
 
 
+def closing_quote_complete(prices, no_bid=False):
+    """A frozen option snapshot is done on its ask. IB sends the closing prices in one burst, the bid before the ask,
+    and no bid tick at all for a contract that had no bid at the close (measured 2026-12-25): waiting for one would
+    hold the wave until tickSnapshotEnd, after about 11 s."""
+    return (prices.get("ask") or 0) > 0
+
+
 def option_price(value):
     """One snapshot price: kept only when finite, not negative and below OPTION_PRICE_MAX; anything else is None."""
     try:
@@ -727,14 +752,15 @@ def option_error_kind(error):
 
 def option_quote_row(strike, right, holder):
     """The published row of one option snapshot. One rule: a row with an error has bid, ask and last null and
-    dataType as IB reported it (or null). A row with a bid and an ask (option_quote_complete; IB's "no bid" tick
-    counts as a bid and is published as bid null) is a good row, with or without tickSnapshotEnd and also after a
+    dataType as IB reported it (or null). A row with a bid and an ask (holder.complete: option_quote_complete, where
+    IB's "no bid" tick counts as a bid and is published as bid null; closing_quote_complete for the closing quotes,
+    where the ask is enough) is a good row, with or without tickSnapshotEnd and also after a
     warning code; last is null when it had not arrived. Without them, a warning code makes the row not_subscribed
     and the end of the window makes it timeout."""
     prices = holder.prices
     if holder.error is not None:
         label = option_error_kind(holder.error)
-    elif holder.warning is not None and not option_quote_complete(prices, holder.no_bid):
+    elif holder.warning is not None and not holder.complete(prices, holder.no_bid):
         label = "not_subscribed"
     elif holder.timed_out:
         label = "timeout"
@@ -1057,8 +1083,9 @@ class DiskCache:
 
 class HistoryService:
     def __init__(self, gateway, cache, pacer, clock=time.time, sleep=time.sleep, log=None, depth_pacer=None,
-                 option_quotes=False, tape_stream=None, depth_stream=None):
+                 option_quotes=False, tape_stream=None, depth_stream=None, closing_gateway=None):
         self.gateway, self.cache, self.pacer = gateway, cache, pacer
+        self.closing_gateway = closing_gateway  # client id 79; without it dataType=frozen is refused
         self.depth_pacer = depth_pacer or DepthPacer(clock)
         self.clock, self.sleep = clock, sleep
         self.log = log or (lambda event, **kw: None)
@@ -1081,9 +1108,10 @@ class HistoryService:
         self.option_last = None
         self.order_market_last = None  # start of the last /order-market snapshot wave, written only under option_lock
         self.order_lookup_lock = threading.Lock()  # contract and price increment lookups of /order-market: one at a time
-        # Service clock of the last wave that showed the account has no option market data (see
-        # OPTION_NOT_SUBSCRIBED_SECONDS). Per process, written only under option_lock.
-        self.option_unsubscribed = None
+        # Per data type, the service clock of the last wave that showed the account has no option market data (see
+        # OPTION_NOT_SUBSCRIBED_SECONDS): a refused frozen request must not stop the live ones. Per process, written
+        # only under option_lock.
+        self.option_unsubscribed = {}
 
     def _ok(self, payload, age, ttl, hit, stale=False, camel=False):
         body = dict(payload)
@@ -1306,7 +1334,10 @@ class HistoryService:
                  "feeds": {symbol: feed.status(now, dreason) for symbol, feed in dstream.feeds.items()}}
         return 200, {"schema": "vertex-history-health-v1", "version": VERSION, "client_id": CLIENT_ID,
                      "connected": self.gateway.connected(), "pacing": self.pacer.snapshot(),
-                     "optionQuotes": self.option_quotes, "tape": tape, "depth": depth, "ibapi": ibapi_version(),
+                     "optionQuotes": self.option_quotes,
+                     "closing": {"client_id": CLOSING_CLIENT_ID,  # connected: false until the first frozen request
+                                 "connected": self.closing_gateway is not None and self.closing_gateway.connected()},
+                     "tape": tape, "depth": depth, "ibapi": ibapi_version(),
                      "startedAt": now_iso(STARTED_AT), "unsetSizes": UNSET_SIZES.value,
                      "warnings": ["unset_sizes"] if UNSET_SIZES.value > 0 else []}
 
@@ -1425,9 +1456,9 @@ class HistoryService:
         finally:
             self.news_lock.release()
 
-    def _option_unsubscribed(self):
-        """The answer while the not_subscribed memo is fresh (no IB call), else None."""
-        since = self.option_unsubscribed
+    def _option_unsubscribed(self, data_type):
+        """The answer while the not_subscribed memo of this data type is fresh (no IB call), else None."""
+        since = self.option_unsubscribed.get(data_type)
         rest = 0 if since is None else since + OPTION_NOT_SUBSCRIBED_SECONDS - self.clock()
         if not 0 < rest <= OPTION_NOT_SUBSCRIBED_SECONDS:  # over, or the clock went back
             return None
@@ -1447,6 +1478,11 @@ class HistoryService:
             req = validate_option_chain(raw)
         except BadRequest as e:
             return 400, {"error": "bad_request", "message": str(e)}
+        data_type = req.get("dataType", "live")
+        frozen = data_type == "frozen"
+        gateway = self.closing_gateway if frozen else self.gateway
+        if gateway is None:
+            return 403, {"error": "disabled", "message": "closing option quotes are off on this service"}
         key, ttl = cache_key(dict(req, endpoint="option-chain")), OPTION_TTL
 
         def fallback(status, body):
@@ -1455,7 +1491,7 @@ class HistoryService:
         hit = self.cache.get(key, ttl)
         if hit:
             return self._ok(hit[0], hit[1], ttl, True, camel=True)
-        refused = self._option_unsubscribed()
+        refused = self._option_unsubscribed(data_type)
         if refused:
             return refused
         budget_end = self.clock() + OPTION_DEADLINE
@@ -1469,7 +1505,7 @@ class HistoryService:
             hit = self.cache.get(key, ttl)
             if hit:
                 return self._ok(hit[0], hit[1], ttl, True, camel=True)
-            refused = self._option_unsubscribed()  # the request this one waited for may have set the memo
+            refused = self._option_unsubscribed(data_type)  # the request this one waited for may have set the memo
             if refused:
                 return refused
             if self.option_last is not None:
@@ -1480,7 +1516,7 @@ class HistoryService:
                     self.sleep(wait)
             self.option_last = self.clock()
             try:
-                chain = self.gateway.fetch_option_chain(req, remaining)
+                chain = gateway.fetch_option_chain(req, remaining)
             except IbError as e:
                 return self._ib_error(e, fallback)
             except PacingViolation:  # snapshots have no historical back-off; just ask the caller to retry
@@ -1493,19 +1529,22 @@ class HistoryService:
             errors = sorted(set(quote["error"] for quote in quotes if quote["error"]))
             quoted = sum(1 for quote in quotes if quote["error"] is None)
             if errors == ["not_subscribed"] and quoted == 0:  # every option row; this answer is not cached
-                self.option_unsubscribed = self.clock()
+                self.option_unsubscribed[data_type] = self.clock()
                 self.log("option_chain_not_subscribed", symbol=req["symbol"], expiry=chain["expiry"],
                          quotes=len(quotes), errors=scrub(",".join(errors)),
                          retry_after_seconds=OPTION_NOT_SUBSCRIBED_SECONDS)
-                return self._option_unsubscribed()
-            payload = {"schema": OPTION_CHAIN_SCHEMA, "source": SOURCE, "client_id": CLIENT_ID, "request": req,
+                return self._option_unsubscribed(data_type)
+            payload = {"schema": OPTION_CHAIN_SCHEMA, "source": SOURCE,
+                       "client_id": CLOSING_CLIENT_ID if frozen else CLIENT_ID, "request": req,
                        "expirations": chain["expirations"], "expiry": chain["expiry"],
                        "tradingClass": chain["tradingClass"], "multiplier": chain["multiplier"],
                        "underlying": chain["underlying"], "quotes": quotes, "count": len(quotes),
                        "fetchedAt": now_iso(self.clock())}
+            if frozen:  # closing quotes do not change: the consumer keeps a complete answer longer
+                payload["complete"] = chain["complete"]
             self.cache.put(key, payload)
             self.log("option_chain", symbol=req["symbol"], expiry=chain["expiry"], quotes=len(quotes),
-                     quoted=quoted, errors=scrub(",".join(errors)) or None)
+                     quoted=quoted, errors=scrub(",".join(errors)) or None, **({"frozen": True} if frozen else {}))
             return self._ok(payload, 0, ttl, False, camel=True)
         finally:
             self.option_lock.release()
@@ -2342,6 +2381,9 @@ class IbGateway:
                 "cancelHistoricalData", "reqHistoricalTicks", "reqMktDepth", "cancelMktDepth", "reqNewsProviders",
                 "reqHistoricalNews", "reqSecDefOptParams", "reqMktData", "cancelMktData", "reqTickByTickData",
                 "cancelTickByTickData", "reqMarketRule")
+    client_id = CLIENT_ID
+    handshake_seconds = 10
+    option_complete = staticmethod(option_quote_complete)  # when an option snapshot has what the consumer needs
 
     def __init__(self, gateway_file, clock=time.time, log=None):
         self.gateway_file, self.clock = gateway_file, clock
@@ -2387,17 +2429,24 @@ class IbGateway:
         host, port = self._endpoint()
         self.ready.clear()
         self._client = EClient(_wrapper_class()(self))
-        self._client.connect(host, port, CLIENT_ID)
+        self._open(host, port)
         if not self._client.isConnected():
             self.connect_failures += 1
             raise IbError("unavailable", "gateway API not reachable")
         threading.Thread(target=self._client.run, name="ib-reader", daemon=True).start()
-        if not self.ready.wait(10):
+        if not self.ready.wait(self.handshake_seconds):
             self.connect_failures += 1
             self._client.disconnect()
             raise IbError("unavailable", "gateway handshake timed out")
+        self._session_opened()
         self.connect_failures = 0
-        self.log("ib_connected", client_id=CLIENT_ID)
+        self.log("ib_connected", client_id=self.client_id)
+
+    def _open(self, host, port):
+        self._client.connect(host, port, self.client_id)
+
+    def _session_opened(self):
+        """Runs once per new connection, before its first request."""
 
     def add_row(self, req_id, row):
         h = self.holders.get(req_id)
@@ -2547,7 +2596,7 @@ class IbGateway:
         text = str(message)
         low = text.lower()
         if code == 326:
-            err = IbError("unavailable", "client id 77 already in use", code)
+            err = IbError("unavailable", "client id %d already in use" % self.client_id, code)
         elif "pacing violation" in low:
             err = PacingViolation()
         elif code == 162 and "returned no data" in low:
@@ -3004,7 +3053,8 @@ class IbGateway:
             legs = [(strike, right) for strike in wave for right in ("C", "P")]
             try:
                 holders = self._snapshots([self._option_spec(inst, definition, expiry, strike, right)
-                                           for strike, right in legs], remaining, window=window)
+                                           for strike, right in legs], remaining, self.option_complete,
+                                          window=window)
                 lost = next((h.error for h in holders if isinstance(h.error, IbError) and h.error.kind == "unavailable"),
                             None)
                 if lost is not None:
@@ -3020,8 +3070,13 @@ class IbGateway:
                 break
         quotes.sort(key=lambda row: (row["strike"], row["right"]))
         self.log("ib_option_chain", symbol=req["symbol"], expiry=expiry, strikes=len(strikes), snapshots=len(quotes) + 1)
+        # A row that says "frozen" and has no price is an answer too: nobody quoted that contract at the close. A row
+        # that is still live has no closing quote yet.
+        complete = len(quotes) == 2 * len(strikes) and all(
+            row["error"] == "no_security_definition"
+            or (row["dataType"] == "frozen" and row["error"] in (None, "timeout")) for row in quotes)
         return {"expirations": definition["expirations"], "expiry": expiry,
-                "tradingClass": definition["tradingClass"], "multiplier": definition["multiplier"],
+                "tradingClass": definition["tradingClass"], "multiplier": definition["multiplier"], "complete": complete,
                 "underlying": dict(under.prices, price=price, dataType=under.reported_type()), "quotes": quotes}
 
     def add_market_rule(self, rule_id, increments):
@@ -3121,6 +3176,42 @@ class IbGateway:
     def close(self):
         if self._client is not None:
             self._client.disconnect()
+
+
+class ClosingGateway(IbGateway):
+    """The second IB session, client id 79: option snapshots of the closing (frozen) quotes, nothing else.
+    reqMarketDataType holds for every market data request of its connection, so this one is separate from the session
+    of the tape, the depth and the live quotes. It opens with the first request. main()'s restart rule does not count
+    its connect failures: a restart would stop the tape and the depth."""
+
+    IB_CALLS = IbGateway.IB_CALLS + ("reqMarketDataType",)
+    client_id = CLOSING_CLIENT_ID
+    # For the TCP connection, connect() and the handshake each: the option lock is held meanwhile. Together they take
+    # under 1 s; IB never answers a handshake for an id that is in use.
+    handshake_seconds = 4
+    option_complete = staticmethod(closing_quote_complete)
+
+    def _open(self, host, port):
+        """connect() of the IB client has no time limit, neither for the TCP connection nor for the server version
+        after it. The option lock is held meanwhile, so an unreachable or silent gateway would also stop the live
+        option quotes. A TCP connection with a limit goes first; then the socket of the IB client is closed after
+        handshake_seconds, which ends connect()."""
+        socket.create_connection((host, port), timeout=self.handshake_seconds).close()  # OSError: see _connect
+        client = self._client
+        late = threading.Timer(self.handshake_seconds, lambda: client.conn and client.conn.disconnect())
+        late.daemon = True
+        late.start()
+        try:
+            super()._open(host, port)
+        finally:
+            late.cancel()
+
+    def _session_opened(self):
+        try:
+            self._client.reqMarketDataType(2)  # frozen: the last quote recorded at the close
+        except Exception as e:  # never keep a session that would answer with the live type
+            self.close()
+            raise IbError("unavailable", "the frozen data type was not set: " + type(e).__name__) from None
 
 
 class TapeStream:
@@ -3403,6 +3494,7 @@ def main():
     cache_dir = os.environ.get("CACHE_DIRECTORY", "/var/cache/vertex-history")
     gateway_file = os.path.join(os.environ.get("RUNTIME_DIRECTORY", "/run/vertex-history"), "gateway")
     gateway = IbGateway(gateway_file, log=_log)
+    closing_gateway = ClosingGateway(gateway_file, log=_log)  # connects with the first dataType=frozen request
     option_quotes = option_quotes_enabled()  # read once; a change needs a restart
     config_dir = os.environ.get("CONFIGURATION_DIRECTORY", "/etc/vertex-history")
     off_file = os.path.join(config_dir, TAPE_OFF_FILE)
@@ -3410,7 +3502,7 @@ def main():
     tape_stream = TapeStream(gateway, off_file, log=_log)
     depth_stream = DepthStream(gateway, depth_off_file, log=_log)
     service = HistoryService(gateway, DiskCache(cache_dir), Pacer(), log=_log, option_quotes=option_quotes,
-                             tape_stream=tape_stream, depth_stream=depth_stream)
+                             tape_stream=tape_stream, depth_stream=depth_stream, closing_gateway=closing_gateway)
     server = ThreadingHTTPServer((LISTEN_HOST, LISTEN_PORT), make_handler(service, token))
     server.daemon_threads = True
 
@@ -3430,6 +3522,7 @@ def main():
         server.serve_forever()
     finally:
         gateway.close()
+        closing_gateway.close()
     return 0
 
 

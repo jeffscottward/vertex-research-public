@@ -47,11 +47,13 @@ ALLOWED_IB_CALLS = {"connect", "disconnect", "isConnected", "run", "reqContractD
                     "cancelHistoricalData", "reqHeadTimeStamp", "reqHistoricalTicks", "reqMktDepth",
                     "cancelMktDepth", "reqNewsProviders", "reqHistoricalNews", "reqSecDefOptParams", "reqMktData",
                     "cancelMktData", "reqTickByTickData", "cancelTickByTickData", "reqMarketRule"}
+# 1.10.0: only the session of client id 79 (ClosingGateway) has this one more call.
+CLOSING_IB_CALLS = {"reqMarketDataType"}
 # 1.4.0 grew the allow list by exactly these three (option chain definition, one-shot snapshots and their cancel).
 OPTION_CHAIN_IB_CALLS = {"reqSecDefOptParams", "reqMktData", "cancelMktData"}
 # 1.5.0 grew it by exactly these two (the tick-by-tick streams of the tape and their cancel).
 TAPE_IB_CALLS = {"reqTickByTickData", "cancelTickByTickData"}
-# 1.10.0 grew it by exactly this one (the price bands of a contract, for the order ticket).
+# 1.11.0 grew it by exactly this one (the price bands of a contract, for the order ticket).
 ORDER_MARKET_IB_CALLS = {"reqMarketRule"}
 ALLOWED_BEFORE_1_4_0 = ALLOWED_IB_CALLS - OPTION_CHAIN_IB_CALLS - TAPE_IB_CALLS - ORDER_MARKET_IB_CALLS
 
@@ -130,8 +132,64 @@ def market_data_problems(source):
                 and id(node) not in unused
                 and "reqMktData" in (node.value if isinstance(node.value, str) else node.value.decode("latin-1"))):
             problems.append("the string reqMktData outside the allow list (line %d)" % node.lineno)
-    if any(isinstance(n, ast.Attribute) and n.attr == "reqMarketDataType" for n in ast.walk(tree)):
-        problems.append("reqMarketDataType must not be called")
+    return problems + data_type_problems(tree)
+
+
+def data_type_problems(tree):
+    """reqMarketDataType changes the type of a whole IB session. It may exist only as the one call
+    self._client.reqMarketDataType(2) in ClosingGateway._session_opened (client id 79) and as one name in
+    ClosingGateway.IB_CALLS, never in the session of the tape, the depth and the live quotes (client id 77)."""
+    name, problems, allowed, calls = "reqMarketDataType", [], set(), []
+    for cls in (n for n in ast.walk(tree) if isinstance(n, ast.ClassDef) and n.name == "ClosingGateway"):
+        for stmt in cls.body:
+            if isinstance(stmt, ast.Assign) and isinstance(stmt.targets[0], ast.Name) and stmt.targets[0].id == "IB_CALLS":
+                allowed.update(id(n) for n in ast.walk(stmt.value) if isinstance(n, ast.Constant) and n.value == name)
+            if isinstance(stmt, ast.FunctionDef) and stmt.name == "_session_opened":
+                calls += [n for n in ast.walk(stmt) if isinstance(n, ast.Call)
+                          and ast.unparse(n) == "self._client.reqMarketDataType(2)"]
+    if len(calls) != 1 or len(allowed) != 1:
+        problems.append("reqMarketDataType(2) must be called once, by ClosingGateway")
+    allowed.update(id(call.func) for call in calls)
+    docs = {id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant)}
+    for node in ast.walk(tree):
+        value = node.value if isinstance(node, ast.Constant) and isinstance(node.value, (str, bytes)) else ""
+        text = value.decode("latin-1") if isinstance(value, bytes) else value
+        if id(node) not in allowed | docs and ((isinstance(node, ast.Attribute) and node.attr == name)
+                                               or "MarketDataType" in text):
+            problems.append("reqMarketDataType outside ClosingGateway (line %d)" % node.lineno)
+    if not _functions_using(tree, "closing_gateway") <= {"__init__", "health", "option_chain"}:
+        problems.append("closing_gateway used outside the option chain and health")
+    return problems + wiring_problems(tree)
+
+
+def wiring_problems(tree):
+    """main() builds one gateway per client id and gives the streams and the live requests the one of client id 77;
+    nothing changes a client id later."""
+    problems = []
+    main = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "main")
+    names = ("IbGateway", "ClosingGateway", "TapeStream", "DepthStream", "HistoryService")
+    calls = {name: [n for n in ast.walk(main) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+                    and n.func.id == name] for name in names}
+    if [len(found) for found in calls.values()] != [1] * len(names):
+        return ["main() must build each of %s once" % ", ".join(names)]
+    built = {ast.unparse(n.targets[0]): n.value.func.id for n in ast.walk(main) if isinstance(n, ast.Assign)
+             and isinstance(n.value, ast.Call) and isinstance(n.value.func, ast.Name) and n.value.func.id in names[:2]}
+    if built != {"gateway": "IbGateway", "closing_gateway": "ClosingGateway"}:
+        problems.append("gateway is client id 77 and closing_gateway is client id 79")
+    for name in names[2:]:
+        if ast.unparse(calls[name][0].args[0]) != "gateway":
+            problems.append("%s must get the gateway of client id 77" % name)
+    if [ast.unparse(k.value) for k in calls["HistoryService"][0].keywords if k.arg == "closing_gateway"] != [
+            "closing_gateway"]:
+        problems.append("HistoryService must get the gateway of client id 79 as closing_gateway")
+    stores = [n for n in ast.walk(tree) if isinstance(n, (ast.Name, ast.Attribute)) and isinstance(n.ctx, ast.Store)]
+    for node in stores:
+        if isinstance(node, ast.Attribute) and node.attr in ("client_id", "option_complete", "handshake_seconds"):
+            problems.append("%s changed after the class body (line %d)" % (node.attr, node.lineno))
+        if isinstance(node, ast.Name) and node.id in ("gateway", "closing_gateway") and sum(
+                isinstance(n, ast.Name) and n.id == node.id and main.lineno <= n.lineno <= main.end_lineno
+                for n in stores) > 1:
+            problems.append("%s assigned twice in main()" % node.id)
     return problems
 
 
@@ -230,22 +288,25 @@ class StaticSafetyTest(unittest.TestCase):
                     and node.value.attr == "_client" and isinstance(node.value.value, ast.Name):
                 used.add(node.attr)
         self.assertTrue(used, "expected calls on self._client")
-        self.assertLessEqual(used, ALLOWED_IB_CALLS)
+        self.assertLessEqual(used - CLOSING_IB_CALLS, ALLOWED_IB_CALLS)
         self.assertLessEqual(set(vh.IbGateway.IB_CALLS), ALLOWED_IB_CALLS)
-        self.assertLessEqual(used, set(vh.IbGateway.IB_CALLS))
+        self.assertLessEqual(used, set(vh.ClosingGateway.IB_CALLS))
+        self.assertEqual(set(vh.ClosingGateway.IB_CALLS) - set(vh.IbGateway.IB_CALLS), CLOSING_IB_CALLS)
         # every req*/cancel* attribute anywhere in the module is an allowed call
         for node in ast.walk(tree):
             if isinstance(node, ast.Attribute) and re.match(r"^(req|cancel|place|exercise)[A-Z]", node.attr):
-                self.assertIn(node.attr, ALLOWED_IB_CALLS, node.attr)
+                self.assertIn(node.attr, ALLOWED_IB_CALLS | CLOSING_IB_CALLS, node.attr)
         self.assertEqual(SOURCE.count("EClient("), 1, "exactly one EClient construction")
         self.assertNotRegex(SOURCE, r"class \w+\([^)]*EClient")
 
     def test_client_id_and_bind_are_fixed(self):
         self.assertEqual(vh.CLIENT_ID, 77)
         self.assertRegex(SOURCE, r"(?m)^CLIENT_ID = 77$")
+        self.assertRegex(SOURCE, r"(?m)^CLOSING_CLIENT_ID = 79\b")
+        self.assertEqual((vh.IbGateway.client_id, vh.ClosingGateway.client_id), (77, 79))
         self.assertEqual(vh.LISTEN_HOST, "127.0.0.1")
         self.assertNotRegex(SOURCE, r"environ[^\n]*(CLIENT_ID|LISTEN_HOST|LISTEN_PORT)")
-        self.assertIn("connect(host, port, CLIENT_ID)", SOURCE)
+        self.assertIn("connect(host, port, self.client_id)", SOURCE)
 
     def test_read_only_market_data_calls_are_listed(self):
         for name in ("reqHistoricalTicks", "reqMktDepth", "cancelMktDepth"):
@@ -277,6 +338,23 @@ class StaticSafetyTest(unittest.TestCase):
                       SOURCE.replace(call, 'self._client.reqMktData(req_id, spec, "", True, False, [tag])'),
                       SOURCE.replace(call, 'self._client.reqMktData(req_id, spec, "", snapshot, False, [])'),
                       SOURCE + stray % "self._client.reqMarketDataType(3)",
+                      SOURCE + stray % "self._client.reqMarketDataType(2)",
+                      SOURCE + stray % "send = self._client.reqMarketDataType",
+                      SOURCE + stray % 'operator.methodcaller("reqMarketDataType", 2)(self._client)',
+                      SOURCE + stray % "self.closing_gateway.subscribe_tape(spec, rid)",
+                      SOURCE.replace("self._client.reqMarketDataType(2)", "self._client.reqMarketDataType(1)"),
+                      SOURCE.replace("self._client.reqMarketDataType(2)", "self._client.reqMarketDataType(kind)"),
+                      SOURCE.replace("class ClosingGateway(IbGateway)", "class OtherGateway(IbGateway)"),
+                      # wrong wiring in main()
+                      SOURCE.replace("    tape_stream = TapeStream(gateway", "    closing_gateway.client_id = CLIENT_ID\n"
+                                     "    tape_stream = TapeStream(gateway"),
+                      SOURCE.replace("    tape_stream = TapeStream(gateway", "    gateway = closing_gateway\n"
+                                     "    tape_stream = TapeStream(gateway"),
+                      SOURCE.replace("    gateway = IbGateway(", "    gateway = ClosingGateway("),
+                      SOURCE.replace("= TapeStream(gateway, off_file", "= TapeStream(closing_gateway, off_file"),
+                      SOURCE.replace("= DepthStream(gateway, depth", "= DepthStream(closing_gateway, depth"),
+                      SOURCE.replace("= HistoryService(gateway,", "= HistoryService(closing_gateway,"),
+                      SOURCE.replace("closing_gateway=closing_gateway)", "closing_gateway=gateway)"),
                       SOURCE + stray % 'getattr(self._client, "req" + "MktData")(rid, spec, "", False, False, [])',
                       # review probes: an alias next to the legitimate call, and two calls by name
                       SOURCE.replace(call, call + "\n                send = self._client.reqMktData"
@@ -288,6 +366,7 @@ class StaticSafetyTest(unittest.TestCase):
                       SOURCE.replace('"reqSecDefOptParams", "reqMktData", "cancelMktData",',
                                      '"reqSecDefOptParams", "reqMktData", "reqMktData", "cancelMktData",')):
             ast.parse(probe)
+            self.assertNotEqual(probe, SOURCE)
             self.assertTrue(market_data_problems(probe), probe[-200:])
         # each new rule fires by itself, not through an older one
         alias = market_data_problems(SOURCE + stray % "send = self._client.reqMktData")
@@ -1562,7 +1641,7 @@ class Extend130Test(unittest.TestCase):
 
     def test_health_reports_the_version(self):
         svc, _gw, _c = make_service()
-        self.assertEqual(svc.health()[1]["version"], "1.10.0")
+        self.assertEqual(svc.health()[1]["version"], "1.11.0")
 
 
 class IbapiPinTest(unittest.TestCase):
@@ -1724,6 +1803,248 @@ def snapshot_calls(gw):
     return [call for call in gw._client.calls if call[0] == "reqMktData"]
 
 
+class FrozenIbClient(FakeIbClient):
+    """Answers a snapshot as IBKR does after the close: type 1 with "no bid, no ask", then type 2 with the closing
+    prices in one burst, and no tickSnapshotEnd. closing: key -> (bid or None, ask), "silent" or "live"."""
+
+    def __init__(self, gw, closing, **kw):
+        FakeIbClient.__init__(self, gw, **kw)
+        self.closing = closing
+
+    def reqMarketDataType(self, data_type):
+        self.calls.append(("reqMarketDataType", data_type))
+
+    def reqMktData(self, rid, spec, *rest):
+        if spec.secType == "STK":
+            return FakeIbClient.reqMktData(self, rid, spec, *rest)
+        self.calls.append(("reqMktData", rid) + rest)
+        script = self.closing.get((spec.strike, spec.right), (1.0, 1.2))
+        if script == "silent":
+            return
+        if script == "live":
+            self.gw.market_data_type(rid, 1)
+            return self.gw.tick_price(rid, 2, 1.2)
+        bid, ask = script
+        self.gw.market_data_type(rid, 1)
+        if (spec.strike, spec.right) != (602.5, "C"):  # IBKR leaves the "no quote" ticks out for some contracts
+            self.gw.tick_price(rid, 1, -1.0)
+            self.gw.tick_price(rid, 2, -1.0)
+        self.gw.market_data_type(rid, 2)
+        if bid is not None:
+            self.gw.tick_price(rid, 1, bid)
+        self.gw.tick_price(rid, 2, ask)
+
+
+def closing_service(closing=None):
+    """chain_service with the second gateway (client id 79) behind it."""
+    svc, gw, c = chain_service()
+    closing_gw = vh.ClosingGateway("/nonexistent", clock=c)
+    closing_gw._connect, closing_gw._spec = lambda: None, gw._spec
+    closing_gw.snapshot_wait = closing_gw.underlying_wait = 5
+    closing_gw._client = FrozenIbClient(closing_gw, closing or {}, sec_def=SEC_DEF,
+                                        quotes={"STK": {4: 601.0, "md": 2, "end": False}})
+    svc.closing_gateway = closing_gw
+    return svc, gw, closing_gw, c
+
+
+class ClosingQuotesTest(unittest.TestCase):
+    """1.10.0 /option-chain?dataType=frozen: the closing quotes, over their own IB session (client id 79)."""
+
+    def test_validate(self):
+        frozen = {"symbol": "SPY", "expiry": None, "strikes": 8, "dataType": "frozen"}
+        self.assertEqual(vh.validate_option_chain(q(symbol="SPY", dataType="frozen")), frozen)
+        live = vh.validate_option_chain(q(symbol="SPY", dataType="live"))
+        self.assertEqual(live, vh.validate_option_chain(q(symbol="SPY")))  # one cache key, one echo
+        for value in ("", "Frozen", "2", "delayed", "delayed-frozen"):
+            with self.assertRaises(vh.BadRequest, msg=value):
+                vh.validate_option_chain(q(symbol="SPY", dataType=value))
+
+    def test_frozen_quotes_come_from_the_second_session_only(self):
+        svc, gw, closing_gw, _c = closing_service({(600.0, "C"): (4.1, 4.15), (602.5, "C"): (None, 0.06),
+                                                   (602.5, "P"): (None, 0.4)})
+        started = time.monotonic()
+        status, body = svc.option_chain(q(symbol="SPY", strikes="2", dataType="frozen"))
+        self.assertLess(time.monotonic() - started, 2)  # no row waits for tickSnapshotEnd or for a bid that never comes
+        self.assertEqual((status, body["client_id"], body["request"]["dataType"]), (200, 79, "frozen"))
+        self.assertEqual([(r["strike"], r["right"], r["bid"], r["ask"], r["dataType"], r["error"]) for r in body["quotes"]],
+                         [(600.0, "C", 4.1, 4.15, "frozen", None), (600.0, "P", 1.0, 1.2, "frozen", None),
+                          (602.5, "C", None, 0.06, "frozen", None), (602.5, "P", None, 0.4, "frozen", None)])
+        self.assertEqual((body["underlying"]["price"], body["underlying"]["dataType"]), (601.0, "frozen"))
+        self.assertEqual(gw._client.calls, [])  # client id 77 sent nothing
+        self.assertEqual(svc.logs[-1][1]["frozen"], True)
+        sent = [call for call in closing_gw._client.calls if call[0] == "reqMktData"]
+        for call in sent:  # one-shot, not regulatory, no generic ticks
+            self.assertEqual(call[2:6], ("", True, False, []))
+        # every open request is cancelled: nothing keeps a market data line
+        self.assertEqual({call[1] for call in closing_gw._client.calls if call[0] == "cancelMktData"},
+                         {call[1] for call in sent})
+
+    def test_live_and_frozen_answers_are_cached_apart_and_share_the_spacing(self):
+        svc, gw, closing_gw, c = closing_service()
+        live = svc.option_chain(q(symbol="SPY", strikes="1"))[1]
+        before = c.t
+        frozen = svc.option_chain(q(symbol="SPY", strikes="1", dataType="frozen"))[1]
+        self.assertGreaterEqual(c.t - before, vh.OPTION_MIN_INTERVAL)
+        self.assertEqual((live["client_id"], frozen["client_id"], frozen["cache"]["hit"]), (77, 79, False))
+        self.assertEqual(list(live["request"]), ["symbol", "expiry", "strikes"])
+        self.assertEqual([row["dataType"] for row in live["quotes"]], ["live", "live"])
+        self.assertTrue(svc.option_chain(q(symbol="SPY", strikes="1", dataType="frozen"))[1]["cache"]["hit"])
+        self.assertNotIn("frozen", svc.logs[0][1])
+
+    def test_a_request_waits_while_the_other_kind_runs(self):
+        svc, gw, closing_gw, _c = closing_service()
+        svc.option_lock.acquire()
+        try:
+            with mock.patch.object(vh, "OPTION_MAX_WAIT", 0.01):
+                for kind in ("live", "frozen"):
+                    status, body = svc.option_chain(q(symbol="SPY", dataType=kind))
+                    self.assertEqual((status, body["error"]), (429, "busy"))
+        finally:
+            svc.option_lock.release()
+        self.assertEqual((gw._client.calls, closing_gw._client.calls), ([], []))
+
+    def test_a_failed_second_session_fails_only_the_frozen_request(self):
+        svc, gw, closing_gw, _c = closing_service()
+
+        def refuse():
+            raise vh.IbError("unavailable", "gateway handshake timed out")
+
+        closing_gw._connect = refuse
+        status, body = svc.option_chain(q(symbol="SPY", strikes="1", dataType="frozen"))
+        self.assertEqual((status, body["error"]), (503, "unavailable"))
+        self.assertEqual(svc.option_chain(q(symbol="SPY", strikes="1"))[0], 200)
+        self.assertEqual(gw.connect_failures, 0)
+        # the restart rule of main() counts only client id 77
+        self.assertEqual(re.findall(r"(\w+)\.connect_failures >= ", SOURCE), ["gateway"])
+        self.assertNotIn("closing_gateway.connect_failures", SOURCE)
+
+    def test_a_frozen_answer_says_whether_it_is_complete(self):
+        svc, _gw, closing_gw, _c = closing_service()
+        wanted = q(symbol="SPY", strikes="2", dataType="frozen")
+        self.assertEqual(svc.option_chain(wanted)[1]["complete"], True)
+        # Type "frozen" without a price: nobody quoted the contract, which is an answer. No callback at all is not, nor
+        # is a contract that still has a live quote.
+        for script, row, complete in (((None, -1.0), ("timeout", "frozen"), True), ("silent", ("timeout", None), False),
+                                      ("live", (None, "live"), False)):
+            svc, _gw, closing_gw, _c = closing_service({(600.0, "P"): script})
+            closing_gw.snapshot_wait = 0.05
+            body = svc.option_chain(wanted)[1]
+            self.assertEqual([(quote["error"], quote["dataType"]) for quote in body["quotes"]],
+                             [(None, "frozen"), row, (None, "frozen"), (None, "frozen")])
+            self.assertEqual(body["complete"], complete)
+        self.assertNotIn("complete", svc.option_chain(q(symbol="SPY", strikes="2"))[1])  # live answers are as before
+        svc, _gw, closing_gw, _c = closing_service()  # the budget ends after the first wave: strikes are missing
+        cancels = lambda: sum(call[0] == "cancelMktData" for call in closing_gw._client.calls)
+        budget = lambda: 14.0 if cancels() < 3 else 1.0  # the underlying and one strike are done
+        with mock.patch.object(vh, "OPTION_WAVE_STRIKES", 1):
+            chain = closing_gw.fetch_option_chain({"symbol": "SPY", "expiry": None, "strikes": 2}, budget)
+        self.assertEqual((len(chain["quotes"]), chain["complete"]), (2, False))
+
+    def test_a_frozen_refusal_does_not_stop_live_requests(self):
+        svc, gw, closing_gw, c = closing_service()
+        closing_gw._client = FakeIbClient(closing_gw, sec_def=SEC_DEF, quotes={
+            "STK": {4: 601.0, "md": 2}, (600.0, "C"): (10089, "no"), (600.0, "P"): (10089, "no")})
+        for _ in range(2):  # the second one is answered from the memo
+            status, body = svc.option_chain(q(symbol="SPY", strikes="1", dataType="frozen"))
+            self.assertEqual((status, body["error"]), (502, "not_subscribed"))
+        self.assertEqual(svc.option_chain(q(symbol="SPY", strikes="1"))[0], 200)
+
+    def test_without_a_second_gateway_frozen_is_refused(self):
+        svc, gw, _c = chain_service()
+        status, body = svc.option_chain(q(symbol="SPY", dataType="frozen"))
+        self.assertEqual((status, body["error"]), (403, "disabled"))
+        self.assertEqual(gw._client.calls, [])
+
+    def _connecting(self, cls, client):
+        """A gateway of `cls` whose real connect path builds `client`."""
+        gw = cls("/nonexistent")
+        gw._endpoint = lambda: ("127.0.0.1", 1)
+        ibapi, module = types.ModuleType("ibapi"), types.ModuleType("ibapi.client")
+        module.EClient = lambda wrapper: client
+        ibapi.client = module
+        client.connect.side_effect = lambda host, port, client_id: gw.ready.set()
+        client.isConnected.return_value = True
+        self.reached = mock.Mock()
+        self.addCleanup(mock.patch.stopall)
+        mock.patch.object(vh.socket, "create_connection", self.reached).start()
+        return gw, (mock.patch.dict(sys.modules, {"ibapi": ibapi, "ibapi.client": module}),
+                    mock.patch.object(vh, "_wrapper_class", lambda: lambda owner: owner),
+                    mock.patch.object(gw.ready, "clear", lambda: None))
+
+    def test_the_type_is_set_once_per_connection_and_only_on_client_id_79(self):
+        for cls, client_id, types_sent in ((vh.ClosingGateway, 79, [mock.call(2)]), (vh.IbGateway, 77, [])):
+            client = mock.Mock()
+            gw, patches = self._connecting(cls, client)
+            with patches[0], patches[1], patches[2]:
+                gw._connect()
+                gw._connect()  # still connected: nothing is sent again
+            self.assertEqual(client.connect.call_args_list, [mock.call("127.0.0.1", 1, client_id)])
+            self.assertEqual(client.reqMarketDataType.call_args_list, types_sent)
+
+    def test_a_silent_gateway_holds_the_option_lock_for_4_seconds_at_most(self):
+        self.assertEqual((vh.IbGateway.handshake_seconds, vh.ClosingGateway.handshake_seconds), (10, 4))
+        closed = threading.Event()
+        client = mock.Mock()
+        client.conn.disconnect.side_effect = closed.set
+        gw, patches = self._connecting(vh.ClosingGateway, client)
+        # As the IB client: connect() returns only when the socket is closed.
+        client.connect.side_effect = lambda *_args: self.assertTrue(closed.wait(5), "connect() was never ended")
+        client.isConnected.side_effect = lambda: not closed.is_set()
+        started = time.monotonic()
+        with patches[0], patches[1], patches[2], mock.patch.object(vh.ClosingGateway, "handshake_seconds", 0.05), \
+                self.assertRaises(vh.IbError) as caught:
+            gw._connect()
+        self.assertEqual(caught.exception.kind, "unavailable")
+        self.assertLess(time.monotonic() - started, 2)
+
+    def test_an_unreachable_gateway_ends_before_the_ib_client_connects(self):
+        client = mock.Mock()
+        gw, patches = self._connecting(vh.ClosingGateway, client)
+        self.reached.side_effect = TimeoutError("timed out")
+        with patches[0], patches[1], patches[2], self.assertRaises(vh.IbError) as caught:
+            gw._connect()
+        self.assertEqual(caught.exception.kind, "unavailable")
+        self.assertEqual(self.reached.call_args, mock.call(("127.0.0.1", 1), timeout=4))
+        self.assertFalse(client.connect.called)
+
+    def test_the_socket_of_a_finished_handshake_stays_open(self):
+        client = mock.Mock()
+        gw, patches = self._connecting(vh.ClosingGateway, client)
+        with patches[0], patches[1], patches[2], mock.patch.object(vh.ClosingGateway, "handshake_seconds", 0.05):
+            gw._connect()
+            time.sleep(0.15)
+        self.assertFalse(client.conn.disconnect.called)
+
+    def test_a_warning_code_does_not_drop_an_ask_without_a_bid(self):
+        svc, _gw, closing_gw, _c = closing_service()
+        closing_gw._client = FakeIbClient(closing_gw, sec_def=SEC_DEF, quotes={
+            "STK": {4: 601.0, "md": 2}, (600.0, "C"): {"warn": (10090, "part"), "md": 2, 2: 0.06, "end": False},
+            (600.0, "P"): {"md": 2, 1: 1.0, 2: 1.1}})
+        body = svc.option_chain(q(symbol="SPY", strikes="1", dataType="frozen"))[1]
+        self.assertEqual([(row["bid"], row["ask"], row["error"]) for row in body["quotes"]],
+                         [(None, 0.06, None), (1.0, 1.1, None)])
+
+    def test_a_session_without_the_type_is_closed(self):
+        client = mock.Mock()
+        client.reqMarketDataType.side_effect = OSError("socket closed")
+        gw, patches = self._connecting(vh.ClosingGateway, client)
+        with patches[0], patches[1], patches[2], self.assertRaises(vh.IbError) as caught:
+            gw._connect()
+        self.assertEqual(caught.exception.kind, "unavailable")
+        self.assertTrue(client.disconnect.called)
+
+    def test_health_and_the_client_id_error_name_client_id_79(self):
+        svc, gw, closing_gw, _c = closing_service()
+        gw._client.isConnected = closing_gw._client.isConnected = lambda: True
+        self.assertEqual(svc.health()[1]["closing"], {"client_id": 79, "connected": False})
+        closing_gw.ready.set()
+        self.assertEqual(svc.health()[1]["closing"]["connected"], True)
+        for gateway, client_id in ((gw, 77), (closing_gw, 79)):
+            holder = gateway.holders[1] = vh._Holder()
+            gateway.on_error(-1, 326, "in use")
+            self.assertEqual(str(holder.error), "client id %d already in use" % client_id)
+
+
 class OptionChainTest(unittest.TestCase):
     """1.4.0 /option-chain: snapshot quotes of the strikes nearest the money, behind VERTEX_HISTORY_OPTION_QUOTES."""
 
@@ -1769,7 +2090,8 @@ class OptionChainTest(unittest.TestCase):
             self.assertIn("VERTEX_HISTORY_OPTION_QUOTES", body["message"])
         self.assertEqual((gw._client.calls, connects, svc.logs), ([], [], []))
         health = make_service()[0].health()[1]
-        self.assertEqual((health["optionQuotes"], health["version"]), (False, "1.10.0"))
+        self.assertEqual((health["optionQuotes"], health["version"]), (False, "1.11.0"))
+        self.assertEqual(health["closing"], {"client_id": 79, "connected": False})
         self.assertEqual(make_service(option_quotes=True)[0].health()[1]["optionQuotes"], True)
 
     def test_happy_path_shape_order_and_nearest_strikes(self):
@@ -2392,7 +2714,7 @@ class OptionChainTest(unittest.TestCase):
                     self.assertEqual(gw.calls, [])
                 self.assertEqual(call("/option-chain?symbol=SPY", token=None)[0], 401)
                 self.assertEqual(call("/health")[1]["optionQuotes"], enabled)
-                self.assertEqual(call("/health")[1]["version"], "1.10.0")
+                self.assertEqual(call("/health")[1]["version"], "1.11.0")
             finally:
                 server.shutdown()
                 server.server_close()
@@ -2414,7 +2736,7 @@ def order_market_service(**kw):
 
 
 class OrderMarketTest(unittest.TestCase):
-    """1.10.0 /order-market: halt status, live bid and ask and price increments for the order ticket."""
+    """1.11.0 /order-market: halt status, live bid and ask and price increments for the order ticket."""
 
     def test_validate(self):
         self.assertEqual(vh.validate_order_market(q(symbol="spy")), {"symbol": "SPY", "legs": [], "live": True})
@@ -2816,12 +3138,12 @@ class OptionSubscriptionMemoTest(unittest.TestCase):
         gw._client.default_quote = NOT_SUBSCRIBED  # every option row
         connects = []
         gw._connect = lambda: connects.append(1)
-        self.assertIsNone(svc.option_unsubscribed)
+        self.assertEqual(svc.option_unsubscribed, {})
         # the wave that finds it out gets the same answer as the requests after it
         self.assertEqual(svc.option_chain(q(symbol="SPY", strikes="3")), self.refused(900))
         self.assertEqual([call[0] for call in gw._client.calls],
                          ["reqContractDetails", "reqSecDefOptParams"] + ["reqMktData"] * 7)
-        self.assertEqual(svc.option_unsubscribed, c.t)
+        self.assertEqual(svc.option_unsubscribed, {"live": c.t})
         key = vh.cache_key({"symbol": "SPY", "expiry": None, "strikes": 3, "endpoint": "option-chain"})
         self.assertIsNone(svc.cache.get(key, 10 ** 6))  # the refusal is not cached
         self.assertEqual(svc.logs[-1], ("option_chain_not_subscribed", {
@@ -2871,7 +3193,7 @@ class OptionSubscriptionMemoTest(unittest.TestCase):
             svc, gw, c = chain_service(quotes=quotes)
             gw._client.default_quote = default
             status, body = svc.option_chain(q(symbol="SPY", strikes="2"))
-            self.assertEqual((status, svc.option_unsubscribed is not None), (expected, expected == 502), default)
+            self.assertEqual((status, svc.option_unsubscribed != {}), (expected, expected == 502), default)
             sent = len(gw._client.calls)
             c.sleep(vh.OPTION_TTL + 1)
             svc.option_chain(q(symbol="SPY", strikes="1"))
@@ -2899,11 +3221,11 @@ class OptionSubscriptionMemoTest(unittest.TestCase):
             svc.option_lock.release()
         # the memo belongs to one service (one process), and the switch check still comes before it
         svc, gw, _c = chain_service(option_quotes=False)
-        svc.option_unsubscribed = svc.clock()
+        svc.option_unsubscribed["live"] = svc.clock()
         self.assertEqual(svc.option_chain(q(symbol="SPY"))[0], 403)
         # a clock that went back does not stretch the memo
         svc, gw, c = chain_service()
-        svc.option_unsubscribed = c.t + 5000
+        svc.option_unsubscribed["live"] = c.t + 5000
         self.assertEqual(svc.option_chain(q(symbol="SPY"))[0], 200)
 
     def test_a_request_that_waited_for_the_lock_sees_the_memo(self):
@@ -2914,7 +3236,7 @@ class OptionSubscriptionMemoTest(unittest.TestCase):
             """The lock as a waiting request sees it: the request before it found no subscription."""
 
             def acquire(self, timeout=None):
-                svc.option_unsubscribed = c.t
+                svc.option_unsubscribed["live"] = c.t
                 return real.acquire(timeout=timeout)
 
             def release(self):

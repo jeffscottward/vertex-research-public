@@ -1,6 +1,6 @@
 // Market checks of the order ticket (OrderMarketPort): halt status, live bid and ask and price steps
 // of one order, from the vertex-history endpoint GET /order-market (schema
-// vertex-history-order-market-v1, service 1.10.0). Same transport as the option chain: bearer, GET,
+// vertex-history-order-market-v1, service 1.11.0). Same transport as the option chain: bearer, GET,
 // timeout, body cap, no redirects. Read-only market data; nothing here touches orders, accounts,
 // arming or the live engine. The port never throws: a failure is a named reason on every value.
 

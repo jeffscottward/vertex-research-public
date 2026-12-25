@@ -3,22 +3,25 @@ import { describe, expect, it } from "vitest";
 
 import {
   OptionsChainOutputSchema,
+  OptionsClosingQuotesSchema,
   OptionsStoredQuotesSchema,
 } from "../contracts/options-chain.ts";
 import type {
   OptionQuote,
   OptionsChainSnapshot,
+  OptionsClosingQuote,
   OptionsStoredQuoteSnapshot,
 } from "../server/options-chain-source.ts";
 import { buildOptionsSpread } from "../server/options-spread.ts";
 import { priceCrr } from "./binomial-tree.ts";
+import { closingQuotesInfo, pastQuoteCount } from "./options-chain-closing.ts";
 import {
   mergeOptionsChain,
   type OptionsChainReads,
 } from "./options-chain-merge.ts";
 import {
   chainModelPrices,
-  storedModelPrices,
+  pastModelPrices,
   withModelPrices,
 } from "./options-chain-model.ts";
 import {
@@ -337,7 +340,7 @@ describe("storedIbkrQuotesFrom", () => {
     });
     expect(OptionsStoredQuotesSchema.parse(read?.info)).toEqual({
       message:
-        "The US option market is closed. Stored IBKR quotes are shown first: chain snapshot of 2026-11-04 14:00 New York time, 6 h old. They are not live quotes. Yahoo Finance fills the other contracts.",
+        "The US option market is closed. Stored IBKR quotes are shown before Yahoo's: chain snapshot of 2026-11-04 14:00 New York time, 6 h old. They are not live quotes.",
       quoteCount: 1,
       snapshotAt: "2026-11-04T19:00:00.000Z",
       source: "ibkr",
@@ -359,6 +362,167 @@ describe("storedIbkrQuotesFrom", () => {
       )
     ).toBeNull();
   });
+});
+
+describe("mergeOptionsChain with closing quotes", () => {
+  const DAY = "2026-11-04";
+  const closing = (
+    quotes: readonly OptionsClosingQuote[]
+  ): NonNullable<OptionsChainReads["closing"]> => ({
+    quotes,
+    sessionDate: DAY,
+  });
+  const closed = (overrides: Partial<OptionsChainReads> = {}) =>
+    mergeOptionsChain(
+      {
+        ...reads({
+          ibkr: { message: "asked only in the session", status: "off" },
+        }),
+        ...overrides,
+      },
+      EXPIRY,
+      NOW
+    );
+
+  it("puts them before stored and Yahoo quotes, tagged", () => {
+    const quoted = { ask: 2.4, bid: 2.2 };
+    const chain = closed({
+      closing: closing([
+        { ask: 1.9, bid: 1.8, right: "call", strike: 100 },
+        // Only IBKR lists this strike: it is not added.
+        { ask: 1, bid: 0.9, right: "call", strike: 120 },
+      ]),
+      stored: { ...snapshotOf([CALL]), beforeYahoo: true },
+      yahoo: {
+        data: yahoo([yahooRow(quoted), yahooRow({ ...quoted, strike: 110 })]),
+        status: "ok",
+      },
+    });
+    expect(OptionsChainOutputSchema.parse(chain)).toEqual(chain);
+    expect(
+      chain.rows.map(({ call }) => [call?.bid, call?.ask, call?.sources.quote])
+    ).toEqual([
+      [1.8, 1.9, "closing"],
+      [2.2, 2.4, "yahoo"],
+    ]);
+    expect(chain.notes[0]).toContain("IBKR closing quotes for 1");
+    expect(chain.sources[1]).toEqual({
+      message: `Closing quotes of the ${DAY} session, not live`,
+      source: "ibkr",
+      status: "used",
+    });
+    expect(pastQuoteCount(chain, "closing")).toBe(1);
+  });
+
+  it("puts them before a live quote that is still in the cache just after the close", () => {
+    const live = { ask: 1.8, bid: 1.7, right: "call", strike: 100 } as const;
+    const chain = closed({
+      closing: closing([{ ...live, ask: 1.9, bid: 1.8 }]),
+      ibkr: {
+        data: {
+          asOf: "2026-11-04T20:59:50Z",
+          expiries: [EXPIRY],
+          expiry: EXPIRY,
+          quotes: [live],
+          spot: 104,
+          warning: null,
+        },
+        status: "ok",
+      },
+    });
+    expect(chain.rows[0]?.call).toMatchObject({
+      bid: 1.8,
+      sources: { quote: "closing" },
+    });
+  });
+
+  it("shows no older bid for a contract that had none at the close", () => {
+    const chain = closed({
+      closing: closing([{ ask: 0.05, bid: null, right: "call", strike: 100 }]),
+      stored: { ...snapshotOf([CALL]), beforeYahoo: true },
+    });
+    expect(chain.rows[0]?.call).toMatchObject({
+      ask: 0.05,
+      bid: null,
+      // Today's delta does not fit a past price.
+      greeks: { lambda: null },
+      sources: { quote: "closing" },
+    });
+  });
+
+  it("keeps the IBKR status of the live read when no closing quote is shown", () => {
+    for (const quotes of [
+      [],
+      [{ ask: 1, bid: 0.9, right: "call", strike: 120 }] as const,
+    ])
+      expect(closed({ closing: closing(quotes) }).sources[1]).toEqual({
+        message: "asked only in the session",
+        source: "ibkr",
+        status: "off",
+      });
+  });
+});
+
+describe("closingQuotesInfo", () => {
+  const chain = mergeOptionsChain(
+    {
+      ...reads(),
+      closing: {
+        quotes: [{ ask: 1.9, bid: 1.8, right: "call", strike: 100 }],
+        sessionDate: "2026-11-04",
+      },
+    },
+    EXPIRY,
+    NOW
+  );
+  const none = mergeOptionsChain(reads(), EXPIRY, NOW);
+  const data = { complete: true, expiry: EXPIRY, quotes: [] };
+
+  it.each([
+    [null, none, true, 0, "are loading"],
+    [{ status: "busy" }, none, true, 0, "are loading"],
+    [
+      { message: "IBKR request failed", status: "failed" },
+      none,
+      false,
+      0,
+      "did not arrive: IBKR request failed.",
+    ],
+    [{ data, status: "ok" }, none, false, 0, "sent no closing quotes"],
+    [
+      {
+        data: {
+          ...data,
+          quotes: [{ ask: 1, bid: 0.9, right: "call", strike: 120 }],
+        },
+        status: "ok",
+      },
+      none,
+      false,
+      0,
+      "are for other strikes than those in this table",
+    ],
+    [
+      { data, status: "ok" },
+      chain,
+      false,
+      1,
+      "1 contracts show IBKR's closing bid and ask of the 2026-11-04 session. They are not live quotes.",
+    ],
+  ] as const)(
+    "says what the read %j gave",
+    (read, shown, pending, quoteCount, text) => {
+      const info = closingQuotesInfo("2026-11-04", read, shown);
+      expect(OptionsClosingQuotesSchema.parse(info)).toEqual(info);
+      expect(info).toMatchObject({
+        pending,
+        quoteCount,
+        sessionDate: "2026-11-04",
+      });
+      expect(info.message).toContain("The US regular session is over.");
+      expect(info.message).toContain(text);
+    }
+  );
 });
 
 describe("mergeOptionsChain with stored quotes", () => {
@@ -466,51 +630,58 @@ describe("mergeOptionsChain with stored quotes", () => {
   });
 });
 
-describe("readers that need a current price", () => {
-  // The stored strike 104 is nearer the spot (104) than the only listed one (100).
-  const chain = mergeOptionsChain(
-    {
-      ...reads(),
-      stored: snapshotOf([
-        CALL,
-        PUT,
-        { ...CALL, strike: 104 },
-        { ...PUT, strike: 104 },
-      ]),
-    },
-    EXPIRY,
-    NOW
-  );
-
-  it("expected move uses IV, never a stored straddle", () => {
-    const { band } = computeOptionsExpectedMove(chain, NOW);
-    expect(band).toMatchObject({
-      atmStrike: 100,
-      basis: "atm_iv_model",
-      straddlePrice: null,
-    });
-    const without = mergeOptionsChain(reads(), EXPIRY, NOW);
-    expect(band).toEqual(computeOptionsExpectedMove(without, NOW).band);
-  });
-
-  it("the spread is not priced from stored quotes", () => {
-    const spread = buildOptionsSpread(
-      chain,
+describe.each(["closing", "stored"] as const)(
+  "readers that need a current price, with %s quotes",
+  (source) => {
+    // The past strike 104 is nearer the spot (104) than the only listed one (100).
+    const past = snapshotOf([
+      CALL,
+      PUT,
+      { ...CALL, strike: 104 },
+      { ...PUT, strike: 104 },
+    ]);
+    const chain = mergeOptionsChain(
       {
-        expiry: EXPIRY,
-        longStrike: 100,
-        right: "call",
-        shortStrike: 105,
-        symbol: "DEMO",
+        ...reads(),
+        ...(source === "stored"
+          ? { stored: past }
+          : { closing: { quotes: past.quotes, sessionDate: "2026-11-04" } }),
       },
-      { readFailure: "no closes in test" }
+      EXPIRY,
+      NOW
     );
-    expect(spread).toMatchObject({
-      quotes: null,
-      quotesUnavailable: "Only a stored bid and ask for the 100 call",
+
+    it("expected move uses IV, never a past straddle", () => {
+      expect(pastQuoteCount(chain, source)).toBe(2);
+      const { band } = computeOptionsExpectedMove(chain, NOW);
+      expect(band).toMatchObject({
+        atmStrike: 100,
+        basis: "atm_iv_model",
+        straddlePrice: null,
+      });
+      const without = mergeOptionsChain(reads(), EXPIRY, NOW);
+      expect(band).toEqual(computeOptionsExpectedMove(without, NOW).band);
     });
-  });
-});
+
+    it("the spread is not priced from past quotes", () => {
+      const spread = buildOptionsSpread(
+        chain,
+        {
+          expiry: EXPIRY,
+          longStrike: 100,
+          right: "call",
+          shortStrike: 105,
+          symbol: "DEMO",
+        },
+        { readFailure: "no closes in test" }
+      );
+      expect(spread).toMatchObject({
+        quotes: null,
+        quotesUnavailable: `Only a ${source} bid and ask for the 100 call`,
+      });
+    });
+  }
+);
 
 describe("stored model prices", () => {
   it("uses the spot and time of the snapshot, so a later move is not a gap", () => {
@@ -531,11 +702,9 @@ describe("stored model prices", () => {
     );
     const live = chainModelPrices(chain, null, NOW);
     expect(live).toEqual({ delayed: new Map(), live: new Map() });
-    const priced = withModelPrices(
-      chain,
-      live,
-      storedModelPrices(chain, snapshot)
-    );
+    const priced = withModelPrices(chain, live, {
+      stored: pastModelPrices(chain, snapshot),
+    });
     const gaps = priced.rows.flatMap(({ call, put }) =>
       [call, put].flatMap((item) => (item?.model ? [item.model.gap ?? 9] : []))
     );

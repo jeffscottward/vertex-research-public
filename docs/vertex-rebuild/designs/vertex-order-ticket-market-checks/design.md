@@ -63,7 +63,7 @@ ticket -> vertexOrders.marketCheck (oRPC, owner only) -> context.orderMarket (Or
                                                            -> GET /vertex-history/v1/order-market -> IBKR (read only)
 ```
 
-### 1. `vertex-history` 1.10.0: `GET /order-market`
+### 1. `vertex-history` 1.11.0: `GET /order-market`
 
 Parameters: `symbol` (US stock), `legs` (0 to 6 of `YYYYMMDD:C|P:strike`; none = a share order), `live` (`1` or `0`).
 Off with the existing switch `VERTEX_HISTORY_OPTION_QUOTES`. Budget: 14 s for the whole request.

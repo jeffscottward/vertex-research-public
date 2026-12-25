@@ -25,7 +25,8 @@ import type { OptionsChainGateway } from "./options-chain-client.ts";
 // nearest the spot carry an "IBKR" quote and "Quant Data" open interest and flow, the rest are
 // tagged Yahoo, as the real merge does for contracts that Quant Data and IBKR do not have.
 // Special symbols: NOOPT lists no options, FAIL makes every request fail. STORED is an evening on
-// which Yahoo refuses: the nearest expiry has no quotes, the others have stored ones.
+// which Yahoo refuses: the nearest expiry has no quotes, the others have stored ones. CLOSED is the same
+// evening with IBKR's closing quotes for the 13 strikes nearest the spot.
 
 export const FAKE_NOW = new Date("2026-11-04T15:00:00.000Z");
 const RATE = 0.04;
@@ -243,7 +244,7 @@ const withStoredQuotes = (chain: OptionsChainOutput): OptionsChainOutput => {
       quantdata,
       {
         message:
-          "IBKR is asked only during the US regular session (09:30 to 16:00 New York)",
+          "IBKR live quotes are asked only during the US regular session (09:30 to 16:00 New York)",
         source: "ibkr",
         status: "off",
       },
@@ -271,6 +272,56 @@ const withStoredQuotes = (chain: OptionsChainOutput): OptionsChainOutput => {
   };
 };
 
+// The chain of CLOSED: as STORED, and with `asked` the "IBKR" quotes of `chain` as closing quotes.
+const withClosingQuotes = (
+  chain: OptionsChainOutput,
+  asked: boolean
+): OptionsChainOutput => {
+  const stored = withStoredQuotes(chain);
+  const sessionDate = "2026-11-03";
+  const closed = "The US regular session is over.";
+  let quoteCount = 0;
+  // Every dummy row has a call and a put, with Greeks and a model price while the expiry is open.
+  const close = (
+    live: OptionContract | null,
+    past: OptionContract | null
+  ): OptionContract => {
+    const { ask, bid, greeks, model, sources } = live as OptionContract;
+    const shown = past as OptionContract;
+    if (!asked || sources.quote !== "ibkr") return shown;
+    quoteCount += 1;
+    const { delta } = greeks as NonNullable<OptionContract["greeks"]>;
+    return {
+      ...shown,
+      ask,
+      // Nobody bids for the far out-of-the-money ones.
+      bid: Math.abs(delta) < 0.1 ? null : bid,
+      model: model as NonNullable<OptionContract["model"]>,
+      sources: { ...shown.sources, quote: "closing" },
+    };
+  };
+  const rows = stored.rows.map((row, index) => {
+    const live = chain.rows[index] as OptionsChainOutput["rows"][number];
+    return {
+      ...row,
+      call: close(live.call, row.call),
+      put: close(live.put, row.put),
+    };
+  });
+  return {
+    ...stored,
+    closingQuotes: {
+      message: asked
+        ? `${closed} ${quoteCount} contracts show IBKR's closing bid and ask of the ${sessionDate} session. They are not live quotes. IBKR sends no quote time: the date is the last US session.`
+        : `${closed} IBKR's closing quotes of the ${sessionDate} session are loading.`,
+      pending: !asked,
+      quoteCount,
+      sessionDate,
+    },
+    rows,
+  };
+};
+
 /** Dummy options chain gateway: 41 strikes around the dummy spot for every fake expiry. */
 export const createFakeOptionsChainGateway = (
   options: FakeOptions = {}
@@ -285,7 +336,7 @@ export const createFakeOptionsChainGateway = (
       throw failure("NOT_FOUND", `No listed options for ${upper} (dummy)`);
     return upper;
   };
-  const readChain = ({ symbol, expiry }: OptionsChainInput) =>
+  const readChain = ({ symbol, expiry, quoteFallback }: OptionsChainInput) =>
     Promise.resolve().then(() => {
       const upper = check(symbol);
       const spot = spotOf(upper);
@@ -340,6 +391,8 @@ export const createFakeOptionsChainGateway = (
           };
         }),
       };
+      if (upper === "CLOSED")
+        return withClosingQuotes(output, quoteFallback === "closing");
       return upper === "STORED" ? withStoredQuotes(output) : output;
     });
   return Object.freeze({

@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  isPastQuote,
   OPTIONS_CHAIN_SOURCE_LABELS,
   type OptionContract,
   type OptionsChainOutput,
@@ -12,8 +13,9 @@ import { useState } from "react";
 // Options chain for one expiry. Desktop: calls left, strike in the middle, puts right.
 // Narrow screens: a Calls/Puts switch and one table that scrolls sideways. The at-the-money
 // row is highlighted; in-the-money cells are shaded. A bid or ask from IBKR has a dotted
-// underline, a stored (past) one and its model price and gap are in italics; both have
-// screen-reader text naming the source and a visible legend under the table.
+// underline, a closing one (IBKR, last session) has a dashed one, a stored (past) one is in italics,
+// both with their model price and gap; all have screen-reader text naming the source and a visible
+// legend under the table.
 // Read-only: no order controls.
 
 type ColumnKey =
@@ -195,6 +197,10 @@ const NO_CONTRACT: MissingCell = {
   title: "No contract listed at this strike",
 };
 const NO_QUOTE: MissingCell = { text: "no quote" };
+const NO_CLOSING_BID: MissingCell = {
+  text: "no bid",
+  title: "IBKR had no bid for this contract at the close",
+};
 const NO_GREEKS: MissingCell = {
   text: "no greeks",
   title: "Greeks not sent by the source",
@@ -203,9 +209,9 @@ const NO_LAMBDA_PRICE: MissingCell = {
   text: "no price",
   title: "Lambda (Λ) needs a positive option price",
 };
-const STORED_LAMBDA_PRICE: MissingCell = {
+const PAST_LAMBDA_PRICE: MissingCell = {
   text: "no live price",
-  title: "Lambda (Λ) is not computed from a stored quote",
+  title: "Lambda (Λ) is not computed from a closing or stored quote",
 };
 
 // The reason shown in place of a null value (status language rule 2), by column.
@@ -245,9 +251,11 @@ const missingCell = (
   if (contract === null) return NO_CONTRACT;
   if (cellValue(contract, key) !== null) return null;
   if (key === "lambda" && contract.greeks !== null)
-    return contract.sources.quote === "stored"
-      ? STORED_LAMBDA_PRICE
+    return isPastQuote(contract.sources.quote)
+      ? PAST_LAMBDA_PRICE
       : NO_LAMBDA_PRICE;
+  if (key === "bid" && contract.sources.quote === "closing")
+    return NO_CLOSING_BID;
   return MISSING_CELLS[key] ?? NO_GREEKS;
 };
 
@@ -367,23 +375,35 @@ type QuoteMark = Readonly<{
   className: string;
   columns: readonly ColumnKey[];
   label: string;
-  legend: string;
+  // `closedOn`: " of <session date>" for closing quotes.
+  legend: (closedOn: string) => string;
 }>;
 const LIVE_QUOTE_LABEL = `${OPTIONS_CHAIN_SOURCE_LABELS.ibkr} live quote`;
 // The quote sources that are marked; an unmarked quote is the delayed Yahoo one.
-const QUOTE_MARKS: Readonly<Record<"ibkr" | "stored", QuoteMark>> = {
+const MARKED_SOURCES = ["ibkr", "closing", "stored"] as const;
+const QUOTE_MARKS: Readonly<
+  Record<(typeof MARKED_SOURCES)[number], QuoteMark>
+> = {
+  closing: {
+    className: "underline decoration-dashed underline-offset-4",
+    // The model price and gap of a closing quote come from the closing quotes.
+    columns: ["bid", "ask", "model", "gap"],
+    label: `${OPTIONS_CHAIN_SOURCE_LABELS.ibkr} closing quote`,
+    legend: (closedOn) =>
+      ` A dashed underline marks an ${OPTIONS_CHAIN_SOURCE_LABELS.ibkr} closing quote${closedOn}, not live, and its model price and gap.`,
+  },
   ibkr: {
     className: "underline decoration-dotted underline-offset-4",
     columns: ["bid", "ask"],
     label: LIVE_QUOTE_LABEL,
-    legend: ` A dotted underline marks an ${LIVE_QUOTE_LABEL}.`,
+    legend: () => ` A dotted underline marks an ${LIVE_QUOTE_LABEL}.`,
   },
   stored: {
     className: "text-muted-foreground italic",
     // The model price and gap of a stored quote come from the same snapshot.
     columns: ["bid", "ask", "model", "gap"],
     label: "stored quote",
-    legend: " Italics mark a stored quote and its model price and gap.",
+    legend: () => " Italics mark a stored quote and its model price and gap.",
   },
 };
 
@@ -391,7 +411,7 @@ const quoteMarkOf = (
   contract: OptionContract | null
 ): keyof typeof QUOTE_MARKS | null => {
   const source = contract?.sources.quote;
-  return source === "ibkr" || source === "stored" ? source : null;
+  return MARKED_SOURCES.find((marked) => marked === source) ?? null;
 };
 
 const ContractCells = ({
@@ -593,8 +613,10 @@ export const OptionsChainTable = ({
     const shown = new Set(
       rows.flatMap((row) => sides.map((item) => quoteMarkOf(row[item])))
     );
-    return (["ibkr", "stored"] as const)
-      .map((source) => (shown.has(source) ? QUOTE_MARKS[source].legend : ""))
+    const day = chain.closingQuotes?.sessionDate;
+    const closedOn = day === undefined ? "" : ` of ${day}`;
+    return MARKED_SOURCES.filter((source) => shown.has(source))
+      .map((source) => QUOTE_MARKS[source].legend(closedOn))
       .join("");
   };
   const splitLegend = legendOf(["call", "put"]);

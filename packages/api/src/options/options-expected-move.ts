@@ -3,14 +3,15 @@
 // √(π/2) ≈ 1.2533, or falls back to spot × ATM IV × √T when market quotes are missing.
 // Never conflates live/delayed quotes with Black-Scholes IV estimates.
 
-import type {
-  ExpectedMoveBasis,
-  ExpectedMoveLegSource,
-  OptionContract,
-  OptionsChainOutput,
-  OptionsChainRow,
-  OptionsExpectedMoveBand,
-  OptionsExpectedMoveOutput,
+import {
+  type ExpectedMoveBasis,
+  type ExpectedMoveLegSource,
+  isPastQuote,
+  type OptionContract,
+  type OptionsChainOutput,
+  type OptionsChainRow,
+  type OptionsExpectedMoveBand,
+  type OptionsExpectedMoveOutput,
 } from "../contracts/options-chain.ts";
 import { expiryCloseMs, yearsToExpiry } from "./options-chain-greeks.ts";
 
@@ -58,7 +59,7 @@ type PricedLeg = Readonly<{
 }>;
 
 // Midpoint requires positive bid and ask >= bid from a named quote source so after-hours zero bids
-// never halve a leg price. A stored quote is a past price and does not fit the spot shown.
+// never halve a leg price. A stored or closing quote is a past price and does not fit the spot shown.
 const legMid = (contract: OptionContract): PricedLeg | null => {
   if (
     contract.bid === null ||
@@ -66,7 +67,7 @@ const legMid = (contract: OptionContract): PricedLeg | null => {
     contract.bid <= 0 ||
     contract.ask < contract.bid ||
     contract.sources.quote === null ||
-    contract.sources.quote === "stored"
+    isPastQuote(contract.sources.quote)
   )
     return null;
   return {

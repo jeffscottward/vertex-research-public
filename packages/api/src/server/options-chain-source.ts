@@ -4,6 +4,8 @@
 // - OptionsAnalyticsSource: IV, delta, open interest and order flow per contract of every
 //   expiry, and the underlying price. Adapter: options-chain-quantdata.ts.
 // - OptionsQuoteSource: live bid and ask only. Adapter: options-chain-ibkr.ts.
+// - OptionsClosingQuoteSource: the closing bid and ask of the last session, read only while the
+//   market is closed and the caller asks for them. Adapter: options-chain-ibkr.ts.
 // - OptionsChainSource: one full provider snapshot (the quote, every listed expiry and the
 //   contracts of one expiry). Adapter: options-chain-yahoo.ts.
 // - OptionsOpenInterestSource: positive open interest per contract of one expiry, read only
@@ -94,6 +96,32 @@ export interface OptionsQuoteSource {
   ) => Promise<OptionsQuoteSnapshot>;
 }
 
+/** One closing quote (ask > 0, ask >= bid >= 0). bid null: there was no bid at the close. */
+export type OptionsClosingQuote = Readonly<{
+  strike: number;
+  right: OptionRight;
+  bid: number | null;
+  ask: number;
+}>;
+
+export type OptionsClosingSnapshot = Readonly<{
+  // False: strikes are missing because the time of the request ended.
+  complete: boolean;
+  expiry: string;
+  quotes: readonly OptionsClosingQuote[];
+}>;
+
+export interface OptionsClosingQuoteSource {
+  /**
+   * Reads the closing quotes of one expiry. Throws OptionsChainSourceBusy when the source answers
+   * another request, OptionsChainSourceOff when it is switched off, OptionsChainSourceError on failure.
+   */
+  readonly read: (
+    symbol: string,
+    expiry: string
+  ) => Promise<OptionsClosingSnapshot>;
+}
+
 /** Order-flow prints of one contract in the flow window. */
 export type OptionsContractFlow = Readonly<{
   premium: number;
@@ -168,6 +196,14 @@ export class OptionsChainSourceError extends Error {
     super(message);
     this.name = "OptionsChainSourceError";
     this.code = code;
+  }
+}
+
+/** The source is answering another request: ask again in a few seconds. */
+export class OptionsChainSourceBusy extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "OptionsChainSourceBusy";
   }
 }
 
