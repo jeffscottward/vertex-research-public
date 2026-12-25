@@ -127,6 +127,23 @@ test("panel actions, settings drawer and return analysis fit at 375 px without h
   expect(drawerBounds.panelScrollLeft).toBe(0);
 });
 
+test("options chain with stored quotes does not scroll the page sideways", async ({
+  page,
+}) => {
+  // 1024 px: with the dummy data only this width puts quote labels past the page edge.
+  await page.setViewportSize({ height: 812, width: 1024 });
+  await page.goto("/lab/stock?symbol=STORED&tab=options&expiry=2026-12-18");
+  await expectHydrated(page.locator("[data-lab-frame]"));
+  await expect(
+    page.locator("td[data-quote-source=stored]:visible").first()
+  ).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth
+    )
+  ).toBe(0);
+});
+
 test("status rows at 375 px put Details and Open below the summary instead of squeezing it", async ({
   page,
 }) => {
