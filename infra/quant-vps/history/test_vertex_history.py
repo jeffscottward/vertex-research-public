@@ -1936,6 +1936,9 @@ class ClosingQuotesTest(unittest.TestCase):
         ibapi.client = module
         client.connect.side_effect = lambda host, port, client_id: gw.ready.set()
         client.isConnected.return_value = True
+        self.reached = mock.Mock()
+        self.addCleanup(mock.patch.stopall)
+        mock.patch.object(vh.socket, "create_connection", self.reached).start()
         return gw, (mock.patch.dict(sys.modules, {"ibapi": ibapi, "ibapi.client": module}),
                     mock.patch.object(vh, "_wrapper_class", lambda: lambda owner: owner),
                     mock.patch.object(gw.ready, "clear", lambda: None))
@@ -1965,6 +1968,16 @@ class ClosingQuotesTest(unittest.TestCase):
             gw._connect()
         self.assertEqual(caught.exception.kind, "unavailable")
         self.assertLess(time.monotonic() - started, 2)
+
+    def test_an_unreachable_gateway_ends_before_the_ib_client_connects(self):
+        client = mock.Mock()
+        gw, patches = self._connecting(vh.ClosingGateway, client)
+        self.reached.side_effect = TimeoutError("timed out")
+        with patches[0], patches[1], patches[2], self.assertRaises(vh.IbError) as caught:
+            gw._connect()
+        self.assertEqual(caught.exception.kind, "unavailable")
+        self.assertEqual(self.reached.call_args, mock.call(("127.0.0.1", 1), timeout=4))
+        self.assertFalse(client.connect.called)
 
     def test_the_socket_of_a_finished_handshake_stays_open(self):
         client = mock.Mock()

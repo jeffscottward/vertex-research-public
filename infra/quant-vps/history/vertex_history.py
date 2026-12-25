@@ -68,6 +68,7 @@ import json
 import math
 import os
 import re
+import socket
 import sys
 import threading
 import time
@@ -2900,14 +2901,17 @@ class ClosingGateway(IbGateway):
 
     IB_CALLS = IbGateway.IB_CALLS + ("reqMarketDataType",)
     client_id = CLOSING_CLIENT_ID
-    # The option lock is held meanwhile. A handshake takes under 1 s; IB never answers one for an id that is in use.
+    # For the TCP connection, connect() and the handshake each: the option lock is held meanwhile. Together they take
+    # under 1 s; IB never answers a handshake for an id that is in use.
     handshake_seconds = 4
     option_complete = staticmethod(closing_quote_complete)
 
     def _open(self, host, port):
-        """connect() of the IB client waits for the server version without a limit. The option lock is held
-        meanwhile, so a gateway that accepts and stays silent would also stop the live option quotes: the socket is
-        closed after handshake_seconds, which ends connect()."""
+        """connect() of the IB client has no time limit, neither for the TCP connection nor for the server version
+        after it. The option lock is held meanwhile, so an unreachable or silent gateway would also stop the live
+        option quotes. A TCP connection with a limit goes first; then the socket of the IB client is closed after
+        handshake_seconds, which ends connect()."""
+        socket.create_connection((host, port), timeout=self.handshake_seconds).close()  # OSError: see _connect
         client = self._client
         late = threading.Timer(self.handshake_seconds, lambda: client.conn and client.conn.disconnect())
         late.daemon = True
