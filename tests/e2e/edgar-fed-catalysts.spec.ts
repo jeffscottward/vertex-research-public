@@ -239,9 +239,9 @@ test("markets shows the FOMC changes, coming lockups and share offerings", async
   await expect(
     lockups.getByRole("link", { name: `(${SYMBOL})` })
   ).toHaveAttribute("href", `/stock/${SYMBOL}?tab=filings`);
-  await expect(block(page, "share-offerings")).toContainText(
-    "At-the-market offering"
-  );
+  const offerings = block(page, "share-offerings");
+  await expect(offerings).toContainText("At-the-market offering");
+  await expect(offerings).toContainText("of the tracked stocks only");
   await expectNoPageOverflow(page);
 });
 
@@ -256,7 +256,7 @@ test("the stock filings tab shows red flags, scores and share events", async ({
 
   const score = block(page, "squeeze-dilution");
   await expect(score).toContainText("Days to cover is 9d");
-  await expect(score).toContainText("signals used");
+  await expect(score).toContainText("signals have data");
   const annual = block(page, "red-flags-10-k");
   await expect(annual).toContainText("Going concern / substantial doubt");
   await expect(annual).toContainText(

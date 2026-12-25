@@ -33,6 +33,9 @@ sideways at 375, 768, 1024 and 1440 px.
   never claim that a filing states nothing. An assumed lockup reads "180 days, assumed (none found)",
   and a priced SPAC reads "Runs from the business combination".
 - **An IPO without an expiry date is left out of the 90-day list.** The API dates it by its filing day.
+- **The offerings name their scope.** The collector looks for offering filings of the tracked stocks only.
+  Both offering panels say so in a permanent note, because a stock with only an IPO lockup row looks as if
+  it had no offerings. The lockups come from recent IPO prospectuses of the whole market.
 - **Row caps are visible.** Calendar tables show 15 rows, then "Show all". At the 500-row cap of the
   API the panel says that later rows are left out. Changed sentences say "First 25 of N listed".
 - **Freshness is the job, not today.** The API's `asOfDate` is the current day, so the calendars say

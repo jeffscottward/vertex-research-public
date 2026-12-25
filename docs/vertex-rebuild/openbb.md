@@ -635,7 +635,7 @@ writes, and no tool places or changes orders.
 - `/markets`, section "Fed and SEC catalysts" ([plan](designs/edgar-fed-catalysts-ui/plan.md)): FOMC
   statement changes (target range, term counts, added and removed sentences), Fed projection medians
   with their change, IPO lockup expiries of the next 90 days and share offerings filed in the last 30
-  days. The two Fed panels share one read; the others load on their own. Each panel shows when its job
+  days. The collector looks for offerings of the tracked stocks only, and the panel says so. The two Fed panels share one read; the others load on their own. Each panel shows when its job
   (`fed-fomc-text` or `sec-equity-catalysts`) last stored rows, or its blocked streak.
 - `/flow`: "Short and off-exchange (FINRA/SEC)" panel for SPY: daily short volume ratio, weekly
   off-exchange shares, short interest and days to cover, fails-to-deliver.
@@ -643,7 +643,7 @@ writes, and no tool places or changes orders.
 - `/stock/[symbol]`: tab `filings`: SEC filings, insider trades, tracked 13F holders, 13F quarter-over-quarter changes, FTD and FINRA short data, plus three isolated smart-money sections for the symbol (large options premium 5 sessions, insider cluster buys 30 days, Congress trades 90 days). At the top of the tab ([plan](designs/edgar-fed-catalysts-ui/plan.md)): the
   short squeeze and dilution score with its factors and missing signals, 10-K and 10-Q red flags
   against the earlier filing of the same form, the XBRL accounting checks, and the symbol's lockups
-  and share offerings of the last 365 days, with the last run of `sec-forensic-filings` and
+  and share offerings of the last 365 days (offerings of the tracked stocks only, named in the panel), with the last run of `sec-forensic-filings` and
   `sec-equity-catalysts`.
 - `/charts`: pane "OI change" under the daily candles of ES and NQ (continuous or dated contract at
   CME): one bar per trading day from `CME_ES_OI` or `CME_NQ_OI`, read with `openbb.macro` and an id

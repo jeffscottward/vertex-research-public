@@ -196,6 +196,22 @@ describe("MarketCatalysts", () => {
     ).toBe("/stock/EXMP?tab=filings");
   });
 
+  it("says that the offerings are not market-wide, with and without rows", async () => {
+    const scope =
+      "looks for share offerings of the tracked stocks only. This is not a market-wide list.";
+    const filled = await markets({
+      ipoLockupCalendar: async () => calendarReply([OFFERING]),
+    });
+    expect(bodyRows(filled, "share-offerings")).toHaveLength(1);
+    expect(text(filled, "share-offerings")).toContain(scope);
+    // The lockups come from the IPO prospectuses of the whole market.
+    expect(text(filled, "ipo-lockups")).not.toContain("tracked stocks");
+    const empty = await markets({
+      ipoLockupCalendar: async () => calendarReply([]),
+    });
+    expect(text(empty, "share-offerings")).toContain(scope);
+  });
+
   it("leaves an IPO without an expiry date out of the next 90 days", async () => {
     const container = await markets({
       ipoLockupCalendar: async () =>
@@ -481,8 +497,23 @@ describe("StockCatalysts", () => {
       "The collector job last stored rows Dec 23, 6:10 AM ET."
     );
     expect(text(container, "symbol-offerings")).toMatch(
-      /stored for the last 365 days\.The collector run of Dec 23, 6:10 AM ET stored no rows\.$/u
+      /stored for the last 365 days\..*The collector run of Dec 23, 6:10 AM ET stored no rows\.$/u
     );
+  });
+
+  it("names the stocks that the offerings cover, with and without rows", async () => {
+    const scope =
+      "looks for share offerings of the tracked stocks only. For other stocks it reads recent IPO prospectuses.";
+    // A recent IPO of an untracked stock has a lockup row and no offering rows.
+    const lockupOnly = await stock({
+      ipoLockupCalendar: async () => calendarReply([LOCKUP]),
+    });
+    expect(bodyRows(lockupOnly, "symbol-offerings")).toHaveLength(1);
+    expect(text(lockupOnly, "symbol-offerings")).toContain(scope);
+    const empty = await stock({
+      ipoLockupCalendar: async () => calendarReply([]),
+    });
+    expect(text(empty, "symbol-offerings")).toContain(scope);
   });
 
   it("describes a pre-pricing filing beside the priced one of the same company", async () => {

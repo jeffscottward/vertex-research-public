@@ -346,16 +346,16 @@ describe("squeeze and dilution texts", () => {
     expect(factorLabel("sec:later")).toBe("sec:later");
   });
 
-  it("counts the used signals and names the others", () => {
+  it("counts the signals with data and names the others", () => {
     expect(signalsText(squeezeReply())).toBe(
-      "4 of 7 signals used. Not used: short interest as % of shares, fails to deliver, share count growth."
+      "4 of 7 signals have data. Not used: short interest as % of shares, fails to deliver, share count growth."
     );
     expect(
       signalsText({ availableSignals: ["sec_ftd"], missingSignals: [] })
-    ).toBe("1 of 1 signals used.");
+    ).toBe("1 of 1 signals have data.");
     expect(
       signalsText({ availableSignals: [], missingSignals: ["later_signal"] })
-    ).toBe("0 of 1 signals used. Not used: later_signal.");
+    ).toBe("0 of 1 signals have data. Not used: later_signal.");
     const none = squeezeReply({
       catalysts: [],
       fundamentals: [],

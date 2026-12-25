@@ -393,7 +393,7 @@ const SIGNAL_LABELS: Readonly<Record<string, string>> = {
   sec_xbrl_share_growth: "share count growth",
 };
 
-/** How many signals the score uses, and the names of the others: no data, or none found. */
+/** How many signals have data, also when that is too few for a score, and the names of the others: no data, or none found. */
 export const signalsText = (
   output: Pick<
     OpenbbShortSqueezeDilutionOutput,
@@ -402,7 +402,7 @@ export const signalsText = (
 ): string => {
   const { availableSignals, missingSignals } = output;
   const total = availableSignals.length + missingSignals.length;
-  const count = `${availableSignals.length} of ${total} signals used`;
+  const count = `${availableSignals.length} of ${total} signals have data`;
   return missingSignals.length === 0
     ? `${count}.`
     : `${count}. Not used: ${missingSignals.map((signal) => SIGNAL_LABELS[signal] ?? signal).join(", ")}.`;

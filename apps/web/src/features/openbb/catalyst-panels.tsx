@@ -305,6 +305,7 @@ const CalendarBlock = ({
   items,
   reply,
   runs,
+  scope,
   title,
 }: Readonly<{
   caption: string;
@@ -314,6 +315,8 @@ const CalendarBlock = ({
   items: readonly CalendarItem[];
   reply: OpenbbIpoLockupCalendarOutput;
   runs: OpenbbRuns;
+  /** Which companies the rows can cover, when that is not the whole market. */
+  scope?: string;
   title: string;
 }>) => {
   const cap = calendarCapNotice(reply.items.length);
@@ -331,6 +334,7 @@ const CalendarBlock = ({
         empty={empty}
         items={items}
       />
+      {scope === undefined ? null : <Note>{scope}</Note>}
       {cap === null ? null : <Note>{cap}</Note>}
       <JobNote hasRows={items.length > 0} job={CATALYST_JOB} runs={runs} />
     </Block>
@@ -451,6 +455,7 @@ const OfferingPanel = ({ gateway, now, runs }: CatalystPanelProps) => {
       items={newestEventsFirst(state.data.items)}
       reply={state.data}
       runs={runs}
+      scope="The SEC collector looks for share offerings of the tracked stocks only. This is not a market-wide list."
       title={`Share offerings filed, last ${OFFERING_BACK_DAYS} days`}
     />
   );
@@ -729,6 +734,7 @@ const SymbolEventsPanel = ({
       items={newestEventsFirst(state.data.items)}
       reply={state.data}
       runs={runs}
+      scope="The SEC collector looks for share offerings of the tracked stocks only. For other stocks it reads recent IPO prospectuses."
       title="Lockups and share offerings"
     />
   );
