@@ -395,16 +395,26 @@ describe("order quote capture", () => {
     }
   });
 
-  it.each(["aborted", "engine_refused"] as const)(
-    "stores nothing for an order that IBKR never received (%s)",
-    async (bridge) => {
-      const { log, submit, submitCombo, tasks } = harness({ bridge });
-      await submit();
-      await submitCombo();
-      expect(tasks).toEqual([]);
-      expect(log).not.toContain("quote");
-    }
-  );
+  it("stores nothing for an order that the bridge refused before IBKR", async () => {
+    const { log, submit, submitCombo, tasks } = harness({
+      bridge: "engine_refused",
+    });
+    await submit();
+    await submitCombo();
+    expect(tasks).toEqual([]);
+    expect(log).not.toContain("quote");
+  });
+
+  it("keeps the quote of an aborted order: it can still be at IBKR", async () => {
+    const { log, quotes, submit, submitCombo, tasks } = harness({
+      bridge: "aborted",
+    });
+    await submit();
+    await submitCombo();
+    await Promise.all(tasks);
+    expect(log).toContain("outcome not-taken");
+    expect(quotes).toHaveLength(2);
+  });
 
   it("skips share orders and simulated orders", async () => {
     const shares = harness();

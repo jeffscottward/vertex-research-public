@@ -1103,8 +1103,7 @@ const submit = api.vertexOrders.submit
     // "unconfirmed" and "unknown" may still be live: stored as an unknown outcome and reconciled.
     // "aborted" and other states are "not-taken", never stored as placed.
     const sendOutcome = bridgeOutcome(result.state);
-    if (sendOutcome === "refused" || sendOutcome === "not-taken")
-      context.orderQuote.discard();
+    if (sendOutcome === "refused") context.orderQuote.discard();
     await outcomeOf(sendOutcome);
     // Only "submitted" and "unconfirmed" reached IBKR; any other state is audited as a failure.
     await audit(
@@ -1353,8 +1352,7 @@ const comboSubmit = api.vertexOrders.comboSubmit
     }
     const engineRefused = result.state === "engine_refused";
     const sendOutcome = bridgeOutcome(result.state);
-    if (sendOutcome === "refused" || sendOutcome === "not-taken")
-      context.orderQuote.discard();
+    if (sendOutcome === "refused") context.orderQuote.discard();
     const outcomeRecorded = await outcomeOf(sendOutcome);
     if (engineRefused && outcomeRecorded) release();
     // Only "submitted" and "unconfirmed" reached IBKR. A bridge "unknown" may have reached it

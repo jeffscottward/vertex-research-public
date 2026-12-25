@@ -6,7 +6,7 @@ Vertex saves the bid and ask that it had when it sent an option order, joins the
 
 |Data|Source|Code|
 |---|---|---|
-|Quote at the send|The last live IBKR quote that the web server read for each leg: options chain page, go-live draft quotes. In memory only, empty after a restart. No quote is requested for an order|`packages/api/src/server/order-quote-book.ts`, `order-quote-capture.ts`; table `vertex_order_quotes`|
+|Quote at the send|The last live IBKR quote that the web server read for each leg: options chain page, go-live draft quotes. In memory only, empty after a restart. The chain read takes up to 14 seconds and gives all its quotes the end time, so a quote can be that much older than its age says. No quote is requested for an order|`packages/api/src/server/order-quote-book.ts`, `order-quote-capture.ts`; table `vertex_order_quotes`|
 |Fills|IBKR executions with an order ref that starts with `vertex-`, stored after each margin check (every 5 minutes on weekdays from 09:00 to 16:55 New York time)|`packages/api/src/server/order-fill-recorder.ts`; table `vertex_order_fills`|
 |Marks|IBKR position mark of the filled contract, stored at the same check|columns `mark_30m` and `mark_1d`|
 |Report|`orderCosts.report`, `GET /order-costs/report?days=90`, operator and read-only viewer sessions only|`packages/api/src/order-costs.ts`|
@@ -27,7 +27,7 @@ Only an order with a usable quote is measured. The report counts the others by t
 |`crossed`|A leg had the bid above the ask|
 |`unevenLegs`|The legs of a combo are not filled in the ratio of the order|
 
-Share orders and simulated orders are not stored. An order that the bridge refused or that IBKR did not take is not stored.
+Share orders and simulated orders are not stored. An order that the bridge refused before IBKR is not stored. An aborted order is stored, because it can still be at IBKR; without a fill it counts as "no fill stored".
 
 ## Formulas
 
@@ -90,4 +90,5 @@ The mark is the IBKR position mark, so no new market data request is needed. IBK
 |---|---|
 |No fills stored|`systemctl status vertex-margin-alert.timer` on QuantVPS; the account mode must be `live`; look for the event `vertex.orderCosts.recordFills` with outcome `failure`|
 |All orders `missing`|The page with the order did not read live quotes before the send, or the event `vertex.orderCosts.quoteCapture` shows failed writes|
+|A filled index option (for example monthly SPX) shows as "combo filled unevenly"|IBKR can write the last trading day in one place and the settlement day in another; compare the expiry in `vertex_order_fills` with the order|
 |A combo shows as "no fill stored" but it filled|The IBKR leg rows may have no order ref; compare with the fills on `/journal`|

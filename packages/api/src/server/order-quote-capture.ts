@@ -28,7 +28,7 @@ export type OrderQuoteCapture = Readonly<{
       symbol: string;
     }>
   ) => void;
-  /** The order did not reach IBKR (refused or not taken): nothing is stored. */
+  /** The bridge refused the order before IBKR: nothing is stored. */
   discard: () => void;
 }>;
 

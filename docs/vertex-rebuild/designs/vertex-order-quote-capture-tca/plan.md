@@ -53,7 +53,7 @@ Order rules, sizes, caps, gates, the kill switch, arming, the order bridge and e
    - `stale`: a leg quote older than 120 seconds;
    - `one-sided`: a leg without a bid or without an ask;
    - `crossed`: a leg with the bid above the ask.
-4. **Fills prove the order.** Only orders with a stored IBKR fill are measured. An order that was cancelled after a partial fill is measured on the filled part. An order with an unknown outcome is measured when its fill arrives. An order with a stored quote and no fill is counted as "no fill stored": it is open, cancelled, expired, or its fill was not read. An order that the bridge refused or that IBKR did not take stores nothing. A sent order without any quote still gets a row, so it can be counted.
+4. **Fills prove the order.** Only orders with a stored IBKR fill are measured. An order that was cancelled after a partial fill is measured on the filled part. An order with an unknown outcome is measured when its fill arrives. An order with a stored quote and no fill is counted as "no fill stored": it is open, cancelled, expired, not taken by IBKR, or its fill was not read. An order that the bridge refused before IBKR stores nothing. A sent order without any quote still gets a row, so it can be counted.
 5. **A combo is one order.** Its legs are added with their sign and ratio. A combo whose legs are not filled in the ratio of the order is counted as `uneven-legs` and is not measured.
 6. **No account data.** No account number, net liquidation or user id is stored in the new tables or shown in the report. The report is open to the same people as the portfolio monitor: the operator and the read-only viewer. Agent keys are refused.
 
@@ -132,6 +132,8 @@ The mark is the IBKR position mark, so no new market data request is needed. IBK
 |A limit order rests and fills later|Its cost is measured against the quote at the send, so it includes the market move until the fill and can be negative. The report shows how many orders had a fill more than 5 minutes after the send (`restedOrders`)|
 |The margin check does not run until the end of the day|The fills of that day are lost, because IBKR sends only the current day. The report shows the time of the last stored fill and the orders with no fill stored|
 |Leg quotes of a combo have different times|Each is at most 120 seconds old. The report shows the average quote age. The combo quote is the sum of the legs, not the market of the combo itself|
+|The options chain read takes up to 14 seconds and gives all its quotes the end time|A quote can be up to 14 seconds older than its age says. It is always from before the send|
+|IBKR can write another expiry in the fill than in the order (index options that settle in the morning, for example monthly SPX; not checked on real data)|The order would show as `uneven-legs`. Stock and ETF options are not affected|
 |The IBKR mark has no time of its own|IBKR renews account marks every few minutes. This is why there is no 5-minute markout|
 
 ## Part 2: Detailed implementation
@@ -158,7 +160,7 @@ The mark is the IBKR position mark, so no new market data request is needed. IBK
 |`packages/api/src/server/order-quote-capture.ts`, `order-cost-task.ts`|New capture and the guarded background task|
 |`packages/api/src/server/order-fill-recorder.ts`|New recorder of fills and marks|
 |`packages/api/src/server/order-costs.ts`, `router.ts`|New report handler|
-|`packages/api/src/server/vertex-orders.ts`|One middleware on `submit` and `comboSubmit`; one capture call before each gateway call; one line that drops the copy when the order did not reach IBKR|
+|`packages/api/src/server/vertex-orders.ts`|One middleware on `submit` and `comboSubmit`; one capture call before each gateway call; one line that drops the copy when the bridge refused the order|
 |`packages/api/src/server/margin-alert.ts`|Schedules the recorder after a check that is not a dry run|
 |`packages/api/src/server/golive-live-quotes.ts`, `options-chain-ibkr.ts`|One call each that reports the raw live quotes to the book|
 |`apps/web/src/components/portal/order-costs.tsx`, `/journal` page|New panel|
@@ -180,7 +182,7 @@ The readers call it with the parsed IBKR rows before they filter one-sided or cr
 `withOrderQuoteCapture` runs as a middleware outside `onePlacementAtATime`. It has to be outside: a request has one database connection, so a write that starts earlier and hangs would hold back the outcome row and the lease release. It gives the handler two functions:
 
 - `capture({ orderRef, symbol, legs, submittedAt })` runs directly before `gateway.place` or `gateway.placeCombo`. It copies the quotes from the book. Inside try/catch.
-- `discard()` runs when the bridge refused the order or IBKR did not take it (outcome `refused` or `not-taken`). A gateway call that failed keeps the copy, because the order may have reached IBKR.
+- `discard()` runs when the bridge refused the order before IBKR (outcome `refused`). A gateway call that failed and an aborted order (`not-taken`) keep the copy, because the order may have reached IBKR.
 
 When the inner call has settled (result or error, placement lease released), the middleware hands the write to `context.scheduleDatabaseTask` and returns. This step is guarded, because the scheduler itself can throw. The write is bounded by the 10-second query timeout of the request connection. When there is no scheduler, nothing is stored: production always has one, and the order must not wait. A failed write emits the event `vertex.orderCosts.quoteCapture` with outcome `failure` and the order ref, without a price.
 
@@ -230,7 +232,7 @@ Panel "Fill costs" on `/journal`, below the trade journal. A coverage line, one 
 |---|---|
 |Formulas|The worked examples; group averages; uneven legs; corrected fill; several fills; one fill without a mark|
 |Quotes|Missing row, missing leg, stale (120 s passes, 121 s fails), one-sided, crossed, quote after the send|
-|Capture|Submit and combo submit store the quote. The write throws, the write never answers, the scheduler throws, there is no scheduler, the book throws: same result, same outcome row, lease released. Refused order stores nothing; unknown outcome stores the quote; share and simulated orders store nothing|
+|Capture|Submit and combo submit store the quote. The write throws, the write never answers, the scheduler throws, there is no scheduler, the book throws: same result, same outcome row, lease released. Refused order stores nothing; aborted order and unknown outcome store the quote; share and simulated orders store nothing|
 |Recorder|`OPT` and `BAG` rows, foreign order refs, unreadable time, both windows, closed session, disconnected snapshot, paper account, dry run; the margin result is unchanged when the recorder fails|
 |Database|Migration and rollback; checks refuse bad rows; first mark stays; second write of a fill is ignored|
 |Access|Operator and viewer read; agent key and signed-out user are refused|

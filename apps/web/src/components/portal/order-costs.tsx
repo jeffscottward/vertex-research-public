@@ -96,7 +96,7 @@ const Coverage = ({ report }: Readonly<{ report: OrderCostReport }>) => {
       {excluded === "" ? null : <li>Orders not measured: {excluded}</li>}
       <li>
         {plural(coverage.ordersWithoutFill, "sent order")} with no fill stored
-        (open, cancelled, expired, or the fill was not read)
+        (open, cancelled, expired, not taken, or the fill was not read)
       </li>
       {report.lastFillStoredAt === null ? null : (
         <li>
