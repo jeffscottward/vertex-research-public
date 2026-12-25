@@ -626,7 +626,8 @@ export const OptionsChainTable = ({
           </button>
         ))}
       </fieldset>
-      <div className="hidden overflow-x-auto lg:block">
+      {/* `relative` on both scroll boxes: else the sr-only quote labels, absolute, widen the page. */}
+      <div className="relative hidden overflow-x-auto lg:block">
         <SplitTable
           atmStrike={atmStrike}
           chain={chain}
@@ -654,7 +655,7 @@ export const OptionsChainTable = ({
             </button>
           ))}
         </fieldset>
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <SideTable
             atmStrike={atmStrike}
             chain={chain}

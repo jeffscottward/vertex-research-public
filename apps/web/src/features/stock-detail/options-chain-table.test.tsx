@@ -381,6 +381,16 @@ describe("OptionsChainTable", () => {
       "1.30 (stored quote)",
     ]);
     for (const cell of cells) expect(cell.className).toContain("italic");
+    // The labels are absolute: their scroll box must be positioned, or they widen the page.
+    const labels = [
+      ...container.querySelectorAll("td[data-quote-source] span.sr-only"),
+    ];
+    // Split view: 4 stored and 2 IBKR labels. Side view (calls): the same 4 stored ones.
+    expect(labels).toHaveLength(10);
+    for (const label of labels)
+      expect(label.closest(".relative")?.className).toContain(
+        "overflow-x-auto"
+      );
     // A cell without a value names no source.
     const bare = await render(
       {
