@@ -12,7 +12,7 @@ Margin use is the maintenance margin as a percent of equity with loan value, the
 |---|---|---|
 |Margin use, warning|50% or more|below 45%|
 |Margin use, critical|80% or more|below 75%|
-|Margin data stale|no account value from IBKR for 20 minutes in the regular session|a new value from every account|
+|Margin data stale|no account value from IBKR for 20 minutes in the regular session|a new value from every account that needs one|
 
 The limits are constants in `packages/api/src/margin-alert.ts`. They were chosen for this alert and are not an owner risk setting. IBKR sends changed account values about every 3 minutes, so 20 minutes means about six missed updates.
 
@@ -28,10 +28,10 @@ The last cause was not visible before. `dataAsOf` of a live snapshot is always t
 Rules that prevent wrong messages:
 
 - A shorter gap waits, so a restart of the reader or the gateway sends nothing. The start of a reader failure is kept in the monitor state table (monitor `margin-reader`).
-- IBKR applies margin to each account. With more than one account the alert uses the account with the highest margin use (`highestMarginUse`, reader 1.2.0), not the total on the page. When one account sent no margin values, a known high use of another account still alerts, but a low one counts as unknown and clears nothing.
+- IBKR applies margin to each account. With more than one account the alert uses the account with the highest margin use (`highestMarginUse`, reader 1.2.0), not the total on the page. When an account that needs margin values sent none, a known high use of another account still alerts, but a low one counts as unknown and clears nothing. An account without a position for which IBKR sends no values at all (reader 1.3.0) needs none.
 - Stale or missing data means that margin use is **unknown**, never zero. It does not clear an active margin use alert.
 - The stale check runs from 09:50 New York until the NYSE close (13:00 on an early close, never on a holiday). IBKR disconnects every night, and that is normal.
-- Old values without a margin requirement count as current only with one account that has no positions: IBKR sends only changed values.
+- IBKR sends only changed values, so without positions they can stay the same all day. A margin requirement of 0 is right while no account has a position, so its age counts from the later of the last account value and the last time without positions (`noPositionsAsOf`, reader 1.3.0). A first position thus starts the normal 20 minutes ([plan](designs/margin-alert/flat-accounts-plan.md)).
 - A reader before 1.2.0 sends no margin time. Margin use is still checked, and `dataState` is `not-reported`.
 
 ## Message flow
@@ -46,9 +46,9 @@ The Portfolio page and the dashboard account card use the same assessment: the M
 
 No part of this restarts a trading unit. Order:
 
-1. Deploy the web release. The API before this change has a strict schema and rejects the new `summaryAsOf` and `highestMarginUse` fields.
+1. Deploy the web release. The API before this change has a strict schema and rejects the new `summaryAsOf`, `highestMarginUse` and `noPositionsAsOf` fields.
 2. Dry run: `VERTEX_ORIGIN=... VERTEX_AGENT_API_KEY=... bun run vertex:margin-alert:tick --dry-run`. It writes nothing and sends nothing.
 3. Install the timer from the rig: `infra/quant-vps/margin-alert/install.sh`. For the chat fallback, first create `/etc/vertex-margin-alert/alert.env` (mode 0600) with `VERTEX_ALERT_POST_URL` and `VERTEX_ALERT_CHANNEL`.
-4. Deploy `vertex-portfolio` 1.2.0 ([README](../../infra/quant-vps/portfolio/README.md#deploy)). Until then the last stale cause and the per-account margin use are missing.
+4. Deploy `vertex-portfolio` 1.3.0 ([README](../../infra/quant-vps/portfolio/README.md#deploy)). Until then the last stale cause and the per-account margin use are missing. Do not run 1.2.0 with a second account that has no positions: it causes a false stale alert.
 
 Rollback: `systemctl disable --now vertex-margin-alert.timer`. Roll the reader back before the web release.

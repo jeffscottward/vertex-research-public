@@ -29,7 +29,7 @@ from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 SCHEMA = "vertex-portfolio-snapshot-v1"
 HEALTH_SCHEMA = "vertex-portfolio-health-v1"
 SOURCE = "ibkr-gateway"
@@ -334,7 +334,7 @@ class PortfolioState:
             self.accounts = []
             self.mode.session_reset()
             self.main_acct = None
-            self.positions = {}  # (acct, conId) -> {position, avgCost}
+            self.positions = {}  # (acct, conId) -> {position, avgCost, open}
             self.contracts = {}
             self.portfolio = {}
             self.pnl_single = {}
@@ -342,6 +342,7 @@ class PortfolioState:
             self.pnl_acct = {"daily": None, "unrealized": None, "realized": None}
             self.summary = {}
             self.summary_ts = None  # last account summary value (margin, equity, cash)
+            self.no_positions_ts = None  # when the first position after a time without positions opened
             self.orders_buf, self.orders = {}, []
             self.orders_ts = None
             self.completed_buf, self.completed = [], []
@@ -407,7 +408,10 @@ class PortfolioState:
     def position(self, account, contract, position, avgCost):
         with self.lock:
             rec = self._contract(contract)
-            self.positions[(str(account), rec["conId"])] = {"position": num(position) or 0.0, "avgCost": num(avgCost)}
+            self._keep_no_positions_time()
+            qty = num(position)
+            self.positions[(str(account), rec["conId"])] = {
+                "position": qty or 0.0, "avgCost": num(avgCost), "open": qty != 0}
             self._touch()
 
     def _feed_done(self, name):
@@ -425,8 +429,10 @@ class PortfolioState:
                         unrealizedPNL, realizedPNL, accountName):
         with self.lock:
             rec = self._contract(contract)
+            self._keep_no_positions_time()
+            qty = num(position)
             self.portfolio[rec["conId"]] = {
-                "position": num(position) or 0.0, "marketPrice": num(marketPrice), "marketValue": num(marketValue),
+                "open": qty != 0, "position": qty or 0.0, "marketPrice": num(marketPrice), "marketValue": num(marketValue),
                 "avgCost": num(averageCost), "unrealized": num(unrealizedPNL), "realized": num(realizedPNL),
             }
             self._touch()
@@ -560,15 +566,33 @@ class PortfolioState:
         with self.lock:
             return {con for (acct, con), p in self.positions.items() if acct == self.main_acct and p["position"]}
 
+    def _open_accounts(self):
+        """Accounts with a position. An unreadable quantity counts as one (`open`)."""
+        held = {acct for (acct, _), p in self.positions.items() if p["open"]}
+        if any(p["open"] for p in self.portfolio.values()):
+            held.add(self.main_acct)  # account updates cover the main account only
+        return held
+
+    def _no_positions_now(self):
+        # Before the end of the first position list, "no position" can mean "not received yet".
+        return "positions" in self.feeds and not self._open_accounts()
+
+    def _keep_no_positions_time(self):
+        """Call before each position change: a first position ends the time without positions."""
+        if self._no_positions_now():
+            self.no_positions_ts = self.clock()
+
     def _highest_margin_use(self):
         """Margin values of the account nearest to its limit; the summary totals can hide it.
-        `complete` is False when some account sent no usable pair: the real highest use can be higher."""
+        `complete` is False when an account sent some rows, or has a position, but sent no usable
+        pair: the real highest use can be higher. An account without rows and positions has no margin."""
         best, best_use, complete = None, None, True
         for acct in set(self.accounts) | set(self.summary):
             tags = self.summary.get(acct, {})
             maint, equity = num(tags.get("MaintMarginReq")), num(tags.get("EquityWithLoanValue"))
             if maint is None or equity is None:
-                complete = False
+                if tags or acct in self._open_accounts():
+                    complete = False
                 continue
             use = 0.0 if maint <= 0 else maint / equity if equity > 0 else float("inf")
             if best_use is None or use > best_use:
@@ -578,6 +602,7 @@ class PortfolioState:
     def snapshot(self):
         with self.lock:
             live = self.state == "live" and not self.mode.mismatch
+            now = self.clock()
             totals = {}
             for acct, tags in self.summary.items():
                 for tag, val in tags.items():
@@ -617,7 +642,7 @@ class PortfolioState:
                 execs.append(dict(e, commission=cm.get("commission"), realized=cm.get("realized")))
             doc = {
                 "schema": SCHEMA, "source": SOURCE, "clientId": CLIENT_ID, "version": VERSION,
-                "generatedAt": self.clock(), "state": self.state, "connected": live,
+                "generatedAt": now, "state": self.state, "connected": live,
                 "lastError": self.last_error, **self.mode.view(),
                 # Start of the current connection state: live since, or not live since.
                 "stateSince": self.mode.since(),
@@ -625,7 +650,10 @@ class PortfolioState:
                 # Until the core feeds have ended (state live), account data is unknown: withhold it
                 # instead of showing a partial book as if it were complete.
                 "ordersAsOf": self.orders_ts if live else None,
-                "summaryAsOf": self.summary_ts if live else None, "summary": totals if live else {},
+                "summaryAsOf": self.summary_ts if live else None,
+                # Last time when no account had a position: a maintenance margin of 0 was right then.
+                "noPositionsAsOf": (now if self._no_positions_now() else self.no_positions_ts) if live else None,
+                "summary": totals if live else {},
                 "highestMarginUse": self._highest_margin_use() if live else None,
                 "pnl": dict(self.pnl_acct) if live else {"daily": None, "unrealized": None, "realized": None},
                 "positions": rows[:MAX_ROWS] if live else [],
