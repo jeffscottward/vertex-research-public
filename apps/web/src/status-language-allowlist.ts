@@ -883,14 +883,14 @@ export const STATUS_LANGUAGE_ALLOWLIST: readonly StatusLanguageEntry[] = [
     reason: "Kept: Real unknown kept, with count and source attribution.",
   },
   {
-    file: "features/openbb/openbb-panels.tsx",
+    file: "features/openbb/panel-parts.tsx",
     text: "…",
     count: 1,
     reason:
       "Kept: 'Loading <what>…' shows for at most OPENBB_REQUEST_TIMEOUT_MS (30 s); then the panel says '<what> requested at HH:MM · no answer after 30 s' with Retry, and a late answer replaces it.",
   },
   {
-    file: "features/openbb/openbb-panels.tsx",
+    file: "features/openbb/panel-parts.tsx",
     text: "unavailable.",
     count: 1,
     reason:
