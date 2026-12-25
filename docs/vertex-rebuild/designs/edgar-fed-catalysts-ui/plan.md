@@ -41,6 +41,12 @@ sideways at 375, 768, 1024 and 1440 px.
 - Alerts, orders or a trade suggestion from any score. The panels are research context only, and the
   no-shares note of the API is printed under the score.
 
+## Screens (MOCK data)
+
+![MOCK: FOMC changes, projection medians and lockup expiries on /markets](ui-mock-markets.png)
+
+![MOCK: score, red flags and share events on the stock Filings tab](ui-mock-stock.png)
+
 ## Rollback
 
 Revert the pull request. Nothing is stored and no migration runs.
