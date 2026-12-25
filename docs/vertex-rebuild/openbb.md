@@ -698,7 +698,7 @@ by three keyless primary-source collectors (`docs/vertex-rebuild/designs/free-ed
   share dilution) through `openbb.secForensicDiff` / MCP `openbb_sec_forensic_diff`.
 - `sec-equity-catalysts` -> `openbb_sec_equity_catalysts`: reads the S-1, S-1/A, F-1, 424B4, S-3,
   S-3ASR, S-3/A, F-3 and 424B5 filings of the tracked symbols and, market-wide, the IPO prospectuses of
-  the last 200 days (SEC full-text search, all pages) via `sec_guard` (Stage 9). Served through
+  the last 200 days (SEC full-text search, at most 3 pages and 200 prospectuses) via `sec_guard` (Stage 9). Served through
   `openbb.ipoLockupCalendar` / MCP `openbb_ipo_lockup_calendar`. Rules (`sec_catalyst_text.py`):
   - A lockup window counts only when it runs from the prospectus or the offering. The 90-day waits of
     Rules 144 and 701 and over-allotment options are not lockups. An IPO that states no window gets

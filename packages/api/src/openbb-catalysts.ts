@@ -872,12 +872,13 @@ export const computeShortSqueezeDilution = ({
 
   const sharesSeries = byMetric.get("shares_outstanding") ?? [];
   const latestSharePoint = sharesSeries[0];
-  // The filed count in the shares of a later day: FINRA and FTD quantities are post-split at once.
+  // The filed count in the shares of another day, before or after the filing.
   const sharesOn = (day: string): number | null =>
     latestSharePoint === undefined || latestSharePoint.value <= 0
       ? null
-      : latestSharePoint.value *
-        splitFactor(splits, latestSharePoint.filedOn, day);
+      : (latestSharePoint.value *
+          splitFactor(splits, latestSharePoint.filedOn, day)) /
+        splitFactor(splits, day, latestSharePoint.filedOn);
 
   // ── Squeeze signals (max 100 pts across 4 components) ──
   let squeezeEarned = 0;
@@ -893,19 +894,23 @@ export const computeShortSqueezeDilution = ({
 
   const daysToCover = latestSi?.daysToCover ?? null;
   const latestShortPosition = latestSi?.shortInterest ?? null;
-  // The earlier position in the shares of the latest settlement day.
-  const rawPrevShortPosition =
-    latestSi?.previousShortInterest ?? priorSi?.shortInterest ?? null;
-  const prevShortPosition =
-    rawPrevShortPosition === null || latestSi === null
-      ? null
-      : rawPrevShortPosition *
-        splitFactor(
+  // Across a split only our own earlier row has a known basis; FINRA's previous figure does not.
+  const splitSincePrior =
+    latestSi === null
+      ? 1
+      : splitFactor(
           splits,
           priorSi?.settlementDate ??
             shiftIsoDays(latestSi.settlementDate, -SETTLEMENT_GAP_DAYS),
           latestSi.settlementDate
         );
+  const priorPosition = priorSi?.shortInterest ?? null;
+  const prevShortPosition =
+    splitSincePrior === 1
+      ? (latestSi?.previousShortInterest ?? priorPosition)
+      : priorPosition === null
+        ? null
+        : priorPosition * splitSincePrior;
   const shortInterestChangePct =
     latestShortPosition !== null &&
     prevShortPosition !== null &&

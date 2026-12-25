@@ -328,7 +328,7 @@ async def _efts_ipo_hits(
                 raise UpstreamError("error", "empty SEC EFTS response")
             hits = _efts_hits(text)
         except (UpstreamError, ValueError) as exc:
-            if page == 0:
+            if page == 0 or (isinstance(exc, UpstreamError) and is_refusal(exc)):
                 raise
             # The hits of the earlier pages are good; the next run reads the rest.
             err = exc if isinstance(exc, UpstreamError) else UpstreamError("error", f"malformed SEC EFTS payload: {exc}")

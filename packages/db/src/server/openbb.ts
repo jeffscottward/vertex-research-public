@@ -153,15 +153,8 @@ const UPSERT_TABLES = {
     table: openbbSec13fHoldings,
   },
   sec_equity_catalysts: {
-    keepWhenNull: [
-      "symbol",
-      "eventDate",
-      "lockupDays",
-      "lockupBasis",
-      "offeringAmountUsd",
-      "sharesOffered",
-      "summary",
-    ],
+    // A filing never changes, so a null of a corrected parser must replace a wrong stored value.
+    keepWhenNull: ["symbol"],
     keys: ["accessionNumber", "catalystKind"],
     table: openbbSecEquityCatalysts,
   },

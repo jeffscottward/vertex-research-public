@@ -1382,13 +1382,52 @@ describe("findings on live data, 2026-12-25", () => {
     );
     // 1,000,000 before the split are 50,000 now: unchanged, not -95%.
     expect(out.metrics.shortInterestChangePct).toBe(0);
-    // FINRA's own previous figure is about one settlement period older.
+    // The split basis of FINRA's own previous figure is not known.
     expect(
       score({
         shortInterest: [{ ...position, previousShortInterest: 1_000_000 }],
         splits: [split("2026-12-10", 1, 20)],
       }).metrics.shortInterestChangePct
-    ).toBe(0);
+    ).toBeNull();
+  });
+
+  it("takes a count filed after a reverse split back to a settlement day before it", () => {
+    const filed = (filedOn: string, value: number) =>
+      score({
+        ftd: [
+          {
+            cusip: "123456789",
+            price: 1,
+            quantity: 20_000,
+            settlementDate: "2026-11-09",
+            symbol: "EXMP",
+          },
+        ],
+        fundamentals: [
+          makeFundamental({
+            filedOn,
+            metric: "shares_outstanding",
+            periodEnd: "2026-09-30",
+            value,
+          }),
+        ],
+        shortInterest: [
+          {
+            avgDailyVolume: 1_000_000,
+            daysToCover: 1,
+            previousShortInterest: null,
+            settlementDate: "2026-11-09",
+            shortInterest: 10_000_000,
+            symbol: "EXMP",
+          },
+        ],
+        splits: [split("2026-11-10", 1, 20)],
+      });
+    const after = filed("2026-11-20", 5_000_000);
+    expect(after.metrics.shortInterestPctShares).toBe(10);
+    expect(after.squeezeScore).toBe(
+      filed("2026-11-01", 100_000_000).squeezeScore
+    );
   });
 
   it("puts short interest and fails on the share count of their own day", () => {

@@ -80,7 +80,7 @@ were fixed and checked on about 250 real EDGAR filings:
 
 |Found on real filings|Now|
 |---|---|
-|The IPO search failed on HTTP 500 and gave 0 lockups; it also read only the 25 most relevant hits|Up to 4 tries, all pages: 114 IPO rows in one run|
+|The IPO search failed on HTTP 500 and gave 0 lockups; it also read only the 25 most relevant hits|Up to 4 tries per page, at most 3 pages and 200 prospectuses, a warning beyond that: 109 IPO rows in one run|
 |The Rule 701 wait ("90 days") was stored as an explicit 90-day lockup|Only windows that run from the offering count; the most frequent one wins|
 |Bond sales of AMZN, META, NVDA and NFLX counted as equity dilution|Debt-only filings give no row|
 |Authorized shares and market sizes were stored as offering size|Size comes from the price table or headline, else null|
@@ -105,3 +105,7 @@ findings. All are fixed with tests that use the real wording. The largest ones:
 Round 4 (a third fresh reviewer on `15dadb41`) found 1 P1 (a type error), 4 P2 and 4 P3 findings, all
 fixed: share counts, fails and short positions use the split basis of their own day, a tie between
 lockup windows goes to the one the text names most, and IPOs whose cover is an image are recognized.
+
+Round 5 (a fourth fresh reviewer on `a284ee79`) found no P1, 2 P2 and 3 P3 findings, all fixed: a count
+filed after a split is taken back to a settlement day before it, a refusal on a later search page also
+ends the job, a staged lockup shows its first release, and a corrected null replaces a stored value.

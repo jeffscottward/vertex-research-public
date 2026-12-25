@@ -1145,7 +1145,7 @@ describe("openbb repository reads", () => {
     expect(argOf(calls, "limit", 5)).toBe(25);
   });
 
-  it("preserves nullable catalyst fields on conflict when incoming values are null", async () => {
+  it("keeps only the catalyst symbol on conflict when incoming values are null", async () => {
     const { calls, database } = createDouble();
     const repository = createOpenbbRepository(database);
     await repository.upsertRows("sec_equity_catalysts", [
@@ -1172,7 +1172,9 @@ describe("openbb repository reads", () => {
       set: Record<string, unknown>;
     };
     expect(render(conflictArg.set["symbol"]).sql).toContain("coalesce(");
-    expect(render(conflictArg.set["lockupDays"]).sql).toContain("coalesce(");
+    expect(render(conflictArg.set["lockupDays"]).sql).not.toContain(
+      "coalesce("
+    );
   });
 
   it("preserves AIS static metadata and ship_category when excluded.ship_type_code is null", async () => {

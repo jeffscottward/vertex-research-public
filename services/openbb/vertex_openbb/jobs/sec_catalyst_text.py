@@ -131,7 +131,7 @@ _FROM_OFFERING_RE = re.compile(
 )
 _LOCKUP_OF_RE = re.compile(r"\block[- ]?up\s+(?:period\s+)?(?:of|for)\s+(?:a\s+period\s+of\s+)?$", re.IGNORECASE)
 _OTHER_CLOCK_RE = re.compile(
-    r"\bbusiness\s+combination|\brule\s+(?:144|701)|\breporting\s+company|\baffiliates?\s+(?:of\s+ours|at\s+any)"
+    r"\bbusiness\s+combination|\bleak-?\s?out\b|\brule\s+(?:144|701)|\breporting\s+company|\baffiliates?\s+(?:of\s+ours|at\s+any)"
     r"|\bthree-month|\boption\b|\bover-allotment|\badditional\s+(?:shares|units|adss?)|\btrading[- ]day",
     re.IGNORECASE,
 )
@@ -145,6 +145,7 @@ _PROSPECTUS_DATE_RE = re.compile(
     re.IGNORECASE,
 )
 _MAX_FILING_DELAY_DAYS = 7
+_FIRST_YEAR_DAYS = 365
 
 
 def _value(number: str, unit: str | None) -> float:
@@ -249,7 +250,13 @@ def parse_lockup_days(text: str) -> int | None:
     counted = holder_votes or votes
     if not counted:
         return None
-    return max(counted, key=lambda days: (counted[days], votes[days], days))
+    best = max(counted, key=lambda days: (counted[days], votes[days], days))
+    # A staged lockup (180, 360, 540 and 720 days): the window named most in the first year, the earliest on
+    # a tie, is the release to know first.
+    first_year = [days for days in votes if days <= _FIRST_YEAR_DAYS]
+    if best <= _FIRST_YEAR_DAYS or not first_year:
+        return best
+    return max(first_year, key=lambda days: (votes[days], -days))
 
 
 def prospectus_date(text: str, filed_on: str) -> str:

@@ -94,6 +94,14 @@ def _classify(form: str, text: str) -> dict[str, Any] | None:
             "The lock-up ends 180 days after the date of this prospectus.",
             180,
         ),
+        # Staged release: the first year counts, not the last date that the text repeats most.
+        (
+            "Holders may not sell shares for 180 days after the offering. Holders may not sell shares for 720 days "
+            "after the offering. Holders may not transfer shares for 720 days following the offering.",
+            180,
+        ),
+        ("Leak-Out Holders may not sell shares for 90 days after the date of this prospectus.", None),
+        ("Holders may not sell shares for 540 days after the offering.", 540),
         ("The lock-up lasts 12 days after pricing and 2000 days after the offering.", None),
     ],
 )
@@ -351,11 +359,13 @@ class _RefusingUp(_EftsUp):
         super().__init__(failures=0)
         self.refused = refused
         self.refusals = 0
+        self.after_refusal = 0
 
     async def http_text(self, url: str, headers: Any = None, *, max_bytes: int | None = None) -> str | None:
         if self.refused in url:
             self.refusals += 1
             raise UpstreamError("forbidden", "HTTP 403 from sec")
+        self.after_refusal += self.refusals
         if "submissions" in url:
             recent = {
                 "form": ["424B4", "10-K", "S-3"],
@@ -374,6 +384,7 @@ class _RefusingUp(_EftsUp):
         ("sec-equity-catalysts", "submissions"),
         ("sec-equity-catalysts", "tracked"),
         ("sec-equity-catalysts", "ipo.htm"),
+        ("sec-equity-catalysts", "&from=100"),
         ("sec-forensic-filings", "submissions"),
         ("sec-forensic-filings", "tracked"),
     ],
@@ -388,7 +399,7 @@ def test_jobs_stop_at_the_first_refusal(job: str, refused: str) -> None:
         stderr=io.StringIO(),
         today=date(2026, 12, 22),
     )
-    assert up.refusals == 1
+    assert (up.refusals, up.after_refusal) == (1, 0)
 
 
 @pytest.mark.parametrize("job", ["sec-equity-catalysts", "sec-forensic-filings"])
