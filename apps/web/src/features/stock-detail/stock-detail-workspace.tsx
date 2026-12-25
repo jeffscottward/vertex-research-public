@@ -73,6 +73,13 @@ export type ChainState =
     }>
   | Readonly<{ type: "error"; failure: MarketDataFailure }>;
 
+/** True when the chain shows a closing or a stored quote. */
+const showsPastQuotes = ({
+  closingQuotes,
+  storedQuotes,
+}: OptionsChainOutput): boolean =>
+  (closingQuotes?.quoteCount ?? 0) > 0 || (storedQuotes?.quoteCount ?? 0) > 0;
+
 const NO_ATM_STRIKE = "No ATM strike for this expiry";
 /** The Put/call OI value when there is no ratio; the muted detail under it gives the reason. */
 const NO_RATIO = "No ratio";
@@ -652,6 +659,38 @@ const ChainPanel = ({
   );
 };
 
+/**
+ * Asks for IBKR's closing quotes of the shown chain, again while IBKR is busy. `onEnd` gets the new
+ * chain, or null when they did not arrive. Returns the function that stops it.
+ */
+const askClosingQuotes = (
+  gateway: OptionsChainGateway,
+  request: OptionsExpectedMoveInput,
+  shown: OptionsChainOutput,
+  onEnd: (chain: OptionsChainOutput | null) => void
+): (() => void) => {
+  let active = true;
+  let timer = 0;
+  const giveUp = () => {
+    if (active) onEnd(null);
+  };
+  const ask = (left: number) => {
+    gateway.chain({ ...request, quoteFallback: "closing" }).then((data) => {
+      if (!active) return;
+      if (data.expiry !== shown.expiry) giveUp();
+      else if (data.closingQuotes?.pending !== true) onEnd(data);
+      else if (left > 1)
+        timer = window.setTimeout(() => ask(left - 1), CLOSING_RETRY_MS);
+      else giveUp();
+    }, giveUp);
+  };
+  ask(CLOSING_ATTEMPTS);
+  return () => {
+    active = false;
+    window.clearTimeout(timer);
+  };
+};
+
 export interface StockDetailWorkspaceProps {
   readonly ivHistory?: IvHistoryGateway;
   readonly marketData?: MarketDataGateway;
@@ -768,39 +807,25 @@ export const StockDetailWorkspace = ({
       return;
     const shown = chain.chain;
     if (shown.closingQuotes?.pending !== true) return;
-    let active = true;
-    let timer = 0;
-    const input = { ...request, quoteFallback: "closing" } as const;
-    const giveUp = () => {
-      if (active) setClosingFailed(shown);
-    };
-    const ask = (left: number) => {
-      optionsChain.chain(input).then((data) => {
-        if (!active) return;
-        if (data.expiry !== shown.expiry) giveUp();
-        else if (data.closingQuotes?.pending !== true) {
-          // The past quotes of the new table give no expected move: keep the one of the first table
-          // until the server answers.
-          setCurrentMove((move) => ({
-            chain: data,
-            data:
-              move?.chain === shown
-                ? move.data
-                : computeOptionsExpectedMove(shown),
-          }));
-          setChain({ chain: data, request, type: "ready" });
-          setLastChain(data);
-        } else if (left > 1)
-          timer = window.setTimeout(() => ask(left - 1), CLOSING_RETRY_MS);
-        else giveUp();
-      }, giveUp);
-    };
     setClosingFailed(null);
-    ask(CLOSING_ATTEMPTS);
-    return () => {
-      active = false;
-      window.clearTimeout(timer);
-    };
+    return askClosingQuotes(optionsChain, request, shown, (data) => {
+      if (data === null) {
+        setClosingFailed(shown);
+        return;
+      }
+      // The past quotes of the new table give no expected move: keep the one of the first table until
+      // the server answers. Without past quotes (the market opened) the new table has its own.
+      if (showsPastQuotes(data))
+        setCurrentMove((move) => ({
+          chain: data,
+          data:
+            move?.chain === shown
+              ? move.data
+              : computeOptionsExpectedMove(shown),
+        }));
+      setChain({ chain: data, request, type: "ready" });
+      setLastChain(data);
+    });
   }, [chain, optionsChain, request, showsChain]);
 
   // Closing and stored quotes in the table hide the current ones, and a past price gives no expected
@@ -809,11 +834,7 @@ export const StockDetailWorkspace = ({
   useEffect(() => {
     if (chain.type !== "ready" || chain.request !== request) return;
     const shown = chain.chain;
-    if (
-      (shown.storedQuotes?.quoteCount ?? 0) === 0 &&
-      (shown.closingQuotes?.quoteCount ?? 0) === 0
-    )
-      return;
+    if (!showsPastQuotes(shown)) return;
     let active = true;
     optionsChain.expectedMove(request).then(
       (data) => {

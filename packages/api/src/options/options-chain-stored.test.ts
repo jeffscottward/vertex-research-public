@@ -486,7 +486,7 @@ describe("closingQuotesInfo", () => {
       none,
       false,
       0,
-      "are not available: IBKR request failed.",
+      "did not arrive: IBKR request failed.",
     ],
     [{ data, status: "ok" }, none, false, 0, "sent no closing quotes"],
     [

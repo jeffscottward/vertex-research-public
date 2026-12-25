@@ -1348,9 +1348,9 @@ describe("optionsChain source fallback", () => {
       }
       expect(answers).toEqual([
         [true, "are loading."],
-        [false, "are not available: IBKR is down."],
-        [false, "are not available: IBKR request failed."],
-        [false, "are not available: IBKR answered for another expiry."],
+        [false, "did not arrive: IBKR is down."],
+        [false, "did not arrive: IBKR request failed."],
+        [false, "did not arrive: IBKR answered for another expiry."],
         [false, "for this expiry."],
       ]);
       expect(closing.read).toHaveBeenCalledTimes(5);

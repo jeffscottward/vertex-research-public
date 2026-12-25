@@ -336,6 +336,27 @@ describe("StockDetailWorkspace", () => {
       expect(gateways.chain.expectedMove).toHaveBeenCalledTimes(1);
     });
 
+    it("takes the expected move from the new table when the market opened meanwhile", async () => {
+      const base = await createFakeOptionsChainGateway().chain({
+        symbol: "NVDA",
+      });
+      const pending = await createFakeOptionsChainGateway().chain({
+        quoteFallback: "stored",
+        symbol: "CLOSED",
+      });
+      const gateways = spies();
+      gateways.chain.chain.mockImplementation(async (input) =>
+        input.quoteFallback === "closing" ? base : pending
+      );
+      const host = await open(gateways, "");
+      expect(quoteOf(host, "ibkr")).toBeGreaterThan(0);
+      expect(line(host)).toBe("");
+      expect(gateways.chain.expectedMove).not.toHaveBeenCalled();
+      expect(
+        host.querySelector("[data-expected-move-bar]")?.textContent
+      ).toContain("ATM straddle mid");
+    });
+
     it("asks once per expiry, after the first table of the new expiry", async () => {
       const gateways = spies();
       const answer = gateways.chain.chain.getMockImplementation()!;

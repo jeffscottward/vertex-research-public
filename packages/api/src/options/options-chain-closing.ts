@@ -37,7 +37,7 @@ export const closingQuotesInfo = (
   const text = pending
     ? `IBKR's closing quotes of the ${sessionDate} session are loading.`
     : read.status === "failed"
-      ? `IBKR's closing quotes of the ${sessionDate} session are not available: ${read.message}.`
+      ? `IBKR's closing quotes of the ${sessionDate} session did not arrive: ${read.message}.`
       : quoteCount === 0
         ? read.data.quotes.length === 0
           ? `IBKR sent no closing quotes of the ${sessionDate} session for this expiry.`

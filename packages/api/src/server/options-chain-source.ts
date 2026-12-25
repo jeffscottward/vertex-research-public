@@ -200,9 +200,9 @@ export class OptionsChainSourceError extends Error {
 }
 
 /** The source is answering another request: ask again in a few seconds. */
-export class OptionsChainSourceBusy extends OptionsChainSourceError {
+export class OptionsChainSourceBusy extends Error {
   constructor(message: string) {
-    super("UNAVAILABLE", message);
+    super(message);
     this.name = "OptionsChainSourceBusy";
   }
 }

@@ -105,7 +105,7 @@ session date on the page is inferred from the NYSE calendar.
 | `"closing"`, no usable row | present | false | 0 | IBKR sent no closing quotes for this expiry. |
 | `"closing"`, only for strikes that no other source lists | present | false | 0 | The closing quotes are for other strikes than those in the table. |
 | `"closing"`, service busy (HTTP 429) | present | true | 0 | Closing quotes are loading. |
-| `"closing"`, other failure or switched off | present | false | 0 | Closing quotes are not available, with the reason. |
+| `"closing"`, other failure or switched off | present | false | 0 | The closing quotes did not arrive, with the reason. |
 
 When closing quotes are shown and no contract shows a stored one, `storedQuotes` is left out: its text would explain
 quotes that nobody sees.
