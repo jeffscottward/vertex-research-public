@@ -1,5 +1,5 @@
 {
-  "id": "72b5a050-ec4d-41d1-9e9f-66674fa10ceb",
+  "id": "e947353b-c3b7-41e0-9225-d53b71dd5812",
   "prevId": "09d38821-f059-45a4-a659-770515ea392d",
   "version": "7",
   "dialect": "postgresql",
@@ -5788,6 +5788,25 @@
       "name": "daily_redeployment_plans",
       "schema": "",
       "columns": {
+        "blocked_proposals_json": {
+          "name": "blocked_proposals_json",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "bottom_verdict": {
+          "name": "bottom_verdict",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "bottom_verdict_reason": {
+          "name": "bottom_verdict_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "buckets_json": {
           "name": "buckets_json",
           "type": "jsonb",
@@ -5899,6 +5918,14 @@
         "daily_redeployment_plans_json_arrays_check": {
           "name": "daily_redeployment_plans_json_arrays_check",
           "value": "jsonb_typeof(\"daily_redeployment_plans\".\"buckets_json\") = 'array' and jsonb_typeof(\"daily_redeployment_plans\".\"phases_json\") = 'array' and jsonb_typeof(\"daily_redeployment_plans\".\"market_notes_json\") = 'array'"
+        },
+        "daily_redeployment_plans_blocked_proposals_check": {
+          "name": "daily_redeployment_plans_blocked_proposals_check",
+          "value": "jsonb_typeof(\"daily_redeployment_plans\".\"blocked_proposals_json\") = 'array'"
+        },
+        "daily_redeployment_plans_bottom_verdict_check": {
+          "name": "daily_redeployment_plans_bottom_verdict_check",
+          "value": "(\"daily_redeployment_plans\".\"bottom_verdict\" is null and \"daily_redeployment_plans\".\"bottom_verdict_reason\" is null) or (\"daily_redeployment_plans\".\"bottom_verdict\" is not null and \"daily_redeployment_plans\".\"bottom_verdict\" in ('wait', 'confirmed_bottom') and \"daily_redeployment_plans\".\"bottom_verdict_reason\" is not null and char_length(\"daily_redeployment_plans\".\"bottom_verdict_reason\") between 1 and 400)"
         }
       },
       "isRLSEnabled": false
@@ -6143,7 +6170,7 @@
         },
         "daily_redeployment_positions_json_check": {
           "name": "daily_redeployment_positions_json_check",
-          "value": "jsonb_typeof(\"daily_redeployment_positions\".\"legs_json\") = 'array' and jsonb_array_length(\"daily_redeployment_positions\".\"legs_json\") between 1 and 2 and jsonb_typeof(\"daily_redeployment_positions\".\"gates_json\") = 'array' and jsonb_array_length(\"daily_redeployment_positions\".\"gates_json\") = 5"
+          "value": "jsonb_typeof(\"daily_redeployment_positions\".\"legs_json\") = 'array' and jsonb_array_length(\"daily_redeployment_positions\".\"legs_json\") between 1 and 2 and jsonb_typeof(\"daily_redeployment_positions\".\"gates_json\") = 'array' and jsonb_array_length(\"daily_redeployment_positions\".\"gates_json\") between 5 and 6"
         },
         "daily_redeployment_positions_text_check": {
           "name": "daily_redeployment_positions_text_check",
@@ -12886,12 +12913,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "quote_source": {
-          "name": "quote_source",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "right": {
           "name": "right",
           "type": "text",
@@ -12947,10 +12968,6 @@
         "option_chain_snapshot_quotes_check": {
           "name": "option_chain_snapshot_quotes_check",
           "value": "\"option_chain_snapshot_quotes\".\"strike\" > 0 and \"option_chain_snapshot_quotes\".\"strike\" < 'Infinity'::float8 and \"option_chain_snapshot_quotes\".\"right\" in ('call', 'put') and (\"option_chain_snapshot_quotes\".\"bid\" is null or (\"option_chain_snapshot_quotes\".\"bid\" >= 0 and \"option_chain_snapshot_quotes\".\"bid\" < 'Infinity'::float8)) and (\"option_chain_snapshot_quotes\".\"ask\" is null or (\"option_chain_snapshot_quotes\".\"ask\" >= 0 and \"option_chain_snapshot_quotes\".\"ask\" < 'Infinity'::float8)) and (\"option_chain_snapshot_quotes\".\"last\" is null or (\"option_chain_snapshot_quotes\".\"last\" >= 0 and \"option_chain_snapshot_quotes\".\"last\" < 'Infinity'::float8)) and (\"option_chain_snapshot_quotes\".\"volume\" is null or \"option_chain_snapshot_quotes\".\"volume\" >= 0) and (\"option_chain_snapshot_quotes\".\"open_interest\" is null or \"option_chain_snapshot_quotes\".\"open_interest\" >= 0) and (\"option_chain_snapshot_quotes\".\"iv\" is null or (\"option_chain_snapshot_quotes\".\"iv\" >= 0 and \"option_chain_snapshot_quotes\".\"iv\" < 'Infinity'::float8)) and \"option_chain_snapshot_quotes\".\"source\" in ('ibkr', 'yahoo', 'quantdata', 'mixed')"
-        },
-        "option_chain_snapshot_quotes_quote_source_check": {
-          "name": "option_chain_snapshot_quotes_quote_source_check",
-          "value": "\"option_chain_snapshot_quotes\".\"quote_source\" in ('ibkr', 'yahoo')"
         }
       },
       "isRLSEnabled": false

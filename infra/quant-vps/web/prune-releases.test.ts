@@ -131,6 +131,12 @@ describe("prune-releases.sh", () => {
     expect(trading.status).toBe(0);
     expect(trading.output).toContain("NOT PRUNED: US trading hours");
 
+    for (const time of ["2026-12-01 2 0830 EST", "2026-12-01 2 1700 EST"]) {
+      const blackout = run(ctx, ["--apply"], { VERTEX_PRUNE_NY_TIME: time });
+      expect(blackout.status).toBe(0);
+      expect(blackout.output).toContain("NOT PRUNED: deploy blackout");
+    }
+
     const maint = run(ctx, ["--apply"], {
       VERTEX_PRUNE_UTC_TIME: "0230",
     });

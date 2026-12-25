@@ -3,6 +3,7 @@
 // See: packages/api/src/contracts/daily-redeployment.ts; docs/specs/research/daily-redeployment-plan.md.
 // Strictly proposal and preference storage only: zero execution, broker, order, or arming imports.
 import type {
+  DailyRedeploymentBlockedProposalRecord,
   DailyRedeploymentPlanRow,
   DailyRedeploymentPositionRow,
 } from "@darkfactory/db/schema";
@@ -11,6 +12,7 @@ import { implement } from "@orpc/server";
 
 import { appContract } from "../contract.ts";
 import type {
+  DailyRedeploymentIngestInput,
   DailyRedeploymentPlanOutput,
   DailyRedeploymentPositionOutput,
 } from "../contracts/daily-redeployment.ts";
@@ -18,6 +20,7 @@ import { GOLIVE_STANDING_MAX_LOSS_PCT } from "../contracts/golive-drafts.ts";
 import {
   computeOptionPayoffProfile,
   evaluateRedeploymentGates,
+  summarizeRedeploymentGates,
 } from "../daily-redeployment-math.ts";
 import { OWNER_RISK_CAPS } from "../risk-allocator.ts";
 import type { ApiContext } from "./context.ts";
@@ -129,6 +132,11 @@ const toPlanOutput = (
     plan.phasesJson.map((phase) => [phase.id, phase.label] as const)
   );
   return {
+    blockedProposals: [...plan.blockedProposalsJson],
+    bottomVerdict:
+      plan.bottomVerdict === null || plan.bottomVerdictReason === null
+        ? null
+        : { reason: plan.bottomVerdictReason, verdict: plan.bottomVerdict },
     buckets: plan.bucketsJson.map((bucket) => ({
       ...bucket,
       deltaPct: round2(bucket.targetPct - bucket.currentPct),
@@ -153,6 +161,27 @@ const toPlanOutput = (
     targetAtRiskPct: plan.targetAtRiskPct,
     updatedAt: plan.updatedAt.toISOString(),
   };
+};
+
+/** The reported list plus every position that the bid/ask check blocked but the list omits. */
+const completeBlockedProposals = (
+  input: DailyRedeploymentIngestInput
+): readonly DailyRedeploymentBlockedProposalRecord[] => {
+  const reported = input.blockedProposals ?? [];
+  const reportedKeys = new Set(reported.map((entry) => entry.positionKey));
+  const omitted = input.positions.flatMap((pos) =>
+    pos.bidAskCheck?.status === "blocked" && !reportedKeys.has(pos.positionKey)
+      ? [
+          {
+            positionKey: pos.positionKey,
+            reason: pos.bidAskCheck.detail,
+            structure: pos.structure,
+            symbol: pos.symbol,
+          },
+        ]
+      : []
+  );
+  return [...reported, ...omitted];
 };
 
 const latest = api.dailyRedeployment.latest
@@ -231,6 +260,9 @@ const ingest = api.dailyRedeployment.ingest
 
     const stored = await repository.upsertPlan(
       {
+        blockedProposalsJson: completeBlockedProposals(input),
+        bottomVerdict: input.bottomVerdict?.verdict ?? null,
+        bottomVerdictReason: input.bottomVerdict?.reason ?? null,
         bucketsJson: input.buckets,
         currentAtRiskPct: input.currentAtRiskPct,
         generatedAt: new Date(input.generatedAt),
@@ -248,15 +280,18 @@ const ingest = api.dailyRedeployment.ingest
       positionsToStore
     );
 
-    const allPassedCount = evaluated.filter(
-      (entry) => entry.allGatesPassed
-    ).length;
+    const statuses = evaluated.map((entry) =>
+      summarizeRedeploymentGates(entry.gates)
+    );
+    const countOf = (status: (typeof statuses)[number]): number =>
+      statuses.filter((entry) => entry === status).length;
 
     return {
-      allPassedCount,
-      blockedCount: evaluated.length - allPassedCount,
+      allPassedCount: countOf("pass"),
+      blockedCount: countOf("blocked"),
       planDate: stored.planDate,
       positionCount: stored.positionCount,
+      quotesNotLiveCount: countOf("not_live"),
       storedAt: stored.storedAt.toISOString(),
     };
   });
@@ -284,7 +319,7 @@ const setPreference = api.dailyRedeployment.setPreference
     ) {
       throw failures.BAD_REQUEST({
         message:
-          "Cannot approve or mark auto-rebalance eligible while any Vertex safety gate is blocked",
+          "Cannot approve or mark auto-rebalance eligible while any Vertex safety gate is blocked or its bid/ask quotes are not live",
       });
     }
     if (

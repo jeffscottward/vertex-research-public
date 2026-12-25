@@ -94,10 +94,16 @@ case "${1:-}" in
     echo "built $(cat "$2/SOURCE_SHA") in $2"
     ;;
   "")
+    # Fail closed during the deploy blackout before touching QuantVPS.
+    # shellcheck source=infra/quant-vps/lib/market-hours-guard.sh
+    source "$here/../../quant-vps/lib/market-hours-guard.sh"
     read -r -a ssh_cmd <<<"${VERTEX_COLLECTOR_SSH:-ssh -o BatchMode=yes -o ConnectTimeout=15 quantvps}"
     work="$(mktemp -d)"
     trap 'rm -rf "$work"' EXIT
     stage "$work"
+    # The build takes time: check again right before the install.
+    # shellcheck source=infra/quant-vps/lib/market-hours-guard.sh
+    source "$here/../../quant-vps/lib/market-hours-guard.sh"
     tar -C "$work" -czf - . | "${ssh_cmd[@]}" \
       'set -e; t="$(mktemp -d)"; trap "rm -rf \"$t\"" EXIT; tar -xzf - -C "$t"; bash "$t/remote-install.sh" "$t"'
     ;;

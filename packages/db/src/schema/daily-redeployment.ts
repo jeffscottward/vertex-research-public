@@ -80,6 +80,13 @@ export const DAILY_REDEPLOYMENT_PREFERENCES = [
 export type DailyRedeploymentPreference =
   (typeof DAILY_REDEPLOYMENT_PREFERENCES)[number];
 
+export const DAILY_REDEPLOYMENT_BOTTOM_VERDICTS = [
+  "wait",
+  "confirmed_bottom",
+] as const;
+export type DailyRedeploymentBottomVerdict =
+  (typeof DAILY_REDEPLOYMENT_BOTTOM_VERDICTS)[number];
+
 export const DAILY_REDEPLOYMENT_EXIT_RULE = "owner_standing_rule_v1" as const;
 
 export type DailyRedeploymentBucketRecord = Readonly<{
@@ -152,10 +159,21 @@ export type DailyRedeploymentGateVerdictRecord = Readonly<{
     | "max_loss_2pct_nlv"
     | "premium_cap_per_name"
     | "short_option_exclusions"
-    | "standing_exit_rule";
+    | "standing_exit_rule"
+    | "bid_ask_spread";
   label: string;
   passed: boolean;
   detail: string;
+  /** Set only on `bid_ask_spread`, the one gate with a third state. */
+  status?: "pass" | "blocked" | "not_live" | undefined;
+}>;
+
+/** A trade the generator blocked at its bid/ask check. */
+export type DailyRedeploymentBlockedProposalRecord = Readonly<{
+  positionKey: string;
+  symbol: string;
+  structure: DailyRedeploymentStructure;
+  reason: string;
 }>;
 
 const utc = (name: string) =>
@@ -164,6 +182,14 @@ const utc = (name: string) =>
 export const dailyRedeploymentPlans = pgTable(
   "daily_redeployment_plans",
   {
+    blockedProposalsJson: jsonb("blocked_proposals_json")
+      .$type<readonly DailyRedeploymentBlockedProposalRecord[]>()
+      .default([])
+      .notNull(),
+    // Null on plans whose generator did not report a bottom verdict.
+    bottomVerdict:
+      text("bottom_verdict").$type<DailyRedeploymentBottomVerdict>(),
+    bottomVerdictReason: text("bottom_verdict_reason"),
     bucketsJson: jsonb("buckets_json")
       .$type<readonly DailyRedeploymentBucketRecord[]>()
       .notNull(),
@@ -211,6 +237,14 @@ export const dailyRedeploymentPlans = pgTable(
     check(
       "daily_redeployment_plans_json_arrays_check",
       sql`jsonb_typeof(${table.bucketsJson}) = 'array' and jsonb_typeof(${table.phasesJson}) = 'array' and jsonb_typeof(${table.marketNotesJson}) = 'array'`
+    ),
+    check(
+      "daily_redeployment_plans_blocked_proposals_check",
+      sql`jsonb_typeof(${table.blockedProposalsJson}) = 'array'`
+    ),
+    check(
+      "daily_redeployment_plans_bottom_verdict_check",
+      sql`(${table.bottomVerdict} is null and ${table.bottomVerdictReason} is null) or (${table.bottomVerdict} is not null and ${table.bottomVerdict} in ('wait', 'confirmed_bottom') and ${table.bottomVerdictReason} is not null and char_length(${table.bottomVerdictReason}) between 1 and 400)`
     ),
   ]
 );
@@ -286,7 +320,7 @@ export const dailyRedeploymentPositions = pgTable(
     ),
     check(
       "daily_redeployment_positions_json_check",
-      sql`jsonb_typeof(${table.legsJson}) = 'array' and jsonb_array_length(${table.legsJson}) between 1 and 2 and jsonb_typeof(${table.gatesJson}) = 'array' and jsonb_array_length(${table.gatesJson}) = 5`
+      sql`jsonb_typeof(${table.legsJson}) = 'array' and jsonb_array_length(${table.legsJson}) between 1 and 2 and jsonb_typeof(${table.gatesJson}) = 'array' and jsonb_array_length(${table.gatesJson}) between 5 and 6`
     ),
     check(
       "daily_redeployment_positions_text_check",

@@ -117,7 +117,7 @@ fi
 }
 
 describe("backfill-migrations-ledger.sh", () => {
-  it("refuses live runs during weekday market hours before any SSH call", () => {
+  it("refuses live runs during the deploy blackout before any SSH call", () => {
     const fx = createFixtureRepo();
     const fake = makeFakeSsh(fx.base, {
       firstSnapshot: "@@START\t\t\t\n@@END\t\t\t\n",
@@ -127,7 +127,7 @@ describe("backfill-migrations-ledger.sh", () => {
       env: {
         ...process.env,
         VERTEX_DEPLOY_GIT_DIR: fx.repo,
-        VERTEX_DEPLOY_NY_TIME: "2 1100 EST",
+        VERTEX_DEPLOY_NY_TIME: "2 0900 EST",
         VERTEX_MIGRATE_SSH: fake.sshPath,
       },
     });
@@ -136,7 +136,7 @@ describe("backfill-migrations-ledger.sh", () => {
     expect(existsSync(fake.callsLog)).toBe(false);
   });
 
-  it("supports read-only --dry-run during weekday market hours without writing SQL", () => {
+  it("supports read-only --dry-run during the deploy blackout without writing SQL", () => {
     const fx = createFixtureRepo();
     const partialSnap = [
       "@@START\t\t\t",
@@ -153,7 +153,7 @@ describe("backfill-migrations-ledger.sh", () => {
       env: {
         ...process.env,
         VERTEX_DEPLOY_GIT_DIR: fx.repo,
-        VERTEX_DEPLOY_NY_TIME: "2 1100 EST",
+        VERTEX_DEPLOY_NY_TIME: "2 0900 EST",
         VERTEX_MIGRATE_SSH: fake.sshPath,
       },
     });

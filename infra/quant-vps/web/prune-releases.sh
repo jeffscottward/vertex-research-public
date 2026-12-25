@@ -2,7 +2,8 @@
 # Prune old atomic release directories in /opt/vertex-web/releases on QuantVPS (audit P0-1).
 # Default: read-only preview (keep / delete / skip / summary lines).
 # --apply: two-phase deletion outside US trading hours (09:15-16:05 New York time, Mon-Fri)
-#          and outside the 02:15-03:30 UTC maintenance window:
+#          and the QuantVPS deploy blackout (../lib/deploy-blackout.sh), and
+#          outside the 02:15-03:30 UTC maintenance window:
 #          1. Under vertex-web-restart.lock (no wait), rename up to LIMIT (default 3) expired
 #             release directories to `.prune-<id>` after re-checking `current`, `.staged-release`,
 #             systemd `ExecStart`/`WorkingDirectory`, and `/proc/<pid>/(cwd|exe|fd/*|maps|cmdline)`
@@ -41,12 +42,16 @@ LIMIT="${VERTEX_PRUNE_LIMIT:-3}"
 PROC_DIR="${VERTEX_PRUNE_PROC_DIR:-/proc}"
 LOG_PATH="${VERTEX_PRUNE_LOG:-}"
 
+# shellcheck source=infra/quant-vps/lib/deploy-blackout.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/deploy-blackout.sh" || { echo "NOT PRUNED: cannot read lib/deploy-blackout.sh" >&2; exit 3; }
+
 remote() { timeout "${2:-120}" "${SSH_CMD[@]}" "$1"; }
 
 check_window() {
   local ny utc dow hhmm utc_hhmm
-  ny="${VERTEX_PRUNE_NY_TIME:-$(TZ=America/New_York date '+%u %H%M %Z' 2>/dev/null || true)}"
-  if ! [[ "$ny" =~ ^([1-7])\ ([0-2][0-9][0-5][0-9])\ (EST|EDT)$ ]]; then
+  ny="${VERTEX_PRUNE_NY_TIME:-$(TZ=America/New_York date '+%F %u %H%M %Z' 2>/dev/null || true)}"
+  [[ ! "$ny" =~ ^[1-7]\  ]] || ny="- $ny"
+  if ! [[ "$ny" =~ ^[-0-9]+\ ([1-7])\ ([0-2][0-9][0-5][0-9])\ (EST|EDT)$ ]]; then
     echo "NOT PRUNED: cannot read New York time ($ny)"
     return 1
   fi
@@ -54,6 +59,10 @@ check_window() {
   hhmm="${BASH_REMATCH[2]}"
   if [ "$dow" -le 5 ] && [ "$((10#$hhmm))" -ge 915 ] && [ "$((10#$hhmm))" -lt 1605 ]; then
     echo "NOT PRUNED: US trading hours ($ny; allowed outside Mon-Fri 09:15-16:05 NY)"
+    return 1
+  fi
+  if ! deploy_allowed "$ny"; then
+    echo "NOT PRUNED: deploy blackout (${BLACKOUT_REASON:-guard error})"
     return 1
   fi
   utc="${VERTEX_PRUNE_UTC_TIME:-$(date -u '+%H%M' 2>/dev/null || true)}"

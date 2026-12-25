@@ -244,7 +244,7 @@ class CaddyfileInvariantTests(unittest.TestCase):
         self.assertIn(start, text)
         self.assertIn(end, text)
         block = text[text.index(start) : text.index(end)]
-        for blocked in ("1 0830 EST", "3 1200 EDT", "5 1559 EDT", "6 1200 UTC", "bad"):
+        for blocked in ("1 0830 EST", "3 1300 EDT", "5 1859 EDT", "6 1200 UTC", "bad"):
             res = subprocess.run(
                 ["bash", "-c", f"set -euo pipefail\n{block}\necho ok"],
                 env={"PATH": "/usr/bin:/bin", "VERTEX_DEPLOY_NY_TIME": blocked},
@@ -253,7 +253,7 @@ class CaddyfileInvariantTests(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(res.returncode, 3, f"expected refusal for {blocked}")
-        for allowed in ("1 0829 EST", "5 1600 EDT", "6 1200 EST", "7 0900 EDT"):
+        for allowed in ("1 0659 EST", "5 1900 EDT", "6 1200 EST", "7 0900 EDT"):
             res = subprocess.run(
                 ["bash", "-c", f"set -euo pipefail\n{block}\necho ok"],
                 env={"PATH": "/usr/bin:/bin", "VERTEX_DEPLOY_NY_TIME": allowed},

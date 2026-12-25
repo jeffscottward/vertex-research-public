@@ -235,7 +235,7 @@ class VertexOptionChainClient:
         except OptionChainApiError as error:
             if error.status != 400:
                 raise
-            # A server from before migration 0128 refuses quoteSource.
+            # A server from before migration 0129 refuses quoteSource.
             quotes = [{k: v for k, v in q.items() if k != "quoteSource"} for q in payload["quotes"]]
             answer = self._call("ingestSnapshot", {**payload, "quotes": quotes})
         if not isinstance(answer, dict) or not isinstance(answer.get("snapshotId"), str):

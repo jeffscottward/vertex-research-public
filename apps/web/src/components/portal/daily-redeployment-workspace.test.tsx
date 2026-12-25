@@ -156,6 +156,8 @@ const samplePosition = (
 const samplePlan = (
   overrides: Partial<DailyRedeploymentPlanOutput> = {}
 ): DailyRedeploymentPlanOutput => ({
+  blockedProposals: [],
+  bottomVerdict: null,
   buckets: [
     {
       currentPct: 1,
@@ -447,6 +449,122 @@ describe("daily-redeployment-client", () => {
     } finally {
       fetchSpy.mockRestore();
     }
+  });
+});
+
+const withBidAskGate = (
+  status: "pass" | "blocked" | "not_live",
+  detail: string,
+  rank: number
+): DailyRedeploymentPositionOutput =>
+  samplePosition({
+    allGatesPassed: status === "pass",
+    gates: [
+      ...samplePosition().gates,
+      {
+        detail,
+        id: "bid_ask_spread",
+        label: "Bid/ask spread",
+        passed: status === "pass",
+        status,
+      },
+    ],
+    positionKey: `spy-${status}`,
+    rank,
+  });
+
+describe("bid/ask check, blocked list, and bottom verdict", () => {
+  const renderPlan = async (plan: DailyRedeploymentPlanOutput) => {
+    const container = await render(
+      <DailyRedeploymentWorkspace
+        gateway={{
+          latest: vi.fn().mockResolvedValue(sampleResponse(plan)),
+          setPreference: vi.fn(),
+        }}
+      />
+    );
+    await flush();
+    return container;
+  };
+
+  it("renders pass, blocked with its reason, and quotes not live", async () => {
+    const container = await renderPlan(
+      samplePlan({
+        positions: [
+          withBidAskGate("pass", "Spread 4% of mid", 1),
+          withBidAskGate("blocked", "Short leg has no bid", 2),
+          withBidAskGate("not_live", "Market closed at 16:00 ET", 3),
+        ],
+      })
+    );
+    const rows = [...container.querySelectorAll("tbody tr")];
+    expect(rows.map((row) => row.children[6]?.textContent)).toEqual([
+      "Pass (6/6)",
+      "Blocked",
+      "Quotes not live",
+    ]);
+    expect(container.textContent).toContain("1 / 3 pass");
+    expect(container.textContent).toContain("1 with quotes not live");
+
+    const expected = [
+      ["Bid/ask spread: Pass", "Spread 4% of mid"],
+      ["Bid/ask spread: Blocked", "Short leg has no bid"],
+      ["Bid/ask spread: Quotes not live", "Market closed at 16:00 ET"],
+    ] as const;
+    for (const [index, [verdict, detail]] of expected.entries()) {
+      await act(async () => {
+        rows[index]?.querySelector("button")?.click();
+      });
+      const drawer = container.querySelector('[role="dialog"]');
+      expect(drawer?.textContent).toContain(verdict);
+      expect(drawer?.textContent).toContain(detail);
+      const approve = [...(drawer?.querySelectorAll("button") ?? [])].find(
+        (button) => button.textContent?.includes("Approve proposal")
+      );
+      expect(approve?.disabled).toBe(index !== 0);
+      await act(async () => {
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+      });
+    }
+  });
+
+  it.each([
+    { heading: "WAIT", verdict: "wait" },
+    { heading: "CONFIRMED BOTTOM", verdict: "confirmed_bottom" },
+  ] as const)(
+    "shows $heading with its reason and the blocked list",
+    async ({ heading, verdict }) => {
+      const container = await renderPlan(
+        samplePlan({
+          blockedProposals: [
+            {
+              positionKey: "eem-put-credit",
+              reason: "Ask is 3x the bid",
+              structure: "putCreditVertical",
+              symbol: "EEM",
+            },
+          ],
+          bottomVerdict: { reason: "Signal summary", verdict },
+        })
+      );
+      const banner = container.querySelector('[aria-label="Bottom verdict"]');
+      expect(banner?.firstElementChild?.textContent).toBe(heading);
+      expect(banner?.textContent).toContain("Signal summary");
+      expect(
+        container.querySelector('[aria-labelledby="redeploy-blocked-title"]')
+          ?.textContent
+      ).toBe(
+        "Blocked by the bid/ask check (1)EEM · putCreditVerticalAsk is 3x the bid"
+      );
+    }
+  );
+
+  it("shows a plan without the new fields as five gates and no banner or blocked list", async () => {
+    const container = await renderPlan(samplePlan());
+    expect(container.textContent).toContain("Pass (5/5)");
+    expect(container.textContent).not.toContain("quotes not live");
+    expect(container.querySelector('[aria-label="Bottom verdict"]')).toBeNull();
+    expect(container.textContent).not.toContain("Blocked by the bid/ask check");
   });
 });
 

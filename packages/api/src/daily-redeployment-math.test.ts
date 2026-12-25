@@ -6,6 +6,7 @@ import {
   evaluateRedeploymentGates,
   type GateEvaluationPositionInput,
   type OptionPayoffLegInput,
+  summarizeRedeploymentGates,
   validateOptionStructureLegs,
 } from "./daily-redeployment-math.ts";
 
@@ -263,6 +264,43 @@ describe("evaluateRedeploymentGates", () => {
     expect(result?.maxLossNlvPct).toBeCloseTo(0.5, 4);
     expect(result?.gates).toHaveLength(5);
     expect(result?.gates.every((g) => g.passed)).toBe(true);
+  });
+
+  it.each([
+    { allGatesPassed: true, status: "pass" },
+    { allGatesPassed: false, status: "blocked" },
+    { allGatesPassed: false, status: "not_live" },
+  ] as const)(
+    "adds the reported $status bid/ask verdict as the sixth gate",
+    ({ allGatesPassed, status }) => {
+      const [result] = evaluateRedeploymentGates(
+        [basePos({ bidAskCheck: { detail: "quote detail", status } })],
+        NLV
+      );
+      expect(result?.gates).toHaveLength(6);
+      expect(result?.gates[5]).toEqual({
+        detail: "quote detail",
+        id: "bid_ask_spread",
+        label: "Bid/ask spread",
+        passed: status === "pass",
+        status,
+      });
+      expect(result?.allGatesPassed).toBe(allGatesPassed);
+      expect(summarizeRedeploymentGates(result?.gates ?? [])).toBe(status);
+    }
+  );
+
+  it("summarizes a blocked gate ahead of quotes that were not live", () => {
+    const [result] = evaluateRedeploymentGates(
+      [
+        basePos({
+          bidAskCheck: { detail: "market closed", status: "not_live" },
+          contracts: 20,
+        }),
+      ],
+      NLV
+    );
+    expect(summarizeRedeploymentGates(result?.gates ?? [])).toBe("blocked");
   });
 
   it("enforces LEAPS 6% cap vs <365 DTE 2% cumulative per-name cap and 2% max-loss cap", () => {
