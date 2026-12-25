@@ -336,6 +336,34 @@ describe("StockDetailWorkspace", () => {
       expect(gateways.chain.expectedMove).toHaveBeenCalledTimes(1);
     });
 
+    it("asks once per expiry, after the first table of the new expiry", async () => {
+      const gateways = spies();
+      const answer = gateways.chain.chain.getMockImplementation()!;
+      gateways.chain.chain.mockImplementation((input) =>
+        input.quoteFallback === "closing"
+          ? new Promise(() => undefined)
+          : answer(input)
+      );
+      const host = await open(gateways, "?tab=options");
+      gateways.chain.chain.mockClear();
+      await run(() =>
+        host
+          .querySelector<HTMLButtonElement>(
+            '[role="combobox"][aria-label="Expiry"]'
+          )
+          ?.click()
+      );
+      await run(() =>
+        host
+          .querySelector<HTMLElement>(`[data-option-value="${EXPIRY}"]`)
+          ?.click()
+      );
+      expect(gateways.chain.chain.mock.calls.map(([input]) => input)).toEqual([
+        { expiry: EXPIRY, quoteFallback: "stored", symbol: "CLOSED" },
+        { expiry: EXPIRY, quoteFallback: "closing", symbol: "CLOSED" },
+      ]);
+    });
+
     it("asks again while IBKR is busy, and gives up after six times", async () => {
       vi.useFakeTimers();
       const gateways = spies();

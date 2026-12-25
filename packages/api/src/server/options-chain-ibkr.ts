@@ -290,11 +290,43 @@ export const createIbkrOptionsQuoteSource = (
   },
 });
 
+type UpstreamQuote = z.infer<
+  typeof OptionChainUpstreamSchema
+>["quotes"][number];
+
+const midOf = (quote: UpstreamQuote | undefined): number | null =>
+  quote === undefined || quote.bid === null || quote.ask === null
+    ? null
+    : (quote.bid + quote.ask) / 2;
+
+/**
+ * The strike at which the call and the put were worth the most alike at the close: about the forward
+ * price. Null without a strike that has a bid and an ask on both sides. IBKR's underlying price of a
+ * frozen answer is from after hours and can be far from the close.
+ */
+const strikeAtTheMoney = (quotes: readonly UpstreamQuote[]): number | null => {
+  const puts = new Map(
+    quotes.flatMap((quote) =>
+      quote.right === "P" ? [[quote.strike, quote] as const] : []
+    )
+  );
+  let best: Readonly<{ gap: number; strike: number }> | null = null;
+  for (const call of quotes) {
+    const callMid = call.right === "C" ? midOf(call) : null;
+    const putMid = midOf(puts.get(call.strike));
+    if (callMid === null || putMid === null) continue;
+    const gap = Math.abs(callMid - putMid);
+    if (best === null || gap < best.gap) best = { gap, strike: call.strike };
+  }
+  return best?.strike ?? null;
+};
+
 /**
  * IBKR closing option quotes of the last session (market data type "frozen"): the caller asks only while
  * no regular session is running. A row counts when IBKR marks it frozen and it has an ask above 0. A
  * missing bid of an out-of-the-money contract says that there was none at the close; an in-the-money
- * contract has a value, so its missing bid says nothing and the row is not used.
+ * contract has a value, so its missing bid says nothing and the row is not used. IBKR still marks the
+ * rows of an ETF option "live" while it trades until 16:15: without a frozen row the read is busy.
  */
 export const createIbkrClosingQuoteSource = (
   config: DeployStatusConfig,
@@ -316,13 +348,18 @@ export const createIbkrClosingQuoteSource = (
         [429, new OptionsChainSourceBusy(FAILURES.PACED[1])],
       ])
     );
-    const { price } = document.underlying;
+    const rows = document.quotes.filter(({ error }) => error === null);
+    const frozen = rows.filter(({ dataType: type }) => type === "frozen");
+    if (
+      frozen.length === 0 &&
+      rows.some(({ dataType: type }) => type === "live")
+    )
+      throw new OptionsChainSourceBusy("These options still trade");
+    const price = strikeAtTheMoney(frozen);
     return {
       complete: document.complete ?? false,
       expiry: document.expiry,
-      quotes: document.quotes.flatMap((quote) =>
-        quote.dataType === "frozen" &&
-        quote.error === null &&
+      quotes: frozen.flatMap((quote) =>
         quote.ask !== null &&
         quote.ask > 0 &&
         (quote.bid === null

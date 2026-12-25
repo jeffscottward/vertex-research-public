@@ -148,8 +148,12 @@ const closingCache = new Map<string, ClosingCacheEntry>();
 const modelPrices = new WeakMap<ChainRead, ChainModelPrices>();
 // The stored quotes of a cached read, with the same life. A failed database read is not kept.
 const storedQuotes = new WeakMap<ChainRead, StoredQuotesRead | null>();
-// The model prices of past quotes, by the read they come from.
-const pastPrices = new WeakMap<object, ModelsByContract>();
+// The model prices of past quotes, by the read they come from. A closing read outlives the chain read
+// that gives the dividend yield, so the prices are kept with their yield.
+const pastPrices = new WeakMap<
+  object,
+  Readonly<{ dividendYield: number; prices: ModelsByContract }>
+>();
 
 const NASDAQ_NOT_ASKED_ENDPOINT = {
   message: "Not asked: endpoint does not display open interest",
@@ -620,14 +624,17 @@ const readClosing = async (
   };
 };
 
-// The model prices of past quotes, once per read.
+// The model prices of past quotes, once per read and dividend yield.
 const pastPricesOf = (
   merged: OptionsChainOutput,
   read: object,
   quotes: PastQuotes
 ): ModelsByContract => {
-  const prices = pastPrices.get(read) ?? pastModelPrices(merged, quotes);
-  pastPrices.set(read, prices);
+  const { dividendYield } = merged.assumptions;
+  const hit = pastPrices.get(read);
+  if (hit?.dividendYield === dividendYield) return hit.prices;
+  const prices = pastModelPrices(merged, quotes);
+  pastPrices.set(read, { dividendYield, prices });
   return prices;
 };
 

@@ -497,7 +497,12 @@ describe("createIbkrClosingQuoteSource", () => {
             frozen({ strike: 90 }),
             frozen({ ask: 0.05, bid: null, right: "P", strike: 91 }),
             frozen({ bid: 0, strike: 92 }),
-            // In the money (underlying 100.5) without a bid: the bid is unknown.
+            // Call and put are worth the same at 100: a contract that is in the money there has a
+            // value, so a missing bid is unknown. The price after hours (120) does not count.
+            frozen({ ask: 2.1, bid: 2, strike: 100 }),
+            frozen({ ask: 2.2, bid: 2, right: "P", strike: 100 }),
+            frozen({ ask: 6.2, bid: 6, strike: 95 }),
+            frozen({ ask: 0.4, bid: 0.3, right: "P", strike: 95 }),
             frozen({ bid: null, strike: 89 }),
             frozen({ bid: null, right: "P", strike: 110 }),
             frozen({ ask: 0.03, bid: null, strike: 112 }),
@@ -511,6 +516,7 @@ describe("createIbkrClosingQuoteSource", () => {
             frozen({ bid: -0.01, strike: 99 }),
             frozen({ ask: 1.3, bid: 1.38, strike: 101 }),
           ],
+          underlying: { dataType: "frozen", price: 120 },
         })
       )
     );
@@ -521,6 +527,10 @@ describe("createIbkrClosingQuoteSource", () => {
         { ask: 1.42, bid: 1.38, right: "call", strike: 90 },
         { ask: 0.05, bid: null, right: "put", strike: 91 },
         { ask: 1.42, bid: 0, right: "call", strike: 92 },
+        { ask: 2.1, bid: 2, right: "call", strike: 100 },
+        { ask: 2.2, bid: 2, right: "put", strike: 100 },
+        { ask: 6.2, bid: 6, right: "call", strike: 95 },
+        { ask: 0.4, bid: 0.3, right: "put", strike: 95 },
         { ask: 0.03, bid: null, right: "call", strike: 112 },
       ],
     });
@@ -530,20 +540,28 @@ describe("createIbkrClosingQuoteSource", () => {
   });
 
   it("reads an answer without `complete` as not complete", async () => {
-    const { source } = closingFor(() => json(document()));
+    const { source } = closingFor(() => json(document({ quotes: [frozen()] })));
     expect((await source.read("DEMO", "2026-11-06")).complete).toBe(false);
   });
 
-  it("drops a row without a bid when the underlying price is missing", async () => {
+  it("drops a row without a bid when no strike has quotes on both sides", async () => {
     const { source } = closingFor(() =>
-      json(
-        document({
-          quotes: [frozen({ bid: null, strike: 120 }), frozen()],
-          underlying: { dataType: "frozen", price: null },
-        })
-      )
+      json(document({ quotes: [frozen({ bid: null, strike: 120 }), frozen()] }))
     );
     expect((await source.read("DEMO", "2026-11-06")).quotes).toHaveLength(1);
+  });
+
+  it("is busy while the options still trade, and empty when nobody quoted them", async () => {
+    const live = closingFor(() =>
+      json(document({ quotes: [quote(), frozen({ error: "timeout" })] }))
+    );
+    expect(
+      await failure(live.source.read("DEMO", "2026-11-06"))
+    ).toBeInstanceOf(OptionsChainSourceBusy);
+    const none = closingFor(() =>
+      json(document({ quotes: [frozen({ error: "timeout" })] }))
+    );
+    expect((await none.source.read("DEMO", "2026-11-06")).quotes).toEqual([]);
   });
 
   it("asks an older service once and says that it has no closing quotes", async () => {

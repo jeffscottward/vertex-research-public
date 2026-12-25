@@ -279,7 +279,7 @@ const withClosingQuotes = (
 ): OptionsChainOutput => {
   const stored = withStoredQuotes(chain);
   const sessionDate = "2026-11-03";
-  const closed = "The US option market is closed.";
+  const closed = "The US regular session is over.";
   let quoteCount = 0;
   // Every dummy row has a call and a put, with Greeks and a model price while the expiry is open.
   const close = (

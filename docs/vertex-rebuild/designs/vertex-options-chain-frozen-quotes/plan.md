@@ -69,10 +69,10 @@ session date on the page is inferred from the NYSE calendar.
   one-shot snapshots, 14 s per request, 30 s service cache.
 - **Not shared.** The 15-minute memo "not subscribed" is kept per type, so a refused frozen request does not stop live
   ones. The restart rule (three failed connects) counts only client id 77, because a restart stops the tape and the
-  depth. A handshake of client id 79 may take 4 s, not 10 s, because it holds the shared lock.
+  depth. Connect and handshake of client id 79 have 4 s each, because they hold the shared lock.
 - A frozen row is done when its ask arrived. A bid that comes later in the same wave still counts. A contract without a
   bid at the close has `bid: null`.
-- A frozen answer has `complete`: true when every strike was asked and IBKR answered for every row. "Frozen" without a
+- A frozen answer has `complete`: true when every strike was asked and IBKR marked every listed row `frozen`. "Frozen" without a
   price is an answer: nobody quoted the contract (the two AAPL rows "neither in time" above, strike 367.5).
 - `/health` gains `closing: {client_id, connected}`. `connected: false` is normal before the first frozen request.
 
@@ -84,7 +84,8 @@ session date on the page is inferred from the NYSE calendar.
   so the snapshot collector, `optionsChain.spread` and `optionsChain.expectedMove` never see one.
 - A row counts when IBKR marks it `frozen`, it has an ask above 0, and a bid between 0 and the ask. An out-of-the-money
   contract also counts without a bid: "no bid at the close" is an answer, so the page shows "no bid", never an older bid
-  of another source. An in-the-money contract has a value: its missing bid is unknown, and the row is not used.
+  of another source. An in-the-money contract has a value: its missing bid is unknown, and the row is not used. "At the
+  money" is the strike where the closing call and put are worth the most alike, not the price after hours.
 - Order of bid and ask: `quote` = IBKR live, closing, Yahoo, stored; `quoteClosed` (stored IBKR quotes of the last
   session exist) = IBKR live, closing, stored, Yahoo. Tag: `sources.quote: "closing"`.
 - Model price and gap of a closing quote come from the closing quotes alone, at the NYSE close, with the forward price
@@ -135,9 +136,9 @@ quotes that nobody sees.
 | --- | --- |
 | The frozen type changes the ES and NQ streams | Separate connection; a test fails when the call appears anywhere else. `/health` before and after. CME futures are closed on 2026-12-25, so prints and depth updates are compared on Sunday evening 2026-12-27, when futures trade and options do not |
 | More load on the shared gateway | The same lock and the same limit of 24 lines cover both types |
-| Client id 79 is in use | No handshake: the frozen request fails after 4 s with a message; live quotes and streams go on. Ids in use on 2026-12-25: 1, 31, 42, 52, 61, 62, 77, 78, 97, 98, 187, 195 |
+| Client id 79 is in use, or the gateway accepts and stays silent | No handshake: the frozen request fails after 4 s with a message; live quotes and streams go on. Ids in use on 2026-12-25: 1, 31, 42, 52, 61, 62, 77, 78, 97, 98, 187, 195 |
 | IBKR returns a quote of an older session, or changes it before the open | Compared on Monday 2026-12-28 before 09:30 with the values of 2026-12-25. Different values: correct the text or stop asking at that time |
-| An ETF option trades until 16:15 | Expected, not measured: IBKR marks it `live`. Only `frozen` rows count |
+| An ETF option trades until 16:15 | Expected, not measured: IBKR marks it `live`. Only `frozen` rows count; without one the answer is "pending" |
 | The web app is newer than the service | A service before 1.10.0 answers 400 to `dataType`; the page says that closing quotes are not available and shows what it shows today. No second try with 12 strikes |
 | Access | Market data calls only (allow-list test), the same bearer token and tailnet route |
 

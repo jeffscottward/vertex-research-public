@@ -1249,6 +1249,59 @@ describe("optionsChain source fallback", () => {
       expect(await later(1)).toBe(2);
     });
 
+    it("computes their model price again when the dividend yield changes", async () => {
+      const strikes = Array.from({ length: 15 }, (_, index) => 86 + 2 * index);
+      const expiry = "2026-11-20";
+      const contracts = strikes.flatMap((strike) =>
+        (["call", "put"] as const).map((right) => ({ right, strike }))
+      );
+      let now = EVENING;
+      let dividendYield: number | null = null;
+      setOptionsChainForTesting({
+        closing: closingFake(async () =>
+          closingData({
+            expiry,
+            quotes: contracts.map(({ right, strike }) => {
+              const price =
+                Math.max(0, right === "call" ? 100 - strike : strike - 100) +
+                3 * Math.exp(-(((strike - 100) / 12) ** 2));
+              return { ask: price + 0.02, bid: price - 0.02, right, strike };
+            }),
+          })
+        ),
+        nasdaq: nasdaqOff(),
+        now: () => now,
+        quantData: quantDataFake(async () => ({
+          ...quantDataSnapshot,
+          expiries: [expiry],
+          rows: contracts.map((contract) => ({
+            ...quantDataRow,
+            ...contract,
+            expiry,
+          })),
+        })),
+        yahoo: yahooFake(async () => ({
+          ...snapshot,
+          calls: [],
+          dividendYield,
+          expiry,
+          puts: [],
+        })),
+      });
+      const api = withStore();
+      const models = async () => {
+        const chain = await api.optionsChain.chain({ ...closingInput, expiry });
+        expect(chain.closingQuotes?.quoteCount).toBe(30);
+        return chain.rows.map(({ put }) => put?.model?.price);
+      };
+      const first = await models();
+      expect(first[7]).toBeGreaterThan(2);
+      expect(await models()).toEqual(first);
+      now = new Date(EVENING.getTime() + 2 * 60_000);
+      dividendYield = 0.3;
+      expect(await models()).not.toEqual(first);
+    });
+
     it("says why there are none, keeps the other quotes and asks again the next time", async () => {
       const reads: OptionsClosingQuoteSource["read"][] = [
         async () => {
@@ -1280,7 +1333,7 @@ describe("optionsChain source fallback", () => {
         expect(chain.closingQuotes?.quoteCount).toBe(0);
         answers.push([
           chain.closingQuotes?.pending,
-          chain.closingQuotes?.message.split("session ")[1],
+          chain.closingQuotes?.message.split("04 session ")[1],
         ]);
       }
       expect(answers).toEqual([

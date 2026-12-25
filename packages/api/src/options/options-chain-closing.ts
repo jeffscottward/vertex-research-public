@@ -15,7 +15,7 @@ export type ClosingQuotesRead =
   | Readonly<{ status: "busy" }>
   | Readonly<{ status: "failed"; message: string }>;
 
-const CLOSED = "The US option market is closed.";
+const CLOSED = "The US regular session is over.";
 
 /** Contracts of the chain that show a quote of this past source. */
 export const pastQuoteCount = (

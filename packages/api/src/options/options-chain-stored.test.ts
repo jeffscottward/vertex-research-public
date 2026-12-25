@@ -484,7 +484,7 @@ describe("closingQuotesInfo", () => {
         quoteCount,
         sessionDate: "2026-11-04",
       });
-      expect(info.message).toContain("The US option market is closed.");
+      expect(info.message).toContain("The US regular session is over.");
       expect(info.message).toContain(text);
     }
   );
