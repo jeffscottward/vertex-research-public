@@ -1,67 +1,611 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="930" viewBox="0 0 1600 930" font-family="DejaVu Sans, sans-serif"><rect width="1600" height="930" fill="#0d1117"/>
-<text x="60" y="62" font-size="36" fill="#e6edf3" font-weight="bold" text-anchor="start">ES and NQ depth after IBKR error 309</text>
-<text x="60" y="100" font-size="22" fill="#8b949e" font-weight="normal" text-anchor="start">IBKR allows 3 depth subscriptions. The refused request was a SPY or QQQ snapshot both times.</text>
-<rect x="40" y="130" width="1520" height="370" rx="18" fill="#161b22" stroke="#30363d"/>
-<text x="70" y="178" font-size="28" fill="#f85149" font-weight="bold" text-anchor="start">Before: one refused snapshot stops ES and NQ</text>
-<text x="70" y="249" font-size="24" fill="#3fb950" font-weight="bold" text-anchor="start">ES</text>
-<polyline points="240,230.5 249,249.0 258,246.9 267,233.6 276,239.9 285,238.7 294,243.9 303,247.5 312,229.4 321,227.7 330,248.7 339,238.3 348,246.8 357,227.1 366,238.6 375,245.8 384,232.9 393,251.6 402,250.4 411,227.8 420,227.7 429,241.1 438,251.4 447,236.9 456,232.6 465,238.0 474,227.8 483,232.8 492,238.4 501,239.9 510,233.1 519,233.0 528,232.7 537,238.9 546,234.5 555,227.6 564,248.8 573,241.5 582,243.7 591,231.8 600,252.8 609,249.4 618,230.1 627,235.7 636,245.8 645,245.5" fill="none" stroke="#3fb950" stroke-width="3"/>
-<text x="70" y="327" font-size="24" fill="#3fb950" font-weight="bold" text-anchor="start">NQ</text>
-<polyline points="240,329.9 249,329.6 258,306.5 267,307.2 276,326.7 285,324.1 294,322.4 303,313.0 312,320.8 321,320.8 330,320.1 339,309.1 348,316.2 357,315.2 366,323.8 375,330.9 384,329.7 393,319.1 402,316.6 411,312.0 420,305.9 429,305.7 438,317.1 447,313.3 456,314.9 465,328.2 474,318.7 483,319.6 492,311.1 501,305.6 510,313.5 519,308.6 528,318.3 537,331.0 546,322.5 555,309.7 564,328.2 573,325.7 582,324.1 591,328.6 600,324.8 609,325.5 618,314.2 627,330.5 636,330.0 645,309.2" fill="none" stroke="#3fb950" stroke-width="3"/>
-<text x="70" y="405" font-size="24" fill="#58a6ff" font-weight="bold" text-anchor="start">SPY / QQQ</text>
-<rect x="246" y="379" width="34" height="34" rx="6" fill="#58a6ff" fill-opacity=".9"/>
-<rect x="305" y="379" width="34" height="34" rx="6" fill="#58a6ff" fill-opacity=".9"/>
-<rect x="364" y="379" width="34" height="34" rx="6" fill="#58a6ff" fill-opacity=".9"/>
-<rect x="423" y="379" width="34" height="34" rx="6" fill="#58a6ff" fill-opacity=".9"/>
-<rect x="482" y="379" width="34" height="34" rx="6" fill="#58a6ff" fill-opacity=".9"/>
-<rect x="541" y="379" width="34" height="34" rx="6" fill="none" stroke="#d29922" stroke-width="3" stroke-dasharray="5 4"/>
-<rect x="659" y="379" width="34" height="34" rx="6" fill="none" stroke="#f85149" stroke-width="3"/><path d="M667 387 L685 405 M685 387 L667 405" stroke="#f85149" stroke-width="4"/>
-<rect x="718" y="379" width="34" height="34" rx="6" fill="#58a6ff" fill-opacity=".9"/>
-<rect x="777" y="379" width="34" height="34" rx="6" fill="#58a6ff" fill-opacity=".9"/>
-<rect x="836" y="379" width="34" height="34" rx="6" fill="#58a6ff" fill-opacity=".9"/>
-<rect x="895" y="379" width="34" height="34" rx="6" fill="#58a6ff" fill-opacity=".9"/>
-<rect x="954" y="379" width="34" height="34" rx="6" fill="#58a6ff" fill-opacity=".9"/>
-<rect x="1013" y="379" width="34" height="34" rx="6" fill="#58a6ff" fill-opacity=".9"/>
-<rect x="1072" y="379" width="34" height="34" rx="6" fill="#58a6ff" fill-opacity=".9"/>
-<rect x="1131" y="379" width="34" height="34" rx="6" fill="#58a6ff" fill-opacity=".9"/>
-<rect x="1190" y="379" width="34" height="34" rx="6" fill="#58a6ff" fill-opacity=".9"/>
-<rect x="1249" y="379" width="34" height="34" rx="6" fill="#58a6ff" fill-opacity=".9"/>
-<rect x="1308" y="379" width="34" height="34" rx="6" fill="#58a6ff" fill-opacity=".9"/>
-<rect x="1367" y="379" width="34" height="34" rx="6" fill="#58a6ff" fill-opacity=".9"/>
-<rect x="1426" y="379" width="34" height="34" rx="6" fill="#58a6ff" fill-opacity=".9"/>
-<rect x="1485" y="379" width="34" height="34" rx="6" fill="#58a6ff" fill-opacity=".9"/>
-<text x="558" y="452" font-size="20" fill="#d29922" font-weight="normal" text-anchor="middle">no data</text>
-<text x="676" y="452" font-size="24" fill="#f85149" font-weight="bold" text-anchor="middle">309</text>
-<path d="M676 372 L676 222" stroke="#f85149" stroke-width="3" fill="none"/><path d="M664 236 L676 216 L688 236 Z M664 314 L676 294 L688 314 Z" fill="#f85149"/>
-<rect x="40" y="530" width="1520" height="370" rx="18" fill="#161b22" stroke="#30363d"/>
-<text x="70" y="578" font-size="28" fill="#3fb950" font-weight="bold" text-anchor="start">After: one refused snapshot is just one missing snapshot</text>
-<text x="70" y="649" font-size="24" fill="#3fb950" font-weight="bold" text-anchor="start">ES</text>
-<polyline points="240,630.5 249,649.0 258,646.9 267,633.6 276,639.9 285,638.7 294,643.9 303,647.5 312,629.4 321,627.7 330,648.7 339,638.3 348,646.8 357,627.1 366,638.6 375,645.8 384,632.9 393,651.6 402,650.4 411,627.8 420,627.7 429,641.1 438,651.4 447,636.9 456,632.6 465,638.0 474,627.8 483,632.8 492,638.4 501,639.9 510,633.1 519,633.0 528,632.7 537,638.9 546,634.5 555,627.6 564,648.8 573,641.5 582,643.7 591,631.8 600,652.8 609,649.4 618,630.1 627,635.7 636,645.8 645,645.5 654,651.3 663,638.0 672,648.6 681,644.4 690,634.9 699,642.3 708,649.9 717,649.0 726,640.1 735,642.3 744,627.9 753,633.3 762,647.7 771,637.8 780,631.5 789,641.3 798,645.3 807,644.5 816,636.7 825,638.4 834,640.2 843,647.2 852,640.5 861,637.2 870,639.7 879,627.8 888,628.1 897,645.3 906,652.6 915,642.4 924,637.2 933,631.4 942,640.1 951,652.5 960,647.0 969,641.0 978,649.4 987,633.0 996,640.4 1005,651.8 1014,642.0 1023,638.9 1032,634.0 1041,641.2 1050,651.9 1059,627.1 1068,647.4 1077,648.3 1086,650.0 1095,646.3 1104,648.0 1113,640.5 1122,641.6 1131,638.1 1140,628.5 1149,649.6 1158,641.8 1167,632.2 1176,640.1 1185,639.6 1194,636.3 1203,636.0 1212,641.0 1221,643.2 1230,642.9 1239,638.9 1248,627.7 1257,633.0 1266,631.6 1275,642.2 1284,649.4 1293,647.8 1302,647.7 1311,648.2 1320,633.6 1329,648.9 1338,644.5 1347,629.2 1356,627.4 1365,627.4 1374,646.6 1383,633.5 1392,629.8 1401,643.2 1410,636.0 1419,628.8 1428,631.2 1437,640.7 1446,631.4 1455,634.1 1464,645.5 1473,638.8 1482,635.4 1491,639.3 1500,627.6 1509,637.1 1518,637.9" fill="none" stroke="#3fb950" stroke-width="3"/>
-<text x="70" y="727" font-size="24" fill="#3fb950" font-weight="bold" text-anchor="start">NQ</text>
-<polyline points="240,729.9 249,729.6 258,706.5 267,707.2 276,726.7 285,724.1 294,722.4 303,713.0 312,720.8 321,720.8 330,720.1 339,709.1 348,716.2 357,715.2 366,723.8 375,730.9 384,729.7 393,719.1 402,716.6 411,712.0 420,705.9 429,705.7 438,717.1 447,713.3 456,714.9 465,728.2 474,718.7 483,719.6 492,711.1 501,705.6 510,713.5 519,708.6 528,718.3 537,731.0 546,722.5 555,709.7 564,728.2 573,725.7 582,724.1 591,728.6 600,724.8 609,725.5 618,714.2 627,730.5 636,730.0 645,709.2 654,724.6 663,723.6 672,717.0 681,718.8 690,717.7 699,729.0 708,718.0 717,726.6 726,714.2 735,728.0 744,728.4 753,717.0 762,719.8 771,728.9 780,723.8 789,717.7 798,710.8 807,713.4 816,723.2 825,709.3 834,728.6 843,712.0 852,728.7 861,713.0 870,729.9 879,723.4 888,718.1 897,718.5 906,721.9 915,720.3 924,713.1 933,710.4 942,718.3 951,729.3 960,721.2 969,707.0 978,726.3 987,723.9 996,728.6 1005,710.0 1014,724.4 1023,706.5 1032,722.0 1041,712.1 1050,710.9 1059,727.8 1068,707.8 1077,718.6 1086,727.2 1095,711.4 1104,710.5 1113,727.9 1122,716.0 1131,723.6 1140,705.8 1149,714.4 1158,709.5 1167,722.5 1176,707.2 1185,729.8 1194,705.7 1203,724.0 1212,705.5 1221,711.6 1230,726.1 1239,709.1 1248,709.8 1257,723.0 1266,715.0 1275,706.1 1284,730.7 1293,708.9 1302,705.9 1311,713.9 1320,721.0 1329,724.3 1338,707.9 1347,713.8 1356,705.8 1365,716.7 1374,724.9 1383,724.2 1392,728.5 1401,724.6 1410,727.4 1419,723.3 1428,717.3 1437,710.9 1446,722.2 1455,713.2 1464,707.7 1473,716.6 1482,727.7 1491,708.3 1500,720.2 1509,715.2 1518,718.4" fill="none" stroke="#3fb950" stroke-width="3"/>
-<text x="70" y="805" font-size="24" fill="#58a6ff" font-weight="bold" text-anchor="start">SPY / QQQ</text>
-<rect x="246" y="779" width="34" height="34" rx="6" fill="#58a6ff" fill-opacity=".9"/>
-<rect x="305" y="779" width="34" height="34" rx="6" fill="#58a6ff" fill-opacity=".9"/>
-<rect x="364" y="779" width="34" height="34" rx="6" fill="#58a6ff" fill-opacity=".9"/>
-<rect x="423" y="779" width="34" height="34" rx="6" fill="#58a6ff" fill-opacity=".9"/>
-<rect x="482" y="779" width="34" height="34" rx="6" fill="#58a6ff" fill-opacity=".9"/>
-<rect x="541" y="779" width="34" height="34" rx="6" fill="none" stroke="#d29922" stroke-width="3" stroke-dasharray="5 4"/>
-<rect x="659" y="779" width="34" height="34" rx="6" fill="none" stroke="#f85149" stroke-width="3"/><path d="M667 787 L685 805 M685 787 L667 805" stroke="#f85149" stroke-width="4"/>
-<rect x="718" y="779" width="34" height="34" rx="6" fill="#58a6ff" fill-opacity=".9"/>
-<rect x="777" y="779" width="34" height="34" rx="6" fill="#58a6ff" fill-opacity=".9"/>
-<rect x="836" y="779" width="34" height="34" rx="6" fill="#58a6ff" fill-opacity=".9"/>
-<rect x="895" y="779" width="34" height="34" rx="6" fill="#58a6ff" fill-opacity=".9"/>
-<rect x="954" y="779" width="34" height="34" rx="6" fill="#58a6ff" fill-opacity=".9"/>
-<rect x="1013" y="779" width="34" height="34" rx="6" fill="#58a6ff" fill-opacity=".9"/>
-<rect x="1072" y="779" width="34" height="34" rx="6" fill="#58a6ff" fill-opacity=".9"/>
-<rect x="1131" y="779" width="34" height="34" rx="6" fill="#58a6ff" fill-opacity=".9"/>
-<rect x="1190" y="779" width="34" height="34" rx="6" fill="#58a6ff" fill-opacity=".9"/>
-<rect x="1249" y="779" width="34" height="34" rx="6" fill="#58a6ff" fill-opacity=".9"/>
-<rect x="1308" y="779" width="34" height="34" rx="6" fill="#58a6ff" fill-opacity=".9"/>
-<rect x="1367" y="779" width="34" height="34" rx="6" fill="#58a6ff" fill-opacity=".9"/>
-<rect x="1426" y="779" width="34" height="34" rx="6" fill="#58a6ff" fill-opacity=".9"/>
-<rect x="1485" y="779" width="34" height="34" rx="6" fill="#58a6ff" fill-opacity=".9"/>
-<text x="558" y="852" font-size="20" fill="#d29922" font-weight="normal" text-anchor="middle">no data</text>
-<text x="676" y="852" font-size="24" fill="#f85149" font-weight="bold" text-anchor="middle">309</text>
-<text x="1110" y="250" font-size="28" fill="#f85149" font-weight="bold" text-anchor="middle">no ES or NQ depth until a restart</text>
-<text x="1110" y="326" font-size="24" fill="#8b949e" font-weight="normal" text-anchor="middle">30 h (Dec 16), more than 33 h (Dec 23)</text>
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="1600"
+  height="930"
+  viewBox="0 0 1600 930"
+  font-family="DejaVu Sans, sans-serif"
+>
+  <rect width="1600" height="930" fill="#0d1117" />
+  <text
+    x="60"
+    y="62"
+    font-size="36"
+    fill="#e6edf3"
+    font-weight="bold"
+    text-anchor="start"
+  >
+    ES and NQ depth after IBKR error 309
+  </text>
+  <text
+    x="60"
+    y="100"
+    font-size="22"
+    fill="#8b949e"
+    font-weight="normal"
+    text-anchor="start"
+  >
+    IBKR allows 3 depth subscriptions. The refused request was a SPY or QQQ
+    snapshot both times.
+  </text>
+  <rect
+    x="40"
+    y="130"
+    width="1520"
+    height="370"
+    rx="18"
+    fill="#161b22"
+    stroke="#30363d"
+  />
+  <text
+    x="70"
+    y="178"
+    font-size="28"
+    fill="#f85149"
+    font-weight="bold"
+    text-anchor="start"
+  >
+    Before: one refused snapshot stops ES and NQ
+  </text>
+  <text
+    x="70"
+    y="249"
+    font-size="24"
+    fill="#3fb950"
+    font-weight="bold"
+    text-anchor="start"
+  >
+    ES
+  </text>
+  <polyline
+    points="240,230.5 249,249.0 258,246.9 267,233.6 276,239.9 285,238.7 294,243.9 303,247.5 312,229.4 321,227.7 330,248.7 339,238.3 348,246.8 357,227.1 366,238.6 375,245.8 384,232.9 393,251.6 402,250.4 411,227.8 420,227.7 429,241.1 438,251.4 447,236.9 456,232.6 465,238.0 474,227.8 483,232.8 492,238.4 501,239.9 510,233.1 519,233.0 528,232.7 537,238.9 546,234.5 555,227.6 564,248.8 573,241.5 582,243.7 591,231.8 600,252.8 609,249.4 618,230.1 627,235.7 636,245.8 645,245.5"
+    fill="none"
+    stroke="#3fb950"
+    stroke-width="3"
+  />
+  <text
+    x="70"
+    y="327"
+    font-size="24"
+    fill="#3fb950"
+    font-weight="bold"
+    text-anchor="start"
+  >
+    NQ
+  </text>
+  <polyline
+    points="240,329.9 249,329.6 258,306.5 267,307.2 276,326.7 285,324.1 294,322.4 303,313.0 312,320.8 321,320.8 330,320.1 339,309.1 348,316.2 357,315.2 366,323.8 375,330.9 384,329.7 393,319.1 402,316.6 411,312.0 420,305.9 429,305.7 438,317.1 447,313.3 456,314.9 465,328.2 474,318.7 483,319.6 492,311.1 501,305.6 510,313.5 519,308.6 528,318.3 537,331.0 546,322.5 555,309.7 564,328.2 573,325.7 582,324.1 591,328.6 600,324.8 609,325.5 618,314.2 627,330.5 636,330.0 645,309.2"
+    fill="none"
+    stroke="#3fb950"
+    stroke-width="3"
+  />
+  <text
+    x="70"
+    y="405"
+    font-size="24"
+    fill="#58a6ff"
+    font-weight="bold"
+    text-anchor="start"
+  >
+    SPY / QQQ
+  </text>
+  <rect
+    x="246"
+    y="379"
+    width="34"
+    height="34"
+    rx="6"
+    fill="#58a6ff"
+    fill-opacity=".9"
+  />
+  <rect
+    x="305"
+    y="379"
+    width="34"
+    height="34"
+    rx="6"
+    fill="#58a6ff"
+    fill-opacity=".9"
+  />
+  <rect
+    x="364"
+    y="379"
+    width="34"
+    height="34"
+    rx="6"
+    fill="#58a6ff"
+    fill-opacity=".9"
+  />
+  <rect
+    x="423"
+    y="379"
+    width="34"
+    height="34"
+    rx="6"
+    fill="#58a6ff"
+    fill-opacity=".9"
+  />
+  <rect
+    x="482"
+    y="379"
+    width="34"
+    height="34"
+    rx="6"
+    fill="#58a6ff"
+    fill-opacity=".9"
+  />
+  <rect
+    x="541"
+    y="379"
+    width="34"
+    height="34"
+    rx="6"
+    fill="none"
+    stroke="#d29922"
+    stroke-width="3"
+    stroke-dasharray="5 4"
+  />
+  <rect
+    x="659"
+    y="379"
+    width="34"
+    height="34"
+    rx="6"
+    fill="none"
+    stroke="#f85149"
+    stroke-width="3"
+  />
+  <path
+    d="M667 387 L685 405 M685 387 L667 405"
+    stroke="#f85149"
+    stroke-width="4"
+  />
+  <rect
+    x="718"
+    y="379"
+    width="34"
+    height="34"
+    rx="6"
+    fill="#58a6ff"
+    fill-opacity=".9"
+  />
+  <rect
+    x="777"
+    y="379"
+    width="34"
+    height="34"
+    rx="6"
+    fill="#58a6ff"
+    fill-opacity=".9"
+  />
+  <rect
+    x="836"
+    y="379"
+    width="34"
+    height="34"
+    rx="6"
+    fill="#58a6ff"
+    fill-opacity=".9"
+  />
+  <rect
+    x="895"
+    y="379"
+    width="34"
+    height="34"
+    rx="6"
+    fill="#58a6ff"
+    fill-opacity=".9"
+  />
+  <rect
+    x="954"
+    y="379"
+    width="34"
+    height="34"
+    rx="6"
+    fill="#58a6ff"
+    fill-opacity=".9"
+  />
+  <rect
+    x="1013"
+    y="379"
+    width="34"
+    height="34"
+    rx="6"
+    fill="#58a6ff"
+    fill-opacity=".9"
+  />
+  <rect
+    x="1072"
+    y="379"
+    width="34"
+    height="34"
+    rx="6"
+    fill="#58a6ff"
+    fill-opacity=".9"
+  />
+  <rect
+    x="1131"
+    y="379"
+    width="34"
+    height="34"
+    rx="6"
+    fill="#58a6ff"
+    fill-opacity=".9"
+  />
+  <rect
+    x="1190"
+    y="379"
+    width="34"
+    height="34"
+    rx="6"
+    fill="#58a6ff"
+    fill-opacity=".9"
+  />
+  <rect
+    x="1249"
+    y="379"
+    width="34"
+    height="34"
+    rx="6"
+    fill="#58a6ff"
+    fill-opacity=".9"
+  />
+  <rect
+    x="1308"
+    y="379"
+    width="34"
+    height="34"
+    rx="6"
+    fill="#58a6ff"
+    fill-opacity=".9"
+  />
+  <rect
+    x="1367"
+    y="379"
+    width="34"
+    height="34"
+    rx="6"
+    fill="#58a6ff"
+    fill-opacity=".9"
+  />
+  <rect
+    x="1426"
+    y="379"
+    width="34"
+    height="34"
+    rx="6"
+    fill="#58a6ff"
+    fill-opacity=".9"
+  />
+  <rect
+    x="1485"
+    y="379"
+    width="34"
+    height="34"
+    rx="6"
+    fill="#58a6ff"
+    fill-opacity=".9"
+  />
+  <text
+    x="558"
+    y="452"
+    font-size="20"
+    fill="#d29922"
+    font-weight="normal"
+    text-anchor="middle"
+  >
+    no data
+  </text>
+  <text
+    x="676"
+    y="452"
+    font-size="24"
+    fill="#f85149"
+    font-weight="bold"
+    text-anchor="middle"
+  >
+    309
+  </text>
+  <path d="M676 372 L676 222" stroke="#f85149" stroke-width="3" fill="none" />
+  <path
+    d="M664 236 L676 216 L688 236 Z M664 314 L676 294 L688 314 Z"
+    fill="#f85149"
+  />
+  <rect
+    x="40"
+    y="530"
+    width="1520"
+    height="370"
+    rx="18"
+    fill="#161b22"
+    stroke="#30363d"
+  />
+  <text
+    x="70"
+    y="578"
+    font-size="28"
+    fill="#3fb950"
+    font-weight="bold"
+    text-anchor="start"
+  >
+    After: one refused snapshot is just one missing snapshot
+  </text>
+  <text
+    x="70"
+    y="649"
+    font-size="24"
+    fill="#3fb950"
+    font-weight="bold"
+    text-anchor="start"
+  >
+    ES
+  </text>
+  <polyline
+    points="240,630.5 249,649.0 258,646.9 267,633.6 276,639.9 285,638.7 294,643.9 303,647.5 312,629.4 321,627.7 330,648.7 339,638.3 348,646.8 357,627.1 366,638.6 375,645.8 384,632.9 393,651.6 402,650.4 411,627.8 420,627.7 429,641.1 438,651.4 447,636.9 456,632.6 465,638.0 474,627.8 483,632.8 492,638.4 501,639.9 510,633.1 519,633.0 528,632.7 537,638.9 546,634.5 555,627.6 564,648.8 573,641.5 582,643.7 591,631.8 600,652.8 609,649.4 618,630.1 627,635.7 636,645.8 645,645.5 654,651.3 663,638.0 672,648.6 681,644.4 690,634.9 699,642.3 708,649.9 717,649.0 726,640.1 735,642.3 744,627.9 753,633.3 762,647.7 771,637.8 780,631.5 789,641.3 798,645.3 807,644.5 816,636.7 825,638.4 834,640.2 843,647.2 852,640.5 861,637.2 870,639.7 879,627.8 888,628.1 897,645.3 906,652.6 915,642.4 924,637.2 933,631.4 942,640.1 951,652.5 960,647.0 969,641.0 978,649.4 987,633.0 996,640.4 1005,651.8 1014,642.0 1023,638.9 1032,634.0 1041,641.2 1050,651.9 1059,627.1 1068,647.4 1077,648.3 1086,650.0 1095,646.3 1104,648.0 1113,640.5 1122,641.6 1131,638.1 1140,628.5 1149,649.6 1158,641.8 1167,632.2 1176,640.1 1185,639.6 1194,636.3 1203,636.0 1212,641.0 1221,643.2 1230,642.9 1239,638.9 1248,627.7 1257,633.0 1266,631.6 1275,642.2 1284,649.4 1293,647.8 1302,647.7 1311,648.2 1320,633.6 1329,648.9 1338,644.5 1347,629.2 1356,627.4 1365,627.4 1374,646.6 1383,633.5 1392,629.8 1401,643.2 1410,636.0 1419,628.8 1428,631.2 1437,640.7 1446,631.4 1455,634.1 1464,645.5 1473,638.8 1482,635.4 1491,639.3 1500,627.6 1509,637.1 1518,637.9"
+    fill="none"
+    stroke="#3fb950"
+    stroke-width="3"
+  />
+  <text
+    x="70"
+    y="727"
+    font-size="24"
+    fill="#3fb950"
+    font-weight="bold"
+    text-anchor="start"
+  >
+    NQ
+  </text>
+  <polyline
+    points="240,729.9 249,729.6 258,706.5 267,707.2 276,726.7 285,724.1 294,722.4 303,713.0 312,720.8 321,720.8 330,720.1 339,709.1 348,716.2 357,715.2 366,723.8 375,730.9 384,729.7 393,719.1 402,716.6 411,712.0 420,705.9 429,705.7 438,717.1 447,713.3 456,714.9 465,728.2 474,718.7 483,719.6 492,711.1 501,705.6 510,713.5 519,708.6 528,718.3 537,731.0 546,722.5 555,709.7 564,728.2 573,725.7 582,724.1 591,728.6 600,724.8 609,725.5 618,714.2 627,730.5 636,730.0 645,709.2 654,724.6 663,723.6 672,717.0 681,718.8 690,717.7 699,729.0 708,718.0 717,726.6 726,714.2 735,728.0 744,728.4 753,717.0 762,719.8 771,728.9 780,723.8 789,717.7 798,710.8 807,713.4 816,723.2 825,709.3 834,728.6 843,712.0 852,728.7 861,713.0 870,729.9 879,723.4 888,718.1 897,718.5 906,721.9 915,720.3 924,713.1 933,710.4 942,718.3 951,729.3 960,721.2 969,707.0 978,726.3 987,723.9 996,728.6 1005,710.0 1014,724.4 1023,706.5 1032,722.0 1041,712.1 1050,710.9 1059,727.8 1068,707.8 1077,718.6 1086,727.2 1095,711.4 1104,710.5 1113,727.9 1122,716.0 1131,723.6 1140,705.8 1149,714.4 1158,709.5 1167,722.5 1176,707.2 1185,729.8 1194,705.7 1203,724.0 1212,705.5 1221,711.6 1230,726.1 1239,709.1 1248,709.8 1257,723.0 1266,715.0 1275,706.1 1284,730.7 1293,708.9 1302,705.9 1311,713.9 1320,721.0 1329,724.3 1338,707.9 1347,713.8 1356,705.8 1365,716.7 1374,724.9 1383,724.2 1392,728.5 1401,724.6 1410,727.4 1419,723.3 1428,717.3 1437,710.9 1446,722.2 1455,713.2 1464,707.7 1473,716.6 1482,727.7 1491,708.3 1500,720.2 1509,715.2 1518,718.4"
+    fill="none"
+    stroke="#3fb950"
+    stroke-width="3"
+  />
+  <text
+    x="70"
+    y="805"
+    font-size="24"
+    fill="#58a6ff"
+    font-weight="bold"
+    text-anchor="start"
+  >
+    SPY / QQQ
+  </text>
+  <rect
+    x="246"
+    y="779"
+    width="34"
+    height="34"
+    rx="6"
+    fill="#58a6ff"
+    fill-opacity=".9"
+  />
+  <rect
+    x="305"
+    y="779"
+    width="34"
+    height="34"
+    rx="6"
+    fill="#58a6ff"
+    fill-opacity=".9"
+  />
+  <rect
+    x="364"
+    y="779"
+    width="34"
+    height="34"
+    rx="6"
+    fill="#58a6ff"
+    fill-opacity=".9"
+  />
+  <rect
+    x="423"
+    y="779"
+    width="34"
+    height="34"
+    rx="6"
+    fill="#58a6ff"
+    fill-opacity=".9"
+  />
+  <rect
+    x="482"
+    y="779"
+    width="34"
+    height="34"
+    rx="6"
+    fill="#58a6ff"
+    fill-opacity=".9"
+  />
+  <rect
+    x="541"
+    y="779"
+    width="34"
+    height="34"
+    rx="6"
+    fill="none"
+    stroke="#d29922"
+    stroke-width="3"
+    stroke-dasharray="5 4"
+  />
+  <rect
+    x="659"
+    y="779"
+    width="34"
+    height="34"
+    rx="6"
+    fill="none"
+    stroke="#f85149"
+    stroke-width="3"
+  />
+  <path
+    d="M667 787 L685 805 M685 787 L667 805"
+    stroke="#f85149"
+    stroke-width="4"
+  />
+  <rect
+    x="718"
+    y="779"
+    width="34"
+    height="34"
+    rx="6"
+    fill="#58a6ff"
+    fill-opacity=".9"
+  />
+  <rect
+    x="777"
+    y="779"
+    width="34"
+    height="34"
+    rx="6"
+    fill="#58a6ff"
+    fill-opacity=".9"
+  />
+  <rect
+    x="836"
+    y="779"
+    width="34"
+    height="34"
+    rx="6"
+    fill="#58a6ff"
+    fill-opacity=".9"
+  />
+  <rect
+    x="895"
+    y="779"
+    width="34"
+    height="34"
+    rx="6"
+    fill="#58a6ff"
+    fill-opacity=".9"
+  />
+  <rect
+    x="954"
+    y="779"
+    width="34"
+    height="34"
+    rx="6"
+    fill="#58a6ff"
+    fill-opacity=".9"
+  />
+  <rect
+    x="1013"
+    y="779"
+    width="34"
+    height="34"
+    rx="6"
+    fill="#58a6ff"
+    fill-opacity=".9"
+  />
+  <rect
+    x="1072"
+    y="779"
+    width="34"
+    height="34"
+    rx="6"
+    fill="#58a6ff"
+    fill-opacity=".9"
+  />
+  <rect
+    x="1131"
+    y="779"
+    width="34"
+    height="34"
+    rx="6"
+    fill="#58a6ff"
+    fill-opacity=".9"
+  />
+  <rect
+    x="1190"
+    y="779"
+    width="34"
+    height="34"
+    rx="6"
+    fill="#58a6ff"
+    fill-opacity=".9"
+  />
+  <rect
+    x="1249"
+    y="779"
+    width="34"
+    height="34"
+    rx="6"
+    fill="#58a6ff"
+    fill-opacity=".9"
+  />
+  <rect
+    x="1308"
+    y="779"
+    width="34"
+    height="34"
+    rx="6"
+    fill="#58a6ff"
+    fill-opacity=".9"
+  />
+  <rect
+    x="1367"
+    y="779"
+    width="34"
+    height="34"
+    rx="6"
+    fill="#58a6ff"
+    fill-opacity=".9"
+  />
+  <rect
+    x="1426"
+    y="779"
+    width="34"
+    height="34"
+    rx="6"
+    fill="#58a6ff"
+    fill-opacity=".9"
+  />
+  <rect
+    x="1485"
+    y="779"
+    width="34"
+    height="34"
+    rx="6"
+    fill="#58a6ff"
+    fill-opacity=".9"
+  />
+  <text
+    x="558"
+    y="852"
+    font-size="20"
+    fill="#d29922"
+    font-weight="normal"
+    text-anchor="middle"
+  >
+    no data
+  </text>
+  <text
+    x="676"
+    y="852"
+    font-size="24"
+    fill="#f85149"
+    font-weight="bold"
+    text-anchor="middle"
+  >
+    309
+  </text>
+  <text
+    x="1110"
+    y="250"
+    font-size="28"
+    fill="#f85149"
+    font-weight="bold"
+    text-anchor="middle"
+  >
+    no ES or NQ depth until a restart
+  </text>
+  <text
+    x="1110"
+    y="326"
+    font-size="24"
+    fill="#8b949e"
+    font-weight="normal"
+    text-anchor="middle"
+  >
+    30 h (Dec 16), more than 33 h (Dec 23)
+  </text>
 </svg>
