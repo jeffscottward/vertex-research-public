@@ -93,7 +93,7 @@ export const optionChainSnapshotQuotes = pgTable(
     iv: doublePrecision("iv"),
     last: doublePrecision("last"),
     openInterest: integer("open_interest"),
-    // Null: stored before migration 0127, or no bid and ask.
+    // Null: stored before migration 0128, or no bid and ask.
     quoteSource: text("quote_source").$type<OptionChainSnapshotBidAskSource>(),
     right: text("right").notNull().$type<OptionChainSnapshotRight>(),
     snapshotId: text("snapshot_id")

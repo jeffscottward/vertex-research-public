@@ -77,6 +77,28 @@ AIS_CATEGORIES = ("cargo", "tanker", "passenger", "fishing", "tug", "pleasure", 
 AIS_COVERAGE_REGIONS = ("baltic_nordic",)
 _CURRENCY = re.compile(r"^[A-Z]{3}$", re.ASCII)
 _MMSI = re.compile(r"^[0-9]{9}$", re.ASCII)
+_SHA256 = re.compile(r"^[0-9a-f]{64}$", re.ASCII)
+_HTTPS_URL = re.compile(r"^https://[\x21-\x7e]{1,492}$", re.ASCII)
+_PG_INT4_MAX = 2_147_483_647
+_DOT_HORIZON = re.compile(r"^(?:[0-9]{4}|longer_run)$", re.ASCII)
+FOMC_DOT_VARIABLES = (
+    "fed_funds_rate",
+    "real_gdp",
+    "unemployment_rate",
+    "pce_inflation",
+    "core_pce_inflation",
+)
+SEC_FORENSIC_FORMS = ("10-K", "10-Q")
+SEC_FORENSIC_SECTIONS = ("risk_factors", "mda", "auditor_controls")
+SEC_CATALYST_KINDS = (
+    "ipo_lockup_expiry",
+    "shelf_registration",
+    "atm_offering",
+    "secondary_offering",
+    "resale_registration",
+)
+SEC_CATALYST_FORMS = ("S-1", "S-1/A", "F-1", "424B4", "S-3", "S-3ASR", "S-3/A", "F-3", "424B5")
+LOCKUP_BASES = ("explicit_prospectus", "assumed_180d")
 
 
 class Field:
@@ -118,9 +140,14 @@ class Field:
         if kind == "label":
             # Zod: utf16Text(max).trim().min(1): the untrimmed value is at most `max` UTF-16 units
             # and the value trimmed of JavaScript whitespace is not empty.
-            return isinstance(value, str) and utf16_len(value) <= self.options["max"] and bool(value.strip(JS_WHITESPACE))
+            return (
+                isinstance(value, str)
+                and "\x00" not in value
+                and utf16_len(value) <= self.options["max"]
+                and bool(value.strip(JS_WHITESPACE))
+            )
         if kind == "text":
-            return isinstance(value, str) and utf16_len(value) <= self.options["max"]
+            return isinstance(value, str) and "\x00" not in value and utf16_len(value) <= self.options["max"]
         if kind == "timestamp":
             return isinstance(value, str) and bool(_TIMESTAMP.fullmatch(value)) and _real_date(value[:10])
         if kind == "https":
@@ -319,6 +346,66 @@ TABLES: dict[str, dict[str, Field]] = {
         "source": Field("enum", values=("digitraffic",)),
         "vesselName": _label(120, nullable=True),
     },
+    "fomc_statements": {
+        "bodySha256": Field("regex", pattern=_SHA256),
+        "bodyText": _label(32_000),
+        "meetingDate": D,
+        "source": Field("enum", values=("federal_reserve",)),
+        "sourceUrl": Field("regex", pattern=_HTTPS_URL),
+        "targetRateHigh": Field("finite", nullable=True, min=0, max=30),
+        "targetRateLow": Field("finite", nullable=True, min=0, max=30),
+        "title": _label(300),
+        "wordCount": Field("int", min=1, max=_PG_INT4_MAX),
+    },
+    "fomc_dot_plot": {
+        "horizon": Field("regex", pattern=_DOT_HORIZON),
+        "median": Field("finite"),
+        "meetingDate": D,
+        "rangeHigh": Field("finite", nullable=True),
+        "rangeLow": Field("finite", nullable=True),
+        "source": Field("enum", values=("federal_reserve",)),
+        "sourceUrl": Field("regex", pattern=_HTTPS_URL),
+        "variable": Field("enum", values=FOMC_DOT_VARIABLES),
+    },
+    "sec_forensic_sections": {
+        "accessionNumber": Field("regex", pattern=_ACCESSION),
+        "auditorChangeHits": Field("int", min=0, max=_PG_INT4_MAX),
+        "cik": Field("regex", pattern=_CIK),
+        "excerpt": Field("text", max=400_000),
+        "filedOn": D,
+        "formType": Field("enum", values=SEC_FORENSIC_FORMS),
+        "goingConcernHits": Field("int", min=0, max=_PG_INT4_MAX),
+        "liquidityStressHits": Field("int", min=0, max=_PG_INT4_MAX),
+        "materialWeaknessHits": Field("int", min=0, max=_PG_INT4_MAX),
+        "offBalanceSheetHits": Field("int", min=0, max=_PG_INT4_MAX),
+        "relatedPartyHits": Field("int", min=0, max=_PG_INT4_MAX),
+        "reportDate": Field("date", nullable=True),
+        "restatementHits": Field("int", min=0, max=_PG_INT4_MAX),
+        "secInquiryHits": Field("int", min=0, max=_PG_INT4_MAX),
+        "sectionKey": Field("enum", values=SEC_FORENSIC_SECTIONS),
+        "sectionSha256": Field("regex", pattern=_SHA256),
+        "source": Field("enum", values=("sec_edgar",)),
+        "sourceUrl": Field("regex", pattern=_HTTPS_URL),
+        "symbol": SYM,
+        "wordCount": Field("int", min=0, max=_PG_INT4_MAX),
+    },
+    "sec_equity_catalysts": {
+        "accessionNumber": Field("regex", pattern=_ACCESSION),
+        "catalystKind": Field("enum", values=SEC_CATALYST_KINDS),
+        "cik": Field("regex", pattern=_CIK),
+        "companyName": _label(240),
+        "eventDate": Field("date", nullable=True),
+        "filedOn": D,
+        "formType": Field("enum", values=SEC_CATALYST_FORMS),
+        "lockupBasis": Field("enum", nullable=True, values=LOCKUP_BASES),
+        "lockupDays": Field("int", nullable=True, min=1, max=1825),
+        "offeringAmountUsd": Field("finite", nullable=True, positive=True),
+        "sharesOffered": Field("finite", nullable=True, positive=True),
+        "source": Field("enum", values=("sec_edgar",)),
+        "sourceUrl": Field("regex", pattern=_HTTPS_URL),
+        "summary": _label(500, nullable=True),
+        "symbol": Field("regex", nullable=True, pattern=SYMBOL),
+    },
 }
 
 # Primary keys (docs/vertex-rebuild/openbb.md, migration 0064); rows are de-duplicated on them.
@@ -349,6 +436,10 @@ KEYS: dict[str, tuple[str, ...]] = {
     "company_fundamentals": ("symbol", "periodEnd", "formType", "metric"),
     "corporate_actions": ("symbol", "exDate", "actionType"),
     "ais_vessels": ("mmsi",),
+    "fomc_statements": ("meetingDate",),
+    "fomc_dot_plot": ("meetingDate", "variable", "horizon"),
+    "sec_forensic_sections": ("symbol", "accessionNumber", "sectionKey"),
+    "sec_equity_catalysts": ("accessionNumber", "catalystKind"),
 }
 
 
@@ -376,6 +467,19 @@ def row_problem(table: str, row: dict[str, Any]) -> str | None:
             return "dividend must have null splitNumerator and splitDenominator"
         if not is_div and (row["splitNumerator"] is None or row["splitDenominator"] is None):
             return "split must set splitNumerator and splitDenominator"
+    if table == "fomc_statements":
+        low, high = row["targetRateLow"], row["targetRateHigh"]
+        if (low is None) != (high is None):
+            return "targetRateLow and targetRateHigh must both be set or both null"
+        if low is not None and high is not None and high < low:
+            return "targetRateHigh below targetRateLow"
+    if table == "fomc_dot_plot":
+        low, high = row["rangeLow"], row["rangeHigh"]
+        if low is not None and high is not None and low > high:
+            return "rangeLow above rangeHigh"
+    if table == "sec_equity_catalysts":
+        if (row["lockupDays"] is None) != (row["lockupBasis"] is None):
+            return "lockupDays and lockupBasis must both be set or both null"
     return None
 
 

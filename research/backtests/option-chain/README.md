@@ -69,7 +69,7 @@ Failures exit 1, so the systemd unit shows them:
   platform store. When `VERTEX_ORIGIN` (or `VERTEX_API_URL`) and `VERTEX_AGENT_API_KEY` are set,
   `snapshot.py` takes IBKR quotes, Quant Data IV and Quant Data or Nasdaq open interest from
   `optionsChain.chain`, lets Yahoo fill the gaps, tags who gave bid and ask (`quoteSource`,
-  migration `0127`) and posts every
+  migration `0128`) and posts every
   captured `(snapshotAt, underlying, expiry)` batch to `optionsChain.ingestSnapshot` (write key).
   Research agents read stored snapshots through `optionsChain.snapshot` (agent read key).
   When Yahoo refuses, the expiries, chains and spot come from Vertex, and live IBKR quotes of SPY prove

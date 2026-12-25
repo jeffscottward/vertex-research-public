@@ -197,6 +197,8 @@ export * from "./contracts/nautilus-arm.ts";
 export * from "./contracts/observability.ts";
 export * from "./contracts/observability-durable.ts";
 export * from "./contracts/openbb.ts";
+export * from "./contracts/openbb-catalysts.ts";
+export * from "./openbb-catalysts.ts";
 export * from "./contracts/openbb-overdue.ts";
 export * from "./contracts/optimizations.ts";
 export * from "./contracts/options-analytics.ts";

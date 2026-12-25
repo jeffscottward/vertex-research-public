@@ -56,6 +56,13 @@ const LSE_FEED_TABLES = [
   "openbb_corporate_actions",
   "openbb_ais_vessels",
 ];
+/** Tables that migration 0127 (free EDGAR & Fed catalysts) adds. */
+const CATALYST_TABLES = [
+  "openbb_fomc_statements",
+  "openbb_fomc_dot_plot",
+  "openbb_sec_forensic_sections",
+  "openbb_sec_equity_catalysts",
+];
 /** Columns that migration 0086 adds to 0064 tables. */
 const PR5_COLUMNS = ["accession_number", "filed_on"];
 
@@ -82,7 +89,8 @@ describe("0064 openbb migration", () => {
         !config.name.startsWith("openbb_congress_") &&
         !config.name.startsWith("openbb_sec_form4_") &&
         !PR5_TABLES.includes(config.name) &&
-        !LSE_FEED_TABLES.includes(config.name)
+        !LSE_FEED_TABLES.includes(config.name) &&
+        !CATALYST_TABLES.includes(config.name)
     );
 
   it("creates every openbb table with its columns and checks, and grants them", () => {
@@ -375,7 +383,7 @@ describe("openbb repository writes", () => {
       'coalesce(excluded."symbol", "openbb_sec_13f_holdings"."symbol")'
     );
     expect(render(holdingsSet["issuer"]).sql).toBe('excluded."issuer"');
-    expect(OPENBB_UPSERT_TABLES).toHaveLength(23);
+    expect(OPENBB_UPSERT_TABLES).toHaveLength(27);
     const map = createDouble();
     await createOpenbbRepository(map.database).upsertRows("cusip_symbols", [
       { cusip: "78462F103", lastSeen: "2026-10-15", symbol: "SPY" },
@@ -554,7 +562,7 @@ describe("openbb repository writes", () => {
 
 describe("openbb repository reads", () => {
   it("reads runs and table stats", async () => {
-    const stats = Array.from({ length: 24 }, (_, index) => [
+    const stats = Array.from({ length: 28 }, (_, index) => [
       { newestDate: index === 0 ? null : "2026-11-06", rows: index },
     ]);
     const { calls, database } = createDouble([[{ job: "cftc-cot" }], ...stats]);
@@ -573,8 +581,8 @@ describe("openbb repository reads", () => {
     });
     expect(tableStats.at(-1)).toEqual({
       newestDate: "2026-11-06",
-      rows: 23,
-      table: "openbb_ais_vessels",
+      rows: 27,
+      table: "openbb_sec_equity_catalysts",
     });
   });
 
@@ -1062,6 +1070,113 @@ describe("openbb repository reads", () => {
     expect(argOf(calls, "limit", 5)).toBe(50);
   });
 
+  it("queries fomcStatements, fomcDotPlot, secForensicSections and secEquityCatalysts with and without filters", async () => {
+    const { calls, database } = createDouble([
+      [{ meetingDate: "2026-12-16" }],
+      [
+        {
+          horizon: "2027",
+          meetingDate: "2026-12-16",
+          variable: "fed_funds_rate",
+        },
+      ],
+      [
+        {
+          accessionNumber: "0000320193-26-000026",
+          sectionKey: "risk_factors",
+          symbol: "AAPL",
+        },
+      ],
+      [
+        {
+          accessionNumber: "0000320193-26-000026",
+          sectionKey: "mda",
+          symbol: "AAPL",
+        },
+      ],
+      [
+        {
+          accessionNumber: "0001234567-26-000001",
+          catalystKind: "ipo_lockup_expiry",
+        },
+      ],
+      [
+        {
+          accessionNumber: "0001234567-26-000002",
+          catalystKind: "atm_offering",
+          symbol: "AAPL",
+        },
+      ],
+    ]);
+    const repository = createOpenbbRepository(database);
+    expect(await repository.fomcStatements(12)).toHaveLength(1);
+    expect(await repository.fomcDotPlot(80)).toHaveLength(1);
+    expect(await repository.secForensicSections("AAPL", null, 30)).toHaveLength(
+      1
+    );
+    expect(
+      await repository.secForensicSections("AAPL", "10-K", 12)
+    ).toHaveLength(1);
+    expect(
+      await repository.secEquityCatalysts({
+        asOf: "2026-12-23",
+        fromDate: null,
+        kinds: null,
+        limit: 100,
+        symbol: null,
+        toDate: null,
+      })
+    ).toHaveLength(1);
+    expect(
+      await repository.secEquityCatalysts({
+        asOf: "2026-12-23",
+        fromDate: "2026-01-01",
+        kinds: ["atm_offering", "shelf_registration"],
+        limit: 25,
+        symbol: "AAPL",
+        toDate: "2026-12-31",
+      })
+    ).toHaveLength(1);
+    expect(argOf(calls, "limit", 0)).toBe(12);
+    expect(argOf(calls, "limit", 1)).toBe(80);
+    expect(argOf(calls, "limit", 2)).toBe(30);
+    expect(argOf(calls, "limit", 3)).toBe(12);
+    expect(argOf(calls, "limit", 4)).toBe(100);
+    expect(argOf(calls, "limit", 5)).toBe(25);
+  });
+
+  it("keeps only the catalyst symbol on conflict when incoming values are null", async () => {
+    const { calls, database } = createDouble();
+    const repository = createOpenbbRepository(database);
+    await repository.upsertRows("sec_equity_catalysts", [
+      {
+        accessionNumber: "0001234567-26-000001",
+        catalystKind: "ipo_lockup_expiry",
+        cik: "1234567",
+        companyName: "Example Corp",
+        eventDate: null,
+        filedOn: "2026-06-15",
+        formType: "424B4",
+        lockupBasis: null,
+        lockupDays: null,
+        offeringAmountUsd: null,
+        sharesOffered: null,
+        source: "sec_edgar",
+        sourceUrl:
+          "https://www.sec.gov/Archives/edgar/data/1234567/000123456726000001/d1.htm",
+        summary: null,
+        symbol: null,
+      },
+    ]);
+    const conflictArg = argOf(calls, "onConflictDoUpdate", 0) as {
+      set: Record<string, unknown>;
+    };
+    expect(render(conflictArg.set["symbol"]).sql).toContain("coalesce(");
+    expect(render(conflictArg.set["lockupDays"]).sql).not.toContain(
+      "coalesce("
+    );
+  });
+
   it("preserves AIS static metadata and ship_category when excluded.ship_type_code is null", async () => {
     const { calls, database } = createDouble();
     const repository = createOpenbbRepository(database);
@@ -1101,6 +1216,49 @@ describe("openbb repository reads", () => {
     const { database } = createDouble();
     expect(createRepositories(database as never).openbb?.upsertRows).toBeTypeOf(
       "function"
+    );
+  });
+});
+
+describe("0127 openbb edgar/fed catalysts migration", () => {
+  const migration = readFileSync(
+    new URL(
+      "../../migrations/0127_openbb_edgar_fed_catalysts.sql",
+      import.meta.url
+    ),
+    "utf8"
+  );
+  const rollback = readFileSync(
+    new URL(
+      "../../rollback/0127_openbb_edgar_fed_catalysts.down.sql",
+      import.meta.url
+    ),
+    "utf8"
+  );
+  const tables = Object.values(schema)
+    .filter(
+      (value): value is Parameters<typeof getTableConfig>[0] =>
+        typeof value === "object" &&
+        value !== null &&
+        Symbol.for("drizzle:IsDrizzleTable") in value
+    )
+    .map((table) => getTableConfig(table))
+    .filter((config) => CATALYST_TABLES.includes(config.name));
+
+  it("creates every catalyst table with checks, grants, and guarded rollback", () => {
+    expect(tables).toHaveLength(4);
+    for (const config of tables) {
+      expect(migration).toContain(`CREATE TABLE "${config.name}"`);
+      for (const column of config.columns)
+        expect(migration).toContain(`"${column.name}"`);
+      for (const check of config.checks)
+        expect(migration).toContain(`CONSTRAINT "${check.name}" CHECK`);
+      expect(migration).toContain(`"${config.name}"`);
+      expect(rollback).toContain(`DROP TABLE "public"."${config.name}"`);
+      expect(rollback).toContain(`SELECT 1 FROM "public"."${config.name}"`);
+    }
+    expect(migration).toContain(
+      "IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'vertex_research') THEN"
     );
   });
 });

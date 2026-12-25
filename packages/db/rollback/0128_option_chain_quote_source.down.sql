@@ -1,4 +1,4 @@
--- Reversal of 0127_option_chain_quote_source only. Drops who gave bid and ask of each stored option quote;
+-- Reversal of 0128_option_chain_quote_source only. Drops who gave bid and ask of each stored option quote;
 -- the values cannot be computed again. Roll back only with the app release that reads this column.
 -- Drizzle ledger reconciliation is deliberately not automated. Outside discoverable migrations.
 BEGIN;

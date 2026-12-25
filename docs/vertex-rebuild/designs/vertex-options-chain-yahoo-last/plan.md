@@ -38,7 +38,7 @@ storage only: no order, arming, sizing or risk path.
   safety test forbids that call on the shared gateway. It stays forbidden until a live test shows what it does.
 - **Stored IBKR quotes only of the last session.** An older one says less about the last close than Yahoo's quote.
 - **Provider of bid and ask stored on its own.** `source` covers all fields of a row, so nearly every IBKR row is
-  `mixed`. Migration `0127` adds the nullable `quote_source`. Old rows stay null and are not taken as IBKR's.
+  `mixed`. Migration `0128` adds the nullable `quote_source`. Old rows stay null and are not taken as IBKR's.
 - **Open interest.** 3 of 42 positive Quant Data print values were lower than Yahoo and Nasdaq
   (`docs/data-sources-and-platform-roles.md`). The owner's order goes first; the tag shows the source.
 
@@ -50,7 +50,7 @@ storage only: no order, arming, sizing or risk path.
 
 ## Rollout order
 
-1. vertex-web with migration `0127`. It works with the old history service and the old collector.
+1. vertex-web with migration `0128`. It works with the old history service and the old collector.
 2. vertex-history 1.9.0, outside market hours.
 3. The collector checkout and the leaders unit on the rig. It also works before step 1: it drops `quoteSource`
    when the server refuses it.

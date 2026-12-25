@@ -350,7 +350,7 @@ export const OptionsChainSnapshotQuoteSchema = z
     last: price,
     openInterest: int32Count,
     // Who gave bid and ask (`source` covers every field, so it can be "mixed"). Null or absent:
-    // not known (stored before migration 0127) or no bid and ask.
+    // not known (stored before migration 0128) or no bid and ask.
     quoteSource: z
       .enum(OPTIONS_CHAIN_SNAPSHOT_BID_ASK_SOURCES)
       .nullable()
