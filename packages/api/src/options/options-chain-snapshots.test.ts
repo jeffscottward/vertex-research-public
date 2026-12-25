@@ -250,6 +250,7 @@ const sampleIngest = (
       iv: 0.215,
       last: 8.3,
       openInterest: 1500,
+      quoteSource: "ibkr",
       right: "call",
       source: "ibkr",
       strike: 500,
@@ -319,10 +320,13 @@ describe("optionsChain snapshot procedures", () => {
       ask: 8.4,
       bid: 8.2,
       iv: 0.215,
+      quoteSource: "ibkr",
       right: "call",
       source: "ibkr",
       strike: 500,
     });
+    // A collector that does not name the provider of bid and ask: not known.
+    expect(read.expiries[0]?.quotes[1]).toMatchObject({ quoteSource: null });
   });
 
   it("supports filtering by snapshotAt, tradingDay and expiry and returns an empty state when missing", async () => {

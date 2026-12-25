@@ -5,6 +5,7 @@ import {
   OPTIONS_CHAIN_SOURCE_LABELS,
   type OptionsChainOutput,
   type OptionsChainSourceStatus,
+  type OptionsExpectedMoveOutput,
 } from "@darkfactory/api";
 import { Button, cn, Panel, StatCard } from "@darkfactory/ui";
 import type { MouseEvent } from "react";
@@ -637,6 +638,11 @@ export const StockDetailWorkspace = ({
   const [chain, setChain] = useState<ChainState>({ type: "loading" });
   const [notice, setNotice] = useState<string | null>(null);
   const [lastChain, setLastChain] = useState<OptionsChainOutput | null>(null);
+  // The expected move of the server for the chain it belongs to (see the effect that reads it).
+  const [currentMove, setCurrentMove] = useState<Readonly<{
+    chain: OptionsChainOutput;
+    data: OptionsExpectedMoveOutput;
+  }> | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -701,6 +707,27 @@ export const StockDetailWorkspace = ({
     };
   }, [optionsChain, symbol, expiry, ready, attempt]);
 
+  // Stored quotes in the table hide the current ones, and a past price gives no expected move. The
+  // server computes it without stored quotes; the same input as the chain request reuses its cached
+  // read. Without an answer for the shown expiry the move computed from the shown chain stays.
+  useEffect(() => {
+    if (chain.type !== "ready") return;
+    const shown = chain.chain;
+    if ((shown.storedQuotes?.quoteCount ?? 0) === 0) return;
+    let active = true;
+    const input = expiry === null ? { symbol } : { expiry, symbol };
+    optionsChain.expectedMove(input).then(
+      (data) => {
+        if (active && data.expiry === shown.expiry)
+          setCurrentMove({ chain: shown, data });
+      },
+      () => undefined
+    );
+    return () => {
+      active = false;
+    };
+  }, [chain, expiry, optionsChain, symbol]);
+
   const expectedMoveState = useMemo((): ExpectedMoveLoadState => {
     if (chain.type === "loading") return { type: "loading" };
     if (chain.type === "no-answer")
@@ -710,8 +737,14 @@ export const StockDetailWorkspace = ({
       };
     if (chain.type === "error")
       return { message: chain.failure.message, type: "error" };
-    return { data: computeOptionsExpectedMove(chain.chain), type: "ready" };
-  }, [chain]);
+    return {
+      data:
+        currentMove?.chain === chain.chain
+          ? currentMove.data
+          : computeOptionsExpectedMove(chain.chain),
+      type: "ready",
+    };
+  }, [chain, currentMove]);
 
   if (query === null)
     return (

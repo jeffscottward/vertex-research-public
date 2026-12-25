@@ -263,11 +263,11 @@ describe("vertex-option-chain units", () => {
     expect(values(etfsService, "EnvironmentFile")).toEqual([
       "-%h/.config/vertex/option-chain.env",
     ]);
-    expect(values(etfsService, "TimeoutStartSec")).toEqual(["1200"]);
+    expect(values(etfsService, "TimeoutStartSec")).toEqual(["1700"]);
 
     const leadersService = read("vertex-option-chain-leaders.service");
     expect(values(leadersService, "ExecStart")).toEqual([
-      "%h/.local/bin/vertex-option-chain-run --symbols leaders --yahoo-only --symbol-delay 0.5 --min-measured-ratio 0.90",
+      "%h/.local/bin/vertex-option-chain-run --symbols leaders --ibkr-expiries 1 --symbol-delay 0.5 --min-measured-ratio 0.90",
     ]);
     expect(values(leadersService, "WorkingDirectory")).toEqual([]);
     expect(values(leadersService, "Type")).toEqual(["oneshot"]);
@@ -275,7 +275,7 @@ describe("vertex-option-chain units", () => {
     expect(values(leadersService, "EnvironmentFile")).toEqual([
       "-%h/.config/vertex/option-chain.env",
     ]);
-    expect(values(leadersService, "TimeoutStartSec")).toEqual(["1800"]);
+    expect(values(leadersService, "TimeoutStartSec")).toEqual(["2700"]);
   });
 
   it("the wrapper forwards extended universe and pacing flags to snapshot.py", () => {
@@ -317,7 +317,8 @@ describe("vertex-option-chain units", () => {
         WRAPPER,
         "--symbols",
         "leaders",
-        "--yahoo-only",
+        "--ibkr-expiries",
+        "1",
         "--symbol-delay",
         "0.5",
         "--min-measured-ratio",
@@ -330,7 +331,7 @@ describe("vertex-option-chain units", () => {
     );
     expect(leaders.status).toBe(0);
     expect(leaders.stdout.trim()).toBe(
-      `args:${SNAPSHOT_ARGS} HOME/.local/share/vertex/option-chain --symbols leaders --yahoo-only --symbol-delay 0.5 --min-measured-ratio 0.90`
+      `args:${SNAPSHOT_ARGS} HOME/.local/share/vertex/option-chain --symbols leaders --ibkr-expiries 1 --symbol-delay 0.5 --min-measured-ratio 0.90`
     );
   });
 });

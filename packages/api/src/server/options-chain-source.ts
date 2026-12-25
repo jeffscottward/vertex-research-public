@@ -1,13 +1,13 @@
 // Ports for the read-only options chain (optionsChain.*). Four sources, merged by
-// options-chain-merge.ts in the order of OPTIONS_CHAIN_PRIORITY (Quant Data, IBKR, Yahoo,
-// and Nasdaq as open-interest fallback):
+// options-chain-merge.ts in the order of OPTIONS_CHAIN_PRIORITY (Quant Data, IBKR, Nasdaq
+// for open interest, and Yahoo last):
 // - OptionsAnalyticsSource: IV, delta, open interest and order flow per contract of every
 //   expiry, and the underlying price. Adapter: options-chain-quantdata.ts.
 // - OptionsQuoteSource: live bid and ask only. Adapter: options-chain-ibkr.ts.
 // - OptionsChainSource: one full provider snapshot (the quote, every listed expiry and the
 //   contracts of one expiry). Adapter: options-chain-yahoo.ts.
 // - OptionsOpenInterestSource: positive open interest per contract of one expiry, read only
-//   when Yahoo Finance lacks a positive value. Adapter: options-chain-nasdaq.ts.
+//   when Quant Data lacks a positive value. Adapter: options-chain-nasdaq.ts.
 // Greeks are computed by the merge, never by an adapter. Dates are YYYY-MM-DD.
 
 import type { OptionRight } from "../options/options-chain-greeks.ts";
@@ -74,6 +74,8 @@ export type OptionsQuoteSnapshot = Readonly<{
 
 /** Usable bid and ask of one expiry from a stored chain snapshot (options-chain-stored.ts). */
 export type OptionsStoredQuoteSnapshot = Readonly<{
+  // True: IBKR quotes of the last session while the market is closed; they go before Yahoo's.
+  beforeYahoo: boolean;
   expiry: string;
   quotes: readonly OptionsLiveQuote[];
   snapshotAt: Date;

@@ -57,6 +57,7 @@ const formatReadOutput = (
       iv: quote.iv,
       last: quote.last,
       openInterest: quote.openInterest,
+      quoteSource: quote.quoteSource,
       right: quote.right,
       source: quote.source,
       strike: quote.strike,
@@ -84,7 +85,10 @@ const ingestSnapshot = api.optionsChain.ingestSnapshot
     try {
       stored = await repository.ingestSnapshot({
         expiry: input.expiry,
-        quotes: input.quotes,
+        quotes: input.quotes.map(({ quoteSource = null, ...quote }) => ({
+          ...quote,
+          quoteSource,
+        })),
         snapshotAt: new Date(input.snapshotAt),
         source: input.source,
         spot: input.spot,

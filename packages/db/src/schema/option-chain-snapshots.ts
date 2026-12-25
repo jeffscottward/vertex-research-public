@@ -30,6 +30,8 @@ export const OPTION_CHAIN_SNAPSHOT_QUOTE_SOURCES = [
 ] as const;
 export type OptionChainSnapshotQuoteSource =
   (typeof OPTION_CHAIN_SNAPSHOT_QUOTE_SOURCES)[number];
+/** Provider of bid and ask alone (`source` covers every field of the row). */
+export type OptionChainSnapshotBidAskSource = "ibkr" | "yahoo";
 
 const utcTimestamp = (name: string) =>
   timestamp(name, { mode: "date", withTimezone: true });
@@ -91,6 +93,8 @@ export const optionChainSnapshotQuotes = pgTable(
     iv: doublePrecision("iv"),
     last: doublePrecision("last"),
     openInterest: integer("open_interest"),
+    // Null: stored before migration 0129, or no bid and ask.
+    quoteSource: text("quote_source").$type<OptionChainSnapshotBidAskSource>(),
     right: text("right").notNull().$type<OptionChainSnapshotRight>(),
     snapshotId: text("snapshot_id")
       .notNull()
@@ -120,6 +124,10 @@ export const optionChainSnapshotQuotes = pgTable(
         ],
         sql` and `
       )
+    ),
+    check(
+      "option_chain_snapshot_quotes_quote_source_check",
+      sql`${table.quoteSource} in ('ibkr', 'yahoo')`
     ),
   ]
 );

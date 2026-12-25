@@ -9,7 +9,15 @@ import type {
   Repositories,
 } from "@darkfactory/db/server";
 import { ORPCError } from "@orpc/client";
-import { afterEach, describe, expect, it, type Mock, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type Mock,
+  vi,
+} from "vitest";
 
 import { createApiClient } from "../client.ts";
 import {
@@ -49,10 +57,19 @@ import { OPTIONS_CHAIN_PRIORITY } from "./options-chain-merge.ts";
 
 const NOW = new Date("2026-11-04T20:00:00.000Z");
 
+// Nasdaq is asked when Quant Data misses open interest. A test without a Nasdaq fake must not reach
+// the real site: it answers a workstation and hangs on a CI runner.
+beforeEach(() => {
+  vi.stubGlobal("fetch", () =>
+    Promise.reject(new Error("No network in unit tests"))
+  );
+});
+
 afterEach(() => {
   setOptionsChainForTesting();
   setOptionsAnalyticsForTesting({});
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 // Recorded-shape Yahoo document with fictional values (symbol DEMO, spot 100).
@@ -733,7 +750,11 @@ describe("optionsChain procedures", () => {
   it("lists expiries and returns the nearest chain from one cached read", async () => {
     const source = yahooFake(async () => snapshot);
     let now = NOW;
-    setOptionsChainForTesting({ now: () => now, yahoo: source });
+    setOptionsChainForTesting({
+      nasdaq: nasdaqOff(),
+      now: () => now,
+      yahoo: source,
+    });
     const api = operator();
     const listed = await api.optionsChain.expiries({ symbol: "demo" });
     expect(listed.expiries[0]).toEqual({ date: "2026-11-06", dte: 2 });
@@ -757,12 +778,7 @@ describe("optionsChain procedures", () => {
     expect(chain.expiry).toBe("2026-11-06");
     expect(chain.rows).toHaveLength(5);
     expect(chain.sources.slice(0, 3)).toEqual(listed.sources.slice(0, 3));
-    expect(chain.sources[3]).toEqual({
-      message:
-        "Not asked: Yahoo Finance reported open interest for every contract",
-      source: "nasdaq",
-      status: "off",
-    });
+    expect(chain.sources[3]).toMatchObject({ source: "nasdaq", status: "off" });
     expect(source.read).toHaveBeenCalledTimes(1);
     expect(source.read).toHaveBeenCalledWith("DEMO", undefined);
     now = new Date(NOW.getTime() + 61_000);
@@ -1023,6 +1039,7 @@ describe("optionsChain source fallback", () => {
               iv: 0.3,
               last: null,
               openInterest: null,
+              quoteSource: null,
               right: "call",
               source: "yahoo",
               strike: 100,
@@ -1083,6 +1100,125 @@ describe("optionsChain source fallback", () => {
         sources: { quote: null },
       });
       expect(plain).not.toHaveProperty("storedQuotes");
+    });
+
+    // 17:00 New York, after the session that the snapshot belongs to.
+    const EVENING = new Date("2026-11-04T22:00:00.000Z");
+    const ibkrRead = (at: Date): OptionChainSnapshotReadResult => ({
+      ...storedRead,
+      expiries: storedRead.expiries.map((item) => ({
+        ...item,
+        quotes: item.quotes.map((quote) => ({
+          ...quote,
+          quoteSource: "ibkr",
+        })),
+      })),
+      snapshotAt: at,
+    });
+
+    it("shows stored IBKR quotes of the last session before Yahoo's while the market is closed", async () => {
+      let now = EVENING;
+      setOptionsChainForTesting({
+        nasdaq: nasdaqOff(),
+        now: () => now,
+        yahoo: yahoo(),
+      });
+      const store = storeFake(async () => ibkrRead(SNAPSHOT_AT));
+      const api = withStore(store);
+      const chain = await api.optionsChain.chain(input);
+      expect(atmCall(chain)).toMatchObject({
+        ask: 1.6,
+        bid: 1.5,
+        sources: { quote: "stored" },
+      });
+      expect(chain.storedQuotes).toMatchObject({
+        quoteCount: 1,
+        source: "ibkr",
+      });
+      expect(chain.rows.some(({ put }) => put?.sources.quote === "yahoo")).toBe(
+        true
+      );
+      await api.optionsChain.chain(input);
+      expect(store.readSnapshot).toHaveBeenCalledTimes(1);
+      // The collector does not ask for them, and in the session Yahoo's newer quote wins.
+      const plain = await api.optionsChain.chain({ symbol: "DEMO" });
+      expect(atmCall(plain)?.sources.quote).toBe("yahoo");
+      now = new Date("2026-11-05T15:00:00.000Z");
+      const open = await api.optionsChain.chain(input);
+      expect(atmCall(open)?.sources.quote).toBe("yahoo");
+      expect(open).not.toHaveProperty("storedQuotes");
+      expect(store.readSnapshot).toHaveBeenCalledTimes(1);
+    });
+
+    it("looks for IBKR quotes in the older runs of the session, and keeps Yahoo's without them", async () => {
+      const earlier = new Date("2026-11-04T17:30:00.000Z");
+      const dayBefore = new Date("2026-11-03T20:30:00.000Z");
+      const run = (snapshotAt: Date) => ({
+        expiries: ["2026-11-06"],
+        quoteCount: 1,
+        snapshotAt,
+        source: "yahoo",
+        spot: 100,
+        tradingDay: "2026-11-04",
+      });
+      const quoteOf = async (
+        runs: readonly Date[],
+        readOlder: (at: Date) => OptionChainSnapshotReadResult
+      ) => {
+        setOptionsChainForTesting({
+          nasdaq: nasdaqOff(),
+          now: () => EVENING,
+          yahoo: yahoo(),
+        });
+        const store = storeFake(async ({ snapshotAt }) =>
+          snapshotAt === undefined
+            ? { ...storedRead, availableSnapshots: runs.map(run) }
+            : readOlder(snapshotAt)
+        );
+        const chain = await withStore(store).optionsChain.chain(input);
+        return [
+          atmCall(chain)?.sources.quote,
+          chain.storedQuotes?.snapshotAt,
+          store.readSnapshot.mock.calls.length,
+        ];
+      };
+      expect(
+        await quoteOf([SNAPSHOT_AT, earlier, dayBefore], ibkrRead)
+      ).toEqual(["stored", earlier.toISOString(), 2]);
+      // Only a run of an older session has them.
+      expect(await quoteOf([SNAPSHOT_AT, dayBefore], ibkrRead)).toEqual([
+        "yahoo",
+        undefined,
+        1,
+      ]);
+    });
+
+    it("says nothing about stored quotes when Yahoo has quotes and none can be shown", async () => {
+      const chainWith = async (store?: OptionChainSnapshotsRepository) => {
+        setOptionsChainForTesting({
+          nasdaq: nasdaqOff(),
+          now: () => EVENING,
+          yahoo: yahoo(),
+        });
+        const chain = await withStore(store).optionsChain.chain(input);
+        expect(atmCall(chain)?.sources.quote).toBe("yahoo");
+        return chain;
+      };
+      expect(await chainWith()).not.toHaveProperty("storedQuotes");
+      const failing = storeFake(async () => {
+        throw new Error("database down");
+      });
+      expect(await chainWith(failing)).not.toHaveProperty("storedQuotes");
+      // The stored contract is not in the chain of today.
+      const unlisted = ibkrRead(SNAPSHOT_AT);
+      const store = storeFake(async () => ({
+        ...unlisted,
+        expiries: unlisted.expiries.map((item) => ({
+          ...item,
+          quotes: item.quotes.map((quote) => ({ ...quote, strike: 101 })),
+        })),
+      }));
+      expect(await chainWith(store)).not.toHaveProperty("storedQuotes");
     });
 
     it("adds the model price and gap of the stored quotes", async () => {
@@ -1324,7 +1460,11 @@ describe("optionsChain source fallback", () => {
     const spy = vi.spyOn(globalThis, "fetch");
     // 17:00 New York: the regular session has closed.
     const evening = new Date("2026-11-04T22:00:00.000Z");
-    setOptionsChainForTesting({ now: () => evening, yahoo: yahoo() });
+    setOptionsChainForTesting({
+      nasdaq: nasdaqOff(),
+      now: () => evening,
+      yahoo: yahoo(),
+    });
     const chain = await apiFor(session("operator"), {
       marketHistory: HISTORY,
     }).optionsChain.chain({ symbol: "DEMO" });
@@ -1355,7 +1495,7 @@ describe("optionsChain source fallback", () => {
       marketHistory: HISTORY,
     }).optionsChain.chain({ symbol: "DEMO" });
     expect(String(spy.mock.calls[0]?.[0])).toBe(
-      "https://history.domain.test/option-chain?strikes=12&symbol=DEMO"
+      "https://history.domain.test/option-chain?strikes=60&symbol=DEMO"
     );
     expect(atmCall(chain)).toMatchObject({
       ask: 1.4,
@@ -1393,7 +1533,7 @@ describe("optionsChain source fallback", () => {
     expect(chain.spotSource).toBe("yahoo");
   });
 
-  it("Quant Data present: IV and delta are tagged quantdata, flow is set and the open interest stays Yahoo's", async () => {
+  it("Quant Data present: IV and delta are tagged quantdata, flow and open interest are set", async () => {
     const quantData = quantDataFake(async () => quantDataSnapshot);
     setOptionsChainForTesting({ now: () => NOW, quantData, yahoo: yahoo() });
     const chain = await operator().optionsChain.chain({ symbol: "DEMO" });
@@ -1401,12 +1541,11 @@ describe("optionsChain source fallback", () => {
     expect(call).toMatchObject({
       flow: { premium: 125_000, trades: 3, volume: 410 },
       iv: 0.31,
-      // Yahoo has the open interest: the Quant Data print value (2500) is not used.
-      openInterest: 2210,
+      openInterest: 2500,
       sources: {
         delta: "quantdata",
         iv: "quantdata",
-        openInterest: "yahoo",
+        openInterest: "quantdata",
         quote: "yahoo",
       },
     });
@@ -2040,6 +2179,7 @@ describe("optionsChain source fallback", () => {
         expiry: "2026-11-13",
         quotes: [],
       })),
+      nasdaq: nasdaqOff(),
       now: () => NOW,
       yahoo: source,
     });
@@ -2394,6 +2534,9 @@ describe("optionsChain source fallback", () => {
       ibkr: ibkrFake(async () => {
         throw new Error("https://internal.example/?token=secret");
       }),
+      nasdaq: nasdaqFake(async () => {
+        throw new Error("https://internal.example/?token=secret");
+      }),
       now: () => NOW,
       quantData: quantDataFake(async () => {
         throw new Error("https://internal.example/?token=secret");
@@ -2405,11 +2548,11 @@ describe("optionsChain source fallback", () => {
       "Quant Data request failed",
       "IBKR request failed",
       null,
-      "Not asked: Yahoo Finance reported open interest for every contract",
+      "Nasdaq request failed",
     ]);
   });
 
-  it("open interest: Yahoo first; a Quant Data print value fills a contract Yahoo does not list, and a print value of 0 is not used", async () => {
+  it("open interest: the Quant Data print value first; Yahoo fills a contract whose print carries 0", async () => {
     const flowPrint = (
       right: "CALL" | "PUT",
       strike: number,
@@ -2459,11 +2602,11 @@ describe("optionsChain source fallback", () => {
       openInterest: 2210,
       sources: { openInterest: "yahoo" },
     });
-    // Both have a value: Yahoo's 1500 shows, not the print's 1554.
+    // Both have a value: the print's 1554 shows, not Yahoo's 1500.
     expect(put(100)).toMatchObject({
       flow,
-      openInterest: 1500,
-      sources: { openInterest: "yahoo" },
+      openInterest: 1554,
+      sources: { openInterest: "quantdata" },
     });
     // Yahoo does not list the contract: the print value fills it.
     expect(put(60)).toMatchObject({
@@ -2479,7 +2622,7 @@ describe("optionsChain source fallback", () => {
     });
   });
 
-  it("open interest: Yahoo false 0 falls back to Nasdaq, skips Nasdaq on complete chains and non-OI endpoints, caches by (symbol, expiry), and never caches failures", async () => {
+  it("open interest: Nasdaq gives what Quant Data has not, is skipped on complete chains and non-OI endpoints, caches by (symbol, expiry), and never caches failures", async () => {
     const zeroedYahoo = yahooFake(async () => ({
       ...snapshot,
       calls: snapshot.calls.map((quote) =>
@@ -2514,7 +2657,7 @@ describe("optionsChain source fallback", () => {
     await api.optionsChain.expectedMove({ symbol: "DEMO" });
     expect(nasdaq.read).toHaveBeenCalledTimes(0);
 
-    // Chain with Yahoo 0 calls Nasdaq once and fills both legs.
+    // A chain without Quant Data open interest calls Nasdaq once and fills both legs.
     const nearest = await api.optionsChain.chain({ symbol: "DEMO" });
     expect(atmCall(nearest)).toMatchObject({
       openInterest: 79_198,
@@ -2540,7 +2683,7 @@ describe("optionsChain source fallback", () => {
     await api.optionsChain.chain({ expiry: "2026-11-06", symbol: "DEMO" });
     expect(nasdaq.read).toHaveBeenCalledTimes(2);
 
-    // Failed Nasdaq read is not cached and falls back to Quant Data (> 0) or null (never 0).
+    // Failed Nasdaq read is not cached and leaves the open interest null (never 0) without another one.
     let failOnce = true;
     const flakyNasdaq = nasdaqFake(async (_symbol, expiry) => {
       if (failOnce) {
@@ -2552,7 +2695,7 @@ describe("optionsChain source fallback", () => {
       }
       return {
         expiry,
-        rows: [{ openInterest: 79_198, right: "call", strike: 100 }],
+        rows: [{ openInterest: 21_685, right: "put", strike: 100 }],
       };
     });
     setOptionsChainForTesting({
@@ -2577,13 +2720,13 @@ describe("optionsChain source fallback", () => {
     });
     // Retry immediately hits Nasdaq again because failed reads are not cached.
     const secondTry = await operator().optionsChain.chain({ symbol: "DEMO" });
-    expect(atmCall(secondTry)).toMatchObject({
-      openInterest: 79_198,
-      sources: { openInterest: "nasdaq" },
-    });
+    expect(atmCall(secondTry)?.sources.openInterest).toBe("quantdata");
+    expect(secondTry.rows.find((row) => row.strike === 100)?.put).toMatchObject(
+      { openInterest: 21_685, sources: { openInterest: "nasdaq" } }
+    );
     expect(flakyNasdaq.read).toHaveBeenCalledTimes(2);
 
-    // Complete Yahoo chain never invokes Nasdaq.
+    // Quant Data open interest for every contract: Nasdaq is not asked.
     const neverAsked = nasdaqFake(async () => ({
       expiry: "2026-11-06",
       rows: [],
@@ -2591,7 +2734,8 @@ describe("optionsChain source fallback", () => {
     setOptionsChainForTesting({
       nasdaq: neverAsked,
       now: () => NOW,
-      yahoo: yahoo(),
+      quantData: quantDataFake(async () => quantDataSnapshot),
+      yahoo: yahooDown(),
     });
     const complete = await operator().optionsChain.chain({ symbol: "DEMO" });
     expect(complete.sources[3].status).toBe("off");

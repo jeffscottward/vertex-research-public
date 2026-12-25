@@ -231830,9 +231830,9 @@
                                         "anyOf": [
                                           {
                                             "enum": [
-                                              "yahoo",
+                                              "quantdata",
                                               "nasdaq",
-                                              "quantdata"
+                                              "yahoo"
                                             ],
                                             "type": "string"
                                           },
@@ -232175,9 +232175,9 @@
                                         "anyOf": [
                                           {
                                             "enum": [
-                                              "yahoo",
+                                              "quantdata",
                                               "nasdaq",
-                                              "quantdata"
+                                              "yahoo"
                                             ],
                                             "type": "string"
                                           },
@@ -234551,6 +234551,20 @@
                                     }
                                   ]
                                 },
+                                "quoteSource": {
+                                  "anyOf": [
+                                    {
+                                      "enum": [
+                                        "ibkr",
+                                        "yahoo"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "right": {
                                   "enum": [
                                     "call",
@@ -234985,6 +234999,20 @@
                               "maximum": 2147483647,
                               "minimum": 0,
                               "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "quoteSource": {
+                          "anyOf": [
+                            {
+                              "enum": [
+                                "ibkr",
+                                "yahoo"
+                              ],
+                              "type": "string"
                             },
                             {
                               "type": "null"

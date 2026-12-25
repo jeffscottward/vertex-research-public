@@ -120,13 +120,15 @@ describe("OPTIONS_CHAIN_PRIORITY", () => {
       delta: ["quantdata", "model"],
       expiries: ["quantdata", "ibkr", "yahoo"],
       iv: ["quantdata", "yahoo"],
-      // Yahoo first (positive only), then Nasdaq fallback, then Quant Data print value.
-      openInterest: ["yahoo", "nasdaq", "quantdata"],
+      // Quant Data print value, then Nasdaq, Yahoo last (positive values only).
+      openInterest: ["quantdata", "nasdaq", "yahoo"],
       // Quant Data has no live bid and ask.
       quote: ["ibkr", "yahoo", "stored"],
+      // Stored IBKR quotes of the last session, while the market is closed.
+      quoteClosed: ["ibkr", "stored", "yahoo"],
       spot: ["quantdata", "ibkr", "yahoo"],
     });
-    // Quant Data first wherever it has the value, except open interest.
+    // Quant Data first wherever it has the value.
     expect(OPTIONS_CHAIN_PRIORITY.spot).toEqual(OPTIONS_CHAIN_PRIMARY_SOURCES);
     expect(OPTIONS_CHAIN_PRIORITY.expiries).toEqual(
       OPTIONS_CHAIN_PRIMARY_SOURCES
@@ -259,8 +261,8 @@ describe("mergeOptionsChain", () => {
       spotSource: "quantdata",
     });
     const atm = output.rows[3];
-    // IBKR quote, Quant Data IV, delta and flow; the rest stays Yahoo. Yahoo has the open
-    // interest (2210), so the Quant Data print value (2500) is not used.
+    // IBKR quote, Quant Data IV, delta, flow and open interest (Yahoo's 2210 is not used); the
+    // rest stays Yahoo.
     expect(atm?.call).toMatchObject({
       ask: 1.42,
       bid: 1.38,
@@ -272,11 +274,11 @@ describe("mergeOptionsChain", () => {
       iv: 0.31,
       last: yahooSnapshot.calls[1]?.last,
       lastTradeAt: yahooSnapshot.calls[1]?.lastTradeAt,
-      openInterest: 2210,
+      openInterest: 2500,
       sources: {
         delta: "quantdata",
         iv: "quantdata",
-        openInterest: "yahoo",
+        openInterest: "quantdata",
         quote: "ibkr",
       },
       volume: 812,
@@ -302,7 +304,7 @@ describe("mergeOptionsChain", () => {
       "Spot price: Quant Data. Expiry list: Quant Data, IBKR, Yahoo Finance. Bid and ask: IBKR live quotes for 2, Yahoo Finance for 5 (of 8 contracts)."
     );
     expect(notes).toContain(
-      "IV: Quant Data for 2, Yahoo Finance for 3. Open interest: Yahoo Finance for 6, Quant Data for 1. Open interest of 0 is read as not reported. Quant Data print OI fills gaps only."
+      "IV: Quant Data for 2, Yahoo Finance for 3. Open interest: Quant Data for 2, Yahoo Finance for 5. Open interest of 0 is read as not reported. Quant Data OI is the value on the contract's newest print."
     );
     expect(notes).toContain(
       "Quant Data flow and print open interest come from the order-flow prints of the last 24 hours, so a contract without a print has neither."
@@ -311,7 +313,7 @@ describe("mergeOptionsChain", () => {
     expect(notes).toContain("3 contracts have no usable IV");
   });
 
-  it("treats Yahoo open interest of 0 as unreported and falls back to Quant Data when Nasdaq has none", () => {
+  it("takes the Quant Data open interest when Yahoo reports 0", () => {
     // Yahoo false 0 must never hide a positive second-source open interest.
     const output = mergeOptionsChain(
       reads({
@@ -332,13 +334,13 @@ describe("mergeOptionsChain", () => {
     });
   });
 
-  it("fills Yahoo false 0 open interest from Nasdaq before Quant Data, ignores non-positive/non-finite values, and never creates Nasdaq-only rows", () => {
+  it("takes open interest from Nasdaq where Quant Data has none, before Yahoo, ignores non-positive/non-finite values, and never creates Nasdaq-only rows", () => {
     const nasdaqSnapshot: OptionsOpenInterestSnapshot = {
       expiry: EXPIRY,
       rows: [
-        // Replaces Yahoo 0 on strike 100 call (wins over Quant Data print 2500).
+        // Not used on strike 100 call: Quant Data has 2500 on its newest print.
         { openInterest: 79_198, right: "call", strike: 100 },
-        // Replaces Yahoo 0 on strike 100 put (where Quant Data has no OI).
+        // Used on strike 100 put (where Quant Data has no OI).
         { openInterest: 21_685, right: "put", strike: 100 },
         // Non-positive or non-finite values are ignored.
         { openInterest: 0, right: "call", strike: 90 },
@@ -376,8 +378,8 @@ describe("mergeOptionsChain", () => {
     expect(output.rows.some((row) => row.strike === 130)).toBe(false);
     expect(output.rows[3]?.call).toMatchObject({
       flow,
-      openInterest: 79_198,
-      sources: { openInterest: "nasdaq" },
+      openInterest: 2500,
+      sources: { openInterest: "quantdata" },
     });
     expect(output.rows[3]?.put).toMatchObject({
       openInterest: 21_685,
@@ -398,7 +400,7 @@ describe("mergeOptionsChain", () => {
       source: "nasdaq",
       status: "used",
     });
-    expect(output.notes.join(" ")).toContain("Nasdaq for 2");
+    expect(output.notes.join(" ")).toContain("Quant Data for 2, Nasdaq for 1");
   });
 
   it("keeps worst-case IV and open interest notes within the 300-character schema limit at 2000 rows", () => {
@@ -1478,7 +1480,7 @@ describe("liveQuotes and hasChain", () => {
 });
 
 describe("nasdaqSkipReason", () => {
-  it("skips when expiry is null, empty, or Yahoo covers every contract with positive OI; asks on any gap", () => {
+  it("skips when expiry is null, empty, or Quant Data covers every contract with positive OI; asks on any gap", () => {
     expect(nasdaqSkipReason(yahooOnly, null)).toBe(
       "Not asked: no option contracts for this expiry"
     );
@@ -1492,33 +1494,28 @@ describe("nasdaqSkipReason", () => {
         EXPIRY
       )
     ).toBe("Not asked: no option contracts for this expiry");
-    // Every contract in yahooOnly has positive Yahoo OI -> skipped.
-    expect(nasdaqSkipReason(yahooOnly, EXPIRY)).toBe(
-      "Not asked: Yahoo Finance reported open interest for every contract"
-    );
-    // Yahoo 0 on one contract -> needs Nasdaq.
-    expect(
-      nasdaqSkipReason(
-        {
-          ...yahooOnly,
-          yahoo: ok({
-            ...yahooSnapshot,
-            calls: yahooSnapshot.calls.map((quote) =>
-              quote.strike === 100 ? { ...quote, openInterest: 0 } : quote
-            ),
-          }),
-        },
-        EXPIRY
-      )
-    ).toBeNull();
-    // Quant Data or IBKR contract not in Yahoo -> needs Nasdaq.
+    // Open interest of Yahoo alone does not count: Nasdaq goes before Yahoo.
+    expect(nasdaqSkipReason(yahooOnly, EXPIRY)).toBeNull();
+    // Quant Data without a value for some contracts -> needs Nasdaq.
     expect(nasdaqSkipReason(reads(), EXPIRY)).toBeNull();
-    // Yahoo expiry mismatch while Quant Data/IBKR has contracts -> needs Nasdaq.
-    expect(
-      nasdaqSkipReason(
-        reads({ yahoo: ok({ ...yahooSnapshot, expiry: "2026-11-20" }) }),
-        EXPIRY
-      )
-    ).toBeNull();
+    const { quantdata } = reads();
+    if (quantdata.status !== "ok") throw new Error("no Quant Data fixture");
+    const only = (openInterest: number) =>
+      reads({
+        ibkr: off,
+        quantdata: ok({
+          ...quantdata.data,
+          rows: quantdata.data.rows.slice(0, 1).map((row) => ({
+            ...row,
+            expiry: EXPIRY,
+            openInterest,
+          })),
+        }),
+        yahoo: off,
+      });
+    expect(nasdaqSkipReason(only(0), EXPIRY)).toBeNull();
+    expect(nasdaqSkipReason(only(7), EXPIRY)).toBe(
+      "Not asked: Quant Data reported open interest for every contract"
+    );
   });
 });

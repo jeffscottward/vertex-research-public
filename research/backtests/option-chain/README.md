@@ -15,9 +15,9 @@ It creates no order and reads no account. The data is free public Yahoo data, 15
 
 | File | What it is |
 | --- | --- |
-| `snapshot.py` | One snapshot run: up to three standard monthly expiries per symbol (next two monthlies >= 21 DTE covering 30-75 DTE calibration, plus nearest LEAPS >= 365 DTE) for Core 7 by default, or `--symbols` presets (`forms-etfs`, `leaders`, `forms-all`) or a comma-separated ticker list. Supports `--symbol-delay` inter-symbol pacing, collision-safe `<HHMMSS>Z` run folders, IBKR live quote overlay from `optionsChain.chain` onto Yahoo gaps (skippable via `--yahoo-only`), Postgres ingest (`optionsChain.ingestSnapshot`), local Yahoo CSVs + `summary.json` for `calibrate.py`, and `--backfill`. |
+| `snapshot.py` | One snapshot run: up to three standard monthly expiries per symbol (next two monthlies >= 21 DTE covering 30-75 DTE calibration, plus nearest LEAPS >= 365 DTE) for Core 7 by default, or `--symbols` presets (`forms-etfs`, `leaders`, `forms-all`) or a comma-separated ticker list. Supports `--symbol-delay` inter-symbol pacing, collision-safe `<HHMMSS>Z` run folders, IBKR quotes and Quant Data values from `optionsChain.chain` first with Yahoo for the gaps (`--ibkr-expiries` limits it to the nearest expiries, `--yahoo-only` skips it), whole chains from Vertex when Yahoo refuses, Postgres ingest (`optionsChain.ingestSnapshot`), local Yahoo CSVs + `summary.json` for `calibrate.py`, and `--backfill`. |
 | `calibrate.py` | Reads all stored days. Reports the median half-spread and the median call and put wing slope per symbol (Core 7 by default, or `--symbols` presets `forms-etfs`, `leaders`, `forms-all`, `observed`, or a comma-separated ticker list) next to the model constants, says if the proposal is ready (20 trading days), and supports `--check-ready` (exit 0 when ready, 3 when not ready — distinct from argparse exit 2) for gate timers. Symbols with measured half-spreads but missing one or both wing slopes stay at `days: 0` in `symbols`/`proposed` (keeping `--check-ready` strict) and also emit per-metric medians under `partial` for downstream studies. |
-| `infra/option-chain/` (repository root) | Rig systemd user timers and wrapper: `vertex-option-chain.{service,timer}` (Core 7 at 12:30 and 15:30 ET), plus isolated extended-universe timers `vertex-option-chain-forms-etfs.{service,timer}` (24 ETFs at 12:00 and 15:00 ET) and `vertex-option-chain-leaders.{service,timer}` (98 S&P 100 stocks at 11:15 and 14:00 ET, `--yahoo-only` to protect IBKR pacing). |
+| `infra/option-chain/` (repository root) | Rig systemd user timers and wrapper: `vertex-option-chain.{service,timer}` (Core 7 at 12:30 and 15:30 ET), plus isolated extended-universe timers `vertex-option-chain-forms-etfs.{service,timer}` (24 ETFs at 12:00 and 15:00 ET) and `vertex-option-chain-leaders.{service,timer}` (98 S&P 100 stocks at 11:15 and 14:00 ET, `--ibkr-expiries 1`, so the run does not hold the IBKR quote service for an hour). |
 | `services/research/tests/test_option_chain.py` | Tests of both scripts with fake chains (no network). |
 
 ## What one run measures
@@ -48,7 +48,9 @@ and ask are stale; the run then writes nothing and exits 0.
 
 Failures exit 1, so the systemd unit shows them:
 
-- Yahoo sends no data for SPY (three attempts): nothing is written.
+- Yahoo sends no data for SPY (three attempts) and Vertex shows no live IBKR quote of SPY: nothing is written.
+- Yahoo refuses a symbol but Vertex has its chains: they are stored in Postgres, the symbol is `not measured`
+  in `errors`, and the run exits 1. After three refused symbols in a row the run stops asking Yahoo.
 - Strict mode (`--min-measured-ratio 1.0`, the default used by Core 7): any fetch or ingest failure or any
   expiry without usable quotes writes the rest with `"complete": false` and exits 1.
 - Extended-universe mode (`--min-measured-ratio <ratio>`, e.g. `0.90` for `leaders`, `0.75` for
@@ -65,9 +67,14 @@ Failures exit 1, so the systemd unit shows them:
 
 - **Postgres (`option_chain_snapshots` + `option_chain_snapshot_quotes`, migration `0093`):** the
   platform store. When `VERTEX_ORIGIN` (or `VERTEX_API_URL`) and `VERTEX_AGENT_API_KEY` are set,
-  `snapshot.py` overlays IBKR live quotes from `optionsChain.chain` onto Yahoo gaps and posts every
+  `snapshot.py` takes IBKR quotes, Quant Data IV and Quant Data or Nasdaq open interest from
+  `optionsChain.chain`, lets Yahoo fill the gaps, tags who gave bid and ask (`quoteSource`,
+  migration `0129`) and posts every
   captured `(snapshotAt, underlying, expiry)` batch to `optionsChain.ingestSnapshot` (write key).
   Research agents read stored snapshots through `optionsChain.snapshot` (agent read key).
+  When Yahoo refuses, the expiries, chains and spot come from Vertex, and live IBKR quotes of SPY prove
+  that the market is open. These chains have no CSV and are not measured (the IBKR strikes near the money do not reach the wing legs);
+  `summary.json` names the reason in `yahooError`.
 - **Local CSV mirror (`~/.local/share/vertex/option-chain/<New York day>/<HHMMSS>Z/`):** kept
   through phase-2 calibration (`calibrate.py`) and go-live candidate generation. `summary.json`
   measures `DTE_RANGE` (30–75 DTE) monthlies in `symbols`—falling back to the single nearest
@@ -89,7 +96,7 @@ OPTION_CHAIN_RUNNER_DIR="$PWD" infra/option-chain/vertex-option-chain-run
 
 # Extended universes for the options-forms measured rerun (presets: core7, forms-etfs, leaders, forms-all, or CSV):
 OPTION_CHAIN_RUNNER_DIR="$PWD" infra/option-chain/vertex-option-chain-run --symbols forms-etfs --symbol-delay 0.5 --min-measured-ratio 0.75
-OPTION_CHAIN_RUNNER_DIR="$PWD" infra/option-chain/vertex-option-chain-run --symbols leaders --yahoo-only --symbol-delay 0.5 --min-measured-ratio 0.90
+OPTION_CHAIN_RUNNER_DIR="$PWD" infra/option-chain/vertex-option-chain-run --symbols leaders --ibkr-expiries 1 --symbol-delay 0.5 --min-measured-ratio 0.90
 
 # Backfill historical stored day folders into Postgres (add --dry-run to preview):
 OPTION_CHAIN_RUNNER_DIR="$PWD" infra/option-chain/vertex-option-chain-run --backfill

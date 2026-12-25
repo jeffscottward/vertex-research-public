@@ -2,8 +2,8 @@
 // chain: per contract of every listed expiry, IV and delta from term-structure (with the
 // underlying price), and flow from the order-flow prints of the last 24 hours (the first
 // provider page; more pages are reported, not read). The open interest on the newest print of
-// a contract is also read, but the chain takes Yahoo's open interest first, and a print value
-// of 0 is read as not reported (OPTIONS_CHAIN_PRIORITY.openInterest in options-chain-merge.ts).
+// a contract is also read: it is the first source of open interest, and a print value of 0 is
+// read as not reported (OPTIONS_CHAIN_PRIORITY.openInterest in options-chain-merge.ts).
 // It has no live bid and ask: a print carries the bid and ask at the time of a past trade, and
 // that is never shown as a quote. Both requests are built by quantDataRequests
 // (options-analytics.ts), so the chain and the /charts analytics share the cached answers and

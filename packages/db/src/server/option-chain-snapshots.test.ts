@@ -89,6 +89,7 @@ const quote = (
   iv: 0.21,
   last: 5.1,
   openInterest: 1200,
+  quoteSource: "ibkr",
   right,
   source: "ibkr",
   strike,
