@@ -214252,6 +214252,11 @@
                       "anyOf": [
                         {
                           "properties": {
+                            "addedCount": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
                             "addedSentences": {
                               "items": {
                                 "type": "string"
@@ -214330,6 +214335,11 @@
                                 }
                               ]
                             },
+                            "removedCount": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
                             "removedSentences": {
                               "items": {
                                 "type": "string"
@@ -214396,12 +214406,19 @@
                               "type": "integer"
                             },
                             "toneShift": {
-                              "enum": [
-                                "hawkish",
-                                "dovish",
-                                "neutral"
-                              ],
-                              "type": "string"
+                              "anyOf": [
+                                {
+                                  "enum": [
+                                    "hawkish",
+                                    "dovish",
+                                    "neutral"
+                                  ],
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             },
                             "unchangedCount": {
                               "maximum": 9007199254740991,
@@ -214422,6 +214439,7 @@
                             }
                           },
                           "required": [
+                            "addedCount",
                             "addedSentences",
                             "currentMeetingDate",
                             "currentSourceUrl",
@@ -214433,6 +214451,7 @@
                             "previousSourceUrl",
                             "previousTitle",
                             "previousWordCount",
+                            "removedCount",
                             "removedSentences",
                             "targetRateChangeBps",
                             "targetRateCurrent",
@@ -218160,7 +218179,7 @@
                                   "type": "string"
                                 },
                                 "excerpt": {
-                                  "maxLength": 8000,
+                                  "maxLength": 400000,
                                   "type": "string"
                                 },
                                 "filedOn": {
@@ -223486,6 +223505,17 @@
                         }
                       ]
                     },
+                    "missingSections": {
+                      "items": {
+                        "enum": [
+                          "risk_factors",
+                          "mda",
+                          "auditor_controls"
+                        ],
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
                     "note": {
                       "type": "string"
                     },
@@ -223661,6 +223691,11 @@
                     "sectionDiffs": {
                       "items": {
                         "properties": {
+                          "addedCount": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
                           "addedSentences": {
                             "items": {
                               "type": "string"
@@ -223729,6 +223764,11 @@
                             },
                             "type": "array"
                           },
+                          "removedCount": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
                           "removedSentences": {
                             "items": {
                               "type": "string"
@@ -223767,11 +223807,13 @@
                           }
                         },
                         "required": [
+                          "addedCount",
                           "addedSentences",
                           "contentChanged",
                           "currentWordCount",
                           "previousWordCount",
                           "redFlagDeltas",
+                          "removedCount",
                           "removedSentences",
                           "sectionKey",
                           "wordCountDelta",
@@ -223800,6 +223842,7 @@
                     "currentFiling",
                     "forensicRiskScore",
                     "formTypeFilter",
+                    "missingSections",
                     "note",
                     "previousFiling",
                     "quantitativeChecks",
@@ -224520,7 +224563,7 @@
                             }
                           ]
                         },
-                        "recentFtdTotalValueUsd": {
+                        "recentFtdPeakValueUsd": {
                           "anyOf": [
                             {
                               "type": "number"
@@ -224581,7 +224624,7 @@
                         "impliedCashRunwayMonths",
                         "latestShortPosition",
                         "recentFtdMaxQty",
-                        "recentFtdTotalValueUsd",
+                        "recentFtdPeakValueUsd",
                         "shareCountYoYGrowthPct",
                         "shortInterestChangePct",
                         "shortInterestPctShares",

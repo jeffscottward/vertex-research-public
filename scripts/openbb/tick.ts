@@ -513,6 +513,35 @@ const APPEND_TABLES: ReadonlySet<string> = new Set([
   "daily_bars",
 ]);
 
+/** Body bytes of the rows of one POST: the oRPC route refuses more than 1 MiB (ORPC_REQUEST_MAX_BYTES). */
+const MAX_CHUNK_BYTES = 900_000;
+
+/** Splits rows into POST-sized chunks: at most OPENBB_MAX_INGEST_ROWS rows and MAX_CHUNK_BYTES bytes. */
+export const chunkRows = <Row>(
+  rows: readonly Row[],
+  maxRows: number = OPENBB_MAX_INGEST_ROWS,
+  maxBytes: number = MAX_CHUNK_BYTES
+): Row[][] => {
+  const chunks: Row[][] = [];
+  let chunk: Row[] = [];
+  let bytes = 0;
+  for (const row of rows) {
+    const size = Buffer.byteLength(JSON.stringify(row)) + 1;
+    if (
+      chunk.length > 0 &&
+      (chunk.length >= maxRows || bytes + size > maxBytes)
+    ) {
+      chunks.push(chunk);
+      chunk = [];
+      bytes = 0;
+    }
+    chunk.push(row);
+    bytes += size;
+  }
+  if (chunk.length > 0) chunks.push(chunk);
+  return chunks;
+};
+
 type Outcome = Readonly<{
   received: number;
   written: number;
@@ -538,22 +567,24 @@ const postTables = async (
     (left, right) => order.indexOf(left.table) - order.indexOf(right.table)
   );
   for (const { table, rows } of tables) {
+    const tableChunks = chunkRows(rows);
     const required = OPENBB_TABLE_REQUIRES[table]?.find((name) =>
       failedTables.has(name)
     );
     if (required !== undefined) {
       // Not posted: count its rows as received, its chunks as failed, and say why.
-      const skipped = Math.ceil(rows.length / OPENBB_MAX_INGEST_ROWS);
-      chunks += skipped;
-      failedChunks += skipped;
+      chunks += tableChunks.length;
+      failedChunks += tableChunks.length;
       received += rows.length;
       failedTables.add(table);
       errors.push(`${table}: not posted because ${required} failed`);
       io.stderr.write(`${table}: not posted because ${required} failed\n`);
       continue;
     }
-    for (let start = 0; start < rows.length; start += OPENBB_MAX_INGEST_ROWS) {
-      const chunk = rows.slice(start, start + OPENBB_MAX_INGEST_ROWS);
+    let next = 0;
+    for (const [index, chunk] of tableChunks.entries()) {
+      const start = next;
+      next += chunk.length;
       chunks += 1;
       received += chunk.length;
       try {
@@ -574,9 +605,9 @@ const postTables = async (
         io.stderr.write(
           `${table}: chunk at row ${start} failed: ${messageOf(error)}\n`
         );
-        const left = rows.length - start - chunk.length;
+        const left = rows.length - next;
         if (APPEND_TABLES.has(table) && left > 0) {
-          const skipped = Math.ceil(left / OPENBB_MAX_INGEST_ROWS);
+          const skipped = tableChunks.length - index - 1;
           chunks += skipped;
           failedChunks += skipped;
           received += left;

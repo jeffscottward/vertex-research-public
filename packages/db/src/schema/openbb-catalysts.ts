@@ -187,7 +187,7 @@ export const openbbSecForensicSections = pgTable(
         inList(table.sectionKey, OPENBB_SEC_FORENSIC_SECTIONS),
         sql`${table.wordCount} >= 0`,
         sql`${table.sectionSha256} ~ '^[0-9a-f]{64}$'`,
-        sql`char_length(${table.excerpt}) <= 8000`,
+        sql`char_length(${table.excerpt}) <= 400000`,
         sql`${table.goingConcernHits} >= 0`,
         sql`${table.materialWeaknessHits} >= 0`,
         sql`${table.restatementHits} >= 0`,

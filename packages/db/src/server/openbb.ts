@@ -319,6 +319,8 @@ export type OpenbbSecEquityCatalystRow = Select<
   typeof openbbSecEquityCatalysts
 >;
 export type OpenbbSecEquityCatalystsQuery = Readonly<{
+  /** Today; without `fromDate` it splits coming from past events in the order. */
+  asOf: string;
   symbol: string | null;
   kinds: readonly OpenbbSecCatalystKind[] | null;
   fromDate: string | null;
@@ -1481,7 +1483,15 @@ export const createOpenbbRepository = (
         desc(openbbSec13fFilings.periodEnding),
         asc(openbbSec13fFilings.filedOn)
       ),
-  secEquityCatalysts: async ({ fromDate, kinds, limit, symbol, toDate }) => {
+  secEquityCatalysts: async ({
+    asOf,
+    fromDate,
+    kinds,
+    limit,
+    symbol,
+    toDate,
+  }) => {
+    const day = sql`coalesce(${openbbSecEquityCatalysts.eventDate}, ${openbbSecEquityCatalysts.filedOn})`;
     const filters: SQL[] = [];
     if (symbol !== null) {
       filters.push(eq(openbbSecEquityCatalysts.symbol, symbol));
@@ -1490,27 +1500,23 @@ export const createOpenbbRepository = (
       filters.push(inArray(openbbSecEquityCatalysts.catalystKind, [...kinds]));
     }
     if (fromDate !== null) {
-      filters.push(
-        sql`coalesce(${openbbSecEquityCatalysts.eventDate}, ${openbbSecEquityCatalysts.filedOn}) >= ${fromDate}`
-      );
+      filters.push(sql`${day} >= ${fromDate}`);
     }
     if (toDate !== null) {
-      filters.push(
-        sql`coalesce(${openbbSecEquityCatalysts.eventDate}, ${openbbSecEquityCatalysts.filedOn}) <= ${toDate}`
-      );
+      filters.push(sql`${day} <= ${toDate}`);
     }
     return await database
       .select()
       .from(openbbSecEquityCatalysts)
       .where(filters.length > 0 ? and(...filters) : undefined)
       .orderBy(
-        fromDate === null
-          ? desc(
-              sql`coalesce(${openbbSecEquityCatalysts.eventDate}, ${openbbSecEquityCatalysts.filedOn})`
-            )
-          : asc(
-              sql`coalesce(${openbbSecEquityCatalysts.eventDate}, ${openbbSecEquityCatalysts.filedOn})`
-            ),
+        // From a given day on in date order; else the nearest coming event first, then the newest past.
+        ...(fromDate === null
+          ? [
+              sql`case when ${day} >= ${asOf} then ${day} end asc nulls last`,
+              desc(day),
+            ]
+          : [asc(day)]),
         desc(openbbSecEquityCatalysts.filedOn),
         asc(openbbSecEquityCatalysts.accessionNumber)
       )

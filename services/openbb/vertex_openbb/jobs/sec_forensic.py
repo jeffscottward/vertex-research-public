@@ -28,8 +28,18 @@ _ACCESSION = re.compile(r"^\d{10}-\d{2}-\d{6}$", re.ASCII)
 _SAFE_DOC_PATH = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,160}$", re.ASCII)
 _ALLOWED_FORMS = frozenset(("10-K", "10-Q"))
 _MAX_SEC_HTML_BYTES = 15_000_000
-_MAX_EXCERPT_CHARS = 8_000
+# The whole section in practice (the longest seen is about 260,000 characters), so a diff misses nothing.
+_MAX_EXCERPT_CHARS = 400_000
+_MAX_SECTION_CHARS = 1_000_000
+# A heading with fewer characters of text behind it is an entry of the table of contents.
+_MIN_SECTION_BODY_CHARS = 60
+EXPECTED_SECTIONS = ("risk_factors", "mda", "auditor_controls")
 _MAX_FILINGS_PER_FORM = 2
+
+
+def is_refusal(exc: UpstreamError) -> bool:
+    """SEC refused the client (403, or 429 after the retry). Fair access: stop the job at once."""
+    return exc.kind in ("forbidden", "blocked") or "HTTP 429" in exc.message
 
 
 def is_safe_sec_doc(doc: str) -> bool:
@@ -81,36 +91,40 @@ RED_FLAG_PATTERNS: dict[str, re.Pattern[str]] = {
 }
 
 _HYPOTHETICAL_RE = re.compile(
-    r"\b(?:risk\s+that|if|whether|no|not(?!\s+effective)|never|without|any|(?:could|may|might|would)\s+(?:\w+\s+){0,3}"
-    r"(?:identify|discover|have|find|result\s+in|constitute))\b[^.;]{0,120}$",
+    r"\b(?:risk\s+that|if|whether)\b[^.;]{0,120}$"
+    r"|\b(?:no|any|without)\s+(?:\w+,?\s+){0,3}$"
+    r"|\b(?:not|never)\s+(?:\w+\s+){0,3}(?:identif\w+|discover\w*|find|found|aware|have|had|result\w*|constitut\w+)\b[^.;]{0,60}$"
+    r"|\b(?:could|may|might|would)\s+(?:\w+\s+){0,3}(?:identify|discover|have|find|result\s+in|constitute)\b[^.;]{0,120}$",
     re.IGNORECASE,
 )
+# "A material weakness is a deficiency, or a combination of deficiencies, ..." only defines the term.
+_DEFINITION_RE = re.compile(r"^\s+(?:is|means|as)\s+(?:a|an)\s+(?:control\s+)?(?:deficiency|combination)", re.IGNORECASE)
 
 # Line-anchored heading regexes prevent in-body cross-references ("see Item 1A. Risk Factors")
 # from hijacking section extraction.
-_RISK_START = re.compile(r"^\s*item\s+1a[\.\:\-\s]+risk\s+factors\b", re.IGNORECASE | re.MULTILINE)
+_RISK_START = re.compile(r"^\s*item\s+1a[\.\:\-–—\s]+risk\s+factors\b", re.IGNORECASE | re.MULTILINE)
 _RISK_END = re.compile(
-    r"^\s*item\s+(?:1b|1c|2)[\.\:\-\s]+(?:unresolved\s+staff|cybersecurity|properties|unregistered|legal)\b",
+    r"^\s*item\s+(?:1b|1c|2)[\.\:\-–—\s]+(?:unresolved\s+staff|cybersecurity|properties|unregistered|legal)\b",
     re.IGNORECASE | re.MULTILINE,
 )
 _MDA_10K_START = re.compile(
-    r"^\s*item\s+7[\.\:\-\s]+management['’]?s\s+discussion\s+and\s+analysis\b",
+    r"^\s*item\s+7[\.\:\-–—\s]+management['’]?s\s+discussion\s+and\s+analysis\b",
     re.IGNORECASE | re.MULTILINE,
 )
 _MDA_10K_END = re.compile(
-    r"^\s*item\s+(?:7a|8)[\.\:\-\s]+(?:quantitative\s+and\s+qualitative|financial\s+statements)\b",
+    r"^\s*item\s+(?:7a|8)[\.\:\-–—\s]+(?:quantitative\s+and\s+qualitative|financial\s+statements)\b",
     re.IGNORECASE | re.MULTILINE,
 )
 _MDA_10Q_START = re.compile(
-    r"^\s*item\s+2[\.\:\-\s]+management['’]?s\s+discussion\s+and\s+analysis\b",
+    r"^\s*item\s+2[\.\:\-–—\s]+management['’]?s\s+discussion\s+and\s+analysis\b",
     re.IGNORECASE | re.MULTILINE,
 )
 _MDA_10Q_END = re.compile(
-    r"^\s*item\s+(?:3|4)[\.\:\-\s]+(?:quantitative\s+and\s+qualitative|controls\s+and\s+procedures)\b",
+    r"^\s*item\s+(?:3|4)[\.\:\-–—\s]+(?:quantitative\s+and\s+qualitative|controls\s+and\s+procedures)\b",
     re.IGNORECASE | re.MULTILINE,
 )
 _CONTROLS_10K_START = re.compile(
-    r"^\s*item\s+9a[\.\:\-\s]+controls\s+and\s+procedures\b",
+    r"^\s*item\s+9a[\.\:\-–—\s]+controls\s+and\s+procedures\b",
     re.IGNORECASE | re.MULTILINE,
 )
 _AUDITOR_REPORT_START = re.compile(
@@ -122,15 +136,15 @@ _AUDITOR_REPORT_START = re.compile(
 _AUDITOR_REPORT_END = re.compile(r"\bauditor\s+since\s+\d{4}\b", re.IGNORECASE)
 _MAX_AUDITOR_REPORT_CHARS = 15_000
 _CONTROLS_10K_END = re.compile(
-    r"^\s*item\s+(?:9b|10)[\.\:\-\s]+(?:other\s+information|directors)\b",
+    r"^\s*item\s+(?:9b|10)[\.\:\-–—\s]+(?:other\s+information|directors)\b",
     re.IGNORECASE | re.MULTILINE,
 )
 _CONTROLS_10Q_START = re.compile(
-    r"^\s*item\s+4[\.\:\-\s]+controls\s+and\s+procedures\b",
+    r"^\s*item\s+4[\.\:\-–—\s]+controls\s+and\s+procedures\b",
     re.IGNORECASE | re.MULTILINE,
 )
 _CONTROLS_10Q_END = re.compile(
-    r"^\s*(?:part\s+ii[\.\:\-\s]+other\s+information|item\s+1[\.\:\-\s]+legal\s+proceedings)\b",
+    r"^\s*(?:part\s+ii[\.\:\-–—\s]+other\s+information|item\s+1[\.\:\-–—\s]+legal\s+proceedings)\b",
     re.IGNORECASE | re.MULTILINE,
 )
 
@@ -178,25 +192,28 @@ def strip_html_to_text(html: str) -> str:
     return parser.text()
 
 
-def _extract_span(
-    text: str, start_re: re.Pattern[str], end_re: re.Pattern[str], max_span: int = 120_000
-) -> str:
-    """Pick the longest terminated heading span (falling back to unterminated only if none terminated)."""
-    best_terminated = ""
-    best_unterminated = ""
-    for match in start_re.finditer(text):
-        start_pos = match.start()
-        tail = text[match.end() : match.end() + max_span]
-        end_match = end_re.search(tail)
-        if end_match is not None:
-            candidate = text[start_pos : match.end() + end_match.start()].strip()
-            if len(candidate) > len(best_terminated):
-                best_terminated = candidate
-        else:
-            candidate = text[start_pos : start_pos + max_span].strip()
-            if len(candidate) > len(best_unterminated):
-                best_unterminated = candidate
-    return best_terminated or best_unterminated
+_NEXT_ITEM_RE = re.compile(r"^\s*item\s+\d{1,2}[a-c]?\b", re.IGNORECASE | re.MULTILINE)
+
+
+def _extract_span(text: str, start_re: re.Pattern[str], end_re: re.Pattern[str]) -> str:
+    """The longest span from a section heading to its end heading; empty when no heading has text behind it.
+
+    Where the expected end heading is missing, the section ends at the next item of any number.
+    """
+    best = ""
+    for end in (end_re, _NEXT_ITEM_RE):
+        for match in start_re.finditer(text):
+            end_match = end.search(text, match.end(), match.end() + _MAX_SECTION_CHARS)
+            if end_match is None:
+                continue
+            if len(re.sub(r"[\d\s.|]+", "", text[match.end() : end_match.start()])) < _MIN_SECTION_BODY_CHARS:
+                continue
+            candidate = text[match.start() : end_match.start()].strip()
+            if len(candidate) > len(best):
+                best = candidate
+        if best:
+            return best
+    return best
 
 
 def _auditor_report(text: str) -> str:
@@ -248,7 +265,9 @@ def _count_material_weakness(text: str) -> int:
         lead = text[max(0, match.start() - 160) : match.start()]
         # Only the words of the same sentence can make the weakness hypothetical.
         sentence = re.split(r"[.;\n]", lead)[-1]
-        if match.group(0).lower().startswith("material") and _HYPOTHETICAL_RE.search(sentence):
+        if match.group(0).lower().startswith("material") and (
+            _HYPOTHETICAL_RE.search(sentence) or _DEFINITION_RE.search(text[match.end() : match.end() + 60])
+        ):
             continue
         hits += 1
     return hits
@@ -268,7 +287,7 @@ def pick_recent_10k_10q(
     payload = json.loads(submissions_text)
     if not isinstance(payload, dict):
         return []
-    recent = payload.get("filings", {}).get("recent", {})
+    recent = (payload.get("filings") or {}).get("recent")
     if not isinstance(recent, dict):
         return []
 
@@ -391,6 +410,8 @@ async def sec_forensic_filings(ctx: Context) -> dict[str, list[dict[str, Any]]]:
         except (UpstreamError, ValueError) as exc:
             err = exc if isinstance(exc, UpstreamError) else UpstreamError("error", f"malformed SEC submissions payload: {exc}")
             ctx.failed(f"sec submissions {sym}", err)
+            if is_refusal(err):
+                return {"sec_forensic_sections": rows}
             continue
 
         for filing in filings:
@@ -404,14 +425,23 @@ async def sec_forensic_filings(ctx: Context) -> dict[str, list[dict[str, Any]]]:
                         UpstreamError("not_found", f"HTTP 404 for {filing['accessionNumber']}"),
                     )
                     continue
-                ctx.take(
+                parsed = ctx.take(
                     f"sec forensic {sym} {filing['accessionNumber']}",
                     [html],
                     lambda s=sym, c=cik_int, fl=filing, h=html, u=doc_url: parse_forensic_filing(s, c, fl, h, u),
                     rows,
                     expect_rows=False,
                 )
+                found = {row["sectionKey"] for row in parsed}
+                missing = [key for key in EXPECTED_SECTIONS if key not in found]
+                if missing:
+                    ctx.warn(
+                        f"sec forensic {sym} {filing['formType']} {filing['accessionNumber']}: "
+                        f"section not found: {', '.join(missing)}"
+                    )
             except UpstreamError as exc:
                 ctx.failed(f"sec forensic {sym} {filing['accessionNumber']}", exc)
+                if is_refusal(exc):
+                    return {"sec_forensic_sections": rows}
 
     return {"sec_forensic_sections": rows}

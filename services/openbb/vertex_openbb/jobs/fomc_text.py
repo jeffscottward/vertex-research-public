@@ -22,9 +22,10 @@ from ..values import cut, iso_date, rounded
 FOMC_CALENDARS_URL = "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
 FED_ORIGIN = "https://www.federalreserve.gov"
 
-MAX_STATEMENTS = 16
-MAX_SEPS = 8
+MAX_STATEMENTS = 40
+MAX_SEPS = 20
 MAX_BODY_CHARS = 32_000
+_MAX_HEAD_LINES = 8
 MAX_FED_HTML_BYTES = 2_000_000
 
 _STATEMENT_HREF = re.compile(
@@ -35,9 +36,15 @@ _SEP_HREF = re.compile(
     r"(?:https?://www\.federalreserve\.gov)?(/monetarypolicy/fomcprojtabl(\d{8})\.htm)",
     re.IGNORECASE,
 )
+# Unicode hyphens and dashes; the Fed writes rates with U+2011 ("3\u20111/2").
+_DASHES = str.maketrans(dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2015", "-"))
+# The same press-release URL pattern also carries other releases ("Statement on Longer-Run Goals").
+_POLICY_TITLE_RE = re.compile(r"\bFOMC statement\b", re.IGNORECASE)
 _RATE_TOKEN = r"(?:\d+(?:\s*-\s*\d+/\d+|\s+\d+/\d+|\.\d+)?|\d+/\d+)"
+# Holds say "at 3-1/2 to 3-3/4 percent"; moves say "by 1/4 percentage point to 3-3/4 to 4 percent".
 _TARGET_RANGE_RE = re.compile(
-    rf"target range for the federal funds rate(?:\s+at|\s+to|\s+of)?\s+({_RATE_TOKEN})\s+to\s+({_RATE_TOKEN})\s+percent",
+    rf"target range for the federal funds rate(?:\s+by\s+{_RATE_TOKEN}\s+(?:of\s+a\s+)?percentage\s+points?,?)?"
+    rf"(?:\s+at|\s+to|\s+of)?\s+({_RATE_TOKEN})\s+to\s+({_RATE_TOKEN})\s+percent",
     re.IGNORECASE,
 )
 _YEAR_RE = re.compile(r"^\d{4}$", re.ASCII)
@@ -97,7 +104,7 @@ def _parse_rate_token(token: str) -> float | None:
 
 def parse_fomc_target_rate(text: str) -> tuple[float | None, float | None]:
     """Extract the FOMC federal funds target range (low, high) in percent from statement text."""
-    match = _TARGET_RANGE_RE.search(text)
+    match = _TARGET_RANGE_RE.search(text.translate(_DASHES))
     if not match:
         return (None, None)
     low = _parse_rate_token(match.group(1))
@@ -128,8 +135,8 @@ def parse_fomc_calendar_links(
         if day and day >= first_iso:
             seps[day] = f"{FED_ORIGIN}{path}"
 
-    stmt_list = sorted(statements.items(), key=lambda pair: pair[0], reverse=True)[:MAX_STATEMENTS]
-    sep_list = sorted(seps.items(), key=lambda pair: pair[0], reverse=True)[:MAX_SEPS]
+    stmt_list = sorted(statements.items(), key=lambda pair: pair[0], reverse=True)
+    sep_list = sorted(seps.items(), key=lambda pair: pair[0], reverse=True)
     return stmt_list, sep_list
 
 
@@ -212,18 +219,24 @@ class _StatementParser(HTMLParser):
 
 
 def parse_fomc_statement(html: str, meeting_date: str, url: str) -> list[dict[str, Any]]:
-    """Parse one FOMC statement HTML page into a `fomc_statements` row."""
+    """Parse one FOMC statement HTML page into a `fomc_statements` row; none for another release."""
     parser = _StatementParser()
     parser.feed(html)
     raw_body = "".join(parser.article_parts).strip() or "".join(parser.fallback_parts).strip()
     paragraphs = [_clean_text(p) for p in raw_body.splitlines()]
-    body = "\n".join(p for p in paragraphs if p)
+    lines = [p for p in paragraphs if p]
+    # The page head (date, title, release time, "Share") is not statement text and changes every time.
+    if "Share" in lines[:_MAX_HEAD_LINES]:
+        lines = lines[lines.index("Share") + 1 :]
+    body = "\n".join(lines)
     if not body:
         return []
     body = cut(body, MAX_BODY_CHARS).rstrip()
     title = _clean_text("".join(parser.heading_parts)) or _clean_text("".join(parser.title_parts))
     if not title:
         title = f"Federal Reserve FOMC statement ({meeting_date})"
+    elif not _POLICY_TITLE_RE.search(title):
+        return []
     title = cut(title, 300).rstrip()
 
     low, high = parse_fomc_target_rate(body)
@@ -384,6 +397,11 @@ def _match_sep_variable(label: str) -> str | None:
 def _parse_range_pair(cell: str) -> tuple[float | None, float | None]:
     match = _RANGE_PAIR_RE.search(cell)
     if not match:
+        # All participants gave the same number: one value is both ends.
+        single = _clean_text(cell)
+        if _SINGLE_NUM_RE.match(single):
+            value = rounded(float(single), 4)
+            return (value, value)
         return (None, None)
     try:
         low = rounded(float(match.group(1)), 4)
@@ -494,20 +512,30 @@ async def fomc_text(ctx: Context) -> dict[str, list[dict[str, Any]]]:
         return {"fomc_statements": stmt_rows, "fomc_dot_plot": dot_rows}
 
     ctx.ok()
+    for name, links, cap in (("statements", stmt_links, MAX_STATEMENTS), ("SEP tables", sep_links, MAX_SEPS)):
+        if len(links) > cap:
+            ctx.warn(f"fed-fomc-text: {len(links)} {name} since {first_iso}, only the newest {cap} are read")
+            del links[cap:]
     for meeting_date, url in stmt_links:
         try:
             html = await ctx.up.http_text(url, max_bytes=MAX_FED_HTML_BYTES)
             if not html:
                 ctx.failed(f"fomc statement {meeting_date}", UpstreamError("not_found", f"HTTP 404 for {meeting_date}"))
                 continue
-            ctx.take(
+            parsed = ctx.take(
                 f"fomc statement {meeting_date}",
                 [html],
                 lambda h=html, d=meeting_date, u=url: parse_fomc_statement(h, d, u),
                 stmt_rows,
+                expect_rows=False,
             )
+            if parsed and parsed[0]["targetRateLow"] is None:
+                ctx.warn(f"fomc statement {meeting_date}: no federal funds target range found in the text")
         except UpstreamError as exc:
             ctx.failed(f"fomc statement {meeting_date}", exc)
+
+    if stmt_links and not stmt_rows:
+        ctx.warn("fed-fomc-text: no linked page gave a policy statement (title change?)")
 
     for meeting_date, url in sep_links:
         try:

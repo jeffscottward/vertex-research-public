@@ -134,7 +134,7 @@ export const OpenbbSecForensicSectionRowSchema = z.strictObject({
   accessionNumber: accession,
   auditorChangeHits: nonNegInt4,
   cik,
-  excerpt: utf16Safe(8000),
+  excerpt: utf16Safe(400_000),
   filedOn: isoDate,
   formType: z.enum(OPENBB_SEC_FORENSIC_FORMS),
   goingConcernHits: nonNegInt4,
@@ -189,6 +189,8 @@ export const OpenbbFomcRateRangeSchema = z.object({
 });
 
 export const OpenbbFomcStatementDiffSchema = z.object({
+  /** All added sentences; `addedSentences` lists the first 25. */
+  addedCount: z.number().int().min(0),
   addedSentences: z.array(z.string()),
   currentMeetingDate: isoDate,
   currentSourceUrl: httpsUrl,
@@ -200,12 +202,14 @@ export const OpenbbFomcStatementDiffSchema = z.object({
   previousSourceUrl: httpsUrl.nullable(),
   previousTitle: z.string().nullable(),
   previousWordCount: z.number().int().min(0).nullable(),
+  removedCount: z.number().int().min(0),
   removedSentences: z.array(z.string()),
   targetRateChangeBps: finite.nullable(),
   targetRateCurrent: OpenbbFomcRateRangeSchema.nullable(),
   targetRatePrevious: OpenbbFomcRateRangeSchema.nullable(),
   toneScoreDelta: z.number().int(),
-  toneShift: z.enum(["hawkish", "dovish", "neutral"]),
+  /** Null without an earlier statement to compare. */
+  toneShift: z.enum(["hawkish", "dovish", "neutral"]).nullable(),
   unchangedCount: z.number().int().min(0),
   wordCountDelta: z.number().int().nullable(),
 });
@@ -275,11 +279,14 @@ export const OpenbbForensicRedFlagDeltaSchema = z.object({
 });
 
 export const OpenbbForensicSectionDiffSchema = z.object({
+  /** All added sentences; `addedSentences` lists the first 25. */
+  addedCount: z.number().int().min(0),
   addedSentences: z.array(z.string()),
   contentChanged: z.boolean(),
   currentWordCount: z.number().int().min(0),
   previousWordCount: z.number().int().min(0).nullable(),
   redFlagDeltas: z.array(OpenbbForensicRedFlagDeltaSchema),
+  removedCount: z.number().int().min(0),
   removedSentences: z.array(z.string()),
   sectionKey: z.enum(OPENBB_SEC_FORENSIC_SECTIONS),
   wordCountDelta: z.number().int().nullable(),
@@ -307,6 +314,8 @@ export const OpenbbSecForensicDiffOutputSchema = z.object({
   currentFiling: OpenbbForensicFilingRefSchema.nullable(),
   forensicRiskScore: z.number().int().min(0).max(100),
   formTypeFilter: z.enum(OPENBB_SEC_FORENSIC_FORMS).nullable(),
+  /** Sections of the current filing that the collector could not read; they are not "clean". */
+  missingSections: z.array(z.enum(OPENBB_SEC_FORENSIC_SECTIONS)),
   note: z.string(),
   previousFiling: OpenbbForensicFilingRefSchema.nullable(),
   quantitativeChecks: OpenbbForensicQuantChecksSchema,
@@ -431,7 +440,7 @@ export const OpenbbShortSqueezeDilutionOutputSchema = z.object({
     impliedCashRunwayMonths: finite.nullable(),
     latestShortPosition: finite.nullable(),
     recentFtdMaxQty: finite.nullable(),
-    recentFtdTotalValueUsd: finite.nullable(),
+    recentFtdPeakValueUsd: finite.nullable(),
     shareCountYoYGrowthPct: finite.nullable(),
     shortInterestChangePct: finite.nullable(),
     shortInterestPctShares: finite.nullable(),

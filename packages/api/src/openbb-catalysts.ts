@@ -1,5 +1,6 @@
 import type {
   OpenbbCompanyFundamentalRow,
+  OpenbbCorporateActionRow,
   OpenbbFomcDotPlotRow,
   OpenbbFomcStatementRow,
   OpenbbFtdRow,
@@ -10,6 +11,7 @@ import type {
 } from "@darkfactory/db/server";
 import {
   OPENBB_NO_SHARES_RESEARCH_NOTE,
+  OPENBB_SEC_FORENSIC_SECTIONS,
   type OpenbbFomcDiffOutput,
   type OpenbbIpoLockupCalendarOutput,
   type OpenbbSecForensicDiffOutput,
@@ -55,7 +57,8 @@ const round4 = (value: number): number => Math.round(value * 10_000) / 10_000;
 const splitSentences = (text: string): string[] =>
   text
     .replace(/\r\n/gu, "\n")
-    .split(/(?<=[.!?])\s+|\n+/u)
+    // Not after a single capital letter: "Lisa D. Cook", "U.S. economy".
+    .split(/(?<=[.!?])(?<!\b[A-Z]\.)\s+|\n+/u)
     .map((segment) => segment.replace(/\s+/gu, " ").trim())
     .filter((segment) => segment.length >= 12);
 
@@ -64,30 +67,30 @@ const diffSentences = (
   previousText: string
 ): Readonly<{
   added: string[];
+  addedCount: number;
   removed: string[];
+  removedCount: number;
   unchangedCount: number;
 }> => {
-  const curr = splitSentences(currentText);
-  const prev = splitSentences(previousText);
-  const currSet = new Set(curr);
-  const prevSet = new Set(prev);
+  const curr = new Set(splitSentences(currentText));
+  const prev = new Set(splitSentences(previousText));
+  const added = [...curr].filter((sentence) => !prev.has(sentence));
+  const removed = [...prev].filter((sentence) => !curr.has(sentence));
+  return {
+    added: added.slice(0, MAX_DIFF_SENTENCES),
+    addedCount: added.length,
+    removed: removed.slice(0, MAX_DIFF_SENTENCES),
+    removedCount: removed.length,
+    unchangedCount: curr.size - added.length,
+  };
+};
 
-  const added: string[] = [];
-  let unchangedCount = 0;
-  for (const sentence of curr) {
-    if (prevSet.has(sentence)) {
-      unchangedCount += 1;
-    } else if (added.length < MAX_DIFF_SENTENCES) {
-      added.push(sentence);
-    }
-  }
-  const removed: string[] = [];
-  for (const sentence of prev) {
-    if (!currSet.has(sentence) && removed.length < MAX_DIFF_SENTENCES) {
-      removed.push(sentence);
-    }
-  }
-  return { added, removed, unchangedCount };
+const EMPTY_DIFF: ReturnType<typeof diffSentences> = {
+  added: [],
+  addedCount: 0,
+  removed: [],
+  removedCount: 0,
+  unchangedCount: 0,
 };
 
 const countPatterns = (text: string, patterns: readonly RegExp[]): number => {
@@ -103,6 +106,73 @@ const daysBetweenIso = (fromIso: string, toIso: string): number => {
   const fromMs = Date.parse(`${fromIso}T00:00:00Z`);
   const toMs = Date.parse(`${toIso}T00:00:00Z`);
   return Math.round((toMs - fromMs) / 86_400_000);
+};
+
+// ── Share counts across stock splits ───────────────────────────────────────
+
+/** Ratios of common splits; a share count that moves by one of them without a stored split is unknown. */
+const SPLIT_RATIOS = [1.5, 2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 20, 25, 30, 40, 50];
+const SPLIT_TOLERANCE = 0.03;
+const YEAR_MIN_DAYS = 330;
+const YEAR_MAX_DAYS = 400;
+
+/** Shares after for each share before, over the splits with an ex-date in (fromIso, toIso]. */
+const splitFactor = (
+  splits: readonly OpenbbCorporateActionRow[],
+  fromIso: string,
+  toIso: string
+): number =>
+  splits.reduce(
+    (factor, row) =>
+      row.splitNumerator !== null &&
+      row.splitDenominator !== null &&
+      row.splitDenominator > 0 &&
+      row.exDate > fromIso &&
+      row.exDate <= toIso
+        ? (factor * row.splitNumerator) / row.splitDenominator
+        : factor,
+    1
+  );
+
+const looksLikeSplit = (ratio: number): boolean =>
+  SPLIT_RATIOS.some(
+    (split) =>
+      Math.abs(ratio / split - 1) <= SPLIT_TOLERANCE ||
+      Math.abs(ratio * split - 1) <= SPLIT_TOLERANCE
+  );
+
+type SharePoint = Readonly<{ periodEnd: string; value: number }>;
+
+/**
+ * Growth of the share count over about one year in percent, adjusted for stored splits. XBRL keeps the
+ * count as first filed, so an earlier count is in pre-split shares. Null without a count 330 to 400
+ * days before the newest one, or when the change looks like a split that is not stored.
+ */
+const shareGrowthYoYPct = (
+  points: readonly SharePoint[],
+  splits: readonly OpenbbCorporateActionRow[]
+): number | null => {
+  const sorted = [...points].sort((a, b) =>
+    b.periodEnd.localeCompare(a.periodEnd)
+  );
+  const newest = sorted[0];
+  if (newest === undefined) return null;
+  const distance = (point: SharePoint): number =>
+    daysBetweenIso(point.periodEnd, newest.periodEnd);
+  const prior = sorted
+    .filter(
+      (point) =>
+        point.value > 0 &&
+        distance(point) >= YEAR_MIN_DAYS &&
+        distance(point) <= YEAR_MAX_DAYS
+    )
+    .sort((a, b) => Math.abs(distance(a) - 365) - Math.abs(distance(b) - 365))
+    .at(0);
+  if (prior === undefined) return null;
+  const ratio =
+    newest.value /
+    (prior.value * splitFactor(splits, prior.periodEnd, newest.periodEnd));
+  return looksLikeSplit(ratio) ? null : round2((ratio - 1) * 100);
 };
 
 // ── 1. FOMC Statement Diff & SEP Dot-Plot Shift ────────────────────────────
@@ -153,19 +223,19 @@ export const computeFomcDiff = (
 
     const diff =
       previous === undefined
-        ? { added: [], removed: [], unchangedCount: 0 }
+        ? EMPTY_DIFF
         : diffSentences(current.bodyText, previous.bodyText);
 
     const hawkishHitsDelta =
       previous === undefined ? 0 : currentHawk - prevHawk;
     const dovishHitsDelta = previous === undefined ? 0 : currentDove - prevDove;
     const toneScoreDelta = hawkishHitsDelta - dovishHitsDelta;
-    const toneShift =
-      toneScoreDelta > 0
-        ? "hawkish"
-        : toneScoreDelta < 0
-          ? "dovish"
-          : "neutral";
+    let toneShift: "hawkish" | "dovish" | "neutral" | null = null;
+    if (previous !== undefined) {
+      if (toneScoreDelta > 0) toneShift = "hawkish";
+      else if (toneScoreDelta < 0) toneShift = "dovish";
+      else toneShift = "neutral";
+    }
 
     const targetRateCurrent =
       current.targetRateLow !== null && current.targetRateHigh !== null
@@ -188,6 +258,7 @@ export const computeFomcDiff = (
         : null;
 
     statementDiff = {
+      addedCount: diff.addedCount,
       addedSentences: diff.added,
       currentMeetingDate: current.meetingDate,
       currentSourceUrl: current.sourceUrl,
@@ -199,6 +270,7 @@ export const computeFomcDiff = (
       previousSourceUrl: previous?.sourceUrl ?? null,
       previousTitle: previous?.title ?? null,
       previousWordCount: previous?.wordCount ?? null,
+      removedCount: diff.removedCount,
       removedSentences: diff.removed,
       targetRateChangeBps,
       targetRateCurrent,
@@ -306,13 +378,22 @@ export const computeFomcDiff = (
     };
   }
 
+  const unknownDates = [options.meetingDate, options.compareMeetingDate].filter(
+    (day) => day !== undefined && !availableMeetings.includes(day)
+  );
+  let note =
+    "Derived deterministically from public federalreserve.gov FOMC statements and SEP HTML tables (research only).";
+  if (sortedStatements.length === 0 && dotPlotRows.length === 0) {
+    note =
+      "No FOMC statements or SEP dot-plot tables ingested yet; run fed-fomc-text.";
+  } else if (unknownDates.length > 0) {
+    note = `No stored FOMC statement for ${unknownDates.join(" and ")}; availableMeetings lists the stored dates.`;
+  }
+
   return {
     availableMeetings,
     dotPlotShift,
-    note:
-      statementDiff === null && dotPlotShift === null
-        ? "No FOMC statements or SEP dot-plot tables ingested yet; run fed-fomc-text."
-        : "Derived deterministically from public federalreserve.gov FOMC statements and SEP HTML tables (research only).",
+    note,
     researchOnly: true,
     statementDiff,
   };
@@ -372,7 +453,8 @@ const RED_FLAG_FIELDS = [
 ] as const;
 
 const computeForensicQuantChecks = (
-  fundamentals: readonly OpenbbCompanyFundamentalRow[]
+  fundamentals: readonly OpenbbCompanyFundamentalRow[],
+  splits: readonly OpenbbCorporateActionRow[]
 ): OpenbbSecForensicDiffOutput["quantitativeChecks"] => {
   // Prefer annual 10-K rows when available, else newest period rows.
   const annual = fundamentals.filter((row) => row.formType === "10-K");
@@ -405,23 +487,10 @@ const computeForensicQuantChecks = (
   const cashToDebtRatio =
     cash !== null && debt !== null && debt > 0 ? round4(cash / debt) : null;
 
-  let shareDilutionYoYPct: number | null = null;
-  const latestShares = latest?.get("shares_outstanding");
-  if (latestShares !== undefined && latestPeriod !== null) {
-    const priorPeriod = periods.find(
-      (period) =>
-        period !== latestPeriod && daysBetweenIso(period, latestPeriod) >= 270
-    );
-    const priorShares =
-      priorPeriod === undefined
-        ? undefined
-        : byPeriod.get(priorPeriod)?.get("shares_outstanding");
-    if (priorShares !== undefined && priorShares > 0) {
-      shareDilutionYoYPct = round2(
-        ((latestShares - priorShares) / priorShares) * 100
-      );
-    }
-  }
+  const shareDilutionYoYPct = shareGrowthYoYPct(
+    pool.filter((row) => row.metric === "shares_outstanding"),
+    splits
+  );
 
   return {
     accrualsFlag,
@@ -439,7 +508,8 @@ export const computeSecForensicDiff = (
   symbol: string,
   formTypeFilter: "10-K" | "10-Q" | null,
   sections: readonly OpenbbSecForensicSectionRow[],
-  fundamentals: readonly OpenbbCompanyFundamentalRow[]
+  fundamentals: readonly OpenbbCompanyFundamentalRow[],
+  splits: readonly OpenbbCorporateActionRow[] = []
 ): OpenbbSecForensicDiffOutput => {
   const byAccession = new Map<string, OpenbbSecForensicSectionRow[]>();
   for (const row of sections) {
@@ -467,18 +537,21 @@ export const computeSecForensicDiff = (
     );
 
   const current = orderedFilings[0] ?? null;
+  // Only the same form compares: a 10-Q repeats just the changed risk factors of a 10-K.
   const previous =
+    orderedFilings.find(
+      (item) =>
+        item.accessionNumber !== current?.accessionNumber &&
+        item.formType === current?.formType
+    ) ?? null;
+  const missingSections =
     current === null
-      ? null
-      : (orderedFilings.find(
-          (item) =>
-            item.accessionNumber !== current.accessionNumber &&
-            item.formType === current.formType
-        ) ??
-        orderedFilings[1] ??
-        null);
+      ? []
+      : OPENBB_SEC_FORENSIC_SECTIONS.filter(
+          (key) => !current.rows.some((row) => row.sectionKey === key)
+        );
 
-  const quant = computeForensicQuantChecks(fundamentals);
+  const quant = computeForensicQuantChecks(fundamentals, splits);
   const redFlags: OpenbbSecForensicDiffOutput["redFlags"] = [];
   const sectionDiffs: OpenbbSecForensicDiffOutput["sectionDiffs"] = [];
   let rawRisk = 0;
@@ -511,7 +584,7 @@ export const computeSecForensicDiff = (
       const sentenceDiff =
         prevRow !== undefined && contentChanged
           ? diffSentences(currRow.excerpt, prevRow.excerpt)
-          : { added: [], removed: [] };
+          : EMPTY_DIFF;
 
       const redFlagDeltas: OpenbbSecForensicDiffOutput["sectionDiffs"][number]["redFlagDeltas"] =
         [];
@@ -562,11 +635,13 @@ export const computeSecForensicDiff = (
       }
 
       sectionDiffs.push({
+        addedCount: sentenceDiff.addedCount,
         addedSentences: sentenceDiff.added,
         contentChanged,
         currentWordCount: currRow.wordCount,
         previousWordCount: prevRow?.wordCount ?? null,
         redFlagDeltas,
+        removedCount: sentenceDiff.removedCount,
         removedSentences: sentenceDiff.removed,
         sectionKey: currRow.sectionKey,
         wordCountDelta,
@@ -594,7 +669,7 @@ export const computeSecForensicDiff = (
 
   const forensicRiskScore = Math.min(100, Math.max(0, Math.round(rawRisk)));
   let severity: OpenbbSecForensicDiffOutput["severity"];
-  if (current === null && rawRisk === 0) {
+  if (current === null) {
     severity = "insufficient_data";
   } else if (forensicRiskScore >= 60) {
     severity = "high";
@@ -603,7 +678,8 @@ export const computeSecForensicDiff = (
   } else if (forensicRiskScore >= 15) {
     severity = "moderate";
   } else {
-    severity = "low";
+    // An unread section can hide a flag, so a low score proves nothing then.
+    severity = missingSections.length > 0 ? "insufficient_data" : "low";
   }
 
   return {
@@ -619,10 +695,11 @@ export const computeSecForensicDiff = (
           },
     forensicRiskScore,
     formTypeFilter,
+    missingSections,
     note:
       current === null
         ? `No 10-K/10-Q forensic sections stored for ${symbol}; run sec-forensic-filings --symbols ${symbol}.`
-        : "Deterministic forensic diff across SEC EDGAR 10-K/10-Q sections and XBRL fundamentals (research only).",
+        : `Deterministic forensic diff across SEC EDGAR 10-K/10-Q sections and XBRL fundamentals (research only).${missingSections.length > 0 ? ` Not read in this filing: ${missingSections.join(", ")}.` : ""}`,
     previousFiling:
       previous === null
         ? null
@@ -723,7 +800,34 @@ export type ShortSqueezeDilutionInput = Readonly<{
   ftd: readonly OpenbbFtdRow[];
   fundamentals: readonly OpenbbCompanyFundamentalRow[];
   catalysts: readonly OpenbbSecEquityCatalystRow[];
+  splits?: readonly OpenbbCorporateActionRow[];
 }>;
+
+/** One squeeze signal alone (for example short volume) is no basis for a 0-100 score. */
+const MIN_SQUEEZE_SIGNALS = 2;
+const SAME_DEAL_DAYS = 7;
+const AMENDMENT_DAYS = 180;
+
+/** Offerings in the filings: a preliminary and a final supplement, or an S-3 and its S-3/A, are one. */
+const countDistinctOfferings = (
+  rows: readonly OpenbbSecEquityCatalystRow[]
+): number => {
+  const lastFiled = new Map<string, string>();
+  let count = 0;
+  for (const row of [...rows].sort((a, b) =>
+    a.filedOn.localeCompare(b.filedOn)
+  )) {
+    const last = lastFiled.get(row.catalystKind);
+    const window = row.formType.endsWith("/A")
+      ? AMENDMENT_DAYS
+      : SAME_DEAL_DAYS;
+    if (last === undefined || daysBetweenIso(last, row.filedOn) > window) {
+      count += 1;
+    }
+    lastFiled.set(row.catalystKind, row.filedOn);
+  }
+  return count;
+};
 
 export const computeShortSqueezeDilution = ({
   asOfDate,
@@ -732,6 +836,7 @@ export const computeShortSqueezeDilution = ({
   fundamentals,
   shortInterest,
   shortVolume,
+  splits = [],
   symbol,
 }: ShortSqueezeDilutionInput): OpenbbShortSqueezeDilutionOutput => {
   const factors: OpenbbShortSqueezeDilutionOutput["factors"] = [];
@@ -753,11 +858,18 @@ export const computeShortSqueezeDilution = ({
   ): OpenbbCompanyFundamentalRow | undefined => byMetric.get(name)?.[0];
 
   const sharesSeries = byMetric.get("shares_outstanding") ?? [];
-  const latestShares = sharesSeries[0]?.value ?? null;
+  const latestSharePoint = sharesSeries[0];
+  // The filed count in the shares of a later day: FINRA and FTD quantities are post-split at once.
+  const sharesOn = (day: string): number | null =>
+    latestSharePoint === undefined || latestSharePoint.value <= 0
+      ? null
+      : latestSharePoint.value *
+        splitFactor(splits, latestSharePoint.periodEnd, day);
 
   // ── Squeeze signals (max 100 pts across 4 components) ──
   let squeezeEarned = 0;
   let squeezeMax = 0;
+  let squeezeSignals = 0;
 
   // 1. FINRA Short Interest & Days to Cover (max 55 pts: 30 DTC + 25 SI% of shares)
   const siSorted = [...shortInterest].sort((a, b) =>
@@ -784,6 +896,7 @@ export const computeShortSqueezeDilution = ({
   } else {
     availableSignals.push("finra_days_to_cover");
     squeezeMax += 30;
+    squeezeSignals += 1;
     const dtcPts = Math.min(30, Math.round((daysToCover / 10) * 30));
     squeezeEarned += dtcPts;
     factors.push({
@@ -796,9 +909,11 @@ export const computeShortSqueezeDilution = ({
     });
   }
 
+  const sharesAtSettlement =
+    latestSi === null ? null : sharesOn(latestSi.settlementDate);
   const shortInterestPctShares =
-    latestShortPosition !== null && latestShares !== null && latestShares > 0
-      ? round2((latestShortPosition / latestShares) * 100)
+    latestShortPosition !== null && sharesAtSettlement !== null
+      ? round2((latestShortPosition / sharesAtSettlement) * 100)
       : null;
 
   if (shortInterestPctShares === null) {
@@ -806,6 +921,7 @@ export const computeShortSqueezeDilution = ({
   } else {
     availableSignals.push("finra_si_pct_shares");
     squeezeMax += 25;
+    squeezeSignals += 1;
     const siPts = Math.min(25, Math.round((shortInterestPctShares / 25) * 25));
     squeezeEarned += siPts;
     factors.push({
@@ -838,6 +954,7 @@ export const computeShortSqueezeDilution = ({
   } else {
     availableSignals.push("finra_regsho_short_volume");
     squeezeMax += 20;
+    squeezeSignals += 1;
     // Short volume ratio <= 35% -> 0 pts, >= 65% -> 20 pts
     const ratioPts = Math.min(
       20,
@@ -859,18 +976,19 @@ export const computeShortSqueezeDilution = ({
     (row) => daysBetweenIso(row.settlementDate, asOfDate) <= 45
   );
   let recentFtdMaxQty: number | null = null;
-  let recentFtdTotalValueUsd: number | null = null;
+  let recentFtdPeakValueUsd: number | null = null;
   if (recentFtd.length > 0) {
     availableSignals.push("sec_ftd");
     squeezeMax += 25;
+    squeezeSignals += 1;
+    // SEC quantities are outstanding balances, so the days do not add up.
     recentFtdMaxQty = Math.max(...recentFtd.map((row) => row.quantity));
-    recentFtdTotalValueUsd = round2(
-      recentFtd.reduce((sum, row) => sum + row.quantity * (row.price ?? 0), 0)
+    recentFtdPeakValueUsd = round2(
+      Math.max(...recentFtd.map((row) => row.quantity * (row.price ?? 0)))
     );
+    const sharesNow = sharesOn(asOfDate);
     const ftdPctShares =
-      latestShares !== null && latestShares > 0
-        ? (recentFtdMaxQty / latestShares) * 100
-        : null;
+      sharesNow === null ? null : (recentFtdMaxQty / sharesNow) * 100;
     const ftdPts =
       ftdPctShares === null
         ? Math.min(25, Math.round((recentFtdMaxQty / 500_000) * 25))
@@ -878,7 +996,7 @@ export const computeShortSqueezeDilution = ({
     squeezeEarned += ftdPts;
     factors.push({
       code: "sec:ftd_pressure",
-      detail: `Peak 45d SEC FTD is ${recentFtdMaxQty.toLocaleString("en-US")} shares ($${recentFtdTotalValueUsd.toLocaleString("en-US")} cumulative).`,
+      detail: `Peak 45d SEC FTD is ${recentFtdMaxQty.toLocaleString("en-US")} shares (peak value $${recentFtdPeakValueUsd.toLocaleString("en-US")}).`,
       dimension: "squeeze",
       maxPoints: 25,
       points: ftdPts,
@@ -898,7 +1016,7 @@ export const computeShortSqueezeDilution = ({
       row.catalystKind !== "ipo_lockup_expiry" &&
       daysBetweenIso(row.filedOn, asOfDate) <= 365
   );
-  const activeShelfOrAtmCount = recentOfferings.length;
+  const activeShelfOrAtmCount = countDistinctOfferings(recentOfferings);
   const hasAtm = recentOfferings.some(
     (row) => row.catalystKind === "atm_offering"
   );
@@ -915,7 +1033,7 @@ export const computeShortSqueezeDilution = ({
       detail:
         activeShelfOrAtmCount === 0
           ? "No active S-3/ATM/secondary filings in past 365 days."
-          : `${activeShelfOrAtmCount} active shelf/ATM/secondary filing(s) in past 365 days${hasAtm ? " (includes active ATM)" : ""}.`,
+          : `${activeShelfOrAtmCount} active shelf/ATM/secondary offering(s) in past 365 days${hasAtm ? " (includes active ATM)" : ""}.`,
       dimension: "dilution",
       maxPoints: 40,
       points: shelfPts,
@@ -936,8 +1054,9 @@ export const computeShortSqueezeDilution = ({
     .sort((a, b) => a - b);
   const upcomingLockupDays = upcomingLockups[0] ?? null;
 
+  // The 20 points count with every read filing list: no lockup is 0 of 20, not a missing signal.
+  if (catalysts.length > 0) dilutionMax += 20;
   if (upcomingLockupDays !== null) {
-    dilutionMax += 20;
     const lockupPts =
       upcomingLockupDays <= 30 ? 20 : upcomingLockupDays <= 90 ? 12 : 4;
     dilutionEarned += lockupPts;
@@ -952,35 +1071,25 @@ export const computeShortSqueezeDilution = ({
   }
 
   // 6. YoY Share Count Growth from SEC XBRL (max 20 pts)
-  let shareCountYoYGrowthPct: number | null = null;
-  if (sharesSeries.length >= 2) {
-    const newest = sharesSeries[0] as OpenbbCompanyFundamentalRow;
-    const prior = sharesSeries.find(
-      (row) => daysBetweenIso(row.periodEnd, newest.periodEnd) >= 270
-    );
-    if (prior !== undefined && prior.value > 0) {
-      shareCountYoYGrowthPct = round2(
-        ((newest.value - prior.value) / prior.value) * 100
-      );
-      availableSignals.push("sec_xbrl_share_growth");
-      dilutionMax += 20;
-      const growthPts =
-        shareCountYoYGrowthPct <= 2
-          ? 0
-          : Math.min(20, Math.round((shareCountYoYGrowthPct / 25) * 20));
-      dilutionEarned += growthPts;
-      factors.push({
-        code: "sec:share_count_growth",
-        detail: `XBRL shares outstanding changed ${shareCountYoYGrowthPct >= 0 ? "+" : ""}${shareCountYoYGrowthPct}% YoY.`,
-        dimension: "dilution",
-        maxPoints: 20,
-        points: growthPts,
-        source: "sec_edgar",
-      });
-    }
-  }
+  const shareCountYoYGrowthPct = shareGrowthYoYPct(sharesSeries, splits);
   if (shareCountYoYGrowthPct === null) {
     missingSignals.push("sec_xbrl_share_growth");
+  } else {
+    availableSignals.push("sec_xbrl_share_growth");
+    dilutionMax += 20;
+    const growthPts =
+      shareCountYoYGrowthPct <= 2
+        ? 0
+        : Math.min(20, Math.round((shareCountYoYGrowthPct / 25) * 20));
+    dilutionEarned += growthPts;
+    factors.push({
+      code: "sec:share_count_growth",
+      detail: `XBRL shares outstanding changed ${shareCountYoYGrowthPct >= 0 ? "+" : ""}${shareCountYoYGrowthPct}% YoY.`,
+      dimension: "dilution",
+      maxPoints: 20,
+      points: growthPts,
+      source: "sec_edgar",
+    });
   }
 
   // 7. Cash burn runway from SEC XBRL cash & operating cash flow (max 20 pts)
@@ -1024,7 +1133,9 @@ export const computeShortSqueezeDilution = ({
   }
 
   const squeezeScore =
-    squeezeMax > 0 ? Math.round((squeezeEarned / squeezeMax) * 100) : null;
+    squeezeSignals >= MIN_SQUEEZE_SIGNALS
+      ? Math.round((squeezeEarned / squeezeMax) * 100)
+      : null;
   const dilutionScore =
     dilutionMax > 0 ? Math.round((dilutionEarned / dilutionMax) * 100) : null;
   const squeezeBand = scoreBand(squeezeScore);
@@ -1069,7 +1180,7 @@ export const computeShortSqueezeDilution = ({
       impliedCashRunwayMonths,
       latestShortPosition,
       recentFtdMaxQty,
-      recentFtdTotalValueUsd,
+      recentFtdPeakValueUsd,
       shareCountYoYGrowthPct,
       shortInterestChangePct,
       shortInterestPctShares,

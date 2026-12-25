@@ -18,8 +18,10 @@ from vertex_openbb.jobs.sec_catalyst_text import (
     parse_lockup_days,
     parse_offering_amount_usd,
     parse_shares_offered,
+    prospectus_date,
 )
 from vertex_openbb.jobs.sec_catalysts import classify_catalyst_filing, main_tickers, parse_efts_ipo_hits
+from vertex_openbb.jobs.fomc_text import parse_fomc_statement, parse_sep_projection_table
 from vertex_openbb.jobs.sec_forensic import count_red_flags, extract_forensic_sections
 from vertex_openbb.upstream import Upstream, UpstreamError
 
@@ -78,6 +80,13 @@ def _classify(form: str, text: str) -> dict[str, Any] | None:
         ),
         ("We will not sell shares for 90 days after the date of this prospectus, and our holders will not sell shares "
          "for 180 days after the date of this prospectus.", 180),
+        # The issuer's shorter standstill is named more often than the holders' window.
+        (
+            "We have agreed not to sell shares for three months from the closing of this offering. "
+            "We have agreed not to sell units for three months from the closing of this offering. "
+            "Our officers, directors and 10% holders agreed to a lock-up for six months from the date of this prospectus.",
+            183,
+        ),
         ("The lock-up lasts 12 days after pricing and 2000 days after the offering.", None),
     ],
 )
@@ -153,6 +162,44 @@ def test_ipo_spac_and_follow_on_rows() -> None:
     assert dated is not None and dated["eventDate"] is None and dated["lockupDays"] == 180
     resale = _classify("S-1", "PROSPECTUS The selling stockholders may resell 2,000,000 shares of common stock.")
     assert resale is not None and resale["catalystKind"] == "resale_registration"
+
+
+def test_direct_listings_and_resales_get_no_assumed_lockup() -> None:
+    listing = _classify(
+        "424B4",
+        "PROSPECTUS This prospectus relates to the registration of the resale of up to 70,728,866 shares of common stock "
+        "by our registered stockholders. Prior to this offering, there has been no public market for our common stock.",
+    )
+    assert listing is not None
+    assert (listing["catalystKind"], listing["lockupDays"], listing["eventDate"]) == ("resale_registration", None, "2026-06-18")
+
+    primary = _classify(
+        "424B5",
+        "PROSPECTUS SUPPLEMENT We are offering 17,000,000 shares of our common stock. Contents: SELLING SECURITYHOLDERS 12",
+    )
+    assert primary is not None and primary["catalystKind"] == "secondary_offering"
+    holders = _classify("424B5", "PROSPECTUS SUPPLEMENT The selling stockholders are offering 8,000,000 shares of common stock.")
+    assert holders is not None and holders["catalystKind"] == "resale_registration"
+
+    form_page = "FORM S-3 REGISTRATION STATEMENT " + "check the following box " * 150
+    shelf = _classify("S-3ASR", form_page + "\nPROSPECTUS\nCommon stock. In addition, any selling securityholder may sell shares.")
+    assert shelf is not None and shelf["catalystKind"] == "shelf_registration"
+    resale = _classify("S-3", form_page + "\nPROSPECTUS\nThe selling stockholders may sell 7,428,040 shares of common stock.")
+    assert resale is not None and resale["catalystKind"] == "resale_registration"
+
+
+def test_lockup_starts_on_the_prospectus_date() -> None:
+    assert prospectus_date("The date of this prospectus is June 16, 2026.", "2026-06-18") == "2026-06-16"
+    # An older base prospectus, a later date and a bad date are not the start.
+    assert prospectus_date("Prospectus dated February 6, 2026", "2026-06-18") == "2026-06-18"
+    assert prospectus_date("prospectus dated Junk 99, 2026", "2026-06-18") == "2026-06-18"
+    row = _classify("424B4", IPO_COVER + LOCKUP_180 + "The date of this prospectus is June 16, 2026.")
+    assert row is not None and row["eventDate"] == "2026-12-13"
+
+
+def test_a_concurrent_private_placement_is_not_the_offering_size() -> None:
+    text = "PROSPECTUS 27,858,585 ordinary shares. In a concurrent private placement we will sell $68,760,000 of ordinary shares."
+    assert parse_offering_amount_usd(text) is None
 
 
 def test_atm_is_read_from_the_headline_only() -> None:
@@ -269,6 +316,89 @@ def test_efts_gives_up_with_a_warning(message: str, calls: int) -> None:
     assert len(up.efts_calls) == calls
 
 
+def test_efts_keeps_the_pages_it_read() -> None:
+    class SecondPageDown(_EftsUp):
+        async def http_text(self, url: str, headers: Any = None, *, max_bytes: int | None = None) -> str | None:
+            if "&from=100" in url:
+                raise UpstreamError("error", "HTTP 500 from efts")
+            return await super().http_text(url, headers, max_bytes=max_bytes)
+
+    doc = _run(SecondPageDown(failures=0))
+    assert len(doc["tables"][0]["rows"]) == 100
+    assert any("sec efts ipo page 2: HTTP 500" in warning for warning in doc["warnings"])
+
+
+def test_efts_warns_when_a_run_cannot_read_everything(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sec_catalysts, "_EFTS_MAX_PAGES", 1)
+    assert any("more prospectuses than one run reads" in warning for warning in _run(_EftsUp(failures=0))["warnings"])
+
+
+class _RefusingUp(_EftsUp):
+    """SEC refuses every document (HTTP 403)."""
+
+    def __init__(self, refused: str) -> None:
+        super().__init__(failures=0)
+        self.refused = refused
+        self.refusals = 0
+
+    async def http_text(self, url: str, headers: Any = None, *, max_bytes: int | None = None) -> str | None:
+        if self.refused in url:
+            self.refusals += 1
+            raise UpstreamError("forbidden", "HTTP 403 from sec")
+        if "submissions" in url:
+            recent = {
+                "form": ["424B4", "10-K", "S-3"],
+                "accessionNumber": [f"0001888888-26-90000{n}" for n in range(3)],
+                "filingDate": ["2026-09-01"] * 3,
+                "reportDate": ["2026-06-30"] * 3,
+                "primaryDocument": ["tracked.htm", "tracked-10k.htm", "tracked-s3.htm"],
+            }
+            return json.dumps({"name": "Alpha", "filings": {"recent": recent}})
+        return await super().http_text(url, headers, max_bytes=max_bytes)
+
+
+@pytest.mark.parametrize(
+    ("job", "refused"),
+    [
+        ("sec-equity-catalysts", "submissions"),
+        ("sec-equity-catalysts", "tracked"),
+        ("sec-equity-catalysts", "ipo.htm"),
+        ("sec-forensic-filings", "submissions"),
+        ("sec-forensic-filings", "tracked"),
+    ],
+)
+def test_jobs_stop_at_the_first_refusal(job: str, refused: str) -> None:
+    up = _RefusingUp(refused)
+    cli.run(
+        [job],
+        env={"VERTEX_RESEARCH_CONTACT_EMAIL": "research@example.test", "OPENBB_STOCK_UNIVERSE": "ALPH,BETA"},
+        up=up,
+        stdout=io.StringIO(),
+        stderr=io.StringIO(),
+        today=date(2026, 12, 22),
+    )
+    assert up.refusals == 1
+
+
+@pytest.mark.parametrize("job", ["sec-equity-catalysts", "sec-forensic-filings"])
+def test_null_filings_do_not_stop_the_job(job: str) -> None:
+    class NullFilings(_EftsUp):
+        async def http_text(self, url: str, headers: Any = None, *, max_bytes: int | None = None) -> str | None:
+            if "submissions" in url:
+                return json.dumps({"name": "Alpha", "filings": None})
+            return await super().http_text(url, headers, max_bytes=max_bytes)
+
+    rc = cli.run(
+        [job, "--symbols", "ALPH"],
+        env={"VERTEX_RESEARCH_CONTACT_EMAIL": "research@example.test"},
+        up=NullFilings(failures=0),
+        stdout=io.StringIO(),
+        stderr=io.StringIO(),
+        today=date(2026, 12, 22),
+    )
+    assert rc == cli.EXIT_OK
+
+
 def test_efts_empty_first_page_is_a_failure() -> None:
     class EmptyUp(_EftsUp):
         async def http_text(self, url: str, headers: Any = None, *, max_bytes: int | None = None) -> str | None:
@@ -284,6 +414,10 @@ def test_material_weakness_counts_stated_weaknesses_only() -> None:
         "Management did not identify any material weakness."
     )
     assert count_red_flags(boilerplate)["materialWeaknessHits"] == 0
+    definition = "A material weakness is a deficiency, or a combination of deficiencies, in internal control."
+    assert count_red_flags(definition)["materialWeaknessHits"] == 0
+    constitutes = "We did not maintain effective controls over access, which constitutes a material weakness."
+    assert count_red_flags(constitutes)["materialWeaknessHits"] == 1
     stated = (
         "We identified a material weakness in our controls over revenue. "
         "Our disclosure controls and procedures were not effective because of the material weaknesses described below."
@@ -294,10 +428,110 @@ def test_material_weakness_counts_stated_weaknesses_only() -> None:
 def test_auditor_controls_stops_at_the_auditor_signature() -> None:
     report = "Report of Independent Registered Public Accounting Firm\nOpinion text.\nWe have served as the Company's auditor since 2013."
     notes = "\n".join(["Notes to the financial statements about leases."] * 200)
-    item_9a = "Item 9A. Controls and Procedures\nOur controls were effective.\nItem 9B. Other Information\nNone."
+    item_9a = "Item 9A. Controls and Procedures\nOur controls were effective. Management evaluated the design and operation of all internal controls.\nItem 9B. Other Information\nNone."
     controls = extract_forensic_sections("\n".join([report, notes, item_9a]), "10-K")["auditor_controls"]
     assert "Our controls were effective." in controls and "auditor since 2013" in controls
     assert "Notes to the financial statements" not in controls
     # Without the closing line the report is left out; Item 9A stays.
     unsigned = "\n".join(["Report of Independent Registered Public Accounting Firm", notes, item_9a])
     assert extract_forensic_sections(unsigned, "10-K")["auditor_controls"].startswith("Item 9A.")
+
+
+RISK_BODY = "Our business depends on suppliers that may not deliver parts on time or at an acceptable cost. "
+
+
+@pytest.mark.parametrize("heading", ["Item 1A\u2014Risk Factors", "Item 1A. Risk Factors", "ITEM 1A \u2013 RISK FACTORS"])
+def test_sections_skip_the_table_of_contents(heading: str) -> None:
+    contents = "Item 1A.\nRisk Factors\n9\nItem 1B.\nUnresolved Staff Comments\n24\nItem 2.\nProperties\n25"
+    # Longer than 120,000 characters, as in the 10-K of a large filer.
+    body = f"{heading}\n{RISK_BODY * 2_000}\nItem 1B\u2014Unresolved Staff Comments\nNone."
+    risk = extract_forensic_sections(f"{contents}\n{body}", "10-K")["risk_factors"]
+    assert risk.startswith(heading) and len(risk) > 180_000
+
+
+def test_sections_without_text_or_end_heading() -> None:
+    contents_only = "Item 1A.\nRisk Factors\n9\nItem 1B.\nUnresolved Staff Comments\n24"
+    assert "risk_factors" not in extract_forensic_sections(contents_only, "10-K")
+    # The usual next heading is missing: the section ends at the next item of any number.
+    other_end = f"Item 1A. Risk Factors\n{RISK_BODY}\nItem 3. Legal Proceedings\nNone."
+    risk = extract_forensic_sections(other_end, "10-K")["risk_factors"]
+    assert "suppliers" in risk and "Legal" not in risk
+
+
+def test_missing_sections_are_reported() -> None:
+    class NoSections(_EftsUp):
+        async def http_text(self, url: str, headers: Any = None, *, max_bytes: int | None = None) -> str | None:
+            if "submissions" in url:
+                recent = {
+                    "form": ["10-K"],
+                    "accessionNumber": ["0001888888-26-000001"],
+                    "filingDate": ["2026-09-01"],
+                    "reportDate": ["2026-06-30"],
+                    "primaryDocument": ["k.htm"],
+                }
+                return json.dumps({"name": "Alpha", "filings": {"recent": recent}})
+            if "Archives" in url:
+                return f"<p>Item 1A. Risk Factors</p><p>{RISK_BODY}</p><p>Item 1B. Unresolved Staff Comments</p>"
+            return await super().http_text(url, headers, max_bytes=max_bytes)
+
+    out = io.StringIO()
+    cli.run(
+        ["sec-forensic-filings", "--symbols", "ALPH"],
+        env={"VERTEX_RESEARCH_CONTACT_EMAIL": "research@example.test"},
+        up=NoSections(),
+        stdout=out,
+        stderr=io.StringIO(),
+        today=date(2026, 12, 22),
+    )
+    doc = json.loads(out.getvalue())
+    assert [row["sectionKey"] for row in doc["tables"][0]["rows"]] == ["risk_factors"]
+    assert any("section not found: mda, auditor_controls" in warning for warning in doc["warnings"])
+
+
+FED_PAGE = """<html><head><title>{title}</title></head><body><div id="article">
+<p>December 09, 2026</p><h3 class="title">{title}</h3><p>For release at 2:00 p.m. EST</p><p>Share</p>
+<p>{text}</p></div></body></html>"""
+
+
+def test_only_policy_statements_without_the_page_head() -> None:
+    url = "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261209a.htm"
+    text = "The Committee decided to raise the target range for the federal funds rate by 1/4 percentage point to 4 to 4-1/4 percent."
+    row = parse_fomc_statement(FED_PAGE.format(title="Federal Reserve issues FOMC statement", text=text), "2026-12-09", url)[0]
+    assert (row["bodyText"], row["targetRateLow"], row["targetRateHigh"]) == (text, 4.0, 4.25)
+    other = "FOMC announces approval of updates to its Statement on Longer-Run Goals and Monetary Policy Strategy"
+    assert parse_fomc_statement(FED_PAGE.format(title=other, text=text), "2025-08-22", url) == []
+
+
+class _FedUp(Upstream):
+    def __init__(self, title: str, text: str) -> None:
+        super().__init__()
+        self.page = FED_PAGE.format(title=title, text=text)
+
+    async def http_text(self, url: str, headers: Any = None, *, max_bytes: int | None = None) -> str | None:
+        if "fomccalendars" in url:
+            return "".join(f'<a href="/newsevents/pressreleases/monetary202612{day:02d}a.htm">x</a>' for day in (8, 9))
+        return self.page
+
+
+@pytest.mark.parametrize(
+    ("title", "text", "cap", "warning"),
+    [
+        ("Federal Reserve issues FOMC statement", "The Committee met today and discussed the economy.", 40, "no federal funds target range"),
+        ("Other release", "The Committee met today and discussed the economy.", 40, "no linked page gave a policy statement"),
+        ("Federal Reserve issues FOMC statement", "The Committee met today and discussed the economy.", 1, "only the newest 1 are read"),
+    ],
+)
+def test_fomc_job_warns(title: str, text: str, cap: int, warning: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("vertex_openbb.jobs.fomc_text.MAX_STATEMENTS", cap)
+    out = io.StringIO()
+    cli.run(["fed-fomc-text"], up=_FedUp(title, text), stdout=out, stderr=io.StringIO(), today=date(2026, 12, 22))
+    assert any(warning in item for item in json.loads(out.getvalue())["warnings"])
+
+
+def test_sep_range_with_one_number_is_both_ends() -> None:
+    html = """<table>
+    <tr><th rowspan="2">Variable</th><th colspan="2">Median</th><th colspan="2">Range</th></tr>
+    <tr><th>2026</th><th>2027</th><th>2026</th><th>2027</th></tr>
+    <tr><td>Federal funds rate</td><td>4.1</td><td>4.4</td><td>4.1</td><td>3.9\u20134.9</td></tr></table>"""
+    rows = parse_sep_projection_table(html, "2026-12-09", "https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20261209.htm")
+    assert [(row["horizon"], row["rangeLow"], row["rangeHigh"]) for row in rows] == [("2026", 4.1, 4.1), ("2027", 3.9, 4.9)]

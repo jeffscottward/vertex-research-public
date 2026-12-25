@@ -11,7 +11,7 @@ rig user timer vertex-openbb.timer (every 5 min) -> tick-runner, steps file (one
   -> bun scripts/openbb/tick.ts <job>
        -> services/openbb (pinned OpenBB Platform, python -I) prints one JSON document per table
        -> Zod contract (packages/api/src/contracts/openbb.ts) checks every row
-       -> oRPC openbb.ingest (agent WRITE key, operator only), chunks of <= 2,000 rows
+       -> oRPC openbb.ingest (agent WRITE key, operator only), chunks of <= 2,000 rows and 900 KB
             -> Drizzle repository (packages/db/src/server/openbb.ts) -> Postgres (upsert by key)
        -> oRPC openbb.recordRun (one row in openbb_ingest_runs per job run)
 reads: oRPC openbb.* (operator, read-only) -> /markets, /flow, /stock/[symbol], MCP tools
@@ -690,9 +690,11 @@ by three keyless primary-source collectors (`docs/vertex-rebuild/designs/free-ed
   and per-horizon dot-plot median shifts through `openbb.fomcDiff` / MCP `openbb_fomc_diff`.
 - `sec-forensic-filings` -> `openbb_sec_forensic_sections`: fetches primary SEC EDGAR 10-K and 10-Q
   HTML filings via `sec_guard` (Stage 8), extracts Item 1A Risk Factors, MD&A, and Auditor/Controls
-  sections, hashes full section text, stores bounded excerpts, and counts 8 deterministic forensic
+  sections, hashes and stores the section text (at most 400,000 characters), and counts 8 deterministic forensic
   red-flag categories. A material weakness counts only when the filing states one, not the auditor's
-  standard "risk that a material weakness exists". Combined with `openbb_company_fundamentals` (Sloan accruals ratio and YoY
+  standard "risk that a material weakness exists". A section that cannot be found gives a run warning
+  and a `missingSections` entry, and the severity is then never `low`. Only filings of the same form
+  are compared. Combined with `openbb_company_fundamentals` (Sloan accruals ratio and YoY
   share dilution) through `openbb.secForensicDiff` / MCP `openbb_sec_forensic_diff`.
 - `sec-equity-catalysts` -> `openbb_sec_equity_catalysts`: reads the S-1, S-1/A, F-1, 424B4, S-3,
   S-3ASR, S-3/A, F-3 and 424B5 filings of the tracked symbols and, market-wide, the IPO prospectuses of
@@ -701,6 +703,8 @@ by three keyless primary-source collectors (`docs/vertex-rebuild/designs/free-ed
   - A lockup window counts only when it runs from the prospectus or the offering. The 90-day waits of
     Rules 144 and 701 and over-allotment options are not lockups. An IPO that states no window gets
     `assumed_180d`; a SPAC lockup that runs from the business combination stays undated.
+  - A lockup starts on the printed prospectus date. Windows of officers, directors and holders win over
+    the shorter standstill of the issuer. Direct listings and resales never get an assumed window.
   - Offerings of only debt (notes, bonds, debt shelves) dilute nobody and give no row.
   - `offeringAmountUsd` and `sharesOffered` are null when the cover does not state them.
   - SEC full-text search often answers HTTP 500; a page is tried up to 4 times. A full run takes about
@@ -708,6 +712,8 @@ by three keyless primary-source collectors (`docs/vertex-rebuild/designs/free-ed
 - `openbb.shortSqueezeDilution` / MCP `openbb_short_squeeze_dilution`: synthesizes stored FINRA
   short interest, FINRA Reg SHO daily short volume, SEC FTDs, SEC XBRL share count growth and cash
   runway, and active SEC S-3/ATM/lockup filings into transparent 0-100 squeeze and dilution scores.
+  Share growth compares counts about one year apart and is adjusted for stored
+  splits; a change that looks like an unstored split counts as unknown. A squeeze score needs two signals.
   Strictly research context only; Vertex never opens share positions or places orders from catalyst
   scores.
 

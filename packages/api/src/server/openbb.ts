@@ -80,6 +80,7 @@ const SEC_13F_ACCESSIONS_LIMIT = 5000;
 const SEC_FORM4_LIMIT = 50;
 const FTD_LIMIT = 60;
 const SHORTS_FTD_LIMIT = 500;
+const SPLITS_LIMIT = 100;
 /** Default history of openbb.macro and daily openbb.factors (a year with margin). */
 const DEFAULT_HISTORY_DAYS = 400;
 /** Default history of monthly openbb.factors (ten years). */
@@ -984,15 +985,17 @@ const secForensicDiff = api.openbb.secForensicDiff
   .handler(async ({ context, input, errors }) => {
     const { openbb } = repositoriesFor(context, errors as unknown as Failures);
     const formType = input.formType ?? null;
-    const [sections, fundamentalRows] = await Promise.all([
+    const [sections, fundamentalRows, splits] = await Promise.all([
       openbb.secForensicSections(input.symbol, formType, 24),
       openbb.companyFundamentals(input.symbol, null, 200),
+      openbb.corporateActions(input.symbol, "split", null, SPLITS_LIMIT),
     ]);
     return computeSecForensicDiff(
       input.symbol,
       formType,
       sections,
-      fundamentalRows
+      fundamentalRows,
+      splits
     );
   });
 
@@ -1001,6 +1004,7 @@ const ipoLockupCalendar = api.openbb.ipoLockupCalendar
   .handler(async ({ context, input, errors }) => {
     const { openbb } = repositoriesFor(context, errors as unknown as Failures);
     const rows = await openbb.secEquityCatalysts({
+      asOf: nyDate(0),
       fromDate: input.fromDate ?? null,
       kinds: input.kinds ?? null,
       limit: input.limit,
@@ -1017,20 +1021,28 @@ const shortSqueezeDilution = api.openbb.shortSqueezeDilution
     const asOfDate = nyDate(0);
     const from180d = nyDate(-180);
     const from60d = nyDate(-60);
-    const [shortInterest, shortVolume, ftd, fundamentalRows, catalysts] =
-      await Promise.all([
-        openbb.shortInterest(input.symbol, from180d),
-        openbb.shortVolume(input.symbol, from60d),
-        openbb.ftd(input.symbol, from60d, SHORTS_FTD_LIMIT),
-        openbb.companyFundamentals(input.symbol, null, 200),
-        openbb.secEquityCatalysts({
-          fromDate: nyDate(-365),
-          kinds: null,
-          limit: 200,
-          symbol: input.symbol,
-          toDate: null,
-        }),
-      ]);
+    const [
+      shortInterest,
+      shortVolume,
+      ftd,
+      fundamentalRows,
+      catalysts,
+      splits,
+    ] = await Promise.all([
+      openbb.shortInterest(input.symbol, from180d),
+      openbb.shortVolume(input.symbol, from60d),
+      openbb.ftd(input.symbol, from60d, SHORTS_FTD_LIMIT),
+      openbb.companyFundamentals(input.symbol, null, 200),
+      openbb.secEquityCatalysts({
+        asOf: asOfDate,
+        fromDate: nyDate(-365),
+        kinds: null,
+        limit: 200,
+        symbol: input.symbol,
+        toDate: null,
+      }),
+      openbb.corporateActions(input.symbol, "split", null, SPLITS_LIMIT),
+    ]);
     return computeShortSqueezeDilution({
       asOfDate,
       catalysts,
@@ -1038,6 +1050,7 @@ const shortSqueezeDilution = api.openbb.shortSqueezeDilution
       fundamentals: fundamentalRows,
       shortInterest,
       shortVolume,
+      splits,
       symbol: input.symbol,
     });
   });

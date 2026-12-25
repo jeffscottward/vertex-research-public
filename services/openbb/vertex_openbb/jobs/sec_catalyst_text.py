@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from datetime import date, datetime, timedelta
 
 from ..values import rounded
 
@@ -39,6 +40,20 @@ _IPO_RE = re.compile(
     r"|\binitial\s+public\s+offering\s+price\s+(?:is|will\s+be|per)\b",
     re.IGNORECASE,
 )
+_DIRECT_LISTING_RE = re.compile(
+    r"\bdirect\s+listing\b|\b(?:registration|registering)\s+(?:of\s+)?the\s+resale\b|\brelates\s+to\s+the\s+(?:re)?sale\b[^.]{0,200}?"
+    r"\b(?:selling|registered)\s+(?:stock|share|security)holders?\b",
+    re.IGNORECASE,
+)
+# "Any selling securityholder may ..." is boilerplate of a universal shelf.
+_HOLDERS_SELL_RE = re.compile(
+    r"(?<!\bany\s)\bselling\s+(?:stock|share|security)holders?\b|\bresale\s+(?:by|of|from\s+time\s+to\s+time)\b", re.IGNORECASE
+)
+_WE_SELL_RE = re.compile(
+    r"\bwe\s+(?:are|may|will)\s+(?:\w+,?\s+){0,8}?(?:offer(?:ing)?|sell(?:ing)?|issu(?:e|ing))\b(?!\s+any\b)", re.IGNORECASE
+)
+# A registration statement opens with the form page; the prospectus cover follows it.
+_PROSPECTUS_START_RE = re.compile(r"^\W{0,3}(?:preliminary\s+|base\s+)?prospectus\b", re.IGNORECASE | re.MULTILINE)
 _SPAC_RE = re.compile(r"\bblank\s+check\s+company\b|\binitial\s+business\s+combination\b", re.IGNORECASE)
 
 # A debt security in the headline of a prospectus supplement: "4.600% NOTES DUE 2029".
@@ -67,6 +82,7 @@ _TABLE_AMOUNT_RES = (
     # Filing-fee table: "Total Offering Amounts: $ 15,132,000,000.00".
     re.compile(r"\btotal\s+offering\s+amounts?\s*:?\s*" + _MONEY, re.IGNORECASE),
 )
+_OTHER_DEAL_RE = re.compile(r"\b(?:private\s+placement|concurrent(?:ly)?)\b", re.IGNORECASE)
 _HEADLINE_AMOUNT_RES = (
     re.compile(
         r"\baggregate\s+(?:\w+\s+){0,2}offering\s+(?:price|amount|proceeds)\s+(?:of\s+)?(?:up\s+to\s+)?" + _MONEY,
@@ -118,6 +134,17 @@ _OTHER_CLOCK_RE = re.compile(
     re.IGNORECASE,
 )
 
+_HOLDERS_RE = re.compile(
+    r"\b(?:officers|directors|sponsor|insiders|founders|(?:stock|share|security|equity)?holders|lock-up\s+parties)\b", re.IGNORECASE
+)
+_PROSPECTUS_DATE_RE = re.compile(
+    r"\b(?:date\s+of\s+this\s+prospectus(?:\s+supplement)?\s+is|prospectus(?:\s+supplement)?\s+(?:is\s+)?dated)\s+"
+    r"([A-Z][a-z]+\s+\d{1,2},\s+\d{4})",
+    re.IGNORECASE,
+)
+_MAX_FILING_DELAY_DAYS = 7
+
+
 def _value(number: str, unit: str | None) -> float:
     return float(number.replace(",", "")) * _MULTIPLIERS.get((unit or "").lower(), 1.0)
 
@@ -132,6 +159,24 @@ def is_spac(text: str) -> bool:
     return _SPAC_RE.search(text[:COVER_CHARS]) is not None
 
 
+def prospectus_headline(text: str) -> str:
+    """The opening of the prospectus cover, behind the form page of a registration statement."""
+    start = _PROSPECTUS_START_RE.search(text[:40_000])
+    begin = start.start() if start else 0
+    return text[begin : begin + HEADLINE_CHARS]
+
+
+def is_direct_listing(text: str) -> bool:
+    """The cover registers existing shares of holders for a listing without an offering by the issuer."""
+    return _DIRECT_LISTING_RE.search(text[:HEADLINE_CHARS]) is not None
+
+
+def is_resale(text: str) -> bool:
+    """The headline offers shares of existing holders and none of the issuer."""
+    headline = prospectus_headline(text)
+    return _HOLDERS_SELL_RE.search(headline) is not None and _WE_SELL_RE.search(headline) is None
+
+
 def is_debt_only(text: str) -> bool:
     """The headline offers notes, bonds or debentures and names no equity or convertible security."""
     head = text[:_DEBT_SCAN_CHARS]
@@ -144,11 +189,15 @@ def parse_offering_amount_usd(text: str) -> float | None:
     for patterns, chars in scans:
         for pattern in patterns:
             for match in pattern.finditer(text[:chars]):
+                if _OTHER_DEAL_RE.search(text[max(0, match.start() - 150) : match.start()]):
+                    continue
                 value = _value(match.group(1), match.group(2))
                 if 100_000.0 <= value <= 1_000_000_000_000.0:
                     return rounded(value, 2)
     headline = _LEADING_AMOUNT_RE.search(text[:700])
-    return rounded(_value(headline.group(1), None), 2) if headline else None
+    if headline is None or _OTHER_DEAL_RE.search(text[: headline.start()]):
+        return None
+    return rounded(_value(headline.group(1), None), 2)
 
 
 def parse_shares_offered(text: str) -> float | None:
@@ -168,10 +217,11 @@ def parse_shares_offered(text: str) -> float | None:
 def parse_lockup_days(text: str) -> int | None:
     """The lockup window in days (30..1095) that runs from this offering, or None. Six months = 183 days.
 
-    A prospectus repeats the window several times, so the most frequent one wins; a tie goes to the
-    longer window (the holders' lockup, not the shorter one of the issuer).
+    A prospectus repeats the window several times. Windows of officers, directors and holders win over
+    the often shorter standstill of the issuer; then the most frequent one wins, a tie the longer one.
     """
     votes: Counter[int] = Counter()
+    holder_votes: Counter[int] = Counter()
     for match in _WINDOW_RE.finditer(text):
         if match.group(1):
             days = int(match.group(1))
@@ -191,6 +241,22 @@ def parse_lockup_days(text: str) -> int | None:
         if _OTHER_CLOCK_RE.search(before[-160:]) or _OTHER_CLOCK_RE.search(after[:110]):
             continue
         votes[days] += 1
-    if not votes:
+        if _HOLDERS_RE.search(re.split(r"[.;]\s", before)[-1]):
+            holder_votes[days] += 1
+    counted = holder_votes or votes
+    if not counted:
         return None
-    return max(votes, key=lambda days: (votes[days], days))
+    return max(counted, key=lambda days: (counted[days], days))
+
+
+def prospectus_date(text: str, filed_on: str) -> str:
+    """The date printed on the prospectus when it is at most a week before the filing, else the filing date."""
+    filed = date.fromisoformat(filed_on)
+    for match in _PROSPECTUS_DATE_RE.finditer(text):
+        try:
+            printed = datetime.strptime(re.sub(r"\s+", " ", match.group(1)), "%B %d, %Y").date()
+        except ValueError:
+            continue
+        if timedelta(0) <= filed - printed <= timedelta(days=_MAX_FILING_DELAY_DAYS):
+            return printed.isoformat()
+    return filed_on

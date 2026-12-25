@@ -88,3 +88,16 @@ were fixed and checked on about 250 real EDGAR filings:
 |`EFFECT` notices counted the same shelf twice|`EFFECT` is not collected|
 |Every audited 10-K had a "material weakness" hit from standard auditor wording|0 hits for AAPL and GME, 7 to 19 for 14 filers that report a weakness|
 |The auditor section could include all notes to the financial statements|It ends at the auditor's signature line|
+
+Round 3 (two fresh reviewers on `bb138f82`, with the live output) found 4 P1, 16 P2 and 12 P3
+findings. All are fixed with tests that use the real wording. The largest ones:
+
+|Found|Now|
+|---|---|
+|8 of 12 FOMC statements had no target range: "by 1/4 percentage point to ...", U+2011 hyphens|All 12 are read; a statement without a range gives a warning|
+|COST and META risk factors were the table-of-contents line, so an unread filing looked clean|All 120 sections of the 10 stocks are read in full; a missing one is reported and never scores `low`|
+|A Fed release that is not a policy statement was compared as a meeting|Only "FOMC statement" releases are stored|
+|A 10:1 split read as +900% dilution; "YoY" growth covered 9 months|Adjusted for stored splits, 330 to 400 days apart, else unknown|
+|A 10-K was compared with a 10-Q|Only the same form|
+|A failed search page dropped the pages already read; jobs went on after HTTP 403|Read pages are kept; the first refusal ends the job|
+|One POST of the sections was close to the 1 MiB request limit|The tick splits POSTs at 900,000 bytes|

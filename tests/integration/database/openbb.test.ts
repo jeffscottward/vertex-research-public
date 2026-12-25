@@ -1537,6 +1537,7 @@ describe("OpenBB IV provenance and sources (Postgres)", () => {
     ]);
     expect(
       await repository.secEquityCatalysts({
+        asOf: "2026-12-23",
         fromDate: "2027-01-01",
         kinds: ["ipo_lockup_expiry"],
         limit: 20,
@@ -1544,6 +1545,45 @@ describe("OpenBB IV provenance and sources (Postgres)", () => {
         toDate: "2027-12-31",
       })
     ).toHaveLength(1);
+
+    // Without a start day: the nearest coming event first, then the newest past one.
+    const event = (n: number, eventDate: string | null, filedOn: string) => ({
+      accessionNumber: `0001999998-26-00000${n}`,
+      catalystKind: "secondary_offering" as const,
+      cik: "1999998",
+      companyName: "Order Inc.",
+      eventDate,
+      filedOn,
+      formType: "424B5" as const,
+      lockupBasis: null,
+      lockupDays: null,
+      offeringAmountUsd: null,
+      sharesOffered: null,
+      source: "sec_edgar" as const,
+      sourceUrl: "https://www.sec.gov/Archives/edgar/data/1999998/x.htm",
+      summary: null,
+      symbol: "ORDR",
+    });
+    await repository.upsertRows("sec_equity_catalysts", [
+      event(1, "2026-10-01", "2026-10-01"),
+      event(2, "2027-06-01", "2026-12-01"),
+      event(3, null, "2026-11-01"),
+      event(4, "2026-12-24", "2026-07-01"),
+    ]);
+    const ordered = await repository.secEquityCatalysts({
+      asOf: "2026-12-23",
+      fromDate: null,
+      kinds: null,
+      limit: 10,
+      symbol: "ORDR",
+      toDate: null,
+    });
+    expect(ordered.map((row) => row.accessionNumber.slice(-1))).toEqual([
+      "4",
+      "2",
+      "3",
+      "1",
+    ]);
 
     await expect(postgres().query(catalystsRollbackSql)).rejects.toThrow(
       /openbb EDGAR\/Fed catalyst tables are not empty/u

@@ -24,16 +24,18 @@ from ..upstream import UpstreamError
 from ..values import cut, iso_date
 from .fundamentals import COMPANY_TICKERS_URL, parse_ticker_ciks
 from .sec_catalyst_text import (
-    COVER_CHARS,
     HEADLINE_CHARS,
     is_debt_only,
+    is_direct_listing,
     is_ipo,
+    is_resale,
     is_spac,
     parse_lockup_days,
     parse_offering_amount_usd,
     parse_shares_offered,
+    prospectus_date,
 )
-from .sec_forensic import ARCHIVES_URL, SUBMISSIONS_URL, is_safe_sec_doc, strip_html_to_text
+from .sec_forensic import ARCHIVES_URL, SUBMISSIONS_URL, is_refusal, is_safe_sec_doc, strip_html_to_text
 
 # 424B4 prospectuses that say "initial public offering" and "no public market" (EDGAR full-text search).
 EFTS_IPO_URL = (
@@ -62,10 +64,6 @@ _MAX_EFTS_HITS = 200
 
 _ATM_RE = re.compile(
     r"\b(?:at[- ]the[- ]market|equity distribution agreement|sales agreement|open market sale agreement)\b",
-    re.IGNORECASE,
-)
-_RESALE_RE = re.compile(
-    r"\b(?:selling stockholders?|selling securityholders?|resale by selling)\b",
     re.IGNORECASE,
 )
 
@@ -103,7 +101,6 @@ def classify_catalyst_filing(
     if is_debt_only(doc_text):
         return None
 
-    cover = doc_text[:COVER_CHARS]
     lockup_days: int | None = None
     lockup_basis: str | None = None
     event_date: str | None = filed_on
@@ -113,13 +110,15 @@ def classify_catalyst_filing(
         lockup_days = parse_lockup_days(doc_text)
         if lockup_days is not None:
             lockup_basis = "explicit_prospectus"
-        if is_ipo(doc_text):
+        # Holders of a direct listing can usually sell at once: never an IPO with an assumed window.
+        if is_ipo(doc_text) and not is_direct_listing(doc_text):
             catalyst_kind = "ipo_lockup_expiry"
             if lockup_days is None and priced and not is_spac(doc_text):
                 lockup_days = 180
                 lockup_basis = "assumed_180d"
             if lockup_days is not None and priced:
-                event_date = (date.fromisoformat(filed_on) + timedelta(days=lockup_days)).isoformat()
+                starts_on = date.fromisoformat(prospectus_date(doc_text, filed_on))
+                event_date = (starts_on + timedelta(days=lockup_days)).isoformat()
                 summary = (
                     f"{lockup_days}-day IPO lockup expiry parsed from {form_type} prospectus ({name_clean})."
                     if lockup_basis == "explicit_prospectus"
@@ -133,7 +132,7 @@ def classify_catalyst_filing(
                     summary = f"{form_type} IPO registration, pricing date and lockup pending ({name_clean})."
                 else:
                     summary = f"{form_type} IPO registration specifies {lockup_days}-day lockup, pricing date pending ({name_clean})."
-        elif _RESALE_RE.search(cover):
+        elif is_direct_listing(doc_text) or is_resale(doc_text):
             catalyst_kind = "resale_registration"
             summary = f"{form_type} selling stockholder resale filing ({name_clean})."
         else:
@@ -144,7 +143,7 @@ def classify_catalyst_filing(
         if _ATM_RE.search(doc_text[:HEADLINE_CHARS]):
             catalyst_kind = "atm_offering"
             summary = f"424B5 at-the-market (ATM) equity offering supplement ({name_clean})."
-        elif _RESALE_RE.search(cover):
+        elif is_resale(doc_text):
             catalyst_kind = "resale_registration"
             summary = f"424B5 selling stockholder resale supplement ({name_clean})."
         else:
@@ -152,7 +151,7 @@ def classify_catalyst_filing(
             summary = f"424B5 prospectus supplement offering ({name_clean})."
     else:
         # S-3, S-3ASR, S-3/A, F-3
-        if _RESALE_RE.search(cover):
+        if is_resale(doc_text):
             catalyst_kind = "resale_registration"
             summary = f"{form_type} selling stockholder resale registration ({name_clean})."
         else:
@@ -190,7 +189,7 @@ def pick_catalyst_filings(
     if not isinstance(payload, dict):
         return ("", [])
     company_name = str(payload.get("name") or "").strip()
-    recent = payload.get("filings", {}).get("recent", {})
+    recent = (payload.get("filings") or {}).get("recent")
     if not isinstance(recent, dict):
         return (company_name, [])
 
@@ -308,7 +307,7 @@ async def _efts_page(ctx: Context, url: str) -> str | None:
         try:
             return await ctx.up.http_text(url, max_bytes=_MAX_SEC_HTML_BYTES)
         except UpstreamError as exc:
-            if exc.kind != "error" or "HTTP 429" in exc.message or attempt == _EFTS_ATTEMPTS:
+            if exc.kind != "error" or is_refusal(exc) or attempt == _EFTS_ATTEMPTS:
                 raise
             await asyncio.sleep(_EFTS_RETRY_DELAY_S * attempt)
     return None
@@ -320,18 +319,30 @@ async def _efts_ipo_hits(
     """The IPO prospectuses of the window, newest first, from every EFTS result page."""
     base = EFTS_IPO_URL.format(start=first_iso, end=end_iso)
     by_accession: dict[str, dict[str, Any]] = {}
+    more = False
     for page in range(_EFTS_MAX_PAGES):
         url = f"{base}&from={page * EFTS_PAGE_SIZE}" if page else base
-        text = await _efts_page(ctx, url)
-        if not text:
-            if page == 0:
+        try:
+            text = await _efts_page(ctx, url)
+            if not text:
                 raise UpstreamError("error", "empty SEC EFTS response")
+            hits = _efts_hits(text)
+        except (UpstreamError, ValueError) as exc:
+            if page == 0:
+                raise
+            # The hits of the earlier pages are good; the next run reads the rest.
+            err = exc if isinstance(exc, UpstreamError) else UpstreamError("error", f"malformed SEC EFTS payload: {exc}")
+            ctx.failed(f"sec efts ipo page {page + 1}", err)
             break
         for hit in parse_efts_ipo_hits(text, cik_to_ticker, first_iso):
             by_accession.setdefault(hit["accessionNumber"], hit)
-        if len(_efts_hits(text)) < EFTS_PAGE_SIZE:
+        more = len(hits) >= EFTS_PAGE_SIZE
+        if not more:
             break
-    return sorted(by_accession.values(), key=lambda hit: hit["filedOn"], reverse=True)[:_MAX_EFTS_HITS]
+    newest = sorted(by_accession.values(), key=lambda hit: hit["filedOn"], reverse=True)
+    if (more and page == _EFTS_MAX_PAGES - 1) or len(newest) > _MAX_EFTS_HITS:
+        ctx.warn(f"sec efts ipo: more prospectuses than one run reads; only {min(len(newest), _MAX_EFTS_HITS)} are read")
+    return newest[:_MAX_EFTS_HITS]
 
 
 async def sec_equity_catalysts(ctx: Context) -> dict[str, list[dict[str, Any]]]:
@@ -380,6 +391,8 @@ async def sec_equity_catalysts(ctx: Context) -> dict[str, list[dict[str, Any]]]:
         except (UpstreamError, ValueError) as exc:
             err = exc if isinstance(exc, UpstreamError) else UpstreamError("error", f"malformed SEC submissions payload: {exc}")
             ctx.failed(f"sec submissions {sym}", err)
+            if is_refusal(err):
+                return {"sec_equity_catalysts": rows}
             continue
 
         for filing in filings:
@@ -420,6 +433,8 @@ async def sec_equity_catalysts(ctx: Context) -> dict[str, list[dict[str, Any]]]:
                 )
             except UpstreamError as exc:
                 ctx.failed(f"sec catalyst {sym} {accn}", exc)
+                if is_refusal(exc):
+                    return {"sec_equity_catalysts": rows}
 
     # 2. Default (market-wide) run: also scan recent IPO 424B4 lockups via SEC EFTS.
     if ctx.symbols is None:
@@ -466,6 +481,8 @@ async def sec_equity_catalysts(ctx: Context) -> dict[str, list[dict[str, Any]]]:
                     )
                 except UpstreamError as exc:
                     ctx.failed(f"sec ipo lockup {accn}", exc)
+                    if is_refusal(exc):
+                        return {"sec_equity_catalysts": rows}
         except (UpstreamError, ValueError) as exc:
             err = exc if isinstance(exc, UpstreamError) else UpstreamError("error", f"malformed SEC EFTS payload: {exc}")
             ctx.failed("sec efts ipo", err)

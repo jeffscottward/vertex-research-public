@@ -1119,6 +1119,7 @@ describe("openbb repository reads", () => {
     ).toHaveLength(1);
     expect(
       await repository.secEquityCatalysts({
+        asOf: "2026-12-23",
         fromDate: null,
         kinds: null,
         limit: 100,
@@ -1128,6 +1129,7 @@ describe("openbb repository reads", () => {
     ).toHaveLength(1);
     expect(
       await repository.secEquityCatalysts({
+        asOf: "2026-12-23",
         fromDate: "2026-01-01",
         kinds: ["atm_offering", "shelf_registration"],
         limit: 25,

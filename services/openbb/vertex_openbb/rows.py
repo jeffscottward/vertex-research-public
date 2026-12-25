@@ -371,7 +371,7 @@ TABLES: dict[str, dict[str, Field]] = {
         "accessionNumber": Field("regex", pattern=_ACCESSION),
         "auditorChangeHits": Field("int", min=0, max=_PG_INT4_MAX),
         "cik": Field("regex", pattern=_CIK),
-        "excerpt": Field("text", max=8_000),
+        "excerpt": Field("text", max=400_000),
         "filedOn": D,
         "formType": Field("enum", values=SEC_FORENSIC_FORMS),
         "goingConcernHits": Field("int", min=0, max=_PG_INT4_MAX),

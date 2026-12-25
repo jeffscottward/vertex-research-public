@@ -51,6 +51,16 @@ def test_parse_fomc_target_rate_variants() -> None:
     assert parse_fomc_target_rate(
         "raise the target range for the federal funds rate to 5 to 5 1/4 percent."
     ) == (5.0, 5.25)
+    # Real wording of moves (2025-09-17, 2026-12-09) and of holds with the non-breaking hyphen U+2011.
+    assert parse_fomc_target_rate(
+        "the Committee decided to lower the target range for the federal funds rate by 1/4 percentage point to 4 to 4\u20111/4 percent."
+    ) == (4.0, 4.25)
+    assert parse_fomc_target_rate(
+        "raise the target range for the federal funds rate by 1/4 of a percentage point, to 4 to 4-1/4 percent."
+    ) == (4.0, 4.25)
+    assert parse_fomc_target_rate(
+        "maintain the target range for the federal funds rate at 3\u20111/2 to 3\u20113/4 percent."
+    ) == (3.5, 3.75)
     assert parse_fomc_target_rate(
         "maintain the target range for the federal funds rate at 3.50 to 3.75 percent."
     ) == (3.5, 3.75)
@@ -72,7 +82,7 @@ def test_parse_fomc_calendar_links_and_statement() -> None:
     assert stmts == [("2026-12-16", "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261216a.htm")]
     assert seps == [("2026-12-16", "https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20261216.htm")]
 
-    stmt_html = """<html><head><title>FOMC Release</title></head><body>
+    stmt_html = """<html><head><title>Federal Reserve Board - Federal Reserve issues FOMC statement</title></head><body>
     <script>ignored()</script>
     <div id="article"><p>Activity expanded solidly.\x00</p><p>Target range for the federal funds rate at 4-1/2 to 4-3/4 percent.</p></div>
     </body></html>"""

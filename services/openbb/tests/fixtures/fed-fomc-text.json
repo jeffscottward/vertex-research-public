@@ -137,8 +137,8 @@
           "horizon": "longer_run",
           "median": 2.0,
           "meetingDate": "2026-09-16",
-          "rangeHigh": null,
-          "rangeLow": null,
+          "rangeHigh": 2.0,
+          "rangeLow": 2.0,
           "source": "federal_reserve",
           "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20260916.htm",
           "variable": "pce_inflation"
@@ -327,8 +327,8 @@
           "horizon": "longer_run",
           "median": 2.0,
           "meetingDate": "2026-12-16",
-          "rangeHigh": null,
-          "rangeLow": null,
+          "rangeHigh": 2.0,
+          "rangeLow": 2.0,
           "source": "federal_reserve",
           "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20261216.htm",
           "variable": "pce_inflation"

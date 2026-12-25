@@ -1,5 +1,6 @@
 import type {
   OpenbbCompanyFundamentalRow,
+  OpenbbCorporateActionRow,
   OpenbbFomcDotPlotRow,
   OpenbbFomcStatementRow,
   OpenbbFtdRow,
@@ -341,7 +342,7 @@ describe("computeFomcDiff", () => {
       [dovishCurr],
       [makeDot({ meetingDate: "2026-12-16" })]
     );
-    expect(single.statementDiff?.toneShift).toBe("neutral");
+    expect(single.statementDiff?.toneShift).toBeNull();
     expect(single.statementDiff?.previousMeetingDate).toBeNull();
     expect(single.dotPlotShift?.stance).toBe("insufficient_data");
 
@@ -457,7 +458,7 @@ describe("computeSecForensicDiff", () => {
     );
   });
 
-  it("covers low, moderate, elevated severities, unchanged sections, resolved hits, and cross-form fallback", () => {
+  it("covers low, moderate, elevated severities, unchanged sections, resolved hits, and never a comparison across forms", () => {
     // Low severity: clean filing + clean quarterly fundamentals
     const clean1 = makeSection({
       accessionNumber: "0000320193-26-000026",
@@ -470,16 +471,24 @@ describe("computeSecForensicDiff", () => {
     const cleanPrev = makeSection({
       accessionNumber: "0000320193-26-000010",
       filedOn: "2026-08-03",
-      formType: "10-K",
+      formType: "10-Q",
       offBalanceSheetHits: 1,
       sectionKey: "mda",
       sectionSha256: SHA_A,
       wordCount: 0,
     });
+    const otherSections = [clean1, cleanPrev].flatMap((row) => [
+      { ...row, offBalanceSheetHits: 0, sectionKey: "risk_factors" as const },
+      {
+        ...row,
+        offBalanceSheetHits: 0,
+        sectionKey: "auditor_controls" as const,
+      },
+    ]);
     const lowOut = computeSecForensicDiff(
       "AAPL",
       null,
-      [clean1, cleanPrev],
+      [clean1, cleanPrev, ...otherSections],
       [
         makeFundamental({
           formType: "10-Q",
@@ -490,7 +499,38 @@ describe("computeSecForensicDiff", () => {
     );
     expect(lowOut.severity).toBe("low");
     expect(lowOut.previousFiling?.accessionNumber).toBe("0000320193-26-000010");
-    expect(lowOut.sectionDiffs[0]?.redFlagDeltas[0]?.delta).toBe(-1);
+    expect(lowOut.missingSections).toEqual([]);
+    expect(
+      lowOut.sectionDiffs.find((item) => item.sectionKey === "mda")
+        ?.redFlagDeltas[0]?.delta
+    ).toBe(-1);
+
+    // A section that was not read can hide a flag: no "low" verdict.
+    const unread = computeSecForensicDiff("AAPL", null, [clean1], []);
+    expect(unread.severity).toBe("insufficient_data");
+    expect(unread.missingSections).toEqual([
+      "risk_factors",
+      "auditor_controls",
+    ]);
+    expect(unread.note).toContain("Not read in this filing: risk_factors");
+
+    // The first 10-K of a company has only 10-Qs before it: nothing to compare.
+    const crossForm = computeSecForensicDiff(
+      "AAPL",
+      null,
+      [
+        makeSection({ wordCount: 30_000 }),
+        makeSection({
+          accessionNumber: "0000320193-26-000010",
+          filedOn: "2026-08-03",
+          formType: "10-Q",
+          wordCount: 100,
+        }),
+      ],
+      []
+    );
+    expect(crossForm.previousFiling).toBeNull();
+    expect(crossForm.redFlags).toEqual([]);
 
     // Moderate severity (15..34)
     const modOut = computeSecForensicDiff(
@@ -872,7 +912,7 @@ describe("computeShortSqueezeDilution", () => {
     // Unmeasured squeeze cannot claim 'quiet'
     expect(longRunway.quadrant).toBe("insufficient_data");
 
-    // High dilution alone (unmeasured squeeze) still flags dilution_overhang
+    // Offerings alone (unmeasured squeeze) still flag dilution_overhang
     const highDilAlone = computeShortSqueezeDilution({
       asOfDate: "2026-12-23",
       catalysts: [
@@ -881,6 +921,13 @@ describe("computeShortSqueezeDilution", () => {
           eventDate: "2026-11-01",
           filedOn: "2026-11-01",
           formType: "424B5",
+        }),
+        makeCatalyst({
+          accessionNumber: "0001999999-26-000002",
+          catalystKind: "shelf_registration",
+          eventDate: "2026-10-01",
+          filedOn: "2026-10-01",
+          formType: "S-3",
         }),
       ],
       ftd: [],
@@ -907,7 +954,15 @@ describe("computeShortSqueezeDilution", () => {
           symbol: "NOSC",
         },
       ],
-      shortVolume: [],
+      shortVolume: [
+        {
+          date: "2026-12-15",
+          shortExemptVolume: 0,
+          shortVolume: 700_000,
+          symbol: "NOSC",
+          totalVolume: 1_000_000,
+        },
+      ],
       symbol: "NOSC",
     });
     expect(highSqzAlone.squeezeScore).toBe(100);
@@ -935,6 +990,8 @@ describe("openbb-catalysts boundary edge cases", () => {
     );
     expect(out.statementDiff?.addedSentences).toHaveLength(25);
     expect(out.statementDiff?.removedSentences).toHaveLength(25);
+    expect(out.statementDiff?.addedCount).toBe(30);
+    expect(out.statementDiff?.removedCount).toBe(30);
   });
 
   it("handles forensic tie-break on same filedOn, single new hit vs decreasing persistent hit, and missing prior shares", () => {
@@ -1126,5 +1183,240 @@ describe("review regression checks", () => {
     expect(singleFilingFlag.redFlags[0]?.detail).toContain(
       "no prior section to compare"
     );
+  });
+});
+
+const fundamentalShares = (
+  points: Readonly<Record<string, number>>
+): OpenbbCompanyFundamentalRow[] =>
+  Object.entries(points).map(([periodEnd, value]) =>
+    makeFundamental({
+      metric: "shares_outstanding",
+      periodEnd,
+      unit: "shares",
+      value,
+    })
+  );
+
+const split = (
+  exDate: string,
+  splitNumerator: number | null,
+  splitDenominator: number | null = 1
+): OpenbbCorporateActionRow => ({
+  actionType: "split",
+  amount: splitNumerator ?? 0,
+  currency: null,
+  exDate,
+  source: "yahoo",
+  splitDenominator,
+  splitNumerator,
+  symbol: "EXMP",
+  updatedAt: NOW,
+});
+
+const score = (
+  overrides: Partial<Parameters<typeof computeShortSqueezeDilution>[0]> = {}
+) =>
+  computeShortSqueezeDilution({
+    asOfDate: "2026-12-23",
+    catalysts: [],
+    ftd: [],
+    fundamentals: [],
+    shortInterest: [],
+    shortVolume: [],
+    symbol: "EXMP",
+    ...overrides,
+  });
+
+describe("findings on live data, 2026-12-25", () => {
+  it("measures share growth over one year, not over three quarters", () => {
+    const quarters = fundamentalShares({
+      "2025-09-30": 100_000_000,
+      "2025-12-31": 110_000_000,
+      "2026-03-31": 113_000_000,
+      "2026-09-30": 121_000_000,
+    });
+    expect(
+      score({ fundamentals: quarters }).metrics.shareCountYoYGrowthPct
+    ).toBe(21);
+    // Nearest to 365 days wins inside the window.
+    expect(
+      score({
+        fundamentals: fundamentalShares({
+          "2025-08-31": 90_000_000,
+          "2025-09-28": 100_000_000,
+          "2025-10-30": 105_000_000,
+          "2026-09-30": 121_000_000,
+        }),
+      }).metrics.shareCountYoYGrowthPct
+    ).toBe(21);
+  });
+
+  it("does not read a stock split as dilution", () => {
+    const tenForOne = fundamentalShares({
+      "2025-09-30": 100_000_000,
+      "2026-09-30": 1_020_000_000,
+    });
+    const stored = score({
+      fundamentals: tenForOne,
+      splits: [split("2026-06-10", 10), split("2024-06-10", 4)],
+    });
+    expect(stored.metrics.shareCountYoYGrowthPct).toBe(2);
+    // The split is not stored: the change is unknown, not +900%.
+    const unknown = score({ fundamentals: tenForOne });
+    expect(unknown.metrics.shareCountYoYGrowthPct).toBeNull();
+    expect(unknown.missingSignals).toContain("sec_xbrl_share_growth");
+    // Rows without a usable ratio change nothing.
+    expect(
+      score({
+        fundamentals: tenForOne,
+        splits: [split("2026-06-10", null), split("2026-06-10", 10, 0)],
+      }).metrics.shareCountYoYGrowthPct
+    ).toBeNull();
+    // A reverse split does not hide real dilution: 1-for-10, then +40% shares.
+    expect(
+      score({
+        fundamentals: fundamentalShares({
+          "2025-09-30": 100_000_000,
+          "2026-09-30": 14_000_000,
+        }),
+        splits: [split("2026-02-10", 1, 10)],
+      }).metrics.shareCountYoYGrowthPct
+    ).toBe(40);
+    expect(
+      computeSecForensicDiff("EXMP", null, [], tenForOne, [
+        split("2026-06-10", 10),
+      ]).quantitativeChecks.shareDilutionYoYPct
+    ).toBe(2);
+  });
+
+  it("puts short interest and fails on the share count of their own day", () => {
+    const out = score({
+      ftd: [
+        {
+          cusip: "123456789",
+          price: 10,
+          quantity: 1_000_000,
+          settlementDate: "2026-12-10",
+          symbol: "EXMP",
+        },
+        {
+          cusip: "123456789",
+          price: 10,
+          quantity: 900_000,
+          settlementDate: "2026-12-11",
+          symbol: "EXMP",
+        },
+      ],
+      fundamentals: fundamentalShares({ "2026-09-30": 100_000_000 }),
+      shortInterest: [
+        {
+          avgDailyVolume: 1_000_000,
+          daysToCover: 5,
+          previousShortInterest: null,
+          settlementDate: "2026-12-15",
+          shortInterest: 50_000_000,
+          symbol: "EXMP",
+        },
+      ],
+      splits: [split("2026-11-20", 10)],
+    });
+    expect(out.metrics.shortInterestPctShares).toBe(5);
+    // Outstanding balances: the peak day, not the sum of days.
+    expect(out.metrics.recentFtdPeakValueUsd).toBe(10_000_000);
+    const zeroShares = score({
+      fundamentals: fundamentalShares({ "2026-09-30": 0 }),
+    });
+    expect(zeroShares.metrics.shortInterestPctShares).toBeNull();
+  });
+
+  it("never lowers the dilution score for a coming lockup", () => {
+    const atm = makeCatalyst({
+      catalystKind: "atm_offering",
+      eventDate: "2026-11-01",
+      filedOn: "2026-11-01",
+      formType: "424B5",
+    });
+    const lockup = makeCatalyst({
+      accessionNumber: "0001999999-26-000002",
+      eventDate: "2027-04-22",
+    });
+    const alone = score({ catalysts: [atm] }).dilutionScore ?? 0;
+    const both = score({ catalysts: [atm, lockup] }).dilutionScore ?? 0;
+    expect(both).toBeGreaterThan(alone);
+  });
+
+  it("counts a preliminary and final supplement, or a shelf and its amendment, once", () => {
+    const offering = (
+      filedOn: string,
+      formType: OpenbbSecEquityCatalystRow["formType"],
+      catalystKind: OpenbbSecEquityCatalystRow["catalystKind"]
+    ) => makeCatalyst({ catalystKind, eventDate: filedOn, filedOn, formType });
+    const out = score({
+      catalysts: [
+        offering("2026-10-28", "424B5", "secondary_offering"),
+        offering("2026-10-26", "424B5", "secondary_offering"),
+        offering("2026-06-01", "S-3", "shelf_registration"),
+        offering("2026-08-20", "S-3/A", "shelf_registration"),
+        offering("2026-12-01", "424B5", "secondary_offering"),
+      ],
+    });
+    expect(out.metrics.activeShelfOrAtmCount).toBe(3);
+  });
+
+  it("gives no squeeze score on one signal", () => {
+    const out = score({
+      shortVolume: [
+        {
+          date: "2026-12-15",
+          shortExemptVolume: 0,
+          shortVolume: 900_000,
+          symbol: "EXMP",
+          totalVolume: 1_000_000,
+        },
+      ],
+    });
+    expect(out.squeezeScore).toBeNull();
+    expect(out.squeezeBand).toBe("insufficient_data");
+    expect(out.factors).toHaveLength(1);
+  });
+
+  it("names unknown FOMC dates instead of returning a neutral tone", () => {
+    const statements = [
+      makeStatement(),
+      makeStatement({ meetingDate: "2026-11-05" }),
+    ];
+    const badCompare = computeFomcDiff(statements, [], {
+      compareMeetingDate: "2026-10-01",
+    });
+    expect(badCompare.statementDiff?.toneShift).toBeNull();
+    expect(badCompare.note).toContain(
+      "No stored FOMC statement for 2026-10-01"
+    );
+    const badMeeting = computeFomcDiff(statements, [], {
+      meetingDate: "2026-10-02",
+    });
+    expect(badMeeting.statementDiff).toBeNull();
+    expect(badMeeting.note).toContain("2026-10-02");
+    expect(computeFomcDiff(statements, []).statementDiff?.toneShift).toBe(
+      "neutral"
+    );
+  });
+
+  it("keeps names with initials in one sentence", () => {
+    const vote =
+      "Voting against this action were Lisa D. Cook and Beth M. Hammack.";
+    const out = computeFomcDiff(
+      [
+        makeStatement({ bodyText: `The U.S. economy grew. ${vote}` }),
+        makeStatement({
+          bodyText: "The U.S. economy grew.",
+          meetingDate: "2026-11-05",
+        }),
+      ],
+      []
+    );
+    expect(out.statementDiff?.addedSentences).toEqual([vote]);
+    expect(out.statementDiff?.unchangedCount).toBe(1);
   });
 });
