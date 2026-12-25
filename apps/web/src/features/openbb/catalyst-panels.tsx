@@ -19,6 +19,7 @@ import {
   FLAG_BADGES,
   factorLabel,
   flagText,
+  hasSentenceChanges,
   horizonLabel,
   KIND_LABELS,
   LOCKUP_AHEAD_DAYS,
@@ -582,16 +583,14 @@ const RedFlagsBlock = ({
             rowKey={(row) => row.sectionKey}
             rows={sectionDiffs}
           />
-          {sectionDiffs
-            .filter((section) => section.contentChanged)
-            .map((section) => (
-              <details className="border-t" key={section.sectionKey}>
-                <summary className="min-h-11 cursor-pointer px-4 py-3 font-medium text-sm">
-                  {`Changed sentences: ${SECTION_LABELS[section.sectionKey]}`}
-                </summary>
-                <SentenceChanges change={section} />
-              </details>
-            ))}
+          {sectionDiffs.filter(hasSentenceChanges).map((section) => (
+            <details className="border-t" key={section.sectionKey}>
+              <summary className="min-h-11 cursor-pointer px-4 py-3 font-medium text-sm">
+                {`Changed sentences: ${SECTION_LABELS[section.sectionKey]}`}
+              </summary>
+              <SentenceChanges change={section} />
+            </details>
+          ))}
         </>
       )}
       <JobNote

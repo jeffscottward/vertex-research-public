@@ -10,6 +10,7 @@ import {
   LOCKUP,
   NEW_RISK_FACTORS,
   OFFERING,
+  quietSections,
   STATEMENTS,
   squeezeReply,
 } from "./catalyst-fixtures.ts";
@@ -183,10 +184,10 @@ describe("calendar texts", () => {
   });
 
   it("shows the parts of the size that the collector found", () => {
-    expect(offeringText(LOCKUP)).toBe("$250M, 12.5M shares");
+    expect(offeringText(LOCKUP)).toBe("$250M, 12.5M shares, ADSs or units");
     expect(offeringText(OFFERING)).toBe("$250M");
     expect(offeringText({ offeringAmountUsd: null, sharesOffered: 5000 })).toBe(
-      "5K shares"
+      "5K shares, ADSs or units"
     );
     expect(offeringText({ offeringAmountUsd: null, sharesOffered: null })).toBe(
       "Size not found"
@@ -260,6 +261,22 @@ describe("red flag texts", () => {
       mda: "Same text",
       risk_factors: "1 added, 1 removed",
     });
+    // Only a page number moved: the section hash differs, but no sentence does.
+    const [pageMoved] = forensicReply(
+      quietSections("mda").map((row, index) =>
+        index === 0
+          ? {
+              ...row,
+              excerpt: `${row.excerpt}\n34`,
+              sectionSha256: "c".repeat(64),
+            }
+          : row
+      )
+    ).sectionDiffs;
+    expect(present(pageMoved).contentChanged).toBe(true);
+    expect(sentenceChangeText(present(pageMoved))).toBe(
+      "No full sentence added or removed"
+    );
     const [alone] = forensicReply([NEW_RISK_FACTORS]).sectionDiffs;
     expect(sentenceChangeText(present(alone))).toBe(
       "No earlier section to compare"

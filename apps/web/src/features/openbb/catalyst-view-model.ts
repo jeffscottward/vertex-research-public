@@ -180,7 +180,8 @@ export const KIND_LABELS: Readonly<Record<CatalystKind, string>> = {
   atm_offering: "At-the-market offering",
   ipo_lockup_expiry: "IPO lockup expiry",
   resale_registration: "Resale by holders",
-  secondary_offering: "Follow-on offering",
+  // The collector uses this kind for every offering that is not only debt, at the market or a resale.
+  secondary_offering: "Equity or convertible offering",
   shelf_registration: "Shelf registration",
 };
 
@@ -218,6 +219,7 @@ export const lockupText = (
     : `${item.lockupDays} days, from the prospectus`;
 };
 
+/** The size on the cover. The count is of what is sold, and the API does not say which kind. */
 export const offeringText = (
   item: Pick<CalendarItem, "offeringAmountUsd" | "sharesOffered">
 ): string => {
@@ -227,7 +229,7 @@ export const offeringText = (
       : COMPACT_USD.format(item.offeringAmountUsd),
     item.sharesOffered === null
       ? null
-      : `${formatCompact(item.sharesOffered)} shares`,
+      : `${formatCompact(item.sharesOffered)} shares, ADSs or units`,
   ].filter((part) => part !== null);
   return parts.length === 0 ? "Size not found" : parts.join(", ");
 };
@@ -309,13 +311,19 @@ export const missingSectionsText = (
     ? null
     : `Not read in this filing: ${missing.map((key) => SECTION_LABELS[key]).join(", ")}. A flag there would not show.`;
 
+/** False when only fragments differ, for example a page number: the API compares full sentences. */
+export const hasSentenceChanges = (
+  section: Pick<ForensicSection, "addedCount" | "removedCount">
+): boolean => section.addedCount + section.removedCount > 0;
+
 /** Added and removed sentences of a section, or why there is no comparison. */
 export const sentenceChangeText = (section: ForensicSection): string => {
   if (section.previousWordCount === null)
     return "No earlier section to compare";
-  return section.contentChanged
+  if (!section.contentChanged) return "Same text";
+  return hasSentenceChanges(section)
     ? `${section.addedCount} added, ${section.removedCount} removed`
-    : "Same text";
+    : "No full sentence added or removed";
 };
 
 const NOT_COMPUTABLE = "Not computable from the stored filings";

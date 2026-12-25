@@ -398,6 +398,26 @@ describe("StockCatalysts", () => {
     );
   });
 
+  it("offers no sentences to open when only a page number moved", async () => {
+    const [current, earlier] = quietSections("mda");
+    if (current === undefined || earlier === undefined)
+      throw new Error("two filings expected");
+    const container = await stock({
+      secForensicDiff: async () =>
+        forensicReply([
+          {
+            ...current,
+            excerpt: `${current.excerpt}\n34`,
+            sectionSha256: "c".repeat(64),
+          },
+          earlier,
+        ]),
+    });
+    const annual = block(container, "red-flags-10-k");
+    expect(annual.textContent).toContain("No full sentence added or removed");
+    expect(annual.querySelector("details")).toBeNull();
+  });
+
   it("says that a first filing has nothing to compare", async () => {
     const container = await stock({
       secForensicDiff: async () => forensicReply([NEW_RISK_FACTORS]),
