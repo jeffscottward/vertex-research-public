@@ -1,7 +1,12 @@
 import { implement } from "@orpc/server";
 
 import { appContract } from "../contract.ts";
+import type { OptionsChainOutput } from "../contracts/options-chain.ts";
 import { expiryCloseMs } from "../options/options-chain-greeks.ts";
+import {
+  type ClosingQuotesRead,
+  closingQuotesInfo,
+} from "../options/options-chain-closing.ts";
 import {
   hasChain,
   liveQuotes,
@@ -9,6 +14,7 @@ import {
   mergeOptionsExpiries,
   nasdaqSkipReason,
   OPTIONS_CHAIN_PRIORITY,
+  type OptionsChainReads,
   type OptionsPrimaryChainReads,
   type OptionsSourceRead,
 } from "../options/options-chain-merge.ts";
@@ -16,7 +22,8 @@ import {
   type ChainModelPrices,
   chainModelPrices,
   type ModelsByContract,
-  storedModelPrices,
+  type PastQuotes,
+  pastModelPrices,
   withModelPrices,
 } from "../options/options-chain-model.ts";
 import {
@@ -35,8 +42,11 @@ import type { ApiContext } from "./context.ts";
 import { requireOperator } from "./operator-access.ts";
 import { quantDataClientFor } from "./options-analytics.ts";
 import {
+  createIbkrClosingQuoteSource,
   createIbkrOptionsQuoteSource,
+  hasIbkrOptionQuotes,
   lastUsSession,
+  type UsSession,
 } from "./options-chain-ibkr.ts";
 import { createNasdaqOptionsOpenInterestSource } from "./options-chain-nasdaq.ts";
 import { createQuantDataOptionsSource } from "./options-chain-quantdata.ts";
@@ -45,13 +55,14 @@ import {
   type OptionsAnalyticsSource,
   type OptionsChainSnapshot,
   type OptionsChainSource,
+  OptionsChainSourceBusy,
   OptionsChainSourceError,
   type OptionsChainSourceErrorCode,
   OptionsChainSourceOff,
+  type OptionsClosingQuoteSource,
   type OptionsOpenInterestSnapshot,
   type OptionsOpenInterestSource,
   type OptionsQuoteSource,
-  type OptionsStoredQuoteSnapshot,
 } from "./options-chain-source.ts";
 import { createYahooOptionsSource } from "./options-chain-yahoo.ts";
 import { buildOptionsSpread, type StoredCloses } from "./options-spread.ts";
@@ -63,7 +74,8 @@ import { buildOptionsSpread, type StoredCloses } from "./options-spread.ts";
 // The reads of one symbol and expiry are cached for 60 s. One source failing is not an error while
 // another has a chain: Quant Data alone can serve it (without bid and ask). optionsChain.chain can take
 // bid and ask from the stored chain snapshots, only when the caller asks for it: IBKR's of the last
-// session while the market is closed, or any when Yahoo has none. Operator-only. Nothing here can
+// session while the market is closed, or any when Yahoo has none. With quoteFallback "closing" it also
+// reads IBKR's closing quotes while the market is closed, and shows them first. Operator-only. Nothing here can
 // place, change or cancel orders.
 
 const CACHE_TTL_MS = 60_000;
@@ -76,6 +88,12 @@ const SHARED_READ_WAIT_MS = 45_000;
 // The longest a request waits for a Nasdaq open-interest read that another request started: the
 // Nasdaq source ends its own read after 8 s (one timeout for both asset classes), plus 2 s.
 const NASDAQ_SHARED_WAIT_MS = 10_000;
+// Closing quotes do not change until the next session. An answer without all strikes is asked again
+// after CACHE_TTL_MS.
+const CLOSING_CACHE_TTL_MS = 15 * 60_000;
+// The longest a request waits for closing quotes that another request started: the IBKR adapter ends
+// its own read after 15 s.
+const CLOSING_SHARED_WAIT_MS = 17_000;
 const CACHE_MAX_ENTRIES = 200;
 
 type Failed = Readonly<{
@@ -100,7 +118,14 @@ type NasdaqCacheEntry = Readonly<{
   value: Promise<OptionsSourceRead<OptionsOpenInterestSnapshot>>;
 }>;
 
+interface ClosingCacheEntry {
+  // Epoch ms; shortened when the answer is not complete.
+  expiresAt: number;
+  readonly value: Promise<ClosingQuotesRead>;
+}
+
 type Injected = Readonly<{
+  closing?: OptionsClosingQuoteSource;
   ibkr?: OptionsQuoteSource;
   nasdaq?: OptionsOpenInterestSource;
   quantData?: OptionsAnalyticsSource;
@@ -117,14 +142,17 @@ const systemClock = (): Date => new Date();
 let clock = systemClock;
 const cache = new Map<string, CacheEntry>();
 const nasdaqCache = new Map<string, NasdaqCacheEntry>();
+const closingCache = new Map<string, ClosingCacheEntry>();
 // The model prices of a cached read: the math blocks the server for a fraction of a second on the
 // largest chains, so it runs once per read and not once per view.
 const modelPrices = new WeakMap<ChainRead, ChainModelPrices>();
 // The stored quotes of a cached read, with the same life. A failed database read is not kept.
 const storedQuotes = new WeakMap<ChainRead, StoredQuotesRead | null>();
-const storedPrices = new WeakMap<
-  OptionsStoredQuoteSnapshot,
-  ModelsByContract
+// The model prices of past quotes, by the read they come from. A closing read outlives the chain read
+// that gives the dividend yield, so the prices are kept with their yield.
+const pastPrices = new WeakMap<
+  object,
+  Readonly<{ dividendYield: number; prices: ModelsByContract }>
 >();
 
 const NASDAQ_NOT_ASKED_ENDPOINT = {
@@ -140,6 +168,7 @@ export const setOptionsChainForTesting = (options: Injected = {}): void => {
   clock = options.now ?? systemClock;
   cache.clear();
   nasdaqCache.clear();
+  closingCache.clear();
 };
 
 const outcome = async <Data>(
@@ -486,6 +515,165 @@ const readStoredQuotes = async (
   }
 };
 
+const closingSource = (context: ApiContext): OptionsClosingQuoteSource | null =>
+  injected.closing ??
+  (context.marketHistory
+    ? createIbkrClosingQuoteSource(context.marketHistory)
+    : null);
+
+/** The last session when its closing quotes can be asked for `symbol` now, else null. */
+const closedSession = (
+  context: ApiContext,
+  symbol: string,
+  now: Date
+): UsSession | null => {
+  const session = lastUsSession(now);
+  return session.running ||
+    closingSource(context) === null ||
+    !hasIbkrOptionQuotes(symbol)
+    ? null
+    : session;
+};
+
+// IBKR's closing quotes of one expiry. Requests for the same ones share one read; an answer without
+// quotes and a failure are not kept. The session is part of the key: a new one starts fresh.
+const readClosingQuotes = async (
+  context: ApiContext,
+  symbol: string,
+  expiry: string,
+  session: UsSession,
+  now: Date
+): Promise<ClosingQuotesRead> => {
+  const key = [
+    symbol,
+    expiry,
+    session.day,
+    context.marketHistory?.url ?? "",
+  ].join("|");
+  const hit = closingCache.get(key);
+  if (hit !== undefined && now.getTime() < hit.expiresAt) {
+    const waited = await waitAtMost(hit.value, CLOSING_SHARED_WAIT_MS);
+    if (!waited.timedOut) return waited.value;
+    if (closingCache.get(key) === hit) closingCache.delete(key);
+    return { status: "busy" };
+  }
+  const value = (async (): Promise<ClosingQuotesRead> => {
+    try {
+      const data = await closingSource(context)?.read(symbol, expiry);
+      return data?.expiry === expiry
+        ? { data, status: "ok" }
+        : { message: "IBKR answered for another expiry", status: "failed" };
+    } catch (error) {
+      if (error instanceof OptionsChainSourceBusy) return { status: "busy" };
+      return {
+        message:
+          error instanceof OptionsChainSourceError ||
+          error instanceof OptionsChainSourceOff
+            ? error.message
+            : "IBKR request failed",
+        status: "failed",
+      };
+    }
+  })();
+  const entry = { expiresAt: now.getTime() + CLOSING_CACHE_TTL_MS, value };
+  closingCache.delete(key);
+  closingCache.set(key, entry);
+  for (const oldest of closingCache.keys()) {
+    if (closingCache.size <= CACHE_MAX_ENTRIES) break;
+    closingCache.delete(oldest);
+  }
+  const read = await value;
+  if (read.status === "ok" && read.data.quotes.length > 0) {
+    if (!read.data.complete) entry.expiresAt = now.getTime() + CACHE_TTL_MS;
+  } else if (closingCache.get(key) === entry) closingCache.delete(key);
+  return read;
+};
+
+type Closing = Readonly<{
+  // The quotes to merge; null: not read, not there or failed.
+  quotes: OptionsChainReads["closing"];
+  read: ClosingQuotesRead | null;
+  session: UsSession;
+}>;
+
+/** The closing quotes for a chain, or null when IBKR has none to ask for. "stored" does not wait for them. */
+const readClosing = async (
+  context: ApiContext,
+  input: Readonly<{ quoteFallback?: string | undefined; symbol: string }>,
+  expiry: string,
+  now: Date
+): Promise<Closing | null> => {
+  const session = closedSession(context, input.symbol, now);
+  if (session === null) return null;
+  if (input.quoteFallback !== "closing")
+    return { quotes: null, read: null, session };
+  const read = await readClosingQuotes(
+    context,
+    input.symbol,
+    expiry,
+    session,
+    now
+  );
+  return {
+    quotes:
+      read.status === "ok"
+        ? { quotes: read.data.quotes, sessionDate: session.day }
+        : null,
+    read,
+    session,
+  };
+};
+
+// The model prices of past quotes, once per read and dividend yield.
+const pastPricesOf = (
+  merged: OptionsChainOutput,
+  read: object,
+  quotes: PastQuotes
+): ModelsByContract => {
+  const { dividendYield } = merged.assumptions;
+  const hit = pastPrices.get(read);
+  if (hit?.dividendYield === dividendYield) return hit.prices;
+  const prices = pastModelPrices(merged, quotes);
+  pastPrices.set(read, { dividendYield, prices });
+  return prices;
+};
+
+// The answer with the model prices of the past quotes, and what the page says about these quotes.
+const withPastQuotes = (
+  merged: OptionsChainOutput,
+  prices: ChainModelPrices,
+  stored: StoredQuotesRead | null,
+  closing: Closing | null
+): OptionsChainOutput => {
+  const snapshot = stored?.snapshot ?? null;
+  const answer = withModelPrices(merged, prices, {
+    closing:
+      closing?.read?.status === "ok"
+        ? pastPricesOf(merged, closing.read, {
+            quotes: closing.read.data.quotes,
+            snapshotAt: closing.session.close,
+            // IBKR's underlying price of that answer is from after hours.
+            spot: null,
+          })
+        : null,
+    stored: snapshot && pastPricesOf(merged, snapshot, snapshot),
+  });
+  const closingQuotes =
+    closing && closingQuotesInfo(closing.session.day, closing.read, merged);
+  const storedInfo =
+    stored && snapshot ? shownStoredQuotes(stored.info, merged) : stored?.info;
+  // Yahoo or IBKR's close gave the quotes and no contract shows a stored one: nothing to explain.
+  const explained =
+    snapshot?.beforeYahoo === true || (closingQuotes?.quoteCount ?? 0) > 0;
+  return {
+    ...answer,
+    ...(closingQuotes ? { closingQuotes } : {}),
+    ...(storedInfo && !(explained && storedInfo.quoteCount === 0)
+      ? { storedQuotes: storedInfo }
+      : {}),
+  };
+};
+
 const api = implement(appContract).$context<ApiContext>();
 
 type ChainErrors = Readonly<
@@ -536,15 +724,21 @@ const chain = api.optionsChain.chain
             ? `No listed options for ${input.symbol}`
             : `No ${input.symbol} options expire on ${input.expiry}`,
       });
-    const [nasdaq, stored] = await Promise.all([
+    const past = input.quoteFallback !== undefined;
+    const [nasdaq, stored, closing] = await Promise.all([
       readNasdaqOpenInterest(input.symbol, read.expiry, read.reads, now),
-      input.quoteFallback === undefined
-        ? null
-        : readStoredQuotes(context, read, input.symbol, read.expiry, now),
+      past
+        ? readStoredQuotes(context, read, input.symbol, read.expiry, now)
+        : null,
+      past ? readClosing(context, input, read.expiry, now) : null,
     ]);
-    const snapshot = stored?.snapshot ?? null;
     const merged = mergeOptionsChain(
-      { ...read.reads, nasdaq, stored: snapshot },
+      {
+        ...read.reads,
+        closing: closing?.quotes ?? null,
+        nasdaq,
+        stored: stored?.snapshot ?? null,
+      },
       read.expiry,
       now
     );
@@ -553,20 +747,7 @@ const chain = api.optionsChain.chain
       modelPrices.get(read) ??
       chainModelPrices(merged, yahoo.status === "ok" ? yahoo.data : null, now);
     modelPrices.set(read, prices);
-    if (stored === null) return withModelPrices(merged, prices);
-    if (snapshot === null)
-      return { ...withModelPrices(merged, prices), storedQuotes: stored.info };
-    const past =
-      storedPrices.get(snapshot) ?? storedModelPrices(merged, snapshot);
-    storedPrices.set(snapshot, past);
-    const shown = shownStoredQuotes(stored.info, merged);
-    return {
-      ...withModelPrices(merged, prices, past),
-      // Yahoo has quotes and no contract shows a stored one: nothing to explain.
-      ...(snapshot.beforeYahoo && shown.quoteCount === 0
-        ? {}
-        : { storedQuotes: shown }),
-    };
+    return withPastQuotes(merged, prices, stored, closing);
   });
 
 const expectedMove = api.optionsChain.expectedMove

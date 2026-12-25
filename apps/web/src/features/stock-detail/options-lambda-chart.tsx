@@ -1,6 +1,10 @@
 "use client";
 
-import type { OptionsChainOutput, OptionsChainRow } from "@darkfactory/api";
+import {
+  isPastQuote,
+  type OptionsChainOutput,
+  type OptionsChainRow,
+} from "@darkfactory/api";
 import { useId, useState } from "react";
 
 import { TerminalSelect } from "../../components/portal/terminal-controls.tsx";
@@ -54,7 +58,7 @@ export const formatLambdaSide = (
   if (contract === null) return "no contract";
   if (contract.greeks === null) return "no greeks";
   if (contract.greeks.lambda === null)
-    return contract.sources.quote === "stored" ? "no live price" : "no price";
+    return isPastQuote(contract.sources.quote) ? "no live price" : "no price";
   return formatLambda(contract.greeks.lambda);
 };
 
@@ -226,7 +230,7 @@ export const OptionsLambdaChart = ({
         </div>
         <p className="mt-2 text-muted-foreground text-xs" role="status">
           Not computed: Lambda (Λ) requires spot price, implied volatility, and
-          a positive option price that is not a stored one.
+          a positive option price that is not a closing or stored one.
         </p>
       </section>
     );

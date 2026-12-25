@@ -34,8 +34,11 @@ import {
   type OptionsAnalyticsSource,
   type OptionsChainSnapshot,
   type OptionsChainSource,
+  OptionsChainSourceBusy,
   OptionsChainSourceError,
   OptionsChainSourceOff,
+  type OptionsClosingQuoteSource,
+  type OptionsClosingSnapshot,
   type OptionsOpenInterestSnapshot,
   type OptionsOpenInterestSource,
   type OptionsQuoteSnapshot,
@@ -1150,6 +1153,320 @@ describe("optionsChain source fallback", () => {
       expect(store.readSnapshot).toHaveBeenCalledTimes(1);
     });
 
+    const closingInput = { quoteFallback: "closing", symbol: "DEMO" } as const;
+    const DAY = "2026-11-04";
+    const closingData = (
+      overrides: Partial<OptionsClosingSnapshot> = {}
+    ): OptionsClosingSnapshot => ({
+      complete: true,
+      expiry: "2026-11-06",
+      quotes: [{ ask: 1.9, bid: 1.8, right: "call", strike: 100 }],
+      ...overrides,
+    });
+    const closingFake = (read: OptionsClosingQuoteSource["read"]) => ({
+      read: vi.fn(read),
+    });
+
+    it("shows IBKR's closing quotes first, only when they are asked for", async () => {
+      let now = EVENING;
+      const closing = closingFake(async () => closingData());
+      setOptionsChainForTesting({
+        closing,
+        nasdaq: nasdaqOff(),
+        now: () => now,
+        yahoo: yahoo(),
+      });
+      const api = withStore(storeFake(async () => ibkrRead(SNAPSHOT_AT)));
+      // "stored" does not wait for IBKR: it says that closing quotes can be asked for.
+      const first = await api.optionsChain.chain(input);
+      expect(atmCall(first)?.sources.quote).toBe("stored");
+      expect(first.closingQuotes).toMatchObject({
+        pending: true,
+        quoteCount: 0,
+        sessionDate: DAY,
+      });
+      expect(first).toHaveProperty("storedQuotes");
+      expect(closing.read).not.toHaveBeenCalled();
+      const chain = await api.optionsChain.chain(closingInput);
+      expect(atmCall(chain)).toMatchObject({
+        ask: 1.9,
+        bid: 1.8,
+        sources: { quote: "closing" },
+      });
+      expect(chain.closingQuotes).toMatchObject({
+        pending: false,
+        quoteCount: 1,
+        sessionDate: DAY,
+      });
+      // No contract shows a stored quote now, so nothing explains them.
+      expect(chain).not.toHaveProperty("storedQuotes");
+      expect(closing.read).toHaveBeenCalledWith("DEMO", "2026-11-06");
+      // The collector, the expected move, the spread and an open session never see them.
+      const plain = await api.optionsChain.chain({ symbol: "DEMO" });
+      expect(atmCall(plain)?.sources.quote).toBe("yahoo");
+      expect(plain).not.toHaveProperty("closingQuotes");
+      const move = await api.optionsChain.expectedMove({ symbol: "DEMO" });
+      expect(move.expiry).toBe(chain.expiry);
+      const spread = await api.optionsChain.spread({
+        expiry: "2026-11-06",
+        longStrike: 100,
+        right: "call",
+        shortStrike: 105,
+        symbol: "DEMO",
+      });
+      expect(JSON.stringify([move, spread])).not.toContain("closing");
+      now = new Date("2026-11-05T15:00:00.000Z");
+      const open = await api.optionsChain.chain(closingInput);
+      expect(open).not.toHaveProperty("closingQuotes");
+      expect(atmCall(open)?.sources.quote).toBe("yahoo");
+      expect(closing.read).toHaveBeenCalledTimes(1);
+    });
+
+    it("reads them once for simultaneous requests and keeps a complete answer 15 minutes", async () => {
+      let now = EVENING;
+      let complete = true;
+      const closing = closingFake(async () => closingData({ complete }));
+      const start = () => {
+        now = EVENING;
+        closing.read.mockClear();
+        setOptionsChainForTesting({
+          closing,
+          nasdaq: nasdaqOff(),
+          now: () => now,
+          yahoo: yahoo(),
+        });
+      };
+      const api = withStore();
+      const later = async (minutes: number) => {
+        now = new Date(EVENING.getTime() + minutes * 60_000);
+        const chain = await api.optionsChain.chain(closingInput);
+        expect(atmCall(chain)?.sources.quote).toBe("closing");
+        return closing.read.mock.calls.length;
+      };
+      start();
+      await Promise.all([
+        api.optionsChain.chain(closingInput),
+        api.optionsChain.chain(closingInput),
+      ]);
+      expect(await later(0)).toBe(1);
+      expect(await later(14)).toBe(1);
+      expect(await later(15)).toBe(2);
+      // Strikes are missing: asked again after a minute.
+      complete = false;
+      start();
+      expect(await later(0)).toBe(1);
+      expect(await later(0.9)).toBe(1);
+      expect(await later(1)).toBe(2);
+    });
+
+    it("computes their model price again when the dividend yield changes", async () => {
+      const strikes = Array.from({ length: 15 }, (_, index) => 86 + 2 * index);
+      const expiry = "2026-11-20";
+      const contracts = strikes.flatMap((strike) =>
+        (["call", "put"] as const).map((right) => ({ right, strike }))
+      );
+      let now = EVENING;
+      let dividendYield: number | null = null;
+      setOptionsChainForTesting({
+        closing: closingFake(async () =>
+          closingData({
+            expiry,
+            quotes: contracts.map(({ right, strike }) => {
+              const price =
+                Math.max(0, right === "call" ? 100 - strike : strike - 100) +
+                3 * Math.exp(-(((strike - 100) / 12) ** 2));
+              return { ask: price + 0.02, bid: price - 0.02, right, strike };
+            }),
+          })
+        ),
+        nasdaq: nasdaqOff(),
+        now: () => now,
+        quantData: quantDataFake(async () => ({
+          ...quantDataSnapshot,
+          expiries: [expiry],
+          rows: contracts.map((contract) => ({
+            ...quantDataRow,
+            ...contract,
+            expiry,
+          })),
+        })),
+        yahoo: yahooFake(async () => ({
+          ...snapshot,
+          calls: [],
+          dividendYield,
+          expiry,
+          puts: [],
+        })),
+      });
+      const api = withStore();
+      const models = async () => {
+        const chain = await api.optionsChain.chain({ ...closingInput, expiry });
+        expect(chain.closingQuotes?.quoteCount).toBe(30);
+        return chain.rows.map(({ put }) => put?.model?.price);
+      };
+      const first = await models();
+      expect(first[7]).toBeGreaterThan(2);
+      expect(await models()).toEqual(first);
+      now = new Date(EVENING.getTime() + 2 * 60_000);
+      dividendYield = 0.3;
+      expect(await models()).not.toEqual(first);
+    });
+
+    it("says why there are none, keeps the other quotes and asks again the next time", async () => {
+      const reads: OptionsClosingQuoteSource["read"][] = [
+        async () => {
+          throw new OptionsChainSourceBusy("IBKR option quotes are busy");
+        },
+        async () => {
+          throw new OptionsChainSourceError("UNAVAILABLE", "IBKR is down");
+        },
+        async () => {
+          throw new Error("secret detail");
+        },
+        async () => closingData({ expiry: "2026-11-13" }),
+        async () => closingData({ quotes: [] }),
+      ];
+      const closing = closingFake((...args) =>
+        (reads.shift() as OptionsClosingQuoteSource["read"])(...args)
+      );
+      setOptionsChainForTesting({
+        closing,
+        nasdaq: nasdaqOff(),
+        now: () => EVENING,
+        yahoo: yahoo(),
+      });
+      const api = withStore();
+      const answers: [boolean | undefined, string | undefined][] = [];
+      for (let index = 0; index < 5; index += 1) {
+        const chain = await api.optionsChain.chain(closingInput);
+        expect(atmCall(chain)?.sources.quote).toBe("yahoo");
+        expect(chain.closingQuotes?.quoteCount).toBe(0);
+        answers.push([
+          chain.closingQuotes?.pending,
+          chain.closingQuotes?.message.split("04 session ")[1],
+        ]);
+      }
+      expect(answers).toEqual([
+        [true, "are loading."],
+        [false, "did not arrive: IBKR is down."],
+        [false, "did not arrive: IBKR request failed."],
+        [false, "did not arrive: IBKR answered for another expiry."],
+        [false, "for this expiry."],
+      ]);
+      expect(closing.read).toHaveBeenCalledTimes(5);
+    });
+
+    it("gives up on a shared read that does not end, and the next request starts a new one", async () => {
+      vi.useFakeTimers();
+      try {
+        let fail = (_error: Error): void => undefined;
+        const closing = closingFake(
+          () =>
+            new Promise((_resolve, reject) => {
+              fail = reject;
+            })
+        );
+        setOptionsChainForTesting({
+          closing,
+          nasdaq: nasdaqOff(),
+          now: () => EVENING,
+          yahoo: yahoo(),
+        });
+        const api = withStore();
+        const started = api.optionsChain.chain(closingInput);
+        await vi.advanceTimersByTimeAsync(10);
+        const waiting = [1, 2].map(() => api.optionsChain.chain(closingInput));
+        await vi.advanceTimersByTimeAsync(17_100);
+        for (const chain of await Promise.all(waiting))
+          expect(chain.closingQuotes?.pending).toBe(true);
+        closing.read.mockImplementation(async () => closingData());
+        const fresh = api.optionsChain.chain(closingInput);
+        await vi.advanceTimersByTimeAsync(10);
+        expect((await fresh).closingQuotes?.quoteCount).toBe(1);
+        // The late failure of the first read does not drop the new answer.
+        fail(new Error("late"));
+        await vi.advanceTimersByTimeAsync(10);
+        await started;
+        const again = api.optionsChain.chain(closingInput);
+        await vi.advanceTimersByTimeAsync(10);
+        expect((await again).closingQuotes?.quoteCount).toBe(1);
+        expect(closing.read).toHaveBeenCalledTimes(2);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("reads them from the history service, and offers none without it or for other symbols", async () => {
+      setOptionsChainForTesting({
+        nasdaq: nasdaqOff(),
+        now: () => EVENING,
+        yahoo: yahoo(),
+      });
+      const urls: string[] = [];
+      const spy = vi
+        .spyOn(globalThis, "fetch")
+        .mockImplementation(async (url) => {
+          urls.push(String(url));
+          return json(
+            historyDocument({
+              complete: true,
+              quotes: [
+                {
+                  ask: 1.9,
+                  bid: 1.8,
+                  dataType: "frozen",
+                  error: null,
+                  right: "C",
+                  strike: 100,
+                },
+              ],
+            })
+          );
+        });
+      const configured = apiFor(session("operator"), {
+        marketHistory: HISTORY,
+      });
+      const chain = await configured.optionsChain.chain(closingInput);
+      spy.mockRestore();
+      expect(atmCall(chain)).toMatchObject({
+        ask: 1.9,
+        bid: 1.8,
+        sources: { quote: "closing" },
+      });
+      expect(urls).toEqual([
+        "https://history.domain.test/option-chain?strikes=60&symbol=DEMO&expiry=20261106&dataType=frozen",
+      ]);
+      for (const [api, symbol] of [
+        [withStore(), "DEMO"],
+        [configured, "BRK.B1"],
+      ] as const)
+        expect(
+          await api.optionsChain.chain({ ...closingInput, symbol })
+        ).not.toHaveProperty("closingQuotes");
+    });
+
+    it("keeps at most 200 closing answers", async () => {
+      const closing = closingFake(async () => closingData());
+      setOptionsChainForTesting({
+        closing,
+        nasdaq: nasdaqOff(),
+        now: () => EVENING,
+        yahoo: yahoo(),
+      });
+      const api = withStore();
+      const symbols = Array.from(
+        { length: 201 },
+        (_, index) =>
+          `D${String.fromCharCode(65 + Math.floor(index / 26), 65 + (index % 26))}`
+      );
+      for (const symbol of symbols)
+        await api.optionsChain.chain({ ...closingInput, symbol });
+      await api.optionsChain.chain({ ...closingInput, symbol: "DHS" });
+      expect(closing.read).toHaveBeenCalledTimes(201);
+      await api.optionsChain.chain({ ...closingInput, symbol: "DAA" });
+      expect(closing.read).toHaveBeenCalledTimes(202);
+    });
+
     it("looks for IBKR quotes in the older runs of the session, and keeps Yahoo's without them", async () => {
       const earlier = new Date("2026-11-04T17:30:00.000Z");
       const dayBefore = new Date("2026-11-03T20:30:00.000Z");
@@ -1475,7 +1792,7 @@ describe("optionsChain source fallback", () => {
     });
     expect(chain.sources[1]).toEqual({
       message:
-        "IBKR is asked only during the US regular session (09:30 to 16:00 New York)",
+        "IBKR live quotes are asked only during the US regular session (09:30 to 16:00 New York)",
       source: "ibkr",
       status: "off",
     });

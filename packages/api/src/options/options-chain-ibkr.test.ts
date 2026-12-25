@@ -5,10 +5,13 @@ import type {
   DeployStatusFetch,
 } from "../server/deploy-status.ts";
 import {
+  createIbkrClosingQuoteSource,
   createIbkrOptionsQuoteSource,
+  hasIbkrOptionQuotes,
   lastUsSession,
 } from "../server/options-chain-ibkr.ts";
 import {
+  OptionsChainSourceBusy,
   OptionsChainSourceError,
   OptionsChainSourceOff,
 } from "../server/options-chain-source.ts";
@@ -236,7 +239,7 @@ describe("createIbkrOptionsQuoteSource", () => {
       const error = await failure(source.read("DEMO"));
       expect(error, label).toBeInstanceOf(OptionsChainSourceOff);
       expect(error.message, label).toBe(
-        "IBKR is asked only during the US regular session (09:30 to 16:00 New York)"
+        "IBKR live quotes are asked only during the US regular session (09:30 to 16:00 New York)"
       );
       expect(doFetch, label).not.toHaveBeenCalled();
     }
@@ -473,6 +476,131 @@ describe("createIbkrOptionsQuoteSource", () => {
   });
 });
 
+describe("createIbkrClosingQuoteSource", () => {
+  const closingFor = (respond: () => Response) => {
+    const doFetch = vi.fn<DeployStatusFetch>(async () => respond());
+    return {
+      doFetch,
+      source: createIbkrClosingQuoteSource(config, { fetch: doFetch }),
+    };
+  };
+  const frozen = (overrides: Record<string, unknown> = {}) =>
+    quote({ dataType: "frozen", ...overrides });
+
+  it("asks for the frozen data type and keeps usable frozen rows, also without a bid", async () => {
+    const { doFetch, source } = closingFor(() =>
+      json(
+        document({
+          client_id: 79,
+          complete: true,
+          quotes: [
+            frozen({ strike: 90 }),
+            frozen({ ask: 0.05, bid: null, right: "P", strike: 91 }),
+            frozen({ bid: 0, strike: 92 }),
+            // Call and put are worth the same at 100: a contract that is in the money there has a
+            // value, so a missing bid is unknown. The price after hours (120) does not count.
+            frozen({ ask: 2.1, bid: 2, strike: 100 }),
+            frozen({ ask: 2.2, bid: 2, right: "P", strike: 100 }),
+            frozen({ ask: 6.2, bid: 6, strike: 95 }),
+            frozen({ ask: 0.4, bid: 0.3, right: "P", strike: 95 }),
+            frozen({ bid: null, strike: 89 }),
+            frozen({ bid: null, right: "P", strike: 110 }),
+            frozen({ ask: 0.03, bid: null, strike: 112 }),
+            // Not closing quotes: an ETF option that still trades, a delayed or unnamed type.
+            quote({ strike: 93 }),
+            frozen({ dataType: "delayed-frozen", strike: 94 }),
+            frozen({ dataType: null, strike: 95 }),
+            frozen({ error: "timeout", strike: 96 }),
+            frozen({ ask: null, strike: 97 }),
+            frozen({ ask: 0, bid: null, strike: 98 }),
+            frozen({ bid: -0.01, strike: 99 }),
+            frozen({ ask: 1.3, bid: 1.38, strike: 101 }),
+          ],
+          underlying: { dataType: "frozen", price: 120 },
+        })
+      )
+    );
+    await expect(source.read("demo", "2026-11-06")).resolves.toEqual({
+      complete: true,
+      expiry: "2026-11-06",
+      quotes: [
+        { ask: 1.42, bid: 1.38, right: "call", strike: 90 },
+        { ask: 0.05, bid: null, right: "put", strike: 91 },
+        { ask: 1.42, bid: 0, right: "call", strike: 92 },
+        { ask: 2.1, bid: 2, right: "call", strike: 100 },
+        { ask: 2.2, bid: 2, right: "put", strike: 100 },
+        { ask: 6.2, bid: 6, right: "call", strike: 95 },
+        { ask: 0.4, bid: 0.3, right: "put", strike: 95 },
+        { ask: 0.03, bid: null, right: "call", strike: 112 },
+      ],
+    });
+    expect(doFetch.mock.calls.map(([url]) => url)).toEqual([
+      "https://history.domain.test/option-chain?strikes=60&symbol=DEMO&expiry=20261106&dataType=frozen",
+    ]);
+  });
+
+  it("reads an answer without `complete` as not complete", async () => {
+    const { source } = closingFor(() => json(document({ quotes: [frozen()] })));
+    expect((await source.read("DEMO", "2026-11-06")).complete).toBe(false);
+  });
+
+  it("drops a row without a bid when no strike has quotes on both sides", async () => {
+    const { source } = closingFor(() =>
+      json(document({ quotes: [frozen({ bid: null, strike: 120 }), frozen()] }))
+    );
+    expect((await source.read("DEMO", "2026-11-06")).quotes).toHaveLength(1);
+  });
+
+  it("is busy while the options still trade, and empty when nobody quoted them", async () => {
+    const live = closingFor(() =>
+      json(document({ quotes: [quote(), frozen({ error: "timeout" })] }))
+    );
+    expect(
+      await failure(live.source.read("DEMO", "2026-11-06"))
+    ).toBeInstanceOf(OptionsChainSourceBusy);
+    const none = closingFor(() =>
+      json(document({ quotes: [frozen({ error: "timeout" })] }))
+    );
+    expect((await none.source.read("DEMO", "2026-11-06")).quotes).toEqual([]);
+  });
+
+  it("asks an older service once and says that it has no closing quotes", async () => {
+    const { doFetch, source } = closingFor(() =>
+      json({ error: "bad_request" }, 400)
+    );
+    const error = await failure(source.read("DEMO", "2026-11-06"));
+    expect(error).toBeInstanceOf(OptionsChainSourceError);
+    expect(error.message).toBe(
+      "the IBKR history service does not offer them yet"
+    );
+    expect(doFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells a busy service from a failed and a switched-off one", async () => {
+    const errorOf = (status: number) =>
+      failure(
+        closingFor(() => json({ error: "x" }, status)).source.read(
+          "DEMO",
+          "2026-11-06"
+        )
+      );
+    expect(await errorOf(429)).toBeInstanceOf(OptionsChainSourceBusy);
+    expect(await errorOf(403)).toBeInstanceOf(OptionsChainSourceOff);
+    const down = await errorOf(503);
+    expect(down).toBeInstanceOf(OptionsChainSourceError);
+    expect(down).not.toBeInstanceOf(OptionsChainSourceBusy);
+  });
+});
+
+it("hasIbkrOptionQuotes is true for plain US stock and ETF tickers only", () => {
+  expect(["AAPL", "SPY", "^VIX", "ES=F"].map(hasIbkrOptionQuotes)).toEqual([
+    true,
+    true,
+    false,
+    false,
+  ]);
+});
+
 describe("lastUsSession", () => {
   it("is the newest session that has started, and says whether it runs", () => {
     const cases: readonly (readonly [string, string, boolean])[] = [
@@ -495,5 +623,11 @@ describe("lastUsSession", () => {
         running,
       ]);
     }
+    expect(lastUsSession(new Date("2026-11-28T17:00:00Z"))).toEqual({
+      close: new Date("2026-11-27T18:00:00.000Z"),
+      day: "2026-11-27",
+      open: new Date("2026-11-27T14:30:00.000Z"),
+      running: false,
+    });
   });
 });

@@ -4,6 +4,7 @@
 // No I/O and no clock reads.
 
 import {
+  isPastQuote,
   OPTIONS_CHAIN_MAX_EXPIRIES,
   OPTIONS_CHAIN_MAX_ROWS,
   OPTIONS_CHAIN_SOURCE_LABELS,
@@ -19,6 +20,7 @@ import type {
   OptionsAnalyticsRow,
   OptionsAnalyticsSnapshot,
   OptionsChainSnapshot,
+  OptionsClosingQuote,
   OptionsLiveQuote,
   OptionsOpenInterestSnapshot,
   OptionsQuoteSnapshot,
@@ -55,10 +57,11 @@ export const OPTIONS_CHAIN_PRIORITY = {
   openInterest: ["quantdata", "nasdaq", "yahoo"],
   // Bid and ask together. Quant Data has no live chain bid and ask: its order-flow prints
   // carry the bid and ask at the time of a past trade, and that is never shown as a quote.
-  // stored: a past chain snapshot, only when the page asked for it and Yahoo has no quotes.
-  quote: ["ibkr", "yahoo", "stored"],
+  // closing: IBKR's last quote of the last session, only when the page asked for it and the session is
+  // over; a live quote can then still be in the cache of the reads. stored: a past chain snapshot, only when the page asked for it and Yahoo has no quotes.
+  quote: ["closing", "ibkr", "yahoo", "stored"],
   // The same while the market is closed and the stored quotes are IBKR's of the last session.
-  quoteClosed: ["ibkr", "stored", "yahoo"],
+  quoteClosed: ["closing", "ibkr", "stored", "yahoo"],
   spot: ["quantdata", "ibkr", "yahoo"],
 } as const satisfies Readonly<
   {
@@ -92,6 +95,12 @@ export type OptionsPrimaryChainReads = Readonly<{
 export type OptionsChainReads = OptionsPrimaryChainReads &
   Readonly<{
     nasdaq: OptionsSourceRead<OptionsOpenInterestSnapshot>;
+    // IBKR's closing quotes of the expiry and their session (YYYY-MM-DD); absent when they were not
+    // asked for or did not arrive.
+    closing?: Readonly<{
+      quotes: readonly OptionsClosingQuote[];
+      sessionDate: string;
+    }> | null;
     // Past quotes to fill missing bid and ask with; absent when they were not asked for.
     stored?: OptionsStoredQuoteSnapshot | null;
   }>;
@@ -104,9 +113,10 @@ const EMPTY_MESSAGES: Readonly<Record<OptionsChainSourceId, string>> = {
   yahoo: "Yahoo Finance has no option rows for this expiry",
 };
 const NOTE_NAMES: Readonly<
-  Record<OptionsChainSourceId | "model" | "stored", string>
+  Record<OptionsChainSourceId | "closing" | "model" | "stored", string>
 > = {
   ...OPTIONS_CHAIN_SOURCE_LABELS,
+  closing: `${OPTIONS_CHAIN_SOURCE_LABELS.ibkr} closing quotes`,
   ibkr: `${OPTIONS_CHAIN_SOURCE_LABELS.ibkr} live quotes`,
   model: "Black-Scholes",
   stored: "stored snapshot",
@@ -189,6 +199,7 @@ const occContractSymbol = (
 
 // The contracts of one expiry per source, by right and strike.
 type ContractIndex = Readonly<{
+  closing: ReadonlyMap<string, OptionsClosingQuote>;
   live: ReadonlyMap<string, OptionsLiveQuote>;
   analytics: ReadonlyMap<string, OptionsAnalyticsRow>;
   snapshot: ReadonlyMap<string, OptionQuote>;
@@ -212,13 +223,15 @@ const positiveOpenInterest = (
   return Math.trunc(value);
 };
 
+type PastReads = Pick<OptionsChainReads, "closing" | "stored">;
+
 const indexContracts = (
   expiry: string | null,
   ibkr: OptionsQuoteSnapshot | null,
   quantData: OptionsAnalyticsSnapshot | null,
   yahoo: OptionsChainSnapshot | null,
   nasdaq: OptionsOpenInterestSnapshot | null,
-  storedQuotes: OptionsStoredQuoteSnapshot | null
+  { closing = null, stored: storedQuotes = null }: PastReads = {}
 ): ContractIndex => {
   const live = new Map<string, OptionsLiveQuote>();
   if (ibkr?.expiry === expiry)
@@ -248,6 +261,12 @@ const indexContracts = (
       stored.set(contractKey(quote.right, quote.strike), quote);
   return {
     analytics,
+    closing: new Map(
+      closing?.quotes.map((quote) => [
+        contractKey(quote.right, quote.strike),
+        quote,
+      ])
+    ),
     live,
     nasdaqOpenInterest,
     snapshot,
@@ -270,7 +289,6 @@ export const nasdaqSkipReason = (
     liveQuotes(reads.ibkr),
     dataOf(reads.quantdata),
     dataOf(reads.yahoo),
-    null,
     null
   );
   const keys = new Set<string>([
@@ -341,7 +359,7 @@ const mergeContract = (
   const analyticsRow = index.analytics.get(key);
   const yahooRow = index.snapshot.get(key);
   const storedRow = index.stored.get(key);
-  // A stored quote only fills a contract that a current source lists: an old strike without IV
+  // A closing or stored quote only fills a contract that a current source lists: an old strike without IV
   // would become the at-the-money strike of the page and hide the IV and expected move beside it.
   if (
     quoteRow === undefined &&
@@ -350,6 +368,7 @@ const mergeContract = (
   )
     return null;
   const quote = pick(OPTIONS_CHAIN_PRIORITY[quoteOrder(index)], {
+    closing: index.closing.get(key),
     ibkr: quoteRow,
     stored: storedRow,
     yahoo: yahooPair(yahooRow, storedRow),
@@ -386,7 +405,7 @@ const mergeContract = (
   const { ask, bid } = quote.value ?? NO_QUOTE;
   const { change, last, lastTradeAt, volume } = yahooRow ?? NO_YAHOO_ROW;
   // Lambda divides today's delta and spot by the option price: a past price does not fit them.
-  const priced = quote.source === "stored" ? NO_QUOTE : { ask, bid };
+  const priced = isPastQuote(quote.source) ? NO_QUOTE : { ask, bid };
   const mark = optionMarkPrice(priced.bid, priced.ask, last);
   return {
     ask,
@@ -486,7 +505,7 @@ const chainNotes = (facts: NoteFacts): string[] => {
   const { contracts } = facts;
   const count = (
     field: keyof ContractSources,
-    source: OptionsChainSourceId | "model" | "stored"
+    source: OptionsChainSourceId | "closing" | "model" | "stored"
   ): number =>
     contracts.filter((item) => item.sources[field] === source).length;
   // "IBKR live quotes for 12, Yahoo Finance for 28", in priority order.
@@ -647,14 +666,7 @@ const merge = (
     yahoo: yahoo?.quoteTime ?? null,
   };
 
-  const index = indexContracts(
-    expiry,
-    ibkr,
-    quantData,
-    yahoo,
-    nasdaq,
-    reads.stored ?? null
-  );
+  const index = indexContracts(expiry, ibkr, quantData, yahoo, nasdaq, reads);
   const years = expiry === null ? 0 : yearsToExpiry(expiry, now);
   const strikes = shownStrikes(
     [
@@ -696,6 +708,7 @@ const merge = (
     ...contracts.flatMap((item) => Object.values(item.sources)),
   ]);
   if (contracts.some((item) => item.flow !== null)) used.add("quantdata");
+  const closingDate = used.has("closing") ? reads.closing?.sessionDate : null;
   // Delayed Yahoo market values in the response (the currency alone is not one).
   const yahooValues = index.snapshot.size > 0 || spot.source === "yahoo";
   const currency = yahoo?.currency ?? null;
@@ -717,7 +730,14 @@ const merge = (
       receivedAt: now.toISOString(),
       sources: [
         sourceStatus("quantdata", reads.quantdata, used, quantData?.warning),
-        sourceStatus("ibkr", reads.ibkr, used, dataOf(reads.ibkr)?.warning),
+        // The live read is off while the market is closed, but the answer shows IBKR's closing quotes.
+        closingDate
+          ? {
+              message: `Closing quotes of the ${closingDate} session, not live`,
+              source: "ibkr",
+              status: "used",
+            }
+          : sourceStatus("ibkr", reads.ibkr, used, dataOf(reads.ibkr)?.warning),
         sourceStatus("yahoo", reads.yahoo, used, null),
         sourceStatus("nasdaq", reads.nasdaq, used, null),
       ],
