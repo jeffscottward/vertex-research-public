@@ -130,7 +130,7 @@ test("panel actions, settings drawer and return analysis fit at 375 px without h
 test("options chain with stored quotes does not scroll the page sideways", async ({
   page,
 }) => {
-  // 1024 px: with the dummy data only this width puts quote labels past the page edge.
+  // 1024 px: the split table shows, and without its scroll box the labels pass the page edge.
   await page.setViewportSize({ height: 812, width: 1024 });
   await page.goto("/lab/stock?symbol=STORED&tab=options&expiry=2026-12-18");
   await expectHydrated(page.locator("[data-lab-frame]"));

@@ -203,9 +203,9 @@ describe("OptionsLambdaChart", () => {
     });
     expect(select.getAttribute("data-value")).toBe(firstOption);
     // Accessible fallback table lists every visible strike.
-    expect(container.querySelectorAll("table.sr-only tbody tr")).toHaveLength(
-      20
-    );
+    expect(
+      container.querySelectorAll("div.sr-only > table tbody tr")
+    ).toHaveLength(20);
   });
 
   it("renders an explicit no-data state when no contract has computable Lambda", async () => {

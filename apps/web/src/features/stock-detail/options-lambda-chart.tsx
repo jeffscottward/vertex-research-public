@@ -446,25 +446,28 @@ export const OptionsLambdaChart = ({
           {`${chain.symbol} ${chain.expiry} ${LAMBDA_TOOLTIP_LABEL}. Calls show positive leverage above zero (solid line, circles); puts show negative leverage below zero (dashed line, squares).`}
         </figcaption>
 
-        <table className="sr-only">
-          <caption>{`${chain.symbol} Lambda (Λ) by strike`}</caption>
-          <thead>
-            <tr>
-              <th scope="col">Strike</th>
-              <th scope="col">Call Lambda (Λ)</th>
-              <th scope="col">Put Lambda (Λ)</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.strike}>
-                <th scope="row">{formatStrike(row.strike)}</th>
-                <td>{formatLambdaSide(row, "call")}</td>
-                <td>{formatLambdaSide(row, "put")}</td>
+        {/* sr-only on a wrapper: a table does not shrink to 1 px and would widen narrow pages. */}
+        <div className="sr-only">
+          <table>
+            <caption>{`${chain.symbol} Lambda (Λ) by strike`}</caption>
+            <thead>
+              <tr>
+                <th scope="col">Strike</th>
+                <th scope="col">Call Lambda (Λ)</th>
+                <th scope="col">Put Lambda (Λ)</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.strike}>
+                  <th scope="row">{formatStrike(row.strike)}</th>
+                  <td>{formatLambdaSide(row, "call")}</td>
+                  <td>{formatLambdaSide(row, "put")}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </figure>
     </section>
   );
