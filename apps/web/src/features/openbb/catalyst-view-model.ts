@@ -47,16 +47,23 @@ const plural = (count: number, noun: string): string =>
   `${count.toLocaleString("en-US")} ${noun}${count === 1 ? "" : "s"}`;
 
 /**
- * When the job last ran, or null without a stored run. A failed or blocked run wrote nothing, so
- * the rows are older than it and the text says so.
+ * When the job last stored rows, or null without a stored run. A run that stored nothing (a failed
+ * or blocked one, or a partial one whose reads all failed) is not a collection, so any rows of the
+ * panel are older than it.
  */
-export const lastRunText = (runs: OpenbbRuns, job: string): string | null => {
+export const lastRunText = (
+  runs: OpenbbRuns,
+  job: string,
+  hasRows: boolean
+): string | null => {
   const run = runs.find((candidate) => candidate.job === job);
   if (run === undefined) return null;
   const at = nyDateTime(run.finishedAt);
-  return run.status === "ok" || run.status === "partial"
-    ? `Last collected ${at}.`
-    : `The collector run of ${at} failed; these rows are from an earlier run.`;
+  if (run.rowsWritten > 0)
+    return run.status === "ok"
+      ? `Last collected ${at}.`
+      : `Last collected ${at}, with warnings.`;
+  return `The collector run of ${at} stored no rows.${hasRows ? " These rows are from an earlier run." : ""}`;
 };
 
 // ── FOMC statement and projections ──────────────────────────────────────────
@@ -67,12 +74,12 @@ const rangeText = (range: Readonly<{ high: number; low: number }>): string =>
 /** The target range of the newest statement and its change from the one before. */
 export const targetRateText = (diff: StatementDiff): string => {
   const { targetRateChangeBps, targetRateCurrent, targetRatePrevious } = diff;
-  if (targetRateCurrent === null) return "Not stated in this statement";
+  if (targetRateCurrent === null) return "No range found in this statement";
   const current = rangeText(targetRateCurrent);
   if (targetRatePrevious === null || targetRateChangeBps === null)
     return diff.previousMeetingDate === null
       ? current
-      : `${current} (the earlier statement states no range)`;
+      : `${current} (no range found in the earlier statement)`;
   return targetRateChangeBps === 0
     ? `${current} (no change)`
     : `${current} (${signed(targetRateChangeBps)} bps from ${rangeText(targetRatePrevious)})`;
@@ -188,14 +195,25 @@ export const eventDayText = (
     : `${eventDate} (${plural(-daysUntilEvent, "day")} ago)`;
 };
 
-/** The lockup length and whether the prospectus states it or the collector assumed it. */
+/**
+ * The lockup length and where it comes from. The collector stores null when it finds no window, so
+ * the text says "found", not "stated". It dates every priced IPO (424B4) except a SPAC, whose
+ * lockup runs from the business combination.
+ */
 export const lockupText = (
-  item: Pick<CalendarItem, "lockupBasis" | "lockupDays">
+  item: Pick<
+    CalendarItem,
+    "catalystKind" | "formType" | "lockupBasis" | "lockupDays"
+  >
 ): string => {
-  if (item.lockupDays === null) return "No lockup stated";
+  if (item.catalystKind !== "ipo_lockup_expiry") return "Not an IPO lockup";
+  if (item.lockupDays === null)
+    return item.formType === "424B4"
+      ? "Runs from the business combination"
+      : "No window found, IPO not priced yet";
   return item.lockupBasis === "assumed_180d"
-    ? `${item.lockupDays} days, assumed (none stated)`
-    : `${item.lockupDays} days, stated in the prospectus`;
+    ? `${item.lockupDays} days, assumed (none found)`
+    : `${item.lockupDays} days, from the prospectus`;
 };
 
 export const offeringText = (
@@ -209,7 +227,7 @@ export const offeringText = (
       ? null
       : `${formatCompact(item.sharesOffered)} shares`,
   ].filter((part) => part !== null);
-  return parts.length === 0 ? "Size not stated" : parts.join(", ");
+  return parts.length === 0 ? "Size not found" : parts.join(", ");
 };
 
 /** Newest first by event day; an event without a date sorts by its filing day. */
@@ -223,10 +241,8 @@ export const newestEventsFirst = (
   );
 
 /** The server caps the calendar, oldest first: at the cap the newest rows can be missing. */
-export const calendarCapNotice = (
-  items: readonly CalendarItem[]
-): string | null =>
-  items.length < OPENBB_CATALYST_MAX_LIMIT
+export const calendarCapNotice = (rowCount: number): string | null =>
+  rowCount < OPENBB_CATALYST_MAX_LIMIT
     ? null
     : `Only the first ${OPENBB_CATALYST_MAX_LIMIT} rows by date are listed; later ones are left out.`;
 
@@ -314,7 +330,7 @@ export const accountingRows = (
     "Accruals / total assets",
     checks.accrualsRatio === null
       ? NOT_COMPUTABLE
-      : `${(checks.accrualsRatio * 100).toFixed(1)}% (${checks.accrualsFlag ? "flagged" : "not flagged"}, limit 5%)`,
+      : `${(checks.accrualsRatio * 100).toFixed(2)}% (${checks.accrualsFlag ? "flagged" : "not flagged"}, limit 5%)`,
   ],
   [
     "Cash / long-term debt",
@@ -366,7 +382,7 @@ const SIGNAL_LABELS: Readonly<Record<string, string>> = {
   sec_xbrl_share_growth: "share count growth",
 };
 
-/** How many of the signals are stored, and the names of the missing ones. */
+/** How many signals the score uses, and the names of the others: no data, or none found. */
 export const signalsText = (
   output: Pick<
     OpenbbShortSqueezeDilutionOutput,
@@ -375,8 +391,8 @@ export const signalsText = (
 ): string => {
   const { availableSignals, missingSignals } = output;
   const total = availableSignals.length + missingSignals.length;
-  const count = `${availableSignals.length} of ${total} signals stored`;
+  const count = `${availableSignals.length} of ${total} signals used`;
   return missingSignals.length === 0
     ? `${count}.`
-    : `${count}. Missing: ${missingSignals.map((signal) => SIGNAL_LABELS[signal] ?? signal).join(", ")}.`;
+    : `${count}. Not used: ${missingSignals.map((signal) => SIGNAL_LABELS[signal] ?? signal).join(", ")}.`;
 };

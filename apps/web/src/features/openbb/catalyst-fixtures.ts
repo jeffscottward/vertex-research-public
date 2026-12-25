@@ -152,7 +152,7 @@ const section = (overrides: Partial<Section> = {}): Section => ({
 });
 
 export const NEW_RISK_FACTORS = section();
-export const OLD_RISK_FACTORS = section({
+const OLD_RISK_FACTORS = section({
   accessionNumber: "0000320193-25-000026",
   excerpt: "Supply chains stay tight. Demand was firm across all regions.",
   filedOn: "2025-11-04",

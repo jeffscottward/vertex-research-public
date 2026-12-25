@@ -266,6 +266,12 @@ const MarketsBlocks = ({
   );
 };
 
+/** Newest run of each job. It loads on its own: when it fails, the panels show their data alone. */
+const useRuns = (gateway: OpenbbGateway): OpenbbRuns => {
+  const status = useLoad(async () => (await gateway.status()).runs, "status");
+  return status.type === "ready" ? status.data : NO_RUNS;
+};
+
 export const OpenbbMarketsSection = ({
   gateway: supplied,
   now = () => new Date(),
@@ -281,10 +287,7 @@ export const OpenbbMarketsSection = ({
     ]);
     return { cot, events, macro, today, vol };
   }, "markets");
-  // The job notices load on their own: the panels do not wait for this read, and when it fails
-  // they show their data alone.
-  const status = useLoad(async () => (await gateway.status()).runs, "status");
-  const runs = status.type === "ready" ? status.data : NO_RUNS;
+  const runs = useRuns(gateway);
   return (
     <>
       <section
@@ -545,9 +548,10 @@ export const OpenbbFilingsTab = ({
     ]);
     return { sec, shorts };
   }, symbol);
+  const runs = useRuns(gateway);
   return (
     <div className="space-y-6" data-openbb="filings">
-      <StockCatalysts gateway={gateway} now={now} symbol={symbol} />
+      <StockCatalysts gateway={gateway} now={now} runs={runs} symbol={symbol} />
       {state.type === "ready" ? (
         <FilingBlocks sec={state.data.sec} shorts={state.data.shorts} />
       ) : (

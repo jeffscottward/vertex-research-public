@@ -90,9 +90,14 @@ const markets = (
   render(
     <MarketCatalysts gateway={gatewayOf(overrides)} now={now} runs={runs} />
   );
-const stock = (overrides: Partial<OpenbbGateway> = {}) =>
+const stock = (overrides: Partial<OpenbbGateway> = {}, runs: OpenbbRuns = []) =>
   render(
-    <StockCatalysts gateway={gatewayOf(overrides)} now={now} symbol="EXMP" />
+    <StockCatalysts
+      gateway={gatewayOf(overrides)}
+      now={now}
+      runs={runs}
+      symbol="EXMP"
+    />
   );
 
 describe("MarketCatalysts", () => {
@@ -181,7 +186,7 @@ describe("MarketCatalysts", () => {
     ]);
     expect(text(container, "ipo-lockups")).toContain("2026-12-28 (in 5 days)");
     expect(text(container, "ipo-lockups")).toContain(
-      "180 days, stated in the prospectus"
+      "180 days, from the prospectus"
     );
     expect(text(container, "share-offerings")).toContain(
       "At-the-market offering"
@@ -189,6 +194,25 @@ describe("MarketCatalysts", () => {
     expect(
       block(container, "ipo-lockups").querySelector("a")?.getAttribute("href")
     ).toBe("/stock/EXMP?tab=filings");
+  });
+
+  it("leaves an IPO without an expiry date out of the next 90 days", async () => {
+    const container = await markets({
+      ipoLockupCalendar: async () =>
+        calendarReply([
+          LOCKUP,
+          catalyst({
+            accessionNumber: "0001999999-26-000002",
+            companyName: "Blank Check Corp.",
+            eventDate: null,
+            filedOn: "2026-12-23",
+            lockupBasis: null,
+            lockupDays: null,
+          }),
+        ]),
+    });
+    expect(bodyRows(container, "ipo-lockups")).toHaveLength(1);
+    expect(text(container, "ipo-lockups")).not.toContain("Blank Check");
   });
 
   it("lists 15 rows until Show all, and names a company without a symbol", async () => {
@@ -249,7 +273,11 @@ describe("MarketCatalysts", () => {
     expect(text(container, "fomc-statement")).toContain(
       "Last collected Dec 23, 6:10 AM ET."
     );
+    expect(text(container, "fomc-projections")).toContain("Last collected");
     const lockups = text(container, "ipo-lockups");
+    // The day the server counts from is not the age of the rows.
+    expect(lockups).toContain("Days counted from 2026-12-23");
+    expect(lockups).not.toContain("As of");
     expect(lockups).toContain(
       "Blocked upstream: HTTP 403 from efts.sec.gov since Dec 23, 5:00 AM ET."
     );
@@ -327,7 +355,7 @@ describe("StockCatalysts", () => {
     expect(details[0]?.textContent).toContain(
       "Our auditors raised substantial doubt about our ability to continue."
     );
-    expect(text(container, "accounting-checks")).toContain("12.0% (flagged");
+    expect(text(container, "accounting-checks")).toContain("12.00% (flagged");
   });
 
   it("does not call an unread filing clean", async () => {
@@ -419,6 +447,34 @@ describe("StockCatalysts", () => {
     expect(rows[1]).toContain("Not an IPO lockup");
   });
 
+  it("shows when the SEC jobs last stored rows", async () => {
+    const container = await stock(
+      { ipoLockupCalendar: async () => calendarReply([]) },
+      [
+        runOf("sec-forensic-filings"),
+        runOf("sec-equity-catalysts", { rowsWritten: 0, status: "partial" }),
+      ]
+    );
+    expect(text(container, "red-flags-10-k")).toContain(
+      "Last collected Dec 23, 6:10 AM ET."
+    );
+    expect(text(container, "symbol-offerings")).toMatch(
+      /stored for the last 365 days\.The collector run of Dec 23, 6:10 AM ET stored no rows\.$/u
+    );
+  });
+
+  it("keeps one form and the accounting checks when the other form fails", async () => {
+    const container = await stock({
+      secForensicDiff: (_symbol, form) =>
+        form === "10-K"
+          ? Promise.reject(new Error("down"))
+          : Promise.resolve(forensicReply()),
+    });
+    expect(container.querySelectorAll("[data-openbb-error]")).toHaveLength(1);
+    expect(text(container, "red-flags-10-q")).toContain("60 of 100");
+    expect(text(container, "accounting-checks")).toContain("$90M");
+  });
+
   it("names each failed read with the symbol", async () => {
     const down = () =>
       Promise.reject({ code: "STORAGE_ERROR", message: "down" });
@@ -433,7 +489,8 @@ describe("StockCatalysts", () => {
       )
     ).toEqual([
       "EXMP squeeze and dilution score unavailable. STORAGE_ERROR: down",
-      "EXMP red flags unavailable. STORAGE_ERROR: down",
+      "EXMP 10-K red flags unavailable. STORAGE_ERROR: down",
+      "EXMP 10-Q red flags unavailable. STORAGE_ERROR: down",
       "EXMP lockups and offerings unavailable. STORAGE_ERROR: down",
     ]);
   });

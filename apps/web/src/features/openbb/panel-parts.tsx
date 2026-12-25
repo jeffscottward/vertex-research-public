@@ -169,13 +169,16 @@ export const DataTable = <Row,>({
 
 export const Block = ({
   children,
-  date,
+  date = null,
+  description = <AsOf date={date} />,
   id,
   notices = [],
   title,
 }: Readonly<{
   children: ReactNode;
-  date: string | null;
+  date?: string | null;
+  /** Replaces the as-of date when no single day dates the rows. */
+  description?: ReactNode;
   id: string;
   /** State of the panel's ingest job (blocked upstream, second source); null entries are left out. */
   notices?: readonly (string | null)[];
@@ -183,7 +186,7 @@ export const Block = ({
 }>) => (
   <Panel
     data-openbb-block={id}
-    description={<AsOf date={date} />}
+    description={description}
     flush
     headingId={`openbb-${id}`}
     title={title}

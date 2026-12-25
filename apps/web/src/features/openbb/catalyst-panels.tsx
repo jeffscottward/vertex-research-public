@@ -2,6 +2,7 @@
 
 import type {
   OpenbbFomcDiffOutput,
+  OpenbbIpoLockupCalendarOutput,
   OpenbbSecForensicDiffOutput,
   OpenbbShortSqueezeDilutionOutput,
 } from "@darkfactory/api";
@@ -88,13 +89,14 @@ const Note = ({ children }: Readonly<{ children: ReactNode }>) => (
   <p className="px-4 py-3 text-muted-foreground text-xs">{children}</p>
 );
 
-/** The blocked streak of the panel's job, else when the job last ran. */
+/** When the panel's job last stored rows; a blocked streak has its own notice at the top. */
 const JobNote = ({
+  hasRows,
   job,
   runs,
-}: Readonly<{ job: string; runs: OpenbbRuns }>) => {
+}: Readonly<{ hasRows: boolean; job: string; runs: OpenbbRuns }>) => {
   const text =
-    blockedNotice(runs, job) === null ? lastRunText(runs, job) : null;
+    blockedNotice(runs, job) === null ? lastRunText(runs, job, hasRows) : null;
   return text === null ? null : <Note>{text}</Note>;
 };
 
@@ -199,7 +201,7 @@ const FomcStatementBlock = ({
         )}
       </>
     )}
-    <JobNote job="fed-fomc-text" runs={runs} />
+    <JobNote hasRows={diff !== null} job="fed-fomc-text" runs={runs} />
   </Block>
 );
 
@@ -243,6 +245,7 @@ const FomcDotsBlock = ({
           </SourceLink>
         </div>
       )}
+      <JobNote hasRows={shift !== null} job="fed-fomc-text" runs={runs} />
     </Block>
   );
 };
@@ -262,7 +265,6 @@ const CalendarTable = ({
   items: readonly CalendarItem[];
 }>) => {
   const [showAll, setShowAll] = useState(false);
-  const cap = calendarCapNotice(items);
   return (
     <>
       <DataTable
@@ -287,8 +289,50 @@ const CalendarTable = ({
           </Button>
         </div>
       )}
-      {cap === null ? null : <Note>{cap}</Note>}
     </>
+  );
+};
+
+const CATALYST_JOB = "sec-equity-catalysts";
+
+/** One calendar reply as a block: its table, the row-cap notice and the state of its job. */
+const CalendarBlock = ({
+  caption,
+  columns,
+  empty,
+  id,
+  items,
+  reply,
+  runs,
+  title,
+}: Readonly<{
+  caption: string;
+  columns: readonly Column<CalendarItem>[];
+  empty: string;
+  id: string;
+  items: readonly CalendarItem[];
+  reply: OpenbbIpoLockupCalendarOutput;
+  runs: OpenbbRuns;
+  title: string;
+}>) => {
+  const cap = calendarCapNotice(reply.items.length);
+  return (
+    <Block
+      // The reply names today, not the age of its rows, so there is no as-of date.
+      description={`Days counted from ${reply.asOfDate}`}
+      id={id}
+      notices={[blockedNotice(runs, CATALYST_JOB)]}
+      title={title}
+    >
+      <CalendarTable
+        caption={caption}
+        columns={columns}
+        empty={empty}
+        items={items}
+      />
+      {cap === null ? null : <Note>{cap}</Note>}
+      <JobNote hasRows={items.length > 0} job={CATALYST_JOB} runs={runs} />
+    </Block>
   );
 };
 
@@ -336,13 +380,7 @@ const OFFERING_COLUMNS: readonly Column<CalendarItem>[] = [
 const SYMBOL_EVENT_COLUMNS: readonly Column<CalendarItem>[] = [
   ["Event day", eventDayText],
   kindColumn,
-  [
-    "Lockup",
-    (row) =>
-      row.catalystKind === "ipo_lockup_expiry"
-        ? lockupText(row)
-        : "Not an IPO lockup",
-  ],
+  ["Lockup", lockupText],
   sizeColumn,
   filingColumn,
 ];
@@ -378,20 +416,17 @@ const LockupPanel = ({ gateway, now, runs }: CatalystPanelProps) => {
   if (state.type !== "ready")
     return <LoadStatus state={state} what="IPO lockup expiries" />;
   return (
-    <Block
-      date={state.data.asOfDate}
+    <CalendarBlock
+      caption="IPO lockup expiries"
+      columns={LOCKUP_COLUMNS}
+      empty={`No stored IPO lockup expires in the next ${LOCKUP_AHEAD_DAYS} days.`}
       id="ipo-lockups"
-      notices={[blockedNotice(runs, "sec-equity-catalysts")]}
+      // The API dates an IPO without an expiry by its filing day; it has no place in this window.
+      items={state.data.items.filter((item) => item.eventDate !== null)}
+      reply={state.data}
+      runs={runs}
       title={`IPO lockup expiries, next ${LOCKUP_AHEAD_DAYS} days`}
-    >
-      <CalendarTable
-        caption="IPO lockup expiries"
-        columns={LOCKUP_COLUMNS}
-        empty={`No stored IPO lockup expires in the next ${LOCKUP_AHEAD_DAYS} days.`}
-        items={state.data.items}
-      />
-      <JobNote job="sec-equity-catalysts" runs={runs} />
-    </Block>
+    />
   );
 };
 
@@ -407,20 +442,16 @@ const OfferingPanel = ({ gateway, now, runs }: CatalystPanelProps) => {
   if (state.type !== "ready")
     return <LoadStatus state={state} what="Share offerings" />;
   return (
-    <Block
-      date={state.data.asOfDate}
+    <CalendarBlock
+      caption="Share offerings"
+      columns={OFFERING_COLUMNS}
+      empty={`No stored share offering was filed in the last ${OFFERING_BACK_DAYS} days.`}
       id="share-offerings"
-      notices={[blockedNotice(runs, "sec-equity-catalysts")]}
+      items={newestEventsFirst(state.data.items)}
+      reply={state.data}
+      runs={runs}
       title={`Share offerings filed, last ${OFFERING_BACK_DAYS} days`}
-    >
-      <CalendarTable
-        caption="Share offerings"
-        columns={OFFERING_COLUMNS}
-        empty={`No stored share offering was filed in the last ${OFFERING_BACK_DAYS} days.`}
-        items={newestEventsFirst(state.data.items)}
-      />
-      <JobNote job="sec-equity-catalysts" runs={runs} />
-    </Block>
+    />
   );
 };
 
@@ -444,6 +475,12 @@ export const MarketCatalysts = (props: CatalystPanelProps) => (
 
 // ── /stock/[symbol] filings tab ─────────────────────────────────────────────
 
+type SymbolPanelProps = Readonly<{
+  gateway: OpenbbGateway;
+  runs: OpenbbRuns;
+  symbol: string;
+}>;
+
 const ScoreBadge = ({ view }: Readonly<{ view: ScoreView }>) => (
   <StatusBadge status={view.tone}>{view.text}</StatusBadge>
 );
@@ -451,13 +488,19 @@ const ScoreBadge = ({ view }: Readonly<{ view: ScoreView }>) => (
 const RedFlagsBlock = ({
   data,
   form,
-}: Readonly<{ data: OpenbbSecForensicDiffOutput; form: ForensicForm }>) => {
+  runs,
+}: Readonly<{
+  data: OpenbbSecForensicDiffOutput;
+  form: ForensicForm;
+  runs: OpenbbRuns;
+}>) => {
   const { currentFiling, previousFiling, redFlags, sectionDiffs } = data;
   return (
     <Block
       date={currentFiling?.filedOn ?? null}
       id={`red-flags-${form.toLowerCase()}`}
       notices={[
+        blockedNotice(runs, "sec-forensic-filings"),
         currentFiling === null
           ? null
           : missingSectionsText(data.missingSections),
@@ -551,45 +594,54 @@ const RedFlagsBlock = ({
             ))}
         </>
       )}
+      <JobNote
+        hasRows={currentFiling !== null}
+        job="sec-forensic-filings"
+        runs={runs}
+      />
     </Block>
   );
 };
 
-const RedFlagPanels = ({
-  gateway,
-  symbol,
-}: Readonly<{ gateway: OpenbbGateway; symbol: string }>) => {
-  const state = useLoad(async () => {
-    const [annual, quarterly] = await Promise.all([
-      gateway.secForensicDiff(symbol, "10-K"),
-      gateway.secForensicDiff(symbol, "10-Q"),
-    ]);
-    return { annual, quarterly };
-  }, symbol);
-  if (state.type !== "ready")
-    return <LoadStatus state={state} what={`${symbol} red flags`} />;
-  const { annual, quarterly } = state.data;
+const RedFlagPanels = ({ gateway, runs, symbol }: SymbolPanelProps) => {
+  const annual = useLoad(() => gateway.secForensicDiff(symbol, "10-K"), symbol);
+  const quarterly = useLoad(
+    () => gateway.secForensicDiff(symbol, "10-Q"),
+    symbol
+  );
   // Both replies carry the same accounting checks: they come from the XBRL facts, not from a form.
-  const checks = annual.quantitativeChecks;
+  const checks = [annual, quarterly].flatMap((state) =>
+    state.type === "ready" ? [state.data.quantitativeChecks] : []
+  )[0];
   return (
     <>
       <div className="grid items-start gap-6 xl:grid-cols-2">
-        <RedFlagsBlock data={annual} form="10-K" />
-        <RedFlagsBlock data={quarterly} form="10-Q" />
-      </div>
-      <Block
-        date={checks.periodEnd}
-        id="accounting-checks"
-        title="Accounting checks (XBRL)"
-      >
-        {checks.periodEnd === null ? (
-          <p className="p-4 text-muted-foreground text-sm" data-empty="">
-            No XBRL fundamentals of {symbol} are stored.
-          </p>
+        {annual.type === "ready" ? (
+          <RedFlagsBlock data={annual.data} form="10-K" runs={runs} />
         ) : (
-          <Facts rows={accountingRows(checks)} />
+          <LoadStatus state={annual} what={`${symbol} 10-K red flags`} />
         )}
-      </Block>
+        {quarterly.type === "ready" ? (
+          <RedFlagsBlock data={quarterly.data} form="10-Q" runs={runs} />
+        ) : (
+          <LoadStatus state={quarterly} what={`${symbol} 10-Q red flags`} />
+        )}
+      </div>
+      {checks === undefined ? null : (
+        <Block
+          date={checks.periodEnd}
+          id="accounting-checks"
+          title="Accounting checks (XBRL)"
+        >
+          {checks.periodEnd === null ? (
+            <p className="p-4 text-muted-foreground text-sm" data-empty="">
+              No XBRL fundamentals of {symbol} are stored.
+            </p>
+          ) : (
+            <Facts rows={accountingRows(checks)} />
+          )}
+        </Block>
+      )}
     </>
   );
 };
@@ -598,7 +650,7 @@ const SqueezeBlock = ({
   data,
 }: Readonly<{ data: OpenbbShortSqueezeDilutionOutput }>) => (
   <Block
-    date={data.asOfDate}
+    description={`Scored on ${data.asOfDate} from the stored rows`}
     id="squeeze-dilution"
     title="Short squeeze and dilution"
   >
@@ -642,10 +694,7 @@ const SqueezeBlock = ({
   </Block>
 );
 
-const SqueezePanel = ({
-  gateway,
-  symbol,
-}: Readonly<{ gateway: OpenbbGateway; symbol: string }>) => {
+const SqueezePanel = ({ gateway, symbol }: Omit<SymbolPanelProps, "runs">) => {
   const state = useLoad(() => gateway.shortSqueezeDilution(symbol), symbol);
   return state.type === "ready" ? (
     <SqueezeBlock data={state.data} />
@@ -657,12 +706,9 @@ const SqueezePanel = ({
 const SymbolEventsPanel = ({
   gateway,
   now,
+  runs,
   symbol,
-}: Readonly<{
-  gateway: OpenbbGateway;
-  now: () => Date;
-  symbol: string;
-}>) => {
+}: SymbolPanelProps & Readonly<{ now: () => Date }>) => {
   const state = useLoad(
     () =>
       gateway.ipoLockupCalendar({
@@ -676,18 +722,16 @@ const SymbolEventsPanel = ({
       <LoadStatus state={state} what={`${symbol} lockups and offerings`} />
     );
   return (
-    <Block
-      date={state.data.asOfDate}
+    <CalendarBlock
+      caption="Lockups and share offerings"
+      columns={SYMBOL_EVENT_COLUMNS}
+      empty={`No lockup or share offering of ${symbol} is stored for the last ${SYMBOL_EVENT_BACK_DAYS} days.`}
       id="symbol-offerings"
+      items={newestEventsFirst(state.data.items)}
+      reply={state.data}
+      runs={runs}
       title="Lockups and share offerings"
-    >
-      <CalendarTable
-        caption="Lockups and share offerings"
-        columns={SYMBOL_EVENT_COLUMNS}
-        empty={`No lockup or share offering of ${symbol} is stored for the last ${SYMBOL_EVENT_BACK_DAYS} days.`}
-        items={newestEventsFirst(state.data.items)}
-      />
-    </Block>
+    />
   );
 };
 
@@ -695,19 +739,21 @@ const SymbolEventsPanel = ({
 export const StockCatalysts = ({
   gateway,
   now,
+  runs,
   symbol,
-}: Readonly<{
-  gateway: OpenbbGateway;
-  now: () => Date;
-  symbol: string;
-}>) => (
+}: SymbolPanelProps & Readonly<{ now: () => Date }>) => (
   <section
     aria-label={`${symbol} red flags and dilution`}
     className="space-y-6"
     data-openbb="stock-catalysts"
   >
     <SqueezePanel gateway={gateway} symbol={symbol} />
-    <RedFlagPanels gateway={gateway} symbol={symbol} />
-    <SymbolEventsPanel gateway={gateway} now={now} symbol={symbol} />
+    <RedFlagPanels gateway={gateway} runs={runs} symbol={symbol} />
+    <SymbolEventsPanel
+      gateway={gateway}
+      now={now}
+      runs={runs}
+      symbol={symbol}
+    />
   </section>
 );

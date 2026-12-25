@@ -21,19 +21,24 @@ sideways at 375, 768, 1024 and 1440 px.
 
 ## Decisions
 
-- **Each panel loads on its own.** A failed FOMC read does not hide the calendar.
+- **Each read loads on its own.** A failed FOMC read does not hide the calendar, and a failed 10-Q read
+  does not hide the 10-K. The two Fed panels share one read.
 - **10-K and 10-Q are separate panels.** The newest filing is a 10-Q most of the year, so one panel
   would hide the annual comparison for three quarters.
 - **A score needs data to show a number.** `insufficient_data` shows "Not scored". Sections that the
   collector could not read are named above the flags. A low score is neutral, not green.
 - **Tone is a term count.** The panel prints the hawkish and dovish counts, because the API counts
   words and does not judge the text.
-- **Assumed lockups are marked.** "180 days, assumed (none stated)" is never shown as a fact from the
-  prospectus.
+- **"Found", not "stated".** The collector stores null when its parser finds nothing, so the panels
+  never claim that a filing states nothing. An assumed lockup reads "180 days, assumed (none found)",
+  and a priced SPAC reads "Runs from the business combination".
+- **An IPO without an expiry date is left out of the 90-day list.** The API dates it by its filing day.
 - **Row caps are visible.** Calendar tables show 15 rows, then "Show all". At the 500-row cap of the
   API the panel says that later rows are left out. Changed sentences say "First 25 of N listed".
-- **Freshness on `/markets`.** The panels show when the job last ran, and the blocked-upstream notice
-  that the Cboe panels already use, from the `openbb.status` read that the section already makes.
+- **Freshness is the job, not today.** The API's `asOfDate` is the current day, so the calendars say
+  "Days counted from" and the score says "Scored on". The panels show when their job last stored rows,
+  or that its last run stored none, from `openbb.status`, and the blocked-upstream notice that the Cboe
+  panels already use.
 
 ## Not in this change
 

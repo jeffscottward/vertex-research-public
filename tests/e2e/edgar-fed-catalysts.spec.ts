@@ -235,7 +235,7 @@ test("markets shows the FOMC changes, coming lockups and share offerings", async
   await expect(lockups.locator("tbody tr")).toHaveCount(15);
   await lockups.getByRole("button", { name: "Show all 18" }).click();
   await expect(lockups.locator("tbody tr")).toHaveCount(18);
-  await expect(lockups).toContainText("180 days, assumed (none stated)");
+  await expect(lockups).toContainText("180 days, assumed (none found)");
   await expect(
     lockups.getByRole("link", { name: `(${SYMBOL})` })
   ).toHaveAttribute("href", `/stock/${SYMBOL}?tab=filings`);
@@ -256,7 +256,7 @@ test("the stock filings tab shows red flags, scores and share events", async ({
 
   const score = block(page, "squeeze-dilution");
   await expect(score).toContainText("Days to cover is 9d");
-  await expect(score).toContainText("signals stored");
+  await expect(score).toContainText("signals used");
   const annual = block(page, "red-flags-10-k");
   await expect(annual).toContainText("Going concern / substantial doubt");
   await expect(annual).toContainText(

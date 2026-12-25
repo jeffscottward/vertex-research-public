@@ -45,7 +45,10 @@ const statementDiff = present(fomcReply().statementDiff);
 const firstStatement = present(fomcReply(STATEMENTS.slice(0, 1)).statementDiff);
 const dotShift = present(fomcReply().dotPlotShift);
 
-const runOf = (status: OpenbbRuns[number]["status"]): OpenbbRuns => [
+const runOf = (
+  status: OpenbbRuns[number]["status"],
+  rowsWritten: number
+): OpenbbRuns => [
   {
     blocked: null,
     error: null,
@@ -54,7 +57,7 @@ const runOf = (status: OpenbbRuns[number]["status"]): OpenbbRuns => [
     job: "fed-fomc-text",
     openbbVersion: "1.4.0",
     rowsReceived: 0,
-    rowsWritten: 0,
+    rowsWritten,
     startedAt: new Date("2026-12-23T11:09:00.000Z"),
     status,
     warnings: [],
@@ -62,17 +65,25 @@ const runOf = (status: OpenbbRuns[number]["status"]): OpenbbRuns => [
 ];
 
 describe("lastRunText", () => {
-  it("says when the rows were collected, and that a failed run wrote none", () => {
-    expect(lastRunText([], "fed-fomc-text")).toBeNull();
-    expect(lastRunText(runOf("ok"), "fed-fomc-text")).toBe(
-      "Last collected Dec 23, 6:10 AM ET."
+  it("calls a run a collection only when it stored rows", () => {
+    const run = (
+      status: OpenbbRuns[number]["status"],
+      rowsWritten: number,
+      hasRows = true
+    ) => lastRunText(runOf(status, rowsWritten), "fed-fomc-text", hasRows);
+    expect(lastRunText([], "fed-fomc-text", true)).toBeNull();
+    expect(run("ok", 12)).toBe("Last collected Dec 23, 6:10 AM ET.");
+    expect(run("partial", 12)).toBe(
+      "Last collected Dec 23, 6:10 AM ET, with warnings."
     );
-    expect(lastRunText(runOf("partial"), "fed-fomc-text")).toContain(
-      "Last collected"
-    );
-    expect(lastRunText(runOf("failed"), "fed-fomc-text")).toBe(
-      "The collector run of Dec 23, 6:10 AM ET failed; these rows are from an earlier run."
-    );
+    for (const status of ["partial", "failed"] as const) {
+      expect(run(status, 0)).toBe(
+        "The collector run of Dec 23, 6:10 AM ET stored no rows. These rows are from an earlier run."
+      );
+      expect(run(status, 0, false)).toBe(
+        "The collector run of Dec 23, 6:10 AM ET stored no rows."
+      );
+    }
   });
 });
 
@@ -86,7 +97,7 @@ describe("FOMC texts", () => {
     );
     expect(targetRateText(firstStatement)).toBe("3.50% to 3.75%");
     expect(targetRateText({ ...statementDiff, targetRateCurrent: null })).toBe(
-      "Not stated in this statement"
+      "No range found in this statement"
     );
     expect(
       targetRateText({
@@ -94,7 +105,7 @@ describe("FOMC texts", () => {
         targetRateChangeBps: null,
         targetRatePrevious: null,
       })
-    ).toBe("3.50% to 3.75% (the earlier statement states no range)");
+    ).toBe("3.50% to 3.75% (no range found in the earlier statement)");
   });
 
   it("names the term counts behind the tone", () => {
@@ -152,22 +163,30 @@ describe("calendar texts", () => {
     expect(day(null, null)).toBe("No date yet");
   });
 
-  it("separates a stated lockup from an assumed one", () => {
-    expect(lockupText(LOCKUP)).toBe("180 days, stated in the prospectus");
-    expect(lockupText({ lockupBasis: "assumed_180d", lockupDays: 180 })).toBe(
-      "180 days, assumed (none stated)"
+  it("says where a lockup comes from, and why one is missing", () => {
+    expect(lockupText(LOCKUP)).toBe("180 days, from the prospectus");
+    expect(lockupText(catalyst({ lockupBasis: "assumed_180d" }))).toBe(
+      "180 days, assumed (none found)"
     );
-    expect(lockupText(OFFERING)).toBe("No lockup stated");
+    const noWindow = { eventDate: null, lockupBasis: null, lockupDays: null };
+    // The collector leaves only a SPAC without a window once the IPO is priced.
+    expect(lockupText(catalyst(noWindow))).toBe(
+      "Runs from the business combination"
+    );
+    expect(lockupText(catalyst({ ...noWindow, formType: "S-1" }))).toBe(
+      "No window found, IPO not priced yet"
+    );
+    expect(lockupText(OFFERING)).toBe("Not an IPO lockup");
   });
 
-  it("shows the parts of the size that the cover states", () => {
+  it("shows the parts of the size that the collector found", () => {
     expect(offeringText(LOCKUP)).toBe("$250M, 12.5M shares");
     expect(offeringText(OFFERING)).toBe("$250M");
     expect(offeringText({ offeringAmountUsd: null, sharesOffered: 5000 })).toBe(
       "5K shares"
     );
     expect(offeringText({ offeringAmountUsd: null, sharesOffered: null })).toBe(
-      "Size not stated"
+      "Size not found"
     );
   });
 
@@ -188,9 +207,8 @@ describe("calendar texts", () => {
   });
 
   it("says when the list is cut at the row cap", () => {
-    const [item] = calendarReply().items;
-    expect(calendarCapNotice([present(item)])).toBeNull();
-    expect(calendarCapNotice(new Array(500).fill(item))).toBe(
+    expect(calendarCapNotice(499)).toBeNull();
+    expect(calendarCapNotice(500)).toBe(
       "Only the first 500 rows by date are listed; later ones are left out."
     );
   });
@@ -249,7 +267,7 @@ describe("red flag texts", () => {
     expect(accountingRows(forensicReply().quantitativeChecks)).toEqual([
       ["Net income", "$90M"],
       ["Operating cash flow", "-$30M"],
-      ["Accruals / total assets", "12.0% (flagged, limit 5%)"],
+      ["Accruals / total assets", "12.00% (flagged, limit 5%)"],
       ["Cash / long-term debt", "0.25"],
       ["Share count, 1 year", "Not computable from the stored filings"],
     ]);
@@ -260,11 +278,11 @@ describe("red flag texts", () => {
     expect(
       accountingRows({
         ...checks,
-        accrualsRatio: 0.01,
+        accrualsRatio: 0.0496,
         shareDilutionYoYPct: 4.5,
       }).slice(2)
     ).toEqual([
-      ["Accruals / total assets", "1.0% (not flagged, limit 5%)"],
+      ["Accruals / total assets", "4.96% (not flagged, limit 5%)"],
       ["Cash / long-term debt", "Not computable from the stored filings"],
       ["Share count, 1 year", "+4.5%"],
     ]);
@@ -299,16 +317,16 @@ describe("squeeze and dilution texts", () => {
     expect(factorLabel("sec:later")).toBe("sec:later");
   });
 
-  it("counts the stored signals and names the missing ones", () => {
+  it("counts the used signals and names the others", () => {
     expect(signalsText(squeezeReply())).toBe(
-      "4 of 7 signals stored. Missing: short interest as % of shares, fails to deliver, share count growth."
+      "4 of 7 signals used. Not used: short interest as % of shares, fails to deliver, share count growth."
     );
     expect(
       signalsText({ availableSignals: ["sec_ftd"], missingSignals: [] })
-    ).toBe("1 of 1 signals stored.");
+    ).toBe("1 of 1 signals used.");
     expect(
       signalsText({ availableSignals: [], missingSignals: ["later_signal"] })
-    ).toBe("0 of 1 signals stored. Missing: later_signal.");
+    ).toBe("0 of 1 signals used. Not used: later_signal.");
     const none = squeezeReply({
       catalysts: [],
       fundamentals: [],
