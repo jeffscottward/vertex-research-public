@@ -111,6 +111,8 @@ const fakes = (): Fakes => ({
     cusipsForSymbol: vi.fn(async () => []),
     events: vi.fn(async () => []),
     factors: vi.fn(async () => []),
+    fomcDotPlot: vi.fn(async () => []),
+    fomcStatements: vi.fn(async () => []),
     form4IndexDays: vi.fn(async () => []),
     form4State: vi.fn(async () => ({
       completeDays: [],
@@ -134,7 +136,9 @@ const fakes = (): Fakes => ({
     recordRun: vi.fn(async (run) => ({ ...run, id: "run-1" })),
     sec13fAccessions: vi.fn(async () => []),
     sec13fFilings: vi.fn(async () => []),
+    secEquityCatalysts: vi.fn(async () => []),
     secFilings: vi.fn(async () => []),
+    secForensicSections: vi.fn(async () => []),
     shortInterest: vi.fn(async () => []),
     shortVolume: vi.fn(async () => []),
     tableNewestDates: vi.fn(async () => []),
@@ -2394,5 +2398,176 @@ describe("openbb.changes13f and openbb.status overdue", () => {
     expect(OpenbbAisVesselsInputSchema.parse({ movingOnly: "1" })).toEqual({
       movingOnly: true,
     });
+  });
+
+  it("ingests and serves fomcDiff, secForensicDiff, ipoLockupCalendar, and shortSqueezeDilution", async () => {
+    setOpenbbClockForTesting(() => new Date("2026-12-23T15:00:00.000Z"));
+    const repos = fakes();
+    const writer = clientFor({
+      apiKey: PLAINTEXT,
+      fakes: repos,
+      keyAccess: "write",
+    });
+    const reader = clientFor({ fakes: repos });
+    const sha = "a".repeat(64);
+    const updatedAt = new Date("2026-12-23T14:00:00.000Z");
+
+    const stmtRow = {
+      bodySha256: sha,
+      bodyText:
+        "Inflation remains elevated and progress has stalled. Target range at 4-1/4 to 4-1/2 percent.",
+      meetingDate: "2026-12-16",
+      source: "federal_reserve" as const,
+      sourceUrl:
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261216a.htm",
+      targetRateHigh: 4.5,
+      targetRateLow: 4.25,
+      title: "Federal Reserve issues FOMC statement",
+      wordCount: 15,
+    };
+    const dotRow = {
+      horizon: "2027",
+      median: 3.9,
+      meetingDate: "2026-12-16",
+      rangeHigh: 4.4,
+      rangeLow: 3.4,
+      source: "federal_reserve" as const,
+      sourceUrl:
+        "https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20261216.htm",
+      variable: "fed_funds_rate" as const,
+    };
+    const forensicRow = {
+      accessionNumber: "0000320193-26-000026",
+      auditorChangeHits: 0,
+      cik: "320193",
+      excerpt: "Item 1A Risk Factors include supply chain risks.",
+      filedOn: "2026-11-03",
+      formType: "10-K" as const,
+      goingConcernHits: 0,
+      liquidityStressHits: 0,
+      materialWeaknessHits: 1,
+      offBalanceSheetHits: 0,
+      relatedPartyHits: 0,
+      reportDate: "2026-09-26",
+      restatementHits: 0,
+      secInquiryHits: 0,
+      sectionKey: "auditor_controls" as const,
+      sectionSha256: sha,
+      source: "sec_edgar" as const,
+      sourceUrl:
+        "https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/aapl.htm",
+      symbol: "AAPL",
+      wordCount: 400,
+    };
+    const catalystRow = {
+      accessionNumber: "0001999999-26-000001",
+      catalystKind: "ipo_lockup_expiry" as const,
+      cik: "1999999",
+      companyName: "Example Tech Inc.",
+      eventDate: "2026-12-28",
+      filedOn: "2026-07-01",
+      formType: "424B4" as const,
+      lockupBasis: "explicit_prospectus" as const,
+      lockupDays: 180,
+      offeringAmountUsd: 250_000_000,
+      sharesOffered: 12_500_000,
+      source: "sec_edgar" as const,
+      sourceUrl:
+        "https://www.sec.gov/Archives/edgar/data/1999999/000199999926000001/d424b4.htm",
+      summary: "180-day IPO lockup expiration.",
+      symbol: "EXMP",
+    };
+
+    expect(
+      await writer.openbb.ingest({
+        batch: { rows: [stmtRow], table: "fomc_statements" },
+        job: "fed-fomc-text",
+      })
+    ).toEqual({ received: 1, table: "fomc_statements", written: 1 });
+    expect(
+      await writer.openbb.ingest({
+        batch: { rows: [dotRow], table: "fomc_dot_plot" },
+        job: "fed-fomc-text",
+      })
+    ).toEqual({ received: 1, table: "fomc_dot_plot", written: 1 });
+    expect(
+      await writer.openbb.ingest({
+        batch: { rows: [forensicRow], table: "sec_forensic_sections" },
+        job: "sec-forensic-filings",
+      })
+    ).toEqual({ received: 1, table: "sec_forensic_sections", written: 1 });
+    expect(
+      await writer.openbb.ingest({
+        batch: { rows: [catalystRow], table: "sec_equity_catalysts" },
+        job: "sec-equity-catalysts",
+      })
+    ).toEqual({ received: 1, table: "sec_equity_catalysts", written: 1 });
+
+    repos.openbb.fomcStatements.mockResolvedValueOnce([
+      { ...stmtRow, updatedAt },
+    ]);
+    repos.openbb.fomcDotPlot.mockResolvedValueOnce([{ ...dotRow, updatedAt }]);
+    const fomc = await reader.openbb.fomcDiff({});
+    expect(fomc.researchOnly).toBe(true);
+    expect(fomc.availableMeetings).toEqual(["2026-12-16"]);
+    expect(fomc.dotPlotShift?.currentMeetingDate).toBe("2026-12-16");
+
+    repos.openbb.secForensicSections.mockResolvedValueOnce([
+      { ...forensicRow, updatedAt },
+    ]);
+    const forensic = await reader.openbb.secForensicDiff({
+      formType: "10-K",
+      symbol: "aapl",
+    });
+    expect(forensic.symbol).toBe("AAPL");
+    expect(forensic.currentFiling?.accessionNumber).toBe(
+      "0000320193-26-000026"
+    );
+
+    repos.openbb.secEquityCatalysts.mockResolvedValueOnce([
+      { ...catalystRow, updatedAt },
+    ]);
+    const cal = await reader.openbb.ipoLockupCalendar({
+      fromDate: "2026-12-01",
+      kinds: "ipo_lockup_expiry",
+      limit: 50,
+      symbol: "exmp",
+      toDate: "2027-02-01",
+    });
+    expect(cal.items).toHaveLength(1);
+    expect(cal.items[0]?.urgency).toBe("imminent_7d");
+
+    // Default arguments path for ipoLockupCalendar
+    repos.openbb.secEquityCatalysts.mockResolvedValueOnce([]);
+    const emptyCal = await reader.openbb.ipoLockupCalendar({});
+    expect(emptyCal.items).toHaveLength(0);
+
+    // Default formType path for secForensicDiff
+    repos.openbb.secForensicSections.mockResolvedValueOnce([]);
+    const emptyForensic = await reader.openbb.secForensicDiff({
+      symbol: "MSFT",
+    });
+    expect(emptyForensic.severity).toBe("insufficient_data");
+
+    repos.openbb.shortInterest.mockResolvedValueOnce([
+      {
+        avgDailyVolume: 1_000_000,
+        daysToCover: 6,
+        previousShortInterest: 5_000_000,
+        settlementDate: "2026-12-15",
+        shortInterest: 6_000_000,
+        symbol: "EXMP",
+      },
+    ]);
+    repos.openbb.secEquityCatalysts.mockResolvedValueOnce([
+      { ...catalystRow, updatedAt },
+    ]);
+    const squeeze = await reader.openbb.shortSqueezeDilution({
+      symbol: "exmp",
+    });
+    expect(squeeze.symbol).toBe("EXMP");
+    expect(squeeze.researchOnly).toBe(true);
+    expect(squeeze.metrics.daysToCover).toBe(6);
+    expect(squeeze.metrics.upcomingLockupDays).toBe(5);
   });
 });

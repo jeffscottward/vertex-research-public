@@ -39,6 +39,12 @@ import {
 } from "../contracts/openbb.ts";
 import { insiderClusters } from "../insider-clusters.ts";
 import {
+  buildIpoLockupCalendar,
+  computeFomcDiff,
+  computeSecForensicDiff,
+  computeShortSqueezeDilution,
+} from "../openbb-catalysts.ts";
+import {
   openbbIvHistory,
   openbbIvOneYear,
   openbbVolIndexProxy,
@@ -74,6 +80,7 @@ const SEC_13F_ACCESSIONS_LIMIT = 5000;
 const SEC_FORM4_LIMIT = 50;
 const FTD_LIMIT = 60;
 const SHORTS_FTD_LIMIT = 500;
+const SPLITS_LIMIT = 100;
 /** Default history of openbb.macro and daily openbb.factors (a year with margin). */
 const DEFAULT_HISTORY_DAYS = 400;
 /** Default history of monthly openbb.factors (ten years). */
@@ -959,6 +966,95 @@ const aisVessels = api.openbb.aisVessels
     };
   });
 
+const fomcDiff = api.openbb.fomcDiff
+  .use(requireOperator)
+  .handler(async ({ context, input, errors }) => {
+    const { openbb } = repositoriesFor(context, errors as unknown as Failures);
+    const [statements, dotPlot] = await Promise.all([
+      openbb.fomcStatements(24),
+      openbb.fomcDotPlot(200),
+    ]);
+    return computeFomcDiff(statements, dotPlot, {
+      compareMeetingDate: input.compareMeetingDate,
+      meetingDate: input.meetingDate,
+    });
+  });
+
+const secForensicDiff = api.openbb.secForensicDiff
+  .use(requireOperator)
+  .handler(async ({ context, input, errors }) => {
+    const { openbb } = repositoriesFor(context, errors as unknown as Failures);
+    const formType = input.formType ?? null;
+    const [sections, fundamentalRows, splits] = await Promise.all([
+      openbb.secForensicSections(input.symbol, formType, 24),
+      openbb.companyFundamentals(input.symbol, null, 200),
+      openbb.corporateActions(input.symbol, "split", null, SPLITS_LIMIT),
+    ]);
+    return computeSecForensicDiff(
+      input.symbol,
+      formType,
+      sections,
+      fundamentalRows,
+      splits
+    );
+  });
+
+const ipoLockupCalendar = api.openbb.ipoLockupCalendar
+  .use(requireOperator)
+  .handler(async ({ context, input, errors }) => {
+    const { openbb } = repositoriesFor(context, errors as unknown as Failures);
+    const rows = await openbb.secEquityCatalysts({
+      asOf: nyDate(0),
+      fromDate: input.fromDate ?? null,
+      kinds: input.kinds ?? null,
+      limit: input.limit,
+      symbol: input.symbol ?? null,
+      toDate: input.toDate ?? null,
+    });
+    return buildIpoLockupCalendar(rows, nyDate(0));
+  });
+
+const shortSqueezeDilution = api.openbb.shortSqueezeDilution
+  .use(requireOperator)
+  .handler(async ({ context, input, errors }) => {
+    const { openbb } = repositoriesFor(context, errors as unknown as Failures);
+    const asOfDate = nyDate(0);
+    const from180d = nyDate(-180);
+    const from60d = nyDate(-60);
+    const [
+      shortInterest,
+      shortVolume,
+      ftd,
+      fundamentalRows,
+      catalysts,
+      splits,
+    ] = await Promise.all([
+      openbb.shortInterest(input.symbol, from180d),
+      openbb.shortVolume(input.symbol, from60d),
+      openbb.ftd(input.symbol, from60d, SHORTS_FTD_LIMIT),
+      openbb.companyFundamentals(input.symbol, null, 200),
+      openbb.secEquityCatalysts({
+        asOf: asOfDate,
+        fromDate: nyDate(-365),
+        kinds: null,
+        limit: 200,
+        symbol: input.symbol,
+        toDate: null,
+      }),
+      openbb.corporateActions(input.symbol, "split", null, SPLITS_LIMIT),
+    ]);
+    return computeShortSqueezeDilution({
+      asOfDate,
+      catalysts,
+      ftd,
+      fundamentals: fundamentalRows,
+      shortInterest,
+      shortVolume,
+      splits,
+      symbol: input.symbol,
+    });
+  });
+
 export const openbbRouter = {
   aisVessels,
   changes13f,
@@ -967,15 +1063,19 @@ export const openbbRouter = {
   dividends,
   events,
   factors,
+  fomcDiff,
   form4State,
   fundamentals,
   ingest,
   insiderClusters: insiderClustersProcedure,
+  ipoLockupCalendar,
   ivHistory,
   macro,
   recordRun,
   sec,
   sec13fAccessions,
+  secForensicDiff,
+  shortSqueezeDilution,
   shorts,
   status,
   volContext,

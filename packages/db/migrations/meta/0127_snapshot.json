@@ -1,5 +1,5 @@
 {
-  "id": "ac362e0a-01cc-49ca-b55c-b39abd6cddb4",
+  "id": "09d38821-f059-45a4-a659-770515ea392d",
   "prevId": "b6ed1744-4fb3-47db-9c1d-7c901a884e98",
   "version": "7",
   "dialect": "postgresql",
@@ -5788,25 +5788,6 @@
       "name": "daily_redeployment_plans",
       "schema": "",
       "columns": {
-        "blocked_proposals_json": {
-          "name": "blocked_proposals_json",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "bottom_verdict": {
-          "name": "bottom_verdict",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "bottom_verdict_reason": {
-          "name": "bottom_verdict_reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "buckets_json": {
           "name": "buckets_json",
           "type": "jsonb",
@@ -5918,14 +5899,6 @@
         "daily_redeployment_plans_json_arrays_check": {
           "name": "daily_redeployment_plans_json_arrays_check",
           "value": "jsonb_typeof(\"daily_redeployment_plans\".\"buckets_json\") = 'array' and jsonb_typeof(\"daily_redeployment_plans\".\"phases_json\") = 'array' and jsonb_typeof(\"daily_redeployment_plans\".\"market_notes_json\") = 'array'"
-        },
-        "daily_redeployment_plans_blocked_proposals_check": {
-          "name": "daily_redeployment_plans_blocked_proposals_check",
-          "value": "jsonb_typeof(\"daily_redeployment_plans\".\"blocked_proposals_json\") = 'array'"
-        },
-        "daily_redeployment_plans_bottom_verdict_check": {
-          "name": "daily_redeployment_plans_bottom_verdict_check",
-          "value": "(\"daily_redeployment_plans\".\"bottom_verdict\" is null and \"daily_redeployment_plans\".\"bottom_verdict_reason\" is null) or (\"daily_redeployment_plans\".\"bottom_verdict\" is not null and \"daily_redeployment_plans\".\"bottom_verdict\" in ('wait', 'confirmed_bottom') and \"daily_redeployment_plans\".\"bottom_verdict_reason\" is not null and char_length(\"daily_redeployment_plans\".\"bottom_verdict_reason\") between 1 and 400)"
         }
       },
       "isRLSEnabled": false
@@ -6170,7 +6143,7 @@
         },
         "daily_redeployment_positions_json_check": {
           "name": "daily_redeployment_positions_json_check",
-          "value": "jsonb_typeof(\"daily_redeployment_positions\".\"legs_json\") = 'array' and jsonb_array_length(\"daily_redeployment_positions\".\"legs_json\") between 1 and 2 and jsonb_typeof(\"daily_redeployment_positions\".\"gates_json\") = 'array' and jsonb_array_length(\"daily_redeployment_positions\".\"gates_json\") between 5 and 6"
+          "value": "jsonb_typeof(\"daily_redeployment_positions\".\"legs_json\") = 'array' and jsonb_array_length(\"daily_redeployment_positions\".\"legs_json\") between 1 and 2 and jsonb_typeof(\"daily_redeployment_positions\".\"gates_json\") = 'array' and jsonb_array_length(\"daily_redeployment_positions\".\"gates_json\") = 5"
         },
         "daily_redeployment_positions_text_check": {
           "name": "daily_redeployment_positions_text_check",
@@ -11248,6 +11221,185 @@
       },
       "isRLSEnabled": false
     },
+    "public.openbb_fomc_dot_plot": {
+      "name": "openbb_fomc_dot_plot",
+      "schema": "",
+      "columns": {
+        "horizon": {
+          "name": "horizon",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "median": {
+          "name": "median",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "meeting_date": {
+          "name": "meeting_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "range_high": {
+          "name": "range_high",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "range_low": {
+          "name": "range_low",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source_url": {
+          "name": "source_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "variable": {
+          "name": "variable",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "openbb_fomc_dot_plot_variable_meeting_idx": {
+          "name": "openbb_fomc_dot_plot_variable_meeting_idx",
+          "columns": [
+            {
+              "expression": "variable",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "meeting_date",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "openbb_fomc_dot_plot_meeting_date_variable_horizon_pk": {
+          "name": "openbb_fomc_dot_plot_meeting_date_variable_horizon_pk",
+          "columns": ["meeting_date", "variable", "horizon"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "openbb_fomc_dot_plot_check": {
+          "name": "openbb_fomc_dot_plot_check",
+          "value": "\"openbb_fomc_dot_plot\".\"variable\" in ('fed_funds_rate', 'real_gdp', 'unemployment_rate', 'pce_inflation', 'core_pce_inflation') and (\"openbb_fomc_dot_plot\".\"horizon\" ~ '^[0-9]{4}$' or \"openbb_fomc_dot_plot\".\"horizon\" = 'longer_run') and (\"openbb_fomc_dot_plot\".\"median\" is null or (\"openbb_fomc_dot_plot\".\"median\" > '-Infinity'::float8 and \"openbb_fomc_dot_plot\".\"median\" < 'Infinity'::float8)) and (\"openbb_fomc_dot_plot\".\"range_low\" is null or (\"openbb_fomc_dot_plot\".\"range_low\" > '-Infinity'::float8 and \"openbb_fomc_dot_plot\".\"range_low\" < 'Infinity'::float8)) and (\"openbb_fomc_dot_plot\".\"range_high\" is null or (\"openbb_fomc_dot_plot\".\"range_high\" > '-Infinity'::float8 and \"openbb_fomc_dot_plot\".\"range_high\" < 'Infinity'::float8)) and (\"openbb_fomc_dot_plot\".\"range_low\" is null or \"openbb_fomc_dot_plot\".\"range_high\" is null or \"openbb_fomc_dot_plot\".\"range_low\" <= \"openbb_fomc_dot_plot\".\"range_high\") and \"openbb_fomc_dot_plot\".\"source_url\" ~ '^https://' and (\"openbb_fomc_dot_plot\".\"source_url\" is null or char_length(trim(\"openbb_fomc_dot_plot\".\"source_url\")) between 1 and 500) and \"openbb_fomc_dot_plot\".\"source\" = 'federal_reserve'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.openbb_fomc_statements": {
+      "name": "openbb_fomc_statements",
+      "schema": "",
+      "columns": {
+        "body_sha256": {
+          "name": "body_sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "body_text": {
+          "name": "body_text",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "meeting_date": {
+          "name": "meeting_date",
+          "type": "date",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source_url": {
+          "name": "source_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "target_rate_high": {
+          "name": "target_rate_high",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "target_rate_low": {
+          "name": "target_rate_low",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "word_count": {
+          "name": "word_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "openbb_fomc_statements_check": {
+          "name": "openbb_fomc_statements_check",
+          "value": "(\"openbb_fomc_statements\".\"title\" is null or char_length(trim(\"openbb_fomc_statements\".\"title\")) between 1 and 300) and \"openbb_fomc_statements\".\"source_url\" ~ '^https://' and (\"openbb_fomc_statements\".\"source_url\" is null or char_length(trim(\"openbb_fomc_statements\".\"source_url\")) between 1 and 500) and char_length(trim(\"openbb_fomc_statements\".\"body_text\")) between 1 and 32000 and \"openbb_fomc_statements\".\"body_sha256\" ~ '^[0-9a-f]{64}$' and \"openbb_fomc_statements\".\"word_count\" >= 1 and (\"openbb_fomc_statements\".\"target_rate_low\" is null or (\"openbb_fomc_statements\".\"target_rate_low\" > '-Infinity'::float8 and \"openbb_fomc_statements\".\"target_rate_low\" < 'Infinity'::float8)) and (\"openbb_fomc_statements\".\"target_rate_high\" is null or (\"openbb_fomc_statements\".\"target_rate_high\" > '-Infinity'::float8 and \"openbb_fomc_statements\".\"target_rate_high\" < 'Infinity'::float8)) and (\"openbb_fomc_statements\".\"target_rate_low\" is null) = (\"openbb_fomc_statements\".\"target_rate_high\" is null) and (\"openbb_fomc_statements\".\"target_rate_low\" is null or (\"openbb_fomc_statements\".\"target_rate_low\" >= 0 and \"openbb_fomc_statements\".\"target_rate_high\" >= \"openbb_fomc_statements\".\"target_rate_low\" and \"openbb_fomc_statements\".\"target_rate_high\" <= 30)) and \"openbb_fomc_statements\".\"source\" = 'federal_reserve'"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.price_freshness_state": {
       "name": "price_freshness_state",
       "schema": "",
@@ -11954,6 +12106,184 @@
       },
       "isRLSEnabled": false
     },
+    "public.openbb_sec_equity_catalysts": {
+      "name": "openbb_sec_equity_catalysts",
+      "schema": "",
+      "columns": {
+        "accession_number": {
+          "name": "accession_number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "catalyst_kind": {
+          "name": "catalyst_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cik": {
+          "name": "cik",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "company_name": {
+          "name": "company_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "event_date": {
+          "name": "event_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "filed_on": {
+          "name": "filed_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "form_type": {
+          "name": "form_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "lockup_basis": {
+          "name": "lockup_basis",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "lockup_days": {
+          "name": "lockup_days",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "offering_amount_usd": {
+          "name": "offering_amount_usd",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "shares_offered": {
+          "name": "shares_offered",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source_url": {
+          "name": "source_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "summary": {
+          "name": "summary",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "symbol": {
+          "name": "symbol",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "openbb_sec_equity_catalysts_event_date_idx": {
+          "name": "openbb_sec_equity_catalysts_event_date_idx",
+          "columns": [
+            {
+              "expression": "event_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "openbb_sec_equity_catalysts_symbol_filed_idx": {
+          "name": "openbb_sec_equity_catalysts_symbol_filed_idx",
+          "columns": [
+            {
+              "expression": "symbol",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "filed_on",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "openbb_sec_equity_catalysts_kind_event_idx": {
+          "name": "openbb_sec_equity_catalysts_kind_event_idx",
+          "columns": [
+            {
+              "expression": "catalyst_kind",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "event_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "openbb_sec_equity_catalysts_accession_number_catalyst_kind_pk": {
+          "name": "openbb_sec_equity_catalysts_accession_number_catalyst_kind_pk",
+          "columns": ["accession_number", "catalyst_kind"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "openbb_sec_equity_catalysts_check": {
+          "name": "openbb_sec_equity_catalysts_check",
+          "value": "\"openbb_sec_equity_catalysts\".\"accession_number\" ~ '^[0-9]{10}-[0-9]{2}-[0-9]{6}$' and \"openbb_sec_equity_catalysts\".\"catalyst_kind\" in ('ipo_lockup_expiry', 'shelf_registration', 'atm_offering', 'secondary_offering', 'resale_registration') and (\"openbb_sec_equity_catalysts\".\"symbol\" is null or \"openbb_sec_equity_catalysts\".\"symbol\" ~ '^[A-Z0-9.^=-]{1,16}$') and \"openbb_sec_equity_catalysts\".\"cik\" ~ '^[0-9]{1,10}$' and (\"openbb_sec_equity_catalysts\".\"company_name\" is null or char_length(trim(\"openbb_sec_equity_catalysts\".\"company_name\")) between 1 and 240) and \"openbb_sec_equity_catalysts\".\"form_type\" in ('S-1', 'S-1/A', 'F-1', '424B4', 'S-3', 'S-3ASR', 'S-3/A', 'F-3', '424B5') and (\"openbb_sec_equity_catalysts\".\"lockup_days\" is null or \"openbb_sec_equity_catalysts\".\"lockup_days\" between 1 and 1825) and (\"openbb_sec_equity_catalysts\".\"lockup_basis\" is null or \"openbb_sec_equity_catalysts\".\"lockup_basis\" in ('explicit_prospectus', 'assumed_180d')) and (\"openbb_sec_equity_catalysts\".\"lockup_days\" is null) = (\"openbb_sec_equity_catalysts\".\"lockup_basis\" is null) and (\"openbb_sec_equity_catalysts\".\"offering_amount_usd\" is null or (\"openbb_sec_equity_catalysts\".\"offering_amount_usd\" > '-Infinity'::float8 and \"openbb_sec_equity_catalysts\".\"offering_amount_usd\" < 'Infinity'::float8)) and (\"openbb_sec_equity_catalysts\".\"offering_amount_usd\" is null or \"openbb_sec_equity_catalysts\".\"offering_amount_usd\" > 0) and (\"openbb_sec_equity_catalysts\".\"shares_offered\" is null or (\"openbb_sec_equity_catalysts\".\"shares_offered\" > '-Infinity'::float8 and \"openbb_sec_equity_catalysts\".\"shares_offered\" < 'Infinity'::float8)) and (\"openbb_sec_equity_catalysts\".\"shares_offered\" is null or \"openbb_sec_equity_catalysts\".\"shares_offered\" > 0) and (\"openbb_sec_equity_catalysts\".\"summary\" is null or char_length(trim(\"openbb_sec_equity_catalysts\".\"summary\")) between 1 and 500) and \"openbb_sec_equity_catalysts\".\"source_url\" ~ '^https://' and (\"openbb_sec_equity_catalysts\".\"source_url\" is null or char_length(trim(\"openbb_sec_equity_catalysts\".\"source_url\")) between 1 and 500) and \"openbb_sec_equity_catalysts\".\"source\" = 'sec_edgar'"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.openbb_sec_filings": {
       "name": "openbb_sec_filings",
       "schema": "",
@@ -12021,6 +12351,184 @@
         "openbb_sec_filings_check": {
           "name": "openbb_sec_filings_check",
           "value": "\"openbb_sec_filings\".\"accession_number\" ~ '^[0-9]{10}-[0-9]{2}-[0-9]{6}$' and \"openbb_sec_filings\".\"symbol\" ~ '^[A-Z0-9.^=-]{1,16}$' and \"openbb_sec_filings\".\"cik\" ~ '^[0-9]{1,10}$' and (\"openbb_sec_filings\".\"form_type\" is null or char_length(trim(\"openbb_sec_filings\".\"form_type\")) between 1 and 20) and \"openbb_sec_filings\".\"url\" ~ '^https://' and char_length(\"openbb_sec_filings\".\"description\") <= 2000"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.openbb_sec_forensic_sections": {
+      "name": "openbb_sec_forensic_sections",
+      "schema": "",
+      "columns": {
+        "accession_number": {
+          "name": "accession_number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "auditor_change_hits": {
+          "name": "auditor_change_hits",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cik": {
+          "name": "cik",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "excerpt": {
+          "name": "excerpt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "filed_on": {
+          "name": "filed_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "form_type": {
+          "name": "form_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "going_concern_hits": {
+          "name": "going_concern_hits",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "liquidity_stress_hits": {
+          "name": "liquidity_stress_hits",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "material_weakness_hits": {
+          "name": "material_weakness_hits",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "off_balance_sheet_hits": {
+          "name": "off_balance_sheet_hits",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "related_party_hits": {
+          "name": "related_party_hits",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "report_date": {
+          "name": "report_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "restatement_hits": {
+          "name": "restatement_hits",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sec_inquiry_hits": {
+          "name": "sec_inquiry_hits",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "section_key": {
+          "name": "section_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "section_sha256": {
+          "name": "section_sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source_url": {
+          "name": "source_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "symbol": {
+          "name": "symbol",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "word_count": {
+          "name": "word_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "openbb_sec_forensic_symbol_filed_idx": {
+          "name": "openbb_sec_forensic_symbol_filed_idx",
+          "columns": [
+            {
+              "expression": "symbol",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "filed_on",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            },
+            {
+              "expression": "section_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "openbb_sec_forensic_sections_symbol_accession_number_section_key_pk": {
+          "name": "openbb_sec_forensic_sections_symbol_accession_number_section_key_pk",
+          "columns": ["symbol", "accession_number", "section_key"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "openbb_sec_forensic_sections_check": {
+          "name": "openbb_sec_forensic_sections_check",
+          "value": "\"openbb_sec_forensic_sections\".\"symbol\" ~ '^[A-Z0-9.^=-]{1,16}$' and \"openbb_sec_forensic_sections\".\"cik\" ~ '^[0-9]{1,10}$' and \"openbb_sec_forensic_sections\".\"accession_number\" ~ '^[0-9]{10}-[0-9]{2}-[0-9]{6}$' and \"openbb_sec_forensic_sections\".\"form_type\" in ('10-K', '10-Q') and \"openbb_sec_forensic_sections\".\"section_key\" in ('risk_factors', 'mda', 'auditor_controls') and \"openbb_sec_forensic_sections\".\"word_count\" >= 0 and \"openbb_sec_forensic_sections\".\"section_sha256\" ~ '^[0-9a-f]{64}$' and char_length(\"openbb_sec_forensic_sections\".\"excerpt\") <= 400000 and \"openbb_sec_forensic_sections\".\"going_concern_hits\" >= 0 and \"openbb_sec_forensic_sections\".\"material_weakness_hits\" >= 0 and \"openbb_sec_forensic_sections\".\"restatement_hits\" >= 0 and \"openbb_sec_forensic_sections\".\"auditor_change_hits\" >= 0 and \"openbb_sec_forensic_sections\".\"sec_inquiry_hits\" >= 0 and \"openbb_sec_forensic_sections\".\"liquidity_stress_hits\" >= 0 and \"openbb_sec_forensic_sections\".\"related_party_hits\" >= 0 and \"openbb_sec_forensic_sections\".\"off_balance_sheet_hits\" >= 0 and \"openbb_sec_forensic_sections\".\"source_url\" ~ '^https://' and (\"openbb_sec_forensic_sections\".\"source_url\" is null or char_length(trim(\"openbb_sec_forensic_sections\".\"source_url\")) between 1 and 500) and \"openbb_sec_forensic_sections\".\"source\" = 'sec_edgar'"
         }
       },
       "isRLSEnabled": false
@@ -13699,63 +14207,6 @@
       },
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.pick_list_bucket_sectors": {
-      "name": "pick_list_bucket_sectors",
-      "schema": "",
-      "columns": {
-        "pick_list_id": {
-          "name": "pick_list_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "symbol": {
-          "name": "symbol",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "sector": {
-          "name": "sector",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "as_of": {
-          "name": "as_of",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "pick_list_bucket_sectors_pick_list_id_pick_lists_id_fk": {
-          "name": "pick_list_bucket_sectors_pick_list_id_pick_lists_id_fk",
-          "tableFrom": "pick_list_bucket_sectors",
-          "tableTo": "pick_lists",
-          "columnsFrom": ["pick_list_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "pick_list_bucket_sectors_pick_list_id_symbol_pk": {
-          "name": "pick_list_bucket_sectors_pick_list_id_symbol_pk",
-          "columns": ["pick_list_id", "symbol"]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "pick_list_bucket_sectors_fields_check": {
-          "name": "pick_list_bucket_sectors_fields_check",
-          "value": "\"pick_list_bucket_sectors\".\"symbol\" ~ '^[A-Z][A-Z0-9.\\-]{0,9}$' and char_length(trim(\"pick_list_bucket_sectors\".\"sector\")) between 1 and 60"
-        }
-      },
       "isRLSEnabled": false
     },
     "public.pick_list_members": {
@@ -18174,260 +18625,6 @@
         "user_status_check": {
           "name": "user_status_check",
           "value": "\"user\".\"status\" in ('active', 'suspended', 'deactivated')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.valuation_scan_rows": {
-      "name": "valuation_scan_rows",
-      "schema": "",
-      "columns": {
-        "as_of": {
-          "name": "as_of",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "symbol": {
-          "name": "symbol",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "cik": {
-          "name": "cik",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "sector": {
-          "name": "sector",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "industry": {
-          "name": "industry",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "price": {
-          "name": "price",
-          "type": "double precision",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "market_cap": {
-          "name": "market_cap",
-          "type": "double precision",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "revenue_ttm": {
-          "name": "revenue_ttm",
-          "type": "double precision",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "net_income_ttm": {
-          "name": "net_income_ttm",
-          "type": "double precision",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ttm_through": {
-          "name": "ttm_through",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "equity": {
-          "name": "equity",
-          "type": "double precision",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "balance_date": {
-          "name": "balance_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "long_term_debt": {
-          "name": "long_term_debt",
-          "type": "double precision",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "long_term_debt_reported": {
-          "name": "long_term_debt_reported",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "price_to_sales": {
-          "name": "price_to_sales",
-          "type": "double precision",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "long_term_debt_to_equity": {
-          "name": "long_term_debt_to_equity",
-          "type": "double precision",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "net_margin": {
-          "name": "net_margin",
-          "type": "double precision",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "price_to_book": {
-          "name": "price_to_book",
-          "type": "double precision",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "list": {
-          "name": "list",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "valuation_scan_rows_as_of_list_idx": {
-          "name": "valuation_scan_rows_as_of_list_idx",
-          "columns": [
-            {
-              "expression": "as_of",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "list",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "valuation_scan_rows_as_of_valuation_scan_runs_as_of_fk": {
-          "name": "valuation_scan_rows_as_of_valuation_scan_runs_as_of_fk",
-          "tableFrom": "valuation_scan_rows",
-          "tableTo": "valuation_scan_runs",
-          "columnsFrom": ["as_of"],
-          "columnsTo": ["as_of"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "valuation_scan_rows_as_of_symbol_pk": {
-          "name": "valuation_scan_rows_as_of_symbol_pk",
-          "columns": ["as_of", "symbol"]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "valuation_scan_rows_fields_check": {
-          "name": "valuation_scan_rows_fields_check",
-          "value": "\"valuation_scan_rows\".\"list\" in ('full', 'wide', 'outside', 'undecided') and char_length(\"valuation_scan_rows\".\"symbol\") between 1 and 12 and char_length(\"valuation_scan_rows\".\"name\") between 1 and 200"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.valuation_scan_runs": {
-      "name": "valuation_scan_runs",
-      "schema": "",
-      "columns": {
-        "as_of": {
-          "name": "as_of",
-          "type": "date",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "collected_at": {
-          "name": "collected_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "source": {
-          "name": "source",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "universe": {
-          "name": "universe",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "stored": {
-          "name": "stored",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "full_count": {
-          "name": "full_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "wide_count": {
-          "name": "wide_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "outside_count": {
-          "name": "outside_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "undecided_count": {
-          "name": "undecided_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "valuation_scan_runs_fields_check": {
-          "name": "valuation_scan_runs_fields_check",
-          "value": "char_length(\"valuation_scan_runs\".\"source\") between 1 and 300 and \"valuation_scan_runs\".\"universe\" >= 0 and \"valuation_scan_runs\".\"stored\" >= 0 and \"valuation_scan_runs\".\"full_count\" >= 0 and \"valuation_scan_runs\".\"wide_count\" >= 0 and \"valuation_scan_runs\".\"outside_count\" >= 0 and \"valuation_scan_runs\".\"undecided_count\" >= 0"
         }
       },
       "isRLSEnabled": false
@@ -34616,6 +34813,317 @@
         "watchlist_items_buy_zone_check": {
           "name": "watchlist_items_buy_zone_check",
           "value": "(\"watchlist_items\".\"buy_zone_low\" is null or \"watchlist_items\".\"buy_zone_low\" > 0) and (\"watchlist_items\".\"buy_zone_high\" is null or \"watchlist_items\".\"buy_zone_high\" > 0) and (\"watchlist_items\".\"buy_zone_low\" is null or \"watchlist_items\".\"buy_zone_high\" is null or \"watchlist_items\".\"buy_zone_low\" <= \"watchlist_items\".\"buy_zone_high\")"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.pick_list_bucket_sectors": {
+      "name": "pick_list_bucket_sectors",
+      "schema": "",
+      "columns": {
+        "pick_list_id": {
+          "name": "pick_list_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "symbol": {
+          "name": "symbol",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sector": {
+          "name": "sector",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "as_of": {
+          "name": "as_of",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "pick_list_bucket_sectors_pick_list_id_pick_lists_id_fk": {
+          "name": "pick_list_bucket_sectors_pick_list_id_pick_lists_id_fk",
+          "tableFrom": "pick_list_bucket_sectors",
+          "tableTo": "pick_lists",
+          "columnsFrom": ["pick_list_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "pick_list_bucket_sectors_pick_list_id_symbol_pk": {
+          "name": "pick_list_bucket_sectors_pick_list_id_symbol_pk",
+          "columns": ["pick_list_id", "symbol"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "pick_list_bucket_sectors_fields_check": {
+          "name": "pick_list_bucket_sectors_fields_check",
+          "value": "\"pick_list_bucket_sectors\".\"symbol\" ~ '^[A-Z][A-Z0-9.\\-]{0,9}$' and char_length(trim(\"pick_list_bucket_sectors\".\"sector\")) between 1 and 60"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.valuation_scan_rows": {
+      "name": "valuation_scan_rows",
+      "schema": "",
+      "columns": {
+        "as_of": {
+          "name": "as_of",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "symbol": {
+          "name": "symbol",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cik": {
+          "name": "cik",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sector": {
+          "name": "sector",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "industry": {
+          "name": "industry",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "price": {
+          "name": "price",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "market_cap": {
+          "name": "market_cap",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revenue_ttm": {
+          "name": "revenue_ttm",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "net_income_ttm": {
+          "name": "net_income_ttm",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ttm_through": {
+          "name": "ttm_through",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "equity": {
+          "name": "equity",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "balance_date": {
+          "name": "balance_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "long_term_debt": {
+          "name": "long_term_debt",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "long_term_debt_reported": {
+          "name": "long_term_debt_reported",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "price_to_sales": {
+          "name": "price_to_sales",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "long_term_debt_to_equity": {
+          "name": "long_term_debt_to_equity",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "net_margin": {
+          "name": "net_margin",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "price_to_book": {
+          "name": "price_to_book",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "list": {
+          "name": "list",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "valuation_scan_rows_as_of_list_idx": {
+          "name": "valuation_scan_rows_as_of_list_idx",
+          "columns": [
+            {
+              "expression": "as_of",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "list",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "valuation_scan_rows_as_of_valuation_scan_runs_as_of_fk": {
+          "name": "valuation_scan_rows_as_of_valuation_scan_runs_as_of_fk",
+          "tableFrom": "valuation_scan_rows",
+          "tableTo": "valuation_scan_runs",
+          "columnsFrom": ["as_of"],
+          "columnsTo": ["as_of"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "valuation_scan_rows_as_of_symbol_pk": {
+          "name": "valuation_scan_rows_as_of_symbol_pk",
+          "columns": ["as_of", "symbol"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "valuation_scan_rows_fields_check": {
+          "name": "valuation_scan_rows_fields_check",
+          "value": "\"valuation_scan_rows\".\"list\" in ('full', 'wide', 'outside', 'undecided') and char_length(\"valuation_scan_rows\".\"symbol\") between 1 and 12 and char_length(\"valuation_scan_rows\".\"name\") between 1 and 200"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.valuation_scan_runs": {
+      "name": "valuation_scan_runs",
+      "schema": "",
+      "columns": {
+        "as_of": {
+          "name": "as_of",
+          "type": "date",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "collected_at": {
+          "name": "collected_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "universe": {
+          "name": "universe",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "stored": {
+          "name": "stored",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "full_count": {
+          "name": "full_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "wide_count": {
+          "name": "wide_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "outside_count": {
+          "name": "outside_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "undecided_count": {
+          "name": "undecided_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "valuation_scan_runs_fields_check": {
+          "name": "valuation_scan_runs_fields_check",
+          "value": "char_length(\"valuation_scan_runs\".\"source\") between 1 and 300 and \"valuation_scan_runs\".\"universe\" >= 0 and \"valuation_scan_runs\".\"stored\" >= 0 and \"valuation_scan_runs\".\"full_count\" >= 0 and \"valuation_scan_runs\".\"wide_count\" >= 0 and \"valuation_scan_runs\".\"outside_count\" >= 0 and \"valuation_scan_runs\".\"undecided_count\" >= 0"
         }
       },
       "isRLSEnabled": false

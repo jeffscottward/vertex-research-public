@@ -7,6 +7,7 @@ import {
 } from "../../packages/api/src/contracts/openbb.ts";
 
 import {
+  chunkRows,
   fetcherTimeLimitMs,
   insideOpenbbWindow,
   type OpenbbSpawnResult,
@@ -163,6 +164,35 @@ describe("openbb tick window", () => {
     expect(run.out).toEqual(["skip: outside window\n"]);
     expect(run.spawn).not.toHaveBeenCalled();
     expect(run.posts).toEqual([]);
+  });
+});
+
+describe("chunkRows", () => {
+  it("splits by rows and by bytes, keeps the order, and never drops an oversized row", () => {
+    expect(chunkRows([])).toEqual([]);
+    expect(chunkRows([1, 2, 3], 2)).toEqual([[1, 2], [3]]);
+    // JSON "aa" is 4 bytes, plus 1 for the comma.
+    expect(chunkRows(["aa", "bb", "cc"], 10, 10)).toEqual([
+      ["aa", "bb"],
+      ["cc"],
+    ]);
+    expect(chunkRows(["a", "b".repeat(50), "c"], 10, 10)).toEqual([
+      ["a"],
+      ["b".repeat(50)],
+      ["c"],
+    ]);
+  });
+
+  it("keeps a POST of full 10-K sections under the 1 MiB request limit", () => {
+    const rows = Array.from({ length: 30 }, (_, n) => ({
+      excerpt: "é".repeat(100_000),
+      n,
+    }));
+    const chunks = chunkRows(rows);
+    expect(chunks.flat()).toEqual(rows);
+    for (const chunk of chunks) {
+      expect(Buffer.byteLength(JSON.stringify(chunk))).toBeLessThan(1_000_000);
+    }
   });
 });
 

@@ -1,0 +1,64 @@
+{
+  "schemaVersion": "openbb-batch.v1",
+  "job": "sec-equity-catalysts",
+  "openbbVersion": "2.0.1",
+  "tables": [
+    {
+      "table": "sec_equity_catalysts",
+      "rows": [
+        {
+          "accessionNumber": "0001999999-26-000001",
+          "catalystKind": "ipo_lockup_expiry",
+          "cik": "1999999",
+          "companyName": "Example Tech Inc.",
+          "eventDate": "2027-01-15",
+          "filedOn": "2026-07-19",
+          "formType": "424B4",
+          "lockupBasis": "explicit_prospectus",
+          "lockupDays": 180,
+          "offeringAmountUsd": 250000000.0,
+          "sharesOffered": 12500000.0,
+          "source": "sec_edgar",
+          "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1999999/000199999926000001/d424b4.htm",
+          "summary": "180-day IPO lockup expiry parsed from 424B4 prospectus (Example Tech Inc.).",
+          "symbol": "EXMP"
+        },
+        {
+          "accessionNumber": "0001999999-26-000002",
+          "catalystKind": "atm_offering",
+          "cik": "1999999",
+          "companyName": "Example Tech Inc.",
+          "eventDate": "2026-11-10",
+          "filedOn": "2026-11-10",
+          "formType": "424B5",
+          "lockupBasis": null,
+          "lockupDays": null,
+          "offeringAmountUsd": 150000000.0,
+          "sharesOffered": null,
+          "source": "sec_edgar",
+          "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1999999/000199999926000002/d424b5.htm",
+          "summary": "424B5 at-the-market (ATM) equity offering supplement (Example Tech Inc.).",
+          "symbol": "EXMP"
+        },
+        {
+          "accessionNumber": "0001999999-26-000003",
+          "catalystKind": "shelf_registration",
+          "cik": "1999999",
+          "companyName": "Example Tech Inc.",
+          "eventDate": "2026-10-01",
+          "filedOn": "2026-10-01",
+          "formType": "S-3",
+          "lockupBasis": null,
+          "lockupDays": null,
+          "offeringAmountUsd": 500000000.0,
+          "sharesOffered": null,
+          "source": "sec_edgar",
+          "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1999999/000199999926000003/ds3.htm",
+          "summary": "S-3 shelf registration statement (Example Tech Inc.).",
+          "symbol": "EXMP"
+        }
+      ]
+    }
+  ],
+  "warnings": []
+}

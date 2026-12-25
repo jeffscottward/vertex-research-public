@@ -236,7 +236,7 @@ Requirement classification: **Host automation** (installed on the private operat
 
 ### 3.6 Bid/Ask Check, Blocked List, and Bottom Verdict
 
-Added 2026-12-24 (card `vertex-portal-redeploy-bid-ask-gate`, migration `0127_redeployment_bid_ask_gate`). Display and proposal intent only: no order, arming, or risk-cap change.
+Added 2026-12-24 (card `vertex-portal-redeploy-bid-ask-gate`, migration `0128_redeployment_bid_ask_gate`). Display and proposal intent only: no order, arming, or risk-cap change.
 
 All three `dailyRedeployment.ingest` fields may be absent or `null`, so older payloads and stored plans stay valid:
 

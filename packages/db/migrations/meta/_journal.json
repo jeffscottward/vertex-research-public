@@ -894,8 +894,15 @@
     {
       "idx": 127,
       "version": "7",
+      "when": 1798045418630,
+      "tag": "0127_openbb_edgar_fed_catalysts",
+      "breakpoints": true
+    },
+    {
+      "idx": 128,
+      "version": "7",
       "when": 1798160116965,
-      "tag": "0127_redeployment_bid_ask_gate",
+      "tag": "0128_redeployment_bid_ask_gate",
       "breakpoints": true
     }
   ]

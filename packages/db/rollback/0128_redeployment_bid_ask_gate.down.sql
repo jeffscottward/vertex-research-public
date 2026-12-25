@@ -1,4 +1,4 @@
--- Reversal of 0127_redeployment_bid_ask_gate only.
+-- Reversal of 0128_redeployment_bid_ask_gate only.
 -- Refuses when any stored plan uses the new fields: the 0119 check cannot hold a sixth gate, and
 -- dropping the columns would lose the bottom verdicts and blocked lists. Delete or re-ingest those
 -- plans by hand first.
@@ -14,7 +14,7 @@ BEGIN
     FROM "public"."daily_redeployment_positions"
     WHERE jsonb_array_length("gates_json") <> 5
   ) THEN
-    RAISE EXCEPTION '0127 rollback refused: positions with a bid/ask gate exist';
+    RAISE EXCEPTION 'redeployment bid/ask gate rollback refused: positions with a bid/ask gate exist';
   END IF;
   IF EXISTS (
     SELECT 1
@@ -22,7 +22,7 @@ BEGIN
     WHERE "bottom_verdict" IS NOT NULL
       OR jsonb_array_length("blocked_proposals_json") > 0
   ) THEN
-    RAISE EXCEPTION '0127 rollback refused: plans with a bottom verdict or blocked list exist';
+    RAISE EXCEPTION 'redeployment bid/ask gate rollback refused: plans with a bottom verdict or blocked list exist';
   END IF;
 END
 $$;
