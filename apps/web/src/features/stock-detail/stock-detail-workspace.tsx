@@ -5,6 +5,7 @@ import {
   OPTIONS_CHAIN_SOURCE_LABELS,
   type OptionsChainOutput,
   type OptionsChainSourceStatus,
+  type OptionsExpectedMoveInput,
   type OptionsExpectedMoveOutput,
 } from "@darkfactory/api";
 import { Button, cn, Panel, StatCard } from "@darkfactory/ui";
@@ -57,12 +58,27 @@ const TABS: readonly (readonly [StockTab, string])[] = [
 
 /** A chain request with no answer after this long shows when it started, with Retry. */
 export const CHAIN_REQUEST_TIMEOUT_MS = 30_000;
+/** IBKR answers one option request at a time: while it is busy, the closing quotes are asked again. */
+export const CLOSING_RETRY_MS = 5000;
+export const CLOSING_ATTEMPTS = 6;
 
 export type ChainState =
   | Readonly<{ type: "loading" }>
   | Readonly<{ type: "no-answer"; startedAt: number }>
-  | Readonly<{ type: "ready"; chain: OptionsChainOutput }>
+  // `request`: what the page asked for; an older chain stays "ready" for one render after a change.
+  | Readonly<{
+      type: "ready";
+      chain: OptionsChainOutput;
+      request?: OptionsExpectedMoveInput;
+    }>
   | Readonly<{ type: "error"; failure: MarketDataFailure }>;
+
+/** True when the chain shows a closing or a stored quote. */
+const showsPastQuotes = ({
+  closingQuotes,
+  storedQuotes,
+}: OptionsChainOutput): boolean =>
+  (closingQuotes?.quoteCount ?? 0) > 0 || (storedQuotes?.quoteCount ?? 0) > 0;
 
 const NO_ATM_STRIKE = "No ATM strike for this expiry";
 /** The Put/call OI value when there is no ratio; the muted detail under it gives the reason. */
@@ -340,13 +356,23 @@ const StockInspector = ({
         <h3 className="font-medium text-muted-foreground text-xs">
           Near-ATM strikes
         </h3>
-        {nearAtm.some((row) =>
-          [row.call, row.put].some((item) => item?.sources.quote === "stored")
-        ) ? (
-          <p className="text-muted-foreground text-xs" data-stored-asks="">
-            Includes stored asks, not live.
-          </p>
-        ) : null}
+        {(["closing", "stored"] as const).map((source) =>
+          nearAtm.some((row) =>
+            [row.call, row.put].some((item) => item?.sources.quote === source)
+          ) ? (
+            <p
+              className="text-muted-foreground text-xs"
+              data-past-asks={source}
+              key={source}
+            >
+              Includes {source} asks
+              {source === "closing" && chain.closingQuotes !== undefined
+                ? ` of ${chain.closingQuotes.sessionDate}`
+                : ""}
+              , not live.
+            </p>
+          ) : null
+        )}
         {nearAtm.length === 0 ? (
           <p className="text-muted-foreground text-xs">
             No strikes in this expiry snapshot.
@@ -476,7 +502,39 @@ const SourceLines = ({ chain }: { readonly chain: OptionsChainOutput }) => {
   );
 };
 
+const lineClass = "border-border border-b px-4 py-2 text-sm";
+
+// Where the closing and stored quotes of the table come from, or why there are none.
+const PastQuoteLines = ({
+  chain: { closingQuotes, storedQuotes },
+  closingFailed,
+}: {
+  readonly chain: OptionsChainOutput;
+  readonly closingFailed: boolean;
+}) => (
+  <>
+    {closingQuotes === undefined ? null : (
+      <p
+        className={lineClass}
+        data-closing-quotes={closingQuotes.quoteCount}
+        role="status"
+      >
+        {closingFailed
+          ? `The US regular session is over. IBKR's closing quotes of the ${closingQuotes.sessionDate} session did not arrive. Reload the page to ask again.`
+          : closingQuotes.message}
+      </p>
+    )}
+    {storedQuotes === undefined ? null : (
+      <p className={lineClass} data-stored-quotes={storedQuotes.quoteCount}>
+        {storedQuotes.message}
+      </p>
+    )}
+  </>
+);
+
 type ChainPanelProps = Readonly<{
+  // The closing quotes of the shown chain were asked for and did not arrive.
+  closingFailed: boolean;
   symbol: string;
   state: ChainState;
   // The last chain that loaded: the controls stay mounted (and keep focus) while the next loads.
@@ -489,6 +547,7 @@ type ChainPanelProps = Readonly<{
 
 const ChainPanel = ({
   symbol,
+  closingFailed,
   state,
   lastChain,
   selectedExpiry,
@@ -579,14 +638,7 @@ const ChainPanel = ({
         </div>
       ) : (
         <>
-          {state.chain.storedQuotes === undefined ? null : (
-            <p
-              className="border-border border-b px-4 py-2 text-sm"
-              data-stored-quotes={state.chain.storedQuotes.quoteCount}
-            >
-              {state.chain.storedQuotes.message}
-            </p>
-          )}
+          <PastQuoteLines chain={state.chain} closingFailed={closingFailed} />
           <OptionsLambdaChart
             chain={state.chain}
             key={`${state.chain.symbol}-${state.chain.expiry}`}
@@ -605,6 +657,38 @@ const ChainPanel = ({
       )}
     </Panel>
   );
+};
+
+/**
+ * Asks for IBKR's closing quotes of the shown chain, again while IBKR is busy. `onEnd` gets the new
+ * chain, or null when they did not arrive. Returns the function that stops it.
+ */
+const askClosingQuotes = (
+  gateway: OptionsChainGateway,
+  request: OptionsExpectedMoveInput,
+  shown: OptionsChainOutput,
+  onEnd: (chain: OptionsChainOutput | null) => void
+): (() => void) => {
+  let active = true;
+  let timer = 0;
+  const giveUp = () => {
+    if (active) onEnd(null);
+  };
+  const ask = (left: number) => {
+    gateway.chain({ ...request, quoteFallback: "closing" }).then((data) => {
+      if (!active) return;
+      if (data.expiry !== shown.expiry) giveUp();
+      else if (data.closingQuotes?.pending !== true) onEnd(data);
+      else if (left > 1)
+        timer = window.setTimeout(() => ask(left - 1), CLOSING_RETRY_MS);
+      else giveUp();
+    }, giveUp);
+  };
+  ask(CLOSING_ATTEMPTS);
+  return () => {
+    active = false;
+    window.clearTimeout(timer);
+  };
 };
 
 export interface StockDetailWorkspaceProps {
@@ -644,6 +728,10 @@ export const StockDetailWorkspace = ({
     data: OptionsExpectedMoveOutput;
   }> | null>(null);
   const [attempt, setAttempt] = useState(0);
+  // The chain whose closing quotes did not arrive.
+  const [closingFailed, setClosingFailed] = useState<OptionsChainOutput | null>(
+    null
+  );
 
   useEffect(() => {
     const read = () => {
@@ -657,6 +745,11 @@ export const StockDetailWorkspace = ({
 
   const expiry = query?.expiry ?? null;
   const ready = query !== null;
+  const request = useMemo(
+    (): OptionsExpectedMoveInput =>
+      expiry === null ? { symbol } : { expiry, symbol },
+    [expiry, symbol]
+  );
   useEffect(() => {
     if (!ready) return;
     let active = true;
@@ -669,12 +762,11 @@ export const StockDetailWorkspace = ({
       CHAIN_REQUEST_TIMEOUT_MS
     );
     // This page shows the time and age of a stored quote, so it may have them.
-    const input = { quoteFallback: "stored", symbol } as const;
-    optionsChain.chain(expiry === null ? input : { ...input, expiry }).then(
+    optionsChain.chain({ ...request, quoteFallback: "stored" }).then(
       (data) => {
         window.clearTimeout(deadline);
         if (!active) return;
-        setChain({ chain: data, type: "ready" });
+        setChain({ chain: data, request, type: "ready" });
         setLastChain(data);
       },
       (error: unknown) => {
@@ -705,18 +797,46 @@ export const StockDetailWorkspace = ({
       active = false;
       window.clearTimeout(deadline);
     };
-  }, [optionsChain, symbol, expiry, ready, attempt]);
+  }, [optionsChain, request, expiry, ready, attempt]);
 
-  // Stored quotes in the table hide the current ones, and a past price gives no expected move. The
-  // server computes it without stored quotes; the same input as the chain request reuses its cached
+  // The market is closed and the server says that IBKR's closing quotes can be asked for: ask while the
+  // chain is on the page. The table stays until they arrive, also when they do not.
+  const showsChain = query?.tab === "chart" || query?.tab === "options";
+  useEffect(() => {
+    if (chain.type !== "ready" || chain.request !== request || !showsChain)
+      return;
+    const shown = chain.chain;
+    if (shown.closingQuotes?.pending !== true) return;
+    setClosingFailed(null);
+    return askClosingQuotes(optionsChain, request, shown, (data) => {
+      if (data === null) {
+        setClosingFailed(shown);
+        return;
+      }
+      // The past quotes of the new table give no expected move: keep the one of the first table until
+      // the server answers. Without `closingQuotes` the market has opened: the new table has its own.
+      if (data.closingQuotes !== undefined && showsPastQuotes(data))
+        setCurrentMove((move) => ({
+          chain: data,
+          data:
+            move?.chain === shown
+              ? move.data
+              : computeOptionsExpectedMove(shown),
+        }));
+      setChain({ chain: data, request, type: "ready" });
+      setLastChain(data);
+    });
+  }, [chain, optionsChain, request, showsChain]);
+
+  // Closing and stored quotes in the table hide the current ones, and a past price gives no expected
+  // move. The server computes it without past quotes; the same input as the chain request reuses its cached
   // read. Without an answer for the shown expiry the move computed from the shown chain stays.
   useEffect(() => {
-    if (chain.type !== "ready") return;
+    if (chain.type !== "ready" || chain.request !== request) return;
     const shown = chain.chain;
-    if ((shown.storedQuotes?.quoteCount ?? 0) === 0) return;
+    if (!showsPastQuotes(shown)) return;
     let active = true;
-    const input = expiry === null ? { symbol } : { expiry, symbol };
-    optionsChain.expectedMove(input).then(
+    optionsChain.expectedMove(request).then(
       (data) => {
         if (active && data.expiry === shown.expiry)
           setCurrentMove({ chain: shown, data });
@@ -726,7 +846,7 @@ export const StockDetailWorkspace = ({
     return () => {
       active = false;
     };
-  }, [chain, expiry, optionsChain, symbol]);
+  }, [chain, optionsChain, request]);
 
   const expectedMoveState = useMemo((): ExpectedMoveLoadState => {
     if (chain.type === "loading") return { type: "loading" };
@@ -770,6 +890,7 @@ export const StockDetailWorkspace = ({
     };
   const chainPanel = (
     <ChainPanel
+      closingFailed={chain.type === "ready" && closingFailed === chain.chain}
       lastChain={lastChain}
       notice={notice}
       onExpiry={(next) => navigate({ expiry: next })}

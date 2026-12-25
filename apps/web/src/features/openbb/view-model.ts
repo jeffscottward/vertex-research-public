@@ -62,13 +62,18 @@ export type OpenbbRuns = OpenbbStatusOutput["runs"];
 
 /**
  * The notice of a panel whose ingest job is in a blocked streak (its newest runs were all refused
- * by the upstream host), or null. It names the reason, since when, and the next retry.
+ * by the upstream host), or null. It names the reason, since when, and the next retry, and says
+ * where the rows come from when the panel has rows.
  */
-export const blockedNotice = (runs: OpenbbRuns, job: string): string | null => {
+export const blockedNotice = (
+  runs: OpenbbRuns,
+  job: string,
+  hasRows = true
+): string | null => {
   const run = runs.find((candidate) => candidate.job === job);
   if (run === undefined || run.blocked === null) return null;
   const reason = run.error ?? "the host refused the request";
-  return `Blocked upstream: ${reason} since ${nyDateTime(run.blocked.since)}. Next retry: the first ingest run after ${nyDateTime(run.blocked.nextRetryAt)}. The rows below are from the last good run.`;
+  return `Blocked upstream: ${reason} since ${nyDateTime(run.blocked.since)}. Next retry: the first ingest run after ${nyDateTime(run.blocked.nextRetryAt)}.${hasRows ? " The rows below are from the last good run." : ""}`;
 };
 
 /** The VX curve notice when the newest cboe-vx-curve run took its rows from the CFE file, or null. */

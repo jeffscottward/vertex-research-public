@@ -5,10 +5,14 @@ const api = vi.hoisted(() => {
   const openbb = {
     cot: procedure(),
     events: procedure(),
+    fomcDiff: procedure(),
     insiderClusters: procedure(),
+    ipoLockupCalendar: procedure(),
     ivHistory: procedure(),
     macro: procedure(),
     sec: procedure(),
+    secForensicDiff: procedure(),
+    shortSqueezeDilution: procedure(),
     shorts: procedure(),
     status: procedure(),
     volContext: procedure(),
@@ -24,6 +28,7 @@ const api = vi.hoisted(() => {
 });
 vi.mock("@darkfactory/api", () => ({
   createApiClient: api.createApiClient,
+  OPENBB_CATALYST_MAX_LIMIT: 500,
 }));
 
 import { createBrowserOpenbbGateway } from "./gateway.ts";
@@ -95,6 +100,30 @@ describe("createBrowserOpenbbGateway", () => {
     expect(api.openbb.macro).toHaveBeenLastCalledWith({
       from: "2026-01-01",
       ids: ["CME_ES_OI"],
+    });
+  });
+
+  it("reads the Fed and SEC catalysts, with the calendar at its row cap", async () => {
+    const gateway = createBrowserOpenbbGateway();
+    await gateway.fomcDiff();
+    await gateway.secForensicDiff("NVDA", "10-Q");
+    await gateway.shortSqueezeDilution("NVDA");
+    await gateway.ipoLockupCalendar({
+      fromDate: "2026-12-23",
+      kinds: ["ipo_lockup_expiry"],
+    });
+    expect(api.openbb.fomcDiff).toHaveBeenCalledWith({});
+    expect(api.openbb.secForensicDiff).toHaveBeenCalledWith({
+      formType: "10-Q",
+      symbol: "NVDA",
+    });
+    expect(api.openbb.shortSqueezeDilution).toHaveBeenCalledWith({
+      symbol: "NVDA",
+    });
+    expect(api.openbb.ipoLockupCalendar).toHaveBeenCalledWith({
+      fromDate: "2026-12-23",
+      kinds: ["ipo_lockup_expiry"],
+      limit: 500,
     });
   });
 });
