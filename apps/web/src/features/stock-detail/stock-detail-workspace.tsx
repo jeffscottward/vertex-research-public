@@ -814,8 +814,8 @@ export const StockDetailWorkspace = ({
         return;
       }
       // The past quotes of the new table give no expected move: keep the one of the first table until
-      // the server answers. Without past quotes (the market opened) the new table has its own.
-      if (showsPastQuotes(data))
+      // the server answers. Without `closingQuotes` the market has opened: the new table has its own.
+      if (data.closingQuotes !== undefined && showsPastQuotes(data))
         setCurrentMove((move) => ({
           chain: data,
           data:

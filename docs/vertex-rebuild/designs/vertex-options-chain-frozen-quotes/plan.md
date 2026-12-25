@@ -141,7 +141,7 @@ quotes that nobody sees.
 | Client id 79 is in use, or the gateway accepts and stays silent | No handshake: the frozen request fails after 4 s with a message; live quotes and streams go on. Ids in use on 2026-12-25: 1, 31, 42, 52, 61, 62, 77, 78, 97, 98, 187, 195 |
 | IBKR returns a quote of an older session, or changes it before the open | Compared on Monday 2026-12-28 before 09:30 with the values of 2026-12-25. Different values: correct the text or stop asking at that time |
 | An ETF option trades until 16:15 | Expected, not measured: IBKR marks it `live`. Only `frozen` rows count; without one the answer is "pending" |
-| The web app is newer than the service | A service before 1.10.0 answers 400 to `dataType`; the page says that closing quotes are not available and shows what it shows today. No second try with 12 strikes |
+| The web app is newer than the service | A service before 1.10.0 answers 400 to `dataType`; the page says that closing quotes did not arrive and shows what it shows today. No second try with 12 strikes |
 | Access | Market data calls only (allow-list test), the same bearer token and tailnet route |
 
 ## Acceptance check

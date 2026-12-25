@@ -344,17 +344,33 @@ describe("StockDetailWorkspace", () => {
         quoteFallback: "stored",
         symbol: "CLOSED",
       });
-      const gateways = spies();
-      gateways.chain.chain.mockImplementation(async (input) =>
-        input.quoteFallback === "closing" ? base : pending
-      );
-      const host = await open(gateways, "");
-      expect(quoteOf(host, "ibkr")).toBeGreaterThan(0);
-      expect(line(host)).toBe("");
-      expect(gateways.chain.expectedMove).not.toHaveBeenCalled();
-      expect(
-        host.querySelector("[data-expected-move-bar]")?.textContent
-      ).toContain("ATM straddle mid");
+      // Without Yahoo the server fills the outer strikes of a live table with stored quotes.
+      const mixed = {
+        ...base,
+        storedQuotes: {
+          message: "stored",
+          quoteCount: 4,
+          snapshotAt: "2026-11-03T19:00:00.000Z",
+          source: "yahoo",
+        },
+      };
+      for (const [live, serverCalls] of [
+        [base, 0],
+        [mixed, 1],
+      ] as const) {
+        const gateways = spies();
+        gateways.chain.chain.mockImplementation(async (input) =>
+          input.quoteFallback === "closing" ? live : pending
+        );
+        gateways.chain.expectedMove.mockRejectedValue(new Error("down"));
+        const host = await open(gateways, "");
+        expect(quoteOf(host, "ibkr")).toBeGreaterThan(0);
+        expect(line(host)).toBe("");
+        expect(gateways.chain.expectedMove).toHaveBeenCalledTimes(serverCalls);
+        expect(
+          host.querySelector("[data-expected-move-bar]")?.textContent
+        ).toContain("ATM straddle mid");
+      }
     });
 
     it("asks once per expiry, after the first table of the new expiry", async () => {
