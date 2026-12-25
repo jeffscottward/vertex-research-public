@@ -295,6 +295,9 @@ const CalendarTable = ({
 };
 
 const CATALYST_JOB = "sec-equity-catalysts";
+/** The market-wide part of the job reads IPO prospectuses only. */
+const OFFERING_SCOPE =
+  "The SEC collector looks for share offerings of the tracked stocks only.";
 
 /** One calendar reply as a block: its table, the row-cap notice and the state of its job. */
 const CalendarBlock = ({
@@ -455,7 +458,7 @@ const OfferingPanel = ({ gateway, now, runs }: CatalystPanelProps) => {
       items={newestEventsFirst(state.data.items)}
       reply={state.data}
       runs={runs}
-      scope="The SEC collector looks for share offerings of the tracked stocks only. This is not a market-wide list."
+      scope={`${OFFERING_SCOPE} This is not a market-wide list.`}
       title={`Share offerings filed, last ${OFFERING_BACK_DAYS} days`}
     />
   );
@@ -563,7 +566,7 @@ const RedFlagsBlock = ({
                   >
                     <StatusBadge status={tone}>{label}</StatusBadge>
                     <span className="min-w-0 flex-1 break-words">
-                      {flagText(flag.detail)}
+                      {flagText(flag)}
                     </span>
                   </li>
                 );
@@ -694,6 +697,9 @@ const SqueezeBlock = ({
       rowKey={(row) => row.code}
       rows={data.factors}
     />
+    <Note>
+      {`${OFFERING_SCOPE} For other stocks, 0 points for shelf and ATM filings does not mean that none were filed.`}
+    </Note>
     <Note>{data.noSharesNote}</Note>
   </Block>
 );
@@ -734,7 +740,7 @@ const SymbolEventsPanel = ({
       items={newestEventsFirst(state.data.items)}
       reply={state.data}
       runs={runs}
-      scope="The SEC collector looks for share offerings of the tracked stocks only. For other stocks it reads recent IPO prospectuses."
+      scope={`${OFFERING_SCOPE} For other stocks it reads recent IPO prospectuses.`}
       title="Lockups and share offerings"
     />
   );

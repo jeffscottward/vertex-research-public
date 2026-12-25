@@ -220,13 +220,11 @@ describe("calendar texts", () => {
 
 describe("red flag texts", () => {
   it("writes section keys as names", () => {
-    expect(
-      forensicReply().redFlags.map((flag) => flagText(flag.detail))
-    ).toEqual([
+    expect(forensicReply().redFlags.map(flagText)).toEqual([
       "NEW Going concern / substantial doubt disclosure in Risk factors (2 hits).",
       "Off-balance-sheet / unconsolidated entity present in Risk factors (1 hit, delta +0).",
       "Item 1A Risk Factors expanded by +20% (200 words).",
-      "High positive Sloan accruals ratio (0.12; net income exceeds operating cash flow by >= 5% of total assets).",
+      "High positive Sloan accruals ratio (0.12; net income exceeds operating cash flow by >= 5% of total assets). From the accounting checks (XBRL), not from the text of this filing.",
     ]);
   });
 

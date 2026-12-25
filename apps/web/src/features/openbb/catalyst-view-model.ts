@@ -260,12 +260,21 @@ export const SECTION_LABELS: Readonly<
   risk_factors: "Risk factors",
 };
 
-/** A flag detail of the API with its section keys written as section names. */
-export const flagText = (detail: string): string =>
-  detail.replace(
+/**
+ * A flag detail of the API with its section keys written as section names. The XBRL flags are the
+ * same for the 10-K and the 10-Q, so they name their source.
+ */
+export const flagText = (
+  flag: Pick<OpenbbSecForensicDiffOutput["redFlags"][number], "code" | "detail">
+): string => {
+  const detail = flag.detail.replace(
     /\b(?:auditor_controls|mda|risk_factors)\b/gu,
     (key) => SECTION_LABELS[key as ForensicSection["sectionKey"]]
   );
+  return flag.code.startsWith("xbrl:")
+    ? `${detail} From the accounting checks (XBRL), not from the text of this filing.`
+    : detail;
+};
 
 export type Tone = "destructive" | "info" | "neutral" | "warning";
 

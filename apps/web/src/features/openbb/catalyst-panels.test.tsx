@@ -336,6 +336,36 @@ describe("StockCatalysts", () => {
     );
   });
 
+  it("does not present unread offering filings as a clean check", async () => {
+    // A recent IPO of an untracked stock: the API scores its offering filings with 0 points.
+    const container = await stock({
+      shortSqueezeDilution: async () => squeezeReply({ catalysts: [LOCKUP] }),
+    });
+    const shown = text(container, "squeeze-dilution");
+    expect(shown).toContain("0 of 40");
+    expect(shown).toContain(
+      "tracked stocks only. For other stocks, 0 points for shelf and ATM filings does not mean that none were filed."
+    );
+  });
+
+  it("names the source of a flag that is not in the text of the 10-Q", async () => {
+    const container = await stock({
+      secForensicDiff: async () =>
+        forensicReply([
+          ...quietSections("risk_factors"),
+          ...quietSections("mda"),
+          ...quietSections("auditor_controls"),
+        ]),
+    });
+    const flags = block(container, "red-flags-10-q").querySelectorAll(
+      "[data-red-flags] li"
+    );
+    expect(flags).toHaveLength(1);
+    expect(flags[0]?.textContent).toContain(
+      "From the accounting checks (XBRL), not from the text of this filing."
+    );
+  });
+
   it("shows no number without signals", async () => {
     const container = await stock({
       shortSqueezeDilution: async () =>
