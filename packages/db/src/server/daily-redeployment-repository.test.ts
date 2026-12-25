@@ -69,6 +69,9 @@ const createFakeDb = (outcomes: Outcome[] = []) => {
 };
 
 const samplePlanInput: DailyRedeploymentPlanUpsertInput = {
+  blockedProposalsJson: [],
+  bottomVerdict: null,
+  bottomVerdictReason: null,
   bucketsJson: [
     {
       currentPct: 1,
@@ -235,7 +238,7 @@ describe("daily-redeployment schema & repository", () => {
     const planCfg = getTableConfig(dailyRedeploymentPlans);
     const posCfg = getTableConfig(dailyRedeploymentPositions);
     expect(planCfg.name).toBe("daily_redeployment_plans");
-    expect(planCfg.checks.length).toBe(5);
+    expect(planCfg.checks.length).toBe(7);
     expect(posCfg.name).toBe("daily_redeployment_positions");
     expect(posCfg.primaryKeys).toHaveLength(1);
     expect(posCfg.foreignKeys).toHaveLength(1);

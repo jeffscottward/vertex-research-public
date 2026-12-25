@@ -6,6 +6,7 @@ import type {
   DailyRedeploymentPositionOutput,
   DailyRedeploymentSetPreferenceInput,
 } from "@darkfactory/api";
+import { summarizeRedeploymentGates } from "@darkfactory/api";
 import { cn } from "@darkfactory/ui";
 import { ShieldCheck } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -72,6 +73,97 @@ const PREFERENCE_LABELS: Record<
   skipped: "Skipped",
 };
 
+const GATE_BADGE_CLASSES: Record<
+  ReturnType<typeof summarizeRedeploymentGates>,
+  string
+> = {
+  blocked: "border-destructive/50 bg-destructive/10 text-destructive",
+  not_live: "border-warning-border bg-warning-subtle text-warning-foreground",
+  pass: "border-success-border bg-success-subtle text-success-foreground",
+};
+
+const GateBadge = ({
+  gates,
+}: {
+  readonly gates: DailyRedeploymentPositionOutput["gates"];
+}) => {
+  const status = summarizeRedeploymentGates(gates);
+  const labels: Record<typeof status, string> = {
+    blocked: "Blocked",
+    not_live: "Quotes not live",
+    pass: `Pass (${gates.length}/${gates.length})`,
+  };
+  return (
+    <span
+      className={cn(
+        "inline-block whitespace-nowrap rounded-full border px-2 py-0.5 font-mono text-[11px]",
+        GATE_BADGE_CLASSES[status]
+      )}
+    >
+      {labels[status]}
+    </span>
+  );
+};
+
+const BottomVerdictBanner = ({
+  bottomVerdict,
+}: {
+  readonly bottomVerdict: DailyRedeploymentPlanOutput["bottomVerdict"];
+}) => {
+  if (bottomVerdict === null) return null;
+  const confirmed = bottomVerdict.verdict === "confirmed_bottom";
+  return (
+    <section
+      aria-label="Bottom verdict"
+      className={cn(
+        "space-y-1 rounded-md border px-4 py-3",
+        confirmed
+          ? "border-success-border bg-success-subtle text-success-foreground"
+          : "border-warning-border bg-warning-subtle text-warning-foreground"
+      )}
+    >
+      <p className="font-bold font-mono text-base">
+        {confirmed ? "CONFIRMED BOTTOM" : "WAIT"}
+      </p>
+      <p className="text-sm">{bottomVerdict.reason}</p>
+    </section>
+  );
+};
+
+const BlockedProposals = ({
+  proposals,
+}: {
+  readonly proposals: DailyRedeploymentPlanOutput["blockedProposals"];
+}) =>
+  proposals.length === 0 ? null : (
+    <section
+      aria-labelledby="redeploy-blocked-title"
+      className="space-y-2 rounded-md border border-border bg-card p-4"
+    >
+      <h2
+        className="font-semibold text-base text-foreground"
+        id="redeploy-blocked-title"
+      >
+        {`Blocked by the bid/ask check (${proposals.length})`}
+      </h2>
+      <ul className="divide-y divide-border text-sm">
+        {proposals.map((proposal) => (
+          <li className="py-2" key={proposal.positionKey}>
+            <p className="text-foreground">
+              <span className="font-mono font-semibold">{proposal.symbol}</span>
+              <span className="text-muted-foreground text-xs">
+                {` · ${proposal.structure}`}
+              </span>
+            </p>
+            <p className="break-words text-muted-foreground text-xs">
+              {proposal.reason}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+
 const formatNlv = (value: number | null): string =>
   value === null
     ? "Redacted"
@@ -82,7 +174,13 @@ const PlanKpiRow = ({
 }: {
   readonly plan: DailyRedeploymentPlanOutput;
 }) => {
-  const passedCount = plan.positions.filter((pos) => pos.allGatesPassed).length;
+  const statuses = plan.positions.map((pos) =>
+    summarizeRedeploymentGates(pos.gates)
+  );
+  const passedCount = statuses.filter((status) => status === "pass").length;
+  const notLiveCount = statuses.filter(
+    (status) => status === "not_live"
+  ).length;
   return (
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       <div className="min-h-24 rounded-md border border-border bg-card p-4">
@@ -122,7 +220,9 @@ const PlanKpiRow = ({
           {`${passedCount} / ${plan.positions.length} pass`}
         </p>
         <p className="mt-1 text-muted-foreground text-xs">
-          Options only · &lt;= 2% max loss
+          {notLiveCount === 0
+            ? "Options only · <= 2% max loss"
+            : `${notLiveCount} with quotes not live`}
         </p>
       </div>
     </div>
@@ -247,16 +347,7 @@ const PositionsTable = ({
                     </span>
                   </td>
                   <td className="py-2.5 pr-3 text-xs">
-                    <span
-                      className={cn(
-                        "inline-block rounded-full border px-2 py-0.5 font-mono text-[11px]",
-                        pos.allGatesPassed
-                          ? "border-success-border bg-success-subtle text-success-foreground"
-                          : "border-destructive/50 bg-destructive/10 text-destructive"
-                      )}
-                    >
-                      {pos.allGatesPassed ? "Pass (5/5)" : "Blocked"}
-                    </span>
+                    <GateBadge gates={pos.gates} />
                   </td>
                   <td className="py-2.5 pr-3 text-foreground text-xs">
                     {PREFERENCE_LABELS[pos.operatorPreference]}
@@ -450,6 +541,7 @@ export const DailyRedeploymentWorkspace = ({
           </div>
         ) : (
           <>
+            <BottomVerdictBanner bottomVerdict={plan.bottomVerdict} />
             <p className="font-medium text-foreground text-sm">
               {plan.summaryHeadline}
             </p>
@@ -471,6 +563,7 @@ export const DailyRedeploymentWorkspace = ({
               }}
               positions={plan.positions}
             />
+            <BlockedProposals proposals={plan.blockedProposals} />
             <MarketNotesContext notes={plan.marketNotes} />
           </>
         )

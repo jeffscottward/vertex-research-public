@@ -1,11 +1,13 @@
 "use client";
 
 import type {
+  DailyRedeploymentGateVerdict,
   DailyRedeploymentPositionOutput,
   DailyRedeploymentSetPreferenceInput,
 } from "@darkfactory/api";
+import { summarizeRedeploymentGates } from "@darkfactory/api";
 import { cn } from "@darkfactory/ui";
-import { CheckCircle2, ShieldAlert, X } from "lucide-react";
+import { CheckCircle2, Clock, ShieldAlert, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { OptionPayoffChart } from "./daily-redeployment-charts.tsx";
@@ -45,6 +47,51 @@ const formatUsdNullable = (value: number | null, fallback: string): string =>
   value === null
     ? fallback
     : `$${value.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+
+const GATE_ROW_STYLES = {
+  blocked: {
+    Icon: ShieldAlert,
+    iconClass: "text-destructive",
+    label: "Blocked",
+    rowClass: "border-destructive/50 bg-destructive/10",
+  },
+  not_live: {
+    Icon: Clock,
+    iconClass: "text-warning-foreground",
+    label: "Quotes not live",
+    rowClass: "border-warning-border bg-warning-subtle",
+  },
+  pass: {
+    Icon: CheckCircle2,
+    iconClass: "text-success",
+    label: "Pass",
+    rowClass: "border-border bg-background",
+  },
+} as const;
+
+const GateRow = ({ gate }: { readonly gate: DailyRedeploymentGateVerdict }) => {
+  const { Icon, iconClass, label, rowClass } =
+    GATE_ROW_STYLES[summarizeRedeploymentGates([gate])];
+  return (
+    <li
+      className={cn(
+        "flex items-start gap-2 rounded border px-3 py-2",
+        rowClass
+      )}
+    >
+      <Icon
+        aria-hidden="true"
+        className={cn("mt-0.5 size-4 shrink-0", iconClass)}
+      />
+      <div>
+        <p className="font-medium text-foreground">
+          {`${gate.label}: ${label}`}
+        </p>
+        <p className="text-muted-foreground">{gate.detail}</p>
+      </div>
+    </li>
+  );
+};
 
 export const DailyRedeploymentDetailDrawer = ({
   position,
@@ -244,33 +291,7 @@ export const DailyRedeploymentDetailDrawer = ({
             </h3>
             <ul className="space-y-1.5 text-xs">
               {position.gates.map((gate) => (
-                <li
-                  className={cn(
-                    "flex items-start gap-2 rounded border px-3 py-2",
-                    gate.passed
-                      ? "border-border bg-background"
-                      : "border-destructive/50 bg-destructive/10"
-                  )}
-                  key={gate.id}
-                >
-                  {gate.passed ? (
-                    <CheckCircle2
-                      aria-hidden="true"
-                      className="mt-0.5 size-4 shrink-0 text-success"
-                    />
-                  ) : (
-                    <ShieldAlert
-                      aria-hidden="true"
-                      className="mt-0.5 size-4 shrink-0 text-destructive"
-                    />
-                  )}
-                  <div>
-                    <p className="font-medium text-foreground">
-                      {`${gate.label}: ${gate.passed ? "Pass" : "Blocked"}`}
-                    </p>
-                    <p className="text-muted-foreground">{gate.detail}</p>
-                  </div>
-                </li>
+                <GateRow gate={gate} key={gate.id} />
               ))}
             </ul>
             <p className="text-muted-foreground text-xs">

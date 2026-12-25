@@ -477,6 +477,7 @@ export {
   type OptionPayoffPoint,
   type OptionPayoffProfile,
   type RedeploymentGateVerdict,
+  summarizeRedeploymentGates,
   validateOptionStructureLegs,
 } from "./daily-redeployment-math.ts";
 export * from "./contracts/collector-jobs.ts";

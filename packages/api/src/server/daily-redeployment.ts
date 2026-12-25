@@ -18,6 +18,7 @@ import { GOLIVE_STANDING_MAX_LOSS_PCT } from "../contracts/golive-drafts.ts";
 import {
   computeOptionPayoffProfile,
   evaluateRedeploymentGates,
+  summarizeRedeploymentGates,
 } from "../daily-redeployment-math.ts";
 import { OWNER_RISK_CAPS } from "../risk-allocator.ts";
 import type { ApiContext } from "./context.ts";
@@ -129,6 +130,11 @@ const toPlanOutput = (
     plan.phasesJson.map((phase) => [phase.id, phase.label] as const)
   );
   return {
+    blockedProposals: [...plan.blockedProposalsJson],
+    bottomVerdict:
+      plan.bottomVerdict === null || plan.bottomVerdictReason === null
+        ? null
+        : { reason: plan.bottomVerdictReason, verdict: plan.bottomVerdict },
     buckets: plan.bucketsJson.map((bucket) => ({
       ...bucket,
       deltaPct: round2(bucket.targetPct - bucket.currentPct),
@@ -231,6 +237,9 @@ const ingest = api.dailyRedeployment.ingest
 
     const stored = await repository.upsertPlan(
       {
+        blockedProposalsJson: input.blockedProposals ?? [],
+        bottomVerdict: input.bottomVerdict?.verdict ?? null,
+        bottomVerdictReason: input.bottomVerdict?.reason ?? null,
         bucketsJson: input.buckets,
         currentAtRiskPct: input.currentAtRiskPct,
         generatedAt: new Date(input.generatedAt),
@@ -248,15 +257,18 @@ const ingest = api.dailyRedeployment.ingest
       positionsToStore
     );
 
-    const allPassedCount = evaluated.filter(
-      (entry) => entry.allGatesPassed
-    ).length;
+    const statuses = evaluated.map((entry) =>
+      summarizeRedeploymentGates(entry.gates)
+    );
+    const countOf = (status: (typeof statuses)[number]): number =>
+      statuses.filter((entry) => entry === status).length;
 
     return {
-      allPassedCount,
-      blockedCount: evaluated.length - allPassedCount,
+      allPassedCount: countOf("pass"),
+      blockedCount: countOf("blocked"),
       planDate: stored.planDate,
       positionCount: stored.positionCount,
+      quotesNotLiveCount: countOf("not_live"),
       storedAt: stored.storedAt.toISOString(),
     };
   });
@@ -284,7 +296,7 @@ const setPreference = api.dailyRedeployment.setPreference
     ) {
       throw failures.BAD_REQUEST({
         message:
-          "Cannot approve or mark auto-rebalance eligible while any Vertex safety gate is blocked",
+          "Cannot approve or mark auto-rebalance eligible while any Vertex safety gate is blocked or its bid/ask quotes are not live",
       });
     }
     if (

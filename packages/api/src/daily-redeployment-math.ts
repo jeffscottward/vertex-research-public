@@ -357,6 +357,11 @@ export const computeOptionPayoffProfile = (
   };
 };
 
+export type RedeploymentBidAskCheck = Readonly<{
+  status: "pass" | "blocked" | "not_live";
+  detail: string;
+}>;
+
 export type GateEvaluationPositionInput = Readonly<{
   positionKey: string;
   symbol: string;
@@ -371,6 +376,8 @@ export type GateEvaluationPositionInput = Readonly<{
     earningsWithin7Days: boolean;
     qualityHoldPassed: boolean;
   }>;
+  /** Generator-reported; undefined on payloads older than the check. */
+  bidAskCheck?: RedeploymentBidAskCheck | undefined;
 }>;
 
 export type RedeploymentGateVerdict = Readonly<{
@@ -379,10 +386,13 @@ export type RedeploymentGateVerdict = Readonly<{
     | "max_loss_2pct_nlv"
     | "premium_cap_per_name"
     | "short_option_exclusions"
-    | "standing_exit_rule";
+    | "standing_exit_rule"
+    | "bid_ask_spread";
   label: string;
   passed: boolean;
   detail: string;
+  /** Set only on `bid_ask_spread`, the one gate with a third state. */
+  status?: RedeploymentBidAskCheck["status"] | undefined;
 }>;
 
 export type EvaluatedPositionRisk = Readonly<{
@@ -434,6 +444,40 @@ const evaluateShortOptionGate = (
     passed,
   };
 };
+
+/**
+ * One verdict for a whole gate list: a blocked gate wins, then quotes that were
+ * not live, then pass. Only "pass" means that every gate passed.
+ */
+export const summarizeRedeploymentGates = (
+  gates: readonly Pick<RedeploymentGateVerdict, "passed" | "status">[]
+): RedeploymentBidAskCheck["status"] => {
+  const open = gates.filter((gate) => !gate.passed);
+  if (open.length === 0) return "pass";
+  return open.every((gate) => gate.status === "not_live")
+    ? "not_live"
+    : "blocked";
+};
+
+/**
+ * Sixth gate. The payload carries no bid/ask quotes, so the generator's verdict is
+ * recorded as reported. "not_live" is unverified, so it never counts as passed.
+ * Payloads without the check keep their five gates instead of an invented verdict.
+ */
+const evaluateBidAskGate = (
+  check: RedeploymentBidAskCheck | undefined
+): readonly RedeploymentGateVerdict[] =>
+  check === undefined
+    ? []
+    : [
+        {
+          detail: check.detail,
+          id: "bid_ask_spread",
+          label: "Bid/ask spread",
+          passed: check.status === "pass",
+          status: check.status,
+        },
+      ];
 
 const evaluateSinglePositionGates = (
   pos: GateEvaluationPositionInput,
@@ -500,6 +544,7 @@ const evaluateSinglePositionGates = (
     gate3,
     gate4,
     gate5,
+    ...evaluateBidAskGate(pos.bidAskCheck),
   ];
 
   return {
@@ -515,7 +560,8 @@ const evaluateSinglePositionGates = (
 
 /**
  * Evaluates all five standing Vertex safety gates server-side directly from
- * raw legs, contracts, and reference NLV so client payloads cannot spoof risk.
+ * raw legs, contracts, and reference NLV so client payloads cannot spoof risk,
+ * then appends the generator-reported bid/ask gate when the payload has one.
  */
 export const evaluateRedeploymentGates = (
   positions: readonly GateEvaluationPositionInput[],

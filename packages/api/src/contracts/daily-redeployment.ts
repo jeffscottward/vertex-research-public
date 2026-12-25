@@ -18,6 +18,7 @@ export const DAILY_REDEPLOYMENT_MAX_POSITIONS = 50;
 export const DAILY_REDEPLOYMENT_MAX_BUCKETS = 20;
 export const DAILY_REDEPLOYMENT_MAX_PHASES = 12;
 export const DAILY_REDEPLOYMENT_MAX_MARKET_NOTES = 40;
+export const DAILY_REDEPLOYMENT_MAX_BLOCKED_PROPOSALS = 50;
 export const DAILY_REDEPLOYMENT_NOTE_MAX_LENGTH = 500;
 export const DAILY_REDEPLOYMENT_POSITION_KEY_PATTERN =
   /^[a-z0-9][a-z0-9_-]{0,63}$/u;
@@ -147,6 +148,35 @@ export const DailyRedeploymentGateInputsOutputSchema = z
   })
   .strict();
 
+export const DailyRedeploymentBidAskStatusSchema = z.enum([
+  "pass",
+  "blocked",
+  "not_live",
+]);
+
+export const DailyRedeploymentBidAskCheckSchema = z
+  .object({
+    detail: storableString(1, 400),
+    status: DailyRedeploymentBidAskStatusSchema,
+  })
+  .strict();
+
+export const DailyRedeploymentBottomVerdictSchema = z
+  .object({
+    reason: storableString(1, 400),
+    verdict: z.enum(["wait", "confirmed_bottom"]),
+  })
+  .strict();
+
+export const DailyRedeploymentBlockedProposalSchema = z
+  .object({
+    positionKey: z.string().regex(DAILY_REDEPLOYMENT_POSITION_KEY_PATTERN),
+    reason: storableString(1, 400),
+    structure: DailyRedeploymentStructureSchema,
+    symbol: z.string().regex(RISK_ALLOCATOR_SYMBOL_PATTERN),
+  })
+  .strict();
+
 export const DailyRedeploymentGateVerdictSchema = z
   .object({
     detail: storableString(1, 400),
@@ -156,15 +186,20 @@ export const DailyRedeploymentGateVerdictSchema = z
       "premium_cap_per_name",
       "short_option_exclusions",
       "standing_exit_rule",
+      "bid_ask_spread",
     ]),
     label: storableString(1, 120),
     passed: z.boolean(),
+    // Set only on bid_ask_spread; "not_live" always comes with passed: false.
+    status: DailyRedeploymentBidAskStatusSchema.optional(),
   })
   .strict();
 
 export const DailyRedeploymentPositionInputSchema = z
   .object({
     action: DailyRedeploymentActionSchema,
+    // Optional: generators older than the bid/ask check do not send it.
+    bidAskCheck: DailyRedeploymentBidAskCheckSchema.optional(),
     bucketId: storableString(1, 64),
     contracts: z.number().int().min(0).max(10_000),
     currentNlvPct: z.number().finite().min(0).max(100),
@@ -196,6 +231,12 @@ export const DailyRedeploymentPositionInputSchema = z
 
 export const DailyRedeploymentIngestInputSchema = z
   .object({
+    // blockedProposals and bottomVerdict are optional so older payloads stay valid.
+    blockedProposals: z
+      .array(DailyRedeploymentBlockedProposalSchema)
+      .max(DAILY_REDEPLOYMENT_MAX_BLOCKED_PROPOSALS)
+      .optional(),
+    bottomVerdict: DailyRedeploymentBottomVerdictSchema.optional(),
     buckets: z
       .array(DailyRedeploymentBucketInputSchema)
       .max(DAILY_REDEPLOYMENT_MAX_BUCKETS),
@@ -256,6 +297,32 @@ export const DailyRedeploymentIngestInputSchema = z
       }
       seenRanks.add(pos.rank);
     }
+
+    const bidAskStatusByKey = new Map(
+      plan.positions.map((pos) => [pos.positionKey, pos.bidAskCheck?.status])
+    );
+    const seenBlockedKeys = new Set<string>();
+    for (const [i, blocked] of (plan.blockedProposals ?? []).entries()) {
+      const key = blocked.positionKey;
+      if (seenBlockedKeys.has(key)) {
+        ctx.addIssue({
+          code: "custom",
+          message: `Duplicate blocked positionKey: ${key}`,
+          path: ["blockedProposals", i, "positionKey"],
+        });
+      }
+      seenBlockedKeys.add(key);
+      if (
+        bidAskStatusByKey.has(key) &&
+        bidAskStatusByKey.get(key) !== "blocked"
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          message: `${key} is on the blocked list but its position is not blocked by the bid/ask check`,
+          path: ["blockedProposals", i, "positionKey"],
+        });
+      }
+    }
   });
 
 export const DailyRedeploymentIngestOutputSchema = z
@@ -264,6 +331,8 @@ export const DailyRedeploymentIngestOutputSchema = z
     blockedCount: z.number().int().nonnegative(),
     planDate: CalendarDateSchema,
     positionCount: z.number().int().nonnegative(),
+    // Positions with no blocked gate whose bid/ask quotes were not live.
+    quotesNotLiveCount: z.number().int().nonnegative(),
     storedAt: z.iso.datetime(),
   })
   .strict();
@@ -316,6 +385,8 @@ export const DailyRedeploymentPositionOutputSchema = z
 
 export const DailyRedeploymentPlanOutputSchema = z
   .object({
+    blockedProposals: z.array(DailyRedeploymentBlockedProposalSchema),
+    bottomVerdict: DailyRedeploymentBottomVerdictSchema.nullable(),
     buckets: z.array(DailyRedeploymentBucketOutputSchema),
     cashReservePct: z.number().finite(),
     currentAtRiskPct: z.number().finite(),
@@ -452,6 +523,9 @@ export const dailyRedeploymentContract = {
   setPreference,
 };
 
+export type DailyRedeploymentGateVerdict = z.infer<
+  typeof DailyRedeploymentGateVerdictSchema
+>;
 export type DailyRedeploymentIngestInput = z.infer<
   typeof DailyRedeploymentIngestInputSchema
 >;

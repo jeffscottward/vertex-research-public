@@ -6,6 +6,8 @@ import { and, asc, desc, eq, sql } from "drizzle-orm";
 import {
   type DAILY_REDEPLOYMENT_EXIT_RULE,
   type DailyRedeploymentAction,
+  type DailyRedeploymentBlockedProposalRecord,
+  type DailyRedeploymentBottomVerdict,
   type DailyRedeploymentBucketRecord,
   type DailyRedeploymentExecutionMode,
   type DailyRedeploymentGateInputsRecord,
@@ -38,6 +40,9 @@ export type DailyRedeploymentPlanUpsertInput = Readonly<{
   currentAtRiskPct: number;
   targetAtRiskPct: number;
   summaryHeadline: string;
+  bottomVerdict: DailyRedeploymentBottomVerdict | null;
+  bottomVerdictReason: string | null;
+  blockedProposalsJson: readonly DailyRedeploymentBlockedProposalRecord[];
   bucketsJson: readonly DailyRedeploymentBucketRecord[];
   phasesJson: readonly DailyRedeploymentPhaseRecord[];
   marketNotesJson: readonly DailyRedeploymentMarketNoteRecord[];
@@ -300,6 +305,9 @@ export const createDailyRedeploymentRepository = (
       await tx
         .insert(dailyRedeploymentPlans)
         .values({
+          blockedProposalsJson: plan.blockedProposalsJson,
+          bottomVerdict: plan.bottomVerdict,
+          bottomVerdictReason: plan.bottomVerdictReason,
           bucketsJson: plan.bucketsJson,
           currentAtRiskPct: plan.currentAtRiskPct,
           generatedAt: plan.generatedAt,
@@ -317,6 +325,9 @@ export const createDailyRedeploymentRepository = (
         })
         .onConflictDoUpdate({
           set: {
+            blockedProposalsJson: plan.blockedProposalsJson,
+            bottomVerdict: plan.bottomVerdict,
+            bottomVerdictReason: plan.bottomVerdictReason,
             bucketsJson: plan.bucketsJson,
             currentAtRiskPct: plan.currentAtRiskPct,
             generatedAt: plan.generatedAt,
