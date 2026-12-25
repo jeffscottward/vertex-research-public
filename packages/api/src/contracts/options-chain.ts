@@ -133,7 +133,7 @@ export const OptionContractSourcesSchema = z
     // Bid and ask come from one source together. ibkr: live. closing: IBKR's last quote of the last
     // session, only with `quoteFallback: "closing"`; its date is in `closingQuotes`. stored: a past
     // chain snapshot, only with `quoteFallback`; its time is in `storedQuotes`.
-    quote: z.enum(["ibkr", "closing", "yahoo", "stored"]).nullable(),
+    quote: z.enum(["closing", "ibkr", "yahoo", "stored"]).nullable(),
   })
   .strict();
 

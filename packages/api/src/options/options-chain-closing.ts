@@ -39,7 +39,9 @@ export const closingQuotesInfo = (
     : read.status === "failed"
       ? `IBKR's closing quotes of the ${sessionDate} session are not available: ${read.message}.`
       : quoteCount === 0
-        ? `IBKR sent no closing quotes of the ${sessionDate} session for this expiry.`
+        ? read.data.quotes.length === 0
+          ? `IBKR sent no closing quotes of the ${sessionDate} session for this expiry.`
+          : `IBKR's closing quotes of the ${sessionDate} session are for other strikes than those in this table.`
         : `${quoteCount} contracts show IBKR's closing bid and ask of the ${sessionDate} session. They are not live quotes. IBKR sends no quote time: the date is the last US session.`;
   return { message: `${CLOSED} ${text}`, pending, quoteCount, sessionDate };
 };

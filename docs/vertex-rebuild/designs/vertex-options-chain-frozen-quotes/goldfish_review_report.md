@@ -38,3 +38,10 @@ Result: 17 consolidated findings. 15 fixed in the plan, 1 fixed in part, 1 decli
 | Z3 | Major | The checks of 2026-12-27 and 2026-12-28 are not acceptance criteria | Fixed: acceptance checks 4 and 5, each with an action |
 | Z4 | Nit | Two cache times add little | Contested: with the ask-only rule most answers are complete, and a partial one misses strikes that a second read can give |
 | Z5 | Nit | The closing request runs on tabs without the chain | Fixed: only on the Chart and Options chain tabs |
+
+## Code reviews and drift check
+
+Two code reviews with fresh context before the last fixes: 1 Major (a silent gateway could hold the option lock) and 11
+Minor findings, all fixed, each with a test. Drift check of [plan.md](plan.md) against the code: the plan was corrected
+where a fix changed the design (time limits of the second session, order of the quotes, at the money from the closing
+quotes, "still trading" is pending). No open drift.

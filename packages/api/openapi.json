@@ -231877,8 +231877,8 @@
                                         "anyOf": [
                                           {
                                             "enum": [
-                                              "ibkr",
                                               "closing",
+                                              "ibkr",
                                               "yahoo",
                                               "stored"
                                             ],
@@ -232223,8 +232223,8 @@
                                         "anyOf": [
                                           {
                                             "enum": [
-                                              "ibkr",
                                               "closing",
+                                              "ibkr",
                                               "yahoo",
                                               "stored"
                                             ],

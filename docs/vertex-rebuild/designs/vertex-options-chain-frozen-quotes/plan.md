@@ -69,7 +69,7 @@ session date on the page is inferred from the NYSE calendar.
   one-shot snapshots, 14 s per request, 30 s service cache.
 - **Not shared.** The 15-minute memo "not subscribed" is kept per type, so a refused frozen request does not stop live
   ones. The restart rule (three failed connects) counts only client id 77, because a restart stops the tape and the
-  depth. Connect and handshake of client id 79 have 4 s each, because they hold the shared lock.
+  depth. TCP connection, connect and handshake of client id 79 have 4 s each, because they hold the shared lock.
 - A frozen row is done when its ask arrived. A bid that comes later in the same wave still counts. A contract without a
   bid at the close has `bid: null`.
 - A frozen answer has `complete`: true when every strike was asked and IBKR marked every listed row `frozen`. "Frozen" without a
@@ -86,8 +86,9 @@ session date on the page is inferred from the NYSE calendar.
   contract also counts without a bid: "no bid at the close" is an answer, so the page shows "no bid", never an older bid
   of another source. An in-the-money contract has a value: its missing bid is unknown, and the row is not used. "At the
   money" is the strike where the closing call and put are worth the most alike, not the price after hours.
-- Order of bid and ask: `quote` = IBKR live, closing, Yahoo, stored; `quoteClosed` (stored IBKR quotes of the last
-  session exist) = IBKR live, closing, stored, Yahoo. Tag: `sources.quote: "closing"`.
+- Order of bid and ask: `quote` = closing, IBKR live, Yahoo, stored; `quoteClosed` (stored IBKR quotes of the last
+  session exist) = closing, IBKR live, stored, Yahoo. Closing quotes exist only after the session, so they never hide a
+  live quote; a live one can still be in the 60 s cache. Tag: `sources.quote: "closing"`.
 - Model price and gap of a closing quote come from the closing quotes alone, at the NYSE close, with the forward price
   from put-call parity (no spot, see "Measured"). Options that trade until 16:15 get a model time that is 15 minutes too
   early. Lambda is not computed from a past price.
@@ -102,6 +103,7 @@ session date on the page is inferred from the NYSE calendar.
 | `"stored"` | present | true | 0 | Closing quotes of the session `<date>` are loading. |
 | `"closing"`, shown for n contracts | present | false | n | n contracts show IBKR's closing bid and ask of the session. Not live. IBKR sends no quote time. |
 | `"closing"`, no usable row | present | false | 0 | IBKR sent no closing quotes for this expiry. |
+| `"closing"`, only for strikes that no other source lists | present | false | 0 | The closing quotes are for other strikes than those in the table. |
 | `"closing"`, service busy (HTTP 429) | present | true | 0 | Closing quotes are loading. |
 | `"closing"`, other failure or switched off | present | false | 0 | Closing quotes are not available, with the reason. |
 
@@ -171,13 +173,13 @@ quotes that nobody sees.
 
 | File | Change | Tests |
 | --- | --- | --- |
-| Modify `packages/api/src/contracts/options-chain.ts` | `quoteFallback` enum, `sources.quote` value, `OptionsClosingQuotesSchema`, `isPastQuote` | `options-chain.contract.test.ts` |
+| Modify `packages/api/src/contracts/options-chain.ts` | `quoteFallback` enum, `sources.quote` value, `OptionsClosingQuotesSchema`, `isPastQuote` | `options-chain-stored.test.ts` |
 | Modify `packages/api/src/server/options-chain-source.ts` | `OptionsClosingSnapshot`, `OptionsClosingQuoteSource`, `OptionsChainSourceBusy` | |
 | Modify `packages/api/src/server/options-chain-ibkr.ts` | `createIbkrClosingQuoteSource`; `lastUsSession` also returns the day and the close | `options-chain-ibkr.test.ts` |
 | Create `packages/api/src/options/options-chain-closing.ts` | the messages of the table above | `options-chain-stored.test.ts` |
 | Modify `packages/api/src/options/options-chain-merge.ts`, `options-chain-model.ts`, `options-chain-stored.ts` | orders, note names, IBKR source line, model price per source, stored text | their tests |
 | Modify `packages/api/src/server/options-chain.ts` | closing read, cache, answer fields | `options-chain.test.ts` |
-| Modify `packages/api/src/options/options-expected-move.ts`, `packages/api/src/server/options-spread.ts` | refuse a closing quote like a stored one | their tests |
+| Modify `packages/api/src/options/options-expected-move.ts`, `packages/api/src/server/options-spread.ts` | refuse a closing quote like a stored one | `options-chain-stored.test.ts` |
 | Generate `packages/api/openapi.json` | `bun run` generator | gate |
 
 ### Phase 3: page and texts

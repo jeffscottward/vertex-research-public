@@ -414,6 +414,28 @@ describe("mergeOptionsChain with closing quotes", () => {
     expect(pastQuoteCount(chain, "closing")).toBe(1);
   });
 
+  it("puts them before a live quote that is still in the cache just after the close", () => {
+    const live = { ask: 1.8, bid: 1.7, right: "call", strike: 100 } as const;
+    const chain = closed({
+      closing: closing([{ ...live, ask: 1.9, bid: 1.8 }]),
+      ibkr: {
+        data: {
+          asOf: "2026-11-04T20:59:50Z",
+          expiries: [EXPIRY],
+          expiry: EXPIRY,
+          quotes: [live],
+          spot: 104,
+          warning: null,
+        },
+        status: "ok",
+      },
+    });
+    expect(chain.rows[0]?.call).toMatchObject({
+      bid: 1.8,
+      sources: { quote: "closing" },
+    });
+  });
+
   it("shows no older bid for a contract that had none at the close", () => {
     const chain = closed({
       closing: closing([{ ask: 0.05, bid: null, right: "call", strike: 100 }]),
@@ -467,6 +489,19 @@ describe("closingQuotesInfo", () => {
       "are not available: IBKR request failed.",
     ],
     [{ data, status: "ok" }, none, false, 0, "sent no closing quotes"],
+    [
+      {
+        data: {
+          ...data,
+          quotes: [{ ask: 1, bid: 0.9, right: "call", strike: 120 }],
+        },
+        status: "ok",
+      },
+      none,
+      false,
+      0,
+      "are for other strikes than those in this table",
+    ],
     [
       { data, status: "ok" },
       chain,
@@ -595,51 +630,58 @@ describe("mergeOptionsChain with stored quotes", () => {
   });
 });
 
-describe("readers that need a current price", () => {
-  // The stored strike 104 is nearer the spot (104) than the only listed one (100).
-  const chain = mergeOptionsChain(
-    {
-      ...reads(),
-      stored: snapshotOf([
-        CALL,
-        PUT,
-        { ...CALL, strike: 104 },
-        { ...PUT, strike: 104 },
-      ]),
-    },
-    EXPIRY,
-    NOW
-  );
-
-  it("expected move uses IV, never a stored straddle", () => {
-    const { band } = computeOptionsExpectedMove(chain, NOW);
-    expect(band).toMatchObject({
-      atmStrike: 100,
-      basis: "atm_iv_model",
-      straddlePrice: null,
-    });
-    const without = mergeOptionsChain(reads(), EXPIRY, NOW);
-    expect(band).toEqual(computeOptionsExpectedMove(without, NOW).band);
-  });
-
-  it("the spread is not priced from stored quotes", () => {
-    const spread = buildOptionsSpread(
-      chain,
+describe.each(["closing", "stored"] as const)(
+  "readers that need a current price, with %s quotes",
+  (source) => {
+    // The past strike 104 is nearer the spot (104) than the only listed one (100).
+    const past = snapshotOf([
+      CALL,
+      PUT,
+      { ...CALL, strike: 104 },
+      { ...PUT, strike: 104 },
+    ]);
+    const chain = mergeOptionsChain(
       {
-        expiry: EXPIRY,
-        longStrike: 100,
-        right: "call",
-        shortStrike: 105,
-        symbol: "DEMO",
+        ...reads(),
+        ...(source === "stored"
+          ? { stored: past }
+          : { closing: { quotes: past.quotes, sessionDate: "2026-11-04" } }),
       },
-      { readFailure: "no closes in test" }
+      EXPIRY,
+      NOW
     );
-    expect(spread).toMatchObject({
-      quotes: null,
-      quotesUnavailable: "Only a stored bid and ask for the 100 call",
+
+    it("expected move uses IV, never a past straddle", () => {
+      expect(pastQuoteCount(chain, source)).toBe(2);
+      const { band } = computeOptionsExpectedMove(chain, NOW);
+      expect(band).toMatchObject({
+        atmStrike: 100,
+        basis: "atm_iv_model",
+        straddlePrice: null,
+      });
+      const without = mergeOptionsChain(reads(), EXPIRY, NOW);
+      expect(band).toEqual(computeOptionsExpectedMove(without, NOW).band);
     });
-  });
-});
+
+    it("the spread is not priced from past quotes", () => {
+      const spread = buildOptionsSpread(
+        chain,
+        {
+          expiry: EXPIRY,
+          longStrike: 100,
+          right: "call",
+          shortStrike: 105,
+          symbol: "DEMO",
+        },
+        { readFailure: "no closes in test" }
+      );
+      expect(spread).toMatchObject({
+        quotes: null,
+        quotesUnavailable: `Only a ${source} bid and ask for the 100 call`,
+      });
+    });
+  }
+);
 
 describe("stored model prices", () => {
   it("uses the spot and time of the snapshot, so a later move is not a gap", () => {

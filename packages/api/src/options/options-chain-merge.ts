@@ -57,11 +57,11 @@ export const OPTIONS_CHAIN_PRIORITY = {
   openInterest: ["quantdata", "nasdaq", "yahoo"],
   // Bid and ask together. Quant Data has no live chain bid and ask: its order-flow prints
   // carry the bid and ask at the time of a past trade, and that is never shown as a quote.
-  // closing: IBKR's last quote of the last session, only when the page asked for it and the market is
-  // closed. stored: a past chain snapshot, only when the page asked for it and Yahoo has no quotes.
-  quote: ["ibkr", "closing", "yahoo", "stored"],
+  // closing: IBKR's last quote of the last session, only when the page asked for it and the session is
+  // over; a live quote can then still be in the cache of the reads. stored: a past chain snapshot, only when the page asked for it and Yahoo has no quotes.
+  quote: ["closing", "ibkr", "yahoo", "stored"],
   // The same while the market is closed and the stored quotes are IBKR's of the last session.
-  quoteClosed: ["ibkr", "closing", "stored", "yahoo"],
+  quoteClosed: ["closing", "ibkr", "stored", "yahoo"],
   spot: ["quantdata", "ibkr", "yahoo"],
 } as const satisfies Readonly<
   {

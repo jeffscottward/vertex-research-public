@@ -1201,10 +1201,20 @@ describe("optionsChain source fallback", () => {
       // No contract shows a stored quote now, so nothing explains them.
       expect(chain).not.toHaveProperty("storedQuotes");
       expect(closing.read).toHaveBeenCalledWith("DEMO", "2026-11-06");
-      // The collector, the expected move and an open session never see them.
+      // The collector, the expected move, the spread and an open session never see them.
       const plain = await api.optionsChain.chain({ symbol: "DEMO" });
       expect(atmCall(plain)?.sources.quote).toBe("yahoo");
       expect(plain).not.toHaveProperty("closingQuotes");
+      const move = await api.optionsChain.expectedMove({ symbol: "DEMO" });
+      expect(move.expiry).toBe(chain.expiry);
+      const spread = await api.optionsChain.spread({
+        expiry: "2026-11-06",
+        longStrike: 100,
+        right: "call",
+        shortStrike: 105,
+        symbol: "DEMO",
+      });
+      expect(JSON.stringify([move, spread])).not.toContain("closing");
       now = new Date("2026-11-05T15:00:00.000Z");
       const open = await api.optionsChain.chain(closingInput);
       expect(open).not.toHaveProperty("closingQuotes");
