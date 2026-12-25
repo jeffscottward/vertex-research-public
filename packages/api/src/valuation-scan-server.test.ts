@@ -92,6 +92,9 @@ const createMemoryRepository = () => {
         )
         .sort((a, b) => (a.priceToSales ?? 0) - (b.priceToSales ?? 0))
     ),
+    sectorsOf: vi.fn(async (asOf: string, symbols: readonly string[]) =>
+      (rows.get(asOf) ?? []).filter((row) => symbols.includes(row.symbol))
+    ),
   } satisfies ValuationScanRepository;
   return { repository, rows, runs };
 };
@@ -158,8 +161,11 @@ const clientFor = (
     repository?: ValuationScanRepository;
     openbb?: OpenbbRepository;
     apiKey?: string;
+    /** Signed-in user; null = signed out. Only "owner" is an operator. */
+    user?: string | null;
   }>
 ) => {
+  const user = options.user === undefined ? "owner" : options.user;
   const repositories: Repositories = {
     addresses: {} as Repositories["addresses"],
     adminUsers: {} as Repositories["adminUsers"],
@@ -205,7 +211,10 @@ const clientFor = (
         requireRole: async () => {
           throw denied();
         },
-        requireSession: async () => session("owner"),
+        requireSession: async () => {
+          if (user === null) throw denied();
+          return session(user);
+        },
       });
       return handleApiRequest(request, context);
     },
@@ -477,6 +486,7 @@ describe("valuationScan.list", () => {
       latestRun: () => Promise.reject(error),
       replaceRun: () => Promise.reject(error),
       rowsOf: () => Promise.reject(error),
+      sectorsOf: () => Promise.reject(error),
     });
     const storageFailure = failing(new DatabasePersistenceError("select"));
     await expectCode(
@@ -512,6 +522,93 @@ describe("valuationScan.list", () => {
     );
     await expectCode(
       clientFor({ repository: memory.repository }).valuationScan.list({}),
+      "STORAGE_ERROR",
+      503
+    );
+  });
+});
+
+describe("valuationScan.sectors", () => {
+  it("answers for the symbols the newest run has, class shares in both forms", async () => {
+    const memory = createMemoryRepository();
+    const client = clientFor({
+      apiKey: PLAINTEXT,
+      repository: memory.repository,
+    });
+    await client.valuationScan.collect({
+      ...push(),
+      rows: [
+        row("AAA", { industry: "Chips", sector: "Technology" }),
+        row("BRK-B", { industry: "Insurance", sector: "Finance" }),
+        row("BF.B", { sector: "Consumer Staples" }),
+      ],
+    });
+    await expect(
+      clientFor({ repository: memory.repository }).valuationScan.sectors({
+        symbols: ["BRK.B", "BF-B", "AAA", "AAA", "SPY"],
+      })
+    ).resolves.toEqual({
+      asOf: "2026-12-22",
+      items: [
+        { industry: "Insurance", sector: "Finance", symbol: "BRK.B" },
+        { industry: null, sector: "Consumer Staples", symbol: "BF-B" },
+        { industry: "Chips", sector: "Technology", symbol: "AAA" },
+      ],
+    });
+  });
+
+  it("answers an empty list before the first run and refuses more than 50 symbols", async () => {
+    const memory = createMemoryRepository();
+    const client = clientFor({ repository: memory.repository });
+    await expect(
+      client.valuationScan.sectors({ symbols: ["AAA"] })
+    ).resolves.toEqual({ asOf: null, items: [] });
+    expect(memory.repository.sectorsOf).not.toHaveBeenCalled();
+    await expect(
+      client.valuationScan.sectors({
+        symbols: Array.from({ length: 51 }, () => "AAA"),
+      })
+    ).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("is operator-only and closed to agent API keys", async () => {
+    const memory = createMemoryRepository();
+    const { repository } = memory;
+    const input = { symbols: ["AAA"] };
+    await expectCode(
+      clientFor({ repository, user: null }).valuationScan.sectors(input),
+      "UNAUTHORIZED",
+      401
+    );
+    await expectCode(
+      clientFor({ repository, user: "outsider" }).valuationScan.sectors(input),
+      "FORBIDDEN",
+      403
+    );
+    await expect(
+      clientFor({
+        apiKey: PLAINTEXT,
+        repository,
+        user: null,
+      }).valuationScan.sectors(input)
+    ).rejects.toBeInstanceOf(ORPCError);
+    expect(repository.latestRun).not.toHaveBeenCalled();
+  });
+
+  it("maps a database failure to STORAGE_ERROR", async () => {
+    const memory = createMemoryRepository();
+    const client = clientFor({
+      apiKey: PLAINTEXT,
+      repository: memory.repository,
+    });
+    await client.valuationScan.collect(push());
+    memory.repository.sectorsOf.mockRejectedValueOnce(
+      new DatabasePersistenceError("select")
+    );
+    await expectCode(
+      clientFor({ repository: memory.repository }).valuationScan.sectors({
+        symbols: ["SIF"],
+      }),
       "STORAGE_ERROR",
       503
     );

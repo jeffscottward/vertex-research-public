@@ -232,7 +232,7 @@ class SnapshotTest(unittest.TestCase):
         self.assertEqual(d["ordersAsOf"], self.clock.t)
         self.assertEqual(set(d), {"schema", "source", "clientId", "version", "generatedAt", "state", "connected",
                                   "lastError", "accountMode", "modeSource", "modeConfirmedAt", "modeError",
-                                  "stateSince", "accountCount", "dataAsOf", "ordersAsOf", "summaryAsOf", "summary", "highestMarginUse",
+                                  "stateSince", "accountCount", "dataAsOf", "ordersAsOf", "summaryAsOf", "noPositionsAsOf", "summary", "highestMarginUse",
                                   "pnl", "positions", "orders", "completed", "executions", "errors"})
 
     def test_highest_margin_use_is_per_account(self):
@@ -244,7 +244,8 @@ class SnapshotTest(unittest.TestCase):
             return self.state.snapshot()["highestMarginUse"]
 
         first = {"MaintMarginReq": 9500.0, "EquityWithLoanValue": 10000.0}
-        # The other managed account sent nothing, or no equity: 95% is only the lowest possible value.
+        # The other managed account has a position and sent no pair, or no equity: 95% is only the
+        # lowest possible value.
         self.assertEqual(send("DU1111111", "9500", "10000"), dict(first, complete=False))
         self.assertEqual(send("DU2222222", "0", ""), dict(first, complete=False))
         self.state.summary.pop("DU2222222")
@@ -255,6 +256,78 @@ class SnapshotTest(unittest.TestCase):
                          {"MaintMarginReq": 5.0, "EquityWithLoanValue": -1.0, "complete": True})
         self.state.set_state("disconnected")
         self.assertIsNone(self.state.snapshot()["highestMarginUse"])
+
+    def test_account_without_rows_and_positions_does_not_make_margin_use_incomplete(self):
+        s, _ = self.flat_state()
+        s.accountSummary(1, "DU1111111", "MaintMarginReq", "0", "USD")
+        s.accountSummary(1, "DU1111111", "EquityWithLoanValue", "10000", "USD")
+        pair = {"MaintMarginReq": 0.0, "EquityWithLoanValue": 10000.0}
+        self.assertEqual(s.snapshot()["highestMarginUse"], dict(pair, complete=True))
+        # A closed position is no position; an open one needs margin values.
+        s.position("DU2222222", contract(3, "SPY"), 0, 0.0)
+        self.assertEqual(s.snapshot()["highestMarginUse"], dict(pair, complete=True))
+        s.position("DU2222222", contract(3, "SPY"), 1, 400.0)
+        self.assertEqual(s.snapshot()["highestMarginUse"], dict(pair, complete=False))
+        # Rows without a usable pair: IBKR has values for this account, but the margin is unknown.
+        s.position("DU2222222", contract(3, "SPY"), 0, 0.0)
+        s.accountSummary(1, "DU2222222", "MaintMarginReq", "5", "USD")
+        self.assertEqual(s.snapshot()["highestMarginUse"], dict(pair, complete=False))
+
+    def test_no_account_with_rows_has_no_margin_use(self):
+        s, _ = self.flat_state()
+        self.assertIsNone(s.snapshot()["highestMarginUse"])
+
+    def flat_state(self):
+        """A live session with two accounts, no position and no account summary row."""
+        clock = FakeClock()
+        s = vp.PortfolioState(clock=clock)
+        s.managedAccounts("DU1111111,DU2222222")
+        s.positionEnd()
+        s.accountSummaryEnd(1)
+        s.choose_main_account()
+        s.set_state("live")
+        return s, clock
+
+    def test_no_positions_time(self):
+        s, clock = self.flat_state()
+        at = lambda: s.snapshot()["noPositionsAsOf"]
+        clock.t += 600
+        self.assertEqual(at(), clock.t)
+        # A first position in any account stops the time; more positions do not move it.
+        opened = clock.t
+        s.position("DU2222222", contract(3, "SPY"), 1, 400.0)
+        clock.t += 600
+        s.position("DU1111111", contract(4, "QQQ"), 1, 400.0)
+        self.assertEqual(at(), opened)
+        s.position("DU2222222", contract(3, "SPY"), 0, 0.0)
+        self.assertEqual(at(), opened)
+        s.position("DU1111111", contract(4, "QQQ"), 0, 0.0)
+        self.assertEqual(at(), clock.t)
+        # The account updates of the main account are a second source for positions.
+        opened = clock.t
+        s.updatePortfolio(contract(5, "IWM"), 1, 1.0, 1.0, 1.0, 0.0, 0.0, "DU1111111")
+        clock.t += 60
+        self.assertEqual(at(), opened)
+        s.updatePortfolio(contract(5, "IWM"), 0, 1.0, 0.0, 0.0, 0.0, 0.0, "DU1111111")
+        self.assertEqual(at(), clock.t)
+        # An unreadable quantity counts as a position in both sources.
+        opened = clock.t
+        s.updatePortfolio(contract(5, "IWM"), float("nan"), 1.0, 0.0, 0.0, 0.0, 0.0, "DU1111111")
+        clock.t += 60
+        self.assertEqual(at(), opened)
+        s.updatePortfolio(contract(5, "IWM"), 0, 1.0, 0.0, 0.0, 0.0, 0.0, "DU1111111")
+        opened = clock.t
+        s.position("DU2222222", contract(3, "SPY"), float("nan"), 0.0)
+        clock.t += 60
+        self.assertEqual(at(), opened)
+        s.set_state("disconnected")
+        self.assertIsNone(at())
+        s.reset()
+        self.assertIsNone(s.no_positions_ts)
+
+    def test_no_positions_time_is_unknown_with_positions_since_the_start(self):
+        # Rows of the first position list are not new positions.
+        self.assertIsNone(self.doc["noPositionsAsOf"])
 
     def test_summary_time_follows_account_values_only(self):
         # P&L and price callbacks keep dataAsOf current; they must not hide stopped margin values.

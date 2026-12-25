@@ -141,6 +141,8 @@ describe("guest role isolation gate", () => {
     "portfolioMonitor.snapshot",
     "ibkrMonitor.snapshot",
     "ibkrMonitor.roundHandles",
+    "ibkrMonitor.scanner",
+    "valuationScan.sectors",
     "dailyRedeployment.latest",
     "dailyRedeployment.ingest",
     "dailyRedeployment.setPreference",
