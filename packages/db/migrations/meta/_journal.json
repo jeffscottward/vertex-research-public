@@ -890,6 +890,13 @@
       "when": 1798045418629,
       "tag": "0126_pick_list_bucket_sectors",
       "breakpoints": true
+    },
+    {
+      "idx": 127,
+      "version": "7",
+      "when": 1798045418630,
+      "tag": "0127_openbb_edgar_fed_catalysts",
+      "breakpoints": true
     }
   ]
 }

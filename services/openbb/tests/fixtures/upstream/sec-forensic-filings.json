@@ -1,0 +1,31 @@
+{
+  "argv": [
+    "sec-forensic-filings",
+    "--since",
+    "2025-01-01",
+    "--symbols",
+    "AAPL"
+  ],
+  "calls": [
+    {
+      "key": "http:https://www.sec.gov/files/company_tickers.json",
+      "result": "{\"0\": {\"cik_str\": 320193, \"ticker\": \"AAPL\", \"title\": \"Apple Inc.\"}, \"1\": {\"cik_str\": 1999999, \"ticker\": \"EXMP\", \"title\": \"Example Tech Inc.\"}}"
+    },
+    {
+      "key": "http:https://data.sec.gov/submissions/CIK0000320193.json",
+      "result": "{\"name\": \"Apple Inc.\", \"filings\": {\"recent\": {\"form\": [\"10-K\", \"10-K\"], \"accessionNumber\": [\"0000320193-26-000026\", \"0000320193-25-000020\"], \"filingDate\": [\"2026-11-03\", \"2025-11-01\"], \"reportDate\": [\"2026-09-26\", \"2025-09-27\"], \"primaryDocument\": [\"aapl-20260926.htm\", \"aapl-20250927.htm\"]}}}"
+    },
+    {
+      "key": "http:https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/aapl-20260926.htm",
+      "result": "<html><body>\n<p>Item 1A. Risk Factors</p>\n<p>The Company faces global supply chain concentration risks and macroeconomic uncertainty.</p>\n<p>In addition, we entered into new off-balance-sheet guarantee obligations and related-party transactions with unconsolidated entities.</p>\n<p>Item 1B. Unresolved Staff Comments</p>\n<p>Item 7. Management's Discussion and Analysis</p>\n<p>Revenue increased 6 percent year over year while capital intensity rose materially.</p>\n<p>Item 7A. Quantitative and Qualitative Disclosures About Market Risk</p>\n<p>Item 9A. Controls and Procedures</p>\n<p>Management identified a material weakness in revenue cutoff controls and concluded internal control over financial reporting was not effective.</p>\n<p>Item 9B. Other Information</p>\n</body></html>"
+    },
+    {
+      "key": "http:https://www.sec.gov/Archives/edgar/data/320193/000032019325000020/aapl-20250927.htm",
+      "result": "<html><body>\n<p>Item 1A. Risk Factors</p>\n<p>The Company faces global supply chain concentration risks and macroeconomic uncertainty.</p>\n<p>Item 1B. Unresolved Staff Comments</p>\n<p>Item 7. Management's Discussion and Analysis</p>\n<p>Revenue increased 5 percent year over year with stable operating margins.</p>\n<p>Item 7A. Quantitative and Qualitative Disclosures About Market Risk</p>\n<p>Item 9A. Controls and Procedures</p>\n<p>Management concluded that internal control over financial reporting was effective as of September 27, 2025.</p>\n<p>Item 9B. Other Information</p>\n</body></html>"
+    }
+  ],
+  "env": {
+    "VERTEX_RESEARCH_CONTACT_EMAIL": "research@example.test"
+  },
+  "today": "2026-12-22"
+}

@@ -337,7 +337,7 @@
       "kind": "beige_book",
       "source": "federal_reserve",
       "time": "14:00",
-      "title": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+      "title": "\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00"
     },
     "why": "title of 301 UTF-16 units (151 astral characters)"
   },
@@ -606,7 +606,7 @@
     "row": {
       "date": "2026-10-09",
       "frequency": "daily",
-      "name": "　",
+      "name": "\u3000",
       "seriesId": "EFFR",
       "source": "federal_reserve",
       "unit": "percent",
@@ -621,7 +621,7 @@
       "frequency": "daily",
       "name": "Effective federal funds rate",
       "seriesId": "EFFR",
-      "source": "﻿",
+      "source": "\ufeff",
       "unit": "percent",
       "value": 3.88
     },
@@ -632,7 +632,7 @@
     "row": {
       "adjClose": null,
       "close": 22.73,
-      "date": "２０２６-11-05",
+      "date": "\uff12\uff10\uff12\uff16-11-05",
       "high": null,
       "low": null,
       "open": null,
@@ -750,7 +750,7 @@
       "date": "2026-10-29",
       "shortExemptVolume": 33562,
       "shortVolume": 5760450,
-      "symbol": "ＳPY",
+      "symbol": "\uff33PY",
       "totalVolume": 12426439
     },
     "why": "symbol with a full-width letter"
@@ -1408,5 +1408,96 @@
       "vesselName": "TEST"
     },
     "why": "imo above int4 max (2147483647)"
+  },
+  {
+    "table": "fomc_statements",
+    "row": {
+      "bodySha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "bodyText": "Test FOMC statement.",
+      "meetingDate": "2026-12-16",
+      "source": "federal_reserve",
+      "sourceUrl": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261216a.htm",
+      "targetRateHigh": 4.0,
+      "targetRateLow": 4.5,
+      "title": "FOMC statement",
+      "wordCount": 3
+    },
+    "why": "targetRateHigh below targetRateLow"
+  },
+  {
+    "table": "fomc_statements",
+    "row": {
+      "bodySha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "bodyText": "Test FOMC statement.",
+      "meetingDate": "2026-12-16",
+      "source": "federal_reserve",
+      "sourceUrl": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261216a.htm",
+      "targetRateHigh": null,
+      "targetRateLow": 4.25,
+      "title": "FOMC statement",
+      "wordCount": 3
+    },
+    "why": "only one side of target rate set"
+  },
+  {
+    "table": "fomc_dot_plot",
+    "row": {
+      "horizon": "2027",
+      "median": 3.5,
+      "meetingDate": "2026-12-16",
+      "rangeHigh": 3.0,
+      "rangeLow": 4.0,
+      "source": "federal_reserve",
+      "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20261216.htm",
+      "variable": "fed_funds_rate"
+    },
+    "why": "rangeLow above rangeHigh"
+  },
+  {
+    "table": "sec_forensic_sections",
+    "row": {
+      "accessionNumber": "0000320193-26-000026",
+      "auditorChangeHits": 0,
+      "cik": "320193",
+      "excerpt": "Risk factors excerpt.",
+      "filedOn": "2026-11-03",
+      "formType": "8-K",
+      "goingConcernHits": 0,
+      "liquidityStressHits": 0,
+      "materialWeaknessHits": 0,
+      "offBalanceSheetHits": 0,
+      "relatedPartyHits": 0,
+      "reportDate": "2026-09-26",
+      "restatementHits": 0,
+      "secInquiryHits": 0,
+      "sectionKey": "risk_factors",
+      "sectionSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "source": "sec_edgar",
+      "sourceUrl": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/aapl.htm",
+      "symbol": "AAPL",
+      "wordCount": 100
+    },
+    "why": "8-K not allowed in sec_forensic_sections"
+  },
+  {
+    "table": "sec_equity_catalysts",
+    "row": {
+      "accessionNumber": "0001999999-26-000001",
+      "catalystKind": "ipo_lockup_expiry",
+      "cik": "1999999",
+      "companyName": "Example Tech Inc.",
+      "eventDate": "2027-01-15",
+      "filedOn": "2026-07-19",
+      "formType": "424B4",
+      "lockupBasis": null,
+      "lockupDays": 180,
+      "offeringAmountUsd": 1000000.0,
+      "sharesOffered": 100000.0,
+      "source": "sec_edgar",
+      "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1999999/000199999926000001/d424b4.htm",
+      "summary": "Lockup missing basis",
+      "symbol": "EXMP"
+    },
+    "why": "lockupDays set without lockupBasis"
   }
 ]
