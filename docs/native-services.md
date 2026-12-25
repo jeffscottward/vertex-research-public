@@ -12,12 +12,13 @@ Python and Rust services are the one exception to the TypeScript rule (ADR-V03).
 | `services/host` | Python | Single-owner native paper and research host |
 | `services/gateway` | Python | Gateway readiness checks and human-authorized recovery boundaries |
 | `services/market-data` | Python | Market-data normalization and immutable dataset planning |
-| `services/ibkr-history` | Rust | IBKR history acquisition; source only, not built or activated |
 | `services/control-client` | Python | Scoped client for the Vertex control plane |
 | `services/openbb` | Python | Pinned OpenBB Platform fetcher for research data sets; prints JSON for `openbb.ingest`, no order path |
 | `services/vibe-trading` | Python | Driver for the Vibe-Trading agent framework in the agent benchmark; no upstream code in the repository |
 
-Each service keeps its tests next to its code. In CI the core lane runs the `services/gateway` tests (`bun run test:gateway`), the Python research, execution and service suites (`scripts/ci/research-python.sh`) and the Rust suites of the contracts, execution kernel and kernel bridge (`scripts/ci/native-rust.sh`). `services/ibkr-history` is not tested in CI.
+Each service keeps its tests next to its code. In CI the core lane runs the `services/gateway` tests (`bun run test:gateway`), the Python research, execution and service suites (`scripts/ci/research-python.sh`) and the Rust suites of the contracts, execution kernel and kernel bridge (`scripts/ci/native-rust.sh`).
+
+The unused Rust service `ibkr-history` was removed on 2026-12-25 (owner decision 2026-12-25, owner Discord message (private)). It was never built or activated. Its last source is in Git history at commit `4306b945f`. The live price-history service is `infra/quant-vps/history/`.
 
 ## First-party research building blocks
 

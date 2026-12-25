@@ -38,7 +38,7 @@ The history service `vertex-history` on QuantVPS serves read-only IBKR bars, tic
 * Repairing research data saved with the old volume; a follow-up card marks it.
 * Research scripts that read only Yahoo (`research/backtests/freestockalerts`, `research/backtests/quantjourney`).
 * Making IBKR volume equal Yahoo's consolidated volume. Where a merged series uses Yahoo for older days, volume steps at the join (IBKR 0.69 x Yahoo for SPY on 2026-11-19; today the step is 1.73 x the other way). The `merged-bars.ts` comment states the step.
-* The inactive Rust history service `services/ibkr-history`, and the portfolio service (`install-portfolio.sh`, stays on 9.81.1).
+* The inactive Rust history service `ibkr-history` (removed 2026-12-25), and the portfolio service (`install-portfolio.sh`, stays on 9.81.1).
 
 ## Open Questions
 
