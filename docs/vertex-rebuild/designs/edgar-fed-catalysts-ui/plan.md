@@ -59,6 +59,9 @@ sideways at 375, 768, 1024 and 1440 px.
 
 ![MOCK: score, red flags and share events on the stock Filings tab](ui-mock-stock.png)
 
+The picture is older than the API's `note`: its score panel still shows the text about 0 points for shelf
+and ATM filings, which the page no longer has.
+
 ## Rollback
 
 Revert the pull request. Nothing is stored and no migration runs.
