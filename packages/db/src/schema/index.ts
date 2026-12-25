@@ -35,6 +35,7 @@ export * from "./valuation-scan.ts";
 export * from "./jev-verdict-log.ts";
 export * from "./flow.ts";
 export * from "./openbb.ts";
+export * from "./openbb-catalysts.ts";
 export * from "./openbb-freshness.ts";
 export * from "./semantic-layer.ts";
 export * from "./academy-content.ts";

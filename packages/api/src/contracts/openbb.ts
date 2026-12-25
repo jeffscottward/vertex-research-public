@@ -1,5 +1,19 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
+import {
+  OpenbbFomcDiffInputSchema,
+  OpenbbFomcDiffOutputSchema,
+  OpenbbFomcDotPlotRowSchema,
+  OpenbbFomcStatementRowSchema,
+  OpenbbIpoLockupCalendarInputSchema,
+  OpenbbIpoLockupCalendarOutputSchema,
+  OpenbbSecEquityCatalystRowSchema,
+  OpenbbSecForensicDiffInputSchema,
+  OpenbbSecForensicDiffOutputSchema,
+  OpenbbSecForensicSectionRowSchema,
+  OpenbbShortSqueezeDilutionInputSchema,
+  OpenbbShortSqueezeDilutionOutputSchema,
+} from "./openbb-catalysts.ts";
 
 // OpenBB data sources (openbb.*, docs/vertex-rebuild/openbb.md). The Python fetcher in
 // services/openbb prints one `openbb-batch.v1` document per job; scripts/openbb/tick.ts checks it
@@ -47,6 +61,9 @@ export const OPENBB_JOBS = [
   "macro-dashboard-fred",
   "macro-sentiment",
   "naaim-exposure",
+  "fed-fomc-text",
+  "sec-forensic-filings",
+  "sec-equity-catalysts",
 ] as const;
 export const OPENBB_TABLES = [
   "daily_series",
@@ -75,6 +92,10 @@ export const OPENBB_TABLES = [
   "company_fundamentals",
   "corporate_actions",
   "ais_vessels",
+  "fomc_statements",
+  "fomc_dot_plot",
+  "sec_forensic_sections",
+  "sec_equity_catalysts",
 ] as const;
 /** Cboe vol indices stored as market daily series (kind `index`, source `cboe`). */
 export const OPENBB_VOL_INDEX_IDS = [
@@ -353,6 +374,12 @@ export const OPENBB_JOB_METADATA = {
     schedule: "calendar",
     smartMoney: false,
   },
+  "fed-fomc-text": {
+    label: "FOMC statements & dot-plot",
+    maxAgeHours: 72,
+    schedule: "calendar",
+    smartMoney: false,
+  },
   "fed-rates": {
     label: "Fed rates",
     maxAgeHours: 30,
@@ -425,6 +452,12 @@ export const OPENBB_JOB_METADATA = {
     schedule: "calendar",
     smartMoney: true,
   },
+  "sec-equity-catalysts": {
+    label: "SEC IPO lockup & shelf catalysts",
+    maxAgeHours: 72,
+    schedule: "calendar",
+    smartMoney: false,
+  },
   "sec-filings": {
     label: "SEC filings",
     maxAgeHours: 30,
@@ -440,6 +473,12 @@ export const OPENBB_JOB_METADATA = {
   "sec-ftd": {
     label: "SEC FTD",
     maxAgeHours: 48,
+    schedule: "calendar",
+    smartMoney: false,
+  },
+  "sec-forensic-filings": {
+    label: "SEC 10-K/10-Q forensic sections",
+    maxAgeHours: 72,
     schedule: "calendar",
     smartMoney: false,
   },
@@ -487,6 +526,7 @@ export const OPENBB_JOB_TABLES: Readonly<
   "daily-prices": ["daily_series", "daily_bars"],
   famafrench: ["factor_returns"],
   "fed-events": ["event_calendar"],
+  "fed-fomc-text": ["fomc_statements", "fomc_dot_plot"],
   "fed-rates": ["macro_points"],
   "fed-regime": ["macro_points"],
   "finra-otc": ["finra_otc_weekly"],
@@ -499,6 +539,7 @@ export const OPENBB_JOB_TABLES: Readonly<
   "naaim-exposure": ["macro_points"],
   "oecd-cli": ["macro_points"],
   "sec-13f": ["sec_13f_holdings", "sec_13f_filings"],
+  "sec-equity-catalysts": ["sec_equity_catalysts"],
   "sec-filings": ["sec_filings"],
   // Rows, then the ledger that makes them visible, then the index days that count the ledger.
   "sec-form4": [
@@ -508,6 +549,7 @@ export const OPENBB_JOB_TABLES: Readonly<
     "sec_form4_index_days",
   ],
   "sec-ftd": ["sec_ftd", "cusip_symbols"],
+  "sec-forensic-filings": ["sec_forensic_sections"],
   "sec-fundamentals": ["company_fundamentals"],
   "sovereign-yields": ["macro_points"],
   "treasury-tga": ["macro_points", "event_calendar"],
@@ -1105,12 +1147,16 @@ export const OPENBB_ROW_SCHEMAS = {
   event_calendar: OpenbbEventRowSchema,
   factor_returns: OpenbbFactorRowSchema,
   finra_otc_weekly: OpenbbFinraOtcRowSchema,
+  fomc_dot_plot: OpenbbFomcDotPlotRowSchema,
+  fomc_statements: OpenbbFomcStatementRowSchema,
   macro_points: OpenbbMacroPointRowSchema,
   option_iv_daily: OpenbbOptionIvDailyProducerRowSchema,
   option_iv_term: OpenbbOptionIvTermRowSchema,
   sec_13f_filings: OpenbbSec13fFilingRowSchema,
   sec_13f_holdings: OpenbbSec13fRowSchema,
+  sec_equity_catalysts: OpenbbSecEquityCatalystRowSchema,
   sec_filings: OpenbbSecFilingRowSchema,
+  sec_forensic_sections: OpenbbSecForensicSectionRowSchema,
   sec_form4_filings: OpenbbForm4FilingRowSchema,
   sec_form4_index_days: OpenbbForm4IndexDayRowSchema,
   sec_form4_owners: OpenbbForm4OwnerRowSchema,
@@ -1229,6 +1275,22 @@ const tableRows = (max?: number) => {
     z.strictObject({
       rows: rows(OpenbbAisVesselRowSchema),
       table: z.literal("ais_vessels"),
+    }),
+    z.strictObject({
+      rows: rows(OpenbbFomcStatementRowSchema),
+      table: z.literal("fomc_statements"),
+    }),
+    z.strictObject({
+      rows: rows(OpenbbFomcDotPlotRowSchema),
+      table: z.literal("fomc_dot_plot"),
+    }),
+    z.strictObject({
+      rows: rows(OpenbbSecForensicSectionRowSchema),
+      table: z.literal("sec_forensic_sections"),
+    }),
+    z.strictObject({
+      rows: rows(OpenbbSecEquityCatalystRowSchema),
+      table: z.literal("sec_equity_catalysts"),
     }),
   ]);
 };
@@ -1888,6 +1950,14 @@ export const openbbContract = {
   )
     .input(OpenbbFactorsInputSchema)
     .output(OpenbbFactorsOutputSchema),
+  fomcDiff: route(
+    "GET",
+    "fomcDiff",
+    "fomc-diff",
+    "FOMC statement diff, lexical tone shift, and SEP dot-plot median shifts (federalreserve.gov)"
+  )
+    .input(OpenbbFomcDiffInputSchema)
+    .output(OpenbbFomcDiffOutputSchema),
   form4State: route(
     "POST",
     "form4State",
@@ -1920,6 +1990,14 @@ export const openbbContract = {
   )
     .input(OpenbbInsiderClustersInputSchema)
     .output(OpenbbInsiderClustersOutputSchema),
+  ipoLockupCalendar: route(
+    "GET",
+    "ipoLockupCalendar",
+    "ipo-lockup-calendar",
+    "SEC EDGAR IPO lockup expiry, shelf registration, ATM, and secondary offering catalyst calendar"
+  )
+    .input(OpenbbIpoLockupCalendarInputSchema)
+    .output(OpenbbIpoLockupCalendarOutputSchema),
   ivHistory: route(
     "GET",
     "ivHistory",
@@ -1955,6 +2033,22 @@ export const openbbContract = {
   )
     .input(z.object({}))
     .output(z.object({ accessions: z.array(accession) })),
+  secForensicDiff: route(
+    "GET",
+    "secForensicDiff",
+    "sec-forensic-diff",
+    "SEC 10-K/10-Q forensic red-flag diff (Item 1A, MD&A, controls + XBRL accruals)"
+  )
+    .input(OpenbbSecForensicDiffInputSchema)
+    .output(OpenbbSecForensicDiffOutputSchema),
+  shortSqueezeDilution: route(
+    "GET",
+    "shortSqueezeDilution",
+    "short-squeeze-dilution",
+    "FINRA short interest/volume + SEC FTD + XBRL fundamentals + S-3/ATM/lockup squeeze vs dilution scorer"
+  )
+    .input(OpenbbShortSqueezeDilutionInputSchema)
+    .output(OpenbbShortSqueezeDilutionOutputSchema),
   shorts: route(
     "GET",
     "shorts",

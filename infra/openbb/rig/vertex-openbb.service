@@ -11,8 +11,8 @@ Type=oneshot
 ExecStart=%h/Github/tools/self-healing-harness/bin/tick-runner vertex-openbb %h/.local/share/vertex-openbb/vertex-openbb.steps
 # Steps of one stage run in parallel, stages one after another: stage 1 (Cboe, CFTC, Fed) max 420 s,
 # stage 2 (Treasury, OECD, FRED, FINRA, Fama-French, Congress, daily prices, CME, LSE feeds) max 345 s,
-# SEC stages 3-7 350 + 365 + 350 + 600 + 350 s, plus 10 s per stage = 2850 s; install.test.ts checks the bound.
-TimeoutStartSec=2895
+# SEC stages 3-9 350 + 365 + 350 + 600 + 350 + 350 + 350 s, plus 10 s per stage = 3570 s; install.test.ts checks the bound.
+TimeoutStartSec=3615
 # Marks a timer run for the wrapper (SEC lock: wait 20 s, then skip). INVOCATION_ID is no marker:
 # desktop session shells on the rig set it too.
 Environment=VERTEX_OPENBB_TIMER=1
