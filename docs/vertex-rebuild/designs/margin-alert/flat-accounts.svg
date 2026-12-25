@@ -1,0 +1,104 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1280 620"
+  width="1280"
+  height="620"
+  font-family="system-ui, 'Segoe UI', Roboto, Helvetica, sans-serif"
+>
+  <title>False stale alert from an empty account, before and after</title>
+  <defs>
+    <marker
+      id="a"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="5"
+      markerHeight="5"
+      orient="auto"
+    >
+      <path d="M0 0L10 5L0 10z" fill="#9ca3af" />
+    </marker>
+    <g id="safe">
+      <rect
+        x="-60"
+        y="-50"
+        width="120"
+        height="100"
+        rx="12"
+        fill="#111827"
+        stroke="currentColor"
+        stroke-width="5"
+      />
+      <circle r="22" fill="none" stroke="currentColor" stroke-width="5" />
+      <path d="M0 -22V22M-22 0H22" stroke="currentColor" stroke-width="4" />
+    </g>
+    <g id="bell">
+      <path
+        d="M-38 24C-26 12 -28 -8 -26 -18A26 26 0 0 1 26 -18C28 -8 26 12 38 24Z"
+        fill="currentColor"
+      />
+      <circle cy="34" r="9" fill="currentColor" />
+    </g>
+  </defs>
+  <rect width="1280" height="620" rx="16" fill="#0b0f17" />
+  <line x1="640" y1="40" x2="640" y2="580" stroke="#1f2937" stroke-width="3" />
+  <g text-anchor="middle" font-size="20" fill="#e5e7eb">
+    <text x="320" y="64" font-size="30" font-weight="700" fill="#f87171">
+      Before
+    </text>
+    <text x="960" y="64" font-size="30" font-weight="700" fill="#34d399">
+      After
+    </text>
+    <g color="#34d399">
+      <use href="#safe" x="150" y="190" />
+      <use href="#safe" x="790" y="190" />
+    </g>
+    <g color="#6b7280">
+      <use href="#safe" x="150" y="420" />
+      <use href="#safe" x="790" y="420" />
+    </g>
+    <text x="150" y="275">Cash, margin 0</text>
+    <text x="790" y="275">Cash, margin 0</text>
+    <text x="150" y="505">Empty: sends nothing</text>
+    <text x="790" y="505">Empty: sends nothing</text>
+    <g fill="none" stroke="#9ca3af" stroke-width="5">
+      <path d="M230 190L420 285" marker-end="url(#a)" />
+      <path d="M230 420L420 325" marker-end="url(#a)" />
+      <path d="M870 190L1060 285" marker-end="url(#a)" />
+      <path d="M870 420L960 375" stroke-dasharray="10 9" />
+    </g>
+    <text x="330" y="395" font-size="40" font-weight="700" fill="#f87171">
+      ?
+    </text>
+    <g color="#f87171"><use href="#bell" x="490" y="300" /></g>
+    <text x="490" y="385" fill="#f87171" font-weight="700">
+      False "stale" alert
+    </text>
+    <text x="490" y="412" font-size="18" fill="#9ca3af">
+      09:50, never clears
+    </text>
+    <circle
+      cx="1130"
+      cy="300"
+      r="44"
+      fill="none"
+      stroke="#34d399"
+      stroke-width="7"
+    />
+    <path
+      d="M1108 300L1125 318L1154 284"
+      fill="none"
+      stroke="#34d399"
+      stroke-width="8"
+      stroke-linecap="round"
+    />
+    <text x="1130" y="385" fill="#34d399" font-weight="700">Margin use 0%</text>
+    <text x="1130" y="412" font-size="18" fill="#9ca3af">no message</text>
+    <text x="985" y="440" font-size="18" fill="#9ca3af">
+      no positions: skipped
+    </text>
+    <text x="960" y="570" font-size="18" fill="#9ca3af">
+      A new position starts the normal 20 minutes
+    </text>
+  </g>
+</svg>

@@ -47,6 +47,9 @@ IB's "no bid" tick (-1). Such a row is a good row with bid null; it no longer ho
 1.7.1 (card vertex-history-stock-depth-verify): SPY SMART depth size units verified with ibapi 10.30.1 (live probe
 2026-11-24 UTC: Decimal share counts with sizeMultiplier 1; 9.81.1 sent lots of 40 with warning 2176). Sets
 STOCK_DEPTH_VERIFIED = True.
+1.8.1 (card vertex-history-depth-cap-halt): IBKR error 309 (no free depth slot) fails only the request that got it.
+A refused one-shot leaves the ES and NQ depth stream alone; a refused ES or NQ request is sent again with the usual
+backoff. Before, any 309 stopped the stream until the process restarted.
 
 Tests: python3 infra/quant-vps/history/test_vertex_history.py
 """
@@ -65,7 +68,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo
 
-VERSION = "1.8.0"
+VERSION = "1.8.1"
 SCHEMA = "vertex-history-bars-v2"
 MIN_CLIENT_VER = 163  # lowest ibapi.server_versions.MAX_CLIENT_VER accepted (10.30.1 has 187); older clients get wrong sizes
 # The client's UNSET_DECIMAL is Decimal(2**127 - 1); any size at or above this bound is "not set".
@@ -143,9 +146,12 @@ DEPTH_HISTORY_MAX = 720  # 60 minutes of 5-second snapshots per symbol
 DEPTH_SETTLE_SECONDS = 1.0  # post-attach and post-reset settle wait before sampling or serving live snapshots
 DEPTH_IDLE_SECONDS = 60.0  # no depth update this long pauses sampling and live reuse
 DEPTH_QUIET_SECONDS = 1800.0  # 30 minutes without a depth update triggers resubscribe
+# A feed's wait before a new subscription; doubles after each attempt without an update. This also covers IBKR error
+# 309: at most 3 market depth subscriptions are allowed, ES and NQ hold two and the one-shot /depth requests use the
+# third. IBKR can refuse a one-shot although the one before it was cancelled (2026-12-16 and 2026-12-23), so a refused
+# one-shot says nothing about ES and NQ: they stay subscribed.
 DEPTH_RETRY_SECONDS = 30.0
 DEPTH_RETRY_MAX_SECONDS = 300.0
-DEPTH_CAP_CODE = 309  # IBKR account-wide market depth subscription cap: halt depth stream until restart
 # Live DOM (1.8.0): uncached live CME L2 book + live unsettled tape volume for front-month ES and NQ.
 DOM_SYMBOLS = DEPTH_STREAM_SYMBOLS
 DOM_ROWS_MIN, DOM_ROWS_MAX, DOM_ROWS_DEFAULT = 1, DEPTH_STREAM_ROWS, DEPTH_STREAM_ROWS
@@ -1205,7 +1211,7 @@ class HistoryService:
         reason, dreason = stream.reason(), dstream.reason()
         tape = {"off": stream.off, "halted": stream.halted,
                 "feeds": {symbol: feed.status(now, reason) for symbol, feed in stream.feeds.items()}}
-        depth = {"off": dstream.off, "halted": dstream.halted,
+        depth = {"off": dstream.off,
                  "feeds": {symbol: feed.status(now, dreason) for symbol, feed in dstream.feeds.items()}}
         return 200, {"schema": "vertex-history-health-v1", "version": VERSION, "client_id": CLIENT_ID,
                      "connected": self.gateway.connected(), "pacing": self.pacer.snapshot(),
@@ -1639,10 +1645,8 @@ class DepthFeed(_Holder):
                                "sizeMultiplier": 1, "venues": self.book.venues, "updates": updates}
 
     def _state_locked(self, now, halted=None):
-        if halted == "switched off":
+        if halted is not None:
             return "off"
-        if halted:
-            return "halted"
         if self.req_id is None:
             return "down"
         ready_after = max(self.attached_at, self.reset_at)
@@ -1683,10 +1687,8 @@ class DepthFeed(_Holder):
                     "snapshots": rows}
 
     def state(self, now, halted=None):
-        if halted == "switched off":
+        if halted is not None:
             return "off"
-        if halted:
-            return "halted"
         with self.lock:
             if self.req_id is None:
                 return "down"
@@ -2165,7 +2167,6 @@ class IbGateway:
         self.connect_lock = threading.Lock()
         self.active_depth = None
         self.depth_collect = DEPTH_COLLECT_SECONDS
-        self.depth_cap_reached = False
         self.providers = None  # (fetched at, [{code, name}])
         self.providers_rid = None
         self.option_defs = {}  # (symbol, conId) -> (fetched at, option chain definition)
@@ -2348,8 +2349,6 @@ class IbGateway:
                     if book is not None:
                         book.reset()
             return
-        if code == DEPTH_CAP_CODE and self._depth_feeds():
-            self.depth_cap_reached = True
         text = str(message)
         low = text.lower()
         if code == 326:
@@ -2927,11 +2926,11 @@ class DepthStream:
         self.gateway, self.off_file, self.clock = gateway, off_file, clock
         self.log = log or (lambda event, **kw: None)
         self.feeds = {symbol: DepthFeed(symbol) for symbol in DEPTH_STREAM_SYMBOLS}
-        self.halted = None
-        self.off = False
+        self.off = False  # the off-switch file exists
 
     def reason(self):
-        return "switched off" if self.off else self.halted
+        """Why the stream holds no subscription on purpose, or None."""
+        return "switched off" if self.off else None
 
     def _drop(self, feed, now, event, failed=False, error=None, **kw):
         self.gateway.unsubscribe_depth(feed)
@@ -2960,27 +2959,13 @@ class DepthStream:
         if self.off:
             self._release(feeds, now)
             return
-        if self.halted:
-            self._release(feeds, now)
-            return
-        if getattr(self.gateway, "depth_cap_reached", False):
-            self.halted = "depth subscription cap reached"
-            self._release(feeds, now)
-            self.log("depth_stream_halted", code=DEPTH_CAP_CODE)
-            return
         for feed in feeds:
             if not feed.attached():
                 continue
             if feed.done.is_set():
                 err = feed.error
-                code = getattr(err, "code", None)
-                if code == DEPTH_CAP_CODE:
-                    self.halted = "depth subscription cap reached"
-                    self._release(feeds, now)
-                    self.log("depth_stream_halted", symbol=feed.symbol, code=code)
-                    return
                 self._drop(feed, now, "depth_stream_lost", failed=not feed.updated(),
-                           error=err or "depth stream lost", code=code)
+                           error=err or "depth stream lost", code=getattr(err, "code", None))
                 continue
             if not self.gateway.connected():
                 self._drop(feed, now, "depth_stream_disconnected", failed=not feed.updated(),
