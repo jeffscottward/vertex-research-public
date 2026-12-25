@@ -1,6 +1,10 @@
 "use client";
 
-import type { OptionsChainOutput, OptionsChainRow } from "@darkfactory/api";
+import {
+  isPastQuote,
+  type OptionsChainOutput,
+  type OptionsChainRow,
+} from "@darkfactory/api";
 import { useId, useState } from "react";
 
 import { TerminalSelect } from "../../components/portal/terminal-controls.tsx";
@@ -54,7 +58,7 @@ export const formatLambdaSide = (
   if (contract === null) return "no contract";
   if (contract.greeks === null) return "no greeks";
   if (contract.greeks.lambda === null)
-    return contract.sources.quote === "stored" ? "no live price" : "no price";
+    return isPastQuote(contract.sources.quote) ? "no live price" : "no price";
   return formatLambda(contract.greeks.lambda);
 };
 

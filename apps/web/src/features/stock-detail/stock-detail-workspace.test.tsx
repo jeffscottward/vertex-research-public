@@ -23,6 +23,8 @@ import {
 import type { OptionsChainGateway } from "./options-chain-client.ts";
 import {
   CHAIN_REQUEST_TIMEOUT_MS,
+  CLOSING_ATTEMPTS,
+  CLOSING_RETRY_MS,
   chainFlow,
   chainKpis,
   chainSummary,
@@ -227,20 +229,197 @@ describe("StockDetailWorkspace", () => {
     expect(banner()?.textContent).toContain(
       "chain snapshot of 2026-11-03 14:00 New York time, 20 h old, collected from yahoo"
     );
-    expect(container.querySelector("[data-stored-asks]")?.textContent).toBe(
-      "Includes stored asks, not live."
-    );
+    expect(
+      container.querySelector("[data-past-asks=stored]")?.textContent
+    ).toBe("Includes stored asks, not live.");
     // The expected move is not taken from past prices.
     expect(container.textContent).not.toMatch(/straddle mid/iu);
     const nearest = await mount(workspace("NVDA", spies()));
     expect(nearest.querySelector("[data-stored-quotes]")).toBeNull();
-    expect(nearest.querySelector("[data-stored-asks]")).toBeNull();
+    expect(nearest.querySelector("[data-past-asks=stored]")).toBeNull();
     window.history.replaceState(null, "", "/stock/STORED");
     const none = await mount(workspace("STORED", spies()));
     expect(none.querySelector("[data-stored-quotes]")?.textContent).toContain(
       "No stored chain of it either"
     );
-    expect(none.querySelector("[data-stored-asks]")).toBeNull();
+    expect(none.querySelector("[data-past-asks=stored]")).toBeNull();
+  });
+
+  describe("closing quotes", () => {
+    const EXPIRY = "2026-12-18";
+    const line = (host: HTMLElement) =>
+      host.querySelector("[data-closing-quotes]")?.textContent ?? "";
+    const quoteOf = (host: HTMLElement, source: string) =>
+      host.querySelectorAll(
+        `[data-chain-layout=split] td[data-quote-source=${source}]`
+      ).length;
+    const closingCalls = (gateways: ReturnType<typeof spies>) =>
+      gateways.chain.chain.mock.calls.filter(
+        ([input]) => input.quoteFallback === "closing"
+      );
+    const open = async (
+      gateways: ReturnType<typeof spies>,
+      query = `?expiry=${EXPIRY}&tab=options`
+    ) => {
+      window.history.replaceState(null, "", `/stock/CLOSED${query}`);
+      return await mount(workspace("CLOSED", gateways));
+    };
+    const later = async (ms: number) =>
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+        await flush();
+      });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("shows the first table at once and replaces it when IBKR's closing quotes arrive", async () => {
+      const gateways = spies();
+      const answer = gateways.chain.chain.getMockImplementation()!;
+      let release = () => undefined as unknown;
+      gateways.chain.chain.mockImplementation(async (input) => {
+        if (input.quoteFallback === "closing")
+          await new Promise<void>((resolve) => {
+            release = resolve;
+          });
+        return answer(input);
+      });
+      const host = await open(gateways, `?expiry=${EXPIRY}`);
+      expect(line(host)).toContain("closing quotes of the 2026-11-03 session");
+      expect(line(host)).toContain("are loading");
+      expect(quoteOf(host, "stored")).toBeGreaterThan(0);
+      await run(() => release());
+      expect(line(host)).toContain(
+        "26 contracts show IBKR's closing bid and ask"
+      );
+      expect(line(host)).toContain("not live");
+      expect(quoteOf(host, "closing")).toBeGreaterThan(0);
+      expect(host.querySelector("[data-past-asks=closing]")?.textContent).toBe(
+        "Includes closing asks of 2026-11-03, not live."
+      );
+      expect(closingCalls(gateways)).toEqual([
+        [{ expiry: EXPIRY, quoteFallback: "closing", symbol: "CLOSED" }],
+      ]);
+      // A past price gives no expected move: the server computes it without past quotes.
+      expect(gateways.chain.expectedMove).toHaveBeenLastCalledWith({
+        expiry: EXPIRY,
+        symbol: "CLOSED",
+      });
+    });
+
+    it("keeps the expected move of the first table when only closing quotes are past", async () => {
+      const base = await createFakeOptionsChainGateway().chain({
+        symbol: "NVDA",
+      });
+      const closing = {
+        message: "closed",
+        pending: true,
+        quoteCount: 0,
+        sessionDate: "2026-11-03",
+      };
+      const closed = await createFakeOptionsChainGateway().chain({
+        quoteFallback: "closing",
+        symbol: "CLOSED",
+      });
+      const gateways = spies();
+      gateways.chain.chain.mockImplementation(async (input) =>
+        input.quoteFallback === "closing"
+          ? { ...base, closingQuotes: closed.closingQuotes!, rows: closed.rows }
+          : { ...base, closingQuotes: closing }
+      );
+      gateways.chain.expectedMove.mockRejectedValue(new Error("down"));
+      const host = await open(gateways, "");
+      expect(quoteOf(host, "closing")).toBeGreaterThan(0);
+      expect(
+        host.querySelector("[data-expected-move-bar]")?.textContent
+      ).toContain("ATM straddle mid");
+      expect(gateways.chain.expectedMove).toHaveBeenCalledTimes(1);
+    });
+
+    it("asks again while IBKR is busy, and gives up after six times", async () => {
+      vi.useFakeTimers();
+      const gateways = spies();
+      const answer = gateways.chain.chain.getMockImplementation()!;
+      let busy = 2;
+      gateways.chain.chain.mockImplementation((input) => {
+        if (input.quoteFallback !== "closing") return answer(input);
+        busy -= 1;
+        return answer({
+          ...input,
+          quoteFallback: busy >= 0 ? "stored" : "closing",
+        });
+      });
+      const host = await open(gateways);
+      expect(closingCalls(gateways)).toHaveLength(1);
+      await later(CLOSING_RETRY_MS);
+      expect(line(host)).toContain("are loading");
+      await later(CLOSING_RETRY_MS);
+      expect(quoteOf(host, "closing")).toBeGreaterThan(0);
+      expect(closingCalls(gateways)).toHaveLength(3);
+
+      busy = 100;
+      const stuck = spies();
+      stuck.chain.chain.mockImplementation((input) =>
+        answer({ ...input, quoteFallback: "stored" })
+      );
+      const stuckHost = await open(stuck);
+      await later(CLOSING_ATTEMPTS * CLOSING_RETRY_MS);
+      expect(closingCalls(stuck)).toHaveLength(CLOSING_ATTEMPTS);
+      expect(line(stuckHost)).toContain("did not arrive");
+      expect(quoteOf(stuckHost, "stored")).toBeGreaterThan(0);
+    });
+
+    it("keeps the first table when the request fails or answers for another expiry", async () => {
+      for (const wrong of [
+        () => Promise.reject(new Error("down")),
+        () =>
+          createFakeOptionsChainGateway().chain({
+            quoteFallback: "closing",
+            symbol: "CLOSED",
+          }),
+      ]) {
+        const gateways = spies();
+        const answer = gateways.chain.chain.getMockImplementation()!;
+        gateways.chain.chain.mockImplementation((input) =>
+          input.quoteFallback === "closing" ? wrong() : answer(input)
+        );
+        const host = await open(gateways);
+        expect(line(host)).toContain("did not arrive");
+        expect(quoteOf(host, "stored")).toBeGreaterThan(0);
+        expect(closingCalls(gateways)).toHaveLength(1);
+      }
+    });
+
+    it("stops with the page and does not ask on a tab without the chain", async () => {
+      const analytics = spies();
+      const host = await open(analytics, `?expiry=${EXPIRY}&tab=analytics`);
+      expect(closingCalls(analytics)).toHaveLength(0);
+      await run(() => link(host, "Options chain").click());
+      expect(closingCalls(analytics)).toHaveLength(1);
+
+      vi.useFakeTimers();
+      const gateways = spies();
+      const answer = gateways.chain.chain.getMockImplementation()!;
+      let settle: ((ok: boolean) => void) | null = null;
+      gateways.chain.chain.mockImplementation(async (input) => {
+        if (input.quoteFallback === "closing" && settle === null)
+          await new Promise<void>((resolve, reject) => {
+            settle = (ok) => (ok ? resolve() : reject(new Error("down")));
+          });
+        return answer({ ...input, quoteFallback: "stored" });
+      });
+      for (const ok of [true, false]) {
+        settle = null;
+        gateways.chain.chain.mockClear();
+        await open(gateways);
+        expect(closingCalls(gateways)).toHaveLength(1);
+        for (const root of roots.splice(0))
+          await act(async () => root.unmount());
+        await run(() => settle?.(ok));
+        await later(CLOSING_RETRY_MS);
+        expect(closingCalls(gateways)).toHaveLength(1);
+      }
+    });
   });
 
   it("switches expiry, strikes, interval and tab through the URL", async () => {
@@ -1046,7 +1225,7 @@ describe("expected move on stock chart tab", () => {
         put: past(row.put),
       })),
       storedQuotes: {
-        message: "Stored IBKR quotes are shown first.",
+        message: "Stored IBKR quotes are shown before Yahoo's.",
         quoteCount: base.rows.length * 2,
         snapshotAt: "2026-11-04T14:30:00.000Z",
         source: "ibkr",
