@@ -20,6 +20,8 @@ any stored row as proof that offerings were checked, so an IPO stock outside the
   offering count is a minimum.
 - Otherwise `sec_equity_catalysts` is a missing signal, `metrics.activeShelfOrAtmCount` is null and `note`
   says "No stored S-3 or 424B5 offering filings".
+- The score panel of `/stock/<symbol>` shows `note`. It replaces the permanent text that 0 points do not
+  mean "none filed".
 - Without offering filings, a dilution score needs two of: coming lockup, share growth, cash runway. A
   scored lockup then counts as the signal `sec_ipo_lockup`.
 
