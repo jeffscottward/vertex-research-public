@@ -51,7 +51,7 @@ every order and every cancel. It grew out of the order screen of Gamma Forge, th
   and the server still refuses every `vertexOrders.*` call for non-owners with 403. Agent API keys
   and MCP tools cannot reach `vertexOrders.*`. The oRPC handler origin check blocks cross-site
   POSTs (CSRF).
-- **Rate limit.** Per user and per minute: 20 previews, 5 submits or cancels (in-process).
+- **Rate limit.** Per user and per minute: 20 previews, 5 submits or cancels, 30 market checks.
 - **One placement at a time.** While a `submit` or `comboSubmit` is placing, a second one is
   refused with `RATE_LIMITED` and keeps its confirm token. Each placement reads the account after
   the previous order is placed, so parallel submits cannot pass a per-name cap or the 2% max-loss
@@ -85,6 +85,28 @@ every order and every cancel. It grew out of the order screen of Gamma Forge, th
   (docs/vertex-rebuild/golive-draft-queue.md, "Once only, also across web processes").
 - Only option orders can be cancelled here. Share stop orders protect positions and are shown
   as "Not cancellable here".
+
+## Market checks (advice in the ticket)
+
+Owner decision 2026-12-25 (start approval; owner Discord message (private)). The order form, the vertical ticket and the
+position and spread dialogs show a "Market check" panel (`apps/web/src/components/portal/order-market-check.tsx`). It
+reads `vertexOrders.marketCheck`, which asks the read-only `vertex-history` service (`GET /order-market`), never the order
+bridge. It works in simulated mode too, because it reads market data only.
+
+- **Halt.** A red warning when IBKR reports that the stock is halted. "Not halted" is shown only from live data that is
+  at most 30 s old; anything else is "Halt status unknown" with the reason and the age.
+- **Price step.** For a single order, a note when the limit in the field does not fit the price step of the contract
+  (IBKR market rule, for example $0.01 below $3.00 and $0.05 from $3.00), with the two nearest prices that fit. A combo
+  gets no note: IBKR reports no step for it, and exchanges take finer net prices.
+- **Suggested limits.** Wait, middle and fill sooner, from a live bid and ask of every leg, rounded to the price step
+  (for a combo, the largest step of its legs). None during a halt, outside the regular session, or from a missing, old,
+  one-sided or crossed quote. No middle in a wide market.
+- **Advice only.** No order rule, cap, gate, confirm token or button depends on it. It never changes a price: a press on
+  a price does what typing does, and an existing review is cleared.
+- **Reads.** When the contract is complete, on "Check again", and when a review opens on data older than 10 s. No polling,
+  because a read uses market data lines that the live engine shares.
+
+Design: [vertex-order-ticket-market-checks](vertex-rebuild/designs/vertex-order-ticket-market-checks/design.md).
 
 ## Position buttons (Portfolio > Positions and Options)
 

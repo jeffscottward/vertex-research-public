@@ -17,6 +17,10 @@ import {
 import { useEffect, useId, useRef, useState } from "react";
 
 import {
+  OrderMarketPanel,
+  useOrderMarketCheck,
+} from "./order-market-check.tsx";
+import {
   type ComboDraft,
   comboLimit,
   toComboInput,
@@ -72,6 +76,12 @@ export const ComboOrderDialog = ({
   const net = Number(limit);
   const valid = limit.trim() !== "" && Number.isFinite(net) && net !== 0;
   const amount = Math.round(net * draft.quantity * 100 * 100) / 100;
+
+  const market = useOrderMarketCheck(
+    gateway,
+    { ...toComboInput(draft, net), side: "BUY" },
+    review !== null
+  );
 
   const run = async (step: () => Promise<void>) => {
     setBusy(true);
@@ -176,6 +186,15 @@ export const ComboOrderDialog = ({
           />
           Marketable limit (net at the marks, 5% toward a fill)
         </label>
+        <OrderMarketPanel
+          limit={limit}
+          locked={[review !== null, busy, sent].some(Boolean)}
+          onUse={(chosen) => {
+            setMarketable(false);
+            setLimit(String(chosen));
+          }}
+          state={market}
+        />
         <p className="text-sm" data-combo-amount="true">
           {valid
             ? `Order type: combo LMT, day. Estimated ${amount > 0 ? "net debit" : "net credit"}: ${usd(amount)}`

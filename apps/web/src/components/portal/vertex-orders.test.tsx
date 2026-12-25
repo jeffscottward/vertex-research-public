@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import type {
   ApiClient,
+  OrderMarketCheck,
   VertexCancelPreviewOutput,
   VertexOrderPreviewOutput,
   VertexOrdersStatus,
@@ -108,6 +109,7 @@ let host: HTMLDivElement;
 const gateway = () =>
   ({
     status: vi.fn(async () => status()),
+    marketCheck: vi.fn(() => new Promise<OrderMarketCheck>(() => undefined)),
     preview: vi.fn(async () => review(true)),
     submit: vi.fn(async () => ({
       mode: "simulated" as const,
@@ -342,6 +344,7 @@ describe("vertex orders client", () => {
     runtime.client = {
       vertexOrders: {
         status: forward("status"),
+        marketCheck: forward("marketCheck"),
         preview: forward("preview"),
         submit: forward("submit"),
         cancelPreview: forward("cancelPreview"),
@@ -352,6 +355,7 @@ describe("vertex orders client", () => {
     } as unknown as ApiClient;
     const g = createBrowserVertexOrdersGateway();
     await g.status({});
+    await g.marketCheck({ legs: [], symbol: "MOCKD" });
     await g.preview(order);
     await g.submit({ order, confirmToken: "x".repeat(20), confirm: true });
     await g.cancelPreview({ permId: 1 });
@@ -389,6 +393,7 @@ describe("vertex orders client", () => {
     });
     expect(calls).toEqual([
       "status",
+      "marketCheck",
       "preview",
       "submit",
       "cancelPreview",
@@ -428,5 +433,52 @@ describe("vertex orders client", () => {
     expect(g.preview).toHaveBeenCalledWith({ ...order, right: "P" });
     expect(host.textContent).toContain("Final JEV gate");
     expect(host.textContent).toContain("Long option");
+  });
+});
+
+describe("market check in the order form", () => {
+  it("fills the limit on a press, keeps a typed price, and stays readable in the review", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const g = gateway();
+      const leg = {
+        bands: [{ from: 0, increment: 0.05 }],
+        bandsReason: null,
+        quote: { ask: 10.1, bid: 9.9 },
+        quoteReason: null,
+      };
+      g.marketCheck.mockResolvedValue({
+        ageMs: 0,
+        halt: { kind: null, reason: null, state: "not-halted" },
+        legs: [leg],
+        underlying: leg,
+      });
+      await render(g);
+      expect(host.querySelector("[data-order-market-check]")).toBeNull();
+      await type("order-symbol", "mockd");
+      await type("order-expiry", "2028-01-21");
+      await type("order-strike", "100");
+      await type("order-limitPrice", "10.02");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(600);
+      });
+      expect(g.marketCheck).toHaveBeenCalledExactlyOnceWith({
+        legs: [{ expiry: "20280121", right: "C", strike: 100 }],
+        symbol: "MOCKD",
+      });
+      const limit = host.querySelector<HTMLInputElement>("#order-limitPrice");
+      expect(limit?.value).toBe("10.02");
+      expect(host.textContent).toContain("$10.02 does not fit the $0.05");
+      await click("Fill sooner $10.10");
+      expect(limit?.value).toBe("10.1");
+      await fillAndReview();
+      expect(g.preview).toHaveBeenCalledWith(order);
+      expect(host.textContent).toContain("Review order");
+      expect(host.textContent).toContain("MOCKD is not halted.");
+      expect(button("Fill sooner")).toBeUndefined();
+      expect(button("Send order")).toBeDefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

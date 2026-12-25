@@ -47,6 +47,7 @@ import {
   LAB_TODOS,
   LAB_VERTEX_ORDERS_STATUS,
   labDecisionInbox,
+  labOrderMarketCheck,
   labPortfolioMonitorSnapshot,
   labWallClock,
 } from "../fixtures/overview.ts";
@@ -93,12 +94,13 @@ const labTodos: TodosGateway = {
   update: labReadOnly,
 };
 
-/** Fake order gateway: status only; preview, submit and cancel are refused in the browser. */
+/** Fake order gateway: status and market checks only; preview, submit and cancel are refused in the browser. */
 const labVertexOrders: VertexOrdersGateway = {
   cancelPreview: labReadOnly,
   cancelSubmit: labReadOnly,
   comboPreview: labReadOnly,
   comboSubmit: labReadOnly,
+  marketCheck: (input) => Promise.resolve(labOrderMarketCheck(input)),
   preview: labReadOnly,
   status: () => Promise.resolve(LAB_VERTEX_ORDERS_STATUS),
   submit: labReadOnly,

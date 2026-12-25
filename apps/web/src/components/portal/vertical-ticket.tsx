@@ -9,6 +9,10 @@ import { useState, type FormEvent } from "react";
 
 import { FinalGatePanel } from "./final-gate-panel.tsx";
 import {
+  OrderMarketPanel,
+  useOrderMarketCheck,
+} from "./order-market-check.tsx";
+import {
   orderErrorMessage,
   type VertexOrdersGateway,
 } from "./vertex-orders-client.ts";
@@ -74,6 +78,13 @@ export const VerticalTicket = ({
   const [review, setReview] = useState<ComboPreview | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const { legs, symbol } = toVerticalInput(form);
+  const market = useOrderMarketCheck(
+    gateway,
+    { legs, side: "BUY", symbol },
+    review !== null
+  );
 
   const run = async (step: () => Promise<void>) => {
     setBusy(true);
@@ -194,7 +205,13 @@ export const VerticalTicket = ({
               type="number"
             />
           </div>
-          <div className="sm:col-span-2 lg:col-span-3">
+          <div className="space-y-4 sm:col-span-2 lg:col-span-3">
+            <OrderMarketPanel
+              limit={form.netLimit}
+              locked={busy}
+              onUse={(price) => setForm({ ...form, netLimit: String(price) })}
+              state={market}
+            />
             <Button disabled={busy} type="submit">
               Review vertical
             </Button>
@@ -210,6 +227,7 @@ export const VerticalTicket = ({
             Net {review.review.netAmount >= 0 ? "debit" : "credit"} $
             {Math.abs(review.review.netAmount).toLocaleString("en-US")}
           </p>
+          <OrderMarketPanel limit={form.netLimit} state={market} />
           <FinalGatePanel gate={review.review.finalGate} />
           {review.review.accepted ? (
             <StatusBadge status="success">Passes all order rules</StatusBadge>

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import {
   parsePositionOptionContract,
+  type OrderMarketRequest,
   type VertexComboInput,
   type VertexComboPreviewOutput,
   type VertexOrderPreviewOutput,
@@ -436,7 +437,7 @@ describe("spread close dialog", () => {
     expect(host.textContent).toContain(
       "Order submitted (simulated): combo mock"
     );
-    await click(button('[role="dialog"] button'));
+    await click(button('[role="dialog"] > div:last-child button'));
     expect(host.querySelector('[role="dialog"]')).toBeNull();
   });
 
@@ -517,7 +518,7 @@ describe("spread close dialog", () => {
     expect(host.textContent).toContain("20261218 60 put");
     await click(marketable as HTMLInputElement);
     expect(limit?.value).toBe("");
-    await click(button('[role="dialog"] button'));
+    await click(button('[role="dialog"] > div:last-child button'));
     // A single put opens the single-order dialog.
   });
 
@@ -611,7 +612,7 @@ describe("position action buttons", () => {
       confirm: true,
     });
     expect(host.textContent).toContain("Order Submitted (simulated): mock");
-    await click(button('[role="dialog"] button'));
+    await click(button('[role="dialog"] > div:last-child button'));
     expect(host.querySelector('[role="dialog"]')).toBeNull();
   });
 
@@ -846,5 +847,114 @@ describe("position action buttons", () => {
     };
     await act(async () => root.render(<NoGateway />));
     expect(host.textContent).toBe("none");
+  });
+});
+
+describe("market checks in the dialogs", () => {
+  const instrument = {
+    bands: [
+      { from: 0, increment: 0.01 },
+      { from: 3, increment: 0.05 },
+    ],
+    bandsReason: null,
+    quote: { ask: 4.3, bid: 4.1 },
+    quoteReason: null,
+  };
+  const open = async (selector: string) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const marketCheck = vi.fn(async ({ legs }: OrderMarketRequest) => ({
+      ageMs: 0,
+      halt: {
+        kind: "general" as const,
+        reason: null,
+        state: "halted" as const,
+      },
+      legs: legs.map(() => instrument),
+      underlying: instrument,
+    }));
+    const g = { ...gateway(), marketCheck };
+    await act(async () => root.render(<Harness g={g} />));
+    await flush();
+    await click(button(selector));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(600);
+    });
+    return g;
+  };
+  const type = async (input: HTMLInputElement | undefined, value: string) => {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value"
+      )?.set?.call(input, value);
+      input?.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+  const inputs = () => [
+    ...host.querySelectorAll<HTMLInputElement>('[role="dialog"] input'),
+  ];
+  afterEach(() => vi.useRealTimers());
+
+  it("warns about a halt, keeps the filled-in limit, and leaves Close and Review available", async () => {
+    const g = await open(
+      '[data-position-id="2001"] [data-position-action="close"]'
+    );
+    expect(g.marketCheck).toHaveBeenCalledExactlyOnceWith({
+      legs: [{ expiry: "20261218", right: "C", strike: 50 }],
+      symbol: "MOCKA",
+    });
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+      "Trading in MOCKA is halted"
+    );
+    expect(byText("Review order").disabled).toBe(false);
+    await click(byText("Review order"));
+    expect(byText("Confirm: send SELL (simulated)").disabled).toBe(false);
+  });
+
+  it("a press on a price fills the limit, clears Marketable, and is not offered during a review", async () => {
+    const g = await open(
+      '[data-position-id="2001"] [data-position-action="close"]'
+    );
+    const [, limit, marketable] = inputs();
+    await type(limit, "4.12");
+    await click(byText("Use $4.15"));
+    expect(limit?.value).toBe("4.15");
+    expect(marketable?.checked).toBe(false);
+    await type(limit, "4.12");
+    await click(byText("Review order"));
+    expect(host.textContent).toContain("does not fit");
+    expect(() => byText("Use $4.15")).toThrow();
+    await click(byText("Confirm: send SELL (simulated)"));
+    expect(g.submit.mock.calls).toMatchObject([
+      [{ order: { limitPrice: 4.12 } }],
+    ]);
+  });
+
+  it("asks for shares without legs", async () => {
+    const g = await open(
+      `[data-position-id="${shares.id}"] [data-position-action="close"]`
+    );
+    expect(g.marketCheck).toHaveBeenCalledExactlyOnceWith({
+      legs: [],
+      symbol: shares.symbol,
+    });
+  });
+
+  it("checks a spread close as one combo; a press fills the net limit", async () => {
+    const g = await open(
+      '[data-position-id="2006"] [data-position-action="close"]'
+    );
+    expect(g.marketCheck.mock.calls[0]?.[0].legs).toHaveLength(2);
+    g.marketCheck.mockResolvedValueOnce({
+      ageMs: 0,
+      halt: { kind: null, reason: null, state: "not-halted" } as never,
+      legs: [instrument, { ...instrument, quote: { ask: 1.2, bid: 1.1 } }],
+      underlying: instrument,
+    });
+    await click(byText("Check again"));
+    const [limit, marketable] = inputs();
+    await click(byText("Middle"));
+    expect(Math.abs(Number(limit?.value))).toBeGreaterThan(2.9);
+    expect(marketable?.checked).toBe(false);
   });
 });

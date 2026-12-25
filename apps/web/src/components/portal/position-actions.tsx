@@ -9,6 +9,11 @@ import { Button, Input, Label, StatusBadge } from "@darkfactory/ui";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { localClock } from "./portfolio-monitor-model.ts";
+import {
+  OrderMarketPanel,
+  type TicketOrder,
+  useOrderMarketCheck,
+} from "./order-market-check.tsx";
 import { ComboOrderDialog } from "./position-combo-dialog.tsx";
 import {
   type ComboDraft,
@@ -56,6 +61,19 @@ const Row = ({ label, value }: Readonly<{ label: string; value: string }>) => (
     <dd className="text-right font-medium tabular-nums">{value}</dd>
   </div>
 );
+
+const ticketOrder = ({
+  contract: { expiry, right, strike, symbol },
+  secType,
+  side,
+}: PositionOrderDraft): TicketOrder => ({
+  legs:
+    secType === "STK"
+      ? []
+      : [{ expiry, ratio: 1, right: right === "C" ? "C" : "P", side, strike }],
+  side,
+  symbol,
+});
 
 type DialogProps = Readonly<{
   action: PositionAction;
@@ -107,6 +125,11 @@ const PositionOrderDialog = ({
   const amount = valid ? estimatedAmount(qty, price, shares ? 1 : 100) : null;
   const { contract } = draft;
   const offsetPct = shares ? 1 : 5;
+  const market = useOrderMarketCheck(
+    gateway,
+    ticketOrder(draft),
+    review !== null
+  );
   const title = shares
     ? `${ACTION_LABEL[action]} ${contract.symbol} shares`
     : `${ACTION_LABEL[action]} ${contract.symbol} ${contract.expiry} ${contract.strike} ${contract.right === "C" ? "call" : "put"}`;
@@ -225,6 +248,15 @@ const PositionOrderDialog = ({
           Marketable limit (mark {draft.side === "BUY" ? "+" : "−"} {offsetPct}
           %)
         </label>
+        <OrderMarketPanel
+          limit={limit}
+          locked={[review !== null, busy, sent].some(Boolean)}
+          onUse={(chosen) => {
+            setMarketable(false);
+            setLimit(String(chosen));
+          }}
+          state={market}
+        />
         <p className="text-muted-foreground text-xs">
           Default limit is the IBKR mark (
           {usd(position.last, "no IBKR mark received")}). Options are never

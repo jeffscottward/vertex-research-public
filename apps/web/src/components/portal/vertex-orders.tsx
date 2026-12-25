@@ -11,6 +11,10 @@ import { Button, Input, Label, StatusBadge } from "@darkfactory/ui";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 
 import { FinalGatePanel } from "./final-gate-panel.tsx";
+import {
+  OrderMarketPanel,
+  useOrderMarketCheck,
+} from "./order-market-check.tsx";
 import { VerticalTicket } from "./vertical-ticket.tsx";
 import {
   orderErrorMessage,
@@ -140,6 +144,25 @@ export const VertexOrders = ({
   const [cancelReview, setCancelReview] = useState<CancelPreview | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const typed = toOrderInput(form);
+  const market = useOrderMarketCheck(
+    gateway,
+    {
+      legs: [
+        {
+          expiry: typed.expiry,
+          ratio: 1,
+          right: form.right,
+          side: typed.side,
+          strike: typed.strike,
+        },
+      ],
+      side: typed.side,
+      symbol: typed.symbol,
+    },
+    review !== null
+  );
 
   const refresh = useCallback(async () => {
     try {
@@ -294,6 +317,14 @@ export const VertexOrders = ({
           </div>
           <TicketHint />
           <div className="sm:col-span-2 lg:col-span-3">
+            <OrderMarketPanel
+              limit={form.limitPrice}
+              locked={busy}
+              onUse={(price) => setForm({ ...form, limitPrice: String(price) })}
+              state={market}
+            />
+          </div>
+          <div className="sm:col-span-2 lg:col-span-3">
             <Button disabled={busy} type="submit">
               Review order
             </Button>
@@ -328,6 +359,7 @@ export const VertexOrders = ({
               value={`${money(review.review.cap.afterOrder)} (${review.review.cap.afterOrderPct}% NLV)`}
             />
           </dl>
+          <OrderMarketPanel limit={form.limitPrice} state={market} />
           <FinalGatePanel gate={review.review.finalGate} />
           {review.review.accepted ? (
             <StatusBadge status="success">Passes all order rules</StatusBadge>

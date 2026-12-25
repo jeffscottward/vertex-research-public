@@ -9,6 +9,8 @@ import {
   type AgentTaskStatusValue,
   type IbkrRecoveryStatusOutput,
   type NautilusArmStatusOutput,
+  type OrderMarketCheck,
+  type OrderMarketRequest,
   type PortfolioMonitorExecution,
   type PortfolioMonitorOrder,
   type PortfolioMonitorOutput,
@@ -699,6 +701,48 @@ export const LAB_TODOS: readonly TodoItemOutput[] = [
 ];
 
 // ---------- Vertex orders (simulated mock account) ----------
+
+/**
+ * Fictional market checks of the order ticket: the step is $0.01 below $3.00 and $0.05 from $3.00,
+ * a higher strike is worth less, and DEMO is halted.
+ */
+export const labOrderMarketCheck = ({
+  legs,
+  symbol,
+}: OrderMarketRequest): OrderMarketCheck => {
+  const bands = [
+    { from: 0, increment: 0.01 },
+    { from: 3, increment: 0.05 },
+  ];
+  const halted = symbol === "DEMO";
+  const strikes = legs.map((leg) => leg.strike).sort((a, b) => a - b);
+  return {
+    ageMs: 1000,
+    halt: {
+      kind: halted ? "volatility" : null,
+      reason: null,
+      state: halted ? "halted" : "not-halted",
+    },
+    legs: legs.map((leg) => {
+      const bid = 4.1 - 2.4 * strikes.indexOf(leg.strike);
+      return {
+        bands,
+        bandsReason: null,
+        quote: {
+          ask: Number((bid + 0.15).toFixed(2)),
+          bid: Number(bid.toFixed(2)),
+        },
+        quoteReason: null,
+      };
+    }),
+    underlying: {
+      bands: [{ from: 0, increment: 0.01 }],
+      bandsReason: null,
+      quote: { ask: 581.45, bid: 581.35 },
+      quoteReason: null,
+    },
+  };
+};
 
 export const LAB_VERTEX_ORDERS_STATUS: VertexOrdersStatus = {
   gates: {
