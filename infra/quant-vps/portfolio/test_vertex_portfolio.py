@@ -310,7 +310,12 @@ class SnapshotTest(unittest.TestCase):
         self.assertEqual(at(), opened)
         s.updatePortfolio(contract(5, "IWM"), 0, 1.0, 0.0, 0.0, 0.0, 0.0, "DU1111111")
         self.assertEqual(at(), clock.t)
-        # An unreadable quantity counts as a position.
+        # An unreadable quantity counts as a position in both sources.
+        opened = clock.t
+        s.updatePortfolio(contract(5, "IWM"), float("nan"), 1.0, 0.0, 0.0, 0.0, 0.0, "DU1111111")
+        clock.t += 60
+        self.assertEqual(at(), opened)
+        s.updatePortfolio(contract(5, "IWM"), 0, 1.0, 0.0, 0.0, 0.0, 0.0, "DU1111111")
         opened = clock.t
         s.position("DU2222222", contract(3, "SPY"), float("nan"), 0.0)
         clock.t += 60

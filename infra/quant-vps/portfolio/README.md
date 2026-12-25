@@ -50,8 +50,9 @@ account with the highest margin use, without its code. `complete` is false when 
 has a position, sent no usable values. An account without rows and without positions has no margin and is skipped.
 
 `noPositionsAsOf` (1.3.0) is the last time when no account had a position: the snapshot time while there is none, then
-the time of the first position. It is null when a position was open during the whole session. IBKR sends only changed
-values, so without positions `summaryAsOf` can be hours old although a margin of 0 is right.
+the time of the first position. It is null when the snapshot is not live or when a position was open during the whole
+session. IBKR sends only changed values, so without positions `summaryAsOf` can be hours old although a margin of 0 is
+right.
 
 ## Endpoints (bearer `VERTEX_STATUS_TOKEN`)
 

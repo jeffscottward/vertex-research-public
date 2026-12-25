@@ -54,7 +54,8 @@ export const PortfolioMonitorStatusSchema = z
     // that does not send it (vertex-portfolio before 1.2.0, ibkr-monitor).
     marginAsOf: isoTime.nullable().optional(),
     // Last time when no account had a position (the snapshot time while there is none): a maintenance
-    // margin of 0 was right then. Null: a position during the whole session. Absent before 1.3.0.
+    // margin of 0 was right then. Null: not live, or a position during the whole session. Absent
+    // from a reader before 1.3.0.
     noPositionsAsOf: isoTime.nullable().optional(),
     // Service clock when it built the snapshot, and when this server received it.
     generatedAt: isoTime,
