@@ -127,11 +127,12 @@ const fakeHost = (options: HostOptions = {}): FakeHost => {
   return { base, calls, releaseDir, root };
 };
 
-const run = (args: string[], host: FakeHost) => {
+const run = (args: string[], host: FakeHost, nyTime = "6 1200 EST") => {
   const result = spawnSync("bash", [script, ...args], {
     encoding: "utf8",
     env: {
       ...process.env,
+      VERTEX_DEPLOY_NY_TIME: nyTime,
       VERTEX_WEB_UNIT_ALLOW_DIRTY: "1",
       VERTEX_WEB_UNIT_SSH: join(host.base, "ssh"),
     },
@@ -176,9 +177,19 @@ describe("install-web-unit.sh", () => {
     expect(backups).toHaveLength(1);
     const [backup] = backups;
     const timestamp = String(backup).replace("unit-backup-", "");
-    const rollback = run(["--rollback", timestamp], host);
+    // A rollback also runs during the deploy blackout.
+    const rollback = run(["--rollback", timestamp], host, "2 0830 EST");
     expect(rollback.status, rollback.output).toBe(0);
     expect(rollback.unit).toBe(OLD_UNIT);
+  });
+
+  it("refuses an install during the deploy blackout, and still runs --check", () => {
+    const host = fakeHost();
+    const blocked = run([], host, "2 0830 EST");
+    expect(blocked.status).toBe(3);
+    expect(blocked.output).toContain("deploy blackout (");
+    expect(blocked.calls).toBe("");
+    expect(run(["--check"], host, "2 0830 EST").status).toBe(0);
   });
 
   it("refuses rollback to a missing backup", () => {

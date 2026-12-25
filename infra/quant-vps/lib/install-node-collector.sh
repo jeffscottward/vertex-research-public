@@ -181,7 +181,7 @@ case "${1:-}" in
     echo "built $(cat "$2/SOURCE_SHA") in $2"
     ;;
   "")
-    # Fail closed during weekday market hours (08:30-16:00 ET) before touching QuantVPS.
+    # Fail closed during the deploy blackout before touching QuantVPS.
     # shellcheck source=infra/quant-vps/lib/market-hours-guard.sh
     source "$_collector_lib_dir/market-hours-guard.sh"
     ssh_var="${env_prefix}_SSH"
@@ -189,6 +189,9 @@ case "${1:-}" in
     work="$(mktemp -d)"
     trap 'rm -rf "$work"' EXIT
     stage "$work"
+    # The build takes time: check again right before the install.
+    # shellcheck source=infra/quant-vps/lib/market-hours-guard.sh
+    source "$_collector_lib_dir/market-hours-guard.sh"
     # One connection: the staged folder goes over stdin, the remote step unpacks and runs it.
     tar -C "$work" -czf - . | "${ssh_cmd[@]}" \
       'set -e; t="$(mktemp -d)"; trap "rm -rf \"$t\"" EXIT; tar -xzf - -C "$t"; bash "$t/remote-install.sh" "$t"'

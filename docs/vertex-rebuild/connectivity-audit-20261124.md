@@ -63,6 +63,6 @@ All fixes are research/diagnostics/alerting only: no secrets are printed or auto
 
 ## Summary of Follow-Up Owner Gates
 
-1. **Rotate `QUANTDATA_API_KEY`** on QuantVPS (resolves active `QuantData orderFlow: HTTP 401`) and restart `vertex-web.service` via `infra/quant-vps/web/restart-when-idle.sh` outside market hours.
+1. **Rotate `QUANTDATA_API_KEY`** on QuantVPS (resolves active `QuantData orderFlow: HTTP 401`) and restart `vertex-web.service` via `infra/quant-vps/web/restart-when-idle.sh` outside the [deploy blackout](../../infra/quant-vps/web/README.md#deploy-blackout).
 2. **Verify alert environment on QuantVPS**: confirm `VERTEX_PRICE_ALERTS_NTFY_ORIGIN`/`TOPIC` on `vertex-web` or `VERTEX_ALERT_POST_URL` + `VERTEX_ALERT_CHANNEL` on `vertex-flow.service` so `connectivity.checkAlerts` delivers immediately to ntfy / `#omp-alerts`.
 3. **Optional follow-up for `golive-live-quotes.ts`**: if bridge quote failures should surface explicitly on go-live drafts, open a dedicated owner-reviewed PR (touches an owner-decision `go-live` path).

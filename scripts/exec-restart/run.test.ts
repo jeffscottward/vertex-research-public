@@ -198,7 +198,7 @@ describe("runSafeRestart", () => {
     expect(await runSafeRestart(h.io)).toBe(EXIT_BLOCKED);
     expect(h.calls).toEqual([]);
     expect(h.out()).toMatch(
-      /NOT RESTARTED: nautilus: 1 reason\(s\):\n- NYSE trading day, 07:00-16:00/u
+      /NOT RESTARTED: nautilus: 1 reason\(s\):\n- NYSE trading day, 07:00-19:00/u
     );
   });
 
@@ -301,7 +301,7 @@ describe("runSafeRestart", () => {
     expect(busy.sleeps).toEqual([]);
   });
 
-  it("fails closed when the calendar cannot be read in the 07:00-16:00 block", async () => {
+  it("fails closed when the calendar cannot be read in the 07:00-19:00 block", async () => {
     const h = harness(["--engine", "nautilus", "--wait", "0"], {
       readText: () => Promise.reject(new Error("ENOENT")),
       start: Date.parse("2026-11-26T15:00:00Z"),
