@@ -3,13 +3,20 @@ import {
   type CongressTradesFeedOutput,
   type CongressTradeWindow,
   createApiClient,
+  OPENBB_CATALYST_MAX_LIMIT,
+  type OPENBB_SEC_CATALYST_KINDS,
+  type OPENBB_SEC_FORENSIC_FORMS,
   type OpenbbCotOutput,
   type OpenbbEventsOutput,
+  type OpenbbFomcDiffOutput,
   type OpenbbInsiderClustersOutput,
+  type OpenbbIpoLockupCalendarOutput,
   type OpenbbIvHistoryHorizon,
   type OpenbbIvHistoryOutput,
   type OpenbbMacroOutput,
+  type OpenbbSecForensicDiffOutput,
   type OpenbbSecOutput,
+  type OpenbbShortSqueezeDilutionOutput,
   type OpenbbShortsOutput,
   type OpenbbStatusOutput,
   type OpenbbVolContextOutput,
@@ -22,6 +29,17 @@ import {
 /** A request with no answer after this long shows when it started, with Retry. */
 export const OPENBB_REQUEST_TIMEOUT_MS = 30_000;
 
+export type CatalystKind = (typeof OPENBB_SEC_CATALYST_KINDS)[number];
+export type ForensicForm = (typeof OPENBB_SEC_FORENSIC_FORMS)[number];
+
+/** Filter of the lockup and offering calendar; the reply holds at most OPENBB_CATALYST_MAX_LIMIT rows. */
+export type CatalystQuery = Readonly<{
+  fromDate: string;
+  kinds?: readonly CatalystKind[];
+  symbol?: string;
+  toDate?: string;
+}>;
+
 export interface OpenbbGateway {
   readonly congressFeed?: (
     symbol: string,
@@ -29,10 +47,15 @@ export interface OpenbbGateway {
   ) => Promise<CongressTradesFeedOutput>;
   readonly cot: (weeks: number) => Promise<OpenbbCotOutput>;
   readonly events: (from: string, to: string) => Promise<OpenbbEventsOutput>;
+  /** The newest FOMC statement and projections against the ones before them. */
+  readonly fomcDiff: () => Promise<OpenbbFomcDiffOutput>;
   readonly insiderClusters?: (
     symbol: string,
     days: 7 | 14 | 30
   ) => Promise<OpenbbInsiderClustersOutput>;
+  readonly ipoLockupCalendar: (
+    query: CatalystQuery
+  ) => Promise<OpenbbIpoLockupCalendarOutput>;
   readonly ivHistory: (
     symbol: string,
     sessions?: OpenbbIvHistoryHorizon
@@ -43,6 +66,14 @@ export interface OpenbbGateway {
     ids?: readonly string[]
   ) => Promise<OpenbbMacroOutput>;
   readonly sec: (symbol: string) => Promise<OpenbbSecOutput>;
+  /** The newest filing of `formType` against the one before it of the same form. */
+  readonly secForensicDiff: (
+    symbol: string,
+    formType: ForensicForm
+  ) => Promise<OpenbbSecForensicDiffOutput>;
+  readonly shortSqueezeDilution: (
+    symbol: string
+  ) => Promise<OpenbbShortSqueezeDilutionOutput>;
   readonly shorts: (
     symbol: string,
     days: number
@@ -70,8 +101,14 @@ export const createBrowserOpenbbGateway = (): OpenbbGateway => {
       ensure().congressTrades.feed({ days, ticker: symbol }),
     cot: (weeks: number) => ensure().openbb.cot({ weeks }),
     events: (from: string, to: string) => ensure().openbb.events({ from, to }),
+    fomcDiff: () => ensure().openbb.fomcDiff({}),
     insiderClusters: (symbol: string, days: 7 | 14 | 30) =>
       ensure().openbb.insiderClusters({ days, symbol }),
+    ipoLockupCalendar: (query: CatalystQuery) =>
+      ensure().openbb.ipoLockupCalendar({
+        ...query,
+        limit: OPENBB_CATALYST_MAX_LIMIT,
+      }),
     ivHistory: (symbol: string, sessions?: OpenbbIvHistoryHorizon) =>
       ensure().openbb.ivHistory(
         sessions === undefined ? { symbol } : { sessions, symbol }
@@ -81,6 +118,10 @@ export const createBrowserOpenbbGateway = (): OpenbbGateway => {
         ids === undefined ? { from } : { from, ids: [...ids] }
       ),
     sec: (symbol: string) => ensure().openbb.sec({ symbol }),
+    secForensicDiff: (symbol: string, formType: ForensicForm) =>
+      ensure().openbb.secForensicDiff({ formType, symbol }),
+    shortSqueezeDilution: (symbol: string) =>
+      ensure().openbb.shortSqueezeDilution({ symbol }),
     shorts: (symbol: string, days: number) =>
       ensure().openbb.shorts({ days, symbol }),
     smartMoneyRanking: (symbol: string, sessions: SmartMoneySessionWindow) =>

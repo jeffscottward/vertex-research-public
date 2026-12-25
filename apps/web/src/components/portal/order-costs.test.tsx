@@ -11,7 +11,7 @@ vi.mock("@darkfactory/api", async (importOriginal) => ({
   createApiClient: vi.fn(() => runtime.client as ApiClient),
 }));
 
-import { labOrderCostReport } from "../../lab/fixtures/order-costs.ts";
+import { labOrderCostReport } from "../../lab/fixtures/overview.ts";
 import { OrderCosts } from "./order-costs.tsx";
 
 const testGlobal: typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean } =

@@ -7,7 +7,6 @@ import {
   type MeasuredQuote,
   measureOrder,
   orderStructure,
-  quoteIssue,
 } from "./order-costs.ts";
 
 // The worked examples of docs/order-costs.md, computed by hand.
@@ -59,7 +58,7 @@ const fill = (fields: Partial<MeasuredFill>): MeasuredFill => {
 };
 const measured = (quote: MeasuredQuote, fills: readonly MeasuredFill[]) => {
   const measure = measureOrder(quote, fills);
-  if (measure === "unevenLegs") throw new Error("the order was not measured");
+  if (typeof measure === "string") throw new Error(`not measured: ${measure}`);
   return measure;
 };
 
@@ -171,7 +170,16 @@ describe("measureOrder", () => {
   });
 });
 
-describe("quoteIssue", () => {
+describe("a quote that cannot be used", () => {
+  /** The reason, or null for a measured order (two equal legs, one contract each). */
+  const issueOf = (quote: MeasuredQuote | undefined) => {
+    const measure = measureOrder(
+      quote,
+      (quote?.legs ?? []).map((row) => fill({ strike: row.strike }))
+    );
+    return typeof measure === "string" ? measure : null;
+  };
+
   it.each([
     ["missing", { quoteAt: null }],
     ["stale", { quoteAt: "2026-12-22T14:57:59.000Z" }],
@@ -184,13 +192,15 @@ describe("quoteIssue", () => {
     [null, { quoteAt: "2026-12-22T14:58:00.000Z" }],
     [null, { ask: 2 }],
   ] as const)("answers %s for %o on one leg", (issue, fields) => {
-    expect(quoteIssue(quoteOf([leg(), leg(fields)]))).toBe(issue);
+    expect(issueOf(quoteOf([leg(), leg({ strike: 110, ...fields })]))).toBe(
+      issue
+    );
   });
 
   it("answers missing without a stored quote, and the first reason of several", () => {
-    expect(quoteIssue(undefined)).toBe("missing");
+    expect(issueOf(undefined)).toBe("missing");
     expect(
-      quoteIssue(
+      issueOf(
         quoteOf([
           leg({ ask: 1 }),
           leg({ bid: null }),

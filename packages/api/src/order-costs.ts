@@ -48,26 +48,41 @@ export type MeasuredFill = Contract &
   }>;
 
 export type OrderCostStructure = (typeof ORDER_COST_STRUCTURES)[number];
-export type QuoteIssue = "missing" | "stale" | "oneSided" | "crossed";
+type QuoteIssue = "missing" | "stale" | "oneSided" | "crossed";
+type Leg = MeasuredQuote["legs"][number];
+type UsableLeg = Omit<Leg, "ask" | "bid" | "quoteAt"> &
+  Readonly<{ ask: number; bid: number; quoteAt: number }>;
 
-/** Why the quote of an order cannot be used, first reason in this order; null when it can. */
-export const quoteIssue = (
-  quote: MeasuredQuote | undefined
-): QuoteIssue | null => {
-  if (quote === undefined || quote.legs.some((leg) => leg.quoteAt === null))
-    return "missing";
-  const { legs } = quote;
-  const sentAt = quote.submittedAt.getTime();
+const legIssue = (
+  leg: Leg,
+  sentAt: number
+): Readonly<{ issue: QuoteIssue }> | UsableLeg => {
+  const { ask, bid } = leg;
+  if (leg.quoteAt === null) return { issue: "missing" };
+  const quoteAt = Date.parse(leg.quoteAt);
+  const age = sentAt - quoteAt;
   // Written so that an unreadable quote time counts as stale. A quote from after the send is not
   // the quote of the send.
-  const fresh = (quoteAt: string | null) => {
-    const age = sentAt - Date.parse(quoteAt ?? "");
-    return age >= 0 && age <= ORDER_QUOTE_MAX_AGE_MS;
-  };
-  if (!legs.every((leg) => fresh(leg.quoteAt))) return "stale";
-  if (legs.some((leg) => !((leg.bid ?? 0) > 0 && (leg.ask ?? 0) > 0)))
-    return "oneSided";
-  return legs.some((leg) => (leg.bid ?? 0) > (leg.ask ?? 0)) ? "crossed" : null;
+  if (!(age >= 0 && age <= ORDER_QUOTE_MAX_AGE_MS)) return { issue: "stale" };
+  if (bid === null || ask === null || bid <= 0 || ask <= 0)
+    return { issue: "oneSided" };
+  return bid > ask ? { issue: "crossed" } : { ...leg, ask, bid, quoteAt };
+};
+
+const ISSUES = ["missing", "stale", "oneSided", "crossed"] as const;
+
+/** The legs of a usable quote, or why it cannot be used: the first of ISSUES that any leg has. */
+const usableLegs = (
+  quote: MeasuredQuote
+): readonly UsableLeg[] | QuoteIssue => {
+  const usable: UsableLeg[] = [];
+  const issues = new Set<QuoteIssue>();
+  for (const leg of quote.legs) {
+    const read = legIssue(leg, quote.submittedAt.getTime());
+    if ("issue" in read) issues.add(read.issue);
+    else usable.push(read);
+  }
+  return ISSUES.find((issue) => issues.has(issue)) ?? usable;
 };
 
 const sign = (side: Side): number => (side === "BUY" ? 1 : -1);
@@ -94,7 +109,7 @@ export const orderStructure = (
 };
 
 /** Per share and per unit (one contract, or one combo); dollars in `costUsd` only. */
-export type OrderMeasure = Readonly<{
+type OrderMeasure = Readonly<{
   costUsd: number;
   effectiveSpread: number;
   fills: number;
@@ -113,14 +128,15 @@ const sum = <T>(rows: readonly T[], value: (row: T) => number): number =>
   rows.reduce((total, row) => total + value(row), 0);
 
 /**
- * The cost of one order from its usable quote and its latest fills. "unevenLegs" when the fills do
+ * The cost of one order from its usable legs and its latest fills. "unevenLegs" when the fills do
  * not have the legs and ratio of the order (a combo that is filled on one leg only).
  */
-export const measureOrder = (
+const measureLegs = (
   quote: MeasuredQuote,
+  usable: readonly UsableLeg[],
   fills: readonly MeasuredFill[]
 ): OrderMeasure | "unevenLegs" => {
-  const legs = quote.legs.map((leg) => {
+  const legs = usable.map((leg) => {
     const own = fills.filter(
       (fill) =>
         fill.expiry === leg.expiry &&
@@ -128,14 +144,12 @@ export const measureOrder = (
         fill.side === leg.side &&
         Math.abs(fill.strike - leg.strike) < 1e-6
     );
-    const bid = leg.bid ?? 0;
-    const ask = leg.ask ?? 0;
     return {
-      ask,
-      bid,
+      ask: leg.ask,
+      bid: leg.bid,
       fills: own.length,
-      mid: (bid + ask) / 2,
-      quoteAt: Date.parse(leg.quoteAt ?? ""),
+      mid: (leg.bid + leg.ask) / 2,
+      quoteAt: leg.quoteAt,
       ratio: leg.ratio,
       sign: sign(leg.side),
       units: sum(own, (fill) => fill.quantity) / leg.ratio,
@@ -187,6 +201,16 @@ export const measureOrder = (
     symbol: quote.symbol,
     units,
   };
+};
+
+/** The cost of one order from its quote and its latest fills, or why it is not measured. */
+export const measureOrder = (
+  quote: MeasuredQuote | undefined,
+  fills: readonly MeasuredFill[]
+): OrderMeasure | QuoteIssue | "unevenLegs" => {
+  if (quote === undefined) return "missing";
+  const legs = usableLegs(quote);
+  return typeof legs === "string" ? legs : measureLegs(quote, legs, fills);
 };
 
 const groupBy = <T>(
@@ -283,16 +307,13 @@ export const buildOrderCostReport = (
   let fillsWithoutUsableQuote = 0;
   const measured: OrderMeasure[] = [];
   for (const [orderRef, fills] of fillsByRef) {
-    const quote = quotes.get(orderRef);
-    const issue = quoteIssue(quote);
-    if (quote === undefined || issue !== null) {
-      excluded[issue ?? "missing"] += 1;
-      fillsWithoutUsableQuote += fills.length;
+    const measure = measureOrder(quotes.get(orderRef), fills);
+    if (typeof measure !== "string") {
+      measured.push(measure);
       continue;
     }
-    const measure = measureOrder(quote, fills);
-    if (measure === "unevenLegs") excluded.unevenLegs += 1;
-    else measured.push(measure);
+    excluded[measure] += 1;
+    if (measure !== "unevenLegs") fillsWithoutUsableQuote += fills.length;
   }
   const groups = [
     ...groupBy(

@@ -36,6 +36,7 @@ import {
 import { TodayWorkspace } from "../../features/experience/today.tsx";
 import { labDaysAgo, labReadOnly } from "../fixtures/core.ts";
 import {
+  labOrderCostReport,
   LAB_AGENT_SUMMARY,
   LAB_AGENT_TASKS,
   LAB_DASHBOARD_SUMMARY_STATE,
@@ -51,7 +52,6 @@ import {
   labPortfolioMonitorSnapshot,
   labWallClock,
 } from "../fixtures/overview.ts";
-import { labOrderCostReport } from "../fixtures/order-costs.ts";
 import { readLabChoice } from "../params.ts";
 import type { LabEntry } from "../registry.ts";
 
