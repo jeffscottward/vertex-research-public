@@ -9,6 +9,27 @@ afterEach(() => {
 });
 
 describe("history order market adapter", () => {
+  it("joins the path to a base with or without a closing slash", async () => {
+    const urls: string[] = [];
+    for (const url of [
+      "https://history.domain.test/v1",
+      "https://history.domain.test/v1/",
+    ])
+      await createHistoryOrderMarket(
+        { token: "h".repeat(43), url },
+        {
+          fetch: async (asked) => {
+            urls.push(String(asked).split("?")[0] ?? "");
+            return Response.json({}, { status: 503 });
+          },
+        }
+      ).read({ legs: [], symbol: "DEMO" });
+    expect(urls).toEqual([
+      "https://history.domain.test/v1/order-market",
+      "https://history.domain.test/v1/order-market",
+    ]);
+  });
+
   it("names a stock that IBKR lists more than once", async () => {
     const market = createHistoryOrderMarket(
       { token: "h".repeat(43), url: "https://history.domain.test/" },

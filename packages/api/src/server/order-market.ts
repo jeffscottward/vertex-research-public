@@ -232,7 +232,7 @@ export const createHistoryOrderMarket = (
       raw = await fetchHistoryDocument(
         config,
         (base) =>
-          `${base.replace(/\/+$/u, "")}/order-market?${requestQuery(order, live)}`,
+          `${base.endsWith("/") ? base : `${base}/`}order-market?${requestQuery(order, live)}`,
         TIMEOUT_MS,
         {
           ...options,
