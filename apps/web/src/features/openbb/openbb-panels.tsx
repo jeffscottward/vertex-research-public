@@ -9,28 +9,11 @@ import {
   type OpenbbShortsOutput,
   type OpenbbVolContextOutput,
 } from "@darkfactory/api";
-import {
-  Button,
-  Panel,
-  Table,
-  TableBody,
-  TableCaption,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  TableScroll,
-} from "@darkfactory/ui";
-import { type ReactNode, useEffect, useState } from "react";
+import { useState } from "react";
 
-import { describeApiFailure } from "../../components/portal/api-failure.ts";
 import { IvRankHistoryPanel } from "../../components/portal/iv-rank-history-panel.tsx";
-import { localClock } from "../../components/portal/portfolio-monitor-model.ts";
-import {
-  createBrowserOpenbbGateway,
-  OPENBB_REQUEST_TIMEOUT_MS,
-  type OpenbbGateway,
-} from "./gateway.ts";
+import { createBrowserOpenbbGateway, type OpenbbGateway } from "./gateway.ts";
+import { Block, DataTable, LoadStatus, useLoad } from "./panel-parts.tsx";
 import { StockSmartMoneySections } from "./smart-money-filings-sections.tsx";
 import {
   blockedNotice,
@@ -68,185 +51,6 @@ import {
 // OpenBB panels (docs/vertex-rebuild/openbb.md): /markets "Vol, positioning and macro", the /flow
 // short and off-exchange panel and the /stock/[symbol] filings tab. Read-only research views of
 // public Cboe, CFTC, Fed, Treasury, FINRA and SEC data; never a trade signal.
-
-type Load<T> =
-  | Readonly<{ type: "loading" }>
-  | Readonly<{ type: "no-answer"; startedAt: number; retry: () => void }>
-  | Readonly<{ type: "error"; message: string }>
-  | Readonly<{ type: "ready"; data: T }>;
-
-/**
- * Runs `load` once per key and once more per Retry; a newer key or unmount drops an older answer.
- * After OPENBB_REQUEST_TIMEOUT_MS without an answer the state is "no-answer"; an answer that
- * arrives later still replaces it.
- */
-const useLoad = <T,>(load: () => Promise<T>, key: string): Load<T> => {
-  const [state, setState] = useState<Load<T>>({ type: "loading" });
-  const [attempt, setAttempt] = useState(0);
-  // `key` names the request; `load` is rebuilt every render, so it is not a dependency.
-  useEffect(() => {
-    let active = true;
-    const startedAt = Date.now();
-    setState({ type: "loading" });
-    // The cleanup and both answers clear this timer, so it only runs for a live, open request.
-    const deadline = window.setTimeout(
-      () =>
-        setState({
-          retry: () => setAttempt(attempt + 1),
-          startedAt,
-          type: "no-answer",
-        }),
-      OPENBB_REQUEST_TIMEOUT_MS
-    );
-    load().then(
-      (data) => {
-        window.clearTimeout(deadline);
-        if (active) setState({ data, type: "ready" });
-      },
-      (error: unknown) => {
-        window.clearTimeout(deadline);
-        if (!active) return;
-        const failure = describeApiFailure(error);
-        setState({
-          message:
-            failure.kind === "forbidden"
-              ? failure.message
-              : `${failure.code}: ${failure.message}`,
-          type: "error",
-        });
-      }
-    );
-    return () => {
-      active = false;
-      window.clearTimeout(deadline);
-    };
-  }, [key, attempt]);
-  return state;
-};
-
-const Status = ({
-  state,
-  what,
-}: Readonly<{
-  state: Exclude<Load<unknown>, Readonly<{ type: "ready" }>>;
-  what: string;
-}>) => {
-  if (state.type === "loading")
-    return (
-      <p aria-busy="true" className="text-muted-foreground text-sm">
-        Loading {what}…
-      </p>
-    );
-  if (state.type === "no-answer")
-    return (
-      <div className="space-y-2" data-openbb-no-answer="" role="alert">
-        <p className="text-sm">
-          {what} requested at {localClock(new Date(state.startedAt))} · no
-          answer after {OPENBB_REQUEST_TIMEOUT_MS / 1000} s
-        </p>
-        <Button onClick={state.retry} size="sm" variant="outline">
-          Retry
-        </Button>
-      </div>
-    );
-  return (
-    <p className="text-sm" data-openbb-error="" role="alert">
-      {what} unavailable. {state.message}
-    </p>
-  );
-};
-
-const AsOf = ({ date }: Readonly<{ date: string | null }>) => (
-  <span className="text-xs" data-as-of="">
-    {date === null ? NOT_COLLECTED : `As of ${date}`}
-  </span>
-);
-
-type Column<Row> = readonly [label: string, cell: (row: Row) => ReactNode];
-
-const DataTable = <Row,>({
-  caption,
-  columns,
-  empty = NOT_COLLECTED,
-  minWidth = "32rem",
-  rows,
-  rowKey,
-}: Readonly<{
-  caption: string;
-  columns: readonly Column<Row>[];
-  empty?: string;
-  minWidth?: string;
-  rows: readonly Row[];
-  rowKey: (row: Row) => string;
-}>) =>
-  rows.length === 0 ? (
-    <p className="p-4 text-muted-foreground text-sm" data-empty="">
-      {empty}
-    </p>
-  ) : (
-    <TableScroll label={caption} minWidth={minWidth}>
-      <Table className="text-sm">
-        <TableCaption className="sr-only">{caption}</TableCaption>
-        <TableHeader>
-          <TableRow>
-            {columns.map(([label]) => (
-              <TableHead key={label} scope="col">
-                {label}
-              </TableHead>
-            ))}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.map((row) => (
-            <TableRow key={rowKey(row)}>
-              {columns.map(([label, cell]) => (
-                <TableCell className="tabular-nums" key={label}>
-                  {cell(row)}
-                </TableCell>
-              ))}
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </TableScroll>
-  );
-
-const Block = ({
-  children,
-  date,
-  id,
-  notices = [],
-  title,
-}: Readonly<{
-  children: ReactNode;
-  date: string | null;
-  id: string;
-  /** State of the panel's ingest job (blocked upstream, second source); null entries are left out. */
-  notices?: readonly (string | null)[];
-  title: string;
-}>) => (
-  <Panel
-    data-openbb-block={id}
-    description={<AsOf date={date} />}
-    flush
-    headingId={`openbb-${id}`}
-    title={title}
-  >
-    {notices
-      .filter((notice) => notice !== null)
-      .map((notice) => (
-        <p
-          className="border-b px-4 py-3 text-sm"
-          data-openbb-notice=""
-          key={notice}
-          role="status"
-        >
-          {notice}
-        </p>
-      ))}
-    {children}
-  </Panel>
-);
 
 type MarketsData = Readonly<{
   vol: OpenbbVolContextOutput;
@@ -498,7 +302,7 @@ export const OpenbbMarketsSection = ({
       {state.type === "ready" ? (
         <MarketsBlocks data={state.data} gateway={gateway} runs={runs} />
       ) : (
-        <Status state={state} what="OpenBB market data" />
+        <LoadStatus state={state} what="OpenBB market data" />
       )}
     </section>
   );
@@ -597,7 +401,7 @@ export const OpenbbShortsPanel = ({
       {state.type === "ready" ? (
         <ShortBlocks data={state.data} />
       ) : (
-        <Status state={state} what="Short data" />
+        <LoadStatus state={state} what="Short data" />
       )}
       <p className="text-muted-foreground text-xs">
         Daily short volume is not short interest. Research input, not a trade
@@ -741,7 +545,7 @@ export const OpenbbFilingsTab = ({
       {state.type === "ready" ? (
         <FilingBlocks sec={state.data.sec} shorts={state.data.shorts} />
       ) : (
-        <Status state={state} what={`${symbol} filings`} />
+        <LoadStatus state={state} what={`${symbol} filings`} />
       )}
       <StockSmartMoneySections gateway={gateway} symbol={symbol} />
       <p className="text-muted-foreground text-xs">
