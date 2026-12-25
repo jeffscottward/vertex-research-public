@@ -17,7 +17,7 @@
     },
     {
       "key": "http:https://www.sec.gov/Archives/edgar/data/1999999/000199999926000001/d424b4.htm",
-      "result": "<html><body>\n<p>PROSPECTUS. Initial Public Offering of 12,500,000 shares of common stock for $250,000,000.</p>\n<p>Lock-up Agreements: Our directors and executive officers have agreed not to sell shares for 180 days after the date of this prospectus.</p>\n</body></html>"
+      "result": "<html><body>\n<p>PROSPECTUS 12,500,000 Shares Common Stock. This is an initial public offering of shares of common stock of Example Tech Inc. Per Share Total Initial public offering price $20.00 $250,000,000</p>\n<p>Lock-up Agreements: Our directors and executive officers have agreed not to sell shares for 180 days after the date of this prospectus.</p>\n</body></html>"
     },
     {
       "key": "http:https://www.sec.gov/Archives/edgar/data/1999999/000199999926000002/d424b5.htm",

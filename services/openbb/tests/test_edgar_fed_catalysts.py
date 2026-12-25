@@ -24,10 +24,12 @@ from vertex_openbb.jobs.fomc_text import (
 from vertex_openbb.jobs.sec_catalysts import (
     classify_catalyst_filing,
     parse_efts_ipo_hits,
+    pick_catalyst_filings,
+)
+from vertex_openbb.jobs.sec_catalyst_text import (
     parse_lockup_days,
     parse_offering_amount_usd,
     parse_shares_offered,
-    pick_catalyst_filings,
 )
 from vertex_openbb.jobs.sec_forensic import (
     count_red_flags,
@@ -169,7 +171,7 @@ def test_pick_recent_10k_10q_bounds_per_form() -> None:
 
 def test_sec_catalysts_parsing_and_efts() -> None:
     assert parse_lockup_days("Our officers agreed to a lock-up period of 90 calendar days after pricing.") == 90
-    assert parse_lockup_days("Restricted for 180 days under the lockup agreement.") == 180
+    assert parse_lockup_days("Restricted for 180 days after the date of this prospectus under the lockup agreement.") == 180
     assert parse_lockup_days("Only 5 days notice.") is None
     assert parse_offering_amount_usd("Up to $1.25 billion of common stock") == 1_250_000_000.0
     assert parse_shares_offered("Offering of 8,500,000 shares of common stock") == 8_500_000.0
@@ -183,7 +185,7 @@ def test_sec_catalysts_parsing_and_efts() -> None:
         form_type="424B4",
         source_url="https://www.sec.gov/Archives/edgar/data/1999999/000199999926000010/ipo.htm",
         symbol="NEWC",
-        doc_text="Initial public offering of 5,000,000 shares of common stock through underwriters.",
+        doc_text="This is our initial public offering of 5,000,000 shares of common stock through underwriters.",
     )
     assert assumed is not None
     assert assumed["catalystKind"] == "ipo_lockup_expiry"

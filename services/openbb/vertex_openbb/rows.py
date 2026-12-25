@@ -97,7 +97,7 @@ SEC_CATALYST_KINDS = (
     "secondary_offering",
     "resale_registration",
 )
-SEC_CATALYST_FORMS = ("S-1", "S-1/A", "F-1", "424B4", "S-3", "S-3ASR", "S-3/A", "F-3", "424B5", "EFFECT")
+SEC_CATALYST_FORMS = ("S-1", "S-1/A", "F-1", "424B4", "S-3", "S-3ASR", "S-3/A", "F-3", "424B5")
 LOCKUP_BASES = ("explicit_prospectus", "assumed_180d")
 
 

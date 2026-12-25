@@ -43,6 +43,8 @@ RED_FLAG_PATTERNS: dict[str, re.Pattern[str]] = {
         r"\b(?:going concern|substantial doubt(?: about)? (?:the company'?s|our) ability to continue)\b",
         re.IGNORECASE,
     ),
+    # A stated weakness only. Every audited 10-K names the "risk that a material weakness exists", and
+    # risk factors say "if we identify a material weakness" (`_HYPOTHETICAL_RE`).
     "materialWeaknessHits": re.compile(
         r"\b(?:material weakness(?:es)?|internal control(?:s)? over financial reporting (?:was|were) not effective|"
         r"disclosure controls and procedures were not effective)\b",
@@ -78,6 +80,12 @@ RED_FLAG_PATTERNS: dict[str, re.Pattern[str]] = {
     ),
 }
 
+_HYPOTHETICAL_RE = re.compile(
+    r"\b(?:risk\s+that|if|whether|no|not(?!\s+effective)|never|without|any|(?:could|may|might|would)\s+(?:\w+\s+){0,3}"
+    r"(?:identify|discover|have|find|result\s+in|constitute))\b[^.;]{0,120}$",
+    re.IGNORECASE,
+)
+
 # Line-anchored heading regexes prevent in-body cross-references ("see Item 1A. Risk Factors")
 # from hijacking section extraction.
 _RISK_START = re.compile(r"^\s*item\s+1a[\.\:\-\s]+risk\s+factors\b", re.IGNORECASE | re.MULTILINE)
@@ -102,9 +110,17 @@ _MDA_10Q_END = re.compile(
     re.IGNORECASE | re.MULTILINE,
 )
 _CONTROLS_10K_START = re.compile(
-    r"^\s*(?:item\s+9a[\.\:\-\s]+controls\s+and\s+procedures|report\s+of\s+independent\s+registered\s+public\s+accounting\s+firm)\b",
+    r"^\s*item\s+9a[\.\:\-\s]+controls\s+and\s+procedures\b",
     re.IGNORECASE | re.MULTILINE,
 )
+_AUDITOR_REPORT_START = re.compile(
+    r"^\s*report\s+of\s+independent\s+registered\s+public\s+accounting\s+firm\b",
+    re.IGNORECASE | re.MULTILINE,
+)
+# The auditor's report closes with "We have served as the Company's auditor since 2009." Without this end
+# the section would run through all notes to the financial statements up to Item 9B.
+_AUDITOR_REPORT_END = re.compile(r"\bauditor\s+since\s+\d{4}\b", re.IGNORECASE)
+_MAX_AUDITOR_REPORT_CHARS = 15_000
 _CONTROLS_10K_END = re.compile(
     r"^\s*item\s+(?:9b|10)[\.\:\-\s]+(?:other\s+information|directors)\b",
     re.IGNORECASE | re.MULTILINE,
@@ -183,12 +199,23 @@ def _extract_span(
     return best_terminated or best_unterminated
 
 
+def _auditor_report(text: str) -> str:
+    """The first auditor's report that ends with its "auditor since" line, or an empty string."""
+    for match in _AUDITOR_REPORT_START.finditer(text):
+        tail = text[match.start() : match.start() + _MAX_AUDITOR_REPORT_CHARS]
+        end = _AUDITOR_REPORT_END.search(tail)
+        if end is not None:
+            return tail[: end.end()].strip()
+    return ""
+
+
 def extract_forensic_sections(plain_text: str, form_type: str) -> dict[str, str]:
     """Extract risk_factors, mda, and auditor_controls text blocks from a 10-K or 10-Q."""
     risk = _extract_span(plain_text, _RISK_START, _RISK_END)
     if form_type == "10-K":
         mda = _extract_span(plain_text, _MDA_10K_START, _MDA_10K_END)
-        controls = _extract_span(plain_text, _CONTROLS_10K_START, _CONTROLS_10K_END)
+        item_9a = _extract_span(plain_text, _CONTROLS_10K_START, _CONTROLS_10K_END)
+        controls = "\n".join(part for part in (item_9a, _auditor_report(plain_text)) if part)
     else:
         mda = _extract_span(plain_text, _MDA_10Q_START, _MDA_10Q_END)
         controls = _extract_span(plain_text, _CONTROLS_10Q_START, _CONTROLS_10Q_END)
@@ -215,9 +242,23 @@ def extract_forensic_sections(plain_text: str, form_type: str) -> dict[str, str]
     return out
 
 
+def _count_material_weakness(text: str) -> int:
+    hits = 0
+    for match in RED_FLAG_PATTERNS["materialWeaknessHits"].finditer(text):
+        lead = text[max(0, match.start() - 160) : match.start()]
+        # Only the words of the same sentence can make the weakness hypothetical.
+        sentence = re.split(r"[.;\n]", lead)[-1]
+        if match.group(0).lower().startswith("material") and _HYPOTHETICAL_RE.search(sentence):
+            continue
+        hits += 1
+    return hits
+
+
 def count_red_flags(text: str) -> dict[str, int]:
     """Count regex matches for all 8 deterministic forensic red-flag categories."""
-    return {name: len(pattern.findall(text)) for name, pattern in RED_FLAG_PATTERNS.items()}
+    counts = {name: len(pattern.findall(text)) for name, pattern in RED_FLAG_PATTERNS.items()}
+    counts["materialWeaknessHits"] = _count_material_weakness(text)
+    return counts
 
 
 def pick_recent_10k_10q(

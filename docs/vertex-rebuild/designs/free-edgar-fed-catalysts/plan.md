@@ -72,3 +72,19 @@ push:
    `packages/api/openapi.json` keeps explicit `maxLength` bounds alongside NUL-byte rejection.
 2. Added `"\x00" not in value` checks to `"label"` and `"text"` in `services/openbb/vertex_openbb/rows.py`
    for full NUL-byte parity with Zod and PostgreSQL UTF-8 `text`.
+
+## Live check, 2026-12-25
+
+A run of all three jobs against the real sites showed errors that the hand-written fixtures hid. They
+were fixed and checked on about 250 real EDGAR filings:
+
+|Found on real filings|Now|
+|---|---|
+|The IPO search failed on HTTP 500 and gave 0 lockups; it also read only the 25 most relevant hits|Up to 4 tries, all pages: 114 IPO rows in one run|
+|The Rule 701 wait ("90 days") was stored as an explicit 90-day lockup|Only windows that run from the offering count; the most frequent one wins|
+|Bond sales of AMZN, META, NVDA and NFLX counted as equity dilution|Debt-only filings give no row|
+|Authorized shares and market sizes were stored as offering size|Size comes from the price table or headline, else null|
+|Follow-ons were labeled IPO; SPAC lockups got an assumed date|Follow-ons are `secondary_offering`; SPAC lockups without a date stay undated|
+|`EFFECT` notices counted the same shelf twice|`EFFECT` is not collected|
+|Every audited 10-K had a "material weakness" hit from standard auditor wording|0 hits for AAPL and GME, 7 to 19 for 14 filers that report a weakness|
+|The auditor section could include all notes to the financial statements|It ends at the auditor's signature line|

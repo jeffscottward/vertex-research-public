@@ -37,7 +37,6 @@ export const OPENBB_SEC_CATALYST_FORMS = [
   "S-3/A",
   "F-3",
   "424B5",
-  "EFFECT",
 ] as const;
 
 export const OPENBB_LOCKUP_BASES = [

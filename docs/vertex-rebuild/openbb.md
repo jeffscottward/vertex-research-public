@@ -691,12 +691,20 @@ by three keyless primary-source collectors (`docs/vertex-rebuild/designs/free-ed
 - `sec-forensic-filings` -> `openbb_sec_forensic_sections`: fetches primary SEC EDGAR 10-K and 10-Q
   HTML filings via `sec_guard` (Stage 8), extracts Item 1A Risk Factors, MD&A, and Auditor/Controls
   sections, hashes full section text, stores bounded excerpts, and counts 8 deterministic forensic
-  red-flag categories. Combined with `openbb_company_fundamentals` (Sloan accruals ratio and YoY
+  red-flag categories. A material weakness counts only when the filing states one, not the auditor's
+  standard "risk that a material weakness exists". Combined with `openbb_company_fundamentals` (Sloan accruals ratio and YoY
   share dilution) through `openbb.secForensicDiff` / MCP `openbb_sec_forensic_diff`.
-- `sec-equity-catalysts` -> `openbb_sec_equity_catalysts`: scans SEC EDGAR S-1/S-1/A/F-1/424B4 IPO
-  prospectuses (explicit prospectus lockup days vs labeled `assumed_180d`) and S-3/S-3ASR/424B5/F-3
-  shelf, ATM, secondary, and resale filings via `sec_guard` (Stage 9). Served through
-  `openbb.ipoLockupCalendar` / MCP `openbb_ipo_lockup_calendar`.
+- `sec-equity-catalysts` -> `openbb_sec_equity_catalysts`: reads the S-1, S-1/A, F-1, 424B4, S-3,
+  S-3ASR, S-3/A, F-3 and 424B5 filings of the tracked symbols and, market-wide, the IPO prospectuses of
+  the last 200 days (SEC full-text search, all pages) via `sec_guard` (Stage 9). Served through
+  `openbb.ipoLockupCalendar` / MCP `openbb_ipo_lockup_calendar`. Rules (`sec_catalyst_text.py`):
+  - A lockup window counts only when it runs from the prospectus or the offering. The 90-day waits of
+    Rules 144 and 701 and over-allotment options are not lockups. An IPO that states no window gets
+    `assumed_180d`; a SPAC lockup that runs from the business combination stays undated.
+  - Offerings of only debt (notes, bonds, debt shelves) dilute nobody and give no row.
+  - `offeringAmountUsd` and `sharesOffered` are null when the cover does not state them.
+  - SEC full-text search often answers HTTP 500; a page is tried up to 4 times. A full run takes about
+    2 minutes; at the 240 s job deadline it keeps the rows it has, tracked symbols and newest IPOs first.
 - `openbb.shortSqueezeDilution` / MCP `openbb_short_squeeze_dilution`: synthesizes stored FINRA
   short interest, FINRA Reg SHO daily short volume, SEC FTDs, SEC XBRL share count growth and cash
   runway, and active SEC S-3/ATM/lockup filings into transparent 0-100 squeeze and dilution scores.
