@@ -668,14 +668,15 @@ def option_error_kind(error):
 
 def option_quote_row(strike, right, holder):
     """The published row of one option snapshot. One rule: a row with an error has bid, ask and last null and
-    dataType as IB reported it (or null). A row with a bid and an ask (option_quote_complete; IB's "no bid" tick
-    counts as a bid and is published as bid null) is a good row, with or without tickSnapshotEnd and also after a
+    dataType as IB reported it (or null). A row with a bid and an ask (holder.complete: option_quote_complete, where
+    IB's "no bid" tick counts as a bid and is published as bid null; closing_quote_complete for the closing quotes,
+    where the ask is enough) is a good row, with or without tickSnapshotEnd and also after a
     warning code; last is null when it had not arrived. Without them, a warning code makes the row not_subscribed
     and the end of the window makes it timeout."""
     prices = holder.prices
     if holder.error is not None:
         label = option_error_kind(holder.error)
-    elif holder.warning is not None and not option_quote_complete(prices, holder.no_bid):
+    elif holder.warning is not None and not holder.complete(prices, holder.no_bid):
         label = "not_subscribed"
     elif holder.timed_out:
         label = "timeout"
@@ -2241,7 +2242,7 @@ class IbGateway:
         host, port = self._endpoint()
         self.ready.clear()
         self._client = EClient(_wrapper_class()(self))
-        self._client.connect(host, port, self.client_id)
+        self._open(host, port)
         if not self._client.isConnected():
             self.connect_failures += 1
             raise IbError("unavailable", "gateway API not reachable")
@@ -2253,6 +2254,9 @@ class IbGateway:
         self._session_opened()
         self.connect_failures = 0
         self.log("ib_connected", client_id=self.client_id)
+
+    def _open(self, host, port):
+        self._client.connect(host, port, self.client_id)
 
     def _session_opened(self):
         """Runs once per new connection, before its first request."""
@@ -2874,10 +2878,11 @@ class IbGateway:
                 break
         quotes.sort(key=lambda row: (row["strike"], row["right"]))
         self.log("ib_option_chain", symbol=req["symbol"], expiry=expiry, strikes=len(strikes), snapshots=len(quotes) + 1)
-        # A row that says "frozen" and has no price is an answer too: nobody quoted that contract at the close.
+        # A row that says "frozen" and has no price is an answer too: nobody quoted that contract at the close. A row
+        # that is still live has no closing quote yet.
         complete = len(quotes) == 2 * len(strikes) and all(
-            row["error"] in (None, "no_security_definition") or (row["error"], row["dataType"]) == ("timeout", "frozen")
-            for row in quotes)
+            row["error"] == "no_security_definition"
+            or (row["dataType"] == "frozen" and row["error"] in (None, "timeout")) for row in quotes)
         return {"expirations": definition["expirations"], "expiry": expiry,
                 "tradingClass": definition["tradingClass"], "multiplier": definition["multiplier"], "complete": complete,
                 "underlying": dict(under.prices, price=price, dataType=under.reported_type()), "quotes": quotes}
@@ -2898,6 +2903,19 @@ class ClosingGateway(IbGateway):
     # The option lock is held meanwhile. A handshake takes under 1 s; IB never answers one for an id that is in use.
     handshake_seconds = 4
     option_complete = staticmethod(closing_quote_complete)
+
+    def _open(self, host, port):
+        """connect() of the IB client waits for the server version without a limit. The option lock is held
+        meanwhile, so a gateway that accepts and stays silent would also stop the live option quotes: the socket is
+        closed after handshake_seconds, which ends connect()."""
+        client = self._client
+        late = threading.Timer(self.handshake_seconds, lambda: client.conn and client.conn.disconnect())
+        late.daemon = True
+        late.start()
+        try:
+            super()._open(host, port)
+        finally:
+            late.cancel()
 
     def _session_opened(self):
         try:
