@@ -89,7 +89,6 @@ vertex-research-public/
 │   ├── kernel-bridge/        # Bridge between host services and execution kernel
 │   ├── host/                 # Read-only Quant VPS host service (live exec disabled)
 │   ├── gateway/              # Broker/IBKR gateway service & Python test suite
-│   ├── ibkr-history/         # Historical market-data reader
 │   ├── market-data/          # Market data ingestion service
 │   ├── execution/            # Execution service adapters
 │   ├── control-client/       # Control-plane client library
