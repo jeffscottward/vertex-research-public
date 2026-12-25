@@ -263,7 +263,7 @@ describe("vertex-option-chain units", () => {
     expect(values(etfsService, "EnvironmentFile")).toEqual([
       "-%h/.config/vertex/option-chain.env",
     ]);
-    expect(values(etfsService, "TimeoutStartSec")).toEqual(["1200"]);
+    expect(values(etfsService, "TimeoutStartSec")).toEqual(["1700"]);
 
     const leadersService = read("vertex-option-chain-leaders.service");
     expect(values(leadersService, "ExecStart")).toEqual([

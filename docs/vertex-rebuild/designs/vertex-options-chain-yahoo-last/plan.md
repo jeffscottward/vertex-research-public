@@ -26,7 +26,7 @@ storage only: no order, arming, sizing or risk path.
 | `optionsChain.spread`, `optionsChain.expectedMove`, MCP readers of `chain` | the same merge | the same merge, never a stored quote |
 | Collector, Core 7 and 24 ETFs (`research/backtests/option-chain/snapshot.py`) | Yahoo first; stops when Yahoo refuses | IBKR and Quant Data first; whole chains from Vertex when Yahoo refuses |
 | Collector, 98 leaders | Yahoo only | nearest monthly IBKR first (`--ibkr-expiries 1`), the rest Yahoo |
-| Calibration (`calibrate.py`, CSVs) | Yahoo | Yahoo, else IBKR alone. One smile needs quotes of one time over all strikes, so the two are not mixed |
+| Calibration (`calibrate.py`, CSVs) | Yahoo | not changed: Yahoo only. One smile needs quotes of one time over all strikes. The IBKR strikes near the money do not reach the wing legs, so a run without Yahoo stores chains but measures nothing and exits 1 |
 | `cboe-option-iv` job (`services/openbb/vertex_openbb/jobs/cboe.py`) | Cboe, Yahoo only when Cboe fails | not changed: Yahoo is already the fallback |
 
 ## Decisions
@@ -41,6 +41,12 @@ storage only: no order, arming, sizing or risk path.
   `mixed`. Migration `0127` adds the nullable `quote_source`. Old rows stay null and are not taken as IBKR's.
 - **Open interest.** 3 of 42 positive Quant Data print values were lower than Yahoo and Nasdaq
   (`docs/data-sources-and-platform-roles.md`). The owner's order goes first; the tag shows the source.
+
+- **Cost of the collector runs.** The IBKR quote service answers one request at a time, up to 14 s with 60 strikes.
+  During the collector runs (11:15, 12:00, 12:30, 14:00, 15:00, 15:30 New York) a page request can get no IBKR quote
+  and then shows Yahoo's for up to 60 s. The leaders run asks for one expiry per stock for this reason.
+- **Stored quotes and other values.** A past price gives no lambda and no expected move. The page takes the expected
+  move from `optionsChain.expectedMove`, which uses the current quotes.
 
 ## Rollout order
 

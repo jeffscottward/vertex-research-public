@@ -1903,13 +1903,16 @@ def test_collect_gives_every_chain_from_vertex_when_yahoo_refuses(tmp_path: Path
     logs: list = []
     code = snapshot.collect(RefusedTicker, NOW, tmp_path, "fake", log=lambda *parts: logs.append(parts), api_client=api)
     summary = json.loads(next(tmp_path.glob("*/*/summary.json")).read_text())
-    assert (code, summary["errors"], summary["complete"]) == (0, {}, True)
+    # Every chain is stored, but the run is not a full one: nothing is measured from IBKR's strikes.
+    assert (code, summary["complete"], set(summary["errors"])) == (1, False, set(snapshot.SYMBOLS))
+    assert all(text.startswith("not measured, Yahoo gave no chain: ") and "ingest" not in text for text in summary["errors"].values())
     assert "429" in summary["yahooError"]
     assert set(RefusedTicker.asked) == {"SPY"}  # one refusal stops the requests to Yahoo
     assert {(p["underlying"], p["expiry"]) for p in api.posted} == {(s, e) for s in snapshot.SYMBOLS for e in listed}
     assert {q["quoteSource"] for p in api.posted for q in p["quotes"]} == {"ibkr"}
     assert "yahoo" not in {q["source"] for p in api.posted for q in p["quotes"]}
-    assert all(summary["symbols"][symbol] for symbol in snapshot.SYMBOLS)
+    assert not any(summary["symbols"].values())
+    assert {p["spot"] for p in api.posted} == {SPOT}
     assert list(tmp_path.glob("*/*/*.csv")) == []  # a CSV is a Yahoo chain; a backfill would tag it as one
 
 
@@ -1931,14 +1934,35 @@ def test_collect_takes_one_refused_symbol_from_vertex(tmp_path: Path, monkeypatc
     monkeypatch.setattr(snapshot.clock, "sleep", lambda seconds: None)
     listed = ("2026-12-18", "2027-01-15", "2028-01-21")
     api = VertexOnly(listed)
+    logs: list = []
     code = snapshot.collect(
         lambda symbol: RefusedTicker(symbol) if symbol == "GLD" else Ticker(symbol, listed=listed),
-        NOW, tmp_path, "fake", log=lambda *parts: None, api_client=api, symbols=("SPY", "GLD"), ibkr_expiries=1,
+        NOW, tmp_path, "fake", log=lambda *parts: logs.append(parts), api_client=api, symbols=("SPY", "GLD"), ibkr_expiries=1,
     )
-    assert code == 0
+    summary = json.loads(next(tmp_path.glob("*/*/summary.json")).read_text())
+    assert (code, set(summary["errors"]), summary["yahooError"]) == (1, {"GLD"}, None)
+    # The two expiries that neither source gave are named.
+    assert [expiry for expiry in listed if expiry in summary["errors"]["GLD"]] == list(listed[1:])
     # Only the nearest expiry of each symbol asks Vertex; Yahoo still gives the others of SPY.
     assert api.asked == [("SPY", listed[0]), ("GLD", listed[0])]
     assert [(p["underlying"], p["expiry"]) for p in api.posted] == [*(("SPY", e) for e in listed), ("GLD", listed[0])]
+
+
+def test_collect_stops_asking_yahoo_after_three_refused_symbols(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(snapshot.clock, "sleep", lambda seconds: None)
+    monkeypatch.setattr(RefusedTicker, "asked", [])
+    listed = ("2026-12-18", "2027-01-15", "2028-01-21")
+    api = VertexOnly(listed)
+    snapshot.collect(
+        lambda symbol: Ticker(symbol, listed=listed) if symbol in ("SPY", "DIA") else RefusedTicker(symbol),
+        NOW, tmp_path, "fake", log=lambda *parts: None, api_client=api,
+        symbols=("SPY", "QQQ", "IWM", "DIA", "GLD", "SLV", "USO", "TLT"),
+    )
+    summary = json.loads(next(tmp_path.glob("*/*/summary.json")).read_text())
+    # DIA answered, so the count starts again after it.
+    assert set(RefusedTicker.asked) == {"QQQ", "IWM", "GLD", "SLV", "USO"}
+    assert "429" in summary["yahooError"]
+    assert {p["underlying"] for p in api.posted} >= {"USO", "TLT"}
 
 
 def test_ingest_drops_the_quote_source_for_an_older_server_and_expiries_are_read() -> None:

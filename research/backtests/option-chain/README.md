@@ -48,7 +48,9 @@ and ask are stale; the run then writes nothing and exits 0.
 
 Failures exit 1, so the systemd unit shows them:
 
-- Yahoo sends no data for SPY (three attempts): nothing is written.
+- Yahoo sends no data for SPY (three attempts) and Vertex shows no live IBKR quote of SPY: nothing is written.
+- Yahoo refuses a symbol but Vertex has its chains: they are stored in Postgres, the symbol is `not measured`
+  in `errors`, and the run exits 1. After three refused symbols in a row the run stops asking Yahoo.
 - Strict mode (`--min-measured-ratio 1.0`, the default used by Core 7): any fetch or ingest failure or any
   expiry without usable quotes writes the rest with `"complete": false` and exits 1.
 - Extended-universe mode (`--min-measured-ratio <ratio>`, e.g. `0.90` for `leaders`, `0.75` for
@@ -71,7 +73,8 @@ Failures exit 1, so the systemd unit shows them:
   captured `(snapshotAt, underlying, expiry)` batch to `optionsChain.ingestSnapshot` (write key).
   Research agents read stored snapshots through `optionsChain.snapshot` (agent read key).
   When Yahoo refuses, the expiries, chains and spot come from Vertex, and live IBKR quotes of SPY prove
-  that the market is open. These chains have no CSV; `summary.json` names the reason in `yahooError`.
+  that the market is open. These chains have no CSV and are not measured (the IBKR strikes near the money do not reach the wing legs);
+  `summary.json` names the reason in `yahooError`.
 - **Local CSV mirror (`~/.local/share/vertex/option-chain/<New York day>/<HHMMSS>Z/`):** kept
   through phase-2 calibration (`calibrate.py`) and go-live candidate generation. `summary.json`
   measures `DTE_RANGE` (30–75 DTE) monthlies in `symbols`—falling back to the single nearest

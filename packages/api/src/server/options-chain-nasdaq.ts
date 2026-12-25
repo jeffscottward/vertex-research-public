@@ -10,7 +10,7 @@ import {
 import { readCappedText } from "./portfolio-monitor.ts";
 
 // Nasdaq public options-chain open-interest adapter (OptionsOpenInterestSource). Read-only
-// GET, no credentials, cookies or crumbs. Called only by optionsChain.chain when Yahoo Finance
+// GET, no credentials, cookies or crumbs. Called only by optionsChain.chain when Quant Data
 // lacks a positive open interest (>= 1) for at least one contract of the shown expiry.
 // Error messages are fixed safe texts: no URL, upstream bCodeMessage or raw body is exposed.
 

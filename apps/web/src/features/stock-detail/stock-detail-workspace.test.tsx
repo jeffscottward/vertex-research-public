@@ -1020,6 +1020,56 @@ describe("expected move on stock chart tab", () => {
     expect(failed.chain.chain.mock.calls.length).toBe(beforeCalls + 1);
   });
 
+  it("takes the expected move from the server when the table shows stored quotes", async () => {
+    const basis = (host: HTMLElement) =>
+      host.querySelector("[data-expected-move-bar]")?.textContent ?? "";
+    const live = spies();
+    await mount(workspace("NVDA", live));
+    expect(live.chain.expectedMove).not.toHaveBeenCalled();
+
+    // The market is closed: stored IBKR quotes in the table, Yahoo's closing quotes at the server.
+    const base = await createFakeOptionsChainGateway().chain({
+      symbol: "NVDA",
+    });
+    const past = (contract: (typeof base.rows)[number]["call"]) =>
+      contract === null
+        ? null
+        : {
+            ...contract,
+            sources: { ...contract.sources, quote: "stored" as const },
+          };
+    const closed = {
+      ...base,
+      rows: base.rows.map((row) => ({
+        ...row,
+        call: past(row.call),
+        put: past(row.put),
+      })),
+      storedQuotes: {
+        message: "Stored IBKR quotes are shown first.",
+        quoteCount: base.rows.length * 2,
+        snapshotAt: "2026-11-04T14:30:00.000Z",
+        source: "ibkr",
+      },
+    };
+    const gateways = spies();
+    gateways.chain.chain.mockResolvedValue(closed);
+    const host = await mount(workspace("NVDA", gateways));
+    expect(gateways.chain.expectedMove).toHaveBeenCalledExactlyOnceWith({
+      expiry: base.expiry,
+      symbol: "NVDA",
+    });
+    expect(basis(host)).toContain("ATM straddle mid");
+
+    // Without an answer of the server, the move of the shown chain stays.
+    const failing = spies();
+    failing.chain.chain.mockResolvedValue(closed);
+    failing.chain.expectedMove.mockRejectedValue(new Error("down"));
+    const failHost = await mount(workspace("NVDA", failing));
+    expect(basis(failHost)).toContain("±1σ move");
+    expect(basis(failHost)).not.toContain("ATM straddle mid");
+  });
+
   it("renders StockInspector empty strikes, null asks, and call/put flow prints cleanly", async () => {
     const baseChain = await createFakeOptionsChainGateway().chain({
       symbol: "NVDA",

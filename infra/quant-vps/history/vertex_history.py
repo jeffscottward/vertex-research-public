@@ -2812,14 +2812,19 @@ class IbGateway:
                 break
             window = None if len(waves) == 1 else OPTION_NEXT_WAVE_SECONDS if index else OPTION_FIRST_WAVE_SECONDS
             legs = [(strike, right) for strike in wave for right in ("C", "P")]
-            holders = self._snapshots([self._option_spec(inst, definition, expiry, strike, right)
-                                       for strike, right in legs], remaining, window=window)
-            rows = []
-            for (strike, right), holder in zip(legs, holders):
-                error = holder.error
-                if isinstance(error, IbError) and error.kind == "unavailable":
-                    raise error  # the gateway went away: not a per-contract problem
-                rows.append(option_quote_row(strike, right, holder))
+            try:
+                holders = self._snapshots([self._option_spec(inst, definition, expiry, strike, right)
+                                           for strike, right in legs], remaining, window=window)
+                lost = next((h.error for h in holders if isinstance(h.error, IbError) and h.error.kind == "unavailable"),
+                            None)
+                if lost is not None:
+                    raise lost  # the gateway went away: not a per-contract problem
+            except Exception as e:
+                if not quotes:
+                    raise
+                self.log("ib_option_wave_failed", symbol=req["symbol"], wave=index, kind=type(e).__name__)
+                break  # the rows of the waves before are good
+            rows = [option_quote_row(strike, right, holder) for (strike, right), holder in zip(legs, holders)]
             quotes += rows
             if all(row["error"] == "not_subscribed" for row in rows):
                 break

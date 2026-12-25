@@ -13,7 +13,8 @@ Data IV and open interest from optionsChain.chain first (Yahoo fills every gap) 
 Yahoo-only: calibration needs one set of quotes of one time over all strikes.
 
 When Yahoo refuses, the chains, the spot and the proof of an open market (live IBKR quotes of SPY)
-come from Vertex. Such a chain has no CSV; it is measured from its IBKR quotes alone.
+come from Vertex. Such a chain is stored in Postgres only: it has no CSV and is not measured, because the
+IBKR strikes near the money do not reach the wing legs. The run then exits 1.
 
 Implied volatility of a stored quote: Quant Data, else computed from quote mids (Black-76 on the
 put-call parity forward), else the vendor column when it is finite and above MIN_PROVIDER_IV.
@@ -91,6 +92,7 @@ MIN_PROVIDER_IV = 0.001
 MAX_IV = 100.0
 MAX_INT32 = 2_147_483_647
 MAX_INGEST_QUOTES = 4000
+YAHOO_REFUSALS_MAX = 3
 
 API_KEY_ENV = "VERTEX_AGENT_API_KEY"
 API_URL_ENVS = ("VERTEX_API_URL", "VERTEX_ORIGIN")
@@ -867,17 +869,14 @@ def chains_of(ticker, today: date) -> list:
     return chains
 
 
-def ibkr_rows(api_chain: Mapping[str, Any], right: str) -> list:
-    """The live IBKR quotes of one side of an optionsChain.chain answer, as rows that measure() reads."""
-    out = []
-    for entry in api_chain["rows"]:
-        contract = entry.get(right) if isinstance(entry, Mapping) else None
-        if not isinstance(contract, Mapping) or (contract.get("sources") or {}).get("quote") != "ibkr":
-            continue
-        strike, bid, ask = (_finite_nonneg(value) for value in (entry.get("strike"), contract.get("bid"), contract.get("ask")))
-        if strike and bid is not None and ask is not None:
-            out.append(SimpleNamespace(strike=strike, bid=bid, ask=ask, lastPrice=contract.get("last")))
-    return out
+def has_live_ibkr_quote(api_chain: Mapping[str, Any]) -> bool:
+    """True when a contract of an optionsChain.chain answer has a live IBKR bid and ask."""
+    return any(
+        isinstance(contract := entry.get(right), Mapping) and (contract.get("sources") or {}).get("quote") == "ibkr"
+        for entry in api_chain["rows"]
+        if isinstance(entry, Mapping)
+        for right in ("call", "put")
+    )
 
 
 class VertexChains:
@@ -889,7 +888,7 @@ class VertexChains:
         self._answers: dict[str, dict[str, Any] | None] = {}
 
     def targets(self, today: date) -> list[str]:
-        return target_expiries(self._client.expiries(self._symbol), today)[: self._limit]
+        return target_expiries(self._client.expiries(self._symbol), today)
 
     def get(self, expiry: str) -> dict[str, Any] | None:
         if expiry not in self._answers:
@@ -997,7 +996,7 @@ def live_ibkr_market(api_client: Any, today: date, log) -> bool:
     """True when Vertex shows a live IBKR quote of the probe: the option market trades now."""
     chains = VertexChains(api_client, PROBE, 1, log)
     try:
-        return any(ibkr_rows(answer, "call") for expiry in chains.targets(today) if (answer := chains.get(expiry)))
+        return any(has_live_ibkr_quote(answer) for expiry in chains.targets(today) if (answer := chains.get(expiry)))
     except OptionChainApiError as error:
         log(f"{PROBE}: Vertex gave no expiries either ({error})")
         return False
@@ -1071,6 +1070,7 @@ def collect(
         "symbols": {},
     }
     hard_errors: set[str] = set()
+    refused_in_a_row = 0  # symbols; at YAHOO_REFUSALS_MAX the run stops asking Yahoo
     for index, symbol in enumerate(target_symbols):
         if index > 0 and symbol_delay_s > 0:
             sleep(symbol_delay_s)
@@ -1085,40 +1085,36 @@ def collect(
             elif yahoo_error is None:
                 try:
                     chains, expiry_errors = fetch_chains(ticker, today, allow_one_sided=min_measured_ratio < 1.0)
+                    refused_in_a_row = 0
                 except Exception as error:  # noqa: BLE001 - yfinance raises many types
                     if vertex is None:
                         raise
                     symbol_yahoo_error = f"{type(error).__name__}: {error}"
+                    refused_in_a_row += 1
+                    if refused_in_a_row >= YAHOO_REFUSALS_MAX:
+                        yahoo_error = summary["yahooError"] = symbol_yahoo_error
+                        log(f"Yahoo failed for {refused_in_a_row} symbols in a row; the rest comes from Vertex")
             if symbol_yahoo_error is not None and vertex is not None:
                 try:
                     expiry_errors = {expiry: symbol_yahoo_error for expiry in vertex.targets(today)}
                 except OptionChainApiError as error:
                     raise RuntimeError(f"{symbol_yahoo_error}; Vertex: {error}") from None
-                if not any(vertex.get(expiry) for expiry in expiry_errors):
-                    raise RuntimeError(symbol_yahoo_error)
             summary["storedExpiries"][symbol] = [expiry for expiry, _ in chains]
             for expiry, chain in chains:  # the raw quotes first: a later failure must not lose them
                 for side, frame in (("calls", chain.calls), ("puts", chain.puts)):
                     frame.to_csv(out / f"{symbol}-{expiry}-{side}.csv", index=False)
-            chain_by_expiry = {expiry: chain for expiry, chain in chains}
+            spot = None  # without Yahoo: each stored chain has the spot of its Vertex answer
             if symbol_yahoo_error is None:
-                stored_expiries = [expiry for expiry, _ in chains]
-                spot = retry(lambda: float(ticker.fast_info["last_price"]))
-            else:
-                stored_expiries = [expiry for expiry in expiry_errors if vertex.get(expiry)]
-                spot = next((px for expiry in stored_expiries if (px := _finite_pos(vertex.get(expiry).get("spot")))), None)
-                if spot is None:
-                    raise RuntimeError(f"{symbol_yahoo_error}; Vertex gave no spot price")
-            summary["spots"][symbol] = spot
-
-            def sides(expiry: str, by_exp=chain_by_expiry, source=vertex) -> tuple[Any, Any]:
-                if expiry in by_exp:
-                    return by_exp[expiry].calls.itertuples(), by_exp[expiry].puts.itertuples()
-                return ibkr_rows(source.get(expiry), "call"), ibkr_rows(source.get(expiry), "put")
-
+                spot = summary["spots"][symbol] = retry(lambda: float(ticker.fast_info["last_price"]))
+            chain_by_expiry = {expiry: chain for expiry, chain in chains}
+            stored_expiries = [expiry for expiry, _ in chains]
             cal_expiries = calibration_expiries(stored_expiries, today)
             symbol_errors: list[str] = []
-            if not cal_expiries:
+            if symbol_yahoo_error is not None:
+                # The IBKR strikes near the money do not reach the wing legs of measure(): no calibration.
+                symbol_errors.append(f"not measured, Yahoo gave no chain: {symbol_yahoo_error}")
+                hard_errors.add(symbol)
+            elif not cal_expiries:
                 # A monthly inside the 30-75 DTE window can be absent from the listed near monthlies
                 # (for example 2027-01-15 at 29 DTE: 2027-03-19 is 92 DTE and 2028-01-21 is 400 DTE),
                 # while the chain itself is healthy. Extended mode must then report a soft gap, not a
@@ -1130,8 +1126,9 @@ def collect(
                 items, quote_error = _measure_calibration_expiries(
                     cal_expiries,
                     stored_expiries,
-                    lambda exp, sides=sides, px=spot: measure(
-                        *sides(exp),
+                    lambda exp, by_exp=chain_by_expiry, px=spot: measure(
+                        by_exp[exp].calls.itertuples(),
+                        by_exp[exp].puts.itertuples(),
                         px,
                         exp,
                         today,

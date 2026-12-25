@@ -2208,6 +2208,24 @@ class OptionChainTest(unittest.TestCase):
         gw._snapshots = spending
         chain = gw.fetch_option_chain({"symbol": "SPY", "expiry": None, "strikes": 60}, lambda: left["value"])
         self.assertEqual(len(chain["quotes"]), 48)  # underlying 4 s, two waves of 4 s, then 2 s are left
+        # a later wave that fails keeps the rows before it; the first one fails the request
+        for failing, count in ((3, 48), (2, 24), (1, None)):
+            gw = fake_gateway(sec_def=many, quotes={"STK": SPY_QUOTE})
+            waves, send = [], gw._snapshots
+
+            def broken(specs, *args, waves=waves, send=send, failing=failing, **kw):
+                waves.append(1)
+                if len(waves) == 1 + failing:
+                    raise vh.IbError("unavailable", "gateway lost")
+                return send(specs, *args, **kw)
+
+            gw._snapshots = broken
+            wanted = {"symbol": "SPY", "expiry": None, "strikes": 60}
+            if count is None:
+                with self.assertRaises(vh.IbError):
+                    gw.fetch_option_chain(wanted)
+            else:
+                self.assertEqual(len(gw.fetch_option_chain(wanted)["quotes"]), count)
         svc, gw, _c = chain_service(sec_def=many, quotes={"STK": SPY_QUOTE})
         gw._client.default_quote = NOT_SUBSCRIBED
         self.assertEqual(svc.option_chain(q(symbol="SPY", strikes="60"))[0], 502)
