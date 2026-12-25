@@ -306,8 +306,52 @@ describe("restart-when-idle.sh atomic symlink deploy & rollback", () => {
     expect(res.current).toBe(`releases/${h.prev.id}`);
   });
 
+  // The boundary minutes are in ../market-hours-guard.test.ts; these cases prove the wiring.
+  it.each([
+    ["2026-12-21 1 0959 EST", true, "data releases"],
+    ["2026-12-24 4 1600 EST", true, "early close keeps the earnings block"],
+    ["2026-12-09 3 1300 EST", true, "Fed decision day"],
+    ["2028-02-01 2 1300 EST", true, "no Fed calendar"],
+    ["2026-12-21 1 1200 UTC", true, "unknown time"],
+    ["2026-12-21 2 1200 EST", true, "wrong day of the week"],
+    ["2026-12-21 1 1000 EST", false, "after the data releases"],
+    ["2026-12-21 1 1900 EST", false, "after the earnings reports"],
+    ["2026-12-25 5 0830 EST", false, "NYSE holiday"],
+  ])("deploy blackout at %s: refused %s (%s)", (nyTime, refused) => {
+    const h = makeHarness({ nyTime });
+    expect(
+      h.run(["--dry-run"]).output.includes("market hours guard would refuse: ")
+    ).toBe(refused);
+  });
+
+  it("does not restart when a window opens after the first check", () => {
+    const h = makeHarness();
+    const clock = join(h.base, "clock");
+    writeFileSync(
+      clock,
+      `#!/usr/bin/env bash\nif [ -e "${clock}.used" ]; then echo "2026-12-21 1 0700 EST"; else touch "${clock}.used"; echo "2026-12-21 1 0659 EST"; fi\n`
+    );
+    chmodSync(clock, 0o755);
+    const res = h.run(["--deploy", h.newSha], { VERTEX_DEPLOY_NY_TIME: clock });
+    expect(res.status).toBe(14);
+    expect(res.output).toContain("data releases");
+    expect(res.current).toBe(`releases/${h.prev.id}`);
+  });
+
+  it("keeps the blackout on a holiday when the NYSE calendar cannot be read", () => {
+    const h = makeHarness({ nyTime: "2026-12-25 5 0830 EST" });
+    expect(
+      h.run(["--deploy", h.newSha], {
+        VERTEX_DEPLOY_NYSE_CALENDAR: join(h.base, "missing.txt"),
+      })
+    ).toMatchObject({
+      output: expect.stringContaining("NYSE calendar error"),
+      status: 14,
+    });
+  });
+
   it("enforces market hours guard (exit 14), bash version guard (exit 2), version guard (exit 9), migration guard (exit 15), and container guard (exit 7)", () => {
-    const market = makeHarness({ nyTime: "2026-12-21 1 1030 EST" });
+    const market = makeHarness({ nyTime: "2026-12-21 1 0830 EST" });
     expect(market.run(["--deploy", market.newSha]).status).toBe(14);
 
     const oldBash = makeHarness();

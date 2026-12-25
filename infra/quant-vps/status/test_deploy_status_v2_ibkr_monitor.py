@@ -102,12 +102,12 @@ class DeployStatusV2IbkrMonitorTests(unittest.TestCase):
         guard_snippet = f"set -euo pipefail\n{deploy_guard.group(0)}\nexit 0\n"
         for ny_time, expected_rc in (
             ("1 0830 EST", 3),
-            ("3 1200 EDT", 3),
-            ("5 1559 EDT", 3),
+            ("3 1300 EDT", 3),
+            ("5 1859 EDT", 3),
             ("6 1200 UTC", 3),
             ("bad", 3),
-            ("1 0829 EST", 0),
-            ("5 1600 EDT", 0),
+            ("1 0659 EST", 0),
+            ("5 1900 EDT", 0),
             ("6 1200 EST", 0),
             ("7 0900 EDT", 0),
         ):

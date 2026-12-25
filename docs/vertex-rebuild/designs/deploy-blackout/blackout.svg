@@ -1,0 +1,45 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 760 330"
+  font-family="sans-serif"
+  font-size="13"
+  role="img"
+  aria-label="Blocked New York hours before and after for web and engine restarts"
+>
+  <rect width="760" height="330" fill="#14171c" />
+  <text x="20" y="28" fill="#d9b45b" font-size="16">Before</text>
+  <text x="20" y="57" fill="#e6e6e6">Web, installers</text>
+  <rect x="150" y="40" width="576" height="24" rx="4" fill="#1f4d3a" />
+  <rect x="354.0" y="40" width="180.0" height="24" fill="#c0453f" />
+  <text x="20" y="89" fill="#e6e6e6">Engines</text>
+  <rect x="150" y="72" width="576" height="24" rx="4" fill="#1f4d3a" />
+  <rect x="318" y="72" width="216" height="24" fill="#c0453f" />
+  <text x="20" y="136" fill="#d9b45b" font-size="16">After</text>
+  <text x="20" y="165" fill="#e6e6e6">Web, installers</text>
+  <rect x="150" y="148" width="576" height="24" rx="4" fill="#1f4d3a" />
+  <rect x="318" y="148" width="72" height="24" fill="#c0453f" />
+  <rect x="534" y="148" width="72" height="24" fill="#c0453f" />
+  <text x="20" y="197" fill="#e6e6e6">on Fed days</text>
+  <rect x="150" y="180" width="576" height="24" rx="4" fill="#1f4d3a" />
+  <rect x="318" y="180" width="72" height="24" fill="#c0453f" />
+  <rect x="462" y="180" width="72" height="24" fill="#d08a2e" />
+  <rect x="534" y="180" width="72" height="24" fill="#c0453f" />
+  <text x="20" y="229" fill="#e6e6e6">Engines</text>
+  <rect x="150" y="212" width="576" height="24" rx="4" fill="#1f4d3a" />
+  <rect x="318" y="212" width="288" height="24" fill="#c0453f" />
+  <text x="150" y="258" fill="#aab" text-anchor="middle">00</text>
+  <text x="318" y="258" fill="#aab" text-anchor="middle">07</text>
+  <text x="390" y="258" fill="#aab" text-anchor="middle">10</text>
+  <text x="462" y="258" fill="#aab" text-anchor="middle">13</text>
+  <text x="534" y="258" fill="#aab" text-anchor="middle">16</text>
+  <text x="606" y="258" fill="#aab" text-anchor="middle">19</text>
+  <text x="726" y="258" fill="#aab" text-anchor="middle">24</text>
+  <rect x="150" y="285" width="14" height="14" fill="#c0453f" />
+  <text x="170" y="297" fill="#e6e6e6">blocked</text>
+  <rect x="250" y="285" width="14" height="14" fill="#d08a2e" />
+  <text x="270" y="297" fill="#e6e6e6">Fed decision</text>
+  <rect x="380" y="285" width="14" height="14" fill="#1f4d3a" />
+  <text x="400" y="297" fill="#e6e6e6">
+    allowed (trading day, New York time)
+  </text>
+</svg>

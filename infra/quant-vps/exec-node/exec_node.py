@@ -50,6 +50,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
+from zoneinfo import ZoneInfo
 
 PROJECT = "ibkr-nautilus-exec-node"
 OLD_ROOT = "/opt/vertex-quant"
@@ -1133,6 +1134,15 @@ def write_json(path: Path, data: Any) -> None:
     os.replace(tmp, path)
 
 
+def switch_window_problems(now: _dt.datetime) -> List[str]:
+    """The switch restarts the engine: not Monday to Friday 07:00-19:00 New York time (holidays included).
+    Rollback has no time check. The other engine restart route is docs/exec-safe-restart.md."""
+    local = now.astimezone(ZoneInfo("America/New_York"))
+    if local.isoweekday() <= 5 and 7 <= local.hour < 19:
+        return [f"engine restart block 07:00-19:00 New York time (now {local:%Y-%m-%d %H:%M %Z})"]
+    return []
+
+
 def switch_preflight(old_root: str, new_root: str) -> List[str]:
     """Everything that must hold before any service stops. Names only in the result."""
     problems: List[str] = []
@@ -1160,6 +1170,7 @@ def cmd_switch(args: argparse.Namespace, runner: Runner) -> int:
     result = run_gate(runner, old_root, new_root)
     print(json.dumps({"gate": {k: result[k] for k in ("ok", "problems", "recreate", "kept")}}, sort_keys=True))
     problems += result["problems"]
+    problems += switch_window_problems(_dt.datetime.now(_dt.timezone.utc))
     if problems:
         raise ExecNodeError("switch blocked: " + "; ".join(problems))
     stamp = _dt.datetime.now(_dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")

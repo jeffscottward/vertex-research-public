@@ -9,10 +9,10 @@ This folder runs the production build of the Vertex Research web app on QuantVPS
 - `Caddyfile`: `vertex-web-tailnet` proxy serving `https://<VERTEX_TAILNET_HOST>:3451` on the tailnet only.
 - `recreate-tailnet-proxies.sh`: validates and installs `Caddyfile` (`--caddyfile-only` reloads without proxy downtime).
 - `stage-release.sh`: stages a single immutable release `/opt/vertex-web/releases/<40-hex-sha>-<YYYYMMDDTHHMMSSZ>/` (~138 MB hardlinked: `apps/web/dist/`, `run-server.mjs`, minimal flat `node_modules/` with `vinext`, `pg` + 12 runtime deps, and `react`), runs a remote Node smoke check that loads `dist/server/index.js`, writes `RELEASE_SHA`, and updates `.staged-release`.
-- `restart-when-idle.sh`: **the only restart and deploy route for `vertex-web`**. Never run `systemctl restart vertex-web` directly. Preserves bash 5.3+, NYSE market-hours, `flock`, Nautilus worker pause, version ancestry, migration (`scripts/db-migrations-check.ts`), journald + `ss -tni` idle, health, and protected Docker container start-time guards. Flips `/opt/vertex-web/current` atomically via `ln -sfn ... current.next && mv -Tf current.next current`, and atomically rolls back on failed health check (marking failed release `FAILED`).
+- `restart-when-idle.sh`: **the only restart and deploy route for `vertex-web`**. Never run `systemctl restart vertex-web` directly. Preserves bash 5.3+, [deploy blackout](#deploy-blackout), `flock`, Nautilus worker pause, version ancestry, migration (`scripts/db-migrations-check.ts`), journald + `ss -tni` idle, health, and protected Docker container start-time guards. Flips `/opt/vertex-web/current` atomically via `ln -sfn ... current.next && mv -Tf current.next current`, and atomically rolls back on failed health check (marking failed release `FAILED`).
 - `prune-releases.sh`: two-phase pruner keeping the newest 5 healthy releases and newest 2 `FAILED` releases while protecting `current`, `.staged-release`, `*.staging`, and any release referenced via `/proc/<pid>/*`.
 - `nyse-calendar.txt`: NYSE holiday and early-close schedule read by `restart-when-idle.sh`.
-- `backfill-migrations-ledger.sh`: off-hours read/backfill tool for `drizzle.__drizzle_migrations` in `vertex-postgres`.
+- `backfill-migrations-ledger.sh`: read/backfill (writes only outside the [deploy blackout](#deploy-blackout)) tool for `drizzle.__drizzle_migrations` in `vertex-postgres`.
 
 ## Release layout on QuantVPS
 
@@ -33,9 +33,41 @@ This folder runs the production build of the Vertex Research web app on QuantVPS
 └── DEPLOYED_SHA                          # recorded after healthy restart
 ```
 
+## Deploy blackout
+
+Owner decision 2026-12-24 (owner Discord message (private)). All times are New York time.
+
+|Window|Days|Reason|Blocks|
+|---|---|---|---|
+|07:00-10:00|Monday to Friday|08:30 data releases|Installs, upgrades, deploys, web restarts, release pruning|
+|13:00-16:00|Fed decision days|Statement and press conference|The same|
+|16:00-19:00|Monday to Friday, early-close days included|Earnings reports|The same|
+|07:00-19:00|NYSE trading days|All of the above|Exec-engine restarts ([docs/exec-safe-restart.md](../../../docs/exec-safe-restart.md))|
+
+The start minute is blocked and the end minute is allowed. Weekends are open.
+
+- **One definition.** `../lib/deploy-blackout.sh` holds the windows and the Fed decision days. The web
+  scripts source it. Each installer that runs alone on QuantVPS carries the same bytes in its
+  `market-hours-guard` block; `../market-hours-guard.test.ts` fails when a copy differs. To change it,
+  edit the file and replace every block.
+- **Fail closed.** An unknown time is blocked. In a year without Fed dates, 13:00-16:00 is blocked on
+  every weekday. The Fed dates cover 2026 and 2027. Add 2028 from the
+  [Federal Reserve calendar](https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm) before
+  2028 starts. The Fed can move a meeting, so compare the dates when you do this.
+- **Holidays.** `restart-when-idle.sh` and the engine restart read `nyse-calendar.txt` and are open on
+  full-day NYSE closures. The installers count a holiday as a trading day.
+- **Start time.** The web restart checks again before it restarts, and the rig-side collector installers
+  check again after their build. The other installers check once, at the start: do not start one in the
+  last minutes before a window.
+- **Exceptions.** Rollbacks always run. `restart-when-idle.sh --allow-market-hours <reason>` needs an owner
+  decision. `recreate-tailnet-proxies.sh --repair` is only for a proxy that is down. `stage-release.sh`
+  has no guard because it copies files and restarts nothing.
+- **Pruning.** `prune-releases.sh` also keeps its own 09:15-16:05 block, so it runs on weekdays only from
+  19:00 to 07:00.
+
 ## Deploy a new web build
 
-Run on the rig outside US market hours (`08:30–16:00 ET` regular NYSE days, `08:30–13:00 ET` early-close days):
+Run on the rig outside the [deploy blackout](#deploy-blackout):
 
 1. Build the merged commit in a clean worktree:
 
@@ -66,7 +98,7 @@ Run on the rig outside US market hours (`08:30–16:00 ET` regular NYSE days, `0
 
 6. Verify live CSP header on `https://<VERTEX_TAILNET_HOST>:3451/` includes `script-src 'self' 'nonce-`.
 
-7. Prune old releases outside US trading hours:
+7. Prune old releases outside US trading hours and the [deploy blackout](#deploy-blackout):
 
    ```sh
    infra/quant-vps/web/prune-releases.sh --apply
@@ -84,4 +116,4 @@ Run on the rig outside US market hours (`08:30–16:00 ET` regular NYSE days, `0
 
 - `restart-when-idle.sh` never starts, stops, or restarts `ib-gateway`, `nautilus-trader`, `vertex-order-bridge`, `vertex-ibkr-recovery`, or any Docker container; it compares every container's `StartedAt` before and after the restart (exit 7 on drift).
 - `run-server.mjs` never runs as a privileged DB role; `ROLE_QUERY` enforces `vertex_web` least-privilege on every boot.
-- `prune-releases.sh --apply` refuses deletion during US trading hours (`09:15–16:05` ET) and `02:15–03:30 UTC`, renames candidates to `.prune-<id>` under `flock`, then deletes with `nice` + `ionice -c3` outside the lock.
+- `prune-releases.sh --apply` refuses deletion during the [deploy blackout](#deploy-blackout), US trading hours (`09:15–16:05` ET) and `02:15–03:30 UTC`, renames candidates to `.prune-<id>` under `flock`, then deletes with `nice` + `ionice -c3` outside the lock.

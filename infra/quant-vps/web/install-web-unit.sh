@@ -22,7 +22,7 @@
 #
 # Environment: VERTEX_WEB_UNIT_SSH (remote command prefix, default ssh to `quantvps`);
 #   VERTEX_WEB_UNIT_ALLOW_DIRTY=1 installs a unit file that differs from HEAD (tests only).
-# Exit codes: 0 done; 2 usage; 3 a prerequisite failed, nothing changed; 4 install or rollback failed.
+# Exit codes: 0 done; 2 usage; 3 a prerequisite failed or the deploy blackout, nothing changed; 4 install or rollback failed.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -152,6 +152,11 @@ if [ "$mode" != rollback ] && [ "${VERTEX_WEB_UNIT_ALLOW_DIRTY:-}" != 1 ] &&
   ! git -C "$here" diff --quiet HEAD -- vertex-web.service; then
   echo "NOT INSTALLED: infra/quant-vps/web/vertex-web.service differs from HEAD; commit it first" >&2
   exit 3
+fi
+if [ "$mode" = install ]; then
+  # Fail closed during the deploy blackout. --check and --rollback always run.
+  # shellcheck source=infra/quant-vps/lib/market-hours-guard.sh
+  source "$here/../lib/market-hours-guard.sh"
 fi
 read -r -a ssh_cmd <<<"${VERTEX_WEB_UNIT_SSH:-ssh -o BatchMode=yes -o ConnectTimeout=15 quantvps}"
 work="$(mktemp -d)"

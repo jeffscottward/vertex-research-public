@@ -73,7 +73,7 @@ describe("install-node-collector.sh shared helper", () => {
     }
   });
 
-  it("refuses live deploys during weekday market hours before calling SSH", () => {
+  it("refuses live deploys during the deploy blackout before calling SSH", () => {
     const dir = mkdtempSync(join(tmpdir(), "collector-guard-"));
     temps.push(dir);
     const sshSentinel = join(dir, "ssh-called");
@@ -87,7 +87,7 @@ describe("install-node-collector.sh shared helper", () => {
         encoding: "utf8",
         env: {
           ...process.env,
-          VERTEX_DEPLOY_NY_TIME: "3 1130 EDT",
+          VERTEX_DEPLOY_NY_TIME: "3 0830 EDT",
           [`${envPrefix}_ALLOW_DIRTY`]: "1",
           [`${envPrefix}_SSH`]: fakeSsh,
         },
@@ -100,7 +100,7 @@ describe("install-node-collector.sh shared helper", () => {
     }
   });
 
-  it("allows --build-only during weekday market hours because it never touches QuantVPS", {
+  it("allows --build-only during the deploy blackout because it never touches QuantVPS", {
     timeout: 60_000,
   }, () => {
     const dir = mkdtempSync(join(tmpdir(), "collector-build-"));
@@ -113,7 +113,7 @@ describe("install-node-collector.sh shared helper", () => {
       encoding: "utf8",
       env: {
         ...process.env,
-        VERTEX_DEPLOY_NY_TIME: "3 1130 EDT",
+        VERTEX_DEPLOY_NY_TIME: "3 0830 EDT",
         VERTEX_FLOW_ALLOW_DIRTY: "1",
       },
     });

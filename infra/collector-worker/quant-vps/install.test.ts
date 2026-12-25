@@ -59,19 +59,28 @@ const fakeHost = (
   return { base, calls, root };
 };
 
-const install = (host: FakeHost) =>
+const install = (host: FakeHost, nyTime = "6 1200 EST") =>
   spawnSync("bash", [script], {
     encoding: "utf8",
     env: {
       ...process.env,
       VERTEX_COLLECTOR_ALLOW_DIRTY: "1",
       VERTEX_COLLECTOR_SSH: join(host.base, "ssh"),
+      VERTEX_DEPLOY_NY_TIME: nyTime,
       VERTEX_INSTALL_ROOT: host.root,
       VERTEX_SYSTEMCTL: join(host.base, "systemctl"),
     },
   });
 
 describe("infra/collector-worker/quant-vps/install.sh", () => {
+  it("refuses during the deploy blackout before calling ssh", () => {
+    const host = fakeHost();
+    const blocked = install(host, "2 0830 EST");
+    expect(blocked.status).toBe(3);
+    expect(blocked.stdout).toContain("deploy blackout (");
+    expect(existsSync(host.calls)).toBe(false);
+  });
+
   it("builds a Node-parseable bundle, installs unit/bundle, and keeps *.prev on update", {
     timeout: 60_000,
   }, () => {

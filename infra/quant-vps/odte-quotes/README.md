@@ -13,7 +13,7 @@ collected that evening or lost.
 |`vertex-odte-quotes-check.{service,timer}`|Weekdays 20:30 ET: one #omp-alerts notice per missed weekday of the last 7 days|
 |`resolve-gateway.sh`|Writes the ib-gateway bridge address to `/run/vertex-odte-quotes/gateway` (read-only `docker inspect`)|
 |`vertex-odte-quotes-pull.{service,timer}`|Rig user timer, weekdays 21:00 ET: `rsync` copy to `~/.local/share/vertex/odte-quotes/`|
-|`install.sh`|Run on the rig: tests on QuantVPS, backup, install, enable the timers. Refuses 08:30-16:00 ET on weekdays|
+|`install.sh`|Run on the rig: tests on QuantVPS, backup, install, enable the timers. Refuses during the [deploy blackout](../web/README.md#deploy-blackout)|
 
 Data: `/var/lib/vertex-odte-quotes/<YYYY-MM-DD>/` holds `status.txt` (`state=complete|no_expiry|partial`),
 `manifest.csv`, `underlying.csv.gz` (SPY 1-minute `TRADES`) and one `SPY-<YYYYMMDD>-<C|P>-<strike>.csv.gz`

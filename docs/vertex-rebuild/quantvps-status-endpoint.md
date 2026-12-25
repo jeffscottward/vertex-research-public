@@ -400,4 +400,4 @@ Then remove `VERTEX_DEPLOY_STATUS_URL` and `VERTEX_DEPLOY_STATUS_TOKEN` from the
 ## Rotate the token
 
 1. Write the new value to `/opt/vertex-status/token.env` and to the rig `.dev.vars`.
-2. Run `docker restart vertex-status vertex-status-tailnet`. This restarts the status containers only.
+2. Run `docker restart vertex-status vertex-status-tailnet` outside the [deploy blackout](../../infra/quant-vps/web/README.md#deploy-blackout). This restarts the status containers only.

@@ -8,7 +8,7 @@
 #   infra/quant-vps/web/backfill-migrations-ledger.sh [--dry-run] [--sha <commit>]
 #
 # Modes:
-#   default     Enforces the fail-closed weekday 08:30-16:00 ET market-hours guard before any SSH
+#   default     Enforces the fail-closed deploy blackout (lib/market-hours-guard.sh) before any SSH
 #               call, validates every journal migration is structurally applied and vertex_web
 #               privileges match vertex_research, inserts missing (hash, created_at) rows in one
 #               transaction (`psql -X -v ON_ERROR_STOP=1 --single-transaction`), and re-verifies
@@ -20,7 +20,7 @@
 # Exit codes:
 #   0  Backfilled and verified, already complete (no-op), or --dry-run succeeded
 #   2  Usage, git, or checker invocation error
-#   3  Market-hours guard refused (weekday 08:30-16:00 ET or unknown time)
+#   3  Market-hours guard refused (deploy blackout or unknown time)
 #   4  Preflight refused (structurally unapplied migration or vertex_web role drift; nothing changed)
 #   5  SSH or psql error
 #   6  Post-backfill verification failed
@@ -82,7 +82,7 @@ if [ "$dry_run" -eq 1 ]; then
     echo "dry-run: market hours guard would allow"
   fi
 else
-  # Fail closed during weekday market hours (08:30-16:00 ET) before any SSH call.
+  # Fail closed during the deploy blackout before any SSH call.
   # shellcheck source=infra/quant-vps/lib/market-hours-guard.sh
   source "$SCRIPT_DIR/../lib/market-hours-guard.sh"
 fi
