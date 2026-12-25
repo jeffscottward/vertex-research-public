@@ -1164,6 +1164,65 @@ describe("computeEconomicDashboard domain engine", () => {
       marketOnlyOut.pillars.find((p) => p.id === "Liquidity")?.marketDirection
     ).toBe("Tightening");
 
+    // 5b. The latest month has no official figures: name the last month that has them, do not claim missing history
+    const officialUntil = (last: string, keep: readonly string[] = []) => {
+      const { macroSeries } = buildFullFixture({
+        growthSlope: 1,
+        inflationSlope: -1,
+      });
+      return new Map(
+        [...macroSeries].map(([id, entry]) => [
+          id,
+          {
+            points: keep.includes(id)
+              ? entry.points
+              : entry.points.filter((p) => p.date.slice(0, 7) <= last),
+            unit: entry.unit,
+          },
+        ])
+      );
+    };
+    const dashboardWith = (
+      macroSeries: ReadonlyMap<string, RawMacroSeriesInput>,
+      daily: ReadonlyMap<string, readonly DatePoint[]>
+    ) =>
+      computeEconomicDashboard({
+        asOf: AS_OF,
+        calendarEvents: [],
+        cotEs: [],
+        dailySeries: daily,
+        generatedAt: GENERATED_AT,
+        macroSeries,
+      });
+    const fullDaily = buildFullFixture().dailySeries;
+    const lateInflation = dashboardWith(
+      officialUntil("2026-11", ["GACDISA066MSFRBNY", "UMCSENT"]),
+      fullDaily
+    );
+    expect(lateInflation.summary.headline).toMatch(
+      /^Official growth and inflation data runs through November 2026; market prices point to /
+    );
+    const lateInflationPillar = lateInflation.pillars.find(
+      (p) => p.id === "Inflation"
+    );
+    expect(lateInflationPillar?.dataDirection).toBe("Insufficient data");
+    expect(lateInflationPillar?.summary).toMatch(
+      /^Official .+ data runs through November 2026; market pricing signals /
+    );
+    // A feed that stopped months ago shows its real last month.
+    expect(
+      dashboardWith(officialUntil("2026-08"), fullDaily).summary.headline
+    ).toContain("data runs through August 2026;");
+    // A single market series sets the latest month, so there is no market regime.
+    expect(
+      dashboardWith(
+        officialUntil("2026-11"),
+        new Map([["CPER", fullDaily.get("CPER") ?? []]])
+      ).summary.headline
+    ).toBe(
+      "Official growth and inflation data runs through November 2026; market-pricing signals are still building."
+    );
+
     // 6. Sharp last-month regime flip across multiple pillars (triggers biggestMoves sort + Inflation favorable + streak break + Falling toward fear + in-sync gap + neutral sentiment input)
     const flipFixture = buildFullFixture({
       growthSlope: 1,
