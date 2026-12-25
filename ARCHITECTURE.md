@@ -72,7 +72,7 @@ Production Vertex Research runs on a single QuantVPS Linux host alongside a sepa
 | Live IBKR read-only bridges | Standalone host systemd units (`vertex-history`, `vertex-portfolio`, `vertex-odte-quotes`) | `infra/quant-vps/history/`, `infra/quant-vps/portfolio/`, `infra/quant-vps/odte-quotes/` | Installers enforce the fail-closed [deploy blackout](infra/quant-vps/web/README.md#deploy-blackout) |
 | Live IBKR recovery & arm signer | Standalone host systemd unit (`vertex-ibkr-recovery`) | `infra/quant-vps/recovery/` | Explicit human recovery trigger only; installer (`install-recovery.sh`) enforces the fail-closed [deploy blackout](infra/quant-vps/web/README.md#deploy-blackout) |
 | Offline research & market data workers | Rig systemd user workers (`services/research`, `services/openbb`) | `infra/research-worker/`, `infra/openbb/` | Nautilus backtests and OpenBB ingestion run off QuantVPS |
-| Unwired rebuild services | Not deployed in `infra/quant-vps/` (`services/ibkr-history` is source-only and skipped by CI) | [`docs/native-services.md`](docs/native-services.md) | Maintained behind contract/unit tests pending per-service cutover or archive decisions |
+| Unwired rebuild services | Not deployed in `infra/quant-vps/` | [`docs/native-services.md`](docs/native-services.md) | Maintained behind contract/unit tests pending per-service cutover or archive decisions |
 
 ## SDLC agent graph
 
