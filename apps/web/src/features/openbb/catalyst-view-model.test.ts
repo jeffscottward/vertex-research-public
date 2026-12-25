@@ -27,6 +27,7 @@ import {
   missingSectionsText,
   newestEventsFirst,
   offeringText,
+  QUADRANT_LABELS,
   scoreView,
   sentenceChangeText,
   signalsText,
@@ -72,9 +73,11 @@ describe("lastRunText", () => {
       hasRows = true
     ) => lastRunText(runOf(status, rowsWritten), "fed-fomc-text", hasRows);
     expect(lastRunText([], "fed-fomc-text", true)).toBeNull();
-    expect(run("ok", 12)).toBe("Last collected Dec 23, 6:10 AM ET.");
+    expect(run("ok", 12)).toBe(
+      "The collector job last stored rows Dec 23, 6:10 AM ET."
+    );
     expect(run("partial", 12)).toBe(
-      "Last collected Dec 23, 6:10 AM ET, with warnings."
+      "The collector job last stored rows Dec 23, 6:10 AM ET, with warnings."
     );
     for (const status of ["partial", "failed"] as const) {
       expect(run(status, 0)).toBe(
@@ -160,7 +163,7 @@ describe("calendar texts", () => {
     expect(day(5, "2026-12-28")).toBe("2026-12-28 (in 5 days)");
     expect(day(0, "2026-12-23")).toBe("2026-12-23 (today)");
     expect(day(-1, "2026-12-22")).toBe("2026-12-22 (1 day ago)");
-    expect(day(null, null)).toBe("No date yet");
+    expect(day(null, null)).toBe("No date in this filing");
   });
 
   it("says where a lockup comes from, and why one is missing", () => {
@@ -174,7 +177,7 @@ describe("calendar texts", () => {
       "Runs from the business combination"
     );
     expect(lockupText(catalyst({ ...noWindow, formType: "S-1" }))).toBe(
-      "No window found, IPO not priced yet"
+      "No window found in this pre-pricing filing"
     );
     expect(lockupText(OFFERING)).toBe("Not an IPO lockup");
   });
@@ -290,6 +293,15 @@ describe("red flag texts", () => {
 });
 
 describe("squeeze and dilution texts", () => {
+  it("does not call a moderate dilution score low", () => {
+    const reply = squeezeReply({ catalysts: [OFFERING], fundamentals: [] });
+    expect(reply.dilutionBand).toBe("moderate");
+    expect(reply.quadrant).toBe("squeeze_with_low_dilution");
+    expect(QUADRANT_LABELS[reply.quadrant]).toBe(
+      "Squeeze pressure, dilution not elevated"
+    );
+  });
+
   it("names every factor of the scorer and keeps a code it has no name for", () => {
     const { factors } = squeezeReply({
       ftd: [

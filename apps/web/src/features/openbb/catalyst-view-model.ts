@@ -47,7 +47,8 @@ const plural = (count: number, noun: string): string =>
   `${count.toLocaleString("en-US")} ${noun}${count === 1 ? "" : "s"}`;
 
 /**
- * When the job last stored rows, or null without a stored run. A run that stored nothing (a failed
+ * When the job last stored rows, or null without a stored run. It dates the job, not each row of
+ * the panel: one run covers many symbols and can miss some. A run that stored nothing (a failed
  * or blocked one, or a partial one whose reads all failed) is not a collection, so any rows of the
  * panel are older than it.
  */
@@ -61,8 +62,8 @@ export const lastRunText = (
   const at = nyDateTime(run.finishedAt);
   if (run.rowsWritten > 0)
     return run.status === "ok"
-      ? `Last collected ${at}.`
-      : `Last collected ${at}, with warnings.`;
+      ? `The collector job last stored rows ${at}.`
+      : `The collector job last stored rows ${at}, with warnings.`;
   return `The collector run of ${at} stored no rows.${hasRows ? " These rows are from an earlier run." : ""}`;
 };
 
@@ -183,12 +184,13 @@ export const KIND_LABELS: Readonly<Record<CatalystKind, string>> = {
   shelf_registration: "Shelf registration",
 };
 
-/** The event day and its distance from today; an IPO that has no date yet says so. */
+/** The event day and its distance from today; a filing that gives no date says so, also when a later filing of the company gives one. */
 export const eventDayText = (
   item: Pick<CalendarItem, "daysUntilEvent" | "eventDate">
 ): string => {
   const { daysUntilEvent, eventDate } = item;
-  if (eventDate === null || daysUntilEvent === null) return "No date yet";
+  if (eventDate === null || daysUntilEvent === null)
+    return "No date in this filing";
   if (daysUntilEvent === 0) return `${eventDate} (today)`;
   return daysUntilEvent > 0
     ? `${eventDate} (in ${plural(daysUntilEvent, "day")})`
@@ -210,7 +212,7 @@ export const lockupText = (
   if (item.lockupDays === null)
     return item.formType === "424B4"
       ? "Runs from the business combination"
-      : "No window found, IPO not priced yet";
+      : "No window found in this pre-pricing filing";
   return item.lockupBasis === "assumed_180d"
     ? `${item.lockupDays} days, assumed (none found)`
     : `${item.lockupDays} days, from the prospectus`;
@@ -348,14 +350,15 @@ export const accountingRows = (
 
 // ── Short squeeze and dilution ──────────────────────────────────────────────
 
+/** The API calls a score below 45 low here, which includes the "Moderate" band. */
 export const QUADRANT_LABELS: Readonly<
   Record<OpenbbShortSqueezeDilutionOutput["quadrant"], string>
 > = {
   dilution_overhang: "Dilution overhang",
   insufficient_data: "Too few signals to classify",
-  quiet: "No strong squeeze or dilution pressure",
+  quiet: "Neither squeeze nor dilution is elevated",
   squeeze_capped_by_dilution: "Squeeze pressure, capped by dilution",
-  squeeze_with_low_dilution: "Squeeze pressure with low dilution",
+  squeeze_with_low_dilution: "Squeeze pressure, dilution not elevated",
 };
 
 const FACTOR_LABELS: Readonly<Record<string, string>> = {

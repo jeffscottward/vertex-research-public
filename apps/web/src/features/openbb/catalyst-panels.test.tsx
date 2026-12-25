@@ -271,9 +271,11 @@ describe("MarketCatalysts", () => {
       }),
     ]);
     expect(text(container, "fomc-statement")).toContain(
-      "Last collected Dec 23, 6:10 AM ET."
+      "The collector job last stored rows Dec 23, 6:10 AM ET."
     );
-    expect(text(container, "fomc-projections")).toContain("Last collected");
+    expect(text(container, "fomc-projections")).toContain(
+      "job last stored rows"
+    );
     const lockups = text(container, "ipo-lockups");
     // The day the server counts from is not the age of the rows.
     expect(lockups).toContain("Days counted from 2026-12-23");
@@ -456,11 +458,57 @@ describe("StockCatalysts", () => {
       ]
     );
     expect(text(container, "red-flags-10-k")).toContain(
-      "Last collected Dec 23, 6:10 AM ET."
+      "The collector job last stored rows Dec 23, 6:10 AM ET."
     );
     expect(text(container, "symbol-offerings")).toMatch(
       /stored for the last 365 days\.The collector run of Dec 23, 6:10 AM ET stored no rows\.$/u
     );
+  });
+
+  it("describes a pre-pricing filing beside the priced one of the same company", async () => {
+    const container = await stock({
+      ipoLockupCalendar: async () =>
+        calendarReply([
+          LOCKUP,
+          catalyst({
+            accessionNumber: "0001999999-26-000002",
+            eventDate: null,
+            filedOn: "2026-06-01",
+            formType: "S-1",
+            lockupBasis: null,
+            lockupDays: null,
+          }),
+        ]),
+    });
+    const [priced, registration] = [
+      ...bodyRows(container, "symbol-offerings"),
+    ].map((row) => row.textContent);
+    expect(priced).toContain("2026-12-28 (in 5 days)");
+    expect(registration).toContain("No date in this filing");
+    expect(registration).toContain(
+      "No window found in this pre-pricing filing"
+    );
+  });
+
+  it("does not speak of rows below when a blocked job left the panel empty", async () => {
+    const blocked = {
+      blocked: {
+        attempts: 2,
+        nextRetryAt: new Date("2026-12-23T18:00:00.000Z"),
+        since: new Date("2026-12-23T10:00:00.000Z"),
+      },
+      rowsWritten: 0,
+      status: "blocked_upstream" as const,
+    };
+    const runs = [runOf("sec-forensic-filings", blocked)];
+    const shown = text(await stock({}, runs), "red-flags-10-k");
+    expect(shown).toContain("The rows below are from the last good run.");
+    const empty = text(
+      await stock({ secForensicDiff: async () => forensicReply([], []) }, runs),
+      "red-flags-10-k"
+    );
+    expect(empty).toContain("Blocked upstream:");
+    expect(empty).not.toContain("The rows below");
   });
 
   it("keeps one form and the accounting checks when the other form fails", async () => {

@@ -164,7 +164,7 @@ const FomcStatementBlock = ({
   <Block
     date={diff?.currentMeetingDate ?? null}
     id="fomc-statement"
-    notices={[blockedNotice(runs, "fed-fomc-text")]}
+    notices={[blockedNotice(runs, "fed-fomc-text", diff !== null)]}
     title="FOMC statement changes"
   >
     {diff === null ? (
@@ -218,7 +218,7 @@ const FomcDotsBlock = ({
     <Block
       date={shift?.currentMeetingDate ?? null}
       id="fomc-projections"
-      notices={[blockedNotice(runs, "fed-fomc-text")]}
+      notices={[blockedNotice(runs, "fed-fomc-text", shift !== null)]}
       title="Fed projection medians (SEP)"
     >
       <DataTable
@@ -321,7 +321,7 @@ const CalendarBlock = ({
       // The reply names today, not the age of its rows, so there is no as-of date.
       description={`Days counted from ${reply.asOfDate}`}
       id={id}
-      notices={[blockedNotice(runs, CATALYST_JOB)]}
+      notices={[blockedNotice(runs, CATALYST_JOB, items.length > 0)]}
       title={title}
     >
       <CalendarTable
@@ -500,7 +500,7 @@ const RedFlagsBlock = ({
       date={currentFiling?.filedOn ?? null}
       id={`red-flags-${form.toLowerCase()}`}
       notices={[
-        blockedNotice(runs, "sec-forensic-filings"),
+        blockedNotice(runs, "sec-forensic-filings", currentFiling !== null),
         currentFiling === null
           ? null
           : missingSectionsText(data.missingSections),
