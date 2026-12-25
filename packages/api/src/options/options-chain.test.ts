@@ -9,7 +9,15 @@ import type {
   Repositories,
 } from "@darkfactory/db/server";
 import { ORPCError } from "@orpc/client";
-import { afterEach, describe, expect, it, type Mock, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type Mock,
+  vi,
+} from "vitest";
 
 import { createApiClient } from "../client.ts";
 import {
@@ -49,10 +57,19 @@ import { OPTIONS_CHAIN_PRIORITY } from "./options-chain-merge.ts";
 
 const NOW = new Date("2026-11-04T20:00:00.000Z");
 
+// Nasdaq is asked when Quant Data misses open interest. A test without a Nasdaq fake must not reach
+// the real site: it answers a workstation and hangs on a CI runner.
+beforeEach(() => {
+  vi.stubGlobal("fetch", () =>
+    Promise.reject(new Error("No network in unit tests"))
+  );
+});
+
 afterEach(() => {
   setOptionsChainForTesting();
   setOptionsAnalyticsForTesting({});
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 // Recorded-shape Yahoo document with fictional values (symbol DEMO, spot 100).
