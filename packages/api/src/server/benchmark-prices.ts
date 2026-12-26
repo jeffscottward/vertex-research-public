@@ -17,19 +17,20 @@ export type PriceSeries = Readonly<{
 }>;
 
 /**
- * Daily closes of the benchmark from the first to the last of `times`. The closes leave dividends
+ * Daily closes of the benchmark from the first to the last day of `equities`. The closes leave dividends
  * out, like the bars of the engine, so a run that always holds the benchmark has an alpha of 0.
  * Without prices the caller still answers; only its edge test does not.
  */
 export const loadBenchmark = async (
   repository: MarketDailySeriesRepository | undefined,
-  times: readonly number[]
+  equities: readonly (readonly Readonly<{ t: number }>[])[]
 ): Promise<PriceSeries> => {
   if (repository === undefined)
     return {
       points: null,
       reason: storageNotConfiguredMessage("Daily series"),
     };
+  const times = equities.flatMap((equity) => equity.map((point) => point.t));
   let columns: MarketDailyColumns | undefined;
   try {
     columns = (

@@ -72,10 +72,7 @@ export const loadMeasured = async (
     symbol === PORTFOLIO_RISK_BENCHMARK
       ? underlying
       : load(PORTFOLIO_RISK_BENCHMARK, () =>
-          loadBenchmark(
-            stores.marketDailySeries,
-            points.map((point) => point.t)
-          )
+          loadBenchmark(stores.marketDailySeries, [points])
         );
   return measureCandidate(points, await underlying, await market, timeframe);
 };

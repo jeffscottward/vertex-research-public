@@ -878,10 +878,8 @@ const combine = api.backtestRuns.combine
     }
     const benchmark = await loadBenchmark(
       dependencies.marketDailySeries,
-      runs.flatMap((run) =>
-        (run.report as unknown as BacktestRunReportOutput).equity.map(
-          (point) => point.t
-        )
+      runs.map(
+        (run) => (run.report as unknown as BacktestRunReportOutput).equity
       )
     );
     try {
