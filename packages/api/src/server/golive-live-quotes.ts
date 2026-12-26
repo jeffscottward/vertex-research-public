@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { GoLiveQuote } from "../contracts/golive-drafts.ts";
+import { rememberOrderQuotes } from "./order-quote-book.ts";
 
 // Live IBKR option quotes for the go-live drafts (GO-LIVE 4 step 1, owner 2026-11-12).
 // READ-ONLY: the reader asks the loopback bridge POST /quotes (market-watch-bot, card
@@ -61,14 +62,17 @@ const BridgeQuotesSchema = z.object({
 
 type BridgeLeg = z.infer<typeof BridgeLegSchema>;
 
+const live = (leg: BridgeLeg, want: GoLiveQuoteLeg): boolean =>
+  leg.dataType === "live" &&
+  leg.expiry === want.expiry &&
+  leg.right === want.right &&
+  leg.strike === want.strike;
+
 const usable = (
   leg: BridgeLeg,
   want: GoLiveQuoteLeg
 ): leg is BridgeLeg & { ask: number; bid: number } =>
-  leg.dataType === "live" &&
-  leg.expiry === want.expiry &&
-  leg.right === want.right &&
-  leg.strike === want.strike &&
+  live(leg, want) &&
   leg.bid !== null &&
   leg.ask !== null &&
   leg.bid > 0 &&
@@ -190,6 +194,24 @@ export const createBridgeQuotesReader = (
     const asOf = new Date(parsed.data.asOf);
     if (Number.isNaN(asOf.getTime())) return none;
     const legs = parsed.data.legs;
+    // The order capture uses the raw live rows, also a one-sided or crossed one.
+    const asked = spreads.flatMap((spread) => [spread.long, spread.short]);
+    rememberOrderQuotes(
+      legs.flatMap((leg, index) => {
+        const want = asked[index];
+        return want !== undefined && live(leg, want)
+          ? [
+              {
+                ...want,
+                ask: leg.ask,
+                bid: leg.bid,
+                quoteAt: asOf,
+                source: "ibkr-bridge" as const,
+              },
+            ]
+          : [];
+      })
+    );
     const quotes = new Map<number, GoLiveQuote>();
     for (const [index, spread] of spreads.entries()) {
       const quote = spreadQuote(
