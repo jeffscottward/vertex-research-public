@@ -102,7 +102,8 @@ export const RunMarketEdgePanel = ({
         Alpha is the return that {symbol} does not explain. An alpha above 0
         with t below 3 is unproven. {symbol} is without dividends and the
         risk-free rate is 0, so the alpha of a result that counts dividends
-        reads too high. This compares with {symbol} only; Portfolio Combos also
+        reads too high. An equity value stamped at midnight counts as the close
+        of that date. This compares with {symbol} only; Portfolio Combos also
         tests against the other runs. Research only; it does not authorize a
         trade.
       </p>

@@ -35,6 +35,7 @@ describe("RunMarketEdgePanel", () => {
     expect(text).toContain("Alpha per year 2.10% (t 1.3)");
     expect(text).toContain("Returns 1,781");
     expect(text).toContain("Years 15.1");
+    expect(text).toContain("midnight counts as the close of that date");
     expect(text).toContain("does not authorize a trade");
     expect(text).not.toContain("missing");
     const edge = { ...(ready.edge as NonNullable<RunMarketEdge["edge"]>) };

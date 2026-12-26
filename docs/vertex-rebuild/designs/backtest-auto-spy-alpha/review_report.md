@@ -27,3 +27,11 @@ A second fresh-context reviewer read the full diff at `6a34031c`. Verdict: one P
 | 6 | The fix of finding 1 left one branch without a test | P2 | Fixed: the branch is gone, and a detail test covers equity marked at the open |
 
 CI then found one more effect: the new field changed the answer of the agent tool `backtest_runs_get`, so three recorded evals (H4.1 to H4.3) were stale. The tool now leaves the field out.
+
+A third fresh-context reviewer read the full diff at `4df7cd8c` against the base. Verdict: correct, no P0 to P2 findings.
+
+| # | Finding | Severity | Decision |
+| --- | --- | --- | --- |
+| 1 | An agent that stamps the close of a day at the next midnight, on every calendar day, is compared one day late and gets a false alpha | P3, suspicion | Answered on the panel: a midnight value counts as the close of that date. No producer in the repository stamps this way, and after parsing a midnight time and a date are the same number. |
+
+PR #720 moved `loadBenchmark` to `packages/api/src/server/benchmark-prices.ts` at the same time. The merge keeps that one copy; `market-benchmark.ts` only holds `loadRunMarketEdge`.
