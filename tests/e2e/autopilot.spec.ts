@@ -263,6 +263,12 @@ test("an operator runs a campaign and sends a verified candidate to paper", asyn
   await gated.locator("tbody tr").first().getByRole("button").click();
   const tearsheet = page.getByRole("region", { name: "Candidate tearsheet" });
   await expect(tearsheet.getByText("Gate checklist")).toBeVisible();
+  // 900 daily bars hold about one year of out-of-sample returns: no estimate, with the reason.
+  const measured = tearsheet.getByRole("region", {
+    name: "Alpha and marginal value",
+  });
+  await expect(measured.getByText("Alpha per year over TEST")).toBeVisible();
+  await expect(measured.getByText(/^Too short: /u).first()).toBeVisible();
   await expect(
     tearsheet.getByText(/^Deflated Sharpe ratio: (pass|fail)$/u)
   ).toBeVisible();

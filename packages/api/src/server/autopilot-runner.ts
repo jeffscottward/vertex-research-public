@@ -431,8 +431,9 @@ const failure = async (
   };
 };
 
-const loadBars = async (
-  dependencies: AutopilotRunnerDependencies,
+/** The stored bars that a campaign runs on; null when there are none. */
+export const loadBars = async (
+  dependencies: Pick<AutopilotRunnerDependencies, "marketBars">,
   campaign: AutopilotCampaignRecord
 ): Promise<BarColumns | null> => {
   if (campaign.timeframe !== "1d" && campaign.timeframe !== "1m") return null;

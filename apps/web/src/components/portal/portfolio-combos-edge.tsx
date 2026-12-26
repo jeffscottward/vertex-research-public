@@ -40,7 +40,8 @@ const REASON_TEXT: Readonly<Record<ComboEdgeReason, string>> = {
 
 const percent = (value: number): string => `${(value * 100).toFixed(2)}%`;
 
-const alphaText = (
+/** "3.10% (t 1.4)" */
+export const alphaText = (
   test: Readonly<{ alphaPerYear: number; tStat: number | null }> | null
 ): string => {
   if (test === null) return "Not computed";
@@ -48,7 +49,8 @@ const alphaText = (
   return `${percent(test.alphaPerYear)} (${t})`;
 };
 
-const spanText = (
+/** "119 returns, 13.2 years" */
+export const spanText = (
   test: Readonly<{ observations: number; years: number }>
 ): string => `${test.observations} returns, ${test.years.toFixed(1)} years`;
 
