@@ -85,6 +85,7 @@ case "$MODE" in pass | --check | --retry) ;; *) usage ;; esac
 
 DRY_DIR="$STATE_DIR/dry-check"
 REASON=""
+EDITS="the worker checkout has local edits"
 
 say() { echo "follow: $*"; }
 short() { printf '%.9s' "$1"; }
@@ -240,26 +241,30 @@ print("\n".join(wrong))
 sys.exit(1 if wrong else 0)'
 }
 
+# Git can still know a temporary checkout whose folder is gone; "worktree add --force" accepts that.
 remove_dry_dir() {
   [ -e "$DRY_DIR" ] || return 0
   repo worktree remove --force "$DRY_DIR" 2>/dev/null || rm -rf "$DRY_DIR"
-  repo worktree prune
 }
 
 dry_check() { # <commit>
   local rc=0
   remove_dry_dir
-  { repo worktree add -q --detach "$DRY_DIR" "$1" && install_packages "$DRY_DIR" &&
+  { repo worktree add -q --force --detach "$DRY_DIR" "$1" && install_packages "$DRY_DIR" &&
     (cd "$DRY_DIR" && VERTEX_NAUTILUS_PYTHON="$PYTHON" timeout 600 pnpm exec vitest run \
       --config vitest.config.ts --project operations scripts/backtest-worker 9>&-); } || rc=1
   remove_dry_dir
   return "$rc"
 }
 
+has_local_edits() { [ -n "$(repo status --porcelain --untracked-files=no)" ]; }
+
 # Puts <commit> in place while the worker is stopped, and starts the worker when <start> is yes.
+# --force: a checkout that was cut off leaves files of the other commit, which a plain checkout
+# keeps as local edits. The callers have checked that nobody edited the checkout.
 put_commit() { # <commit> <start>
   systemctl --user stop "$UNIT" || return 1
-  repo checkout -q --detach "$1" || return 1
+  repo checkout -q --force --detach "$1" || return 1
   install_packages "$CHECKOUT" || return 1
   [ "$2" != yes ] || start_worker
 }
@@ -269,17 +274,18 @@ put_commit() { # <commit> <start>
 # finish the work of a pass that was killed in between.
 switch_to() { # <old> <new>
   local start
-  start="$(state switching start)"
-  if [ -z "$start" ]; then
-    # A person stopped the worker: update the checkout, and leave the worker stopped.
-    if [ "$(unit_state)" = inactive ]; then start=no; else start=yes; fi
-  fi
   if web_restart_active || ! take_pause; then return 3; fi
   drain
   case $? in
     1) REASON="a backtest still ran after $((DRAIN_SECONDS / 60)) minutes"; drop_pause; return 1 ;;
     2) return 3 ;;
   esac
+  start="$(state switching start)"
+  if [ -z "$start" ]; then
+    if has_local_edits; then REASON="$EDITS"; drop_pause; return 1; fi
+    # A person stopped the worker, maybe during the wait: update the checkout, and leave it stopped.
+    if [ "$(unit_state)" = inactive ]; then start=no; else start=yes; fi
+  fi
   printf 'old %s\nnew %s\nstart %s\n' "$1" "$2" "$start" >"$STATE_DIR/switching"
   say "switching the worker from $(short "$1") to $(short "$2")"
   if put_commit "$2" "$start"; then
@@ -334,9 +340,7 @@ update() {
     REASON="the update failed $(attempts "$LIVE") times; the next attempt comes $((RETRY_SECONDS / 3600)) hours after the last one, or with --retry"
     return 1
   fi
-  if [ -n "$(repo status --porcelain --untracked-files=no)" ]; then
-    REASON="the worker checkout has local edits"; return 1
-  fi
+  if has_local_edits; then REASON="$EDITS"; return 1; fi
   # Without the engine Python the dry check would skip the tests that need it.
   if ! wrong="$(python_matches "$LIVE" 2>&1)"; then
     say "engine Python: $wrong"
@@ -394,6 +398,8 @@ if [ -e "$STATE_DIR/switching" ]; then
   WORKER="$(state switching old)"
   LIVE="$(state switching new)"
   say "the last pass did not finish its switch; going back to $(short "$WORKER")"
+  # A killed git leaves its lock, and this pass is the only one that changes the checkout.
+  rm -f "$(repo rev-parse --path-format=absolute --git-path index.lock)"
   switch_to "$WORKER" "$WORKER"
   rc=$?
   if [ "$rc" = 0 ]; then say "the worker is back on $(short "$WORKER")"; exit 0; fi
@@ -427,10 +433,11 @@ rm -f "$STATE_DIR/attempts"
 close_alert
 
 # The installed copy of this script does not change with the checkout. Say so once per version.
+# After a rollback of the web app the other version can be the older one.
 newest="$(repo rev-parse -q --verify "$LIVE:$SELF" 2>/dev/null)"
 if [ -n "$newest" ] && [ "$newest" != "$(git hash-object --no-filters "$0")" ] &&
   [ "$newest" != "$(cat "$STATE_DIR/script-alert" 2>/dev/null)" ]; then
-  if post "🔧 **Rig worker follower is an old copy**: the live web app has a newer $SELF. Install it again (infra/research-worker/README.md)."; then
+  if post "🔧 **Rig worker follower is another version than the live web app**: $SELF differs. If the live version is newer, install it (infra/research-worker/README.md)."; then
     printf '%s\n' "$newest" >"$STATE_DIR/script-alert"
   fi
 fi

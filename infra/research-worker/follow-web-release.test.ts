@@ -56,7 +56,9 @@ const git = (cwd: string, ...args: string[]): string =>
 const STUBS: Record<string, string> = {
   curl: `[ ! -e "$F/no-alerts" ] || exit 22
 while [ $# -gt 0 ]; do [ "$1" != -d ] || jq -r .text <<<"$2" >>"$F/alerts"; shift; done`,
-  journalctl: `busy="$(cat "$F/busy" 2>/dev/null || echo 0)"
+  journalctl: `if [ -e "$F/web-takes-over" ]; then rm "$F/web-takes-over"; echo "pid 1" >"$VERTEX_WORKER_PAUSE_FILE"; fi
+if [ -e "$F/person-stops" ]; then rm "$F/person-stops"; echo inactive >"$F/unit"; fi
+busy="$(cat "$F/busy" 2>/dev/null || echo 0)"
 if [ "$busy" -gt 0 ]; then echo $((busy - 1)) >"$F/busy"; echo "nautilus worker: pause ended; claiming again"
 elif [ -e "$VERTEX_WORKER_PAUSE_FILE" ]; then
   [ -e "$F/said-paused" ] || { echo paused >>"$F/events"; touch "$F/said-paused"; }
@@ -352,6 +354,55 @@ describe("follow-web-release.sh", () => {
     expect(s.head()).toBe(next);
   });
 
+  it("repairs a checkout that was cut off between two files", () => {
+    const s = scratch();
+    const next = s.release({ ...priced(2), "README.md": "two\n" });
+    s.live(next);
+    // Git was killed: HEAD is the old commit, one file is new, and git left its lock.
+    write(join(s.runner, WATCHED_FILE), "export const spread = 2;\n");
+    write(join(s.runner, ".git/index.lock"), "");
+    write(s.state("switching"), `old ${s.first}\nnew ${next}\nstart yes\n`);
+    s.set("unit", "inactive\n");
+    const { out, status } = s.run();
+    expect(status, out).toBe(0);
+    expect(s.unit()).toBe("active");
+    expect(git(s.runner, "status", "--porcelain")).toBe("");
+    expect(s.head()).toBe(s.first);
+    expect(s.run().status).toBe(0);
+    expect(s.head()).toBe(next);
+  });
+
+  it("ends the pass when a web restart takes the pause file over during the wait", () => {
+    const s = scratch();
+    s.live(s.release(priced(2)));
+    s.set("web-takes-over");
+    expect(s.run().status).toBe(0);
+    expect(readFileSync(s.pause, "utf8")).toBe("pid 1\n");
+    expect(s.events()).not.toContain("stop");
+    expect(s.head()).toBe(s.first);
+  });
+
+  it("does the dry check again after its folder was deleted by hand", () => {
+    const s = scratch();
+    const next = s.release(priced(2));
+    s.live(next);
+    git(s.runner, "worktree", "add", "-q", "--detach", s.state("dry-check"));
+    rmSync(s.state("dry-check"), { recursive: true });
+    expect(s.run().status).toBe(0);
+    expect(s.head()).toBe(next);
+  });
+
+  it("does not start a worker that a person stops during the wait", () => {
+    const s = scratch();
+    const next = s.release(priced(2));
+    s.live(next);
+    s.set("busy", "3\n");
+    s.set("person-stops");
+    expect(s.run().status).toBe(0);
+    expect(s.head()).toBe(next);
+    expect(s.unit()).toBe("inactive");
+  });
+
   it("updates the checkout of a worker that a person stopped, and does not start it", () => {
     const s = scratch();
     const next = s.release(priced(2));
@@ -524,7 +575,7 @@ describe("follow-web-release.sh", () => {
     expect(s.run().status).toBe(0);
     expect(s.run().status).toBe(0);
     expect(s.alerts()).toHaveLength(1);
-    expect(s.alerts()[0]).toContain("old copy");
+    expect(s.alerts()[0]).toContain("another version");
     s.live(
       s.release({
         "infra/research-worker/follow-web-release.sh": readFileSync(

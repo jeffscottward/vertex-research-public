@@ -92,7 +92,7 @@ While the worker is not in sync, it still takes work, and some backtests can fai
 - **Rollback and Python packages.** The rollback covers the code and the JavaScript packages. A person installs a new Python lock into the only engine venv, so after such an install the old commit runs with the new packages until the switch, and also after a rollback. The README tells the person to install the old lock again in that case.
 - **Two writers of the pause file.** The script creates the file only when none exists, and deletes only its own. When a web restart takes the file over, the pass ends. When a web restart ends during the 65-second start wait and deletes the file, the script creates it again and waits up to 10 minutes for a possible new batch to finish. A new process that is still not confirmed then is stopped, and its batch fails.
 - **The log text changes.** A test compares the text that the script reads with the text that the worker writes.
-- **The installed copy of the script is older than the live version.** The script is copied to `~/.local/bin`, like the worker start script, so that a switch of the checkout cannot change it while it runs. The script sends one message for each newer version, in a pass that ends in sync.
+- **The installed copy of the script is older than the live version.** The script is copied to `~/.local/bin`, like the worker start script, so that a switch of the checkout cannot change it while it runs. The script sends one message for each other version, in a pass that ends in sync.
 - **Limits.** One rig, one worker, one pass at a time.
 
 ## Detailed Implementation Plan
@@ -137,18 +137,18 @@ In `~/.local/state/vertex-nautilus-worker-follow`:
 |`attempts`|`commit`, `count` and `at` of the last failed attempt|
 |`alert`|`differs` or `down`. Written only after the message was delivered|
 |`waiting`|Time of the first pass that waited for a web release|
-|`script-alert`|Version of the script that was reported as newer|
+|`script-alert`|Live version of the script that was reported as different|
 
 ### Order of one pass
 
 1. Take `lock`. Delete a pause file that starts with `follower`: this pass holds the only lock, so it is left over.
-2. `switching` exists: put its old commit in place with steps 6 to 9 and end the pass.
+2. `switching` exists: delete a leftover `index.lock` of a killed `git`, put its old commit in place with steps 6 to 9 and end the pass.
 3. Read both live commits. Fetch the protected branch when the live commit is not on it. Refuse a commit that is still not on it.
 4. Compare the watched paths. Equal: go to step 10. Not equal and the two live commits differ: end the pass.
 5. Check attempts, local edits and Python packages. Dry check in a `git worktree` in the state folder, which is always removed.
 6. End the pass when `/proc/locks` shows a lock on the web restart lock file, or when a pause file younger than 90 minutes exists. Delete an older one. Create the pause file with `noclobber`.
 7. While the unit is `active`, wait until the newest pause line of the current process (`InvocationID`) is `paused while`. In the other states no worker process runs. A worker that crashes again and again is `activating` most of the time.
-8. Write `switching`, stop, check out, install, start, wait for `active` and `paused while`. A worker that was `inactive` is not started and not confirmed. Write `rollback`.
+8. Check for local edits again. Write `switching`, stop, check out (with `--force`, because a checkout that was cut off leaves files of the other commit), install, start, wait for `active` and `paused while`. A worker that was `inactive` is not started and not confirmed. Write `rollback`.
 9. On failure: stop, check out, install and start the old commit.
 10. Delete `switching` and the own pause file. Send or close the alert.
 
@@ -160,4 +160,4 @@ In `~/.local/state/vertex-nautilus-worker-follow`:
 4. Run one options backtest through the live API and check that it succeeds.
 5. Enable the timer.
 
-Undo: `systemctl --user disable --now vertex-nautilus-worker-follow.timer`, then put the commit in `rollback` back as the README describes.
+Undo: stop `vertex-nautilus-worker-follow.timer` and its service, then put the commit in `rollback` back as the README describes.

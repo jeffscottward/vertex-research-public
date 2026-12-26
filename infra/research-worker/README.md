@@ -97,7 +97,7 @@ systemctl --user enable --now vertex-nautilus-worker-follow.timer
 | `vertex-nautilus-worker-follow --retry` | Do one pass now, also after 3 failed attempts for the same commit (without it the next attempt comes after 6 hours). |
 | `journalctl --user -u vertex-nautilus-worker-follow.service` | Log of the passes. |
 
-Alerts go to `omp-alerts` (`VERTEX_ALERT_POST_URL` and `VERTEX_ALERT_CHANNEL`, both empty for none): one when the worker still differs after a pass, with the reason, and one when both match again. A separate message says that the worker is down, or that the installed copy of the script is old. A web release or restart in progress has priority: the pass ends and the next one tries again. After 90 minutes of waiting the script sends the alert.
+Alerts go to `omp-alerts` (`VERTEX_ALERT_POST_URL` and `VERTEX_ALERT_CHANNEL`, both empty for none): one when the worker still differs after a pass, with the reason, and one when both match again. A separate message says that the worker is down, or that the installed copy of the script is another version than the live one. A web release or restart in progress has priority: the pass ends and the next one tries again. After 90 minutes of waiting the script sends the alert.
 
 **Python packages.** The script never changes the engine venv. When the lock of the live commit has other versions than the venv, it sends the alert and leaves the worker alone. Install the packages of the live commit; the next pass then switches the worker:
 
@@ -114,6 +114,7 @@ Until the switch, the old code runs with the new packages. When the switch fails
 
 ```sh
 systemctl --user disable --now vertex-nautilus-worker-follow.timer
+systemctl --user stop vertex-nautilus-worker-follow.service   # a pass that runs now
 touch ~/.local/state/vertex-nautilus-worker.pause   # wait for "paused while" in the worker log
 systemctl --user stop vertex-nautilus-worker.service
 git -C ~/Github/trading/vertex-research-public-runner checkout --detach <old commit>
