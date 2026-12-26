@@ -74,10 +74,11 @@ import {
   runStrategyDefinition,
 } from "../strategy-dsl-compile.ts";
 import { costsForSpec, runParamsForSpec } from "./backtest-run-params.ts";
+import { loadBenchmark } from "./benchmark-prices.ts";
 import type { ApiContext } from "./context.ts";
 import { comparisonQueueFor } from "./engine-comparison.ts";
 import { COMPARISON_QUEUE_ERROR, columnsFor } from "./instant-backtest.ts";
-import { loadBenchmark, loadRunMarketEdge } from "./market-benchmark.ts";
+import { loadRunMarketEdge } from "./market-benchmark.ts";
 import { requireOperator } from "./operator-access.ts";
 import {
   loadSectorQuadrants,

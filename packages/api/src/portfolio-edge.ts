@@ -18,7 +18,7 @@ const YEAR_DAYS = 365.25;
 export const SHARED_DATE_SHARE = 0.9;
 /** An alpha needs at least this many returns and years. The years are a convention. */
 export const EDGE_MIN_OBSERVATIONS = PORTFOLIO_RISK_MIN_OBSERVATIONS;
-const EDGE_MIN_YEARS = 3;
+export const EDGE_MIN_YEARS = 3;
 /**
  * The t-statistic that passes the screen. 3 instead of the usual 2, because the runs were picked
  * from many tried strategies (Harvey, Liu and Zhu 2016, doi 10.1093/rfs/hhv059). A label on a
@@ -257,7 +257,9 @@ const returnsAgainst = (
 };
 
 /** Why these returns cannot carry an alpha, or null when they can. */
-const blockerOf = (returns: Returns): ComboEdgeReason | null => {
+const blockerOf = (
+  returns: Returns
+): "different-dates" | "too-short" | null => {
   if (returns.years < EDGE_MIN_YEARS) return "too-short";
   // Month-end values are up to one sample step old. That lowers beta and moves the missing part
   // into alpha, so a copy of another run would look like new return.
@@ -286,38 +288,58 @@ const verdictOf = (alpha: number, tStat: number | null): ComboEdgeVerdict => {
   return tStat !== null && tStat >= EDGE_T_THRESHOLD ? "passes" : "unproven";
 };
 
+export type BenchmarkComparison = Returns &
+  Readonly<{
+    /** Beta and alpha against the benchmark alone; set only when `reason` is null. */
+    alpha: ComboEdge["benchmark"];
+    reason: Exclude<ComboEdgeReason, "no-benchmark"> | null;
+  }>;
+
+/** One run against one benchmark. Neither series may be empty. */
+export const compareWithBenchmark = (
+  run: TimeSeries,
+  benchmark: TimeSeries
+): BenchmarkComparison => {
+  const returns = returnsAgainst(run, benchmark, []);
+  const blocker = blockerOf(returns);
+  const fit =
+    blocker === null ? regress(returns.run, [returns.benchmark]) : null;
+  if (fit === null)
+    return { ...returns, alpha: null, reason: blocker ?? "flat" };
+  return {
+    ...returns,
+    alpha: {
+      alphaPerYear: fit.alpha * (returns.run.length / returns.years),
+      beta: fit.betas[0] as number,
+      observations: returns.run.length,
+      tStat: fit.tStat,
+      years: returns.years,
+    },
+    reason: null,
+  };
+};
+
 const edgeOf = (
   slot: EdgeSlot,
   rest: readonly EdgeSlot[],
   benchmark: TimeSeries
 ): ComboEdge => {
-  const market = returnsAgainst(slot.series, benchmark, []);
-  const marketBlocker = blockerOf(market);
-  const perYear = market.run.length / market.years;
-  const marketFit =
-    marketBlocker === null ? regress(market.run, [market.benchmark]) : null;
+  const market = compareWithBenchmark(slot.series, benchmark);
+  const { alpha, reason } = market;
   const benchmarkPart: Pick<ComboEdge, "benchmark" | "worstMarket"> = {
-    benchmark:
-      marketFit === null
-        ? null
-        : {
-            alphaPerYear: marketFit.alpha * perYear,
-            beta: marketFit.betas[0] as number,
-            observations: market.run.length,
-            tStat: marketFit.tStat,
-            years: market.years,
-          },
-    worstMarket: marketBlocker === null ? worstMarketOf(market) : null,
+    benchmark: alpha,
+    worstMarket:
+      reason === null || reason === "flat" ? worstMarketOf(market) : null,
   };
   if (rest.length === 0)
     return {
       ...benchmarkPart,
       combined: null,
-      reason: marketBlocker ?? (marketFit === null ? "flat" : null),
+      reason,
       verdict:
-        marketFit === null
+        alpha === null
           ? "insufficient"
-          : verdictOf(marketFit.alpha, marketFit.tStat),
+          : verdictOf(alpha.alphaPerYear, alpha.tStat),
     };
   const all = returnsAgainst(slot.series, benchmark, rest);
   const blocker = blockerOf(all);

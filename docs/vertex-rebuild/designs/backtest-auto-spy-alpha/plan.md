@@ -26,7 +26,7 @@ Non-goals: no new formula, table, stored value, order, arming, sizing, cap or ga
 ## Design
 
 1. `packages/api/src/run-market-edge.ts` (new, pure): `runMarketEdge(points, closes)` calls `edgesFor` with the run as the only slot. It adds the shared window, the missing days and the checks below.
-2. `packages/api/src/server/market-benchmark.ts` (new): `loadBenchmark`, moved from `server/backtest-runs.ts`, and `loadRunMarketEdge`, which both detail reads use.
+2. `packages/api/src/server/market-benchmark.ts` (new): `loadRunMarketEdge`, which both detail reads use. The closes come from `loadBenchmark` in `server/benchmark-prices.ts`, shared with Portfolio Combos and the autopilot.
 3. Contract: an optional `marketEdge` on `backtestRuns.get` (finished runs) and on `agentOps.backtests.get` (null when the result has its own benchmark). It is calculated on each read, so stored runs have it at once. `submit`, `list` and `record` leave it out.
 4. One panel, `apps/web/src/components/portal/run-market-edge.tsx`, on both pages.
 

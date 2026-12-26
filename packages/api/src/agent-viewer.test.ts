@@ -277,6 +277,7 @@ const REVIEWED_READS: readonly string[] = [
   "congressTrades.feed",
   "connectivity.health",
   "crossAsset.get",
+  "dailyRedeployment.holdingsOverlap",
   "dailyRedeployment.latest",
   "dashboard.summary",
   "dayTrading.snapshot",

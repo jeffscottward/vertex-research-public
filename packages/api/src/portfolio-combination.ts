@@ -139,7 +139,8 @@ const deviation = (values: readonly number[]): number => {
   );
 };
 
-const drawdownSeries = (values: readonly number[]): number[] => {
+/** Fall from the running peak at each value, as a share of that peak. */
+export const drawdownSeries = (values: readonly number[]): number[] => {
   let peak = Number.NEGATIVE_INFINITY;
   return values.map((value) => {
     peak = Math.max(peak, value);
