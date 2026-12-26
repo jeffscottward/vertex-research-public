@@ -5,7 +5,7 @@ import type {
 import type { RunMarketEdge } from "../contracts/market-edge.ts";
 import { PORTFOLIO_RISK_BENCHMARK } from "../contracts/portfolio-risk.ts";
 import type { SeriesPoint } from "../portfolio-edge.ts";
-import { runMarketEdge } from "../run-market-edge.ts";
+import { closePoints, runMarketEdge } from "../run-market-edge.ts";
 import { storageNotConfiguredMessage } from "./storage-not-configured.ts";
 import { storageReadRequestFailedMessage } from "./storage-request-failed.ts";
 
@@ -64,14 +64,17 @@ export const loadBenchmark = async (
   };
 };
 
-/** One backtest against SPY for its detail read. A result without equity reads no closes. */
+/** One backtest against SPY for its detail read. A result without daily equity reads no closes. */
 export const loadRunMarketEdge = async (
   repository: MarketDailySeriesRepository | undefined,
   points: readonly SeriesPoint[]
 ): Promise<RunMarketEdge> => {
+  // The days first: an evening in New York is already the next day in UTC, so the range of the
+  // raw times would leave out the first close.
+  const daily = closePoints(points);
   const benchmark =
-    points.length === 0
+    daily === null || daily.length === 0
       ? { points: null, reason: null }
-      : await loadBenchmark(repository, [points]);
-  return runMarketEdge(points, benchmark.points, benchmark.reason);
+      : await loadBenchmark(repository, [daily]);
+  return runMarketEdge(daily ?? points, benchmark.points, benchmark.reason);
 };

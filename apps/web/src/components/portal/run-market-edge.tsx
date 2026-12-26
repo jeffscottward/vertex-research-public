@@ -30,7 +30,7 @@ export const marketEdgeProblem = ({
     case "benchmark-gaps":
       return `Not computed. ${symbol} closes are missing on more than 10% of the trading days.`;
     case "different-dates":
-      return `Not computed. Fewer than 90% of the stored days have a ${symbol} close, for example because the NYSE is closed on them.`;
+      return `Not computed. The run and ${symbol} share fewer than 90% of their days, for example because the NYSE is closed on the stored days.`;
     case "flat":
       return `Not computed. The equity or ${symbol} never moves.`;
     case "too-short":

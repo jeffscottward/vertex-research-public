@@ -578,22 +578,27 @@ describe("agentOps.backtests against SPY", () => {
     ...overrides,
   });
   const setup = () => {
-    const none = days.map(() => null);
+    // Like the store, it answers only the days of the range.
     const loadSeries = vi.fn(
-      async () =>
-        new Map([
+      async (_ids: readonly string[], range: { from: string; to: string }) => {
+        const keep = days.flatMap((day, index) =>
+          day >= range.from && day <= range.to ? [index] : []
+        );
+        const none = keep.map(() => null);
+        return new Map([
           [
             "SPY",
             {
               adjClose: none,
-              close,
-              dates: days,
+              close: keep.map((index) => close[index] as number),
+              dates: keep.map((index) => days[index] as string),
               high: none,
               low: none,
               open: none,
             },
           ],
-        ])
+        ]);
+      }
     );
     const client = clientFor(session("operator"), {
       agentOps: memoryAgentOps([task()]),
@@ -652,14 +657,17 @@ describe("agentOps.backtests against SPY", () => {
     });
     // Both regressions agree on the beta of the same two series.
     expect(byDate.marketEdge?.edge?.beta).toBeCloseTo(BETA, 10);
-    // Equity stamped at the New York close is the same daily series.
-    const atClose = await detailOf({
-      equity: equity.map((point) => ({
-        ...point,
-        t: `${point.t}T16:00:00-05:00`,
-      })),
-    });
-    expect(atClose.marketEdge).toEqual(byDate.marketEdge);
+    // Equity stamped from the New York close on is the same daily series, also in the evening,
+    // when it is already the next day in UTC.
+    for (const clock of ["16:00:00", "21:30:00"]) {
+      const stamped = await detailOf({
+        equity: equity.map((point) => ({
+          ...point,
+          t: `${point.t}T${clock}-05:00`,
+        })),
+      });
+      expect(stamped.marketEdge).toEqual(byDate.marketEdge);
+    }
     const short = await detailOf({ equity: equity.slice(0, 30) });
     expect(short.marketEdge).toMatchObject({
       edge: null,
@@ -670,6 +678,13 @@ describe("agentOps.backtests against SPY", () => {
     const none = await detailOf({ equity: [] });
     expect(none.marketEdge).toMatchObject({ edge: null, reason: "no-equity" });
     expect(loadSeries).not.toHaveBeenCalled();
+    // A failing store never fails the read.
+    loadSeries.mockRejectedValueOnce(new Error("down"));
+    expect((await detailOf({})).marketEdge).toMatchObject({
+      edge: null,
+      reason: "no-benchmark",
+      sourceReason: expect.stringMatching(/fail/iu),
+    });
   });
 });
 

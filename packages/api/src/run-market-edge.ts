@@ -43,12 +43,18 @@ const closeDay = (t: number): number | null => {
     : null;
 };
 
-/** The points stamped at UTC midnight like the stored closes; null without one close per day. */
+/**
+ * The points stamped at UTC midnight like the stored closes; null without one close per day. A
+ * series that mixes UTC midnights with other times is refused: 19:00 New York is midnight UTC in
+ * winter only, so its points would change their day with the clock.
+ */
 export const closePoints = (
   points: readonly SeriesPoint[]
 ): SeriesPoint[] | null => {
   const seen = new Set<number>();
   const daily: SeriesPoint[] = [];
+  const dates = points.filter((point) => point.t % DAY_MS === 0).length;
+  if (dates > 0 && dates < points.length) return null;
   for (const point of points) {
     const day = closeDay(point.t);
     if (day === null || seen.has(day)) return null;

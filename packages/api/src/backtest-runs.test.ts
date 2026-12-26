@@ -1763,14 +1763,20 @@ describe("backtestRuns.combine", () => {
       },
     });
 
-    // Without a store the run still opens and says why there is no comparison.
-    const [without] = await read();
-    expect(without.report).not.toBeNull();
-    expect(without.marketEdge).toMatchObject({
-      edge: null,
-      reason: "no-benchmark",
-      sourceReason: expect.stringMatching(/not configured/iu),
-    });
+    // Without closes the run still opens and says why there is no comparison.
+    for (const [series, reason] of [
+      [undefined, /not configured/iu],
+      [{ loadSeries: vi.fn().mockRejectedValue(new Error("down")) }, /fail/iu],
+      [{ loadSeries: vi.fn().mockResolvedValue(new Map()) }, /No stored SPY/u],
+    ] as const) {
+      const [without] = await read(series);
+      expect(without.report).not.toBeNull();
+      expect(without.marketEdge).toMatchObject({
+        edge: null,
+        reason: "no-benchmark",
+        sourceReason: expect.stringMatching(reason),
+      });
+    }
   });
 
   it("lists the newest run of each strategy when asked", async () => {

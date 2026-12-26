@@ -58,8 +58,8 @@ The equity, drawdown and price series have at most 2,000 points each; a run of m
 | SPY closes are missing on more than 10% of the trading days between the first and last shared day | The dates, no alpha |
 | The run starts before the first or ends after the last SPY close | The dates. The comparison is shorter. |
 | Fewer than 60 returns or 3 years | The number of returns and the days found, no alpha |
-| Fewer than 90% of the stored days have a SPY close for another reason, for example calendar month ends | No alpha |
-| Equity from inside the day | No alpha. A value counts as a close when it has a date only, New York midnight, or a time at or after the NYSE close, once per day. |
+| The run and SPY share fewer than 90% of the days of the one with fewer days, for example calendar month ends | No alpha. A run with a value for every calendar day is compared on NYSE days only. |
+| Equity from inside the day | No alpha. A value counts as a close when it has a date only, New York midnight, or a time at or after the NYSE close, once per day. Dates and times in one series are refused. |
 | SPY closes not available | The reason. The run still opens. |
 
 The NYSE calendar has the holiday rules since 1998. Before that, a gap can be reported or missed on the few days where the rules differ.

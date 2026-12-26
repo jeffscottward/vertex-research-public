@@ -224,6 +224,15 @@ describe("closePoints", () => {
   it("refuses values from inside the day and two values of one day", () => {
     expect(at("2024-01-02T09:30:00-05:00")).toBeNull();
     expect(at("2024-01-02T15:59:00-05:00")).toBeNull();
-    expect(at("2024-01-02", "2024-01-02T16:00:00-05:00")).toBeNull();
+    expect(
+      at("2024-01-02T16:00:00-05:00", "2024-01-02T17:00:00-05:00")
+    ).toBeNull();
+  });
+
+  it("refuses dates mixed with times, like 19:00 New York over a year", () => {
+    // Midnight UTC in winter, 23:00 UTC in summer.
+    expect(
+      at("2024-01-02T19:00:00-05:00", "2024-07-02T19:00:00-04:00")
+    ).toBeNull();
   });
 });

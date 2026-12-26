@@ -35,7 +35,7 @@ Non-goals: no new formula, table, stored value, order, arming, sizing, cap or ga
 | Formula, minimum sample | Those of Portfolio Combos: 60 returns and 3 years |
 | Missing SPY close | A stored day of the run that is an NYSE trading day (`nyse-calendar.ts`) and has no stored SPY close. Such days are left out of both series and never filled, so one return then covers the gap in both. |
 | Closes missing on more than 10% of the trading days between the first and last shared day | No alpha (`benchmark-gaps`). `alignSeries` does not catch this: it counts against the sparsest series, and that is then SPY. |
-| Fewer than 90% of the stored days have a SPY close for another reason | No alpha (`different-dates`), as on Portfolio Combos |
+| The run and SPY share fewer than 90% of the days of the one with fewer days | No alpha (`different-dates`), as on Portfolio Combos |
 | Run on days when the NYSE is closed | Not a missing close. The day is not used. |
 | Equity from inside the day | No alpha (`not-daily`). A value is a close when it has a date only, New York midnight, or a time at or after the NYSE close, once per day. |
 | No equity curve | `no-equity`, and no SPY read |

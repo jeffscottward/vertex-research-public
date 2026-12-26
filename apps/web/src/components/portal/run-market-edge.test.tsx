@@ -73,7 +73,7 @@ describe("RunMarketEdgePanel", () => {
         "Not computed. The store is down.",
       ],
       [{ reason: "no-benchmark" }, "Not computed. No stored SPY closes."],
-      [{ reason: "different-dates" }, "Fewer than 90% of the stored days"],
+      [{ reason: "different-dates" }, "share fewer than 90% of their days"],
       [{ reason: "benchmark-gaps" }, "missing on more than 10%"],
       [{ reason: "no-equity" }, "has no equity curve"],
       [{ reason: "not-daily" }, "not stored once per day"],

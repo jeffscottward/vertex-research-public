@@ -12,3 +12,15 @@ Date: 2026-12-26. One fresh-context reviewer read the plan and the code it names
 | 6 | `different-dates` hides several causes | P2 | Accepted: own reasons and texts for gaps, intraday equity and closed days |
 | 7 | An empty equity curve reads as a storage failure | P2 | Accepted: `no-equity` |
 | 8 | The list of dates has no limit; the calendar starts in 1998 | P3 | Accepted: at most 20 gaps with a total; the calendar limit is documented |
+
+## Review of the code
+
+A second fresh-context reviewer read the full diff at `6a34031c`. Verdict: one P2 finding to fix before the merge.
+
+| # | Finding | Severity | Decision |
+| --- | --- | --- | --- |
+| 1 | Equity stamped in the New York evening is the next day in UTC, so the first SPY close was not loaded and read as missing | P2 | Fixed, with a test whose store applies the date range |
+| 2 | 19:00 New York is midnight UTC in winter only, so such a series moved by one day | P3 | Fixed: a series that mixes dates and times gives no alpha |
+| 3 | The documents described the 90% rule wrongly | P3 | Fixed |
+| 4 | No detail test for a failing or empty store | P3 | Fixed |
+| 5 | The MCP tool descriptions do not name the new field | P3 | Declined: a changed tool list makes the recorded evals stale (`packages/api/src/server/mcp.ts`), and the field names itself in the answer |
