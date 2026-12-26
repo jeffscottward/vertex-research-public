@@ -1,0 +1,111 @@
+<svg
+  aria-label="Before: an IPO prospectus alone gave 0 of 40 points for offerings and a dilution score of 33. After: offerings are missing data and there is no score."
+  font-family="Public Sans, DejaVu Sans, sans-serif"
+  height="640"
+  role="img"
+  viewBox="0 0 1200 640"
+  width="1200"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <rect fill="#111315" height="640" width="1200" />
+  <text fill="#f4f4f2" font-size="26" font-weight="700" x="40" y="48">
+    Example stock: only an IPO prospectus (424B4) is stored
+  </text>
+  <text fill="#a9adb2" font-size="17" x="40" y="78">
+    The market-wide IPO scan found it. Nobody read its S-3 or 424B5 filings.
+  </text>
+  <g fill="#1a1d20" stroke="#3a3f45" stroke-width="2">
+    <rect height="496" rx="14" width="545" x="40" y="104" />
+    <rect height="496" rx="14" width="545" x="615" y="104" />
+  </g>
+  <text fill="#e06c5f" font-size="21" font-weight="700" x="64" y="142">
+    Before
+  </text>
+  <text fill="#d9b44a" font-size="21" font-weight="700" x="639" y="142">
+    After
+  </text>
+  <g font-size="15" id="docs" text-anchor="middle">
+    <g transform="translate(90,170)">
+      <path d="M0 0h62l22 22v88H0z" fill="#d9b44a" />
+      <path d="M62 0v22h22z" fill="#8f752a" />
+      <g stroke="#111315" stroke-width="4">
+        <path d="M14 44h56M14 60h56M14 76h36" />
+      </g>
+      <text fill="#f4f4f2" x="42" y="134">424B4 stored</text>
+    </g>
+    <g transform="translate(260,170)">
+      <path
+        d="M0 0h62l22 22v88H0z"
+        fill="none"
+        stroke="#6b7178"
+        stroke-dasharray="8 6"
+        stroke-width="3"
+      />
+      <text fill="#a9adb2" font-size="42" x="42" y="74">?</text>
+      <text fill="#a9adb2" x="42" y="134">S-3</text>
+    </g>
+    <g transform="translate(420,170)">
+      <path
+        d="M0 0h62l22 22v88H0z"
+        fill="none"
+        stroke="#6b7178"
+        stroke-dasharray="8 6"
+        stroke-width="3"
+      />
+      <text fill="#a9adb2" font-size="42" x="42" y="74">?</text>
+      <text fill="#a9adb2" x="42" y="134">424B5</text>
+    </g>
+  </g>
+  <use href="#docs" x="575" />
+  <g fill="#f4f4f2" font-size="17">
+    <text x="64" y="356">Offerings</text>
+    <rect fill="#2a2e33" height="24" rx="5" width="370" x="190" y="338" />
+    <text fill="#e06c5f" font-size="15" x="202" y="356">
+      0 of 40: “no active filings”
+    </text>
+    <text x="64" y="398">Lockup, 13 days</text>
+    <rect fill="#d9b44a" height="24" rx="5" width="350" x="210" y="380" />
+    <text fill="#111315" font-size="15" x="222" y="398">20 of 20</text>
+    <text x="639" y="356">Offerings</text>
+    <rect
+      fill="none"
+      height="24"
+      rx="5"
+      stroke="#6b7178"
+      stroke-dasharray="7 5"
+      stroke-width="2"
+      width="370"
+      x="765"
+      y="338"
+    />
+    <text fill="#a9adb2" font-size="15" x="777" y="356">
+      not scored: missing data
+    </text>
+    <text x="639" y="398">Lockup, 13 days</text>
+    <rect fill="#d9b44a" height="24" rx="5" width="350" x="785" y="380" />
+    <text fill="#111315" font-size="15" x="797" y="398">20 of 20</text>
+  </g>
+  <g fill="none" stroke-width="20">
+    <path d="M212 545a100 100 0 0 1 200 0" stroke="#2a2e33" />
+    <path d="M212 545a100 100 0 0 1 50 -86.6" stroke="#e06c5f" />
+    <path
+      d="M787 545a100 100 0 0 1 200 0"
+      stroke="#2a2e33"
+      stroke-dasharray="10 8"
+    />
+  </g>
+  <g text-anchor="middle">
+    <text fill="#f4f4f2" font-size="40" font-weight="700" x="312" y="540">
+      33
+    </text>
+    <text fill="#a9adb2" font-size="16" x="312" y="578">
+      of 100, “moderate” dilution
+    </text>
+    <text fill="#f4f4f2" font-size="32" font-weight="700" x="887" y="540">
+      no score
+    </text>
+    <text fill="#a9adb2" font-size="16" x="887" y="578">
+      “No stored S-3 or 424B5 offering filings”
+    </text>
+  </g>
+</svg>

@@ -2,9 +2,24 @@
 // deposit x weight and follows its run's equity ratio (equity / the run's initial capital). Money
 // not given to a slot (1 - sum of weights) stays as cash. The time axis is the union of every
 // slot's equity points; before its first point a slot is flat, after its last point it holds its
-// final value. Pure functions; research only, no order path.
+// final value. Return statistics that compare runs use the grid of portfolio-edge.ts. Pure
+// functions; research only, no order path.
 
-import type { ComboNullReason } from "./contracts/backtest-runs.ts";
+import type {
+  ComboAlignment,
+  ComboEdge,
+  ComboNullReason,
+} from "./contracts/backtest-runs.ts";
+import {
+  type AlignedSeries,
+  alignSeries,
+  type TimeSeries,
+  timeSeries,
+  edgesFor,
+  returnsOf,
+  type SeriesPoint,
+  sampleMonthEnds,
+} from "./portfolio-edge.ts";
 
 const YEAR_MS = 365.25 * 24 * 60 * 60 * 1000;
 
@@ -12,6 +27,8 @@ const YEAR_MS = 365.25 * 24 * 60 * 60 * 1000;
 const COMBO_RECENT_WINDOW_SHARE = 0.25;
 /** Fewer recent returns than this gives the verdict "insufficient". */
 const COMBO_MIN_RECENT_POINTS = 10;
+/** Fewer month-end returns than this give no correlation: a few months fit almost any value. */
+const COMBO_MIN_MONTH_RETURNS = 12;
 /** Robust needs recent Sharpe >= this share of the full-period Sharpe (when that is positive). */
 const COMBO_SHARPE_KEEP_RATIO = 0.5;
 /** Robust needs the recent max drawdown <= this multiple of the full-period max drawdown. */
@@ -46,9 +63,12 @@ export type ComboSlotResult = Readonly<{
   recent: ComboStats;
   verdict: ComboVerdict;
   verdictReason: string;
+  edge: ComboEdge;
 }>;
 
 export type ComboResult = Readonly<{
+  /** How the combined Sharpe ratio and the volatility ratio were sampled. */
+  alignment: ComboAlignment;
   deposit: number;
   cash: number;
   points: readonly Readonly<{
@@ -60,10 +80,12 @@ export type ComboResult = Readonly<{
   netProfit: number;
   stats: ComboStats;
   slots: readonly ComboSlotResult[];
-  /** correlation[i][j]: Pearson correlation of per-point returns; null when a series is flat. */
+  /** correlation[i][j]: Pearson correlation of aligned returns; null when a series is flat. */
   correlation: readonly (readonly (number | null)[])[];
   /** correlationReasons[i][j]: why correlation[i][j] is null; null where it has a value. */
   correlationReasons: readonly (readonly (ComboNullReason | null)[])[];
+  /** correlationObservations[i][j]: returns behind correlation[i][j]. */
+  correlationObservations: readonly (readonly number[])[];
   /** overlap[i][j]: share of points where slots i and j are both below their running peak. */
   drawdownOverlap: readonly (readonly number[])[];
   /** Share of points where two or more slots are below their running peak at the same time. */
@@ -103,15 +125,6 @@ export const alignRatios = (
     return out;
   });
   return { ratios, times };
-};
-
-const returnsOf = (values: readonly number[]): number[] => {
-  const out: number[] = [];
-  for (let index = 1; index < values.length; index += 1) {
-    const previous = values[index - 1] as number;
-    out.push(previous === 0 ? 0 : (values[index] as number) / previous - 1);
-  }
-  return out;
 };
 
 const mean = (values: readonly number[]): number =>
@@ -241,9 +254,11 @@ export const verdictFor = (
     : { reason: reasons.join("; "), verdict: "degrading" };
 };
 
+/** `benchmark`: market prices for the edge test, or null when they are not available. */
 export const combinePortfolio = (
   deposit: number,
-  slots: readonly ComboSlotInput[]
+  slots: readonly ComboSlotInput[],
+  benchmark: readonly SeriesPoint[] | null = null
 ): ComboResult => {
   if (slots.length === 0) throw new ComboInputError("Select at least one run");
   const weightSum = slots.reduce((sum, slot) => sum + slot.weight, 0);
@@ -268,7 +283,21 @@ export const combinePortfolio = (
   );
   const combinedDrawdown = drawdownSeries(values);
   const slotDrawdowns = ratios.map(drawdownSeries);
-  const slotReturns = ratios.map(returnsOf);
+  const ownSeries = slots.map((slot) =>
+    timeSeries(
+      slot.equity.map((point) => ({
+        t: point.t,
+        value: point.equity / slot.initialCapital,
+      }))
+    )
+  );
+  const edges = edgesFor(
+    slots.map((slot, index) => ({
+      series: ownSeries[index] as TimeSeries,
+      weight: slot.weight,
+    })),
+    benchmark === null ? null : timeSeries(benchmark)
+  );
   // Slot statistics and verdicts use the run's own equity points, so other slots' dates do not
   // dilute them.
   const slotResults = slots.map((slot, index) => {
@@ -290,6 +319,7 @@ export const combinePortfolio = (
     const allocation = allocations[index] as number;
     return {
       allocation,
+      edge: edges[index] as ComboEdge,
       full,
       label: slot.label,
       pnl: allocation * ((ownRatios.at(-1) as number) - 1),
@@ -302,8 +332,7 @@ export const combinePortfolio = (
   const inDrawdown = slotDrawdowns.map((series) =>
     series.map((value) => value > 1e-12)
   );
-  // Pairwise measures use only the dates both runs cover; flat fill-ins outside a run's own dates
-  // would pull correlation toward 0.
+  // Drawdown overlap uses only the dates both runs cover.
   const spans = slots.map((slot) => {
     const own = slot.equity.map((point) => point.t);
     return [
@@ -329,22 +358,85 @@ export const combinePortfolio = (
     times.filter(
       (_, index) => inDrawdown.filter((series) => series[index]).length >= 2
     ).length / times.length;
-  const correlation = slotReturns.map((left, leftIndex) =>
-    slotReturns.map((right, rightIndex) => {
-      const { start, end } = pairSpan(leftIndex, rightIndex);
-      // Return k runs from point k to point k + 1.
-      return pearson(left.slice(start, end), right.slice(start, end));
-    })
+  // Correlation compares two runs on one grid (see alignSeries).
+  const pairs = ownSeries.map((left) =>
+    ownSeries.map((right): AlignedSeries => alignSeries([left, right]))
   );
-  // Same pair span as above: fewer than two shared returns is too short, else a series is flat.
+  const minimumReturns = (left: number, right: number): number =>
+    pairs[left]?.[right]?.alignment === "month-end"
+      ? COMBO_MIN_MONTH_RETURNS
+      : 2;
+  const pairReturns = pairs.map((row) =>
+    row.map((pair) => pair.values.map(returnsOf) as [number[], number[]])
+  );
+  const correlation = pairReturns.map((row, leftIndex) =>
+    row.map(([left, right], rightIndex) =>
+      left.length < minimumReturns(leftIndex, rightIndex)
+        ? null
+        : pearson(left, right)
+    )
+  );
+  const correlationObservations = pairReturns.map((row) =>
+    row.map(([left]) => left.length)
+  );
   const correlationReasons = correlation.map((row, leftIndex) =>
     row.map((value, rightIndex): ComboNullReason | null => {
       if (value !== null) return null;
-      const { start, end } = pairSpan(leftIndex, rightIndex);
-      return end - start < 2 ? "short-span" : "flat";
+      const count = (correlationObservations[leftIndex] as number[])[
+        rightIndex
+      ] as number;
+      return count < minimumReturns(leftIndex, rightIndex)
+        ? "short-span"
+        : "flat";
     })
   );
-  const stats = seriesStats(times, values);
+  // Volatility of the sum needs every run on the same rows. When two runs stored different days,
+  // month-end values replace the union of dates, where they would never move together.
+  const alignment = pairs.some((row) =>
+    row.some((pair) => pair.alignment === "month-end")
+  )
+    ? "month-end"
+    : "shared-dates";
+  // A weekly and a daily run share the weekly times only: between them, the weekly run would look
+  // still. So a time counts only when every run that covers it stored it.
+  const exactRows = times.flatMap((t, index) =>
+    spans.every(
+      ([start, end], slot) =>
+        index < start || index > end || ownSeries[slot]?.has(t) === true
+    )
+      ? [index]
+      : []
+  );
+  const sampled = (
+    series: readonly number[]
+  ): Readonly<{ times: readonly number[]; values: readonly number[] }> =>
+    alignment === "shared-dates"
+      ? {
+          times: exactRows.map((index) => times[index] as number),
+          values: exactRows.map((index) => series[index] as number),
+        }
+      : sampleMonthEnds(
+          series.map((value, index) => ({ t: times[index] as number, value }))
+        );
+  const { cagr, cagrReason, maxDrawdownPct, totalReturn } = seriesStats(
+    times,
+    values
+  );
+  const total = sampled(values);
+  const enoughRows =
+    alignment === "shared-dates" ||
+    total.values.length > COMBO_MIN_MONTH_RETURNS;
+  const { sharpe, sharpeReason } = enoughRows
+    ? seriesStats(total.times, total.values)
+    : { sharpe: null, sharpeReason: "short-span" as const };
+  const stats: ComboStats = {
+    cagr,
+    ...(cagrReason === undefined ? {} : { cagrReason }),
+    maxDrawdownPct,
+    sharpe,
+    ...(sharpeReason === undefined ? {} : { sharpeReason }),
+    totalReturn,
+  };
   // The diversification check compares like with like: the invested part only (cash removed).
   const investedValues = values.map((value) => value - cash);
   const investedDrawdownPct = Math.max(0, ...drawdownSeries(investedValues));
@@ -354,19 +446,26 @@ export const combinePortfolio = (
       (sum, slot) => sum + slot.weight * slot.full.maxDrawdownPct,
       0
     ) / invested;
-  const combinedVolatility = deviation(returnsOf(investedValues));
+  const investedSample = sampled(investedValues).values;
+  const combinedVolatility = deviation(returnsOf(investedSample));
   const weightedVolatility =
-    slotReturns.reduce(
+    ratios.reduce(
       (sum, series, index) =>
-        sum + (slots[index]?.weight as number) * deviation(series),
+        sum +
+        (slots[index]?.weight as number) *
+          deviation(returnsOf(sampled(series).values)),
       0
     ) / invested;
   const ratio =
-    combinedVolatility > 1e-15 ? weightedVolatility / combinedVolatility : null;
+    enoughRows && combinedVolatility > 1e-15
+      ? weightedVolatility / combinedVolatility
+      : null;
   const finalEquity = values.at(-1) as number;
   return {
+    alignment,
     cash,
     correlation,
+    correlationObservations,
     correlationReasons,
     deposit,
     diversification: {
@@ -380,7 +479,7 @@ export const combinePortfolio = (
       ...(ratio === null
         ? {
             ratioReason:
-              investedValues.length < 3
+              !enoughRows || investedSample.length < 3
                 ? ("short-span" as const)
                 : Number.isNaN(combinedVolatility)
                   ? ("out-of-range" as const)

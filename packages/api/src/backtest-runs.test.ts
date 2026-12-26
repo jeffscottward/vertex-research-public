@@ -321,6 +321,7 @@ const memoryRuns = (): BacktestRunsRepository & {
         .filter(
           (row) =>
             row.spec.comparison === undefined &&
+            (filter.latestPerStrategy !== true || row.strategyId !== null) &&
             (filter.strategyId === undefined ||
               row.strategyId === filter.strategyId)
         )
@@ -1578,6 +1579,109 @@ describe("backtestRuns.combine", () => {
       "BAD_REQUEST",
       400
     );
+  });
+
+  it("tests each run against the daily closes of SPY over the days of the runs", async () => {
+    const { first, runs, second } = await prepared();
+    const slots = [
+      { runId: first.id, weight: 0.5 },
+      { runId: second.id, weight: 0.5 },
+    ];
+    // A run that holds SPY: beta 1, alpha 0. Weekly closes for 4 years.
+    const count = 209;
+    const days = Array.from({ length: count }, (_, index) =>
+      new Date(Date.UTC(2020, 0, 3 + index * 7)).toISOString().slice(0, 10)
+    );
+    const close = days.map((_, index) => 100 + index + 5 * Math.sin(index));
+    for (const id of [first.id, second.id]) {
+      const row = runs.rows.get(id) as BacktestRunRecord;
+      runs.rows.set(id, {
+        ...row,
+        report: {
+          ...(row.report as Record<string, unknown>),
+          equity: days.map((day, index) => ({
+            drawdownPct: 0,
+            equity: (close[index] as number) * (id === first.id ? 100 : 50),
+            t: Date.parse(day),
+          })),
+        },
+      });
+    }
+    const loadSeries = vi.fn(async () => {
+      const none = days.map(() => null);
+      return new Map([
+        [
+          "SPY",
+          {
+            adjClose: none,
+            close,
+            dates: days,
+            high: none,
+            low: none,
+            open: none,
+          },
+        ],
+      ]);
+    });
+    const combineWith = (series?: object) =>
+      clientFor({
+        bars: fakeBars(),
+        dailySeries: series as MarketDailySeriesRepository,
+        runs,
+      }).backtestRuns.combine({ deposit: 1000, slots });
+
+    const result = await combineWith({ loadSeries });
+    expect(loadSeries).toHaveBeenCalledExactlyOnceWith(["SPY"], {
+      from: days[0],
+      to: days.at(-1),
+    });
+    expect(result.benchmark).toEqual({ reason: null, symbol: "SPY" });
+    expect(result.alignment).toBe("shared-dates");
+    expect(result.correlationObservations).toEqual([
+      [count - 1, count - 1],
+      [count - 1, count - 1],
+    ]);
+    expect(result.slots[0]?.edge).toMatchObject({
+      benchmark: { alphaPerYear: 0, observations: count - 1, tStat: null },
+      reason: null,
+      verdict: "no-edge",
+    });
+    expect(result.slots[0]?.edge?.benchmark?.beta).toBeCloseTo(1, 9);
+
+    // Without prices the combination still answers and says why the edge test did not run.
+    const noneOf = {
+      adjClose: [],
+      close: [],
+      dates: [],
+      high: [],
+      low: [],
+      open: [],
+    };
+    for (const [series, reason] of [
+      [undefined, /not configured/iu],
+      [{ loadSeries: vi.fn().mockRejectedValue(new Error("down")) }, /fail/iu],
+      [{ loadSeries: vi.fn().mockResolvedValue(new Map()) }, /No stored SPY/u],
+      [
+        { loadSeries: vi.fn().mockResolvedValue(new Map([["SPY", noneOf]])) },
+        /No stored SPY/u,
+      ],
+    ] as const) {
+      const without = await combineWith(series);
+      expect(without.benchmark?.reason).toMatch(reason);
+      expect(without.finalEquity).toBeCloseTo(result.finalEquity, 6);
+      expect(without.slots[0]?.edge).toMatchObject({
+        reason: "no-benchmark",
+        verdict: "insufficient",
+      });
+    }
+  });
+
+  it("lists the newest run of each strategy when asked", async () => {
+    const { client, first } = await prepared();
+    const { runs } = await client.backtestRuns.list({
+      latestPerStrategy: true,
+    });
+    expect(runs.map((run) => run.id)).toEqual([first.id]);
   });
 
   it("maps engine input errors and rethrows other failures", async () => {

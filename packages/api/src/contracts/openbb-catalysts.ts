@@ -433,7 +433,8 @@ export const OpenbbShortSqueezeDilutionOutputSchema = z.object({
   dilutionScore: z.number().int().min(0).max(100).nullable(),
   factors: z.array(OpenbbSqueezeDilutionFactorSchema),
   metrics: z.object({
-    activeShelfOrAtmCount: z.number().int().min(0),
+    /** Null when it is not known that S-3 and 424B5 filings were read: not the same as 0. */
+    activeShelfOrAtmCount: z.number().int().min(0).nullable(),
     avgShortVolumeRatio20d: finite.nullable(),
     avgShortVolumeRatio5d: finite.nullable(),
     daysToCover: finite.nullable(),
@@ -448,6 +449,8 @@ export const OpenbbShortSqueezeDilutionOutputSchema = z.object({
   }),
   missingSignals: z.array(z.string()),
   noSharesNote: z.string(),
+  /** Set when no stored row shows that S-3 and 424B5 filings were read: offerings are unscored or a minimum. */
+  note: z.string().optional(),
   quadrant: z.enum([
     "squeeze_with_low_dilution",
     "squeeze_capped_by_dilution",

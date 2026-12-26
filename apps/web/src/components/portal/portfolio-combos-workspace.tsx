@@ -47,6 +47,10 @@ import {
   writeQuery,
 } from "./backtest-lab-query.ts";
 import { describeMarketDataFailure } from "./market-data-client.ts";
+import {
+  ComboAlignmentNote,
+  ComboEdgeTable,
+} from "./portfolio-combos-edge.tsx";
 import { TerminalSlider, TerminalSwitch } from "./quant-controls.tsx";
 
 // Portfolio combos: pick finished backtest runs, give each a weight of one shared deposit and read
@@ -64,7 +68,20 @@ export const createPortfolioCombosGateway = (
   client: ApiClient
 ): PortfolioCombosGateway => ({
   combine: (input) => client.backtestRuns.combine(input),
-  list: async () => (await client.backtestRuns.list({ limit: 100 })).runs,
+  // The newest runs, plus the newest finished run of each strategy, which many newer runs without
+  // a strategy would push off the list.
+  list: async () => {
+    const [newest, strategies] = await Promise.all([
+      client.backtestRuns.list({ limit: 100 }),
+      client.backtestRuns.list({ latestPerStrategy: true, limit: 100 }),
+    ]);
+    const byId = new Map(
+      [...newest.runs, ...strategies.runs].map((run) => [run.id, run])
+    );
+    return [...byId.values()].sort(
+      (left, right) => right.createdAt.getTime() - left.createdAt.getTime()
+    );
+  },
 });
 
 /** Builds the API client on each call, so server rendering never reads `window`. */
@@ -195,11 +212,21 @@ export const parseComboRuns = (
   return ids.length >= MIN_COMBO_RUNS ? ids : defaultComboRunIds(runs);
 };
 
-/** An equal share of the deposit for each run, rounded down to the 0.05 weight step. */
+/** The newest finished run of each strategy, newest first (`runs` is newest first). */
+const strategyRunIds = (runs: readonly BacktestRunSummary[]): string[] => {
+  const seen = new Set<string>();
+  return runs.flatMap((run) => {
+    if (run.strategyId === null || seen.has(run.strategyId)) return [];
+    seen.add(run.strategyId);
+    return [run.id];
+  });
+};
+
+/** An equal share of the deposit for each run, rounded down to the 0.01 weight step. */
 export const equalWeights = (
   ids: readonly string[]
 ): Record<string, number> => {
-  const weight = Math.floor(20 / Math.max(1, ids.length)) / 20;
+  const weight = Math.floor(100 / Math.max(1, ids.length)) / 100;
   return Object.fromEntries(ids.map((id) => [id, weight]));
 };
 
@@ -232,7 +259,7 @@ export const slotLimitMessage = (input: BacktestComboInput): string | null => {
     : "Each weight must be between 0 and 1.";
 };
 
-/** True when the request has 1 to 10 slots, weights in 0..1 adding to at most 100% and a valid deposit. */
+/** True when the request has 1 to BACKTEST_COMBO_SLOTS_MAX slots, weights in 0..1 adding to at most 100% and a valid deposit. */
 export const canCombine = (input: BacktestComboInput): boolean =>
   input.slots.length > 0 &&
   slotLimitMessage(input) === null &&
@@ -409,7 +436,9 @@ const ComboReport = ({ combo }: Readonly<{ combo: BacktestCombo }>) => {
             ))}
           </TableBody>
         </Table>
+        <ComboAlignmentNote combo={combo} />
       </div>
+      <ComboEdgeTable combo={combo} />
       <div className="overflow-x-auto rounded-xl border border-border bg-card p-4">
         <Table className="w-full text-sm">
           <TableCaption className="mt-0 caption-top text-left font-medium text-foreground">
@@ -620,6 +649,8 @@ export const PortfolioCombosWorkspace = ({
   const slotLimit = slotLimitMessage(request);
   const activeIds = request.slots.map((slot) => slot.runId);
   const overWeight = weightSum > 1 + WEIGHT_TOLERANCE;
+  const strategyIds = strategyRunIds(runs);
+  const strategiesLeftOut = strategyIds.length - BACKTEST_COMBO_SLOTS_MAX;
   return (
     <div className="grid gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3">
@@ -643,6 +674,18 @@ export const PortfolioCombosWorkspace = ({
             Weights total {percent(weightSum)}
             {overWeight ? " (above 100%)" : ""}
           </span>
+          <Button
+            disabled={strategyIds.length === 0}
+            onClick={() =>
+              setWeights(
+                equalWeights(strategyIds.slice(0, BACKTEST_COMBO_SLOTS_MAX))
+              )
+            }
+            type="button"
+            variant="outline"
+          >
+            Strategy runs
+          </Button>
           <Button
             disabled={activeIds.length === 0}
             onClick={() => setWeights(equalWeights(activeIds))}
@@ -672,6 +715,11 @@ export const PortfolioCombosWorkspace = ({
               <p className="text-muted-foreground text-xs">
                 The page starts with the newest finished runs, Core 7 futures
                 first. Toggle sleeves or adjust weights to combine another mix.
+                &quot;Strategy runs&quot; selects the newest run of each
+                strategy.
+                {strategiesLeftOut > 0
+                  ? ` It leaves out the ${strategiesLeftOut} with the oldest runs (limit ${BACKTEST_COMBO_SLOTS_MAX}).`
+                  : null}
               </p>
             </div>
             <div className="grid gap-1">
@@ -756,7 +804,7 @@ export const PortfolioCombosWorkspace = ({
                               [run.id]: nextWeight,
                             }))
                           }
-                          step={0.05}
+                          step={0.01}
                           value={weight}
                         />
                         <Input
@@ -770,7 +818,7 @@ export const PortfolioCombosWorkspace = ({
                               [run.id]: Number(event.target.value),
                             }))
                           }
-                          step={0.05}
+                          step={0.01}
                           type="number"
                           value={weight}
                         />

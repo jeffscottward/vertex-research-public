@@ -107,7 +107,11 @@ test("an operator combines two backtest runs on one deposit", async ({
   await expect(
     report.getByRole("img", { name: "Combined equity curve" })
   ).toBeVisible();
-  await expect(report.locator("tbody tr")).toHaveCount(4);
+  // Two rows each: correlation, what each run adds, slots.
+  await expect(report.locator("tbody tr")).toHaveCount(6);
+  await expect(
+    report.getByRole("table", { name: "What each run adds" })
+  ).toBeVisible();
   await expect(
     report.getByText(/robust|degrading|insufficient/u).first()
   ).toBeVisible();
