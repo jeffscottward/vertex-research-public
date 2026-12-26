@@ -26,10 +26,11 @@ import {
 // The server enforces every rule again; this screen only shows them.
 
 // Room for the market check, so that a late answer or a failed re-read does not move the cancel
-// buttons of the open orders below the ticket. Measured in Chrome at 375 to 1440 px wide with every
-// font size: a wide market, no halt status, a price that does not fit, and an error.
+// buttons of the open orders below the ticket. Measured in Chrome with every font size: a wide
+// market, no halt status, a price that does not fit, and an error, in a panel from 309 px wide (a
+// 375 px screen). The width of the panel counts, not of the screen: the assistant can dock beside it.
 const MARKET_CHECK_SPACE =
-  "min-h-[calc(30rem*var(--font-scale))] sm:min-h-[calc(24rem*var(--font-scale))]";
+  "min-h-[calc(30rem*var(--font-scale))] @xl:min-h-[calc(24rem*var(--font-scale))]";
 
 const money = (value: number): string =>
   value.toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -329,7 +330,7 @@ export const VertexOrders = ({
             </Button>
           </div>
           {/* Below the button: a late answer must not move it under the pointer. */}
-          <div className="sm:col-span-2 lg:col-span-3">
+          <div className="@container sm:col-span-2 lg:col-span-3">
             <OrderMarketPanel
               className={MARKET_CHECK_SPACE}
               limit={form.limitPrice}
@@ -402,11 +403,13 @@ export const VertexOrders = ({
               </Button>
             )}
           </div>
-          <OrderMarketPanel
-            className={MARKET_CHECK_SPACE}
-            limit={String(checked.limitPrice)}
-            state={market}
-          />
+          <div className="@container">
+            <OrderMarketPanel
+              className={MARKET_CHECK_SPACE}
+              limit={String(checked.limitPrice)}
+              state={market}
+            />
+          </div>
         </section>
       )}
       {status?.gates.mode === "simulated" ? (

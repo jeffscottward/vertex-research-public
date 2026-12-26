@@ -24,7 +24,7 @@ import {
 
 // Same rule as in vertex-orders.tsx; the check of a spread has no price step note, so it is shorter.
 const MARKET_CHECK_SPACE =
-  "min-h-[calc(25rem*var(--font-scale))] sm:min-h-[calc(20rem*var(--font-scale))] lg:min-h-[calc(17rem*var(--font-scale))]";
+  "min-h-[calc(25rem*var(--font-scale))] @xl:min-h-[calc(17rem*var(--font-scale))]";
 
 type VerticalForm = Readonly<{
   symbol: string;
@@ -215,7 +215,7 @@ export const VerticalTicket = ({
               Review vertical
             </Button>
           </div>
-          <div className="sm:col-span-2 lg:col-span-3">
+          <div className="@container sm:col-span-2 lg:col-span-3">
             <OrderMarketPanel
               className={MARKET_CHECK_SPACE}
               limit={form.netLimit}
@@ -266,11 +266,13 @@ export const VerticalTicket = ({
               </Button>
             )}
           </div>
-          <OrderMarketPanel
-            className={MARKET_CHECK_SPACE}
-            limit={String(checked.limitPrice)}
-            state={market}
-          />
+          <div className="@container">
+            <OrderMarketPanel
+              className={MARKET_CHECK_SPACE}
+              limit={String(checked.limitPrice)}
+              state={market}
+            />
+          </div>
         </section>
       )}
     </section>

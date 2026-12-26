@@ -285,5 +285,15 @@ for (const viewport of TICKET_VIEWPORTS) {
     await expect(panels.getByText("does not fit the")).toBeVisible();
     await expect(panels.getByText("are far apart")).toHaveCount(2);
     expect(await top()).toBe(before);
+
+    // A failed re-read adds an error line above the older data.
+    await page.context().setOffline(true);
+    for (const again of await panels
+      .getByRole("button", { name: "Check again" })
+      .all())
+      await again.click();
+    await expect(panels.getByText("Market check failed")).toHaveCount(2);
+    expect(await top()).toBe(before);
+    await page.context().setOffline(false);
   });
 }

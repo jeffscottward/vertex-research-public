@@ -96,15 +96,18 @@ const labTodos: TodosGateway = {
 };
 
 /**
- * Fake order gateway: status and market checks. A single-order preview is refused with five reasons;
- * every other call fails in the browser.
+ * Fake order gateway: status and market checks. Market checks fail while the browser is offline. A
+ * single-order preview is refused with five reasons; every other call fails in the browser.
  */
 const labVertexOrders: VertexOrdersGateway = {
   cancelPreview: labReadOnly,
   cancelSubmit: labReadOnly,
   comboPreview: labReadOnly,
   comboSubmit: labReadOnly,
-  marketCheck: (input) => Promise.resolve(labOrderMarketCheck(input)),
+  marketCheck: (input) =>
+    navigator.onLine
+      ? Promise.resolve(labOrderMarketCheck(input))
+      : Promise.reject(new Error("Failed to fetch")),
   preview: (order) => Promise.resolve(labRefusedOrder(order)),
   status: () => Promise.resolve(LAB_VERTEX_ORDERS_STATUS),
   submit: labReadOnly,

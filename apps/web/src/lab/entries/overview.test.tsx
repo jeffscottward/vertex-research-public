@@ -70,6 +70,7 @@ afterEach(async () => {
   await unmountLab();
   window.localStorage.clear();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 const render = (id: string, query = ""): Promise<HTMLElement> => {
@@ -223,6 +224,14 @@ describe("overview lab entries", () => {
       dialog?.querySelectorAll('[aria-label="Order result"] li')
     ).toHaveLength(5);
     expect(dialog?.textContent).not.toContain("Confirm");
+
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    await press(
+      [...(dialog?.querySelectorAll("button") ?? [])].find(
+        ({ textContent }) => textContent === "Check again"
+      )
+    );
+    await settle(host, "Market check failed: Failed to fetch");
   });
 
   it("gives valid market checks and refusals, with a halted and a wide symbol", () => {
