@@ -110,7 +110,7 @@ infra/research-worker/setup-nautilus-venv.sh --lock "$lock"
 
 Until the switch, the old code runs with the new packages. When the switch fails and the old commit stays, run the same command with the lock of the old commit.
 
-**Undo.** Stop the timer first, else the next pass brings the live commit back. The old commit is in `~/.local/state/vertex-nautilus-worker-follow/rollback`. If a file `switching` exists there, a pass was cut off: take its `old` commit, skip the wait (the worker can be stopped already), and delete `switching` at the end.
+**Undo.** Stop the timer first, else the next pass brings the live commit back. The old commit is in `~/.local/state/vertex-nautilus-worker-follow/rollback`. If a file `switching` exists there, a pass was cut off: take its `old` commit, skip the wait (the worker can be stopped already), use `checkout --force --detach` because the files can be half switched, and delete `switching` at the end.
 
 ```sh
 systemctl --user disable --now vertex-nautilus-worker-follow.timer

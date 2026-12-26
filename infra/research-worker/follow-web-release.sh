@@ -266,6 +266,19 @@ has_local_edits() { [ -n "$(repo status --porcelain --untracked-files=no)" ]; }
 
 index_lock() { repo rev-parse --path-format=absolute --git-path index.lock; }
 
+# Deletes the files that a checkout of LIVE wrote before it was cut off. Git does not know them on
+# the old commit, so they stay, and the next checkout refuses to overwrite them. A file with other
+# content is from a person and stays.
+drop_new_files() {
+  local path
+  while IFS= read -r -d '' path; do
+    if [ -f "$CHECKOUT/$path" ] &&
+      [ "$(repo hash-object -- "$path")" = "$(repo rev-parse "$LIVE:$path")" ]; then
+      rm -f "${CHECKOUT:?}/$path"
+    fi
+  done < <(repo diff -z --name-only --no-renames --diff-filter=A "$WORKER" "$LIVE" 2>/dev/null)
+}
+
 # Puts <commit> in place while the worker is stopped, and starts the worker when <start> is yes.
 # STEP names the step that failed. With --force the checkout also replaces files of a checkout that
 # was cut off; without it, git refuses to overwrite a file that a person added.
@@ -415,6 +428,7 @@ if [ -e "$STATE_DIR/switching" ]; then
   # A killed git leaves its lock, and files that look like local edits. They can also be a repair
   # that a person made after a "worker is down" alert, so keep them as a patch.
   rm -f "$(index_lock)"
+  drop_new_files
   if has_local_edits; then
     repo diff --binary HEAD >"$STATE_DIR/before-repair.patch"
     say "changes in the checkout are kept in $STATE_DIR/before-repair.patch"

@@ -358,9 +358,17 @@ describe("follow-web-release.sh", () => {
 
   it("repairs a checkout that was cut off between two files", () => {
     const s = scratch();
-    const next = s.release({ ...priced(2), "README.md": "two\n" });
+    const next = s.release({
+      ...priced(2),
+      "new file.ts": "new\n",
+      "other.ts": "new\n",
+      "README.md": "two\n",
+    });
     s.live(next);
-    // Git was killed: HEAD is the old commit, one file is new, and git left its lock.
+    // Git was killed: HEAD is the old commit, one file is changed, one is added, and git left its
+    // lock. A person made another file with the same name as a new one.
+    write(join(s.runner, "new file.ts"), "new\n");
+    write(join(s.runner, "other.ts"), "by hand\n");
     write(join(s.runner, WATCHED_FILE), "export const spread = 2;\n");
     write(join(s.runner, ".git/index.lock"), "");
     write(s.state("switching"), `old ${s.first}\nnew ${next}\nstart yes\n`);
@@ -368,8 +376,9 @@ describe("follow-web-release.sh", () => {
     const { out, status } = s.run();
     expect(status, out).toBe(0);
     expect(s.unit()).toBe("active");
-    expect(git(s.runner, "status", "--porcelain")).toBe("");
+    expect(git(s.runner, "status", "--porcelain")).toBe("?? other.ts");
     expect(s.head()).toBe(s.first);
+    rmSync(join(s.runner, "other.ts"));
     expect(s.run().status).toBe(0);
     expect(s.head()).toBe(next);
   });

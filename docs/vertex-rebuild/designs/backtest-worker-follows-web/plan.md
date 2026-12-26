@@ -52,7 +52,7 @@ A timer on the rig starts one script every 10 minutes: `follow-web-release.sh`. 
 |Eleven files in `packages/api/src/contracts`, `strategy-dsl.ts`, `backtest-costs.ts` and `backtest-sweep-grid.ts` in `packages/api/src`, `packages/shared/src/universes` and `horizon-drivers`|Imports of the worker program|
 |`services/research/requirements-nautilus-linux-py312.lock`|Python packages of the engine|
 
-The list stands at the top of the script. The installed copy uses the list of the live commit, so an old copy does not miss a new path. A test follows all imports of the worker program and of the engine, direct and indirect, and fails when a file is not covered. Between 2026-11-26 and 2026-12-26, 89 merges changed `packages/api/src/contracts`, so the list names files there and not the folder. `pnpm-lock.yaml` is not watched, because most changes to it do not affect the worker. The next switch installs the packages of the new commit.
+The list stands at the top of the script. The installed copy uses the list of the live commit, so an old copy does not miss a new path. A test follows all imports of the worker program and of the engine, direct and indirect, and fails when a file is not covered. In the month before 2026-12-26, about 90 merges changed `packages/api/src/contracts`, so the list names files there and not the folder. `pnpm-lock.yaml` is not watched, because most changes to it do not affect the worker. The next switch installs the packages of the new commit.
 
 ## Results of a pass
 
@@ -70,7 +70,7 @@ The list stands at the top of the script. The installed copy uses the list of th
 |A step of the switch fails, or the worker does not start on the new commit|Old commit, running|Yes|1|Yes|
 |The old commit does not start either|Down; each next pass tries the old commit again|Yes, a separate message|1|Once|
 |A person stopped the worker before the switch|New commit, still stopped|As above|As above|As above|
-|The pass was killed during a switch|The next pass puts the old commit back, before it uses the network, and starts the worker unless a person had stopped it. It keeps changed files as `before-repair.patch`. The pass after it updates|No|0|No|
+|The pass was killed during a switch|The next pass puts the old commit back, before it uses the network, and starts the worker unless a person had stopped it. It keeps changes in tracked files as `before-repair.patch`, and leaves files that a person added. The pass after it updates|No|0|No|
 
 After 3 failed attempts for the same live commit, the script tries again every 6 hours. `--retry` tries at once. An alert that was not delivered is sent again by the next pass.
 
@@ -137,18 +137,18 @@ In `~/.local/state/vertex-nautilus-worker-follow`:
 |`attempts`|`commit`, `count` and `at` of the last failed attempt|
 |`alert`|`differs` or `down`. Written only after the message was delivered|
 |`waiting`|Time of the first pass that waited for a web release or restart|
-|`before-repair.patch`|Changed files that the last repair replaced|
+|`before-repair.patch`|Changes in tracked files that the last repair replaced|
 |`script-alert`|Live version of the script that was reported as different|
 
 ### Order of one pass
 
 1. Take `lock`. Delete a pause file that starts with `follower`: this pass holds the only lock, so it is left over.
-2. `switching` exists: delete a leftover `index.lock` of a killed `git`, keep changed files as a patch, put its old commit in place with steps 6 to 9 and end the pass. The check for local edits in step 8 does not apply.
+2. `switching` exists: delete a leftover `index.lock` of a killed `git`, delete the new files that the cut-off checkout wrote, keep other changes as a patch, put its old commit in place with steps 6 to 9 and end the pass. The check for local edits in step 8 does not apply.
 3. Read both live commits. Fetch the protected branch when the live commit is not on it. Refuse a commit that is still not on it.
 4. Compare the watched paths. Equal: go to step 10. Not equal and the two live commits differ: end the pass.
 5. Check attempts, local edits and Python packages. Dry check in a `git worktree` in the state folder, which is removed at the end, or by the next dry check after a kill.
 6. End the pass when `/proc/locks` shows a lock on the web restart lock file, or when a pause file younger than 90 minutes exists. Delete an older one. Create the pause file with `noclobber`.
-7. While the unit is `active`, wait until the newest pause line of the current process (`InvocationID`) is `paused while`. In the other states no worker process runs. A worker that crashes again and again is `activating` most of the time.
+7. While the unit is `active`, wait until the newest pause line of the current process (`InvocationID`) is `paused while`. It also waits while the unit is `deactivating`. In the other states no worker process runs. A worker that crashes again and again is `activating` most of the time.
 8. Check for local edits again. Write `switching`, stop, check out, install, start, wait for `active` and `paused while`. A worker that was `inactive` is not started and not confirmed. Write `rollback`.
 9. On failure: stop, check out, install and start the old commit. This checkout and the one in step 2 use `--force`, because a checkout that was cut off leaves files of the other commit.
 10. Delete the own pause file, and `switching` unless the worker is down. Send or close the alert.
