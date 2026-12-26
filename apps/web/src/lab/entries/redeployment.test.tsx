@@ -23,6 +23,12 @@ describe("redeployment lab entry", () => {
     const latest = await labDailyRedeploymentGateway.latest();
     expect(latest.proposalOnly).toBe(true);
 
+    const overlap =
+      await labDailyRedeploymentGateway.holdingsOverlap("2026-12-18");
+    expect(overlap.ideas.map((idea) => idea.symbol)).toEqual(
+      latest.plan?.positions.map((position) => position.symbol)
+    );
+
     const saved = await labDailyRedeploymentGateway.setPreference({
       note: "Lab note",
       planDate: "2026-12-18",
