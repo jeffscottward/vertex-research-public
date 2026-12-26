@@ -3,6 +3,7 @@
 import {
   type ApiClient,
   createApiClient,
+  type DailyRedeploymentHoldingsOverlapOutput,
   type DailyRedeploymentLatestOutput,
   type DailyRedeploymentSetPreferenceInput,
   type DailyRedeploymentSetPreferenceOutput,
@@ -11,6 +12,9 @@ import {
 // Proposal-only daily redeployment gateway (dailyRedeployment.*).
 // Records operator proposal intent only; no order, execution, or arming route exists.
 export interface DailyRedeploymentGateway {
+  readonly holdingsOverlap: (
+    planDate: string
+  ) => Promise<DailyRedeploymentHoldingsOverlapOutput>;
   readonly latest: (
     planDate?: string
   ) => Promise<DailyRedeploymentLatestOutput>;
@@ -22,6 +26,8 @@ export interface DailyRedeploymentGateway {
 export const createDailyRedeploymentGateway = (
   client: ApiClient
 ): DailyRedeploymentGateway => ({
+  holdingsOverlap: (planDate) =>
+    client.dailyRedeployment.holdingsOverlap({ planDate }),
   latest: (planDate) =>
     client.dailyRedeployment.latest(planDate === undefined ? {} : { planDate }),
   setPreference: (input) => client.dailyRedeployment.setPreference(input),
@@ -37,6 +43,8 @@ export const createBrowserDailyRedeploymentGateway =
       return gateway;
     };
     return Object.freeze({
+      holdingsOverlap: (planDate: string) =>
+        current().holdingsOverlap(planDate),
       latest: (planDate?: string) => current().latest(planDate),
       setPreference: (input: DailyRedeploymentSetPreferenceInput) =>
         current().setPreference(input),

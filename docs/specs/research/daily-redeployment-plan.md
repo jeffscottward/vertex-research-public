@@ -255,6 +255,27 @@ All three `dailyRedeployment.ingest` fields may be absent or `null`, so older pa
 
 ---
 
+### 3.7 Overlap with Holdings (card `vertex-redeployment-overlap-column`)
+
+**Problem.** The plan checks max loss and premium caps. Nothing said that an idea moves with a name already held.
+
+**Design.** A separate operator read, `dailyRedeployment.holdingsOverlap({ planDate? })`, gives for each symbol of a stored plan:
+
+- the highest correlation of one year of daily returns with a held name, that name, the number of common returns and how many held names were compared;
+- the beta to SPY and its number of returns;
+- or `no_estimate` with the reason, for each of the two.
+
+| Decision | Choice | Why |
+| --- | --- | --- |
+| Where it is calculated | At read time, not in the generator and not in the stored plan | Works for every stored plan; `latest`, ranking, sizes and gates cannot change. A test pins the SHA-256 of a `latest` answer computed with the code before this change |
+| Return loader | `loadRiskHistory` (`server/portfolio-risk.ts`) and `historyReturns` (`portfolio-risk/history-returns.ts`), both shared with the portfolio risk report | One cache, one IBKR pacing budget, the same limits: 60 to 250 daily returns |
+| Load order | SPY, held names, ideas | A maximum over a part of the held names can miss the real one |
+| Held names | Underlyings of open stock and option rows of `ibkr-monitor` | Other rows (for example futures) are counted as not compared |
+| Unknown holdings | A failed read, or no rows without a live connection, gives "no estimate"; the beta stays | An unready position feed is unknown, not zero |
+| Access | Operators and the read-only agent viewer; no API key and no guest | The answer names held positions |
+
+**Limits.** The numbers compare share prices, not option direction or size: a put gains when its underlying falls. The highest value is signed, so a strong negative correlation is not shown when another name is higher. An idea on a name already held shows 1.00 with itself and "Name already held". With a cold cache the history service serves about 6 symbols in 2 minutes, so a large plan fills in over several reads; the "Check overlap again" button reads only the overlap. No gate, size or rank reads these numbers.
+
 ## 4. Acceptance Criteria & Verification Plan
 
 1. **Contract, Math, Isolation, and DB tests**: Unit tests for `validateOptionStructureLegs`, `computeOptionPayoffProfile`, `evaluateRedeploymentGates` (all 5 gates + aggregate per-name premium cap + 3x ETF exclusion + `contracts === 0`), `daily-redeployment-repository` (idempotent upsert, structural-fingerprint preference preservation vs reset, `setPreference`), oRPC `dailyRedeployment.*` access control (operator session, agent viewer read-only, API-key redaction, read key vs write key, `Cache-Control: private, no-store`), and a static source-scan test verifying zero imports of order gateways, `vertex-orders`, or `nautilus-arm`.

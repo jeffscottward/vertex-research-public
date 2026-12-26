@@ -8,6 +8,10 @@ import {
 import { CalendarDateSchema } from "./calendar-date.ts";
 import { GOLIVE_EXIT_RULE } from "./golive-drafts.ts";
 import { REGIME_SUMMARY_STATES } from "./market-regime.ts";
+import {
+  DailyRedeploymentHoldingsOverlapInputSchema,
+  DailyRedeploymentHoldingsOverlapOutputSchema,
+} from "./redeployment-overlap.ts";
 import { RISK_ALLOCATOR_SYMBOL_PATTERN } from "./risk-allocator.ts";
 
 // Proposal-only daily midnight redeployment & rebalancing contract (dailyRedeployment.*).
@@ -502,6 +506,18 @@ const latest = dailyRedeployment
   .input(DailyRedeploymentLatestInputSchema)
   .output(DailyRedeploymentLatestOutputSchema);
 
+const holdingsOverlap = dailyRedeployment
+  .route({
+    method: "GET",
+    operationId: "dailyRedeployment.holdingsOverlap",
+    path: "/daily-redeployment/holdings-overlap",
+    summary:
+      "Read, for each idea of a stored plan, the highest one-year daily-return correlation with a held name and the beta to SPY (read-only information, never a gate)",
+    tags: ["Daily redeployment"],
+  })
+  .input(DailyRedeploymentHoldingsOverlapInputSchema)
+  .output(DailyRedeploymentHoldingsOverlapOutputSchema);
+
 const ingest = dailyRedeployment
   .route({
     method: "POST",
@@ -527,6 +543,7 @@ const setPreference = dailyRedeployment
   .output(DailyRedeploymentSetPreferenceOutputSchema);
 
 export const dailyRedeploymentContract = {
+  holdingsOverlap,
   ingest,
   latest,
   setPreference,
