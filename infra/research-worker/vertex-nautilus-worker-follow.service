@@ -1,0 +1,17 @@
+# One pass of the worker follower (follow-web-release.sh): brings the research-only backtest worker of
+# the rig to the code of the live web app. Started by vertex-nautilus-worker-follow.timer. It only
+# reads from QuantVPS; it has no broker, order or web release action. Install: README.md in this folder.
+[Unit]
+Description=Vertex backtest worker follows the live web app (research only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# git, bun, node and pnpm (mise) and the ssh key come from the user environment.
+Environment=PATH=%h/.local/share/mise/shims:/usr/local/bin:/usr/bin
+ExecStart=%h/.local/bin/vertex-nautilus-worker-follow
+# Longest pass: 20 min dry check, 15 min drain, two package installs and two worker starts.
+TimeoutStartSec=75min
+Nice=10
+NoNewPrivileges=yes

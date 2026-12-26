@@ -10,6 +10,8 @@ How it works: the API stores a new backtest run with the engine `nautilus-trader
 | --- | --- |
 | `setup-nautilus-venv.sh` | Idempotent setup/repair script for the Python 3.12 NautilusTrader venv (default `~/.local/share/vertex/nautilus-venv`). Installs strictly from `services/research/requirements-nautilus-linux-py312.lock` with hash verification (`uv` preferred, `python3.12 -m venv` fallback) and verifies `nautilus_trader` and `nautilus_backtest` import cleanly. |
 | `vertex-nautilus-worker.service` | User unit, `Restart=always` with `RestartPreventExitStatus=64` (static setup/missing-venv errors fail the unit immediately instead of spinning every 75 s). Every start waits 65 s first (`ExecStartPre`), so with its own key the limiter count of the previous process has reset (with a shared key use 125 s; see the unit comment). `SIGTERM` stops the worker; a running engine process is killed and its run fails. |
+| `follow-web-release.sh` | Brings the worker checkout to the commit of the live web app. See [Follow the live web app](#follow-the-live-web-app). |
+| `vertex-nautilus-worker-follow.service`, `vertex-nautilus-worker-follow.timer` | User units: one pass of `follow-web-release.sh` every 10 minutes. |
 | `vertex-nautilus-worker-run.sh` | Start script template. It reads the write key from its own `0600` file, checks that `VERTEX_NAUTILUS_PYTHON` is an executable file (exiting 64 if missing), and starts the worker from a runner checkout. Contains placeholders only. |
 
 ## Install
@@ -74,3 +76,50 @@ Trade-off: a larger budget means fewer pauses but less room under the 600 limit 
 `infra/quant-vps/web/restart-when-idle.sh` waits for 30 s without a `vertex-web` journal line or TCP traffic, seen on two polls 5 s apart, and a polling worker would never let that happen. The script runs on the rig as the same user, so right before its idle wait it writes its PID and the time to the pause file (`VERTEX_WORKER_PAUSE_FILE`, same default path) and removes it on every exit. While the file exists the worker claims nothing; it looks every second and logs one line when it pauses and one when it goes on. A run in progress finishes and delivers first; that only delays the idle decision. A pause file older than 90 min is ignored with one log line, so a script killed with SIGKILL cannot stop the worker for good (the restart script gives up after 60 min). A pause of 65 s or more also starts a new request budget. `--dry-run` of the script never touches the file.
 
 Older copies of the script (in other checkouts) never write the pause file, but every copy holds the restart lock (`VERTEX_WORKER_RESTART_LOCK`, default `${XDG_STATE_HOME:-$HOME/.local/state}/vertex-web-restart.lock`) for its whole run. So the worker also pauses while another process holds that lock, with the same 1 s checks and the same two log lines. It checks without taking the lock in the normal case: the script takes the lock with `flock -n` and exits 8 ("another waiter") when it is held, so a worker that took it even briefly could stop a restart. The worker reads `/proc/locks` first; no lock on the lock file's inode means free. Only when there is one (or `/proc/locks` cannot be read) does it run `flock -n <lock> true`, which holds the lock for that instant only; exit 1 means held. The inode alone is matched because `/proc/locks` shows the file system's device, which differs from the device `stat` reports on btrfs (the rig). A missing lock file means free. A missing `flock` binary or another failure does not pause the worker; it is logged once. `infra/quant-vps/web/prune-releases.sh --apply` (the retention rule for old atomic releases) also holds the restart lock, for one rename call of about one second; the worker pauses for that time with the same two log lines.
+
+## Follow the live web app
+
+The API computes each options run itself and refuses a worker result that differs. So the worker must run the same shared code as the live web app. `follow-web-release.sh` does this on the rig: every 10 minutes it compares the worker checkout with the live release on QuantVPS. When a watched path (the `WATCHED` list in the script) differs, it tests the live commit in a temporary checkout, lets the running backtest finish, switches the checkout and restarts the worker. When the worker does not start, it puts the old commit back. It is separate from the web release: it only reads from QuantVPS. Design: [plan.md](../../docs/vertex-rebuild/designs/backtest-worker-follows-web/plan.md).
+
+Install or update it (from a clean checkout of the live commit):
+
+```sh
+install -m 0700 infra/research-worker/follow-web-release.sh ~/.local/bin/vertex-nautilus-worker-follow
+install -m 0644 infra/research-worker/vertex-nautilus-worker-follow.{service,timer} ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now vertex-nautilus-worker-follow.timer
+```
+
+| Command | Use |
+| --- | --- |
+| `vertex-nautilus-worker-follow --check` | Print both commits and the watched changes. Exit 0 equal, 10 different. |
+| `systemctl --user start vertex-nautilus-worker-follow.service` | Do one pass now. |
+| `vertex-nautilus-worker-follow --retry` | Do one pass now, also after 3 failed attempts for the same commit (without it the next attempt comes after 6 hours). |
+| `journalctl --user -u vertex-nautilus-worker-follow.service` | Log of the passes. |
+
+Alerts go to `omp-alerts` (`VERTEX_ALERT_POST_URL` and `VERTEX_ALERT_CHANNEL`, both empty for none): one when the worker still differs after a pass, with the reason, and one when both match again. A separate message says that the worker is down, or that the installed copy of the script is old. A web release or restart in progress has priority: the pass ends and the next one tries again. After 90 minutes of waiting the script sends the alert.
+
+**Python packages.** The script never changes the engine venv. When the lock of the live commit has other versions than the venv, it sends the alert and leaves the worker alone. Install the packages of the live commit; the next pass then switches the worker:
+
+```sh
+cd ~/Github/trading/vertex-research-public-runner
+live="$(ssh quantvps cat /opt/vertex-web/DEPLOYED_SHA)" && git fetch origin
+lock="$(mktemp)" && git show "$live:services/research/requirements-nautilus-linux-py312.lock" >"$lock"
+infra/research-worker/setup-nautilus-venv.sh --lock "$lock"
+```
+
+Until the switch, the old code runs with the new packages. When the switch fails and the old commit stays, run the same command with the lock of the old commit.
+
+**Undo.** Stop the timer first, else the next pass brings the live commit back. The old commit is in `~/.local/state/vertex-nautilus-worker-follow/rollback`:
+
+```sh
+systemctl --user disable --now vertex-nautilus-worker-follow.timer
+touch ~/.local/state/vertex-nautilus-worker.pause   # wait for "paused while" in the worker log
+systemctl --user stop vertex-nautilus-worker.service
+git -C ~/Github/trading/vertex-research-public-runner checkout --detach <old commit>
+(cd ~/Github/trading/vertex-research-public-runner && pnpm install --frozen-lockfile)
+rm ~/.local/state/vertex-nautilus-worker.pause
+systemctl --user start vertex-nautilus-worker.service
+```
+
+If the Python lock changed between the two commits, also run `setup-nautilus-venv.sh` from the old checkout before the last command.
