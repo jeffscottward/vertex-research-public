@@ -4,9 +4,10 @@
 // History goes through basket-history.ts (shared cache, one request at a time, a per-view time
 // budget), so a cold portfolio fills in over a few views; names still missing are listed in the
 // report's coverage. Read-only: no order, arming or risk setting is read or changed.
-// Used by: packages/api/src/server/ibkr-monitor.ts.
+// Used by: packages/api/src/server/ibkr-monitor.ts, packages/api/src/server/daily-redeployment.ts.
 import type { PortfolioMonitorOutput } from "../contracts/portfolio-monitor.ts";
 import type { PortfolioRiskReportOutput } from "../contracts/portfolio-risk.ts";
+import type { RiskHistory } from "../portfolio-risk/history-returns.ts";
 import {
   buildPortfolioRiskReport,
   riskReportSymbols,
@@ -86,20 +87,29 @@ const loadQuotes = async (
   return quotes;
 };
 
+const reportClock = (): Date =>
+  (portfolioRiskOptions.now ?? (() => new Date()))();
+
+/** One year of daily closes per symbol, as the risk report loads them (shared cache and budget). */
+export const loadRiskHistory = async (
+  history: DeployStatusConfig | null,
+  symbols: readonly string[]
+): Promise<readonly RiskHistory[]> =>
+  await loadDailyCloses(history, symbols, portfolioRiskOptions);
+
 /** Risk report of `snapshot`; `history` null means VERTEX_HISTORY_URL is not configured. */
 export const loadPortfolioRiskReport = async (
   snapshot: PortfolioMonitorOutput,
   history: DeployStatusConfig | null
 ): Promise<PortfolioRiskReportOutput> => {
-  const clock = portfolioRiskOptions.now ?? (() => new Date());
-  const startedAt = clock();
+  const startedAt = reportClock();
   const [closes, quotes] = await Promise.all([
-    loadDailyCloses(history, riskReportSymbols(snapshot), portfolioRiskOptions),
+    loadRiskHistory(history, riskReportSymbols(snapshot)),
     loadQuotes(shareRiskSymbols(snapshot, startedAt), startedAt),
   ]);
   return buildPortfolioRiskReport({
     history: closes,
-    now: clock(),
+    now: reportClock(),
     quotes,
     snapshot,
   });

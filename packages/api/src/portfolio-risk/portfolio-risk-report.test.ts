@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import type { DailyClose } from "../basket-index.ts";
 import { PortfolioRiskReportOutputSchema } from "../contracts/portfolio-risk.ts";
+import type { RiskHistory } from "./history-returns.ts";
 import { position, snapshot } from "./portfolio-risk.test-support.ts";
 import {
   buildPortfolioRiskReport,
-  type RiskHistory,
   riskReportSymbols,
 } from "./portfolio-risk-report.ts";
 
@@ -462,13 +462,13 @@ describe("buildPortfolioRiskReport edge cases", () => {
 
   it("lists a held benchmark without history once", () => {
     const report = buildPortfolioRiskReport({
-      snapshot: snapshot([position({ symbol: "SPY", marketValue: 5000 })]),
       history: [history("SPY", null, "Market history endpoint not configured")],
       now,
       quotes: new Map(),
+      snapshot: snapshot([position({ marketValue: 5000, symbol: "SPY" })]),
     });
     expect(report.coverage.missingHistory).toEqual([
-      { symbol: "SPY", reason: "Market history endpoint not configured" },
+      { reason: "Market history endpoint not configured", symbol: "SPY" },
     ]);
   });
 
@@ -517,11 +517,6 @@ describe("buildPortfolioRiskReport edge cases", () => {
   it("counts every flagged pair but lists the strongest 200", () => {
     const names = Array.from({ length: 21 }, (_, index) => `N${index + 10}`);
     const report = buildPortfolioRiskReport({
-      snapshot: snapshot(
-        names.map((symbol, index) =>
-          position({ id: String(index), symbol, marketValue: 1000 })
-        )
-      ),
       history: [
         history("SPY", closesOf(market)),
         ...names.map((symbol, index) =>
@@ -533,6 +528,11 @@ describe("buildPortfolioRiskReport edge cases", () => {
       ],
       now,
       quotes: new Map(),
+      snapshot: snapshot(
+        names.map((symbol, index) =>
+          position({ id: String(index), marketValue: 1000, symbol })
+        )
+      ),
     });
     expect(report.correlation.flaggedCount).toBe(210);
     expect(report.correlation.flagged).toHaveLength(200);
