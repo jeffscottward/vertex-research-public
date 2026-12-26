@@ -365,6 +365,7 @@ describe("follow-web-release.sh", () => {
       "README.md": "two\n",
     });
     s.live(next);
+    git(s.runner, "fetch", "-q");
     // Git was killed: HEAD is the old commit, one file is changed, one is added, and git left its
     // lock. A person made another file with the same name as a new one.
     write(join(s.runner, "new file.ts"), "new\n");
