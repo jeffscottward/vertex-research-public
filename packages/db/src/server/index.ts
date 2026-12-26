@@ -728,6 +728,17 @@ export {
   createOrderConfirmNonceRepository,
 } from "./order-confirm-nonces.ts";
 export {
+  createOrderCostsRepository,
+  type OrderCostsRepository,
+  type OrderFillInput,
+  type OrderFillMarkHorizon,
+} from "./order-costs.ts";
+export type {
+  OrderFillRow,
+  OrderQuoteLeg,
+  OrderQuoteRow,
+} from "../schema/order-costs.ts";
+export {
   createOrderIntentRepository,
   ORDER_INTENT_ACTIONS,
   ORDER_INTENT_OUTCOMES,

@@ -911,6 +911,13 @@
       "when": 1798160481100,
       "tag": "0129_option_chain_quote_source",
       "breakpoints": true
+    },
+    {
+      "idx": 130,
+      "version": "7",
+      "when": 1798206866007,
+      "tag": "0130_vertex_order_costs",
+      "breakpoints": true
     }
   ]
 }
