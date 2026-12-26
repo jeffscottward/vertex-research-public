@@ -20,6 +20,8 @@ import {
   SECTOR_ROTATION_SECTORS,
   type SectorRotationSnapshot,
   type TodoItemOutput,
+  type VertexOrderInput,
+  type VertexOrderPreviewOutput,
   type VertexOrdersStatus,
 } from "@darkfactory/api";
 import type {
@@ -785,6 +787,41 @@ export const LAB_VERTEX_ORDERS_STATUS: VertexOrdersStatus = {
     },
   ],
 };
+
+/** Fictional refusal of any single order, with five long reasons; it never has a confirm token. */
+export const labRefusedOrder = (
+  refused: VertexOrderInput
+): VertexOrderPreviewOutput => ({
+  confirmToken: null,
+  expiresAt: null,
+  gates: LAB_VERTEX_ORDERS_STATUS.gates,
+  review: {
+    accepted: false,
+    cap: {
+      afterOrder: 5900,
+      afterOrderPct: 2.36,
+      kind: "short-dated",
+      label: "Short-dated cap 2% NLV per name",
+      limitAmount: 5000,
+      limitPct: 2,
+      openPremium: 0,
+    },
+    contractLabel: `${refused.symbol} demo contract`,
+    daysToExpiry: 60,
+    heldContracts: 0,
+    netLiquidation: LAB_ACCOUNT.netLiquidation,
+    order: refused,
+    premium: 5900,
+    premiumPctNlv: 2.36,
+    reasons: [
+      "Kill switch is on: no opening or increasing orders (closing stays allowed).",
+      "Trading gate OPTIONS_ONLY is not confirmed on: no new positions.",
+      "An open order for this contract already exists.",
+      `Premium cap: ${refused.symbol} would hold $5900 (2.36% NLV) of short-dated premium; the cap is 2% ($5000).`,
+      "Max loss: this order risks $5900 (2.36% NLV); new positions are limited to 2% NLV.",
+    ],
+  },
+});
 
 // ---------- experience records (Today decision inbox, Portfolio projection) ----------
 

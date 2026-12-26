@@ -25,6 +25,10 @@ import {
 // explicit "Send order". Cancel: one open option order -> review -> explicit "Send cancel".
 // The server enforces every rule again; this screen only shows them.
 
+// Room for the tallest usual answer of the market check (measured from 375 px wide): a late answer
+// must not move the cancel buttons of the open orders below the ticket.
+const MARKET_CHECK_SPACE = "min-h-92 sm:min-h-80";
+
 const money = (value: number): string =>
   value.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
@@ -325,6 +329,7 @@ export const VertexOrders = ({
           {/* Below the button: a late answer must not move it under the pointer. */}
           <div className="sm:col-span-2 lg:col-span-3">
             <OrderMarketPanel
+              className={MARKET_CHECK_SPACE}
               limit={form.limitPrice}
               locked={busy}
               onUse={(price) => setForm({ ...form, limitPrice: String(price) })}
@@ -395,7 +400,11 @@ export const VertexOrders = ({
               </Button>
             )}
           </div>
-          <OrderMarketPanel limit={String(checked.limitPrice)} state={market} />
+          <OrderMarketPanel
+            className={MARKET_CHECK_SPACE}
+            limit={String(checked.limitPrice)}
+            state={market}
+          />
         </section>
       )}
       {status?.gates.mode === "simulated" ? (

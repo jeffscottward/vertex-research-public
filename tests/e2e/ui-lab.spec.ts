@@ -1,6 +1,11 @@
 // UI lab (/lab): component browser with dummy data. The E2E server sets VERTEX_UI_LAB=on
 // (tests/e2e/env.ts); the lab needs no sign-in. Not run locally (browser tests run in CI only).
-import { expect, expectHydrated, test } from "./fixtures.ts";
+import {
+  type BrowserErrorGuard,
+  expect,
+  expectHydrated,
+  test,
+} from "./fixtures.ts";
 
 test("lab index lists portal pages by group", async ({ page }) => {
   await page.goto("/lab");
@@ -194,15 +199,30 @@ test("status rows at 375 px put Details and Open below the summary instead of sq
   expect(wide.actionsOverflowRight).toBeLessThanOrEqual(0);
 });
 
-// The market check panel made the dialog taller than the screen (review of 2026-12-25): the result
-// of a review or a send must stay in view. The lab refuses each review, so the message is an error.
-for (const viewport of [
+const TICKET_VIEWPORTS = [
   { height: 667, width: 375 },
   { height: 800, width: 1440 },
-])
-  test(`position dialog keeps its result and buttons in view at ${viewport.width}x${viewport.height}`, async ({
+];
+
+// The go-live drafts above the portfolio read the real API; the lab has no session.
+const allowSignedOutDrafts = (browserErrors: BrowserErrorGuard): void => {
+  browserErrors.allowHttpError({
+    method: "POST",
+    pathname: "/api/orpc/goLiveDrafts/queue",
+    status: 401,
+  });
+};
+
+for (const viewport of TICKET_VIEWPORTS) {
+  const size = `${viewport.width}x${viewport.height}`;
+
+  // The market check panel made the dialog taller than the screen (review of 2026-12-25): the result
+  // of a review or a send must stay in view. The lab refuses each single order with five reasons.
+  test(`position dialog keeps every reason and its buttons in view at ${size}`, async ({
+    browserErrors,
     page,
   }) => {
+    allowSignedOutDrafts(browserErrors);
     await page.setViewportSize(viewport);
     await page.goto("/lab/portfolio?tab=positions");
     await expectHydrated(page.locator("[data-lab-frame]"));
@@ -215,7 +235,48 @@ for (const viewport of [
     const review = dialog.getByRole("button", { name: "Review order" });
     await expect(review).toBeInViewport({ ratio: 1 });
     await review.click();
-    const message = dialog.getByText("UI lab: dummy data only");
-    await expect(message).toBeInViewport({ ratio: 1 });
+    const reasons = dialog.getByRole("listitem");
+    await expect(reasons).toHaveCount(5);
+    for (const reason of await reasons.all())
+      await expect(reason).toBeInViewport({ ratio: 1 });
     await expect(review).toBeInViewport({ ratio: 1 });
   });
+
+  // Review of 2026-12-25: the answer moved the cancel buttons by 170 to 230 px.
+  test(`a late market check does not move the cancel buttons at ${size}`, async ({
+    browserErrors,
+    page,
+  }) => {
+    allowSignedOutDrafts(browserErrors);
+    await page.clock.install();
+    await page.setViewportSize(viewport);
+    await page.goto("/lab/portfolio?tab=orders");
+    await expectHydrated(page.locator("[data-lab-frame]"));
+    const cancel = page.getByRole("button", { name: "Cancel…" }).first();
+    await expect(cancel).toBeVisible();
+    // The panels wait for the contract to settle; the stopped clock holds their reads back.
+    await page.clock.pauseAt(Date.now() + 60_000);
+    const fill = (label: string, value: string) =>
+      page.getByLabel(label, { exact: true }).fill(value);
+    await fill("Underlying symbol", "ZZZZ");
+    await fill("Expiry", "2028-01-21");
+    await fill("Strike", "100");
+    // Does not fit the $0.05 step: the answer adds the step note with its two buttons.
+    await fill("Limit price per share", "11.11");
+    await fill("Spread underlying symbol", "ZZZZ");
+    await fill("Spread expiry", "2028-01-21");
+    await fill("Buy strike", "100");
+    await fill("Sell strike", "110");
+    const panels = page.getByRole("region", { name: "Market check" });
+    await expect(panels.getByText("not read yet")).toHaveCount(2);
+    const top = () =>
+      cancel.evaluate(
+        (button) => button.getBoundingClientRect().top + window.scrollY
+      );
+    const before = await top();
+    await page.clock.runFor(1000);
+    await expect(panels.getByText("ZZZZ is not halted.")).toHaveCount(2);
+    await expect(panels.getByText("does not fit the")).toBeVisible();
+    expect(await top()).toBe(before);
+  });
+}

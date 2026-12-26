@@ -22,6 +22,9 @@ import {
 // go to the simulated or the live gateway; the live order tail re-checks the vertical shape, the
 // kill switch and the 2% max loss. The final JEV gate decides.
 
+// Same rule as in vertex-orders.tsx; the check of a spread has no price step note, so it is shorter.
+const MARKET_CHECK_SPACE = "min-h-68 sm:min-h-52";
+
 type VerticalForm = Readonly<{
   symbol: string;
   expiry: string;
@@ -206,11 +209,14 @@ export const VerticalTicket = ({
               type="number"
             />
           </div>
-          <div className="space-y-4 sm:col-span-2 lg:col-span-3">
+          <div className="sm:col-span-2 lg:col-span-3">
             <Button disabled={busy} type="submit">
               Review vertical
             </Button>
+          </div>
+          <div className="sm:col-span-2 lg:col-span-3">
             <OrderMarketPanel
+              className={MARKET_CHECK_SPACE}
               limit={form.netLimit}
               locked={busy}
               onUse={(price) => setForm({ ...form, netLimit: String(price) })}
@@ -259,7 +265,11 @@ export const VerticalTicket = ({
               </Button>
             )}
           </div>
-          <OrderMarketPanel limit={String(checked.limitPrice)} state={market} />
+          <OrderMarketPanel
+            className={MARKET_CHECK_SPACE}
+            limit={String(checked.limitPrice)}
+            state={market}
+          />
         </section>
       )}
     </section>
