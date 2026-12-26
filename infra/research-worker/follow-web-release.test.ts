@@ -57,7 +57,7 @@ const STUBS: Record<string, string> = {
   curl: `[ ! -e "$F/no-alerts" ] || exit 22
 while [ $# -gt 0 ]; do [ "$1" != -d ] || jq -r .text <<<"$2" >>"$F/alerts"; shift; done`,
   journalctl: `if [ -e "$F/web-takes-over" ]; then rm "$F/web-takes-over"; echo "pid 1" >"$VERTEX_WORKER_PAUSE_FILE"; fi
-if [ -e "$F/person-stops" ]; then rm "$F/person-stops"; echo inactive >"$F/unit"; fi
+if [ -e "$F/person-stops" ]; then rm "$F/person-stops"; echo deactivating >"$F/unit"; fi
 busy="$(cat "$F/busy" 2>/dev/null || echo 0)"
 if [ "$busy" -gt 0 ]; then echo $((busy - 1)) >"$F/busy"; echo "nautilus worker: pause ended; claiming again"
 elif [ -e "$VERTEX_WORKER_PAUSE_FILE" ]; then
@@ -79,7 +79,9 @@ cat "$F/served" "$F/healthy"`,
   systemctl: `shift; verb="$1"
 head="$(git -C "$VERTEX_FOLLOW_CHECKOUT" rev-parse HEAD)"
 case "$verb" in
-  show) case "$*" in *ActiveState*) cat "$F/unit" ;; *) echo id ;; esac ;;
+  show) case "$*" in *ActiveState*) cat "$F/unit"
+      # A stop that a person started takes one more look.
+      if grep -qs deactivating "$F/unit"; then echo inactive >"$F/unit"; fi ;; *) echo id ;; esac ;;
   stop) echo stop >>"$F/events"; echo inactive >"$F/unit"; rm -f "$F/said-paused" ;;
   start)
     echo "start $head" >>"$F/events"
@@ -306,7 +308,7 @@ describe("follow-web-release.sh", () => {
     expect(s.unit()).toBe("active");
     expect(existsSync(s.pause)).toBe(false);
     expect(s.alerts()).toHaveLength(1);
-    expect(s.alerts()[0]).toContain("runs the old code again");
+    expect(s.alerts()[0]).toContain("the start failed on the new code");
   });
 
   it("says that the worker is down when the old code does not start either, and repairs it later", () => {
@@ -372,6 +374,50 @@ describe("follow-web-release.sh", () => {
     expect(s.head()).toBe(next);
   });
 
+  it("never overwrites a file that a person added, and keeps a hand-made repair as a patch", () => {
+    const s = scratch();
+    const next = s.release({ ...priced(2), "added.ts": "release\n" });
+    s.live(next);
+    write(join(s.runner, "added.ts"), "by hand\n");
+    expect(s.run().status).toBe(1);
+    expect(readFileSync(join(s.runner, "added.ts"), "utf8")).toBe("by hand\n");
+    expect(s.head()).toBe(s.first);
+    expect(s.unit()).toBe("active");
+    expect(s.alerts()[0]).toContain("the checkout failed on the new code");
+
+    write(join(s.runner, WATCHED_FILE), "repair by hand\n");
+    write(s.state("switching"), `old ${s.first}\nnew ${next}\nstart yes\n`);
+    expect(s.run().status).toBe(0);
+    expect(readFileSync(s.state("before-repair.patch"), "utf8")).toContain(
+      "+repair by hand"
+    );
+  });
+
+  it("starts the worker after an empty switch record, and after a person started it again", () => {
+    const s = scratch();
+    s.set("unit", "inactive\n");
+    write(s.state("switching"), "");
+    expect(s.run().status).toBe(0);
+    expect(s.unit()).toBe("active");
+    write(s.state("switching"), `old ${s.first}\nnew ${s.first}\nstart no\n`);
+    expect(s.run().status).toBe(0);
+    expect(s.unit()).toBe("active");
+    s.set("unit", "inactive\n");
+    write(s.state("switching"), `old ${s.first}\nnew ${s.first}\nstart no\n`);
+    expect(s.run().status).toBe(0);
+    expect(s.unit()).toBe("inactive");
+  });
+
+  it("does not stop the worker while another git command uses its checkout", () => {
+    const s = scratch();
+    s.live(s.release(priced(2)));
+    write(join(s.runner, ".git/index.lock"), "");
+    expect(s.run().status).toBe(1);
+    expect(s.events()).not.toContain("stop");
+    expect(s.alerts()[0]).toContain("another git command");
+    expect(existsSync(join(s.runner, ".git/index.lock"))).toBe(true);
+  });
+
   it("ends the pass when a web restart takes the pause file over during the wait", () => {
     const s = scratch();
     s.live(s.release(priced(2)));
@@ -382,15 +428,19 @@ describe("follow-web-release.sh", () => {
     expect(s.head()).toBe(s.first);
   });
 
-  it("does the dry check again after its folder was deleted by hand", () => {
-    const s = scratch();
-    const next = s.release(priced(2));
-    s.live(next);
-    git(s.runner, "worktree", "add", "-q", "--detach", s.state("dry-check"));
-    rmSync(s.state("dry-check"), { recursive: true });
-    expect(s.run().status).toBe(0);
-    expect(s.head()).toBe(next);
-  });
+  it.each(["deleted", "locked"])(
+    "does the dry check again when an old temporary checkout is %s",
+    (left) => {
+      const s = scratch();
+      const next = s.release(priced(2));
+      s.live(next);
+      git(s.runner, "worktree", "add", "-q", "--detach", s.state("dry-check"));
+      if (left === "deleted") rmSync(s.state("dry-check"), { recursive: true });
+      else git(s.runner, "worktree", "lock", s.state("dry-check"));
+      expect(s.run().status).toBe(0);
+      expect(s.head()).toBe(next);
+    }
+  );
 
   it("does not start a worker that a person stops during the wait", () => {
     const s = scratch();

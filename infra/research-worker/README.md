@@ -92,7 +92,7 @@ systemctl --user enable --now vertex-nautilus-worker-follow.timer
 
 | Command | Use |
 | --- | --- |
-| `vertex-nautilus-worker-follow --check` | Print both commits and the watched changes. Exit 0 equal, 10 different. |
+| `vertex-nautilus-worker-follow --check` | Print both commits and the watched changes. Exit 0 equal, 10 different or not on the protected branch. |
 | `systemctl --user start vertex-nautilus-worker-follow.service` | Do one pass now. |
 | `vertex-nautilus-worker-follow --retry` | Do one pass now, also after 3 failed attempts for the same commit (without it the next attempt comes after 6 hours). |
 | `journalctl --user -u vertex-nautilus-worker-follow.service` | Log of the passes. |
@@ -110,7 +110,7 @@ infra/research-worker/setup-nautilus-venv.sh --lock "$lock"
 
 Until the switch, the old code runs with the new packages. When the switch fails and the old commit stays, run the same command with the lock of the old commit.
 
-**Undo.** Stop the timer first, else the next pass brings the live commit back. The old commit is in `~/.local/state/vertex-nautilus-worker-follow/rollback`:
+**Undo.** Stop the timer first, else the next pass brings the live commit back. The old commit is in `~/.local/state/vertex-nautilus-worker-follow/rollback`. If a file `switching` exists there, a pass was cut off: take its `old` commit, skip the wait (the worker can be stopped already), and delete `switching` at the end.
 
 ```sh
 systemctl --user disable --now vertex-nautilus-worker-follow.timer

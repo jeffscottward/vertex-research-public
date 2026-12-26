@@ -107,7 +107,7 @@ Run on the rig outside the [deploy blackout](#deploy-blackout):
 
 8. Release the deploy claim.
 
-No step is needed for the rig backtest worker: a timer on the rig brings it to the live commit within about 15 minutes when shared code changed ([Follow the live web app](../../research-worker/README.md#follow-the-live-web-app)).
+No step is needed for the rig backtest worker: a timer on the rig checks every 10 minutes and brings it to the live commit when shared code changed ([Follow the live web app](../../research-worker/README.md#follow-the-live-web-app)).
 
 ## Rollback
 

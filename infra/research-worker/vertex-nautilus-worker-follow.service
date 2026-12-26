@@ -11,7 +11,7 @@ Type=oneshot
 # git, bun, node and pnpm (mise) and the ssh key come from the user environment.
 Environment=PATH=%h/.local/share/mise/shims:/usr/local/bin:/usr/bin
 ExecStart=%h/.local/bin/vertex-nautilus-worker-follow
-# Longest pass: 20 min dry check, 15 min drain, two package installs and two worker starts.
+# Longest pass: 20 min dry check, 10 min wait for a backtest, then up to two package installs and two worker starts.
 TimeoutStartSec=75min
 Nice=10
 NoNewPrivileges=yes

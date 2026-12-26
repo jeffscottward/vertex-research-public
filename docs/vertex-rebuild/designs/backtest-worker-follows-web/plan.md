@@ -63,14 +63,14 @@ The list stands at the top of the script. The installed copy uses the list of th
 |Not in sync, and a web release or web restart is in progress|No change|Only after 90 minutes of waiting|0, then 1|No|
 |QuantVPS or GitHub does not answer, or the answer is not a commit|No change|None from the script; the failed unit goes to the health check of the rig, which opens a task|1|No|
 |The live commit is not on the protected branch `vertex/rebuild-darkfactory-20260921`|No change|Yes|1|No|
-|Not in sync, and the worker checkout has local edits|No change; the edits stay|Yes|1|No|
+|Not in sync, and the worker checkout has local edits, or another `git` command uses it|No change; the edits stay|Yes|1|No|
 |Not in sync, and the installed Python packages are not the ones in the lock of the live commit|No change|Yes|1|No|
 |A backtest still runs after 10 minutes|No change|Yes|1|No|
 |The dry check fails|No change|Yes|1|Yes|
-|The worker does not start on the new commit|Old commit, running|Yes|1|Yes|
+|A step of the switch fails, or the worker does not start on the new commit|Old commit, running|Yes|1|Yes|
 |The old commit does not start either|Down; each next pass tries the old commit again|Yes, a separate message|1|Once|
-|A person stopped the worker before the pass|New commit, still stopped|As above|As above|As above|
-|The pass was killed during a switch|The next pass puts the old commit back and starts the worker, before it uses the network. The pass after it updates|No|0|No|
+|A person stopped the worker before the switch|New commit, still stopped|As above|As above|As above|
+|The pass was killed during a switch|The next pass puts the old commit back, before it uses the network, and starts the worker unless a person had stopped it. It keeps changed files as `before-repair.patch`. The pass after it updates|No|0|No|
 
 After 3 failed attempts for the same live commit, the script tries again every 6 hours. `--retry` tries at once. An alert that was not delivered is sent again by the next pass.
 
@@ -87,7 +87,7 @@ While the worker is not in sync, it still takes work, and some backtests can fai
 ## Risks
 
 - **Automatic code execution.** The timer runs new code under the user account of the rig, which can read the API key of the worker. The script accepts only commits that are on the protected branch and that the live web app already serves. That code already passed the pull request checks.
-- **A running backtest stops before it finishes.** The script stops the worker only after the `paused while` line of the current process, and only while the pause file is still its own.
+- **A running backtest stops before it finishes.** Before a switch, the script stops an active worker only after the `paused while` line of the current process, and only while the pause file is still its own.
 - **A queued backtest fails during a switch.** The API fails a queued run when no run was claimed for 10 minutes. A switch adds about 70 seconds without claims to the time of the last batch, so this can happen only when that batch ran for more than about 8 minutes.
 - **Rollback and Python packages.** The rollback covers the code and the JavaScript packages. A person installs a new Python lock into the only engine venv, so after such an install the old commit runs with the new packages until the switch, and also after a rollback. The README tells the person to install the old lock again in that case.
 - **Two writers of the pause file.** The script creates the file only when none exists, and deletes only its own. When a web restart takes the file over, the pass ends. When a web restart ends during the 65-second start wait and deletes the file, the script creates it again and waits up to 10 minutes for a possible new batch to finish. A new process that is still not confirmed then is stopped, and its batch fails.
@@ -136,21 +136,22 @@ In `~/.local/state/vertex-nautilus-worker-follow`:
 |`switching`|`old`, `new` and `start` (yes or no). Exists from before the stop until the worker is confirmed|
 |`attempts`|`commit`, `count` and `at` of the last failed attempt|
 |`alert`|`differs` or `down`. Written only after the message was delivered|
-|`waiting`|Time of the first pass that waited for a web release|
+|`waiting`|Time of the first pass that waited for a web release or restart|
+|`before-repair.patch`|Changed files that the last repair replaced|
 |`script-alert`|Live version of the script that was reported as different|
 
 ### Order of one pass
 
 1. Take `lock`. Delete a pause file that starts with `follower`: this pass holds the only lock, so it is left over.
-2. `switching` exists: delete a leftover `index.lock` of a killed `git`, put its old commit in place with steps 6 to 9 and end the pass.
+2. `switching` exists: delete a leftover `index.lock` of a killed `git`, keep changed files as a patch, put its old commit in place with steps 6 to 9 and end the pass. The check for local edits in step 8 does not apply.
 3. Read both live commits. Fetch the protected branch when the live commit is not on it. Refuse a commit that is still not on it.
 4. Compare the watched paths. Equal: go to step 10. Not equal and the two live commits differ: end the pass.
-5. Check attempts, local edits and Python packages. Dry check in a `git worktree` in the state folder, which is always removed.
+5. Check attempts, local edits and Python packages. Dry check in a `git worktree` in the state folder, which is removed at the end, or by the next dry check after a kill.
 6. End the pass when `/proc/locks` shows a lock on the web restart lock file, or when a pause file younger than 90 minutes exists. Delete an older one. Create the pause file with `noclobber`.
 7. While the unit is `active`, wait until the newest pause line of the current process (`InvocationID`) is `paused while`. In the other states no worker process runs. A worker that crashes again and again is `activating` most of the time.
-8. Check for local edits again. Write `switching`, stop, check out (with `--force`, because a checkout that was cut off leaves files of the other commit), install, start, wait for `active` and `paused while`. A worker that was `inactive` is not started and not confirmed. Write `rollback`.
-9. On failure: stop, check out, install and start the old commit.
-10. Delete `switching` and the own pause file. Send or close the alert.
+8. Check for local edits again. Write `switching`, stop, check out, install, start, wait for `active` and `paused while`. A worker that was `inactive` is not started and not confirmed. Write `rollback`.
+9. On failure: stop, check out, install and start the old commit. This checkout and the one in step 2 use `--force`, because a checkout that was cut off leaves files of the other commit.
+10. Delete the own pause file, and `switching` unless the worker is down. Send or close the alert.
 
 ### Rollout
 
@@ -160,4 +161,4 @@ In `~/.local/state/vertex-nautilus-worker-follow`:
 4. Run one options backtest through the live API and check that it succeeds.
 5. Enable the timer.
 
-Undo: stop `vertex-nautilus-worker-follow.timer` and its service, then put the commit in `rollback` back as the README describes.
+Undo: stop `vertex-nautilus-worker-follow.timer` and its service, then put the old commit back as the README describes.

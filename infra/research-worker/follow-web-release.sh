@@ -192,10 +192,14 @@ drain() {
     # First sleep: a worker that is about to claim must see the pause file (it looks once a second).
     sleep "$POLL_SECONDS"
     pause_is_ours || return 2
-    # Only an active unit has a worker process. One that crashes again and again is "activating".
-    case "$(unit_state)" in active | "") ;; *) return 0 ;; esac
-    # Look at the file again: a web restart can take it over while the journal is read.
-    if worker_paused && pause_is_ours; then return 0; fi
+    case "$(unit_state)" in
+      # Look at the file again: a web restart can take it over while the journal is read.
+      active) if worker_paused && pause_is_ours; then return 0; fi ;;
+      # A person stops it now, or the state is not known.
+      deactivating | "") ;;
+      # No worker process. One that crashes again and again is "activating" most of the time.
+      *) return 0 ;;
+    esac
     [ "$SECONDS" -lt "$end" ] || return 1
   done
 }
@@ -241,16 +245,17 @@ print("\n".join(wrong))
 sys.exit(1 if wrong else 0)'
 }
 
-# Git can still know a temporary checkout whose folder is gone; "worktree add --force" accepts that.
+# Two --force: git can still know a temporary checkout whose folder is gone, and it keeps one locked
+# when it was killed while it made it.
 remove_dry_dir() {
   [ -e "$DRY_DIR" ] || return 0
-  repo worktree remove --force "$DRY_DIR" 2>/dev/null || rm -rf "$DRY_DIR"
+  repo worktree remove --force --force "$DRY_DIR" 2>/dev/null || rm -rf "$DRY_DIR"
 }
 
 dry_check() { # <commit>
   local rc=0
   remove_dry_dir
-  { repo worktree add -q --force --detach "$DRY_DIR" "$1" && install_packages "$DRY_DIR" &&
+  { repo worktree add -q --force --force --detach "$DRY_DIR" "$1" && install_packages "$DRY_DIR" &&
     (cd "$DRY_DIR" && VERTEX_NAUTILUS_PYTHON="$PYTHON" timeout 600 pnpm exec vitest run \
       --config vitest.config.ts --project operations scripts/backtest-worker 9>&-); } || rc=1
   remove_dry_dir
@@ -259,49 +264,57 @@ dry_check() { # <commit>
 
 has_local_edits() { [ -n "$(repo status --porcelain --untracked-files=no)" ]; }
 
+index_lock() { repo rev-parse --path-format=absolute --git-path index.lock; }
+
 # Puts <commit> in place while the worker is stopped, and starts the worker when <start> is yes.
-# --force: a checkout that was cut off leaves files of the other commit, which a plain checkout
-# keeps as local edits. The callers have checked that nobody edited the checkout.
-put_commit() { # <commit> <start>
+# STEP names the step that failed. With --force the checkout also replaces files of a checkout that
+# was cut off; without it, git refuses to overwrite a file that a person added.
+put_commit() { # <commit> <start> [--force]
+  STEP="stop"
   systemctl --user stop "$UNIT" || return 1
-  repo checkout -q --force --detach "$1" || return 1
+  STEP="checkout"
+  repo checkout -q ${3:+"$3"} --detach "$1" || return 1
+  STEP="package install"
   install_packages "$CHECKOUT" || return 1
+  STEP="start"
   [ "$2" != yes ] || start_worker
 }
 
 # Switches the worker. 0 switched, 1 failed (REASON), 3 a web restart has priority.
 # `switching` exists from before the stop until the worker is confirmed, so that the next pass can
-# finish the work of a pass that was killed in between.
-switch_to() { # <old> <new>
-  local start
+# finish the work of a pass that was killed in between. That repair calls this with <old> twice.
+switch_to() { # <old> <new> [--force]
+  local start=yes
   if web_restart_active || ! take_pause; then return 3; fi
   drain
   case $? in
     1) REASON="a backtest still ran after $((DRAIN_SECONDS / 60)) minutes"; drop_pause; return 1 ;;
     2) return 3 ;;
   esac
-  start="$(state switching start)"
-  if [ -z "$start" ]; then
+  if [ -e "$STATE_DIR/switching" ]; then
+    if [ "$(unit_state)" = inactive ] && [ "$(state switching start)" = no ]; then start=no; fi
+  else
+    # Again, because the dry check and the wait take minutes.
     if has_local_edits; then REASON="$EDITS"; drop_pause; return 1; fi
+    if [ -e "$(index_lock)" ]; then REASON="another git command uses the worker checkout"; drop_pause; return 1; fi
     # A person stopped the worker, maybe during the wait: update the checkout, and leave it stopped.
-    if [ "$(unit_state)" = inactive ]; then start=no; else start=yes; fi
+    if [ "$(unit_state)" = inactive ]; then start=no; fi
   fi
-  printf 'old %s\nnew %s\nstart %s\n' "$1" "$2" "$start" >"$STATE_DIR/switching"
+  if ! { printf 'old %s\nnew %s\nstart %s\n' "$1" "$2" "$start" >"$STATE_DIR/switching.new" &&
+    mv "$STATE_DIR/switching.new" "$STATE_DIR/switching"; }; then
+    REASON="cannot write in $STATE_DIR"; drop_pause; return 1
+  fi
   say "switching the worker from $(short "$1") to $(short "$2")"
-  if put_commit "$2" "$start"; then
+  if put_commit "$2" "$start" "${3:-}"; then
     [ "$1" = "$2" ] || printf 'old %s\nnew %s\nat %s\n' "$1" "$2" "$(date -u +%FT%TZ)" >"$STATE_DIR/rollback"
     rm -f "$STATE_DIR/switching"
     drop_pause
     return 0
   fi
+  REASON="the $STEP failed on the new code, so the old code is in place again"
   [ "$1" = "$2" ] || note_failure "$2"
-  say "the switch failed; going back to $(short "$1")"
-  if put_commit "$1" "$start"; then
-    REASON="the worker did not start on the new code, so it runs the old code again"
-    rm -f "$STATE_DIR/switching"
-  else
-    DOWN=yes
-  fi
+  say "the $STEP failed; going back to $(short "$1")"
+  if put_commit "$1" "$start" --force; then rm -f "$STATE_DIR/switching"; else DOWN=yes; fi
   drop_pause
   return 1
 }
@@ -391,16 +404,22 @@ drop_leftover_pause
 [ "$MODE" != --retry ] || rm -f "$STATE_DIR/attempts"
 
 DOWN=no
+STEP=""
 rc=0
 if [ -e "$STATE_DIR/switching" ]; then
   # The checkout or its packages can be half done, and the worker can be stopped. Repair that before
   # anything that needs the network; the next pass updates.
-  WORKER="$(state switching old)"
   LIVE="$(state switching new)"
+  if is_commit "$(state switching old)"; then WORKER="$(state switching old)"; fi
   say "the last pass did not finish its switch; going back to $(short "$WORKER")"
-  # A killed git leaves its lock, and this pass is the only one that changes the checkout.
-  rm -f "$(repo rev-parse --path-format=absolute --git-path index.lock)"
-  switch_to "$WORKER" "$WORKER"
+  # A killed git leaves its lock, and files that look like local edits. They can also be a repair
+  # that a person made after a "worker is down" alert, so keep them as a patch.
+  rm -f "$(index_lock)"
+  if has_local_edits; then
+    repo diff --binary HEAD >"$STATE_DIR/before-repair.patch"
+    say "changes in the checkout are kept in $STATE_DIR/before-repair.patch"
+  fi
+  switch_to "$WORKER" "$WORKER" --force
   rc=$?
   if [ "$rc" = 0 ]; then say "the worker is back on $(short "$WORKER")"; exit 0; fi
 else
@@ -421,7 +440,7 @@ fi
 rm -f "$STATE_DIR/waiting"
 
 if [ "$DOWN" = yes ]; then
-  open_alert down "❌ **Rig backtest worker is down**: it did not start on $(short "$LIVE"), and also not on the old code $(short "$WORKER"). The next pass tries the old code again."
+  open_alert down "❌ **Rig backtest worker is down**: the switch to $(short "$LIVE") failed, and the old code $(short "$WORKER") did not start either (failed step: $STEP). The next pass tries the old code again."
   exit 1
 fi
 if [ "$rc" != 0 ]; then
