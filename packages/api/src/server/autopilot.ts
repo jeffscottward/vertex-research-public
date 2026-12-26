@@ -39,6 +39,7 @@ import {
   StrategyDefinitionSchema,
   serverStrategyRefusal,
 } from "../strategy-dsl.ts";
+import { loadMeasured } from "./autopilot-measured.ts";
 import {
   AUTOPILOT_SUPPORT,
   type AutopilotRunnerDependencies,
@@ -280,12 +281,19 @@ const candidateGet = api.autopilot.candidates.get
     const curve = AutopilotCandidateDetailSchema.shape.curve.parse(
       row.gate?.["curve"] ?? []
     );
-    const [parents, children] = await Promise.all([
+    const candidate = summaryOutput(row);
+    const [parents, children, measured] = await Promise.all([
       repository.getCandidates(row.parentIds),
       repository.children(row.id, AUTOPILOT_LEADERBOARD_MAX),
+      loadMeasured(
+        context.repositories,
+        campaign,
+        curve,
+        candidate.gate?.splitT ?? null
+      ),
     ]);
     return {
-      candidate: summaryOutput(row),
+      candidate,
       children: children.map(summaryOutput),
       curve,
       definition,
@@ -293,6 +301,7 @@ const candidateGet = api.autopilot.candidates.get
         paperRequestId: row.deploymentRequestId,
         verified: row.status === "verified",
       }),
+      measured,
       // No paper config for a definition the paper path refuses (options block, series filters).
       nautilus:
         row.status === "verified" &&

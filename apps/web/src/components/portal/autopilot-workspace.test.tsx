@@ -384,6 +384,33 @@ const verifiedDetail: AutopilotCandidateDetailOutput = {
       },
     ],
   },
+  measured: {
+    alphas: [
+      {
+        estimate: {
+          alphaPerYear: 0.031,
+          beta: 0.62,
+          observations: 119,
+          tStat: 1.44,
+          years: 13.2,
+        },
+        reason: null,
+        symbol: "QQQ",
+      },
+      { estimate: null, reason: "No stored SPY prices.", symbol: "SPY" },
+    ],
+    drawdown: {
+      estimate: {
+        maxDrawdownWithCandidate: -0.15,
+        maxDrawdownWithCash: -0.2,
+        observations: 119,
+        reduction: 0.25,
+        years: 13.2,
+      },
+      reason: null,
+      symbol: "SPY",
+    },
+  },
   nautilus: {
     armed: false,
     autopilot: {
@@ -410,6 +437,20 @@ const childDetail: AutopilotCandidateDetailOutput = {
   children: [],
   curve: [],
   liveReadiness: { allowed: false, checks: [] },
+  measured: {
+    alphas: [{ estimate: null, reason: "Not gated yet.", symbol: "SPY" }],
+    drawdown: {
+      estimate: {
+        maxDrawdownWithCandidate: -0.3,
+        maxDrawdownWithCash: -0.2,
+        observations: 119,
+        reduction: -0.5,
+        years: 13.2,
+      },
+      reason: null,
+      symbol: "SPY",
+    },
+  },
   nautilus: null,
   parents: [verified],
 };
@@ -919,6 +960,19 @@ describe("AutopilotWorkspace", () => {
       />
     );
     await click(button("Verified one"));
+    const measured = () =>
+      document.querySelector("section[aria-label='Alpha and marginal value']")
+        ?.textContent;
+    expect(measured()).toContain("The gate does not use these numbers.");
+    expect(measured()).toContain(
+      "Alpha per year over QQQ3.10% (t 1.4)119 returns, 13.2 years, beta 0.62"
+    );
+    expect(measured()).toContain(
+      "Alpha per year over SPYNo estimateNo stored SPY prices."
+    );
+    expect(measured()).toContain(
+      "Max drawdown when paired with SPY25.0% smaller-15.0% with half the money in the candidate, -20.0% with that half in cash; 119 returns, 13.2 years"
+    );
     expect(text()).toContain("Gate checklist");
     expect(text()).toContain("Deflated Sharpe ratio: fail");
     expect(text()).toContain("Out-of-sample Sharpe: pass");
@@ -953,6 +1007,7 @@ describe("AutopilotWorkspace", () => {
     expect(text()).toContain("Master rule: options only: conflict.");
     expect(text()).toContain("Verification gate: pass.");
     await click(button("Child one (Neighbour)"));
+    expect(measured()).toContain("50.0% deeper");
     expect(text()).toContain("Not gated.");
     expect(text()).toContain("Only a verified candidate can go to paper.");
     expect(button("Send to paper").disabled).toBe(true);
@@ -969,11 +1024,33 @@ describe("AutopilotWorkspace", () => {
         ? {
             ...verifiedDetail,
             candidate: { ...verified, deploymentRequestId: "request-7" },
+            measured: {
+              alphas: [],
+              drawdown: {
+                estimate: null,
+                reason: "SPY did not fall.",
+                symbol: "SPY",
+              },
+            },
           }
         : {
             ...childDetail,
             candidate: { ...rejected, gate: { ...gate, splitT: "2030-01-01" } },
             curve: verifiedDetail.curve,
+            measured: {
+              ...childDetail.measured,
+              drawdown: {
+                estimate: {
+                  maxDrawdownWithCandidate: -0.2,
+                  maxDrawdownWithCash: -0.2,
+                  observations: 119,
+                  reduction: -0.0004,
+                  years: 13.2,
+                },
+                reason: null,
+                symbol: "SPY",
+              },
+            },
           }
     );
     await mount(
@@ -987,8 +1064,10 @@ describe("AutopilotWorkspace", () => {
       "request-7"
     );
     expect(button("Send to paper").disabled).toBe(true);
+    expect(text()).toContain("No estimateSPY did not fall.");
     await click(button("Rejected one"));
     expect(text()).toContain("1 of 2 checks passed");
+    expect(text()).toContain("Max drawdown when paired with SPYNo change");
     // The split line is drawn only where the curve reaches the split date.
     expect(document.querySelector("svg[role='img'] path")).not.toBeNull();
     expect(document.querySelector("svg[role='img'] line")).toBeNull();

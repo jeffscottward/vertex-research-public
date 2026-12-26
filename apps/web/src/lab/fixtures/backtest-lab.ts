@@ -887,6 +887,32 @@ export const labAutopilotCandidate = (
         },
       ],
     },
+    measured: {
+      alphas: [
+        {
+          estimate: {
+            alphaPerYear: 0.031,
+            beta: 0.62,
+            observations: 119,
+            tStat: 1.44,
+            years: 13.2,
+          },
+          reason: null,
+          symbol: "SPY",
+        },
+      ],
+      drawdown: {
+        estimate: {
+          maxDrawdownWithCandidate: -0.151,
+          maxDrawdownWithCash: -0.187,
+          observations: 119,
+          reduction: 0.193,
+          years: 13.2,
+        },
+        reason: null,
+        symbol: "SPY",
+      },
+    },
     nautilus: null,
     parents: [],
   };

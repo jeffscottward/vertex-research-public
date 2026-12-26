@@ -81444,6 +81444,143 @@
                       ],
                       "type": "object"
                     },
+                    "measured": {
+                      "properties": {
+                        "alphas": {
+                          "items": {
+                            "properties": {
+                              "estimate": {
+                                "anyOf": [
+                                  {
+                                    "properties": {
+                                      "alphaPerYear": {
+                                        "type": "number"
+                                      },
+                                      "beta": {
+                                        "type": "number"
+                                      },
+                                      "observations": {
+                                        "maximum": 9007199254740991,
+                                        "minimum": -9007199254740991,
+                                        "type": "integer"
+                                      },
+                                      "tStat": {
+                                        "anyOf": [
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "years": {
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "observations",
+                                      "years",
+                                      "alphaPerYear",
+                                      "beta",
+                                      "tStat"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "reason": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "symbol": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "estimate",
+                              "reason",
+                              "symbol"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "drawdown": {
+                          "properties": {
+                            "estimate": {
+                              "anyOf": [
+                                {
+                                  "properties": {
+                                    "maxDrawdownWithCandidate": {
+                                      "type": "number"
+                                    },
+                                    "maxDrawdownWithCash": {
+                                      "type": "number"
+                                    },
+                                    "observations": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "reduction": {
+                                      "type": "number"
+                                    },
+                                    "years": {
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "observations",
+                                    "years",
+                                    "maxDrawdownWithCandidate",
+                                    "maxDrawdownWithCash",
+                                    "reduction"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "reason": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "symbol": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "estimate",
+                            "reason",
+                            "symbol"
+                          ],
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "alphas",
+                        "drawdown"
+                      ],
+                      "type": "object"
+                    },
                     "nautilus": {
                       "anyOf": [
                         {
@@ -84423,6 +84560,7 @@
                     "curve",
                     "definition",
                     "liveReadiness",
+                    "measured",
                     "nautilus",
                     "parents"
                   ],

@@ -1,6 +1,6 @@
 # Autopilot
 
-Updated: 2026-12-19. Research and paper hand-off only. Nothing in this feature creates, routes, arms or submits broker orders, and nothing requests live trading.
+Updated: 2026-12-26. Research and paper hand-off only. Nothing in this feature creates, routes, arms or submits broker orders, and nothing requests live trading.
 
 ## Purpose
 
@@ -17,6 +17,7 @@ Autopilot uses the existing engine: every candidate is a strategy DSL definition
 | In-sample fitness and the fixed gate (pure) | `packages/api/src/autopilot-gate.ts` |
 | Nautilus paper config, library strategy, live-readiness checks (pure) | `packages/api/src/autopilot-handoff.ts` |
 | oRPC contract `autopilot.campaigns.*`, `autopilot.candidates.*` | `packages/api/src/contracts/autopilot.ts` |
+| Alpha and marginal value of a stored candidate (read-only) | `packages/api/src/autopilot-measured.ts`, `packages/api/src/server/autopilot-measured.ts` |
 | Runner (one time slice of one campaign) | `packages/api/src/server/autopilot-runner.ts` |
 | Procedures | `packages/api/src/server/autopilot.ts` |
 | Tables `autopilot_campaigns`, `autopilot_candidates` | migration `0034_autopilot`, guarded rollback `packages/db/rollback/0034_autopilot.down.sql` |
@@ -73,6 +74,17 @@ The neighbours are stored as candidates (trials). The gate then runs again with 
 
 A verified candidate is a research result on past bars. It does not authorize a trade.
 
+## Alpha and marginal value
+
+The tearsheet shows two read-only numbers from the stored out-of-sample equity points. `candidates.get` calculates them on each read (`measured`); nothing is stored, and no gate check, status or promotion rule uses them.
+
+| Number | Calculation |
+| --- | --- |
+| Alpha per year | Least squares regression of the candidate's returns on the returns of holding the campaign symbol, and on SPY when that is another symbol. Shown with its t-statistic, beta and number of returns. |
+| Max drawdown when paired with SPY | Half the money in SPY, bought once and held. Compares the largest fall with the other half in the candidate against the other half in cash. "Smaller" means that the candidate reduces the fall. |
+
+"No estimate" shows the reason: the gate has not run, fewer than 60 returns or 3 years, no stored prices, prices from other times (SPY prices are daily, so an intraday campaign on another symbol gets no numbers against SPY), or a series that does not move. The out-of-sample part is the last 40% of the bars, so a daily campaign needs about 7.5 years of bars. The numbers are after the campaign cost and leave out dividends, interest, option time decay and roll cost. The two family checks with similar names (`netAlphaOverUnderlying`, `portfolioMarginalDelta`) belong to option families, which Autopilot does not run; they need option returns and do not read these numbers.
+
 ## Lifecycle
 
 Campaign status is guarded in the repository with conditional updates: `running` <-> `stopped`, `running` -> `completed` (budget used up) or `failed` (invalid configuration, missing, too few or bad bars). `completed` and `failed` are final. A tick saves its progress only when the campaign is still running at the version it read, so a stop during a tick wins.
@@ -122,12 +134,13 @@ The page's **Run one tick now** button runs one slice with the operator session.
 
 1. **New campaign**: name, stored series, population, maximum candidates, CPU budget, tick slice, gated per generation, cost and an optional seed.
 2. **Campaigns**: status, generation, candidates and verified counts. Select one to see its budget use, the trials on the series, the leaderboard (best in-sample fitness) and the gated candidates. A running campaign refreshes every 5 seconds.
-3. **Candidate tearsheet**: equity curve with the out-of-sample split, in-sample and out-of-sample metrics, the gate checklist, parents and children, the definition JSON, the Nautilus paper config, **Run full backtest** (a backtest run of the definition), **Send to paper** and **Request live**.
+3. **Candidate tearsheet**: equity curve with the out-of-sample split, in-sample and out-of-sample metrics, alpha and marginal value, the gate checklist, parents and children, the definition JSON, the Nautilus paper config, **Run full backtest** (a backtest run of the definition), **Send to paper** and **Request live**.
 
 ## Tests
 
 - Genome, breeding and gate: `packages/api/src/autopilot-genome.test.ts`, `autopilot-breeding.test.ts`, `autopilot-gate.test.ts` (a robust candidate passes as the only trial and fails the deflated Sharpe ratio as one of 1,000,000 trials).
 - Procedures, runner, hand-off and key scope: `packages/api/src/autopilot.test.ts`, `packages/api/src/agent-api-keys.test.ts`.
+- Alpha and marginal value: `packages/api/src/autopilot-measured.test.ts`.
 - Broker isolation (import graph): `packages/api/src/autopilot-isolation.test.ts`.
 - Repository: `packages/db/src/server/autopilot.test.ts`; real Postgres: `tests/integration/database/autopilot.test.ts`.
 - Page: `apps/web/src/components/portal/autopilot-workspace.test.tsx`; browser flow: `tests/e2e/autopilot.spec.ts`.

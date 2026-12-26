@@ -63,7 +63,6 @@ import {
   runOptionsDefinition,
 } from "../options-engine/portfolio.ts";
 import { ComboInputError, combinePortfolio } from "../portfolio-combination.ts";
-import type { SeriesPoint } from "../portfolio-edge.ts";
 import {
   STRATEGY_IV_INDEX,
   type StrategyDefinition,
@@ -75,6 +74,7 @@ import {
   runStrategyDefinition,
 } from "../strategy-dsl-compile.ts";
 import { costsForSpec, runParamsForSpec } from "./backtest-run-params.ts";
+import { loadBenchmark } from "./benchmark-prices.ts";
 import type { ApiContext } from "./context.ts";
 import { comparisonQueueFor } from "./engine-comparison.ts";
 import { COMPARISON_QUEUE_ERROR, columnsFor } from "./instant-backtest.ts";
@@ -849,58 +849,6 @@ const queueSweepComparison = async (
 /** Short run label: strategy or symbol, timeframe, rule and date range. */
 export const describeRun = (run: BacktestRunRecord): string =>
   `${run.strategySnapshot?.name ?? run.spec.symbol} ${run.spec.timeframe} ${run.spec.rule.kind} ${run.spec.from}..${run.spec.to}`;
-
-const isoDay = (t: number): string => new Date(t).toISOString().slice(0, 10);
-
-type BenchmarkPrices = Readonly<{
-  points: readonly SeriesPoint[] | null;
-  /** Why `points` is null. */
-  reason: string | null;
-}>;
-
-/**
- * Daily closes of the benchmark over the days of the runs. The closes leave dividends out, like
- * the bars of the engine, so a run that always holds the benchmark has an alpha of 0. Without
- * prices the combination still answers; only its edge test does not.
- */
-const loadBenchmark = async (
-  repository: MarketDailySeriesRepository | undefined,
-  equities: readonly (readonly Readonly<{ t: number }>[])[]
-): Promise<BenchmarkPrices> => {
-  if (repository === undefined)
-    return {
-      points: null,
-      reason: storageNotConfiguredMessage("Daily series"),
-    };
-  const times = equities.flatMap((equity) => equity.map((point) => point.t));
-  let columns: MarketDailyColumns | undefined;
-  try {
-    columns = (
-      await repository.loadSeries([PORTFOLIO_RISK_BENCHMARK], {
-        from: isoDay(times.reduce((low, t) => Math.min(low, t))),
-        to: isoDay(times.reduce((high, t) => Math.max(high, t))),
-      })
-    ).get(PORTFOLIO_RISK_BENCHMARK);
-  } catch {
-    return {
-      points: null,
-      reason: storageReadRequestFailedMessage("Daily series"),
-    };
-  }
-  if (columns === undefined || columns.dates.length === 0)
-    return {
-      points: null,
-      reason: `No stored ${PORTFOLIO_RISK_BENCHMARK} prices on the days of these runs.`,
-    };
-  const { close, dates } = columns;
-  return {
-    points: dates.map((day, index) => ({
-      t: Date.parse(day),
-      value: close[index] as number,
-    })),
-    reason: null,
-  };
-};
 
 const combine = api.backtestRuns.combine
   .use(requireOperator)

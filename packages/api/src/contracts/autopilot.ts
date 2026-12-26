@@ -243,6 +243,52 @@ export const AutopilotNautilusConfigSchema = z.object({
   }),
 });
 
+const measuredSpan = {
+  /** Returns behind the estimate. */
+  observations: z.number().int(),
+  years: z.number(),
+};
+/** Why there is no estimate; null when there is one. */
+const measuredReason = z.string().nullable();
+
+/**
+ * Read-only numbers from the stored out-of-sample returns. No gate check, status or promotion rule
+ * uses them.
+ */
+export const AutopilotMeasuredSchema = z.object({
+  /** The candidate's own symbol first, then the market fund when that is another symbol. */
+  alphas: z.array(
+    z.object({
+      estimate: z
+        .object({
+          ...measuredSpan,
+          /** Return per year that holding `symbol` does not explain (0.01 = 1%). */
+          alphaPerYear: z.number(),
+          beta: z.number(),
+          /** Null for an exact fit. */
+          tStat: nullableNumber,
+        })
+        .nullable(),
+      reason: measuredReason,
+      symbol: z.string(),
+    })
+  ),
+  /** Half the money in `symbol`; the other half in the candidate, or in cash. */
+  drawdown: z.object({
+    estimate: z
+      .object({
+        ...measuredSpan,
+        maxDrawdownWithCandidate: z.number(),
+        maxDrawdownWithCash: z.number(),
+        /** 0.15: the candidate makes the drawdown 15% smaller. Below 0: deeper. */
+        reduction: z.number(),
+      })
+      .nullable(),
+    reason: measuredReason,
+    symbol: z.string(),
+  }),
+});
+
 export const AutopilotCandidateDetailSchema = z.object({
   candidate: AutopilotCandidateSummarySchema,
   children: z.array(AutopilotCandidateSummarySchema),
@@ -252,6 +298,7 @@ export const AutopilotCandidateDetailSchema = z.object({
     allowed: z.literal(false),
     checks: z.array(ReadinessCheckSchema),
   }),
+  measured: AutopilotMeasuredSchema,
   nautilus: AutopilotNautilusConfigSchema.nullable(),
   parents: z.array(AutopilotCandidateSummarySchema),
 });
@@ -397,5 +444,6 @@ export type AutopilotCandidateDetailOutput = z.infer<
 export type AutopilotCampaignDetailOutput = z.infer<
   typeof AutopilotCampaignDetailSchema
 >;
+export type AutopilotMeasuredOutput = z.infer<typeof AutopilotMeasuredSchema>;
 export type AutopilotGateOutput = z.infer<typeof AutopilotGateSchema>;
 export type AutopilotTickResult = z.infer<typeof AutopilotTickResultSchema>;

@@ -1,0 +1,399 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1200 640"
+  role="img"
+  aria-label="Before: a candidate shows only gate checks. After: it also shows alpha over its symbol and the drawdown of an S&amp;P 500 holding with and without it."
+  font-family="Public Sans, DejaVu Sans, sans-serif"
+>
+  <rect width="1200" height="640" fill="#101114" />
+  <text x="40" y="46" fill="#f3f3f0" font-size="26" font-weight="700">
+    What does this candidate add?
+  </text>
+  <text
+    x="1160"
+    y="46"
+    fill="#c9a227"
+    font-size="15"
+    text-anchor="end"
+    font-weight="700"
+  >
+    MOCK curves
+  </text>
+  <rect
+    x="40"
+    y="72"
+    width="300"
+    height="540"
+    rx="16"
+    fill="#181a1f"
+    stroke="#2c2f36"
+  />
+  <text x="64" y="108" fill="#9aa0aa" font-size="18" font-weight="700">
+    BEFORE
+  </text>
+  <rect
+    x="364"
+    y="72"
+    width="796"
+    height="540"
+    rx="16"
+    fill="#181a1f"
+    stroke="#2c2f36"
+  />
+  <text x="388" y="108" fill="#c9a227" font-size="18" font-weight="700">
+    AFTER
+  </text>
+  <circle
+    cx="84"
+    cy="160.0"
+    r="13.0"
+    fill="none"
+    stroke="#4fb286"
+    stroke-width="2.5"
+  />
+  <path
+    d="M78.0 160.0 l4.0 5.0 l8.0 -9.0"
+    fill="none"
+    stroke="#4fb286"
+    stroke-width="2.5"
+  />
+  <rect
+    x="112.0"
+    y="155.0"
+    width="150.0"
+    height="10.0"
+    rx="5.0"
+    fill="#343841"
+  />
+  <circle
+    cx="84"
+    cy="206.0"
+    r="13.0"
+    fill="none"
+    stroke="#4fb286"
+    stroke-width="2.5"
+  />
+  <path
+    d="M78.0 206.0 l4.0 5.0 l8.0 -9.0"
+    fill="none"
+    stroke="#4fb286"
+    stroke-width="2.5"
+  />
+  <rect
+    x="112.0"
+    y="201.0"
+    width="127.0"
+    height="10.0"
+    rx="5.0"
+    fill="#343841"
+  />
+  <circle
+    cx="84"
+    cy="252.0"
+    r="13.0"
+    fill="none"
+    stroke="#4fb286"
+    stroke-width="2.5"
+  />
+  <path
+    d="M78.0 252.0 l4.0 5.0 l8.0 -9.0"
+    fill="none"
+    stroke="#4fb286"
+    stroke-width="2.5"
+  />
+  <rect
+    x="112.0"
+    y="247.0"
+    width="104.0"
+    height="10.0"
+    rx="5.0"
+    fill="#343841"
+  />
+  <circle
+    cx="84"
+    cy="298.0"
+    r="13.0"
+    fill="none"
+    stroke="#e0675c"
+    stroke-width="2.5"
+  />
+  <path
+    d="M79.0 293.0 l10.0 10.0 M89.0 293.0 l-10.0 10.0"
+    stroke="#e0675c"
+    stroke-width="2.5"
+  />
+  <rect
+    x="112.0"
+    y="293.0"
+    width="141.0"
+    height="10.0"
+    rx="5.0"
+    fill="#343841"
+  />
+  <circle
+    cx="84"
+    cy="344.0"
+    r="13.0"
+    fill="none"
+    stroke="#4fb286"
+    stroke-width="2.5"
+  />
+  <path
+    d="M78.0 344.0 l4.0 5.0 l8.0 -9.0"
+    fill="none"
+    stroke="#4fb286"
+    stroke-width="2.5"
+  />
+  <rect
+    x="112.0"
+    y="339.0"
+    width="118.0"
+    height="10.0"
+    rx="5.0"
+    fill="#343841"
+  />
+  <circle
+    cx="84"
+    cy="390.0"
+    r="13.0"
+    fill="none"
+    stroke="#e0675c"
+    stroke-width="2.5"
+  />
+  <path
+    d="M79.0 385.0 l10.0 10.0 M89.0 385.0 l-10.0 10.0"
+    stroke="#e0675c"
+    stroke-width="2.5"
+  />
+  <rect
+    x="112.0"
+    y="385.0"
+    width="95.0"
+    height="10.0"
+    rx="5.0"
+    fill="#343841"
+  />
+  <circle
+    cx="84"
+    cy="436.0"
+    r="13.0"
+    fill="none"
+    stroke="#4fb286"
+    stroke-width="2.5"
+  />
+  <path
+    d="M78.0 436.0 l4.0 5.0 l8.0 -9.0"
+    fill="none"
+    stroke="#4fb286"
+    stroke-width="2.5"
+  />
+  <rect
+    x="112.0"
+    y="431.0"
+    width="132.0"
+    height="10.0"
+    rx="5.0"
+    fill="#343841"
+  />
+  <circle
+    cx="84"
+    cy="482.0"
+    r="13.0"
+    fill="none"
+    stroke="#4fb286"
+    stroke-width="2.5"
+  />
+  <path
+    d="M78.0 482.0 l4.0 5.0 l8.0 -9.0"
+    fill="none"
+    stroke="#4fb286"
+    stroke-width="2.5"
+  />
+  <rect
+    x="112.0"
+    y="477.0"
+    width="109.0"
+    height="10.0"
+    rx="5.0"
+    fill="#343841"
+  />
+  <text x="190" y="566" fill="#9aa0aa" font-size="16" text-anchor="middle">
+    Gate checks only
+  </text>
+  <text x="400" y="138" fill="#f3f3f0" font-size="17" font-weight="700">
+    Alpha: more than holding the symbol?
+  </text>
+  <path
+    d="M400 285.0 H730 M565.0 150 V420"
+    stroke="#3a3e47"
+    stroke-width="1.5"
+  />
+  <circle cx="567.4" cy="242.7" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="538.3" cy="260.4" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="618.7" cy="215.3" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="655.6" cy="214.4" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="568.9" cy="259.4" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="519.6" cy="278.8" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="577.8" cy="237.7" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="594.5" cy="201.3" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="615.0" cy="247.4" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="576.9" cy="253.8" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="535.1" cy="247.9" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="552.1" cy="287.4" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="583.0" cy="245.5" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="496.9" cy="302.3" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="528.7" cy="271.3" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="540.3" cy="263.5" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="671.5" cy="204.4" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="518.2" cy="280.5" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="628.5" cy="226.6" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="648.2" cy="224.9" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="505.1" cy="284.7" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="514.9" cy="287.8" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="591.2" cy="225.7" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="571.6" cy="251.5" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="643.0" cy="202.1" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="551.4" cy="240.3" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="512.7" cy="277.3" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="603.3" cy="230.1" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="531.7" cy="264.1" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="533.6" cy="277.2" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="505.7" cy="264.1" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="533.1" cy="251.2" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="587.1" cy="242.8" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="603.7" cy="225.6" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="572.6" cy="267.4" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="569.1" cy="235.3" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="593.3" cy="220.5" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="651.4" cy="197.3" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="679.5" cy="210.7" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="551.0" cy="296.5" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="612.6" cy="223.4" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="662.9" cy="202.6" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="447.5" cy="296.5" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="487.2" cy="312.8" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="554.8" cy="247.2" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="535.5" cy="264.4" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="455.9" cy="285.0" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="561.1" cy="251.3" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="599.0" cy="229.8" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="576.6" cy="258.5" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="558.4" cy="248.1" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="625.5" cy="219.5" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="570.3" cy="243.0" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="598.1" cy="229.7" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="550.3" cy="266.7" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="630.2" cy="210.7" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="566.2" cy="198.2" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="616.2" cy="210.0" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="573.9" cy="261.3" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="630.9" cy="216.1" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="568.0" cy="233.9" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="624.0" cy="214.9" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="566.1" cy="218.9" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="598.2" cy="248.1" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="608.6" cy="224.8" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="566.9" cy="239.7" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="578.6" cy="213.4" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="576.8" cy="240.7" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="632.3" cy="222.4" r="4" fill="#8fa3bf" opacity=".75" />
+  <circle cx="623.8" cy="219.6" r="4" fill="#8fa3bf" opacity=".75" />
+  <path d="M415.0 333.5 L715.0 168.5" stroke="#c9a227" stroke-width="3.5" />
+  <path d="M565.0 285.0 V251.0" stroke="#4fb286" stroke-width="7" />
+  <text x="579.0" y="277.0" fill="#4fb286" font-size="16" font-weight="700">
+    alpha
+  </text>
+  <text x="730" y="305.0" fill="#9aa0aa" font-size="13" text-anchor="end">
+    return of the symbol →
+  </text>
+  <text x="404" y="160" fill="#9aa0aa" font-size="13">
+    ↑ return of candidate
+  </text>
+  <text x="780" y="138" fill="#f3f3f0" font-size="17" font-weight="700">
+    Drawdown: a softer fall next to SPY?
+  </text>
+  <path
+    d="M780.0 310.0 L785.0 305.0 L790.0 304.2 L795.0 305.6 L800.0 304.1 L805.0 298.6 L810.0 294.1 L815.0 294.0 L820.0 295.3 L825.0 293.0 L830.0 287.3 L835.0 283.5 L840.0 284.0 L845.0 284.9 L850.0 281.8 L855.0 276.0 L860.0 272.9 L865.0 273.9 L870.0 274.4 L875.0 270.5 L880.0 264.9 L885.0 262.5 L890.0 263.8 L895.0 263.7 L900.0 259.2 L905.0 253.8 L910.0 252.2 L915.0 253.7 L920.0 252.9 L925.0 258.3 L930.0 263.7 L935.0 273.4 L940.0 285.3 L945.0 294.2 L950.0 299.2 L955.0 305.2 L960.0 315.5 L965.0 327.3 L970.0 335.4 L975.0 340.2 L980.0 346.8 L985.0 357.7 L990.0 369.2 L995.0 376.5 L1000.0 372.5 L1005.0 365.5 L1010.0 362.5 L1015.0 359.0 L1020.0 351.2 L1025.0 341.6 L1030.0 335.3 L1035.0 332.7 L1040.0 328.6 L1045.0 320.2 L1050.0 310.8 L1055.0 305.3 L1060.0 302.8 L1065.0 298.1 L1070.0 289.1 L1075.0 280.1 L1080.0 275.4 L1085.0 272.9 L1090.0 267.4 L1095.0 258.0 L1100.0 249.5 L1105.0 245.5 L1110.0 242.8 L1115.0 236.6 L1120.0 226.9 L1125.0 219.1 L1130.0 215.7"
+    fill="none"
+    stroke="#e0675c"
+    stroke-width="3"
+    stroke-dasharray="7 5"
+  />
+  <path
+    d="M780.0 310.0 L785.0 305.0 L790.0 304.2 L795.0 305.6 L800.0 304.1 L805.0 298.6 L810.0 294.1 L815.0 294.0 L820.0 295.3 L825.0 293.0 L830.0 287.3 L835.0 283.5 L840.0 284.0 L845.0 284.9 L850.0 281.8 L855.0 276.0 L860.0 272.9 L865.0 273.9 L870.0 274.4 L875.0 270.5 L880.0 264.9 L885.0 262.5 L890.0 263.8 L895.0 263.7 L900.0 259.2 L905.0 253.8 L910.0 252.2 L915.0 253.7 L920.0 252.9 L925.0 254.8 L930.0 256.7 L935.0 262.9 L940.0 271.3 L945.0 276.7 L950.0 278.2 L955.0 280.6 L960.0 287.5 L965.0 295.7 L970.0 300.3 L975.0 301.6 L980.0 304.7 L985.0 312.1 L990.0 320.1 L995.0 323.9 L1000.0 319.7 L1005.0 314.7 L1010.0 313.8 L1015.0 312.3 L1020.0 306.6 L1025.0 299.0 L1030.0 294.7 L1035.0 294.1 L1040.0 292.1 L1045.0 285.7 L1050.0 278.3 L1055.0 274.8 L1060.0 274.4 L1065.0 271.7 L1070.0 264.7 L1075.0 257.8 L1080.0 255.1 L1085.0 254.6 L1090.0 251.1 L1095.0 243.8 L1100.0 237.4 L1105.0 235.3 L1110.0 234.7 L1115.0 230.5 L1120.0 222.9 L1125.0 217.1 L1130.0 215.7"
+    fill="none"
+    stroke="#4fb286"
+    stroke-width="3.5"
+  />
+  <path
+    d="M997.0 324 V378"
+    stroke="#c9a227"
+    stroke-width="3"
+    marker-start="url(#u)"
+  />
+  <defs>
+    <marker
+      id="u"
+      viewBox="0 0 10 10"
+      refX="5"
+      refY="5"
+      markerWidth="5"
+      markerHeight="5"
+      orient="auto-start-reverse"
+    >
+      <path d="M0 0 L10 5 L0 10z" fill="#c9a227" />
+    </marker>
+  </defs>
+  <text x="1041.0" y="372" fill="#c9a227" font-size="16" font-weight="700">
+    smaller fall
+  </text>
+  <path
+    d="M780 404 h26"
+    stroke="#e0675c"
+    stroke-width="3"
+    stroke-dasharray="7 5"
+  />
+  <text x="814" y="409" fill="#c8ccd3" font-size="14">half SPY, half cash</text>
+  <path d="M948 404 h26" stroke="#4fb286" stroke-width="3.5" />
+  <text x="980" y="409" fill="#c8ccd3" font-size="14">
+    half SPY, half candidate
+  </text>
+  <path d="M400 448 H1124" stroke="#2c2f36" stroke-width="2" />
+  <path
+    d="M442 510 Q480 470 518 510 Q480 550 442 510Z"
+    fill="none"
+    stroke="#c9a227"
+    stroke-width="4"
+  />
+  <circle cx="480" cy="510" r="11" fill="#c9a227" />
+  <text x="480" y="574" fill="#f3f3f0" font-size="16" text-anchor="middle">
+    read-only numbers
+  </text>
+  <path
+    d="M560 510 H690"
+    stroke="#6b717c"
+    stroke-width="4"
+    stroke-dasharray="10 8"
+  />
+  <path
+    d="M728 490 l40 40 M768 490 l-40 40"
+    stroke="#e0675c"
+    stroke-width="7"
+    stroke-linecap="round"
+  />
+  <path
+    d="M806 510 H890"
+    stroke="#6b717c"
+    stroke-width="4"
+    stroke-dasharray="10 8"
+  />
+  <path
+    d="M930 546 V486 H1030 V546 M930 506 H1030 M950 486 V546 M970 486 V546 M990 486 V546 M1010 486 V546"
+    fill="none"
+    stroke="#8fa3bf"
+    stroke-width="4"
+  />
+  <text x="980" y="574" fill="#f3f3f0" font-size="16" text-anchor="middle">
+    gate: same checks, same results
+  </text>
+</svg>
