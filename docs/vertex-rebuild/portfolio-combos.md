@@ -37,12 +37,12 @@ A run stores at most 2,000 equity points. Two long runs that stored different da
 
 | Grid | When | Precision |
 | --- | --- | --- |
-| Shared days (`shared-dates`) | The runs share at least 90% of the days of the run with the fewest days | Exact |
-| Month ends (`month-end`) | Otherwise | Each value is the last one known at the month end, so it can be some days old. SPY against itself, stored as in the 11 strategy runs of 2026-12-25, reads 0.88 to 1.00 instead of 1. |
+| Shared times (`shared-dates`) | The runs share at least 90% of the times of the run with the fewest points | Exact |
+| Month ends (`month-end`) | Otherwise. Fewer than 12 monthly returns give no correlation. | Each value is the last one known at the month end, so it can be some days old. SPY against itself, stored as in the 11 strategy runs of 2026-12-25, reads 0.88 to 1.00 instead of 1. |
 
-A run of more than 2,000 bars stores the last bar of each UTC week (Monday to Sunday) since 2026-12-25 (`equityIndexes` in `packages/api/src/backtest-run-report.ts`). Such runs share their days. Older long runs stored every n-th bar from their own start; run the backtest again to compare them exactly.
+A run of more than 2,000 daily bars stores the last bar of each UTC week (Monday to Sunday) since 2026-12-25 (`equityIndexes` in `packages/api/src/backtest-run-report.ts`). Such runs share their days. Older long runs stored every n-th bar from their own start; run the backtest again to compare them exactly.
 
-When two slots of a combination do not share days, the combined Sharpe ratio and the volatility ratio also use month-end values. Equity, drawdown and P&L always use all points.
+When two slots of a combination do not share days, the combined Sharpe ratio and the volatility ratio also use month-end values. When all slots share times, both numbers use the times that every running slot stored, so a weekly and a daily run are compared weekly. Equity, drawdown and P&L always use all points.
 
 ## What each run adds
 

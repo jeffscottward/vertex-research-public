@@ -5,7 +5,7 @@ import { equityIndexes } from "./backtest-run-report.ts";
 import { combinePortfolio, pearson } from "./portfolio-combination.ts";
 import {
   alignSeries as alignDays,
-  daySeries,
+  timeSeries,
   EDGE_MIN_OBSERVATIONS,
   edgesFor as edgesForDays,
   regress,
@@ -17,7 +17,7 @@ import {
 const DAY = 86_400_000;
 
 const alignSeries = (series: readonly (readonly SeriesPoint[])[]) =>
-  alignDays(series.map(daySeries));
+  alignDays(series.map(timeSeries));
 const edgesFor = (
   slots: readonly Readonly<{
     points: readonly SeriesPoint[];
@@ -26,8 +26,8 @@ const edgesFor = (
   benchmark: readonly SeriesPoint[] | null
 ) =>
   edgesForDays(
-    slots.map(({ points, weight }) => ({ days: daySeries(points), weight })),
-    benchmark === null ? null : daySeries(benchmark)
+    slots.map(({ points, weight }) => ({ series: timeSeries(points), weight })),
+    benchmark === null ? null : timeSeries(benchmark)
   );
 
 /** Seeded standard normal numbers (Box-Muller), so every test run sees the same data. */
@@ -105,6 +105,16 @@ describe("alignSeries", () => {
     expect(alignSeries([market.slice(0, 5), market.slice(10)]).times).toEqual(
       []
     );
+  });
+
+  it("keeps shared intraday times and falls back to months for mixed bars", () => {
+    const minute = (count: number) =>
+      seriesOf(
+        Array.from({ length: count }, (_, index) => index * 60_000),
+        normals(3, count).map((z) => 0.001 * z)
+      );
+    expect(alignSeries([minute(3000), minute(3000)]).times).toHaveLength(3000);
+    expect(alignSeries([minute(3000), market]).times).toEqual([]);
   });
 
   it("takes the last point of a day and the last value before a month end", () => {
@@ -323,7 +333,8 @@ describe("runs with different start dates", () => {
     const kept = market.slice(from);
     return equityIndexes(kept.map((point) => point.t)).map((index) => {
       const point = kept[index] as SeriesPoint;
-      return { equity: point.value * 1000, t: point.t };
+      const first = (kept[0] as SeriesPoint).value;
+      return { equity: (point.value / first) * 1000, t: point.t };
     });
   };
   const combine = (left: number, right: number) =>
@@ -347,6 +358,34 @@ describe("runs with different start dates", () => {
       "no-edge",
       "no-edge",
     ]);
+  });
+
+  it("compares a weekly and a daily run of the same asset week by week", () => {
+    const result = combine(0, 3700);
+    expect(result.alignment).toBe("shared-dates");
+    expect(result.correlation[0]?.[1]).toBeCloseTo(1, 9);
+    // One asset held twice does not diversify.
+    expect(result.diversification.ratio).toBeLessThan(1.05);
+  });
+
+  it("gives no correlation from a few month ends", () => {
+    const part = (offset: number) =>
+      everyFifth(market.slice(0, 200), offset).map((point) => ({
+        equity: point.value,
+        t: point.t,
+      }));
+    const result = combinePortfolio(
+      1000,
+      [0, 3].map((offset) => ({
+        equity: part(offset),
+        initialCapital: 1,
+        label: `short ${offset}`,
+        weight: 0.5,
+      }))
+    );
+    expect(result.alignment).toBe("month-end");
+    expect(result.correlation[0]?.[1]).toBeNull();
+    expect(result.correlationReasons[0]?.[1]).toBe("short-span");
   });
 
   it("old samples use month ends for the combined numbers too", () => {
@@ -379,6 +418,11 @@ describe("equityIndexes", () => {
     const indexes = equityIndexes(times.slice(0, 2003));
     expect(indexes.slice(0, 3)).toEqual([0, 4, 9]);
     expect(indexes.slice(-2)).toEqual([1999, 2002]);
+  });
+
+  it("keeps equal buckets for intraday bars", () => {
+    const minutes = Array.from({ length: 3900 }, (_, index) => index * 60_000);
+    expect(equityIndexes(minutes)).toHaveLength(1951);
   });
 
   it("falls back to equal buckets when there are more than 2,000 weeks", () => {

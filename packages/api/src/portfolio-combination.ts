@@ -13,8 +13,8 @@ import type {
 import {
   type AlignedSeries,
   alignSeries,
-  type DaySeries,
-  daySeries,
+  type TimeSeries,
+  timeSeries,
   edgesFor,
   returnsOf,
   type SeriesPoint,
@@ -27,6 +27,8 @@ const YEAR_MS = 365.25 * 24 * 60 * 60 * 1000;
 const COMBO_RECENT_WINDOW_SHARE = 0.25;
 /** Fewer recent returns than this gives the verdict "insufficient". */
 const COMBO_MIN_RECENT_POINTS = 10;
+/** Fewer month-end returns than this give no correlation: a few months fit almost any value. */
+const COMBO_MIN_MONTH_RETURNS = 12;
 /** Robust needs recent Sharpe >= this share of the full-period Sharpe (when that is positive). */
 const COMBO_SHARPE_KEEP_RATIO = 0.5;
 /** Robust needs the recent max drawdown <= this multiple of the full-period max drawdown. */
@@ -281,8 +283,8 @@ export const combinePortfolio = (
   );
   const combinedDrawdown = drawdownSeries(values);
   const slotDrawdowns = ratios.map(drawdownSeries);
-  const ownDays = slots.map((slot) =>
-    daySeries(
+  const ownSeries = slots.map((slot) =>
+    timeSeries(
       slot.equity.map((point) => ({
         t: point.t,
         value: point.equity / slot.initialCapital,
@@ -291,10 +293,10 @@ export const combinePortfolio = (
   );
   const edges = edgesFor(
     slots.map((slot, index) => ({
-      days: ownDays[index] as DaySeries,
+      series: ownSeries[index] as TimeSeries,
       weight: slot.weight,
     })),
-    benchmark === null ? null : daySeries(benchmark)
+    benchmark === null ? null : timeSeries(benchmark)
   );
   // Slot statistics and verdicts use the run's own equity points, so other slots' dates do not
   // dilute them.
@@ -357,14 +359,22 @@ export const combinePortfolio = (
       (_, index) => inDrawdown.filter((series) => series[index]).length >= 2
     ).length / times.length;
   // Correlation compares two runs on one grid (see alignSeries).
-  const pairs = ownDays.map((left) =>
-    ownDays.map((right): AlignedSeries => alignSeries([left, right]))
+  const pairs = ownSeries.map((left) =>
+    ownSeries.map((right): AlignedSeries => alignSeries([left, right]))
   );
+  const minimumReturns = (left: number, right: number): number =>
+    pairs[left]?.[right]?.alignment === "month-end"
+      ? COMBO_MIN_MONTH_RETURNS
+      : 2;
   const pairReturns = pairs.map((row) =>
     row.map((pair) => pair.values.map(returnsOf) as [number[], number[]])
   );
-  const correlation = pairReturns.map((row) =>
-    row.map(([left, right]) => pearson(left, right))
+  const correlation = pairReturns.map((row, leftIndex) =>
+    row.map(([left, right], rightIndex) =>
+      left.length < minimumReturns(leftIndex, rightIndex)
+        ? null
+        : pearson(left, right)
+    )
   );
   const correlationObservations = pairReturns.map((row) =>
     row.map(([left]) => left.length)
@@ -375,7 +385,9 @@ export const combinePortfolio = (
       const count = (correlationObservations[leftIndex] as number[])[
         rightIndex
       ] as number;
-      return count < 2 ? "short-span" : "flat";
+      return count < minimumReturns(leftIndex, rightIndex)
+        ? "short-span"
+        : "flat";
     })
   );
   // Volatility of the sum needs every run on the same rows. When two runs stored different days,
@@ -385,11 +397,24 @@ export const combinePortfolio = (
   )
     ? "month-end"
     : "shared-dates";
+  // A weekly and a daily run share the weekly times only: between them, the weekly run would look
+  // still. So a time counts only when every run that covers it stored it.
+  const exactRows = times.flatMap((t, index) =>
+    spans.every(
+      ([start, end], slot) =>
+        index < start || index > end || ownSeries[slot]?.has(t) === true
+    )
+      ? [index]
+      : []
+  );
   const sampled = (
     series: readonly number[]
   ): Readonly<{ times: readonly number[]; values: readonly number[] }> =>
     alignment === "shared-dates"
-      ? { times, values: series }
+      ? {
+          times: exactRows.map((index) => times[index] as number),
+          values: exactRows.map((index) => series[index] as number),
+        }
       : sampleMonthEnds(
           series.map((value, index) => ({ t: times[index] as number, value }))
         );

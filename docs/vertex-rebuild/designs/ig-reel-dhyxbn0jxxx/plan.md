@@ -115,14 +115,15 @@ Without another weighted slot, the result uses the regression on SPY alone.
 | 1 | `packages/api/src/contracts/backtest-runs.ts` | Optional output fields `alignment`, `benchmark`, `correlationObservations`, `slots[].edge`; list input `latestPerStrategy`; slot limit 12 |
 | 2 | `packages/api/src/portfolio-edge.ts` (new) | `alignSeries`, `sampleMonthEnds`, `regress`, `edgesFor`; a leaf module without imports from the combination |
 | 3 | `packages/api/src/portfolio-combination.ts` | Use the grid for correlation, combined Sharpe and volatility ratio |
-| 4 | `packages/api/src/backtest-run-report.ts` | `equityIndexes`: weekly equity points for runs of more than 2,000 bars |
+| 4 | `packages/api/src/backtest-run-report.ts` | `equityIndexes`: weekly equity points for runs of more than 2,000 daily bars |
 | 5 | `packages/api/src/server/backtest-runs.ts`, `packages/db/src/server/backtest-runs.ts` | Load SPY; list the newest succeeded run of each strategy |
+| 5a | `packages/api/src/quant-lab/quant-drift-stats.ts` | No distribution check between a weekly baseline and daily forward returns |
 | 6 | `apps/web/src/components/portal/portfolio-combos-edge.tsx` (new), `portfolio-combos-workspace.tsx` | Table, alignment text, button |
 | 7 | `docs/vertex-rebuild/portfolio-combos.md` | Method and limits |
 
 Exact rules:
 
-- Points are reduced to the last one per UTC date. The window runs from the latest first date to the earliest last date.
+- Series share times when at least 90% of the times of the sparsest one are in all of them. The window runs from the latest first time to the earliest last time.
 - Periods per year are the number of returns divided by the years of the window.
 - The worst periods are `ceil(0.1 n)` returns.
 - An exact fit (residuals below 1e-18 of the variation) has no t-statistic, and an alpha below 1e-12 is 0.

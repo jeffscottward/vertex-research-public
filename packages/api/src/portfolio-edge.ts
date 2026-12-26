@@ -14,7 +14,7 @@ import { PORTFOLIO_RISK_MIN_OBSERVATIONS } from "./contracts/portfolio-risk.ts";
 const DAY_MS = 86_400_000;
 const YEAR_DAYS = 365.25;
 
-/** Series "share dates" when at least this share of the sparsest series' days is in all of them. */
+/** Series "share dates" when at least this share of the sparsest series' times is in all of them. */
 const SHARED_DATE_SHARE = 0.9;
 /** An alpha needs at least this many returns and years. The years are a convention. */
 export const EDGE_MIN_OBSERVATIONS = PORTFOLIO_RISK_MIN_OBSERVATIONS;
@@ -34,67 +34,74 @@ export type SeriesPoint = Readonly<{ t: number; value: number }>;
 
 export type AlignedSeries = Readonly<{
   alignment: ComboAlignment;
-  /** UTC midnights in milliseconds, ascending. */
   times: readonly number[];
   /** values[k][i]: series k at times[i]. */
   values: readonly (readonly number[])[];
 }>;
 
-/** The last value of each UTC day, keyed by day number, in ascending order. */
-export type DaySeries = ReadonlyMap<number, number>;
+/** Value by time in milliseconds, in ascending order; a daily bar is stamped at UTC midnight. */
+export type TimeSeries = ReadonlyMap<number, number>;
 
-export const daySeries = (points: readonly SeriesPoint[]): DaySeries =>
+export const timeSeries = (points: readonly SeriesPoint[]): TimeSeries =>
   new Map(
     [...points]
       .sort((left, right) => left.t - right.t)
-      .map((point) => [Math.floor(point.t / DAY_MS), point.value])
+      .map((point) => [point.t, point.value])
   );
 
-/** Day numbers of the calendar month ends from `start` to `end`, both included. */
+/** UTC midnights of the calendar month ends from `start` to `end`. */
 const monthEnds = (start: number, end: number): number[] => {
-  const first = new Date(start * DAY_MS);
+  const first = new Date(start);
   const out: number[] = [];
   for (let month = first.getUTCMonth() + 1; ; month += 1) {
-    const day = Date.UTC(first.getUTCFullYear(), month, 0) / DAY_MS;
+    const day = Date.UTC(first.getUTCFullYear(), month, 0);
     if (day > end) return out;
     out.push(day);
   }
 };
 
-/** The last value on or before each day; `days` starts on or after the first point. */
-const valuesAsOf = (byDay: DaySeries, days: readonly number[]): number[] => {
-  const entries = [...byDay];
+/**
+ * The value at each month end: the last one stamped before the next day starts. `ends` starts on
+ * or after the day of the first point.
+ */
+const valuesAt = (series: TimeSeries, ends: readonly number[]): number[] => {
+  const entries = [...series];
   let index = 0;
-  return days.map((day) => {
-    while ((entries[index + 1]?.[0] ?? Number.POSITIVE_INFINITY) <= day)
+  return ends.map((end) => {
+    while ((entries[index + 1]?.[0] ?? Number.POSITIVE_INFINITY) < end + DAY_MS)
       index += 1;
     return (entries[index] as [number, number])[1];
   });
 };
 
 /**
- * Puts two or more series on one grid over the days that all of them cover. Series with the same
- * sample days keep those days, so each value is exact. Otherwise the grid is the calendar month
- * ends, each with the last known value: filling every gap instead would make series that move
- * together look unrelated, because they would never move on the same row.
+ * Puts two or more series on one grid over the time that all of them cover. Series that store the
+ * same times keep them, so each value is exact. Otherwise the grid is the calendar month ends,
+ * each with the last known value: filling every gap instead would make series that move together
+ * look unrelated, because they would never move on the same row.
  */
-export const alignSeries = (days: readonly DaySeries[]): AlignedSeries => {
-  const spans = days.map((byDay) => [...byDay.keys()]);
-  const start = Math.max(...spans.map((keys) => keys[0] as number));
-  const end = Math.min(...spans.map((keys) => keys.at(-1) as number));
-  const covered = spans.map((keys) =>
-    keys.filter((day) => day >= start && day <= end)
+export const alignSeries = (series: readonly TimeSeries[]): AlignedSeries => {
+  const keys = series.map((one) => [...one.keys()]);
+  const start = Math.max(...keys.map((times) => times[0] as number));
+  const end = Math.min(...keys.map((times) => times.at(-1) as number));
+  const covered = keys.map((times) =>
+    times.filter((t) => t >= start && t <= end)
   );
-  const shared = (covered[0] as number[]).filter((day) =>
-    days.every((byDay) => byDay.has(day))
+  const shared = (covered[0] as number[]).filter((t) =>
+    series.every((one) => one.has(t))
   );
-  const sparsest = Math.min(...covered.map((list) => list.length));
-  const sameDays = shared.length >= SHARED_DATE_SHARE * sparsest;
-  const grid = sameDays ? shared : monthEnds(start, end);
+  const sparsest = Math.min(...covered.map((times) => times.length));
+  if (shared.length >= SHARED_DATE_SHARE * sparsest)
+    return {
+      alignment: "shared-dates",
+      times: shared,
+      values: series.map((one) => shared.map((t) => one.get(t) as number)),
+    };
+  const ends = monthEnds(start, end);
   return {
-    alignment: sameDays ? "shared-dates" : "month-end",
-    times: grid.map((day) => day * DAY_MS),
-    values: days.map((byDay) => valuesAsOf(byDay, grid)),
+    alignment: "month-end",
+    times: ends,
+    values: series.map((one) => valuesAt(one, ends)),
   };
 };
 
@@ -102,13 +109,10 @@ export const alignSeries = (days: readonly DaySeries[]): AlignedSeries => {
 export const sampleMonthEnds = (
   points: readonly SeriesPoint[]
 ): Readonly<{ times: number[]; values: number[] }> => {
-  const byDay = daySeries(points);
-  const days = [...byDay.keys()];
-  const grid = monthEnds(days[0] as number, days.at(-1) as number);
-  return {
-    times: grid.map((day) => day * DAY_MS),
-    values: valuesAsOf(byDay, grid),
-  };
+  const series = timeSeries(points);
+  const times = [...series.keys()];
+  const ends = monthEnds(times[0] as number, times.at(-1) as number);
+  return { times: ends, values: valuesAt(series, ends) };
 };
 
 /** Simple returns between neighbouring values; 0 after a value of 0. */
@@ -205,7 +209,7 @@ export const regress = (
 };
 
 export type EdgeSlot = Readonly<{
-  days: DaySeries;
+  series: TimeSeries;
   weight: number;
 }>;
 
@@ -220,14 +224,14 @@ type Returns = Readonly<{
 
 /** Returns of the run, the benchmark and the weighted sum of `rest` on one grid. */
 const returnsAgainst = (
-  run: DaySeries,
-  benchmark: DaySeries,
+  run: TimeSeries,
+  benchmark: TimeSeries,
   rest: readonly EdgeSlot[]
 ): Returns => {
   const { alignment, times, values } = alignSeries([
     run,
     benchmark,
-    ...rest.map((slot) => slot.days),
+    ...rest.map((slot) => slot.series),
   ]);
   const [own, market, ...others] = values as [
     readonly number[],
@@ -254,13 +258,11 @@ const returnsAgainst = (
 
 /** Why these returns cannot carry an alpha, or null when they can. */
 const blockerOf = (returns: Returns): ComboEdgeReason | null => {
+  if (returns.years < EDGE_MIN_YEARS) return "too-short";
   // Month-end values are up to one sample step old. That lowers beta and moves the missing part
   // into alpha, so a copy of another run would look like new return.
   if (returns.alignment === "month-end") return "different-dates";
-  return returns.run.length < EDGE_MIN_OBSERVATIONS ||
-    returns.years < EDGE_MIN_YEARS
-    ? "too-short"
-    : null;
+  return returns.run.length < EDGE_MIN_OBSERVATIONS ? "too-short" : null;
 };
 
 const worstMarketOf = (returns: Returns): ComboEdge["worstMarket"] => {
@@ -287,9 +289,9 @@ const verdictOf = (alpha: number, tStat: number | null): ComboEdgeVerdict => {
 const edgeOf = (
   slot: EdgeSlot,
   rest: readonly EdgeSlot[],
-  benchmark: DaySeries
+  benchmark: TimeSeries
 ): ComboEdge => {
-  const market = returnsAgainst(slot.days, benchmark, []);
+  const market = returnsAgainst(slot.series, benchmark, []);
   const marketBlocker = blockerOf(market);
   const perYear = market.run.length / market.years;
   const marketFit =
@@ -317,7 +319,7 @@ const edgeOf = (
           ? "insufficient"
           : verdictOf(marketFit.alpha, marketFit.tStat),
     };
-  const all = returnsAgainst(slot.days, benchmark, rest);
+  const all = returnsAgainst(slot.series, benchmark, rest);
   const blocker = blockerOf(all);
   const fit =
     blocker === null
@@ -353,7 +355,7 @@ const edgeOf = (
  */
 export const edgesFor = (
   slots: readonly EdgeSlot[],
-  benchmark: DaySeries | null
+  benchmark: TimeSeries | null
 ): ComboEdge[] =>
   slots.map((slot, index) =>
     benchmark === null || benchmark.size === 0
