@@ -180,6 +180,46 @@ describe("backtest run queue on real Postgres", { concurrent: false }, () => {
     expect((await repository().get(backlog.id))?.status).toBe("queued");
   });
 
+  it("lists the newest succeeded run of each strategy, newest first", async () => {
+    const strategyIds = ["strategy-latest-a", "strategy-latest-b"];
+    for (const id of strategyIds)
+      await testDatabase.query(
+        "insert into strategies (id, name, status) values ($1, $1, 'researching')",
+        [id]
+      );
+    const start = T0 + 1000 * MINUTE_MS;
+    const add = async (
+      minute: number,
+      strategyId: string,
+      status: "failed" | "succeeded"
+    ) => {
+      const run = await queue("latest-engine", start + minute * MINUTE_MS);
+      await testDatabase.query(
+        "update backtest_runs set strategy_id = $1, status = $2 where id = $3",
+        [strategyId, status, run.id]
+      );
+      return run.id;
+    };
+    await add(1, "strategy-latest-a", "succeeded");
+    const newestA = await add(2, "strategy-latest-a", "succeeded");
+    const newestB = await add(3, "strategy-latest-b", "succeeded");
+    await add(4, "strategy-latest-b", "failed");
+    await queue("latest-engine", start + 5 * MINUTE_MS);
+
+    const latest = await repository().list({
+      latestPerStrategy: true,
+      limit: 100,
+    });
+    expect(latest.map((run) => run.id)).toEqual([newestB, newestA]);
+    await expect(
+      repository().list({
+        latestPerStrategy: true,
+        limit: 100,
+        strategyId: "strategy-latest-a",
+      })
+    ).resolves.toMatchObject([{ id: newestA }]);
+  });
+
   it("lists comparison runs apart from ordinary runs, by feature and group", async () => {
     const engine = "nautilus-lists";
     const plain = await queue(engine, T0);

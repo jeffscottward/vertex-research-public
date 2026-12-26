@@ -390,6 +390,20 @@ describe("createBacktestRunsRepository", () => {
     ]);
   });
 
+  it("lists only the newest succeeded run of each strategy when asked", async () => {
+    const { database, operations } = createDouble([[]]);
+    await createBacktestRunsRepository(database, dependencies).list({
+      latestPerStrategy: true,
+      limit: 10,
+    });
+    const where = sqlText(operations[0]?.where);
+    expect(where).toContain(
+      `"backtest_runs"."id" in (select distinct on ("backtest_runs"."strategy_id")`
+    );
+    expect(where).toContain(`"backtest_runs"."strategy_id" is not null`);
+    expect(where).toContain(`"backtest_runs"."status" = $`);
+  });
+
   it("leaves comparison runs out of the list and lists them on their own", async () => {
     const { database, operations } = createDouble([[], [], [], []]);
     const repository = createBacktestRunsRepository(database, dependencies);

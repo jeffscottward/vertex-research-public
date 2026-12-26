@@ -7,14 +7,11 @@ import type {
   MarketDailyColumns,
   MarketDailySeriesRepository,
 } from "@darkfactory/db/server";
-import { storageNotConfiguredMessage } from "./storage-not-configured.ts";
-import { storageReadRequestFailedMessage } from "./storage-request-failed.ts";
 import {
   isSealedHoldoutRetestError,
   marketDailyBars,
 } from "@darkfactory/db/server";
 import { implement } from "@orpc/server";
-
 import { COST_PROFILE_PRESETS } from "../backtest-costs.ts";
 import {
   type BacktestRunReport,
@@ -47,6 +44,7 @@ import {
   ENGINE_COMPARISON_SWEEP_CELLS_MAX,
   TIMER_FROZEN_NOTE,
 } from "../contracts/engine-comparison.ts";
+import { PORTFOLIO_RISK_BENCHMARK } from "../contracts/portfolio-risk.ts";
 import {
   type ComparisonBaseSpec,
   type ComparisonQueue,
@@ -59,12 +57,13 @@ import {
   runInstantBacktest,
 } from "../instant-backtest-engine.ts";
 import {
+  type OptionsRunOutcome,
   optionsDatasetFromRows,
   optionsRunMetrics,
-  type OptionsRunOutcome,
   runOptionsDefinition,
 } from "../options-engine/portfolio.ts";
 import { ComboInputError, combinePortfolio } from "../portfolio-combination.ts";
+import type { SeriesPoint } from "../portfolio-edge.ts";
 import {
   STRATEGY_IV_INDEX,
   type StrategyDefinition,
@@ -84,6 +83,8 @@ import {
   loadSectorQuadrants,
   type SectorQuadrantSource,
 } from "./sector-quadrant-series.ts";
+import { storageNotConfiguredMessage } from "./storage-not-configured.ts";
+import { storageReadRequestFailedMessage } from "./storage-request-failed.ts";
 import {
   type LoadedStrategySeries,
   loadStrategySeries,
@@ -667,6 +668,7 @@ const list = api.backtestRuns.list
     const failures = errors as unknown as Failures;
     const dependencies = dependenciesFor(context, failures);
     const runs = await dependencies.runs.list({
+      ...(input.latestPerStrategy === true ? { latestPerStrategy: true } : {}),
       ...(input.strategyId === undefined
         ? {}
         : { strategyId: input.strategyId }),
@@ -809,6 +811,7 @@ const queueSweepComparison = async (
         takeProfitPct: input.takeProfitPct,
         to: input.to,
       }),
+      latest: true,
       runs: queued.map((cell) => ({
         key: String(cell.index),
         label: grid.dimensions
@@ -831,7 +834,6 @@ const queueSweepComparison = async (
         },
         typescript: typescriptSide(cell.result, cell.wall, queue.host),
       })),
-      latest: true,
     });
     return { ...timing, ...enqueued };
   } catch {
@@ -847,6 +849,58 @@ const queueSweepComparison = async (
 /** Short run label: strategy or symbol, timeframe, rule and date range. */
 export const describeRun = (run: BacktestRunRecord): string =>
   `${run.strategySnapshot?.name ?? run.spec.symbol} ${run.spec.timeframe} ${run.spec.rule.kind} ${run.spec.from}..${run.spec.to}`;
+
+const isoDay = (t: number): string => new Date(t).toISOString().slice(0, 10);
+
+type BenchmarkPrices = Readonly<{
+  points: readonly SeriesPoint[] | null;
+  /** Why `points` is null. */
+  reason: string | null;
+}>;
+
+/**
+ * Daily closes of the benchmark over the days of the runs. The closes leave dividends out, like
+ * the bars of the engine, so a run that always holds the benchmark has an alpha of 0. Without
+ * prices the combination still answers; only its edge test does not.
+ */
+const loadBenchmark = async (
+  repository: MarketDailySeriesRepository | undefined,
+  equities: readonly (readonly Readonly<{ t: number }>[])[]
+): Promise<BenchmarkPrices> => {
+  if (repository === undefined)
+    return {
+      points: null,
+      reason: storageNotConfiguredMessage("Daily series"),
+    };
+  const times = equities.flatMap((equity) => equity.map((point) => point.t));
+  let columns: MarketDailyColumns | undefined;
+  try {
+    columns = (
+      await repository.loadSeries([PORTFOLIO_RISK_BENCHMARK], {
+        from: isoDay(times.reduce((low, t) => Math.min(low, t))),
+        to: isoDay(times.reduce((high, t) => Math.max(high, t))),
+      })
+    ).get(PORTFOLIO_RISK_BENCHMARK);
+  } catch {
+    return {
+      points: null,
+      reason: storageReadRequestFailedMessage("Daily series"),
+    };
+  }
+  if (columns === undefined || columns.dates.length === 0)
+    return {
+      points: null,
+      reason: `No stored ${PORTFOLIO_RISK_BENCHMARK} prices on the days of these runs.`,
+    };
+  const { close, dates } = columns;
+  return {
+    points: dates.map((day, index) => ({
+      t: Date.parse(day),
+      value: close[index] as number,
+    })),
+    reason: null,
+  };
+};
 
 const combine = api.backtestRuns.combine
   .use(requireOperator)
@@ -874,6 +928,12 @@ const combine = api.backtestRuns.combine
         });
       runs.push(run);
     }
+    const benchmark = await loadBenchmark(
+      dependencies.marketDailySeries,
+      runs.map(
+        (run) => (run.report as unknown as BacktestRunReportOutput).equity
+      )
+    );
     try {
       const result = combinePortfolio(
         input.deposit,
@@ -882,11 +942,19 @@ const combine = api.backtestRuns.combine
           initialCapital: run.spec.initialCapital,
           label: describeRun(run),
           weight: (input.slots[index] as (typeof input.slots)[number]).weight,
-        }))
+        })),
+        benchmark.points
       );
       return {
         ...result,
+        benchmark: {
+          reason: benchmark.reason,
+          symbol: PORTFOLIO_RISK_BENCHMARK,
+        },
         correlation: result.correlation.map((row) => [...row]),
+        correlationObservations: result.correlationObservations.map((row) => [
+          ...row,
+        ]),
         correlationReasons: result.correlationReasons.map((row) => [...row]),
         drawdownOverlap: result.drawdownOverlap.map((row) => [...row]),
         points: [...result.points],

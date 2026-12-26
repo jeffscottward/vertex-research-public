@@ -664,7 +664,7 @@ export const MCP_TOOLS: readonly McpTool[] = Object.freeze([
     name: "backtest_runs_list",
     title: "List backtest runs",
     description:
-      "Backtest runs newest first without reports; optional strategyId filter and limit (1-100).",
+      "Backtest runs newest first without reports; optional strategyId filter, latestPerStrategy (only the newest finished run of each strategy) and limit (1-100).",
     procedure: "backtestRuns/list",
     input: BacktestRunListInputSchema,
     readOnly: true,

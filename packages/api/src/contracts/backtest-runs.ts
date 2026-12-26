@@ -93,6 +93,8 @@ export const BacktestRunGetInputSchema = z
 
 export const BacktestRunListInputSchema = z
   .object({
+    // True: only the newest finished run of each strategy of the library.
+    latestPerStrategy: z.boolean().optional(),
     limit: z.number().int().min(1).max(BACKTEST_RUN_LIST_MAX).default(50),
     strategyId: z.string().trim().min(1).max(128).optional(),
   })
@@ -423,7 +425,7 @@ const list = backtestRuns
   .input(BacktestRunListInputSchema)
   .output(BacktestRunListOutputSchema);
 
-export const BACKTEST_COMBO_SLOTS_MAX = 10;
+export const BACKTEST_COMBO_SLOTS_MAX = 12;
 
 export const BacktestComboInputSchema = z
   .object({
@@ -482,9 +484,87 @@ const ComboStatsSchema = z.object({
   totalReturn: z.number(),
 });
 
+/**
+ * How two or more runs were put on one time grid. shared-dates: the days all of them stored, so
+ * every value is exact. month-end: the runs stored different days, so each value is the last one
+ * known at a calendar month end.
+ */
+export const COMBO_ALIGNMENTS = ["shared-dates", "month-end"] as const;
+export const ComboAlignmentSchema = z.enum(COMBO_ALIGNMENTS);
+
+/**
+ * passes: alpha above 0 with a t-statistic of 3 or more. unproven: alpha above 0, t below 3.
+ * no-edge: alpha 0 or below. insufficient: no test was possible; `reason` says why.
+ */
+export const COMBO_EDGE_VERDICTS = [
+  "passes",
+  "unproven",
+  "no-edge",
+  "insufficient",
+] as const;
+export const ComboEdgeVerdictSchema = z.enum(COMBO_EDGE_VERDICTS);
+
+/**
+ * no-benchmark: no benchmark prices. different-dates: the runs stored different days, so an alpha
+ * would be biased upward. too-short: fewer than 60 returns or 3 years. flat: a series never moves.
+ */
+export const COMBO_EDGE_REASONS = [
+  "no-benchmark",
+  "different-dates",
+  "too-short",
+  "flat",
+] as const;
+export const ComboEdgeReasonSchema = z.enum(COMBO_EDGE_REASONS);
+
+// alphaPerYear is the regression intercept per period times the periods per year (0.01 = 1%).
+// tStat is null for an exact fit.
+const alphaFields = {
+  alphaPerYear: z.number(),
+  observations: z.number().int(),
+  tStat: nullableNumber,
+  years: z.number(),
+};
+
+const ComboEdgeSchema = z.object({
+  // The run against the benchmark alone.
+  benchmark: z.object({ ...alphaFields, beta: z.number() }).nullable(),
+  // The run against the benchmark and the other weighted slots in one regression; null without
+  // another weighted slot. The verdict uses this test when it exists, else `benchmark`.
+  combined: z
+    .object({
+      ...alphaFields,
+      betaToBenchmark: z.number(),
+      betaToRest: z.number(),
+    })
+    .nullable(),
+  // Set only for the verdict insufficient.
+  reason: ComboEdgeReasonSchema.nullable(),
+  verdict: ComboEdgeVerdictSchema,
+  // Mean returns in the 10% of periods with the lowest benchmark returns.
+  worstMarket: z
+    .object({
+      benchmarkMeanReturn: z.number(),
+      observations: z.number().int(),
+      runMeanReturn: z.number(),
+    })
+    .nullable(),
+});
+
 export const BacktestComboSchema = z.object({
+  // How the combined Sharpe ratio and the volatility ratio were sampled. Optional like every field
+  // of the edge test, so readers accept answers of older servers.
+  alignment: ComboAlignmentSchema.optional(),
+  benchmark: z
+    .object({
+      // Why the benchmark has no prices; null when it has them.
+      reason: z.string().nullable(),
+      symbol: z.string(),
+    })
+    .optional(),
   cash: z.number(),
   correlation: z.array(z.array(nullableNumber)),
+  // Returns behind each correlation cell.
+  correlationObservations: z.array(z.array(z.number().int())).optional(),
   // Why each null correlation cell is null (null where the cell has a value). Optional for old
   // servers; readers then show that no reason was sent.
   correlationReasons: z
@@ -508,6 +588,7 @@ export const BacktestComboSchema = z.object({
   slots: z.array(
     z.object({
       allocation: z.number(),
+      edge: ComboEdgeSchema.optional(),
       engineVersion: z.string(),
       full: ComboStatsSchema,
       label: z.string(),
@@ -1004,6 +1085,10 @@ export type BacktestRunSubmitInput = z.input<
 export type BacktestComboInput = z.input<typeof BacktestComboInputSchema>;
 export type BacktestCombo = z.infer<typeof BacktestComboSchema>;
 export type ComboNullReason = z.infer<typeof ComboNullReasonSchema>;
+export type ComboAlignment = z.infer<typeof ComboAlignmentSchema>;
+export type ComboEdge = z.infer<typeof ComboEdgeSchema>;
+export type ComboEdgeReason = z.infer<typeof ComboEdgeReasonSchema>;
+export type ComboEdgeVerdict = z.infer<typeof ComboEdgeVerdictSchema>;
 export type BacktestRun = z.infer<typeof BacktestRunSchema>;
 export type BacktestRunSummary = z.infer<typeof BacktestRunSummarySchema>;
 export type BacktestRunReportOutput = z.infer<typeof BacktestRunReportSchema>;

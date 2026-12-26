@@ -9,6 +9,7 @@ import {
   eq,
   gte,
   inArray,
+  isNotNull,
   lt,
   notExists,
   sql,
@@ -107,9 +108,16 @@ export type BacktestRunsRepository = Readonly<{
   ) => Promise<
     Readonly<{ reused: boolean; created: number; superseded: number }>
   >;
-  /** Newest first. Comparison runs (spec.comparison) are left out. */
+  /**
+   * Newest first. Comparison runs (spec.comparison) are left out. `latestPerStrategy` keeps only
+   * the newest succeeded run of each linked strategy.
+   */
   list: (
-    filter: Readonly<{ strategyId?: string; limit: number }>
+    filter: Readonly<{
+      latestPerStrategy?: boolean;
+      strategyId?: string;
+      limit: number;
+    }>
   ) => Promise<BacktestRunSummaryRecord[]>;
   /**
    * Exact count of the runs of `list` (comparison runs left out) for each status, with the newest
@@ -317,7 +325,28 @@ export const createBacktestRunsRepository = (
             sql`${backtestRuns.spec}->'comparison' is null`,
             filter.strategyId === undefined
               ? undefined
-              : eq(backtestRuns.strategyId, filter.strategyId)
+              : eq(backtestRuns.strategyId, filter.strategyId),
+            filter.latestPerStrategy === true
+              ? inArray(
+                  backtestRuns.id,
+                  new QueryBuilder()
+                    .selectDistinctOn([backtestRuns.strategyId], {
+                      id: backtestRuns.id,
+                    })
+                    .from(backtestRuns)
+                    .where(
+                      and(
+                        isNotNull(backtestRuns.strategyId),
+                        eq(backtestRuns.status, "succeeded"),
+                        sql`${backtestRuns.spec}->'comparison' is null`
+                      )
+                    )
+                    .orderBy(
+                      backtestRuns.strategyId,
+                      desc(backtestRuns.createdAt)
+                    )
+                )
+              : undefined
           )
         )
         .orderBy(desc(backtestRuns.createdAt))

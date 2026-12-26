@@ -24,6 +24,26 @@ import type { LedgerResult } from "./options-engine/index.ts";
 
 const BACKTEST_RUN_CHART_MAX_POINTS = 2000;
 
+/**
+ * The bars whose equity is stored. A long run keeps the last bar of each UTC week (Monday to
+ * Sunday), so runs with different start dates store the same days and can be compared
+ * (portfolio-edge.ts). Falls back to equal buckets when even the weeks are too many.
+ */
+export const equityIndexes = (times: ArrayLike<number>): number[] => {
+  const size = times.length;
+  if (size > BACKTEST_RUN_CHART_MAX_POINTS) {
+    // Day 0 (1970-01-01) is a Thursday; + 3 puts the week border on Monday.
+    const weekAt = (index: number) =>
+      Math.floor((Math.floor((times[index] as number) / 86_400_000) + 3) / 7);
+    const indexes = [0];
+    for (let index = 1; index < size; index += 1)
+      if (index === size - 1 || weekAt(index) !== weekAt(index + 1))
+        indexes.push(index);
+    if (indexes.length <= BACKTEST_RUN_CHART_MAX_POINTS) return indexes;
+  }
+  return downsampleIndexes(size, BACKTEST_RUN_CHART_MAX_POINTS);
+};
+
 export type BacktestRunMetrics = Readonly<{
   initialDeposit: number;
   finalEquity: number;
@@ -369,7 +389,7 @@ export const buildBacktestRunReport = (
     ),
     tradeCount,
   });
-  const chartIndexes = downsampleIndexes(size, BACKTEST_RUN_CHART_MAX_POINTS);
+  const chartIndexes = equityIndexes(bars.t);
   return {
     bars: size,
     ...(costProfile === undefined
@@ -455,7 +475,7 @@ export const buildOptionsRunReport = (
     ledger.dates.map((date, index) => [date, ledger.equity[index] as number])
   );
   const tradeCount = ledger.trades.length;
-  const chartIndexes = downsampleIndexes(size, BACKTEST_RUN_CHART_MAX_POINTS);
+  const chartIndexes = equityIndexes(times);
   return {
     bars: size,
     equity: chartIndexes.map((index) => ({

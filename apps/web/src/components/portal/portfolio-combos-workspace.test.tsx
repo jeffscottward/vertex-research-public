@@ -361,7 +361,11 @@ describe("helpers", () => {
   it("splits weights and checks a request", () => {
     expect(equalWeights([])).toEqual({});
     expect(equalWeights(["a"])).toEqual({ a: 1 });
-    expect(equalWeights(["a", "b", "c"])).toEqual({ a: 0.3, b: 0.3, c: 0.3 });
+    expect(equalWeights(["a", "b", "c"])).toEqual({
+      a: 0.33,
+      b: 0.33,
+      c: 0.33,
+    });
     expect(equalWeights(["a", "b", "c", "d"])).toEqual({
       a: 0.25,
       b: 0.25,
@@ -390,7 +394,7 @@ describe("helpers", () => {
       (_, index) => ({ runId: `r${index}`, weight: 0.05 })
     );
     expect(slotLimitMessage({ deposit: 1000, slots: many })).toBe(
-      "Pick at most 10 runs."
+      `Pick at most ${BACKTEST_COMBO_SLOTS_MAX} runs.`
     );
     expect(canCombine({ deposit: 1000, slots: many })).toBe(false);
     for (const weight of [-0.1, 1.5, Number.NaN]) {
@@ -511,7 +515,58 @@ describe("PortfolioCombosWorkspace", () => {
     expect(report()).not.toBeNull();
   });
 
-  it("never sends more than 10 runs or a weight outside 0..1", async () => {
+  it("selects the newest run of each strategy with one button", async () => {
+    const strategyRuns = Array.from(
+      { length: BACKTEST_COMBO_SLOTS_MAX + 1 },
+      (_, index) =>
+        runAt(`s${index}`, "SPY", { strategyId: `strategy-${index}` })
+    );
+    const gateway = gatewayOf({
+      list: async () => [
+        ...labRuns(),
+        ...strategyRuns,
+        runAt("older", "SPY", { strategyId: "strategy-0" }),
+      ],
+    });
+    await mount(<PortfolioCombosWorkspace gateway={gateway} />);
+    await wait();
+    expect(document.body.textContent).toContain(
+      `It leaves out the 1 with the oldest runs (limit ${BACKTEST_COMBO_SLOTS_MAX}).`
+    );
+    await click(
+      [...document.querySelectorAll("button")].find(
+        (node) => node.textContent === "Strategy runs"
+      )
+    );
+    await wait();
+    expect(gateway.combine).toHaveBeenLastCalledWith({
+      deposit: 100_000,
+      slots: strategyRuns
+        .slice(0, BACKTEST_COMBO_SLOTS_MAX)
+        .map((run) => slotOf(run.id, 0.08)),
+    });
+  });
+
+  it("merges the newest runs with the newest run of each strategy", async () => {
+    const older = runOf("older", {
+      createdAt: new Date(1),
+      strategyId: "strategy-1",
+    });
+    const newer = runOf("newer", { createdAt: new Date(2) });
+    const list = vi.fn(async (input: { latestPerStrategy?: boolean }) => ({
+      runs: input.latestPerStrategy === true ? [older] : [newer, older],
+    }));
+    const gateway = createPortfolioCombosGateway({
+      backtestRuns: { list },
+    } as unknown as Parameters<typeof createPortfolioCombosGateway>[0]);
+    await expect(gateway.list()).resolves.toEqual([newer, older]);
+    expect(list.mock.calls).toEqual([
+      [{ limit: 100 }],
+      [{ latestPerStrategy: true, limit: 100 }],
+    ]);
+  });
+
+  it("never sends more than the run limit or a weight outside 0..1", async () => {
     const many = Array.from(
       { length: BACKTEST_COMBO_SLOTS_MAX + 1 },
       (_, index) => runAt(`m${index}`, "TEST")
@@ -525,7 +580,9 @@ describe("PortfolioCombosWorkspace", () => {
     for (const node of boxes().filter((input) => !isChecked(input)))
       await click(node);
     for (const input of weightInputs()) await setNative(input, "0");
-    expect(document.body.textContent).toContain("Pick at most 10 runs.");
+    expect(document.body.textContent).toContain(
+      `Pick at most ${BACKTEST_COMBO_SLOTS_MAX} runs.`
+    );
     expect(button().disabled).toBe(true);
     await wait();
     expect(gateway.combine).toHaveBeenCalledTimes(1);
@@ -658,7 +715,7 @@ describe("PortfolioCombosWorkspace", () => {
         new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })
       )
     );
-    expect(weightInputs()[0]?.value).toBe("0.3");
+    expect(weightInputs()[0]?.value).toBe("0.26");
     const eqBtn = [...document.querySelectorAll("button")].find(
       (node) => node.textContent === "Equal Weight"
     );
@@ -816,7 +873,8 @@ describe("PortfolioCombosWorkspace", () => {
     await expect(
       createBrowserPortfolioCombosGateway().combine({ deposit: 1, slots: [] })
     ).rejects.toBeDefined();
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    // Two run lists (newest, newest of each strategy) and one combination.
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
     const urls = fetchSpy.mock.calls.map(([input]) =>
       input instanceof Request ? input.url : String(input)
     );

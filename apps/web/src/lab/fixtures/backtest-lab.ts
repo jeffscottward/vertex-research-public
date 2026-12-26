@@ -396,8 +396,11 @@ export const labCombo = (input: BacktestComboInput): BacktestCombo => {
       slots.map((__, column) => (row === column ? same : other))
     );
   return {
+    alignment: "shared-dates",
+    benchmark: { reason: null, symbol: "SPY" },
     cash,
     correlation: matrix(1, 0.34),
+    correlationObservations: matrix(REPORT_BARS - 1, REPORT_BARS - 1),
     deposit: input.deposit,
     diversification: {
       combinedDrawdownPct,
@@ -420,6 +423,33 @@ export const labCombo = (input: BacktestComboInput): BacktestCombo => {
       };
       return {
         allocation: roundTo(input.deposit * slot.weight),
+        edge: {
+          benchmark: {
+            alphaPerYear: index === 1 ? -0.012 : 0.064,
+            beta: index === 1 ? 0.71 : 0.18,
+            observations: 782,
+            tStat: index === 1 ? -0.8 : 3.4,
+            years: 15,
+          },
+          combined:
+            slots.length === 1
+              ? null
+              : {
+                  alphaPerYear: index === 1 ? -0.018 : 0.058,
+                  betaToBenchmark: index === 1 ? 0.68 : 0.12,
+                  betaToRest: 0.21,
+                  observations: 782,
+                  tStat: index === 1 ? -1.2 : 3.1,
+                  years: 15,
+                },
+          reason: null,
+          verdict: index === 1 ? "no-edge" : "passes",
+          worstMarket: {
+            benchmarkMeanReturn: -0.043,
+            observations: 79,
+            runMeanReturn: index === 1 ? -0.031 : -0.006,
+          },
+        },
         engineVersion: slot.run.engineVersion,
         full,
         label: `${slot.run.spec.symbol} · Demo momentum v1`,
