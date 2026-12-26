@@ -51,4 +51,4 @@ No part of this restarts a trading unit. Order:
 3. Install the timer from the rig: `infra/quant-vps/margin-alert/install.sh`. For the chat fallback, first create `/etc/vertex-margin-alert/alert.env` (mode 0600) with `VERTEX_ALERT_POST_URL` and `VERTEX_ALERT_CHANNEL`.
 4. Deploy `vertex-portfolio` 1.3.0 ([README](../../infra/quant-vps/portfolio/README.md#deploy)). Until then the last stale cause and the per-account margin use are missing. Do not run 1.2.0 with a second account that has no positions: it causes a false stale alert.
 
-Rollback: `systemctl disable --now vertex-margin-alert.timer`. Roll the reader back before the web release.
+Rollback: `systemctl disable --now vertex-margin-alert.timer`. This also stops the storage of IBKR fills for the fill cost report ([order-costs.md](../order-costs.md)); fills of a missed day are lost. Roll the reader back before the web release.

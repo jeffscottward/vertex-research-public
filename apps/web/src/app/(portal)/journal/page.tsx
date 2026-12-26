@@ -1,5 +1,6 @@
 import { PageHeader } from "@darkfactory/ui";
 
+import { OrderCosts } from "../../../components/portal/order-costs.tsx";
 import { TradeJournal } from "../../../components/portal/trade-journal.tsx";
 import { resolveJournalSource } from "../../../components/portal/trade-journal-source.ts";
 
@@ -13,6 +14,7 @@ export default function JournalPage() {
         title="Trade journal"
       />
       <TradeJournal source={resolveJournalSource()} />
+      <OrderCosts />
     </div>
   );
 }

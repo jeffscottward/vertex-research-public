@@ -11,6 +11,10 @@ import {
   lastUsSession,
 } from "../server/options-chain-ibkr.ts";
 import {
+  clearOrderQuotesForTesting,
+  lastOrderQuote,
+} from "../server/order-quote-book.ts";
+import {
   OptionsChainSourceBusy,
   OptionsChainSourceError,
   OptionsChainSourceOff,
@@ -139,6 +143,37 @@ describe("createIbkrOptionsQuoteSource", () => {
     ).flat();
     const { source } = sourceFor(() => json(document({ quotes })));
     expect((await source.read("DEMO")).quotes).toHaveLength(120);
+  });
+
+  it("remembers the live rows for the order capture, never a stale copy", async () => {
+    clearOrderQuotesForTesting();
+    const seen = (strike: number) =>
+      lastOrderQuote(
+        { expiry: "20261106", right: "C", strike, symbol: "DEMO" },
+        OPEN
+      );
+    const quotes = [
+      quote(),
+      quote({ bid: null, strike: 101 }),
+      quote({ dataType: "delayed", strike: 102 }),
+      quote({ error: "timeout", strike: 103 }),
+    ];
+    const cache = { ageSeconds: 9, hit: true, stale: true, ttlSeconds: 5 };
+    await sourceFor(() => json(document({ cache, quotes }))).source.read(
+      "demo"
+    );
+    expect(seen(100)).toBeNull();
+    await sourceFor(() => json(document({ quotes }))).source.read("demo");
+    expect(seen(100)).toEqual({
+      ask: 1.42,
+      askSize: null,
+      bid: 1.38,
+      bidSize: null,
+      quoteAt: new Date("2026-11-04T19:59:58Z"),
+      source: "ibkr-chain",
+    });
+    expect(seen(101)).toMatchObject({ ask: 1.42, bid: null });
+    expect([102, 103].map(seen)).toEqual([null, null]);
   });
 
   it("keeps only usable live quotes", async () => {
