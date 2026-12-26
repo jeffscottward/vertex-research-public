@@ -423,7 +423,12 @@ export const combinePortfolio = (
     values
   );
   const total = sampled(values);
-  const { sharpe, sharpeReason } = seriesStats(total.times, total.values);
+  const enoughRows =
+    alignment === "shared-dates" ||
+    total.values.length > COMBO_MIN_MONTH_RETURNS;
+  const { sharpe, sharpeReason } = enoughRows
+    ? seriesStats(total.times, total.values)
+    : { sharpe: null, sharpeReason: "short-span" as const };
   const stats: ComboStats = {
     cagr,
     ...(cagrReason === undefined ? {} : { cagrReason }),
@@ -452,7 +457,9 @@ export const combinePortfolio = (
       0
     ) / invested;
   const ratio =
-    combinedVolatility > 1e-15 ? weightedVolatility / combinedVolatility : null;
+    enoughRows && combinedVolatility > 1e-15
+      ? weightedVolatility / combinedVolatility
+      : null;
   const finalEquity = values.at(-1) as number;
   return {
     alignment,
@@ -472,7 +479,7 @@ export const combinePortfolio = (
       ...(ratio === null
         ? {
             ratioReason:
-              investedSample.length < 3
+              !enoughRows || investedSample.length < 3
                 ? ("short-span" as const)
                 : Number.isNaN(combinedVolatility)
                   ? ("out-of-range" as const)

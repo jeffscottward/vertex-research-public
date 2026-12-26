@@ -368,7 +368,7 @@ describe("runs with different start dates", () => {
     expect(result.diversification.ratio).toBeLessThan(1.05);
   });
 
-  it("gives no correlation from a few month ends", () => {
+  it("gives no correlation, Sharpe or volatility ratio from a few month ends", () => {
     const part = (offset: number) =>
       everyFifth(market.slice(0, 200), offset).map((point) => ({
         equity: point.value,
@@ -386,6 +386,15 @@ describe("runs with different start dates", () => {
     expect(result.alignment).toBe("month-end");
     expect(result.correlation[0]?.[1]).toBeNull();
     expect(result.correlationReasons[0]?.[1]).toBe("short-span");
+    expect(result.stats).toMatchObject({
+      sharpe: null,
+      sharpeReason: "short-span",
+    });
+    expect(result.diversification).toMatchObject({
+      diversified: false,
+      ratio: null,
+      ratioReason: "short-span",
+    });
   });
 
   it("old samples use month ends for the combined numbers too", () => {
