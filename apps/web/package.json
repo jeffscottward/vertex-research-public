@@ -32,7 +32,7 @@
     "@darkfactory/storage": "workspace:*",
     "@darkfactory/ui": "workspace:*",
     "@simplewebauthn/browser": "catalog:",
-    "@tanstack/charts": "0.18.0",
+    "@tanstack/charts": "1.5.0",
     "@tanstack/react-form": "catalog:",
     "@vinext/cloudflare": "catalog:",
     "cmdk": "catalog:",
