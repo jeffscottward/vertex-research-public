@@ -24,3 +24,4 @@ A second fresh-context reviewer read the full diff at `6a34031c`. Verdict: one P
 | 3 | The documents described the 90% rule wrongly | P3 | Fixed |
 | 4 | No detail test for a failing or empty store | P3 | Fixed |
 | 5 | The MCP tool descriptions do not name the new field | P3 | Declined: a changed tool list makes the recorded evals stale (`packages/api/src/server/mcp.ts`), and the field names itself in the answer |
+| 6 | The fix of finding 1 left one branch without a test | P2 | Fixed: the branch is gone, and a detail test covers equity marked at the open |

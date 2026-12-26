@@ -76,5 +76,5 @@ export const loadRunMarketEdge = async (
     daily === null || daily.length === 0
       ? { points: null, reason: null }
       : await loadBenchmark(repository, [daily]);
-  return runMarketEdge(daily ?? points, benchmark.points, benchmark.reason);
+  return runMarketEdge(points, benchmark.points, benchmark.reason);
 };

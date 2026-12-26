@@ -677,6 +677,16 @@ describe("agentOps.backtests against SPY", () => {
     loadSeries.mockClear();
     const none = await detailOf({ equity: [] });
     expect(none.marketEdge).toMatchObject({ edge: null, reason: "no-equity" });
+    const atOpen = await detailOf({
+      equity: equity.map((point) => ({
+        ...point,
+        t: `${point.t}T09:30:00-05:00`,
+      })),
+    });
+    expect(atOpen.marketEdge).toMatchObject({
+      edge: null,
+      reason: "not-daily",
+    });
     expect(loadSeries).not.toHaveBeenCalled();
     // A failing store never fails the read.
     loadSeries.mockRejectedValueOnce(new Error("down"));
