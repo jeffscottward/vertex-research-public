@@ -23,7 +23,7 @@ import {
 // kill switch and the 2% max loss. The final JEV gate decides.
 
 // Same rule as in vertex-orders.tsx; the check of a spread has no price step note, so it is shorter.
-const MARKET_CHECK_SPACE = "min-h-68 sm:min-h-52";
+const MARKET_CHECK_SPACE = "min-h-88 sm:min-h-80 lg:min-h-64";
 
 type VerticalForm = Readonly<{
   symbol: string;

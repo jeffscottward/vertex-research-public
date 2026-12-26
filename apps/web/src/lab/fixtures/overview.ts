@@ -706,7 +706,7 @@ export const LAB_TODOS: readonly TodoItemOutput[] = [
 
 /**
  * Fictional market checks of the order ticket: the step is $0.01 below $3.00 and $0.05 from $3.00,
- * a higher strike is worth less, and DEMO is halted.
+ * a higher strike is worth less, DEMO is halted and WIDE has a wide bid and ask.
  */
 export const labOrderMarketCheck = ({
   legs,
@@ -717,6 +717,7 @@ export const labOrderMarketCheck = ({
     { from: 3, increment: 0.05 },
   ];
   const halted = symbol === "DEMO";
+  const spread = symbol === "WIDE" ? 5 : 0.15;
   const strikes = legs.map((leg) => leg.strike).sort((a, b) => a - b);
   return {
     ageMs: 1000,
@@ -731,7 +732,7 @@ export const labOrderMarketCheck = ({
         bands,
         bandsReason: null,
         quote: {
-          ask: Number((bid + 0.15).toFixed(2)),
+          ask: Number((bid + spread).toFixed(2)),
           bid: Number(bid.toFixed(2)),
         },
         quoteReason: null,

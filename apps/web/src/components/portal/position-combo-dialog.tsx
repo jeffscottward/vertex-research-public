@@ -14,7 +14,7 @@ import {
   TableHeader,
   TableRow,
 } from "@darkfactory/ui";
-import { useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 
 import {
   OrderMarketPanel,
@@ -39,6 +39,21 @@ const usd = (value: number): string =>
     style: "currency",
     currency: "USD",
   });
+
+/** Result of a review or a send in a position dialog; it scrolls only when it is taller than 45% of the screen. */
+export const OrderResultBox = ({
+  children,
+}: Readonly<{ children: ReactNode }>) => (
+  <div
+    aria-label="Order result"
+    className="max-h-[45vh] space-y-3 overflow-y-auto rounded-md outline-none empty:hidden focus-visible:ring-2 focus-visible:ring-ring"
+    role="region"
+    // biome-ignore lint/a11y/noNoninteractiveTabindex: axe scrollable-region-focusable: keyboard users must be able to focus and scroll the reasons.
+    tabIndex={0}
+  >
+    {children}
+  </div>
+);
 
 export const ComboOrderDialog = ({
   draft,
@@ -212,7 +227,7 @@ export const ComboOrderDialog = ({
         {/* Outside the scroll area: the result and the buttons are always in view, and a late
             market check does not move them. */}
         <div className="shrink-0 space-y-3 border-border border-t p-4">
-          <div className="max-h-[45vh] space-y-3 overflow-y-auto empty:hidden">
+          <OrderResultBox>
             {message === null ? null : (
               <p
                 className="rounded-md border border-border p-3 text-sm"
@@ -234,7 +249,7 @@ export const ComboOrderDialog = ({
                 ))}
               </ul>
             )}
-          </div>
+          </OrderResultBox>
           <div className="flex flex-wrap justify-end gap-3">
             <Button
               disabled={busy}

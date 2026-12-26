@@ -201,6 +201,7 @@ test("status rows at 375 px put Details and Open below the summary instead of sq
 
 const TICKET_VIEWPORTS = [
   { height: 667, width: 375 },
+  { height: 1024, width: 768 },
   { height: 800, width: 1440 },
 ];
 
@@ -258,12 +259,13 @@ for (const viewport of TICKET_VIEWPORTS) {
     await page.clock.pauseAt(Date.now() + 60_000);
     const fill = (label: string, value: string) =>
       page.getByLabel(label, { exact: true }).fill(value);
-    await fill("Underlying symbol", "ZZZZ");
+    await fill("Underlying symbol", "WIDE");
     await fill("Expiry", "2028-01-21");
     await fill("Strike", "100");
-    // Does not fit the $0.05 step: the answer adds the step note with its two buttons.
+    // The tallest usual answer: the limit does not fit the $0.05 step (a note with two buttons) and
+    // the bid and ask are far apart (one more line).
     await fill("Limit price per share", "11.11");
-    await fill("Spread underlying symbol", "ZZZZ");
+    await fill("Spread underlying symbol", "WIDE");
     await fill("Spread expiry", "2028-01-21");
     await fill("Buy strike", "100");
     await fill("Sell strike", "110");
@@ -275,8 +277,9 @@ for (const viewport of TICKET_VIEWPORTS) {
       );
     const before = await top();
     await page.clock.runFor(1000);
-    await expect(panels.getByText("ZZZZ is not halted.")).toHaveCount(2);
+    await expect(panels.getByText("WIDE is not halted.")).toHaveCount(2);
     await expect(panels.getByText("does not fit the")).toBeVisible();
+    await expect(panels.getByText("are far apart")).toHaveCount(2);
     expect(await top()).toBe(before);
   });
 }
