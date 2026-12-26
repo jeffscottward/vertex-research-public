@@ -19,6 +19,8 @@ import {
 import type { ApiContext } from "./context.ts";
 import type { DeployStatusFetch } from "./deploy-status.ts";
 import { requireOperator } from "./operator-access.ts";
+import { scheduleOrderCostTask } from "./order-cost-task.ts";
+import { recordOrderFills } from "./order-fill-recorder.ts";
 import {
   fetchPortfolioMonitor,
   PortfolioMonitorError,
@@ -287,10 +289,32 @@ const api = implement(appContract).$context<ApiContext>();
 
 const check = api.marginAlert.check
   .use(requireOperator)
-  .handler(
-    async ({ context, errors, input }) =>
-      await handleMarginAlertCheck(depsFor(context, errors), input.dryRun)
-  );
+  .handler(async ({ context, errors, input }) => {
+    const deps = depsFor(context, errors);
+    const seen: { snapshot: PortfolioMonitorOutput | null } = {
+      snapshot: null,
+    };
+    const output = await handleMarginAlertCheck(
+      {
+        ...deps,
+        readSnapshot: async () => {
+          const read = await deps.readSnapshot();
+          if (!("failure" in read)) seen.snapshot = read;
+          return read;
+        },
+      },
+      input.dryRun
+    );
+    // This check is the one regular read of the IBKR fills of the day, so its snapshot also feeds
+    // the fill cost report (docs/order-costs.md), after the answer and without any effect on it.
+    const { snapshot } = seen;
+    const { orderCosts } = context.repositories;
+    if (snapshot !== null && orderCosts !== undefined && !input.dryRun)
+      scheduleOrderCostTask(context, "recordFills", {}, () =>
+        recordOrderFills(orderCosts, snapshot, deps.clock())
+      );
+    return output;
+  });
 
 const recordChat = api.marginAlert.recordChat
   .use(requireOperator)

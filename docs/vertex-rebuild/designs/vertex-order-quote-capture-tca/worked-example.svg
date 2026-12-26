@@ -1,0 +1,260 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1200 570"
+  width="1200"
+  height="570"
+  role="img"
+  aria-label="Worked example: bid 2.00, ask 2.20, fill 2.15, effective spread 0.10, slippage minus 0.05, cost 25 dollars, markout plus 0.15"
+  font-family="'Public Sans','DejaVu Sans',sans-serif"
+>
+  <defs>
+    <marker
+      id="a"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto"
+    >
+      <path d="M0 0L10 5L0 10z" fill="#a3a8b3" />
+    </marker>
+  </defs>
+  <rect width="1200" height="570" fill="#0f1115" />
+  <text
+    x="40"
+    y="46"
+    fill="#f2f2f0"
+    font-size="24"
+    text-anchor="start"
+    font-weight="700"
+  >
+    Buy 5 contracts at 2.15
+  </text>
+  <line
+    x1="100"
+    y1="230"
+    x2="1100"
+    y2="230"
+    stroke="#2c313c"
+    stroke-width="8"
+  />
+  <line
+    x1="191.11111111111117"
+    y1="204"
+    x2="191.11111111111117"
+    y2="256"
+    stroke="#e26d6d"
+    stroke-width="5"
+  />
+  <text
+    x="191.11111111111117"
+    y="286"
+    fill="#e26d6d"
+    font-size="18"
+    text-anchor="middle"
+    font-weight="400"
+  >
+    bid 2.00
+  </text>
+  <line
+    x1="446.6666666666671"
+    y1="204"
+    x2="446.6666666666671"
+    y2="256"
+    stroke="#a3a8b3"
+    stroke-width="5"
+  />
+  <text
+    x="446.6666666666671"
+    y="286"
+    fill="#a3a8b3"
+    font-size="18"
+    text-anchor="middle"
+    font-weight="400"
+  >
+    midpoint 2.10
+  </text>
+  <line
+    x1="702.2222222222229"
+    y1="204"
+    x2="702.2222222222229"
+    y2="256"
+    stroke="#4fbf8b"
+    stroke-width="5"
+  />
+  <text
+    x="702.2222222222229"
+    y="286"
+    fill="#4fbf8b"
+    font-size="18"
+    text-anchor="middle"
+    font-weight="400"
+  >
+    ask 2.20
+  </text>
+  <circle cx="574.4444444444445" cy="230" r="14" fill="#d9a93a" />
+  <text
+    x="574.4444444444445"
+    y="196"
+    fill="#d9a93a"
+    font-size="18"
+    text-anchor="middle"
+    font-weight="700"
+  >
+    fill 2.15
+  </text>
+  <path
+    d="M191.11111111111117 110V100H702.2222222222229V110"
+    fill="none"
+    stroke="#a3a8b3"
+    stroke-width="3"
+  />
+  <text
+    x="446.6666666666671"
+    y="90"
+    fill="#a3a8b3"
+    font-size="18"
+    text-anchor="middle"
+    font-weight="400"
+  >
+    quoted spread 0.20
+  </text>
+  <path
+    d="M446.6666666666671 320V330H574.4444444444445V320"
+    fill="none"
+    stroke="#d9a93a"
+    stroke-width="3"
+  />
+  <text
+    x="510.55555555555577"
+    y="356"
+    fill="#d9a93a"
+    font-size="18"
+    text-anchor="middle"
+    font-weight="400"
+  >
+    0.05 above midpoint
+  </text>
+  <path
+    d="M574.4444444444445 390V400H702.2222222222229V390"
+    fill="none"
+    stroke="#4fbf8b"
+    stroke-width="3"
+  />
+  <text
+    x="638.3333333333337"
+    y="426"
+    fill="#4fbf8b"
+    font-size="18"
+    text-anchor="middle"
+    font-weight="400"
+  >
+    slippage −0.05: better than the ask
+  </text>
+  <circle
+    cx="957.7777777777776"
+    cy="230"
+    r="12"
+    fill="none"
+    stroke="#6aa5e8"
+    stroke-width="4"
+  />
+  <text
+    x="957.7777777777776"
+    y="286"
+    fill="#6aa5e8"
+    font-size="18"
+    text-anchor="middle"
+    font-weight="400"
+  >
+    mark 2.30
+  </text>
+  <text
+    x="957.7777777777776"
+    y="310"
+    fill="#a3a8b3"
+    font-size="16"
+    text-anchor="middle"
+    font-weight="400"
+  >
+    30 min later
+  </text>
+  <path
+    d="M579.5555555555561 175Q766.1111111111117 105 950.1111111111118 208"
+    fill="none"
+    stroke="#6aa5e8"
+    stroke-width="3"
+    marker-end="url(#a)"
+  />
+  <text
+    x="791.6666666666666"
+    y="130"
+    fill="#6aa5e8"
+    font-size="18"
+    text-anchor="start"
+    font-weight="400"
+  >
+    markout +0.15
+  </text>
+  <text
+    x="220"
+    y="500"
+    fill="#d9a93a"
+    font-size="40"
+    text-anchor="middle"
+    font-weight="700"
+  >
+    0.10
+  </text>
+  <text
+    x="220"
+    y="532"
+    fill="#a3a8b3"
+    font-size="17"
+    text-anchor="middle"
+    font-weight="400"
+  >
+    effective spread (2 × 0.05)
+  </text>
+  <text
+    x="600"
+    y="500"
+    fill="#d9a93a"
+    font-size="40"
+    text-anchor="middle"
+    font-weight="700"
+  >
+    $25
+  </text>
+  <text
+    x="600"
+    y="532"
+    fill="#a3a8b3"
+    font-size="17"
+    text-anchor="middle"
+    font-weight="400"
+  >
+    cost (0.05 × 5 × 100)
+  </text>
+  <text
+    x="980"
+    y="500"
+    fill="#6aa5e8"
+    font-size="40"
+    text-anchor="middle"
+    font-weight="700"
+  >
+    +$75
+  </text>
+  <text
+    x="980"
+    y="532"
+    fill="#a3a8b3"
+    font-size="17"
+    text-anchor="middle"
+    font-weight="400"
+  >
+    moved your way after 30 min
+  </text>
+</svg>

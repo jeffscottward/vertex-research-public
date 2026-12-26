@@ -50,6 +50,11 @@ export {
   formatConnectivityAlert,
   formatConnectivityRecovery,
 } from "./connectivity-health.ts";
+export {
+  type IbkrClock,
+  latestExecutions,
+  parseIbkrClock,
+} from "./ibkr-executions.ts";
 export { assessMargin } from "./margin-alert.ts";
 export type {
   AccountProfileOutput,
@@ -204,6 +209,7 @@ export * from "./contracts/openbb-overdue.ts";
 export * from "./contracts/optimizations.ts";
 export * from "./contracts/options-analytics.ts";
 export * from "./contracts/options-chain.ts";
+export * from "./contracts/order-costs.ts";
 export * from "./contracts/paper-orders.ts";
 export * from "./contracts/pick-lists.ts";
 export * from "./contracts/plays.ts";

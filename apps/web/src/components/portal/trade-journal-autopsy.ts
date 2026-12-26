@@ -2,12 +2,16 @@
 // window tracking, and losing-trade process post-mortem over IBKR trade journal executions.
 // Used by: apps/web/src/components/portal/trade-journal.tsx.
 // Read-only research and discipline aid only; never places, modifies, or authorizes orders.
-import type { PortfolioMonitorExecution } from "@darkfactory/api";
+import {
+  type IbkrClock,
+  latestExecutions,
+  type PortfolioMonitorExecution,
+  parseIbkrClock,
+} from "@darkfactory/api";
 
 import {
   chronologicalFills,
   type JournalAttachedTradePlan,
-  latestExecutions,
   mergeJournalPlansWithFills,
   sideLabel,
 } from "./trade-journal-model.ts";
@@ -113,20 +117,13 @@ export type TradeJournalAutopsy = Readonly<{
   topLeaks: readonly JournalLeakFinding[];
 }>;
 
-type ParsedClock = Readonly<{
-  dateIso: string;
-  dayEpochMs: number;
-  epochMs: number;
-  minutesFromMidnight: number;
-}>;
-
 type ClosedTrade = Readonly<{
   key: string;
   symbol: string;
   underlying: string;
   orderRef: string;
   time: string;
-  clock: ParsedClock | null;
+  clock: IbkrClock | null;
   realized: number;
   commissions: number;
   notional: number;
@@ -159,112 +156,6 @@ const POST_MORTEM_RULES: Readonly<Record<PostMortemCategory, string>> = {
   "tilt-reentry": "Enforce a 15-minute cooldown after any realized loss.",
 };
 
-const IBKR_CLOCK_RE =
-  /^(\d{4})(\d{2})(\d{2})[ -](\d{2}):(\d{2}):(\d{2})(?:\s+(\S.*))?$/u;
-
-const EASTERN_FORMATTER = new Intl.DateTimeFormat("en-CA", {
-  day: "2-digit",
-  hour: "2-digit",
-  hourCycle: "h23",
-  minute: "2-digit",
-  month: "2-digit",
-  second: "2-digit",
-  timeZone: "America/New_York",
-  year: "numeric",
-});
-
-const EASTERN_ZONE_ALIASES: Readonly<Record<string, true>> = {
-  "America/New_York": true,
-  EDT: true,
-  EST: true,
-  EST5EDT: true,
-  "US/Eastern": true,
-};
-
-const UTC_ZONE_ALIASES: Readonly<Record<string, true>> = {
-  "Etc/UTC": true,
-  GMT: true,
-  UTC: true,
-  Z: true,
-};
-
-const zoneOffsetMs = (utcGuessMs: number, timeZone: string): number => {
-  const formatter =
-    timeZone === "America/New_York"
-      ? EASTERN_FORMATTER
-      : new Intl.DateTimeFormat("en-CA", {
-          day: "2-digit",
-          hour: "2-digit",
-          hourCycle: "h23",
-          minute: "2-digit",
-          month: "2-digit",
-          second: "2-digit",
-          timeZone,
-          year: "numeric",
-        });
-  const map: Record<string, string> = {};
-  for (const part of formatter.formatToParts(new Date(utcGuessMs))) {
-    map[part.type] = part.value;
-  }
-  const localAsUtc = Date.UTC(
-    Number(map["year"]),
-    Number(map["month"]) - 1,
-    Number(map["day"]),
-    Number(map["hour"]),
-    Number(map["minute"]),
-    Number(map["second"])
-  );
-  return localAsUtc - utcGuessMs;
-};
-
-const toEpochMs = (wallUtcMs: number, rawZone: string | undefined): number => {
-  const zone = rawZone?.trim() ?? "";
-  if (UTC_ZONE_ALIASES[zone] === true) return wallUtcMs;
-  const resolvedZone =
-    zone === "" || EASTERN_ZONE_ALIASES[zone] === true
-      ? "America/New_York"
-      : zone;
-  try {
-    const firstOffset = zoneOffsetMs(wallUtcMs, resolvedZone);
-    const approxUtc = wallUtcMs - firstOffset;
-    const secondOffset = zoneOffsetMs(approxUtc, resolvedZone);
-    return wallUtcMs - secondOffset;
-  } catch {
-    const offset = zoneOffsetMs(wallUtcMs, "America/New_York");
-    return wallUtcMs - offset;
-  }
-};
-
-/** Parses an IBKR "YYYYMMDD HH:MM:SS [zone]" string into true UTC epochMs and America/New_York session date/minutes. */
-export const parseIbkrClock = (time: string): ParsedClock | null => {
-  const match = IBKR_CLOCK_RE.exec(time.trim());
-  if (match === null) return null;
-  const wallUtcMs = Date.UTC(
-    Number(match[1]),
-    Number(match[2]) - 1,
-    Number(match[3]),
-    Number(match[4]),
-    Number(match[5]),
-    Number(match[6])
-  );
-  const epochMs = toEpochMs(wallUtcMs, match[7]);
-  const map: Record<string, string> = {};
-  for (const part of EASTERN_FORMATTER.formatToParts(new Date(epochMs))) {
-    map[part.type] = part.value;
-  }
-  const year = Number(map["year"]);
-  const month = Number(map["month"]);
-  const day = Number(map["day"]);
-  const hour = Number(map["hour"]);
-  const minute = Number(map["minute"]);
-  return {
-    dateIso: `${map["year"]}-${map["month"]}-${map["day"]}`,
-    dayEpochMs: Date.UTC(year, month - 1, day),
-    epochMs,
-    minutesFromMidnight: hour * 60 + minute,
-  };
-};
-
 const addCalendarDaysIso = (dayEpochMs: number, days: number): string => {
   const dt = new Date(dayEpochMs + days * MS_PER_DAY);
   const y = String(dt.getUTCFullYear()).padStart(4, "0");
@@ -273,7 +164,7 @@ const addCalendarDaysIso = (dayEpochMs: number, days: number): string => {
   return `${y}-${m}-${d}`;
 };
 
-const sessionBucketOf = (clock: ParsedClock | null): SessionBucketId => {
+const sessionBucketOf = (clock: IbkrClock | null): SessionBucketId => {
   if (clock === null) return "unparsed";
   const mins = clock.minutesFromMidnight;
   if (mins < 9 * 60 + 30) return "premarket";
@@ -306,7 +197,7 @@ const groupClosedTrades = (
       underlying: string;
       orderRef: string;
       time: string;
-      clock: ParsedClock | null;
+      clock: IbkrClock | null;
       realized: number;
       commissions: number;
       notional: number;
@@ -481,7 +372,7 @@ const detectWashSales = (
       (
         event
       ): event is Readonly<{
-        clock: ParsedClock;
+        clock: IbkrClock;
         permId: number | null;
         underlying: string;
       }> => event.clock !== null
