@@ -36,6 +36,7 @@ WATCHED=(
   packages/api/src/contracts/forward-drift.ts
   packages/api/src/contracts/horizon-drivers.ts
   packages/api/src/contracts/instant-backtest.ts
+  packages/api/src/contracts/market-edge.ts
   packages/api/src/contracts/sector-rotation.ts
   packages/api/src/contracts/strategy-definitions.ts
   packages/api/src/contracts/watchlist.ts
