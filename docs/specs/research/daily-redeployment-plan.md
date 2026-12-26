@@ -271,7 +271,8 @@ All three `dailyRedeployment.ingest` fields may be absent or `null`, so older pa
 | Return loader | `loadRiskHistory` (`server/portfolio-risk.ts`) and `historyReturns` (`portfolio-risk/history-returns.ts`), both shared with the portfolio risk report | One cache, one IBKR pacing budget, the same limits: 60 to 250 daily returns |
 | Load order | SPY, held names, ideas | A maximum over a part of the held names can miss the real one |
 | Held names | Underlyings of open stock and option rows of `ibkr-monitor` | Other rows (for example futures) are counted as not compared |
-| Unknown holdings | A failed read, or no rows without a live connection, gives "no estimate"; the beta stays | An unready position feed is unknown, not zero |
+| Share classes | `BRK-B`, `BRK.B` and `BRK B` are one name, requested as `BRK B` | The IBKR form that the history service takes and the risk report requests |
+| Unknown holdings | A failed read, or no stock or option name without a live connection, gives "no estimate"; the beta stays | An unready position feed is unknown, not zero |
 | Access | Operators and the read-only agent viewer; no API key and no guest | The answer names held positions |
 
 **Limits.** The numbers compare share prices, not option direction or size: a put gains when its underlying falls. The highest value is signed, so a strong negative correlation is not shown when another name is higher. An idea on a name already held shows 1.00 with itself and "Name already held". With a cold cache the history service serves about 6 symbols in 2 minutes, so a large plan fills in over several reads; the "Check overlap again" button reads only the overlap. No gate, size or rank reads these numbers.

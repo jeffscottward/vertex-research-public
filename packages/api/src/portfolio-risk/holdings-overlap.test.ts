@@ -8,6 +8,8 @@ import {
   type OverlapHoldings,
   overlapSymbols,
 } from "./holdings-overlap.ts";
+import { position, snapshot } from "./portfolio-risk.test-support.ts";
+import { heldUnderlyings, riskReportSymbols } from "./portfolio-risk-report.ts";
 
 // Fictional names and prices only.
 const now = new Date("2026-12-22T15:00:00.000Z");
@@ -84,9 +86,14 @@ const FAR = loaded("FAR", closesOf(noise));
 describe("overlapSymbols", () => {
   it("loads SPY, then the held names, then the ideas, each once and in one spelling", () => {
     expect(
-      overlapSymbols(["BRK-B", "IDEA", "SPY"], ["near", "BRK B", "BRK.B"])
-    ).toEqual(["SPY", "NEAR", "BRK.B", "IDEA"]);
+      overlapSymbols(["BRK-B", "BRK.B", "IDEA", "SPY"], ["near", "BRK B"])
+    ).toEqual(["SPY", "NEAR", "BRK B", "IDEA"]);
     expect(overlapSymbols(["IDEA"], null)).toEqual(["SPY", "IDEA"]);
+    // The risk report's request for the same holding, so both share one cached history.
+    const held = snapshot([position({ symbol: "BRK B" })]);
+    expect(overlapSymbols([], heldUnderlyings(held).names)).toEqual(
+      riskReportSymbols(held)
+    );
   });
 });
 
@@ -129,7 +136,7 @@ describe("buildHoldingsOverlap", () => {
     const { ideas } = overlapOf(
       ["BRK-B", "IDEA", "IDEA"],
       holdingsOf(["BRK B", "FAR"]),
-      [SPY, FAR, IDEA, loaded("BRK.B", closesOf(market))]
+      [SPY, FAR, IDEA, loaded("BRK B", closesOf(market))]
     );
     expect(ideas.map((idea) => [idea.symbol, idea.alreadyHeld])).toEqual([
       ["BRK-B", true],
@@ -137,7 +144,7 @@ describe("buildHoldingsOverlap", () => {
     ]);
     expect(ideas[0]?.correlation).toMatchObject({
       correlation: 1,
-      heldSymbol: "BRK.B",
+      heldSymbol: "BRK B",
     });
   });
 
@@ -191,6 +198,16 @@ describe("buildHoldingsOverlap", () => {
         reason: "No stock or option is held",
         status: "no_estimate",
       },
+    });
+  });
+
+  it("does not say that nothing is held when held rows could not be read", () => {
+    expect(
+      overlapOf(["IDEA"], holdingsOf([], { notCompared: 1 }), [SPY, IDEA])
+        .ideas[0]?.correlation
+    ).toEqual({
+      reason: "No held row could be read as a stock or option",
+      status: "no_estimate",
     });
   });
 

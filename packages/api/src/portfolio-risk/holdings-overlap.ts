@@ -24,9 +24,13 @@ export type OverlapHoldings = Readonly<{
   reason: string | null;
 }>;
 
-// One spelling per share class (plan "BRK-B", IBKR "BRK B"), in the form the history request takes.
+// One spelling per share class (plan "BRK-B" or "BRK.B"), in the IBKR form "BRK B" that the history
+// service takes and the risk report requests.
 const canonical = (symbol: string): string =>
-  symbol.trim().toUpperCase().replace(/[ -]+/gu, ".");
+  symbol
+    .trim()
+    .toUpperCase()
+    .replace(/[ .-]+([A-Z])$/u, " $1");
 
 const distinct = (symbols: readonly string[]): string[] => [
   ...new Set(symbols.map(canonical)),
@@ -50,9 +54,15 @@ const highestCorrelation = (
   symbol: string,
   own: Float64Array,
   held: readonly string[],
+  notCompared: number,
   columns: Columns
 ): RedeploymentIdeaOverlap["correlation"] => {
-  if (held.length === 0) return noEstimate("No stock or option is held");
+  if (held.length === 0)
+    return noEstimate(
+      notCompared === 0
+        ? "No stock or option is held"
+        : "No held row could be read as a stock or option"
+    );
   const covered = held.filter((name) => columns.has(name));
   if (covered.length === 0)
     return noEstimate("No held name has enough daily history");
@@ -135,7 +145,13 @@ export const buildHoldingsOverlap = ({
       correlation:
         held === null
           ? noEstimate(holdings.reason ?? "The held names were not read")
-          : highestCorrelation(symbol, own, held, columns),
+          : highestCorrelation(
+              symbol,
+              own,
+              held,
+              holdings.notCompared,
+              columns
+            ),
       symbol,
     };
   };

@@ -1168,6 +1168,11 @@ describe("dailyRedeployment.holdingsOverlap", () => {
       reason: expect.stringMatching(/^SPY: ./u),
       status: "no_estimate",
     });
+    // Old rows without a stock or option name say nothing about what is held now.
+    monitorAnswers(async () =>
+      json(monitorSnapshot([heldRow("1", "ES", "FUT")], "down"))
+    );
+    expect((await read(MONITOR)).holdings.names).toBeNull();
     // Live, but no IBKR data yet: an empty list is not "nothing held" either.
     const waiting = monitorSnapshot([]);
     monitorAnswers(async () =>

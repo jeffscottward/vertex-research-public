@@ -236,17 +236,17 @@ const unknownHoldings = (reason: string): OverlapHoldings => ({
   reason,
 });
 
-// The names held now. A failed read, or an empty list without a live connection, is unknown: it
-// must not read as "nothing is held".
+// The names held now. A failed read, or no name without a live connection, is unknown: it must
+// not read as "nothing is held".
 const readHoldings = async (context: ApiContext): Promise<OverlapHoldings> => {
   try {
     const snapshot = await readIbkrMonitorSnapshot(context);
     const { connected, dataAsOf } = snapshot.status;
-    if (snapshot.positions.length === 0 && (!connected || dataAsOf === null))
+    const { names, unread } = heldUnderlyings(snapshot);
+    if (names.length === 0 && (!connected || dataAsOf === null))
       return unknownHoldings(
         "Could not read the held names: ibkr-monitor has no live IBKR positions"
       );
-    const { names, unread } = heldUnderlyings(snapshot);
     return { connected, dataAsOf, names, notCompared: unread, reason: null };
   } catch (error) {
     return unknownHoldings(
