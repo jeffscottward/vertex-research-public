@@ -288,3 +288,48 @@ describe("VerticalTicket", () => {
     }
   });
 });
+
+describe("market check in the vertical ticket", () => {
+  it("prices the spread from both legs and fills the net limit on a press", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const leg = (bid: number, ask: number) => ({
+        bands: [{ from: 0, increment: 0.05 }],
+        bandsReason: null,
+        quote: { ask, bid },
+        quoteReason: null,
+      });
+      const marketCheck = vi.fn(async () => ({
+        ageMs: 0,
+        halt: { kind: null, reason: null, state: "not-halted" as const },
+        legs: [leg(6, 6.2), leg(2, 2.1)],
+        underlying: leg(1, 2),
+      }));
+      const g = { ...gatewayWith(preview(allow)), marketCheck };
+      await act(async () =>
+        root.render(
+          <VerticalTicket gateway={g} onPlaced={async () => undefined} />
+        )
+      );
+      await fill();
+      await act(async () => button("Back")?.click());
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(600);
+      });
+      expect(marketCheck).toHaveBeenCalledExactlyOnceWith({
+        legs: [
+          { expiry: "20280121", right: "C", strike: 100 },
+          { expiry: "20280121", right: "C", strike: 110 },
+        ],
+        symbol: "MOCKV",
+      });
+      expect(host.textContent).toContain("Live net $3.90 to $4.20");
+      const limit = host.querySelector<HTMLInputElement>("#vertical-netLimit");
+      expect(limit?.value).toBe("4");
+      await act(async () => button("Middle $4.05")?.click());
+      expect(limit?.value).toBe("4.05");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

@@ -14,8 +14,12 @@ import {
   TableHeader,
   TableRow,
 } from "@darkfactory/ui";
-import { useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 
+import {
+  OrderMarketPanel,
+  useOrderMarketCheck,
+} from "./order-market-check.tsx";
 import {
   type ComboDraft,
   comboLimit,
@@ -35,6 +39,21 @@ const usd = (value: number): string =>
     style: "currency",
     currency: "USD",
   });
+
+/** Result of a review or a send in a position dialog; it scrolls only when it is taller than 45% of the screen. */
+export const OrderResultBox = ({
+  children,
+}: Readonly<{ children: ReactNode }>) => (
+  <div
+    aria-label="Order result"
+    className="max-h-[45vh] space-y-3 overflow-y-auto rounded-md outline-none empty:hidden focus-visible:ring-2 focus-visible:ring-ring"
+    role="region"
+    // biome-ignore lint/a11y/noNoninteractiveTabindex: axe scrollable-region-focusable: keyboard users must be able to focus and scroll the reasons.
+    tabIndex={0}
+  >
+    {children}
+  </div>
+);
 
 export const ComboOrderDialog = ({
   draft,
@@ -72,6 +91,12 @@ export const ComboOrderDialog = ({
   const net = Number(limit);
   const valid = limit.trim() !== "" && Number.isFinite(net) && net !== 0;
   const amount = Math.round(net * draft.quantity * 100 * 100) / 100;
+
+  const market = useOrderMarketCheck(
+    gateway,
+    { ...toComboInput(draft, net), side: "BUY" },
+    review !== null
+  );
 
   const run = async (step: () => Promise<void>) => {
     setBusy(true);
@@ -117,118 +142,141 @@ export const ComboOrderDialog = ({
       <div
         aria-labelledby={titleId}
         aria-modal="true"
-        className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-lg border border-border bg-background p-4 shadow-lg"
+        className="flex max-h-[90vh] w-full max-w-md flex-col rounded-lg border border-border bg-background shadow-lg"
         role="dialog"
       >
-        <h2 className="font-semibold text-lg" id={titleId}>
-          {`Close ${draft.symbol} spread (one combo order)`}
-        </h2>
-        <Table className="w-full text-sm">
-          <TableCaption className="sr-only">Combo legs</TableCaption>
-          <TableHeader>
-            <TableRow className="text-left">
-              <TableHead scope="col">Leg</TableHead>
-              <TableHead scope="col">Side</TableHead>
-              <TableHead className="text-right" scope="col">
-                Contracts
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {draft.legs.map((leg) => (
-              <TableRow
-                className="border-border border-t"
-                key={`${leg.contract.expiry}-${leg.contract.strike}-${leg.contract.right}`}
-              >
-                <TableCell className="whitespace-normal py-1.5">
-                  {`${leg.contract.expiry} ${leg.contract.strike} ${leg.contract.right === "C" ? "call" : "put"}`}
-                </TableCell>
-                <TableCell className="whitespace-normal">{leg.side}</TableCell>
-                <TableCell className="whitespace-normal text-right tabular-nums">
-                  {leg.ratio * draft.quantity}
-                </TableCell>
+        <div className="min-h-0 space-y-4 overflow-y-auto p-4">
+          <h2 className="font-semibold text-lg" id={titleId}>
+            {`Close ${draft.symbol} spread (one combo order)`}
+          </h2>
+          <Table className="w-full text-sm">
+            <TableCaption className="sr-only">Combo legs</TableCaption>
+            <TableHeader>
+              <TableRow className="text-left">
+                <TableHead scope="col">Leg</TableHead>
+                <TableHead scope="col">Side</TableHead>
+                <TableHead className="text-right" scope="col">
+                  Contracts
+                </TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-        <div className="space-y-1.5">
-          <Label htmlFor={`${titleId}-limit`}>
-            Net limit per combo (+ debit / − credit)
-          </Label>
-          <Input
-            id={`${titleId}-limit`}
-            inputMode="decimal"
-            onChange={(event) => {
-              setLimit(event.target.value);
+            </TableHeader>
+            <TableBody>
+              {draft.legs.map((leg) => (
+                <TableRow
+                  className="border-border border-t"
+                  key={`${leg.contract.expiry}-${leg.contract.strike}-${leg.contract.right}`}
+                >
+                  <TableCell className="whitespace-normal py-1.5">
+                    {`${leg.contract.expiry} ${leg.contract.strike} ${leg.contract.right === "C" ? "call" : "put"}`}
+                  </TableCell>
+                  <TableCell className="whitespace-normal">
+                    {leg.side}
+                  </TableCell>
+                  <TableCell className="whitespace-normal text-right tabular-nums">
+                    {leg.ratio * draft.quantity}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          <div className="space-y-1.5">
+            <Label htmlFor={`${titleId}-limit`}>
+              Net limit per combo (+ debit / − credit)
+            </Label>
+            <Input
+              id={`${titleId}-limit`}
+              inputMode="decimal"
+              onChange={(event) => {
+                setLimit(event.target.value);
+                setReview(null);
+              }}
+              step="0.01"
+              type="number"
+              value={limit}
+            />
+          </div>
+          <label className="flex min-h-11 items-center gap-2 text-sm">
+            <input
+              checked={marketable}
+              className="size-4"
+              onChange={(event) => onMarketable(event.target.checked)}
+              type="checkbox"
+            />
+            Marketable limit (net at the marks, 5% toward a fill)
+          </label>
+          <OrderMarketPanel
+            className="sm:min-h-[calc(24rem*var(--font-scale))]"
+            limit={String(review?.review.order.limitPrice ?? limit)}
+            locked={[review !== null, busy, sent].some(Boolean)}
+            onUse={(chosen) => {
+              setMarketable(false);
+              setLimit(String(chosen));
               setReview(null);
             }}
-            step="0.01"
-            type="number"
-            value={limit}
+            state={market}
           />
-        </div>
-        <label className="flex min-h-11 items-center gap-2 text-sm">
-          <input
-            checked={marketable}
-            className="size-4"
-            onChange={(event) => onMarketable(event.target.checked)}
-            type="checkbox"
-          />
-          Marketable limit (net at the marks, 5% toward a fill)
-        </label>
-        <p className="text-sm" data-combo-amount="true">
-          {valid
-            ? `Order type: combo LMT, day. Estimated ${amount > 0 ? "net debit" : "net credit"}: ${usd(amount)}`
-            : "Enter a net limit."}
-        </p>
-        <p className="text-muted-foreground text-xs">
-          All legs close together; options are never exercised.
-        </p>
-        {message === null ? null : (
-          <p
-            className="rounded-md border border-border p-3 text-sm"
-            role="alert"
-          >
-            {message}
+          <p className="text-sm" data-combo-amount="true">
+            {valid
+              ? `Order type: combo LMT, day. Estimated ${amount > 0 ? "net debit" : "net credit"}: ${usd(amount)}`
+              : "Enter a net limit."}
           </p>
-        )}
-        {review === null ? null : review.review.accepted ? (
-          <StatusBadge status="success">
-            {review.gates.mode === "live"
-              ? "Passes all order rules · LIVE IBKR"
-              : "Passes all order rules · simulated (orders disabled)"}
-          </StatusBadge>
-        ) : (
-          <ul className="list-disc space-y-1 pl-5 text-destructive text-sm">
-            {review.review.reasons.map((reason) => (
-              <li key={reason}>{reason}</li>
-            ))}
-          </ul>
-        )}
-        <div className="flex flex-wrap justify-end gap-3">
-          <Button
-            disabled={busy}
-            onClick={onClose}
-            ref={cancelRef}
-            variant="outline"
-          >
-            {sent ? "Close" : "Cancel"}
-          </Button>
-          {sent ? null : review?.confirmToken ? (
+          <p className="text-muted-foreground text-xs">
+            All legs close together; options are never exercised.
+          </p>
+        </div>
+        {/* Outside the scroll area: the result and the buttons are always in view, and a late
+            market check does not move them. */}
+        <div className="shrink-0 space-y-3 border-border border-t p-4">
+          <OrderResultBox>
+            {message === null ? null : (
+              <p
+                className="rounded-md border border-border p-3 text-sm"
+                role="alert"
+              >
+                {message}
+              </p>
+            )}
+            {review === null ? null : review.review.accepted ? (
+              <StatusBadge status="success">
+                {review.gates.mode === "live"
+                  ? "Passes all order rules · LIVE IBKR"
+                  : "Passes all order rules · simulated (orders disabled)"}
+              </StatusBadge>
+            ) : (
+              <ul className="list-disc space-y-1 pl-5 text-destructive text-sm">
+                {review.review.reasons.map((reason) => (
+                  <li key={reason}>{reason}</li>
+                ))}
+              </ul>
+            )}
+          </OrderResultBox>
+          <div className="flex flex-wrap justify-end gap-3">
             <Button
               disabled={busy}
-              onClick={() => void onSend(review, review.confirmToken as string)}
-              variant="destructive"
+              onClick={onClose}
+              ref={cancelRef}
+              variant="outline"
             >
-              {review.gates.mode === "live"
-                ? "Confirm: send combo to IBKR"
-                : "Confirm: send combo (simulated)"}
+              {sent ? "Close" : "Cancel"}
             </Button>
-          ) : (
-            <Button disabled={busy || !valid} onClick={() => void onReview()}>
-              Review order
-            </Button>
-          )}
+            {sent ? null : review?.confirmToken ? (
+              <Button
+                disabled={busy}
+                onClick={() =>
+                  void onSend(review, review.confirmToken as string)
+                }
+                variant="destructive"
+              >
+                {review.gates.mode === "live"
+                  ? "Confirm: send combo to IBKR"
+                  : "Confirm: send combo (simulated)"}
+              </Button>
+            ) : (
+              <Button disabled={busy || !valid} onClick={() => void onReview()}>
+                Review order
+              </Button>
+            )}
+          </div>
         </div>
       </div>
     </div>

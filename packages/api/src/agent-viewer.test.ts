@@ -132,6 +132,7 @@ describe("agent viewer read-only gate", () => {
 
   it.each([
     // Orders, previews, combo and cancel
+    "vertexOrders.marketCheck",
     "vertexOrders.preview",
     "vertexOrders.submit",
     "vertexOrders.comboPreview",

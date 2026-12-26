@@ -9,6 +9,10 @@ import { useState, type FormEvent } from "react";
 
 import { FinalGatePanel } from "./final-gate-panel.tsx";
 import {
+  OrderMarketPanel,
+  useOrderMarketCheck,
+} from "./order-market-check.tsx";
+import {
   orderErrorMessage,
   type VertexOrdersGateway,
 } from "./vertex-orders-client.ts";
@@ -17,6 +21,10 @@ import {
 // ONE combo order. Net limit: positive = debit paid, negative = credit received. Opening verticals
 // go to the simulated or the live gateway; the live order tail re-checks the vertical shape, the
 // kill switch and the 2% max loss. The final JEV gate decides.
+
+// Same rule as in vertex-orders.tsx; the check of a spread has no price step note, so it is shorter.
+const MARKET_CHECK_SPACE =
+  "min-h-[calc(25rem*var(--font-scale))] @xl:min-h-[calc(17rem*var(--font-scale))]";
 
 type VerticalForm = Readonly<{
   symbol: string;
@@ -74,6 +82,14 @@ export const VerticalTicket = ({
   const [review, setReview] = useState<ComboPreview | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // The review checks the order it shows, also when the form changed while the review was loading.
+  const checked = review?.review.order ?? toVerticalInput(form);
+  const market = useOrderMarketCheck(
+    gateway,
+    { legs: checked.legs, side: "BUY", symbol: checked.symbol },
+    review !== null
+  );
 
   const run = async (step: () => Promise<void>) => {
     setBusy(true);
@@ -199,6 +215,15 @@ export const VerticalTicket = ({
               Review vertical
             </Button>
           </div>
+          <div className="@container sm:col-span-2 lg:col-span-3">
+            <OrderMarketPanel
+              className={MARKET_CHECK_SPACE}
+              limit={form.netLimit}
+              locked={busy}
+              onUse={(price) => setForm({ ...form, netLimit: String(price) })}
+              state={market}
+            />
+          </div>
         </form>
       ) : (
         <section
@@ -240,6 +265,13 @@ export const VerticalTicket = ({
                   : "Send vertical (simulated)"}
               </Button>
             )}
+          </div>
+          <div className="@container">
+            <OrderMarketPanel
+              className={MARKET_CHECK_SPACE}
+              limit={String(checked.limitPrice)}
+              state={market}
+            />
           </div>
         </section>
       )}

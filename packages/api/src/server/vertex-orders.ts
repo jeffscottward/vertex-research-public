@@ -33,6 +33,7 @@ import { goLiveSendRefusals } from "./golive-send-gate.ts";
 import { ensureFreshJevVerdicts, readCachedJevVerdict } from "./jev-verdict.ts";
 import { nautilusArmRouter } from "./nautilus-arm.ts";
 import { requireOperator } from "./operator-access.ts";
+import { createHistoryOrderMarket } from "./order-market.ts";
 import {
   type OrderQuoteCapture,
   withOrderQuoteCapture,
@@ -141,7 +142,7 @@ const selectOrderGateway = (config: VertexOrdersConfig): OrderGatewayPort =>
     : deps().mock;
 
 const RATE_WINDOW_MS = 60_000;
-const RATE_LIMITS = { preview: 20, submit: 5 } as const;
+const RATE_LIMITS = { marketCheck: 30, preview: 20, submit: 5 } as const;
 const limits = new Map<string, number[]>();
 
 const allow = (key: string, max: number, now: number): boolean => {
@@ -939,6 +940,28 @@ const rateCheck = async (
     });
 };
 
+// Advice for the ticket, in both modes: no account read, no bridge call, no confirm token, and no
+// order rule depends on it.
+const marketCheck = api.vertexOrders.marketCheck
+  .use(requireOperator)
+  .use(requireOwner)
+  .handler(async ({ context, input, errors }) => {
+    await rateCheck(context, errors as unknown as Failures, "marketCheck");
+    // The read can take 15 s: do not hold a database slot meanwhile.
+    await releaseRequestDatabase(context);
+    const market = context.orderMarket ?? createHistoryOrderMarket(null);
+    const { asOf, halt, legs, underlying } = await market.read(input);
+    return {
+      ageMs:
+        asOf === null
+          ? null
+          : Math.max(0, deps().now().getTime() - asOf.getTime()),
+      halt,
+      legs: [...legs],
+      underlying,
+    };
+  });
+
 const preview = api.vertexOrders.preview
   .use(requireOperator)
   .use(requireOwner)
@@ -1492,6 +1515,7 @@ export const vertexOrdersRouter = {
   cancelSubmit,
   comboPreview,
   comboSubmit,
+  marketCheck,
   preview,
   status,
   submit,

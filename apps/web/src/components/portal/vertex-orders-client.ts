@@ -13,6 +13,7 @@ export type VertexOrdersGateway = Readonly<{
   comboSubmit: ApiClient["vertexOrders"]["comboSubmit"];
   cancelPreview: ApiClient["vertexOrders"]["cancelPreview"];
   cancelSubmit: ApiClient["vertexOrders"]["cancelSubmit"];
+  marketCheck: ApiClient["vertexOrders"]["marketCheck"];
 }>;
 
 export const createBrowserVertexOrdersGateway = (): VertexOrdersGateway => {
@@ -28,6 +29,7 @@ export const createBrowserVertexOrdersGateway = (): VertexOrdersGateway => {
     comboPreview: (input) => orders().comboPreview(input),
     comboSubmit: (input) =>
       runWithOrderStepUp(() => orders().comboSubmit(input)),
+    marketCheck: (input) => orders().marketCheck(input),
     preview: (input) => orders().preview(input),
     status: (input, options) => orders().status(input, options),
     submit: (input) => runWithOrderStepUp(() => orders().submit(input)),

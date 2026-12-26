@@ -150,6 +150,7 @@ describe("guest role isolation gate", () => {
     "goLiveDrafts.approve",
     "goLiveDrafts.reject",
     "vertexOrders.status",
+    "vertexOrders.marketCheck",
     "vertexOrders.preview",
     "vertexOrders.submit",
     "vertexOrders.comboPreview",

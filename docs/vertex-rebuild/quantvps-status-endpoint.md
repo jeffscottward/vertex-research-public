@@ -125,7 +125,7 @@ State on 2026-10-03:
 
 ## Read-only IBKR history service (2026-10-04)
 
-Sources: `infra/quant-vps/history/` (`vertex_history.py` 1.10.0, `test_vertex_history.py` 233 tests incl. a static scan that fails on any order, account or position API name and an AST allow-list of IB client calls, `vertex-history.service`, `resolve-gateway.sh`, `install-history.sh`, `python-history.test.ts`, which runs the test file in pre-push and the full CI lane). Rig deployer: `VERTEX_INFRA_DIR=<clean checkout of the merged commit>/infra/quant-vps node ~/.local/state/vertex-vps-status/deploy-history-from-dir.mjs` (the older `deploy-history.mjs` there reads a retired checkout with service version 1.0.0; do not use it).
+Sources: `infra/quant-vps/history/` (`vertex_history.py` 1.11.0, `test_vertex_history.py` 252 tests incl. a static scan that fails on any order, account or position API name and an AST allow-list of IB client calls, `vertex-history.service`, `resolve-gateway.sh`, `install-history.sh`, `python-history.test.ts`, which runs the test file in pre-push and the full CI lane). Rig deployer: `VERTEX_INFRA_DIR=<clean checkout of the merged commit>/infra/quant-vps node ~/.local/state/vertex-vps-status/deploy-history-from-dir.mjs` (the older `deploy-history.mjs` there reads a retired checkout with service version 1.0.0; do not use it).
 
 | Item | Value |
 | --- | --- |
@@ -142,6 +142,7 @@ Sources: `infra/quant-vps/history/` (`vertex_history.py` 1.10.0, `test_vertex_hi
 | `GET /vertex-history/v1/depth-history` (service 1.7.0+) | `symbol` (`ES` or `NQ`), `since` (epoch seconds): continuous CME L2 depth snapshots recorded every 5 s in a 720-entry ring (`DepthStream`, `reqMktDepth` 10 rows per side, `isSmartDepth=false`; uses 2 of IBKR's 3 simultaneous L2 slots). Zero extra IBKR requests per poll; `/v1/depth` reuses the live stream snapshot for ES/NQ when ready. Kill switch `/etc/vertex-history/depth-off` cancels both subscriptions within ~1 s without restart; IBKR error 309 (no free slot) fails only the request that got it: a refused one-shot leaves both subscriptions alone, and a refused feed is `down` and subscribes again after 30 s, doubled up to 300 s (1.8.1; before, any 309 halted both until restart). Schema `vertex-history-depth-history-v1`; `/health` reports `depth` (`off`, `feeds.ES`, `feeds.NQ`). Design: `docs/vertex-rebuild/designs/vertex-viz-liquidity-heatmap/design.md`; error 309: `docs/vertex-rebuild/designs/vertex-history-depth-cap-halt/plan.md` |
 | `GET /vertex-history/v1/dom` (service 1.8.0+) | `symbol` (`ES` or `NQ`), `rows` (`1`–`10`, default `10`), `windowSeconds` (`300`, `900`, `1800`, `3600`, default `900`), optional `since` (epoch seconds): uncached live CME L2 book + live unsettled signed traded volume per price from `DepthStream` and `TapeStream` (`vertex-history-dom-v1`). Zero IBKR requests and zero disk cache. |
 | `GET /vertex-history/v1/option-chain` (service 1.4.0+, off by default) | `symbol` (stock underlying; always STK on SMART in USD, no `secType`), `expiry` optional `YYYYMMDD` (omitted = first listed expiration whose 16:00 America/New_York close is still ahead), `strikes` 1 to 60 (default 8; at most 12 before service 1.9.0): bid, ask and last of the call and the put at the listed strikes nearest the underlying price. Works only with `VERTEX_HISTORY_OPTION_QUOTES=1`, otherwise 403 `disabled` and no IB call. One request at a time, starts ≥ 5 s apart, 14 s budget, cached 30 s, stale copy up to 300 s when IBKR is unavailable. Schema `vertex-history-option-chain-v1` (camelCase like news). Details in "Option chain quotes" below |
+| `GET /vertex-history/v1/order-market` (service 1.11.0+, same switch as `/option-chain`) | Market checks of the order ticket: `symbol` (US stock), `legs` (0 to 6 of `YYYYMMDD:C\|P:strike`, comma separated; none = a share order), `live` 1 or 0. Halt status (IBKR tick 49), bid and ask, and price steps. 14 s budget, cached 5 s, never a stale copy. Details in "Order ticket checks" below |
 | `GET /vertex-history/v1/tape` (service 1.5.0+) | `symbol` (`ES` or `NQ`), `since` (epoch second): the streamed tape of the front-month contract. The service keeps four tick-by-tick subscriptions without a web request and holds the newest 200,000 prints per symbol in memory, each with the bid and ask in force when it arrived. The answer holds whole exchange seconds from `since` up to 3 s before now, oldest first, at most 20,000 prints (`more`, `until`: the next request starts at `until + 1`), the covered intervals (`covered`, inclusive pairs of seconds between received prints at most 60 s apart and before the second of the newest print), `previousPrice`, `previousDifferentPrice` (the seed of the reader's tick rule) and `stream` (`state` `live`, `down` or `off`, and `error`). No IBKR request, no cache, no pacing. Schema `vertex-history-tape-v1`. Off switch without a restart: while the file `/etc/vertex-history/tape-off` exists, the service holds no tick-by-tick subscription. IBKR error 10190 (subscription cap) stops the tape until the process restarts. `/health` shows the feeds under `tape` (state, contract, counts of prints, quotes, late and out-of-order prints). Design: [flow-streaming-tape/plan.md](designs/flow-streaming-tape/plan.md) |
 | Bounds | bar sizes 1 min, 5/15/30 mins, 1 hour, 1 day; duration ≤ 30 Y daily (service 1.3.0+; above 365 days in `Y` units only, IBKR's rule), ≤ 1 M intraday, ≤ 2 D for 1 min |
 | Pacing | historical requests ≥ 10 s apart, ≤ 6 per 120 s, identical ≤ 1 per 15 s, 10 min back-off after an IBKR pacing violation; a request waits at most 20 s, otherwise 429 with `retry_after_seconds` |
@@ -279,6 +280,29 @@ The tailnet Caddy config had `admin off`, so adding the route required one resta
 Verification from the rig, 2026-10-04T02:17Z: no token 401, wrong token 401, health 200, other path 404, `/vertex-status/v2` still 200; SPY STK SMART 1 day 1 Y 200 (251 bars, conId 756733); ES CONTFUT CME 1 day 1 Y 200 (250 bars, front contract ESZ6). Pacing: requests logged 10 s apart; the 7th distinct request within 120 s got 429 `paced` (retry 61 s). From the VPS itself (non-allowed source) 403 over IPv4 and IPv6. The public IP has no listener on 8791 or 8443. Protected containers kept their start times; compose file and main Caddyfile hashes unchanged. Backup: `/opt/vertex-history/rollback-20261004T021635Z/`.
 
 Roll back: `systemctl disable --now vertex-history; rm /etc/systemd/system/vertex-history.service; systemctl daemon-reload; cat /opt/vertex-history/rollback-20261004T021635Z/Caddyfile.tailnet.before > /opt/vertex-status/Caddyfile.tailnet; docker restart vertex-status-tailnet; rm -rf /opt/vertex-history`.
+
+### Order ticket checks: `GET /vertex-history/v1/order-market` (service 1.11.0, 2026-12-25, not yet deployed)
+
+Design: [vertex-order-ticket-market-checks](designs/vertex-order-ticket-market-checks/design.md). Schema
+`vertex-history-order-market-v1`: `underlying {bid, ask, dataType, error, increments, halted}`, `legs[] {expiry, right,
+strike, bid, ask, dataType, error, increments}`, `liveError`, `fetchedAt` (the time just before the snapshots).
+
+- Price steps first, without the option chain lock: `reqContractDetails` per leg (for a share order, the stock), the rule
+  of `SMART`, then `reqMarketRule`. `increments` is `[{lowEdge, increment}]` or `null`; `minTick` is never used
+  instead. Kept 24 h. Row errors: `no_security_definition`, `ambiguous_contract`.
+- With `live=1`, one snapshot wave (the stock and each leg, at most 7 requests, at most 4 s) under the option chain lock
+  and message limit, so the number of open market data lines does not grow. Waves start at least 2 s apart.
+- `halted`: 0 not halted, 1 general halt, 2 volatility halt, `null` when IB sent no usable tick 49. A missing tick does
+  not remove the prices.
+- When only the live part fails, the answer is 200 with the steps, empty live fields and `liveError` (`busy`, `timeout`,
+  `unavailable`, `internal` or another IB error kind). It is not cached.
+- Errors: 400 bad parameters, 403 switched off, 409 more than one stock
+  matches, 422 no such stock or no option chain, 429 busy or pacing, 503, 504.
+- The IB call allow-list grew by exactly `reqMarketRule` (pinned).
+
+**Check after the deploy, in a regular session (read-only):** ask for several liquid stocks, and for a halted stock when
+there is one, and look at `halted`. IBKR documents that `0` comes "only if the contract is in a TWS watchlist", so it is
+not proved that a snapshot gets it.
 
 ## Read-only IBKR portfolio service (2026-10-10)
 

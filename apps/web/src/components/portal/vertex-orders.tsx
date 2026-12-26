@@ -11,6 +11,10 @@ import { Button, Input, Label, StatusBadge } from "@darkfactory/ui";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 
 import { FinalGatePanel } from "./final-gate-panel.tsx";
+import {
+  OrderMarketPanel,
+  useOrderMarketCheck,
+} from "./order-market-check.tsx";
 import { VerticalTicket } from "./vertical-ticket.tsx";
 import {
   orderErrorMessage,
@@ -20,6 +24,13 @@ import {
 // Owner order screen: one option order at a time. Flow: form -> server review (rules, caps) ->
 // explicit "Send order". Cancel: one open option order -> review -> explicit "Send cancel".
 // The server enforces every rule again; this screen only shows them.
+
+// Room for the market check, so that a late answer or a failed re-read does not move the cancel
+// buttons of the open orders below the ticket. Measured in Chrome with every font size: a wide
+// market, no halt status, a price that does not fit, and an error, in a panel from 309 px wide (a
+// 375 px screen). The width of the panel counts, not of the screen: the assistant can dock beside it.
+const MARKET_CHECK_SPACE =
+  "min-h-[calc(30rem*var(--font-scale))] @xl:min-h-[calc(24rem*var(--font-scale))]";
 
 const money = (value: number): string =>
   value.toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -140,6 +151,26 @@ export const VertexOrders = ({
   const [cancelReview, setCancelReview] = useState<CancelPreview | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // The review checks the order it shows, also when the form changed while the review was loading.
+  const checked = review?.review.order ?? toOrderInput(form);
+  const market = useOrderMarketCheck(
+    gateway,
+    {
+      legs: [
+        {
+          expiry: checked.expiry,
+          ratio: 1,
+          right: checked.right === "P" ? "P" : "C",
+          side: checked.side,
+          strike: checked.strike,
+        },
+      ],
+      side: checked.side,
+      symbol: checked.symbol,
+    },
+    review !== null
+  );
 
   const refresh = useCallback(async () => {
     try {
@@ -298,6 +329,16 @@ export const VertexOrders = ({
               Review order
             </Button>
           </div>
+          {/* Below the button: a late answer must not move it under the pointer. */}
+          <div className="@container sm:col-span-2 lg:col-span-3">
+            <OrderMarketPanel
+              className={MARKET_CHECK_SPACE}
+              limit={form.limitPrice}
+              locked={busy}
+              onUse={(price) => setForm({ ...form, limitPrice: String(price) })}
+              state={market}
+            />
+          </div>
         </form>
       ) : (
         <section
@@ -361,6 +402,13 @@ export const VertexOrders = ({
                   : "Send order (simulated)"}
               </Button>
             )}
+          </div>
+          <div className="@container">
+            <OrderMarketPanel
+              className={MARKET_CHECK_SPACE}
+              limit={String(checked.limitPrice)}
+              state={market}
+            />
           </div>
         </section>
       )}

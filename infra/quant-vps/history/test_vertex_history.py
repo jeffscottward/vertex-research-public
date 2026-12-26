@@ -46,14 +46,16 @@ FORBIDDEN = [
 ALLOWED_IB_CALLS = {"connect", "disconnect", "isConnected", "run", "reqContractDetails", "reqHistoricalData",
                     "cancelHistoricalData", "reqHeadTimeStamp", "reqHistoricalTicks", "reqMktDepth",
                     "cancelMktDepth", "reqNewsProviders", "reqHistoricalNews", "reqSecDefOptParams", "reqMktData",
-                    "cancelMktData", "reqTickByTickData", "cancelTickByTickData"}
+                    "cancelMktData", "reqTickByTickData", "cancelTickByTickData", "reqMarketRule"}
 # 1.10.0: only the session of client id 79 (ClosingGateway) has this one more call.
 CLOSING_IB_CALLS = {"reqMarketDataType"}
 # 1.4.0 grew the allow list by exactly these three (option chain definition, one-shot snapshots and their cancel).
 OPTION_CHAIN_IB_CALLS = {"reqSecDefOptParams", "reqMktData", "cancelMktData"}
 # 1.5.0 grew it by exactly these two (the tick-by-tick streams of the tape and their cancel).
 TAPE_IB_CALLS = {"reqTickByTickData", "cancelTickByTickData"}
-ALLOWED_BEFORE_1_4_0 = ALLOWED_IB_CALLS - OPTION_CHAIN_IB_CALLS - TAPE_IB_CALLS
+# 1.11.0 grew it by exactly this one (the price bands of a contract, for the order ticket).
+ORDER_MARKET_IB_CALLS = {"reqMarketRule"}
+ALLOWED_BEFORE_1_4_0 = ALLOWED_IB_CALLS - OPTION_CHAIN_IB_CALLS - TAPE_IB_CALLS - ORDER_MARKET_IB_CALLS
 
 
 def _functions_using(tree, attr):
@@ -73,14 +75,18 @@ def _functions_using(tree, attr):
 
 def market_data_problems(source):
     """reqMktData may exist only as the one snapshot call of IbGateway._snapshots, reached only through
-    fetch_option_chain and HistoryService.option_chain, and only as a non-regulatory snapshot without generic
+    fetch_option_chain and HistoryService.option_chain or fetch_order_quotes and
+    HistoryService._order_quotes, and only as a non-regulatory snapshot without generic
     ticks. Returns the list of violations (empty = fine)."""
     tree = ast.parse(source)
     problems = []
-    for attr, owners in (("reqMktData", {"_snapshots"}), ("_snapshots", {"fetch_option_chain"}),
-                         ("fetch_option_chain", {"option_chain"}), ("cancelMktData", {"_cancel_snapshot"}),
+    for attr, owners in (("reqMktData", {"_snapshots"}), ("_snapshots", {"fetch_option_chain", "fetch_order_quotes"}),
+                         ("fetch_option_chain", {"option_chain"}), ("fetch_order_quotes", {"_order_quotes"}),
+                         ("_order_quotes", {"order_market"}), ("cancelMktData", {"_cancel_snapshot"}),
                          ("_cancel_snapshot", {"_snapshots"}), ("reqSecDefOptParams", {"_option_definition"}),
-                         ("_option_definition", {"fetch_option_chain"})):
+                         ("_option_definition", {"fetch_option_chain", "fetch_order_contracts"}),
+                         ("reqMarketRule", {"start"}), ("_market_rule", {"_price_increments"}),
+                         ("_price_increments", {"fetch_order_contracts"})):
         users = _functions_using(tree, attr)
         if users != owners:
             problems.append("%s used in %s, expected only %s" % (attr, sorted(map(str, users)), sorted(owners)))
@@ -311,7 +317,7 @@ class StaticSafetyTest(unittest.TestCase):
         self.assertEqual(tape_problems(SOURCE), [])
 
     def test_allow_list_grew_by_exactly_the_option_chain_and_tape_calls(self):
-        self.assertEqual(set(vh.IbGateway.IB_CALLS) - ALLOWED_BEFORE_1_4_0, OPTION_CHAIN_IB_CALLS | TAPE_IB_CALLS)
+        self.assertEqual(set(vh.IbGateway.IB_CALLS) - ALLOWED_BEFORE_1_4_0, OPTION_CHAIN_IB_CALLS | TAPE_IB_CALLS | ORDER_MARKET_IB_CALLS)
         self.assertEqual(TAPE_IB_CALLS & OPTION_CHAIN_IB_CALLS, set())
         self.assertEqual(ALLOWED_BEFORE_1_4_0, {
             "connect", "disconnect", "isConnected", "run", "reqContractDetails", "reqHistoricalData",
@@ -799,7 +805,10 @@ class FakeIbClient:
 
     def __init__(self, gw, md_mult=100, depth_script=None, ticks=None, depth_raises=None, min_tick=0.01,
                  slow=None, bars=None, providers=None, news=None, sec_def=None, quotes=None, tape_raises=None,
-                 tape_cancel_raises=False):
+                 tape_cancel_raises=False, exchanges="AMEX,SMART,CBOE", rule_ids="1,32,2", rules=None, details=None):
+        self.exchanges, self.rule_ids = exchanges, rule_ids  # ContractDetails.validExchanges and marketRuleIds
+        self.rules = rules if rules is not None else {}  # market rule id -> [(lowEdge, increment)]; absent: silent
+        self.details = details or {}  # "STK" or (strike, right) -> (code, message) | "silent" | "empty" | "twice"
         self.gw, self.md_mult, self.min_tick = gw, md_mult, min_tick
         self.tape_raises, self.tape_cancel_raises = tape_raises, tape_cancel_raises  # tick-by-tick sends that fail
         self.slow = slow or {}  # call name -> (fake seconds it takes, answers at all)
@@ -813,8 +822,8 @@ class FakeIbClient:
         self.sec_def = sec_def if sec_def is not None else []
         # "STK" or (strike, right) -> {tickType: price, "md": marketDataType} | (code, message) | "silent" | an
         # Exception (raised by the send); a key that is missing answers self.default_quote. Extra dict keys:
-        # "warn": (code, message) sent before the ticks, "warn_late": the same after them, "end": False = no
-        # tickSnapshotEnd
+        # "warn": (code, message) sent before the ticks, "warn_late": the same after them, "halted": tickGeneric
+        # value of the Halted tick, sent last, "end": False = no tickSnapshotEnd
         self.quotes = quotes or {}
         self.default_quote = {1: 1.0, 2: 1.2, 4: 1.1, "md": 1}
         self.calls = []
@@ -850,6 +859,8 @@ class FakeIbClient:
         for tick_type, price in script.items():
             if isinstance(tick_type, int):
                 self.gw.tick_price(rid, tick_type, price)
+        if "halted" in script:
+            self.gw.tick_generic(rid, 49, script["halted"])
         if "warn_late" in script:
             self.gw.on_error(rid, *script["warn_late"])
         if script.get("end", True):
@@ -872,17 +883,34 @@ class FakeIbClient:
         self.calls.append(("reqContractDetails", rid))
         if self._slow("reqContractDetails"):
             return
+        script = self.details.get("STK" if spec.secType == "STK" else (getattr(spec, "strike", None),
+                                                                       getattr(spec, "right", None)))
+        if script == "silent":
+            return
+        if script == "empty":
+            return self.gw.finish(rid)
+        if isinstance(script, tuple):
+            return self.gw.on_error(rid, *script)
         contract = types.SimpleNamespace(conId=4242, secType=spec.secType, localSymbol=spec.symbol + "Z6",
                                          exchange=spec.exchange, currency=spec.currency,
                                          lastTradeDateOrContractMonth="20261218" if spec.secType != "STK" else "",
                                          multiplier="50" if spec.secType != "STK" else "")
-        details = types.SimpleNamespace(contract=contract, longName="Test", timeZoneId="US/Central")
+        details = types.SimpleNamespace(contract=contract, longName="Test", timeZoneId="US/Central",
+                                        validExchanges=self.exchanges, marketRuleIds=self.rule_ids)
         if self.md_mult is not None:
             details.mdSizeMultiplier = self.md_mult
         if self.min_tick is not None:
             details.minTick = self.min_tick
-        self.gw.add_row(rid, details)
+        for _copy in range(2 if script == "twice" else 1):
+            self.gw.add_row(rid, details)
         self.gw.finish(rid)
+
+    def reqMarketRule(self, rule_id):
+        self.calls.append(("reqMarketRule", rule_id))
+        self.gw.add_market_rule(rule_id + 1000, [types.SimpleNamespace(lowEdge=0.0, increment=9.0)])  # not ours
+        if rule_id in self.rules:
+            self.gw.add_market_rule(rule_id, [types.SimpleNamespace(lowEdge=low, increment=step)
+                                              for low, step in self.rules[rule_id]])
 
     def reqHistoricalTicks(self, rid, spec, start, end, n, what, rth, ignore_size, options):
         self.calls.append(("reqHistoricalTicks", rid, start, end, n, what, rth, ignore_size, options,
@@ -1613,7 +1641,7 @@ class Extend130Test(unittest.TestCase):
 
     def test_health_reports_the_version(self):
         svc, _gw, _c = make_service()
-        self.assertEqual(svc.health()[1]["version"], "1.10.0")
+        self.assertEqual(svc.health()[1]["version"], "1.11.0")
 
 
 class IbapiPinTest(unittest.TestCase):
@@ -2062,7 +2090,7 @@ class OptionChainTest(unittest.TestCase):
             self.assertIn("VERTEX_HISTORY_OPTION_QUOTES", body["message"])
         self.assertEqual((gw._client.calls, connects, svc.logs), ([], [], []))
         health = make_service()[0].health()[1]
-        self.assertEqual((health["optionQuotes"], health["version"]), (False, "1.10.0"))
+        self.assertEqual((health["optionQuotes"], health["version"]), (False, "1.11.0"))
         self.assertEqual(health["closing"], {"client_id": 79, "connected": False})
         self.assertEqual(make_service(option_quotes=True)[0].health()[1]["optionQuotes"], True)
 
@@ -2686,13 +2714,238 @@ class OptionChainTest(unittest.TestCase):
                     self.assertEqual(gw.calls, [])
                 self.assertEqual(call("/option-chain?symbol=SPY", token=None)[0], 401)
                 self.assertEqual(call("/health")[1]["optionQuotes"], enabled)
-                self.assertEqual(call("/health")[1]["version"], "1.10.0")
+                self.assertEqual(call("/health")[1]["version"], "1.11.0")
             finally:
                 server.shutdown()
                 server.server_close()
 
 
 NOT_SUBSCRIBED = (354, "Requested market data is not subscribed")
+
+
+PENNY = [(3.0, 0.05), (0.0, 0.01)]  # out of order on purpose
+BANDS = [{"lowEdge": 0.0, "increment": 0.01}, {"lowEdge": 3.0, "increment": 0.05}]
+LEG = "20270115:C:600"
+SPREAD = LEG + ",20270115:C:602.5"
+
+
+def order_market_service(**kw):
+    kw.setdefault("rules", {32: PENNY})
+    kw.setdefault("quotes", {"STK": dict(SPY_QUOTE, halted=0.0)})
+    return chain_service(**kw)
+
+
+class OrderMarketTest(unittest.TestCase):
+    """1.11.0 /order-market: halt status, live bid and ask and price increments for the order ticket."""
+
+    def test_validate(self):
+        self.assertEqual(vh.validate_order_market(q(symbol="spy")), {"symbol": "SPY", "legs": [], "live": True})
+        self.assertEqual(vh.validate_order_market(q(symbol="SPY", legs=SPREAD, live="0")), {
+            "symbol": "SPY", "live": False, "legs": [{"expiry": "20270115", "right": "C", "strike": 600.0},
+                                                     {"expiry": "20270115", "right": "C", "strike": 602.5}]})
+        many = ",".join("20270115:P:%d" % strike for strike in range(600, 607))
+        for raw in (q(), q(symbol="SPY$"), q(symbol="SPY", legs=""), q(symbol="SPY", legs="20270115:C"),
+                    q(symbol="SPY", legs="20270230:C:600"), q(symbol="SPY", legs="20270115:X:600"),
+                    q(symbol="SPY", legs="20270115:C:0"), q(symbol="SPY", legs="20270115:C:-1"),
+                    q(symbol="SPY", legs=LEG + ","), q(symbol="SPY", legs=LEG + "," + LEG), q(symbol="SPY", legs=many),
+                    q(symbol="SPY", live="yes"), q(symbol="SPY", expiry="20270115"), {"symbol": ["SPY", "QQQ"]}):
+            with self.assertRaises(vh.BadRequest, msg=raw):
+                vh.validate_order_market(raw)
+        svc, gw, _c = order_market_service()
+        self.assertEqual(svc.order_market(q(symbol="SPY", legs="x"))[0], 400)
+        self.assertEqual(gw._client.calls, [])
+
+    def test_switch_off_answers_403_without_any_ib_call(self):
+        svc, gw, _c = order_market_service(option_quotes=False)
+        status, body = svc.order_market(q(symbol="SPY"))
+        self.assertEqual((status, body["error"], gw._client.calls), (403, "disabled", []))
+
+    def test_single_option_shape(self):
+        svc, gw, c = order_market_service(quotes={"STK": dict(SPY_QUOTE, halted=0.0), (600.0, "C"): {1: 4.1, 2: 4.15, "md": 1}})
+        status, body = svc.order_market(q(symbol="spy", legs=LEG))
+        self.assertEqual(status, 200)
+        self.assertEqual(list(body), ["schema", "source", "client_id", "request", "underlying", "legs", "liveError",
+                                      "fetchedAt", "cache"])
+        self.assertEqual((body["schema"], body["liveError"], body["fetchedAt"]), ("vertex-history-order-market-v1", None, vh.now_iso(c())))
+        self.assertEqual(body["underlying"], {"bid": 600.1, "ask": 600.14, "dataType": "live", "error": None,
+                                              "increments": None, "halted": 0})
+        self.assertEqual(body["legs"], [{"expiry": "20270115", "right": "C", "strike": 600.0, "bid": 4.1, "ask": 4.15,
+                                         "dataType": "live", "error": None, "increments": BANDS}])
+        for call in snapshot_calls(gw):
+            self.assertEqual(call[2:6], ("", True, False, []))  # one-shot, not regulatory, no generic ticks
+        self.assertEqual([call[7] for call in snapshot_calls(gw)], ["STK", (600.0, "C")])
+        self.assertEqual(gw.holders, {})
+
+    def test_share_order_reads_the_stock_increments(self):
+        svc, gw, _c = order_market_service(rules={32: [(0.0, 0.0001), (1.0, 0.01)]})
+        body = svc.order_market(q(symbol="SPY"))[1]
+        self.assertEqual(body["underlying"]["increments"], [{"lowEdge": 0.0, "increment": 0.0001},
+                                                            {"lowEdge": 1.0, "increment": 0.01}])
+        self.assertEqual((body["legs"], body["underlying"]["bid"]), ([], 600.1))
+
+    def test_halted_values(self):
+        for value, want in ((0.0, 0), (1.0, 1), (2, 2), (-1.0, None), (3, None), (0.5, None), ("x", None), (None, None)):
+            svc, _gw, _c = order_market_service(quotes={"STK": dict(SPY_QUOTE, halted=value, end=False)})
+            self.assertEqual(svc.order_market(q(symbol="SPY", legs=LEG))[1]["underlying"]["halted"], want, value)
+
+    def test_no_halted_tick_is_unknown_and_keeps_the_prices(self):
+        for end in (True, False):
+            svc, _gw, _c = order_market_service(quotes={"STK": dict(SPY_QUOTE, end=end)})
+            under = svc.order_market(q(symbol="SPY"))[1]["underlying"]
+            self.assertEqual((under["halted"], under["bid"], under["ask"], under["error"]), (None, 600.1, 600.14, None))
+
+    def test_stock_snapshot_is_done_only_with_the_halted_tick(self):
+        holder = vh.QuoteSnapshot(needs_halt=True)
+        holder.tick(1, 5.0)
+        holder.tick(2, 5.1)
+        self.assertFalse(holder.done.is_set())
+        holder.generic(23, 1.0)  # another generic tick
+        self.assertFalse(holder.done.is_set())
+        holder.generic(49, 1.0)
+        self.assertTrue(holder.done.is_set())
+        holder.generic(49, -1.0)  # the latest report wins: not available any more
+        self.assertIsNone(holder.halted)
+        early = vh.QuoteSnapshot(needs_halt=True)
+        early.generic(49, 0.0)
+        self.assertFalse(early.done.is_set())  # the prices are still missing
+        plain = vh.QuoteSnapshot()  # the option chain path does not wait for it
+        plain.tick(1, 5.0)
+        plain.tick(2, 5.1)
+        self.assertTrue(plain.done.is_set())
+
+    def test_halted_stock_without_prices_still_reports_the_halt(self):
+        svc, _gw, _c = order_market_service(quotes={"STK": {"md": 1, "halted": 2.0, "end": False}, (600.0, "C"): "silent"})
+        body = svc.order_market(q(symbol="SPY", legs=LEG))[1]
+        self.assertEqual((body["underlying"]["halted"], body["underlying"]["dataType"]), (2, "live"))
+        self.assertEqual((body["legs"][0]["bid"], body["legs"][0]["error"], body["legs"][0]["increments"]),
+                         (None, "timeout", BANDS))
+
+    def test_live_0_makes_no_market_data_request(self):
+        svc, gw, _c = order_market_service()
+        body = svc.order_market(q(symbol="SPY", legs=SPREAD, live="0"))[1]
+        self.assertEqual(snapshot_calls(gw), [])
+        self.assertEqual([leg["increments"] for leg in body["legs"]], [BANDS, BANDS])
+        self.assertEqual((body["underlying"]["halted"], body["legs"][0]["bid"]), (None, None))
+
+    def test_missing_or_unusable_market_rule_is_unknown_not_min_tick(self):
+        for kw in ({"rules": {}}, {"rules": {32: []}}, {"rules": {32: [(3.0, 0.05)]}}, {"rules": {32: [(0.0, 0.0)]}},
+                   {"rules": {32: [(0.0, 0.01), (0.0, 0.05)]}}, {"rules": {32: [(0.0, None)]}},
+                   {"rules": {32: [(-1.0, 0.01), (0.0, 0.05)]}}, {"exchanges": "AMEX,CBOE", "rule_ids": "1,2"},
+                   {"rule_ids": "32"}, {"rule_ids": "1,x,2"}, {"exchanges": None, "rule_ids": None}):
+            svc, gw, _c = order_market_service(slow={"reqMarketRule": (0, False)}, **kw)
+            with mock.patch.object(vh, "IB_TIMEOUT", 0.01):
+                status, body = svc.order_market(q(symbol="SPY", legs=LEG))
+            self.assertEqual((status, body["legs"][0]["increments"], body["legs"][0]["error"]), (200, None, None), kw)
+            self.assertIsNone(gw.market_rule_pending)
+
+    def test_increments_and_rules_are_kept_for_a_day(self):
+        svc, gw, c = order_market_service()
+
+        def count(name):
+            return sum(1 for call in gw._client.calls if call[0] == name)
+
+        svc.order_market(q(symbol="SPY", legs=SPREAD))
+        self.assertEqual((count("reqContractDetails"), count("reqMarketRule")), (3, 1))  # stock and two legs, one rule
+        c.sleep(60)
+        svc.order_market(q(symbol="SPY", legs=SPREAD))
+        self.assertEqual((count("reqContractDetails"), count("reqMarketRule")), (3, 1))
+        c.sleep(vh.CONTRACT_TTL)
+        svc.order_market(q(symbol="SPY", legs=SPREAD))
+        self.assertEqual((count("reqContractDetails"), count("reqMarketRule")), (6, 2))
+
+    def test_leg_lookup_failures_stay_in_their_row(self):
+        for script, label in (((200, "No security definition"), "no_security_definition"), ("empty", "no_security_definition"), ("twice", "ambiguous_contract"),
+                              ((321, "Server error"), None)):
+            svc, _gw, _c = order_market_service(details={(602.5, "C"): script})
+            status, body = svc.order_market(q(symbol="SPY", legs=SPREAD))
+            self.assertEqual(status, 200)
+            self.assertEqual([(leg["increments"], leg["error"]) for leg in body["legs"]], [(BANDS, None), (None, label)])
+        svc, _gw, _c = order_market_service(details={(602.5, "C"): (504, "Not connected")})
+        self.assertEqual(svc.order_market(q(symbol="SPY", legs=SPREAD))[0], 503)
+
+    def test_more_than_one_stock_match_is_refused(self):
+        svc, gw, _c = order_market_service(details={"STK": "twice"})
+        for raw in (q(symbol="SPY"), q(symbol="SPY", legs=LEG)):
+            status, body = svc.order_market(raw)
+            self.assertEqual((status, body["error"]), (409, "ambiguous_contract"))
+        self.assertEqual(snapshot_calls(gw), [])
+
+    def test_failures_never_serve_an_old_copy(self):
+        svc, gw, c = order_market_service()
+        self.assertEqual(svc.order_market(q(symbol="SPY"))[0], 200)
+        self.assertTrue(svc.order_market(q(symbol="SPY"))[1]["cache"]["hit"])
+        c.sleep(vh.ORDER_MARKET_TTL + 1)
+        for error, want in ((vh.IbError("unavailable", "down"), (503, "unavailable")),
+                            (vh.IbError("timeout", "late"), (504, "timeout")),
+                            (vh.PacingViolation(), (429, "pacing_violation")), (RuntimeError("boom"), (500, "internal"))):
+            with mock.patch.object(gw, "fetch_order_contracts", side_effect=error):
+                status, body = svc.order_market(q(symbol="SPY"))
+            self.assertEqual((status, body["error"]), want)
+            self.assertNotIn("underlying", body)
+
+    def test_failed_quotes_keep_the_increments_and_are_not_cached(self):
+        svc, gw, _c = order_market_service(quotes={"STK": (504, "Not connected")})
+        status, body = svc.order_market(q(symbol="SPY", legs=LEG))
+        self.assertEqual((status, body["liveError"], body["cache"]["hit"]), (200, "unavailable", False))
+        self.assertEqual((body["underlying"]["halted"], body["legs"][0]["bid"], body["legs"][0]["increments"]),
+                         (None, None, BANDS))
+        for error, label in ((vh.IbError("timeout", "late"), "timeout"), (RuntimeError("boom"), "internal")):
+            with mock.patch.object(gw, "fetch_order_quotes", side_effect=error):
+                body = svc.order_market(q(symbol="SPY", legs=LEG))[1]
+            self.assertEqual((body["liveError"], body["legs"][0]["increments"], body["cache"]["hit"]), (label, BANDS, False))
+
+    def test_a_busy_chain_lock_costs_only_the_live_part(self):
+        svc, gw, _c = order_market_service()
+        svc.option_lock.acquire()
+        try:
+            with mock.patch.object(vh, "ORDER_MARKET_DEADLINE", 3.01), \
+                    mock.patch.object(vh, "ORDER_MARKET_LIVE_RESERVE", 1.0):
+                status, body = svc.order_market(q(symbol="SPY", legs=LEG))
+            self.assertEqual((status, body["liveError"], body["legs"][0]["increments"]), (200, "busy", BANDS))
+            # live=0 does not need the lock
+            self.assertEqual(svc.order_market(q(symbol="SPY", legs=LEG, live="0"))[1]["liveError"], None)
+        finally:
+            svc.option_lock.release()
+        self.assertEqual(snapshot_calls(gw), [])
+        svc.order_lookup_lock.acquire()
+        try:
+            with mock.patch.object(vh, "ORDER_MARKET_DEADLINE", 5.01):
+                self.assertEqual(svc.order_market(q(symbol="SPY", legs=LEG))[0], 429)
+        finally:
+            svc.order_lookup_lock.release()
+
+    def test_snapshot_waves_are_spaced(self):
+        svc, _gw, c = order_market_service()
+        svc.order_market(q(symbol="SPY"))
+        start = c()
+        svc.order_market(q(symbol="SPY", legs=LEG))
+        self.assertEqual(c() - start, vh.ORDER_MARKET_MIN_INTERVAL)
+        with mock.patch.object(vh, "ORDER_MARKET_DEADLINE", 4.0), mock.patch.object(vh, "ORDER_MARKET_LIVE_RESERVE", 1.0):
+            body = svc.order_market(q(symbol="SPY", legs=SPREAD))[1]  # the spacing does not fit in the budget
+        self.assertEqual(body["liveError"], "busy")
+        self.assertLess(vh.ORDER_MARKET_LEGS_MAX + 1, vh.OPTION_SNAPSHOT_MAX)
+        self.assertFalse(svc.option_lock.locked())
+
+    def test_increment_lookups_leave_budget_for_the_snapshots(self):
+        svc, gw, _c = order_market_service(slow={"reqContractDetails": (2.4, True)})
+        status, body = svc.order_market(q(symbol="SPY", legs=SPREAD + ",20270115:P:600,20270115:P:602.5"))
+        self.assertEqual((status, len(snapshot_calls(gw))), (200, 5))
+        self.assertEqual([leg["increments"] is None for leg in body["legs"]], [False, False, False, True])
+
+    def test_http_route(self):
+        svc, _gw, _c = order_market_service()
+        handler = vh.make_handler(svc, TOKEN)
+        server = vh.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            req = urllib.request.Request("http://127.0.0.1:%d/vertex-history/v1/order-market?symbol=SPY&legs=%s"
+                                         % (server.server_address[1], SPREAD))
+            req.add_header("Authorization", "Bearer " + TOKEN)
+            with urllib.request.urlopen(req, timeout=5) as r:
+                self.assertEqual((r.status, len(json.loads(r.read())["legs"])), (200, 2))
+        finally:
+            server.shutdown()
+            server.server_close()
 
 
 def answering_cancel(gw):
