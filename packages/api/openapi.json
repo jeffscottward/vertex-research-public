@@ -86691,6 +86691,15 @@
             "allowEmptyValue": true,
             "allowReserved": true,
             "in": "query",
+            "name": "latestPerStrategy",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "in": "query",
             "name": "limit",
             "schema": {
               "default": 50,
@@ -99901,7 +99910,7 @@
                       ],
                       "type": "object"
                     },
-                    "maxItems": 10,
+                    "maxItems": 12,
                     "minItems": 1,
                     "type": "array"
                   }
@@ -99922,6 +99931,35 @@
               "application/json": {
                 "schema": {
                   "properties": {
+                    "alignment": {
+                      "enum": [
+                        "shared-dates",
+                        "month-end"
+                      ],
+                      "type": "string"
+                    },
+                    "benchmark": {
+                      "properties": {
+                        "reason": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "symbol": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "reason",
+                        "symbol"
+                      ],
+                      "type": "object"
+                    },
                     "cash": {
                       "type": "number"
                     },
@@ -99936,6 +99974,17 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "type": "array"
+                      },
+                      "type": "array"
+                    },
+                    "correlationObservations": {
+                      "items": {
+                        "items": {
+                          "maximum": 9007199254740991,
+                          "minimum": -9007199254740991,
+                          "type": "integer"
                         },
                         "type": "array"
                       },
@@ -100050,6 +100099,161 @@
                         "properties": {
                           "allocation": {
                             "type": "number"
+                          },
+                          "edge": {
+                            "properties": {
+                              "benchmark": {
+                                "anyOf": [
+                                  {
+                                    "properties": {
+                                      "alphaPerYear": {
+                                        "type": "number"
+                                      },
+                                      "beta": {
+                                        "type": "number"
+                                      },
+                                      "observations": {
+                                        "maximum": 9007199254740991,
+                                        "minimum": -9007199254740991,
+                                        "type": "integer"
+                                      },
+                                      "tStat": {
+                                        "anyOf": [
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "years": {
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "alphaPerYear",
+                                      "observations",
+                                      "tStat",
+                                      "years",
+                                      "beta"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "combined": {
+                                "anyOf": [
+                                  {
+                                    "properties": {
+                                      "alphaPerYear": {
+                                        "type": "number"
+                                      },
+                                      "betaToBenchmark": {
+                                        "type": "number"
+                                      },
+                                      "betaToRest": {
+                                        "type": "number"
+                                      },
+                                      "observations": {
+                                        "maximum": 9007199254740991,
+                                        "minimum": -9007199254740991,
+                                        "type": "integer"
+                                      },
+                                      "tStat": {
+                                        "anyOf": [
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "years": {
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "alphaPerYear",
+                                      "observations",
+                                      "tStat",
+                                      "years",
+                                      "betaToBenchmark",
+                                      "betaToRest"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "reason": {
+                                "anyOf": [
+                                  {
+                                    "enum": [
+                                      "no-benchmark",
+                                      "different-dates",
+                                      "too-short",
+                                      "flat"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "verdict": {
+                                "enum": [
+                                  "passes",
+                                  "unproven",
+                                  "no-edge",
+                                  "insufficient"
+                                ],
+                                "type": "string"
+                              },
+                              "worstMarket": {
+                                "anyOf": [
+                                  {
+                                    "properties": {
+                                      "benchmarkMeanReturn": {
+                                        "type": "number"
+                                      },
+                                      "observations": {
+                                        "maximum": 9007199254740991,
+                                        "minimum": -9007199254740991,
+                                        "type": "integer"
+                                      },
+                                      "runMeanReturn": {
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "benchmarkMeanReturn",
+                                      "observations",
+                                      "runMeanReturn"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "benchmark",
+                              "combined",
+                              "reason",
+                              "verdict",
+                              "worstMarket"
+                            ],
+                            "type": "object"
                           },
                           "engineVersion": {
                             "type": "string"
@@ -225153,9 +225357,16 @@
                     "metrics": {
                       "properties": {
                         "activeShelfOrAtmCount": {
-                          "maximum": 9007199254740991,
-                          "minimum": 0,
-                          "type": "integer"
+                          "anyOf": [
+                            {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "avgShortVolumeRatio20d": {
                           "anyOf": [
@@ -225293,6 +225504,9 @@
                       "type": "array"
                     },
                     "noSharesNote": {
+                      "type": "string"
+                    },
+                    "note": {
                       "type": "string"
                     },
                     "quadrant": {

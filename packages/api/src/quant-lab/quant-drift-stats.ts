@@ -472,6 +472,18 @@ export const adwinDrift = (
   };
 };
 
+/** Period lengths that differ by more than this factor make returns incomparable. */
+const MAX_STEP_RATIO = 1.5;
+
+/** The middle time between two neighbouring points; 0 with fewer than two points. */
+const medianStep = (points: readonly EquityPoint[]): number => {
+  const steps = points
+    .slice(1)
+    .map((point, index) => point.t - (points[index] as EquityPoint).t)
+    .sort((left, right) => left - right);
+  return steps[Math.floor(steps.length / 2)] ?? 0;
+};
+
 /**
  * Evaluate full statistical drift and streaming change-point diagnostics for a forward-drift monitor.
  */
@@ -483,15 +495,26 @@ export const evaluateStatisticalDrift = (
   const forwardTimed = timedReturnsFromEquity(forwardPoints);
   const baselineReturns = baselineTimed.map((pt) => pt.r);
   const forwardReturns = forwardTimed.map((pt) => pt.r);
+  // A long baseline stores weekly points; its returns are not on the scale of daily ones.
+  const steps = [medianStep(baselineEquity), medianStep(forwardPoints)];
+  const sameStep = Math.max(...steps) <= MAX_STEP_RATIO * Math.min(...steps);
   const rawBaselineStd = stdev(baselineReturns);
-  const baselineStd = hasSpread(mean(baselineReturns), rawBaselineStd)
-    ? rawBaselineStd
-    : null;
+  const baselineStd =
+    sameStep && hasSpread(mean(baselineReturns), rawBaselineStd)
+      ? rawBaselineStd
+      : null;
 
-  const distribution = distributionDrift(baselineReturns, forwardReturns);
+  const distribution = sameStep
+    ? distributionDrift(baselineReturns, forwardReturns)
+    : null;
+  const enough =
+    Math.min(baselineReturns.length, forwardReturns.length) >=
+    DRIFT_DIST_MIN_SAMPLES;
   const distributionReason =
     distribution === null
-      ? `Distribution drift needs at least ${DRIFT_DIST_MIN_SAMPLES} baseline returns (has ${baselineReturns.length}) and ${DRIFT_DIST_MIN_SAMPLES} forward returns (has ${forwardReturns.length}).`
+      ? enough && !sameStep
+        ? "Baseline and forward points have different time steps, so their returns cannot be compared."
+        : `Distribution drift needs at least ${DRIFT_DIST_MIN_SAMPLES} baseline returns (has ${baselineReturns.length}) and ${DRIFT_DIST_MIN_SAMPLES} forward returns (has ${forwardReturns.length}).`
       : null;
 
   const pageHinkley = pageHinkleyDrift(forwardTimed, baselineStd);

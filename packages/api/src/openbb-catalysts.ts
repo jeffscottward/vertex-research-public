@@ -842,6 +842,16 @@ const countDistinctOfferings = (
   return count;
 };
 
+/**
+ * True when the stored rows show that the collector read the stock's own SEC filing list, which has its
+ * S-3 and 424B5 filings. It reads that list only for tracked stocks. The market-wide IPO scan stores
+ * 424B4 prospectuses of any company, so a 424B4 alone proves nothing about other offerings. The rows do
+ * not say when the list was last read: a stock that is no longer tracked keeps its rows.
+ */
+const filingListWasRead = (
+  rows: readonly OpenbbSecEquityCatalystRow[]
+): boolean => rows.some((row) => row.formType !== "424B4");
+
 export const computeShortSqueezeDilution = ({
   asOfDate,
   catalysts,
@@ -1040,7 +1050,7 @@ export const computeShortSqueezeDilution = ({
   // ── Dilution signals (max 100 pts across 4 components) ──
   let dilutionEarned = 0;
   let dilutionMax = 0;
-  let xbrlSignals = 0;
+  let supportingSignals = 0;
 
   // 4. Active SEC S-3 / ATM / secondary / resale filings in last 365 days (max 40 pts)
   const recentOfferings = catalysts.filter(
@@ -1048,24 +1058,27 @@ export const computeShortSqueezeDilution = ({
       row.catalystKind !== "ipo_lockup_expiry" &&
       daysBetweenIso(row.filedOn, asOfDate) <= 365
   );
-  const activeShelfOrAtmCount = countDistinctOfferings(recentOfferings);
+  const offeringCount = countDistinctOfferings(recentOfferings);
+  // A stored offering counts wherever it came from; "none" needs a filing list that was read.
+  const listWasRead = filingListWasRead(catalysts);
+  const offeringsKnown = offeringCount > 0 || listWasRead;
   const hasAtm = recentOfferings.some(
     (row) => row.catalystKind === "atm_offering"
   );
-  if (catalysts.length > 0) {
+  if (offeringsKnown) {
     availableSignals.push("sec_equity_catalysts");
     dilutionMax += 40;
     const shelfPts =
-      activeShelfOrAtmCount === 0
+      offeringCount === 0
         ? 0
-        : Math.min(40, (hasAtm ? 25 : 15) + (activeShelfOrAtmCount - 1) * 10);
+        : Math.min(40, (hasAtm ? 25 : 15) + (offeringCount - 1) * 10);
     dilutionEarned += shelfPts;
     factors.push({
       code: "sec:shelf_atm_overhang",
       detail:
-        activeShelfOrAtmCount === 0
-          ? "No active S-3/ATM/secondary filings in past 365 days."
-          : `${activeShelfOrAtmCount} active shelf/ATM/secondary offering(s) in past 365 days${hasAtm ? " (includes active ATM)" : ""}.`,
+        offeringCount === 0
+          ? "No stored S-3/ATM/secondary filings in past 365 days."
+          : `${offeringCount} active shelf/ATM/secondary offering(s) in past 365 days${hasAtm ? " (includes active ATM)" : ""}.`,
       dimension: "dilution",
       maxPoints: 40,
       points: shelfPts,
@@ -1086,9 +1099,12 @@ export const computeShortSqueezeDilution = ({
     .sort((a, b) => a - b);
   const upcomingLockupDays = upcomingLockups[0] ?? null;
 
-  // The 20 points count with every read filing list: no lockup is 0 of 20, not a missing signal.
+  // The 20 points count with every stored SEC filing: no lockup is 0 of 20, not a missing signal.
   if (catalysts.length > 0) dilutionMax += 20;
   if (upcomingLockupDays !== null) {
+    supportingSignals += 1;
+    // With known offerings, "sec_equity_catalysts" already stands for the stored filings.
+    if (!offeringsKnown) availableSignals.push("sec_ipo_lockup");
     const lockupPts =
       upcomingLockupDays <= 30 ? 20 : upcomingLockupDays <= 90 ? 12 : 4;
     dilutionEarned += lockupPts;
@@ -1109,7 +1125,7 @@ export const computeShortSqueezeDilution = ({
   } else {
     availableSignals.push("sec_xbrl_share_growth");
     dilutionMax += 20;
-    xbrlSignals += 1;
+    supportingSignals += 1;
     const growthPts =
       shareCountYoYGrowthPct <= 2
         ? 0
@@ -1132,7 +1148,7 @@ export const computeShortSqueezeDilution = ({
   if (cashRow !== undefined && ocfRow !== undefined) {
     availableSignals.push("sec_xbrl_cash_runway");
     dilutionMax += 20;
-    xbrlSignals += 1;
+    supportingSignals += 1;
     const annualOcf =
       ocfRow.formType === "10-Q" ? ocfRow.value * 4 : ocfRow.value;
     let burnPts = 0;
@@ -1170,9 +1186,9 @@ export const computeShortSqueezeDilution = ({
     squeezeSignals >= MIN_SIGNALS
       ? Math.round((squeezeEarned / squeezeMax) * 100)
       : null;
-  // Offering filings are direct evidence; share growth or cash runway alone is not.
+  // Offering filings are direct evidence; a lockup, share growth or cash runway alone is not.
   const dilutionScore =
-    catalysts.length > 0 || xbrlSignals >= MIN_SIGNALS
+    offeringsKnown || supportingSignals >= MIN_SIGNALS
       ? Math.round((dilutionEarned / dilutionMax) * 100)
       : null;
   const squeezeBand = scoreBand(squeezeScore);
@@ -1210,7 +1226,7 @@ export const computeShortSqueezeDilution = ({
     dilutionScore,
     factors,
     metrics: {
-      activeShelfOrAtmCount,
+      activeShelfOrAtmCount: offeringsKnown ? offeringCount : null,
       avgShortVolumeRatio20d,
       avgShortVolumeRatio5d,
       daysToCover,
@@ -1225,6 +1241,11 @@ export const computeShortSqueezeDilution = ({
     },
     missingSignals,
     noSharesNote: OPENBB_NO_SHARES_RESEARCH_NOTE,
+    ...(listWasRead
+      ? {}
+      : {
+          note: `No stored S-3 or 424B5 offering filings for ${symbol}: the SEC collector does not read the filing list of this stock, or found no share offering in it. ${offeringCount === 0 ? "Offerings are not scored." : "The offering count is a minimum."}`,
+        }),
     quadrant,
     researchOnly: true,
     squeezeBand,

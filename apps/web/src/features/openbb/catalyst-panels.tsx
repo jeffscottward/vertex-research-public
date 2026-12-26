@@ -697,9 +697,7 @@ const SqueezeBlock = ({
       rowKey={(row) => row.code}
       rows={data.factors}
     />
-    <Note>
-      {`${OFFERING_SCOPE} For other stocks, 0 points for shelf and ATM filings does not mean that none were filed.`}
-    </Note>
+    {data.note === undefined ? null : <Note>{data.note}</Note>}
     <Note>{data.noSharesNote}</Note>
   </Block>
 );

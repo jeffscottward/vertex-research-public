@@ -272,6 +272,20 @@ describe("evaluateStatisticalDrift", () => {
     expect(steadyDiag300.adwin?.detected).toBe(false);
   });
 
+  it("does not compare a weekly baseline with daily forward returns", () => {
+    const weekly = makeEquity(wave(40, 0.008, 0.004)).map((point) => ({
+      ...point,
+      t: point.t * 7,
+    }));
+    const diag = evaluateStatisticalDrift(
+      weekly,
+      makeEquity(wave(40, 0.008, 0.004))
+    );
+    expect(diag.distribution).toBeNull();
+    expect(diag.distributionReason).toContain("different time steps");
+    expect(diag.pageHinkley).not.toBeNull();
+  });
+
   it("evaluates distribution drift, Page-Hinkley, and ADWIN together from equity curves", () => {
     const baseEq = makeEquity(wave(40, 0.008, 0.004));
     const fwdEq = makeEquity([
