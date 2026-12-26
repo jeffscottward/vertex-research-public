@@ -18,6 +18,7 @@ import {
   fetchHistoryDocument,
 } from "./market-data.ts";
 import { lastUsSession } from "./options-chain-ibkr.ts";
+import { rememberOrderQuotes } from "./order-quote-book.ts";
 
 export type OrderMarketRead = Readonly<{
   /** When the halt status and the quotes were read, never later than that; null: nothing live. */
@@ -214,6 +215,27 @@ const liveProblem = (
     : "no-answer";
 };
 
+// The fill cost report (docs/order-costs.md) uses the raw live rows, also a one-sided or crossed one.
+const rememberLegs = (
+  symbol: string,
+  legs: Upstream["legs"],
+  quoteAt: Date
+): void =>
+  rememberOrderQuotes(
+    legs
+      .filter(({ dataType, error }) => dataType === "live" && error === null)
+      .map(({ ask, bid, expiry, right, strike }) => ({
+        ask,
+        bid,
+        expiry,
+        quoteAt,
+        right: right === "C" ? "C" : "P",
+        source: "ibkr-chain",
+        strike,
+        symbol,
+      }))
+  );
+
 /** The vertex-history adapter. `config` is the history endpoint (ApiContext.marketHistory). */
 export const createHistoryOrderMarket = (
   config: DeployStatusConfig | null,
@@ -256,6 +278,7 @@ export const createHistoryOrderMarket = (
       live,
       asOf.getTime() - now().getTime()
     );
+    if (problem === null) rememberLegs(order.symbol, legs, asOf);
     return {
       asOf: problem === null ? asOf : null,
       halt: toHalt(underlying, problem),

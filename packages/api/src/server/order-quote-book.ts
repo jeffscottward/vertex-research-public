@@ -11,7 +11,10 @@ export type OrderQuoteContract = Readonly<{
   symbol: string;
 }>;
 
-/** ibkr-chain: vertex-history /option-chain. ibkr-bridge: the order bridge POST /quotes. */
+/**
+ * ibkr-chain: vertex-history /option-chain and /order-market. ibkr-bridge: the order bridge POST
+ * /quotes.
+ */
 export type OrderQuoteSource = "ibkr-chain" | "ibkr-bridge";
 
 export type SeenQuote = Readonly<{
