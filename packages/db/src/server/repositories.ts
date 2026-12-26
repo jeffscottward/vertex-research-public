@@ -85,6 +85,10 @@ import {
   type SealedHoldoutRepository,
 } from "./sealed-holdout.ts";
 import {
+  createOrderCostsRepository,
+  type OrderCostsRepository,
+} from "./order-costs.ts";
+import {
   createOrderIntentRepository,
   type OrderIntentRepository,
 } from "./order-intents.ts";
@@ -778,6 +782,7 @@ export type Repositories = Readonly<{
   academyAudit?: AcademyAuditRepository;
   nautilusArmAudit?: NautilusArmAuditRepository;
   jevVerdictLog?: JevVerdictLogRepository;
+  orderCosts?: OrderCostsRepository;
   orderIntents?: OrderIntentRepository;
   strategyDefinitions?: StrategyDefinitionsRepository;
   assistantActions?: AssistantActionsRepository;
@@ -867,6 +872,7 @@ export const createRepositories = (
     database,
     resolveDependencies(dependencies)
   ),
+  orderCosts: createOrderCostsRepository(database),
   orderIntents: createOrderIntentRepository(
     database,
     resolveDependencies(dependencies)

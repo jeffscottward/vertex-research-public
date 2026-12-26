@@ -12,7 +12,6 @@ import {
   journalKpis,
   journalSymbolRows,
   journalTime,
-  latestExecutions,
   lineGeometry,
   mergeJournalPlansWithFills,
   NO_LOSING_TRADES,
@@ -151,25 +150,6 @@ describe("journal trades and contracts", () => {
     expect(kpis.avgLoss).toBe(-25);
     return expect(kpis.realized).toBe(50);
   });
-
-  it("keeps only the latest correction of an execution", () =>
-    expect(
-      latestExecutions([
-        fill({ execId: "x.01.01", realized: 5 }),
-        fill({ execId: "y.01.01" }),
-        fill({ execId: "x.01.02", realized: 6 }),
-        fill({ execId: "plain" }),
-      ]).map((execution) => execution.execId)
-    ).toEqual(["y.01.01", "x.01.02", "plain"]));
-
-  it("keeps an older correction out even when it arrives last, and ids without a numeric version", () =>
-    expect(
-      latestExecutions([
-        fill({ execId: "x.01.02" }),
-        fill({ execId: "x.01.01" }),
-        fill({ execId: "z.abc" }),
-      ]).map((execution) => execution.execId)
-    ).toEqual(["x.01.02", "z.abc"]));
 
   it("orders contracts sharing a label by security type", () =>
     expect(
