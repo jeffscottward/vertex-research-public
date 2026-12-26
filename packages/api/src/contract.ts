@@ -74,6 +74,7 @@ import { smartMoneyContract } from "./contracts/smart-money.ts";
 import { riskAllocatorContract } from "./contracts/risk-allocator.ts";
 import { dailyRedeploymentContract } from "./contracts/daily-redeployment.ts";
 import { marginAlertContract } from "./contracts/margin-alert.ts";
+import { orderCostsContract } from "./contracts/order-costs.ts";
 import { marketDataContract } from "./contracts/market-data.ts";
 import { optionsAnalyticsContract } from "./contracts/options-analytics.ts";
 import { jevVerdictContract } from "./contracts/jev-verdict.ts";
@@ -399,6 +400,7 @@ export const appContract = {
   dailyRedeployment: dailyRedeploymentContract,
   portfolioMonitor: portfolioMonitorContract,
   marginAlert: marginAlertContract,
+  orderCosts: orderCostsContract,
   ibkrMonitor: ibkrMonitorContract,
   engines: enginesContract,
   marketContext: marketContextContract,

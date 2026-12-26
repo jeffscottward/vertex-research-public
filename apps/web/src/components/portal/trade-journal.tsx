@@ -5,6 +5,7 @@
 // Nothing here can place, change or cancel an order.
 // See: trade-journal-model.ts (math), trade-journal-client.ts (loader), portfolio-monitor-client.ts.
 import {
+  latestExecutions,
   PORTFOLIO_MONITOR_MAX_ROWS,
   type PortfolioMonitorExecution,
   type PortfolioMonitorOutput,
@@ -55,7 +56,6 @@ import {
   journalKpis,
   journalSymbolRows,
   journalTime,
-  latestExecutions,
   mergeJournalPlansWithFills,
   NO_LOSING_TRADES,
   NO_WINNING_TRADES,

@@ -1117,6 +1117,7 @@ describe("feature item mutation repository", () => {
       "academyAudit",
       "nautilusArmAudit",
       "jevVerdictLog",
+      "orderCosts",
       "orderIntents",
       "strategyDefinitions",
       "assistantActions",

@@ -1,0 +1,303 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1200 620"
+  width="1200"
+  height="620"
+  role="img"
+  aria-label="The order goes to IBKR without waiting. The quote is copied from memory and stored after the result. Fills come from the 5-minute margin check"
+  font-family="'Public Sans','DejaVu Sans',sans-serif"
+>
+  <defs>
+    <marker
+      id="a"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto"
+    >
+      <path d="M0 0L10 5L0 10z" fill="#a3a8b3" />
+    </marker>
+  </defs>
+  <rect width="1200" height="620" fill="#0f1115" />
+  <text
+    x="40"
+    y="46"
+    fill="#f2f2f0"
+    font-size="24"
+    text-anchor="start"
+    font-weight="700"
+  >
+    The order road never waits
+  </text>
+  <path d="M40 130H1160" stroke="#171a21" stroke-width="84" />
+  <path
+    d="M40 130H1160"
+    stroke="#d9a93a"
+    stroke-width="2"
+    stroke-dasharray="22 16"
+    opacity=".55"
+  />
+  <g transform="translate(120,130)">
+    <path
+      d="M-44 -28H44V-9A9 9 0 0 0 44 9V28H-44V9A9 9 0 0 0 -44 -9Z"
+      fill="#171a21"
+      stroke="#d9a93a"
+      stroke-width="3"
+    />
+    <path d="M-26 -8H26M-26 8H10" stroke="#d9a93a" stroke-width="3" />
+  </g>
+  <g
+    transform="translate(620,132)"
+    fill="none"
+    stroke="#6aa5e8"
+    stroke-width="3"
+  >
+    <path d="M-42 -14L0 -38L42 -14Z" fill="#171a21" />
+    <path d="M-30 -8V22M-10 -8V22M10 -8V22M30 -8V22M-42 28H42" />
+  </g>
+  <g transform="translate(1060,130)">
+    <circle r="30" fill="#0f1115" stroke="#4fbf8b" stroke-width="3" />
+    <path
+      d="M-13 1L-3 12L15 -11"
+      fill="none"
+      stroke="#4fbf8b"
+      stroke-width="5"
+    />
+  </g>
+  <text
+    x="120"
+    y="196"
+    fill="#a3a8b3"
+    font-size="16"
+    text-anchor="middle"
+    font-weight="400"
+  >
+    you press Send
+  </text>
+  <text
+    x="620"
+    y="196"
+    fill="#a3a8b3"
+    font-size="16"
+    text-anchor="middle"
+    font-weight="400"
+  >
+    IBKR
+  </text>
+  <text
+    x="1060"
+    y="196"
+    fill="#a3a8b3"
+    font-size="16"
+    text-anchor="middle"
+    font-weight="400"
+  >
+    result shown
+  </text>
+  <line
+    x1="180"
+    y1="130"
+    x2="555"
+    y2="130"
+    stroke="#d9a93a"
+    stroke-width="4"
+    marker-end="url(#a)"
+  />
+  <line
+    x1="675"
+    y1="130"
+    x2="1018"
+    y2="130"
+    stroke="#d9a93a"
+    stroke-width="4"
+    marker-end="url(#a)"
+  />
+  <g
+    transform="translate(120,330)"
+    fill="#171a21"
+    stroke="#6aa5e8"
+    stroke-width="3"
+  >
+    <rect x="-34" y="-34" width="68" height="68" rx="8" />
+    <path
+      d="M-34 -16H-46M-34 0H-46M-34 16H-46M34 -16H46M34 0H46M34 16H46M-16 -34V-46M0 -34V-46M16 -34V-46M-16 34V46M0 34V46M16 34V46"
+    />
+  </g>
+  <text
+    x="120"
+    y="408"
+    fill="#a3a8b3"
+    font-size="16"
+    text-anchor="middle"
+    font-weight="400"
+  >
+    last live quotes in memory
+  </text>
+  <line
+    x1="172"
+    y1="330"
+    x2="310"
+    y2="330"
+    stroke="#a3a8b3"
+    stroke-width="3"
+    marker-end="url(#a)"
+  />
+  <g transform="translate(370,330) scale(1)">
+    <path
+      d="M-40 -20H-18L-10 -32H10L18 -20H40V28H-40Z"
+      fill="#171a21"
+      stroke="#d9a93a"
+      stroke-width="3"
+    />
+    <circle cy="4" r="15" fill="none" stroke="#d9a93a" stroke-width="3" />
+    <circle cy="4" r="5" fill="#d9a93a" />
+  </g>
+  <text
+    x="370"
+    y="408"
+    fill="#d9a93a"
+    font-size="16"
+    text-anchor="middle"
+    font-weight="400"
+  >
+    copy, no request
+  </text>
+  <path
+    d="M370 288V180"
+    stroke="#d9a93a"
+    stroke-width="2"
+    stroke-dasharray="5 6"
+  />
+  <line
+    x1="420"
+    y1="330"
+    x2="560"
+    y2="330"
+    stroke="#a3a8b3"
+    stroke-width="3"
+    marker-end="url(#a)"
+  />
+  <g
+    transform="translate(620,328)"
+    fill="#171a21"
+    stroke="#6aa5e8"
+    stroke-width="3"
+  >
+    <path d="M-38 -26V26C-38 42 38 42 38 26V-26" />
+    <ellipse cy="-26" rx="38" ry="13" />
+    <path d="M-38 0C-38 16 38 16 38 0" fill="none" />
+  </g>
+  <text
+    x="620"
+    y="390"
+    fill="#a3a8b3"
+    font-size="16"
+    text-anchor="middle"
+    font-weight="400"
+  >
+    quotes, fills, marks
+  </text>
+  <path
+    d="M1060 206V255Q1060 300 1010 300H690"
+    fill="none"
+    stroke="#a3a8b3"
+    stroke-width="3"
+    marker-end="url(#a)"
+  />
+  <text
+    x="870"
+    y="288"
+    fill="#d9a93a"
+    font-size="16"
+    text-anchor="middle"
+    font-weight="400"
+  >
+    saved only after the result
+  </text>
+  <g transform="translate(120,520)">
+    <circle r="36" fill="#171a21" stroke="#6aa5e8" stroke-width="3" />
+    <path d="M0 -20V0L14 10" stroke="#6aa5e8" stroke-width="4" fill="none" />
+  </g>
+  <text
+    x="120"
+    y="585"
+    fill="#a3a8b3"
+    font-size="16"
+    text-anchor="middle"
+    font-weight="400"
+  >
+    every 5 min: margin check
+  </text>
+  <line
+    x1="168"
+    y1="520"
+    x2="330"
+    y2="520"
+    stroke="#a3a8b3"
+    stroke-width="3"
+    marker-end="url(#a)"
+  />
+  <circle
+    cx="380"
+    cy="520"
+    r="30"
+    fill="#171a21"
+    stroke="#4fbf8b"
+    stroke-width="3"
+  />
+  <text
+    x="380"
+    y="526"
+    fill="#4fbf8b"
+    font-size="17"
+    text-anchor="middle"
+    font-weight="700"
+  >
+    fills
+  </text>
+  <path
+    d="M416 520Q620 520 620 408"
+    fill="none"
+    stroke="#a3a8b3"
+    stroke-width="3"
+    marker-end="url(#a)"
+  />
+  <line
+    x1="665"
+    y1="345"
+    x2="905"
+    y2="480"
+    stroke="#a3a8b3"
+    stroke-width="3"
+    marker-end="url(#a)"
+  />
+  <g transform="translate(980,510)">
+    <rect
+      x="-70"
+      y="-50"
+      width="140"
+      height="92"
+      rx="8"
+      fill="#171a21"
+      stroke="#d9a93a"
+      stroke-width="3"
+    />
+    <path
+      d="M-46 24V-4M-16 24V-24M14 24V8M44 24V-34"
+      stroke="#d9a93a"
+      stroke-width="13"
+    />
+  </g>
+  <text
+    x="980"
+    y="585"
+    fill="#a3a8b3"
+    font-size="16"
+    text-anchor="middle"
+    font-weight="400"
+  >
+    Fill costs on /journal (read-only)
+  </text>
+</svg>

@@ -8,6 +8,10 @@ import {
   GOLIVE_QUOTES_CACHE_MS,
   GOLIVE_QUOTES_TIMEOUT_MS,
 } from "./server/golive-live-quotes.ts";
+import {
+  clearOrderQuotesForTesting,
+  lastOrderQuote,
+} from "./server/order-quote-book.ts";
 
 const TOKEN = "t".repeat(40);
 const URL_ = "http://127.0.0.1:3470";
@@ -86,6 +90,37 @@ describe("createBridgeQuotesReader", () => {
       fetch: reply(legs),
     });
     expect(await read([SPREAD])).toEqual([null]);
+  });
+
+  it("remembers every live leg for the order capture, also a one-sided or crossed one", async () => {
+    clearOrderQuotesForTesting();
+    await createBridgeQuotesReader(URL_, TOKEN, {
+      fetch: reply([
+        leg(600, { bid: null }),
+        leg(610, { ask: 1 }),
+        leg(620),
+        leg(630, { dataType: "delayed" }),
+        // Not the asked contract.
+        leg(641),
+        leg(650),
+      ]),
+    })([600, 620, 640].map(spreadAt));
+    const seen = (strike: number) =>
+      lastOrderQuote(
+        { expiry: "20261218", right: "C", strike, symbol: "SPY" },
+        new Date(AS_OF)
+      );
+    expect(seen(600)).toEqual({
+      ask: 2.4,
+      askSize: null,
+      bid: null,
+      bidSize: null,
+      quoteAt: new Date(AS_OF),
+      source: "ibkr-bridge",
+    });
+    expect(seen(610)).toMatchObject({ ask: 1, bid: 2.3 });
+    expect(seen(620)).toMatchObject({ ask: 2.4, bid: 2.3 });
+    expect([630, 640, 641].map(seen)).toEqual([null, null, null]);
   });
 
   it("asks once for up to 4 spreads and again for the rest, in order", async () => {
