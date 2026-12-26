@@ -285,6 +285,8 @@ drop_new_files() {
 put_commit() { # <commit> <start> [--force]
   STEP="stop"
   systemctl --user stop "$UNIT" || return 1
+  # After the stop: the worker can still run the new code until then.
+  [ -z "${3:-}" ] || drop_new_files
   STEP="checkout"
   repo checkout -q ${3:+"$3"} --detach "$1" || return 1
   STEP="package install"
@@ -313,7 +315,7 @@ switch_to() { # <old> <new> [--force]
     # A person stopped the worker, maybe during the wait: update the checkout, and leave it stopped.
     if [ "$(unit_state)" = inactive ]; then start=no; fi
   fi
-  if ! { printf 'old %s\nnew %s\nstart %s\n' "$1" "$2" "$start" >"$STATE_DIR/switching.new" &&
+  if ! { printf 'old %s\nnew %s\nstart %s\n' "$1" "$LIVE" "$start" >"$STATE_DIR/switching.new" &&
     mv "$STATE_DIR/switching.new" "$STATE_DIR/switching"; }; then
     REASON="cannot write in $STATE_DIR"; drop_pause; return 1
   fi
@@ -428,7 +430,6 @@ if [ -e "$STATE_DIR/switching" ]; then
   # A killed git leaves its lock, and files that look like local edits. They can also be a repair
   # that a person made after a "worker is down" alert, so keep them as a patch.
   rm -f "$(index_lock)"
-  drop_new_files
   if has_local_edits; then
     repo diff --binary HEAD >"$STATE_DIR/before-repair.patch"
     say "changes in the checkout are kept in $STATE_DIR/before-repair.patch"

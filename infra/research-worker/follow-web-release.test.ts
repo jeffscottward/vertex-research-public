@@ -384,6 +384,26 @@ describe("follow-web-release.sh", () => {
     expect(s.head()).toBe(next);
   });
 
+  it("does not touch the files of a worker that runs a backtest on the new code", () => {
+    const s = scratch();
+    const next = s.release({ ...priced(2), "new file.ts": "new\n" });
+    s.live(next);
+    git(s.runner, "fetch", "-q");
+    // The pass was killed after the start of the new worker, before it was confirmed.
+    git(s.runner, "checkout", "-q", "--detach", next);
+    write(s.state("switching"), `old ${s.first}\nnew ${next}\nstart yes\n`);
+    s.set("busy", "100000\n");
+    expect(s.run([], { VERTEX_FOLLOW_DRAIN_SECONDS: "1" }).status).toBe(1);
+    expect(s.events()).toEqual([]);
+    expect(git(s.runner, "status", "--porcelain")).toBe("");
+    expect(existsSync(s.state("before-repair.patch"))).toBe(false);
+    s.unset("busy");
+    expect(s.run().status).toBe(0);
+    expect(s.head()).toBe(s.first);
+    expect(s.run().status).toBe(0);
+    expect(s.head()).toBe(next);
+  });
+
   it("never overwrites a file that a person added, and keeps a hand-made repair as a patch", () => {
     const s = scratch();
     const next = s.release({ ...priced(2), "added.ts": "release\n" });

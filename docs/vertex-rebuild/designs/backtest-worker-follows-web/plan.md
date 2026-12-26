@@ -143,14 +143,14 @@ In `~/.local/state/vertex-nautilus-worker-follow`:
 ### Order of one pass
 
 1. Take `lock`. Delete a pause file that starts with `follower`: this pass holds the only lock, so it is left over.
-2. `switching` exists: delete a leftover `index.lock` of a killed `git`, delete the new files that the cut-off checkout wrote, keep other changes as a patch, put its old commit in place with steps 6 to 9 and end the pass. The check for local edits in step 8 does not apply.
+2. `switching` exists: delete a leftover `index.lock` of a killed `git`, keep changes in tracked files as a patch, put its old commit in place with steps 6 to 9 and end the pass. The check for local edits in step 8 does not apply.
 3. Read both live commits. Fetch the protected branch when the live commit is not on it. Refuse a commit that is still not on it.
 4. Compare the watched paths. Equal: go to step 10. Not equal and the two live commits differ: end the pass.
 5. Check attempts, local edits and Python packages. Dry check in a `git worktree` in the state folder, which is removed at the end, or by the next dry check after a kill.
 6. End the pass when `/proc/locks` shows a lock on the web restart lock file, or when a pause file younger than 90 minutes exists. Delete an older one. Create the pause file with `noclobber`.
 7. While the unit is `active`, wait until the newest pause line of the current process (`InvocationID`) is `paused while`. It also waits while the unit is `deactivating`. In the other states no worker process runs. A worker that crashes again and again is `activating` most of the time.
 8. Check for local edits again. Write `switching`, stop, check out, install, start, wait for `active` and `paused while`. A worker that was `inactive` is not started and not confirmed. Write `rollback`.
-9. On failure: stop, check out, install and start the old commit. This checkout and the one in step 2 use `--force`, because a checkout that was cut off leaves files of the other commit.
+9. On failure: stop, check out, install and start the old commit. This checkout and the one in step 2 use `--force`, because a checkout that was cut off leaves files of the other commit. After the stop they also delete the new files of the other commit, when their content is the same.
 10. Delete the own pause file, and `switching` unless the worker is down. Send or close the alert.
 
 ### Rollout
