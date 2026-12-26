@@ -1,0 +1,11 @@
+# Checks every 10 minutes whether the live web app has newer worker code (research only).
+[Unit]
+Description=Vertex backtest worker follower timer (research only)
+
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec=10min
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

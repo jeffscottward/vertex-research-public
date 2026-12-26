@@ -1,0 +1,141 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1200 720"
+  font-family="Public Sans, sans-serif"
+  role="img"
+  aria-label="Before and after: how the rig backtest worker gets new code"
+>
+  <rect width="1200" height="720" fill="#0f1115" />
+  <g fill="#e9e6dc" font-size="26" font-weight="700">
+    <text x="40" y="52">Before: nothing updates the worker</text>
+    <text x="40" y="372">After: the worker follows the live web app</text>
+  </g>
+  <line x1="40" y1="325" x2="1160" y2="325" stroke="#343944" stroke-width="2" />
+  <!-- before timeline -->
+  <g stroke-width="8" stroke-linecap="round" fill="none">
+    <path d="M200 120H1120" stroke="#d4af37" />
+    <path d="M200 235H1040" stroke="#7b8494" />
+  </g>
+  <g fill="#d4af37">
+    <circle cx="200" cy="120" r="13" />
+    <circle cx="380" cy="120" r="13" />
+    <circle cx="560" cy="120" r="13" />
+    <circle cx="740" cy="120" r="13" />
+    <circle cx="920" cy="120" r="13" />
+  </g>
+  <circle cx="200" cy="235" r="13" fill="#7b8494" />
+  <g fill="#c9cdd6" font-size="19">
+    <text x="40" y="126">Live web</text>
+    <text x="40" y="241">Rig worker</text>
+    <text x="165" y="90">Nov 24</text>
+    <text x="885" y="90">Dec 26</text>
+    <text x="215" y="275">e48c05552, one month without an update</text>
+  </g>
+  <path
+    d="M920 138V215"
+    stroke="#e5534b"
+    stroke-width="4"
+    stroke-dasharray="8 7"
+  />
+  <circle cx="920" cy="235" r="26" fill="#e5534b" />
+  <path
+    d="M909 224l22 22M931 224l-22 22"
+    stroke="#0f1115"
+    stroke-width="6"
+    stroke-linecap="round"
+  />
+  <text x="850" y="292" fill="#ff8d85" font-size="19">
+    option backtests refused
+  </text>
+  <!-- after flow -->
+  <g fill="none" stroke="#d4af37" stroke-width="3">
+    <rect x="50" y="430" width="130" height="90" rx="8" />
+    <path d="M50 455H180M65 443h1M78 443h1M91 443h1" />
+  </g>
+  <path
+    d="M75 500l22-20 20 12 38-28"
+    fill="none"
+    stroke="#d4af37"
+    stroke-width="4"
+  />
+  <circle
+    cx="300"
+    cy="475"
+    r="42"
+    fill="none"
+    stroke="#8ab4f8"
+    stroke-width="4"
+  />
+  <path
+    d="M300 448v28l20 12"
+    fill="none"
+    stroke="#8ab4f8"
+    stroke-width="4"
+    stroke-linecap="round"
+  />
+  <path
+    d="M462 435h36M470 435v28l-28 48a8 8 0 0 0 7 12h62a8 8 0 0 0 7-12l-28-48v-28"
+    fill="none"
+    stroke="#8ab4f8"
+    stroke-width="4"
+  />
+  <path d="M455 497h50l11 20h-72z" fill="#8ab4f8" opacity=".55" />
+  <g fill="#8ab4f8">
+    <rect x="640" y="438" width="20" height="74" rx="4" />
+    <rect x="676" y="438" width="20" height="74" rx="4" />
+  </g>
+  <path
+    d="M830 460a40 40 0 0 1 72-6M906 490a40 40 0 0 1-72 6"
+    fill="none"
+    stroke="#6ccf8e"
+    stroke-width="6"
+    stroke-linecap="round"
+  />
+  <path d="M908 432v26h-26zM828 518v-26h26z" fill="#6ccf8e" />
+  <circle cx="1080" cy="475" r="42" fill="#6ccf8e" />
+  <path
+    d="M1060 476l15 16 27-34"
+    fill="none"
+    stroke="#0f1115"
+    stroke-width="8"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <g stroke="#5c6473" stroke-width="3" fill="none">
+    <path d="M195 475h48M355 475h70M530 475h95M712 475h100M925 475h98" />
+  </g>
+  <g fill="#5c6473">
+    <path
+      d="M243 466l16 9-16 9zM425 466l16 9-16 9zM621 466l16 9-16 9zM808 466l16 9-16 9zM1019 466l16 9-16 9z"
+    />
+  </g>
+  <g fill="#c9cdd6" font-size="18" text-anchor="middle">
+    <text x="115" y="556">live web</text>
+    <text x="300" y="556">compare, 10 min</text>
+    <text x="480" y="556">test new code</text>
+    <text x="668" y="556">backtest finishes</text>
+    <text x="868" y="556">switch</text>
+    <text x="1080" y="556">same code</text>
+  </g>
+  <path
+    d="M868 575v52H740"
+    fill="none"
+    stroke="#f0a94a"
+    stroke-width="3"
+    stroke-dasharray="8 7"
+  />
+  <path
+    d="M480 575v52H600"
+    fill="none"
+    stroke="#f0a94a"
+    stroke-width="3"
+    stroke-dasharray="8 7"
+  />
+  <path
+    d="M645 640c0-34 10-46 25-46s25 12 25 46l9 12h-68zM661 660a9 9 0 0 0 18 0"
+    fill="#f0a94a"
+  />
+  <text x="670" y="700" fill="#f0a94a" font-size="18" text-anchor="middle">
+    problem: old code stays, one alert
+  </text>
+</svg>

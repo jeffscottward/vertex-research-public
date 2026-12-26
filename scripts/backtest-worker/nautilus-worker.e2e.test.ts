@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
@@ -20,7 +21,13 @@ import {
   runInstantBacktest,
   summarize,
 } from "../../packages/api/src/instant-backtest-engine.ts";
+import {
+  type OptionsDatasetRows,
+  optionsDatasetFromRows,
+  runOptionsDefinition,
+} from "../../packages/api/src/options-engine/index.ts";
 import { engineStatsMismatch } from "../../packages/api/src/server/backtest-run-engine.ts";
+import { StrategyDefinitionSchema } from "../../packages/api/src/strategy-dsl.ts";
 import {
   isExecutableFile,
   type NautilusWorkerIo,
@@ -73,6 +80,47 @@ const spec = {
   takeProfitPct: 6,
   timeframe: "1d" as const,
   to: "1971-02-04",
+};
+
+/** The synthetic daily rows and options definitions of the Python golden runs (qc_ports). */
+const optionsFixture = (name: string): unknown =>
+  JSON.parse(
+    readFileSync(
+      new URL(
+        `../../services/research/tests/fixtures/qc_ports/${name}`,
+        import.meta.url
+      ),
+      "utf8"
+    )
+  );
+
+const optionsRows = (): OptionsDatasetRows => {
+  const golden = optionsFixture("portfolio_golden.json") as {
+    calendar: string[];
+    rows: Record<string, Record<string, unknown>>;
+  };
+  // The fixture's shorthands: dates "calendar" = the SPY dates, "close" = the close column. As in
+  // the store, a series has a close on each of its days, and null for a price that it does not have.
+  return Object.fromEntries(
+    Object.entries(golden.rows).map(([id, row]) => {
+      const close = row["close"] as (number | null)[];
+      const column = (key: string): readonly unknown[] => {
+        const values = row[key];
+        if (values === "calendar") return golden.calendar;
+        if (values === "close") return close;
+        return (values as unknown[] | undefined) ?? close.map(() => null);
+      };
+      return [
+        id,
+        Object.fromEntries(
+          ["adjClose", "close", "dates", "high", "low", "open"].map((key) => [
+            key,
+            column(key).filter((_, index) => close[index] !== null),
+          ])
+        ),
+      ];
+    })
+  ) as unknown as OptionsDatasetRows;
 };
 
 const fakeApi = (runs: readonly unknown[]) => {
@@ -323,6 +371,92 @@ describe.skipIf(python === undefined)(
           )
         ).toEqual({ items: [], ok: true });
       }
+    });
+
+    // The API refuses an options result that differs from its own run. A worker with older pricing
+    // code than the live API failed every options run this way until 2026-12-26.
+    it("runs an options definition to the ledger that the API computes on the same rows", {
+      timeout: 120_000,
+    }, async () => {
+      const { cases } = optionsFixture("portfolio_definitions.json") as {
+        cases: { definition: unknown; start: string }[];
+      };
+      const [example] = cases;
+      if (example === undefined) throw new Error("expected a golden case");
+      const definition = StrategyDefinitionSchema.parse(example.definition);
+      const rows = optionsRows();
+      const spy = rows["SPY"] as unknown as Record<
+        "close" | "high" | "low" | "open",
+        number[]
+      > & { dates: string[] };
+      const first = spy.dates.findIndex((date) => date >= example.start);
+      const to = spy.dates.at(-1) as string;
+      const from = (values: readonly number[]) => values.slice(first);
+      const size = spy.dates.length - first;
+      const capital = 100_000;
+      const api = fakeApi([
+        {
+          bars: {
+            c: from(spy.close),
+            h: from(spy.high),
+            l: from(spy.low),
+            o: from(spy.open),
+            t: spy.dates
+              .slice(first)
+              .map((date) => Date.parse(`${date}T00:00:00.000Z`)),
+          },
+          runs: [
+            {
+              costs: null,
+              end: size,
+              first: 0,
+              id: "run-options",
+              sectorQuadrants: null,
+              spec: {
+                costBps: 0,
+                from: example.start,
+                initialCapital: capital,
+                rule: { definition, kind: "dsl" },
+                stopLossPct: 0,
+                symbol: "SPY",
+                takeProfitPct: 0,
+                timeframe: "1d",
+                to,
+              },
+            },
+          ],
+          series: rows,
+          seriesSha256: SHA,
+        },
+      ]);
+      expect(await runNautilusWorker(["--once"], ioFor(api.post))).toBe(0);
+      const many = BacktestRunEngineCompleteManyInputSchema.parse(
+        api.posted.find((call) => call.path.endsWith("/completeMany"))?.input
+      );
+      const [item] = many.items;
+      if (item === undefined || !("result" in item) || !("kind" in item.result))
+        throw new Error(`expected an options result: ${JSON.stringify(item)}`);
+      const { result: ledger } = runOptionsDefinition(
+        definition,
+        optionsDatasetFromRows(rows),
+        { capital, end: to, start: example.start, symbol: "SPY" }
+      );
+      expect(ledger.trades.length).toBeGreaterThan(3);
+      expect(item.result.dates).toEqual(ledger.dates);
+      expect(item.result.trades).toHaveLength(ledger.trades.length);
+      for (const [index, trade] of ledger.trades.entries())
+        expect(item.result.trades[index]).toMatchObject({
+          contracts: trade.contracts,
+          entryDate: trade.entryDate,
+          entryPrice: expect.closeTo(trade.entryPrice, 6),
+          exitDate: trade.exitDate,
+          exitPrice: expect.closeTo(trade.exitPrice, 6),
+          pnl: expect.closeTo(trade.pnl, 1),
+          structure: trade.structure,
+        });
+      expect(item.result.equity).toHaveLength(ledger.equity.length);
+      for (const [index, value] of ledger.equity.entries())
+        expect(item.result.equity[index]).toBeCloseTo(value, 1);
     });
 
     it("fails a run with the engine input error message", {
