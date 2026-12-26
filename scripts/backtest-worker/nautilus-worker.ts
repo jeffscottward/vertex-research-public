@@ -1110,7 +1110,10 @@ const restartLockReason = async (
   return lock === "held" ? `another process holds ${config.restartLock}` : null;
 };
 
-/** Whether a web restart holds the worker now; logs entering and leaving once. */
+/**
+ * Whether a web restart holds the worker now; logs entering and leaving once.
+ * infra/research-worker/follow-web-release.sh reads these two log lines to know that no batch runs.
+ */
 const pausedNow = async (
   config: Config,
   io: NautilusWorkerIo,
