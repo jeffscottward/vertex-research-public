@@ -245,6 +245,7 @@ describe("overview lab entries", () => {
       { ask: 1.85, bid: 1.7 },
       { ask: 4.25, bid: 4.1 },
     ]);
+    expect(check("WIDE").halt.state).toBe("unconfirmed");
     expect(check("WIDE").legs[1]?.quote).toEqual({ ask: 9.1, bid: 4.1 });
     const refused = VertexOrderPreviewOutputSchema.parse(
       labRefusedOrder({

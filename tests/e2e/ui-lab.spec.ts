@@ -255,6 +255,10 @@ for (const viewport of TICKET_VIEWPORTS) {
     await expectHydrated(page.locator("[data-lab-frame]"));
     const cancel = page.getByRole("button", { name: "Cancel…" }).first();
     await expect(cancel).toBeVisible();
+    // Appearance > Font size > Large: the reserved space must grow with the text.
+    await page.evaluate(() => {
+      document.documentElement.dataset["fontSize"] = "large";
+    });
     // The panels wait for the contract to settle; the stopped clock holds their reads back.
     await page.clock.pauseAt(Date.now() + 60_000);
     const fill = (label: string, value: string) =>
@@ -277,7 +281,7 @@ for (const viewport of TICKET_VIEWPORTS) {
       );
     const before = await top();
     await page.clock.runFor(1000);
-    await expect(panels.getByText("WIDE is not halted.")).toHaveCount(2);
+    await expect(panels.getByText("Halt status unknown")).toHaveCount(2);
     await expect(panels.getByText("does not fit the")).toBeVisible();
     await expect(panels.getByText("are far apart")).toHaveCount(2);
     expect(await top()).toBe(before);

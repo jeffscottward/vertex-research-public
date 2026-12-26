@@ -136,8 +136,8 @@ A press on a price does what typing does: it fills the field and clears an exist
 sent. The buttons are hidden while a review is shown, a request runs or the order is sent. A late answer does not move
 the review and send buttons: in the forms and their reviews the panel is below them; in the dialogs the result and the buttons are outside the
 scroll area, so they are always in view. That area holds five order-rule reasons without a scroll at 375x667. On the
-Orders page the panel has reserved space for its tallest answer, also with a failed re-read (screens 375 px wide and up), so a late answer does not
-move the "Cancel…" buttons of the open orders below it.
+Orders page the panel has reserved space for a wide market with a failed re-read, measured at 375 to 1440 px and
+scaled with the font size, so a late answer does not move the "Cancel…" buttons of the open orders below it.
 
 The approve button of a go-live draft also uses `comboPreview`. It sends a stored, approved order in one step and has
 no ticket and no price field, so it does not get the checks.

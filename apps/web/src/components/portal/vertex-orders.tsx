@@ -25,9 +25,11 @@ import {
 // explicit "Send order". Cancel: one open option order -> review -> explicit "Send cancel".
 // The server enforces every rule again; this screen only shows them.
 
-// Room for the tallest answer of the market check (measured from 375 px wide): a late answer
-// must not move the cancel buttons of the open orders below the ticket.
-const MARKET_CHECK_SPACE = "min-h-104 sm:min-h-88";
+// Room for the market check, so that a late answer or a failed re-read does not move the cancel
+// buttons of the open orders below the ticket. Measured in Chrome at 375 to 1440 px wide with every
+// font size: a wide market, no halt status, a price that does not fit, and an error.
+const MARKET_CHECK_SPACE =
+  "min-h-[calc(30rem*var(--font-scale))] sm:min-h-[calc(24rem*var(--font-scale))]";
 
 const money = (value: number): string =>
   value.toLocaleString("en-US", { style: "currency", currency: "USD" });
