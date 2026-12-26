@@ -184,7 +184,7 @@ describe("backtest run queue on real Postgres", { concurrent: false }, () => {
     const strategyIds = ["strategy-latest-a", "strategy-latest-b"];
     for (const id of strategyIds)
       await testDatabase.query(
-        "insert into strategies (id, name, status) values ($1, $1, 'researching')",
+        "insert into strategies (id, slug, name, kind) values ($1, $1, $1, 'python')",
         [id]
       );
     const start = T0 + 1000 * MINUTE_MS;
@@ -195,7 +195,7 @@ describe("backtest run queue on real Postgres", { concurrent: false }, () => {
     ) => {
       const run = await queue("latest-engine", start + minute * MINUTE_MS);
       await testDatabase.query(
-        "update backtest_runs set strategy_id = $1, status = $2 where id = $3",
+        "update backtest_runs set strategy_id = $1, status = $2, report = '{}', error = 'test' where id = $3",
         [strategyId, status, run.id]
       );
       return run.id;

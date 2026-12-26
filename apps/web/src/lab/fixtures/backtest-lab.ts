@@ -431,17 +431,14 @@ export const labCombo = (input: BacktestComboInput): BacktestCombo => {
             tStat: index === 1 ? -0.8 : 3.4,
             years: 15,
           },
-          combined:
-            slots.length === 1
-              ? null
-              : {
-                  alphaPerYear: index === 1 ? -0.018 : 0.058,
-                  betaToBenchmark: index === 1 ? 0.68 : 0.12,
-                  betaToRest: 0.21,
-                  observations: 782,
-                  tStat: index === 1 ? -1.2 : 3.1,
-                  years: 15,
-                },
+          combined: {
+            alphaPerYear: index === 1 ? -0.018 : 0.058,
+            betaToBenchmark: index === 1 ? 0.68 : 0.12,
+            betaToRest: 0.21,
+            observations: 782,
+            tStat: index === 1 ? -1.2 : 3.1,
+            years: 15,
+          },
           reason: null,
           verdict: index === 1 ? "no-edge" : "passes",
           worstMarket: {
