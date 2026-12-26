@@ -52,6 +52,8 @@ The equity, drawdown and price series have at most 2,000 points each; a run of m
 
 `agentOps.backtests.get` gives the same field for a result that an agent sent without a benchmark (page `/backtests`, tab Validation). A result with its own benchmark keeps only that comparison, and `marketEdge` is null.
 
+The agent tool `backtest_runs_get` leaves `marketEdge` out: a changed answer makes the recorded agent evals stale. `backtests_get` includes it.
+
 | Case | What the page shows |
 | --- | --- |
 | A stored day of the run is an NYSE trading day without a stored SPY close | The dates of the gaps (the first 20). The day is left out of both series and never filled, so one return then covers the gap in both. |
