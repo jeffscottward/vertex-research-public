@@ -1,5 +1,6 @@
 import {
   createMarketBarsRepository,
+  createMarketDailySeriesRepository,
   createNodeDatabase,
   type MarketBarRow,
 } from "@darkfactory/db/server";
@@ -42,6 +43,30 @@ test.beforeAll(async () => {
       },
       syntheticBars(1500)
     );
+    // SPY closes for the same days, without 1971-03-02 and 1971-03-03.
+    await createMarketDailySeriesRepository(resource.db).replaceSeries(
+      {
+        id: "SPY",
+        kind: "etf",
+        source: "Synthetic E2E closes (fictional)",
+        sourceSha256: "e".repeat(64),
+      },
+      syntheticBars(1500).flatMap(({ t }, index) => {
+        const date = new Date(t).toISOString().slice(0, 10);
+        return date === "1971-03-02" || date === "1971-03-03"
+          ? []
+          : [
+              {
+                adjClose: null,
+                close: 80 + index * 0.02 + 6 * Math.sin(index / 15),
+                date,
+                high: null,
+                low: null,
+                open: null,
+              },
+            ];
+      })
+    );
   } finally {
     await resource.close();
   }
@@ -78,6 +103,16 @@ test("an operator runs a backtest and replays its trades", async ({ page }) => {
   await expect(report.getByText("Initial deposit")).toBeVisible();
   await expect(report.getByText("25,000.00")).toBeVisible();
   await expect(report.getByText("Maximal drawdown")).toBeVisible();
+  // The run was sent without a benchmark: the page compares it with the stored SPY closes.
+  const market = report.getByRole("region", { name: "Against SPY" });
+  await expect(market.getByText("Beta to SPY")).toBeVisible();
+  await expect(
+    market.getByText(/^-?\d+\.\d{2}% \(t -?\d+\.\d\)$/u)
+  ).toBeVisible();
+  await expect(market.getByText("1,307", { exact: true })).toBeVisible();
+  await expect(
+    market.getByText(/1971-03-02 to 1971-03-03 \(2 days\)/u)
+  ).toBeVisible();
   // The trade table and the replay sit on the "Trades Log" tab; Performance opens first.
   await report.getByRole("tab", { name: "Trades Log" }).click();
   const rows = report

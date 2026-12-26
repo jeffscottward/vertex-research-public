@@ -29580,6 +29580,180 @@
                         }
                       ]
                     },
+                    "marketEdge": {
+                      "anyOf": [
+                        {
+                          "properties": {
+                            "edge": {
+                              "anyOf": [
+                                {
+                                  "properties": {
+                                    "alphaPerYear": {
+                                      "type": "number"
+                                    },
+                                    "beta": {
+                                      "type": "number"
+                                    },
+                                    "observations": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "tStat": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "years": {
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "alphaPerYear",
+                                    "observations",
+                                    "tStat",
+                                    "years",
+                                    "beta"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "missing": {
+                              "properties": {
+                                "days": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "gaps": {
+                                  "items": {
+                                    "properties": {
+                                      "days": {
+                                        "maximum": 9007199254740991,
+                                        "minimum": -9007199254740991,
+                                        "type": "integer"
+                                      },
+                                      "from": {
+                                        "type": "string"
+                                      },
+                                      "to": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "days",
+                                      "from",
+                                      "to"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "maxItems": 20,
+                                  "type": "array"
+                                },
+                                "gapsTotal": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "runDays": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "days",
+                                "gaps",
+                                "gapsTotal",
+                                "runDays"
+                              ],
+                              "type": "object"
+                            },
+                            "reason": {
+                              "anyOf": [
+                                {
+                                  "enum": [
+                                    "no-benchmark",
+                                    "different-dates",
+                                    "too-short",
+                                    "flat",
+                                    "benchmark-gaps",
+                                    "no-equity",
+                                    "not-daily"
+                                  ],
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "shared": {
+                              "anyOf": [
+                                {
+                                  "properties": {
+                                    "from": {
+                                      "type": "string"
+                                    },
+                                    "returns": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "to": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "from",
+                                    "returns",
+                                    "to"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "sourceReason": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "symbol": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "edge",
+                            "missing",
+                            "reason",
+                            "shared",
+                            "sourceReason",
+                            "symbol"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "maxDrawdown": {
                       "anyOf": [
                         {
@@ -33856,6 +34030,180 @@
                               "required": [
                                 "in_sample",
                                 "out_of_sample"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "marketEdge": {
+                          "anyOf": [
+                            {
+                              "properties": {
+                                "edge": {
+                                  "anyOf": [
+                                    {
+                                      "properties": {
+                                        "alphaPerYear": {
+                                          "type": "number"
+                                        },
+                                        "beta": {
+                                          "type": "number"
+                                        },
+                                        "observations": {
+                                          "maximum": 9007199254740991,
+                                          "minimum": -9007199254740991,
+                                          "type": "integer"
+                                        },
+                                        "tStat": {
+                                          "anyOf": [
+                                            {
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "years": {
+                                          "type": "number"
+                                        }
+                                      },
+                                      "required": [
+                                        "alphaPerYear",
+                                        "observations",
+                                        "tStat",
+                                        "years",
+                                        "beta"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "missing": {
+                                  "properties": {
+                                    "days": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "gaps": {
+                                      "items": {
+                                        "properties": {
+                                          "days": {
+                                            "maximum": 9007199254740991,
+                                            "minimum": -9007199254740991,
+                                            "type": "integer"
+                                          },
+                                          "from": {
+                                            "type": "string"
+                                          },
+                                          "to": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "days",
+                                          "from",
+                                          "to"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      "maxItems": 20,
+                                      "type": "array"
+                                    },
+                                    "gapsTotal": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "runDays": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [
+                                    "days",
+                                    "gaps",
+                                    "gapsTotal",
+                                    "runDays"
+                                  ],
+                                  "type": "object"
+                                },
+                                "reason": {
+                                  "anyOf": [
+                                    {
+                                      "enum": [
+                                        "no-benchmark",
+                                        "different-dates",
+                                        "too-short",
+                                        "flat",
+                                        "benchmark-gaps",
+                                        "no-equity",
+                                        "not-daily"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "shared": {
+                                  "anyOf": [
+                                    {
+                                      "properties": {
+                                        "from": {
+                                          "type": "string"
+                                        },
+                                        "returns": {
+                                          "maximum": 9007199254740991,
+                                          "minimum": -9007199254740991,
+                                          "type": "integer"
+                                        },
+                                        "to": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "from",
+                                        "returns",
+                                        "to"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "sourceReason": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "symbol": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "edge",
+                                "missing",
+                                "reason",
+                                "shared",
+                                "sourceReason",
+                                "symbol"
                               ],
                               "type": "object"
                             },
@@ -91804,6 +92152,173 @@
                     "id": {
                       "type": "string"
                     },
+                    "marketEdge": {
+                      "properties": {
+                        "edge": {
+                          "anyOf": [
+                            {
+                              "properties": {
+                                "alphaPerYear": {
+                                  "type": "number"
+                                },
+                                "beta": {
+                                  "type": "number"
+                                },
+                                "observations": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "tStat": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "years": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "alphaPerYear",
+                                "observations",
+                                "tStat",
+                                "years",
+                                "beta"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "missing": {
+                          "properties": {
+                            "days": {
+                              "maximum": 9007199254740991,
+                              "minimum": -9007199254740991,
+                              "type": "integer"
+                            },
+                            "gaps": {
+                              "items": {
+                                "properties": {
+                                  "days": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": -9007199254740991,
+                                    "type": "integer"
+                                  },
+                                  "from": {
+                                    "type": "string"
+                                  },
+                                  "to": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "days",
+                                  "from",
+                                  "to"
+                                ],
+                                "type": "object"
+                              },
+                              "maxItems": 20,
+                              "type": "array"
+                            },
+                            "gapsTotal": {
+                              "maximum": 9007199254740991,
+                              "minimum": -9007199254740991,
+                              "type": "integer"
+                            },
+                            "runDays": {
+                              "maximum": 9007199254740991,
+                              "minimum": -9007199254740991,
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "days",
+                            "gaps",
+                            "gapsTotal",
+                            "runDays"
+                          ],
+                          "type": "object"
+                        },
+                        "reason": {
+                          "anyOf": [
+                            {
+                              "enum": [
+                                "no-benchmark",
+                                "different-dates",
+                                "too-short",
+                                "flat",
+                                "benchmark-gaps",
+                                "no-equity",
+                                "not-daily"
+                              ],
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "shared": {
+                          "anyOf": [
+                            {
+                              "properties": {
+                                "from": {
+                                  "type": "string"
+                                },
+                                "returns": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "to": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "from",
+                                "returns",
+                                "to"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "sourceReason": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "symbol": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "edge",
+                        "missing",
+                        "reason",
+                        "shared",
+                        "sourceReason",
+                        "symbol"
+                      ],
+                      "type": "object"
+                    },
                     "report": {
                       "anyOf": [
                         {
@@ -95929,6 +96444,173 @@
                     },
                     "id": {
                       "type": "string"
+                    },
+                    "marketEdge": {
+                      "properties": {
+                        "edge": {
+                          "anyOf": [
+                            {
+                              "properties": {
+                                "alphaPerYear": {
+                                  "type": "number"
+                                },
+                                "beta": {
+                                  "type": "number"
+                                },
+                                "observations": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "tStat": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "years": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "alphaPerYear",
+                                "observations",
+                                "tStat",
+                                "years",
+                                "beta"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "missing": {
+                          "properties": {
+                            "days": {
+                              "maximum": 9007199254740991,
+                              "minimum": -9007199254740991,
+                              "type": "integer"
+                            },
+                            "gaps": {
+                              "items": {
+                                "properties": {
+                                  "days": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": -9007199254740991,
+                                    "type": "integer"
+                                  },
+                                  "from": {
+                                    "type": "string"
+                                  },
+                                  "to": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "days",
+                                  "from",
+                                  "to"
+                                ],
+                                "type": "object"
+                              },
+                              "maxItems": 20,
+                              "type": "array"
+                            },
+                            "gapsTotal": {
+                              "maximum": 9007199254740991,
+                              "minimum": -9007199254740991,
+                              "type": "integer"
+                            },
+                            "runDays": {
+                              "maximum": 9007199254740991,
+                              "minimum": -9007199254740991,
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "days",
+                            "gaps",
+                            "gapsTotal",
+                            "runDays"
+                          ],
+                          "type": "object"
+                        },
+                        "reason": {
+                          "anyOf": [
+                            {
+                              "enum": [
+                                "no-benchmark",
+                                "different-dates",
+                                "too-short",
+                                "flat",
+                                "benchmark-gaps",
+                                "no-equity",
+                                "not-daily"
+                              ],
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "shared": {
+                          "anyOf": [
+                            {
+                              "properties": {
+                                "from": {
+                                  "type": "string"
+                                },
+                                "returns": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "to": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "from",
+                                "returns",
+                                "to"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "sourceReason": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "symbol": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "edge",
+                        "missing",
+                        "reason",
+                        "shared",
+                        "sourceReason",
+                        "symbol"
+                      ],
+                      "type": "object"
                     },
                     "report": {
                       "anyOf": [

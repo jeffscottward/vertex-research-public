@@ -322,6 +322,47 @@ describe("backtests workspace", () => {
     return expect(window.location.search).toBe("");
   });
 
+  it("compares a result without a benchmark with SPY", async () => {
+    window.history.replaceState(null, "", "/backtests?id=bt-1&tab=validation");
+    const panelOf = async (
+      marketEdge: BacktestGetOutput["backtest"]["marketEdge"]
+    ) => {
+      const result = detail();
+      result.backtest.marketEdge = marketEdge;
+      const container = await mount(
+        <BacktestsWorkspace
+          gateway={{
+            get: vi.fn(async () => result),
+            list: vi.fn(async () => []),
+          }}
+          initialBacktestId="bt-1"
+        />
+      );
+      const text = container.querySelector("[data-market-edge]")?.textContent;
+      await unmountAll();
+      return text;
+    };
+    // Null: the result has its own benchmark.
+    expect(await panelOf(null)).toBeUndefined();
+    expect(await panelOf(undefined)).toBeUndefined();
+    expect(
+      await panelOf({
+        edge: {
+          alphaPerYear: 0.021,
+          beta: 0.417,
+          observations: 781,
+          tStat: 1.34,
+          years: 15.1,
+        },
+        missing: { days: 0, gaps: [], gapsTotal: 0, runDays: 782 },
+        reason: null,
+        shared: { from: "2011-06-03", returns: 781, to: "2026-07-10" },
+        sourceReason: null,
+        symbol: "SPY",
+      })
+    ).toContain("Beta to SPY0.42");
+  });
+
   it("shows the Placebo tab only when the result has a rating evaluation", async () => {
     window.history.replaceState(null, "", "/backtests?id=bt-1&tab=placebo");
     const plain: BacktestsGateway = {

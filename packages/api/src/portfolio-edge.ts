@@ -15,7 +15,7 @@ const DAY_MS = 86_400_000;
 const YEAR_DAYS = 365.25;
 
 /** Series "share dates" when at least this share of the sparsest series' times is in all of them. */
-const SHARED_DATE_SHARE = 0.9;
+export const SHARED_DATE_SHARE = 0.9;
 /** An alpha needs at least this many returns and years. The years are a convention. */
 export const EDGE_MIN_OBSERVATIONS = PORTFOLIO_RISK_MIN_OBSERVATIONS;
 export const EDGE_MIN_YEARS = 3;

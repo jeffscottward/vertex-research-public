@@ -10,6 +10,7 @@ import {
   type AgentOpsRepository,
   type BacktestResultsRepository,
   type MarketBarsRepository,
+  type MarketDailySeriesRepository,
   type BacktestTrialLedger,
   type BacktestResultSummary,
   type Repositories,
@@ -218,6 +219,7 @@ const clientFor = (
     researchPapers?: ResearchPapersRepository;
     backtestResults?: BacktestResultsRepository;
     marketBars?: MarketBarsRepository;
+    marketDailySeries?: MarketDailySeriesRepository;
   }>
 ) => {
   const repositories: Repositories = {
@@ -551,6 +553,148 @@ describe("agentOps.backtests procedures", () => {
       "VALIDATION_ERROR",
       422
     );
+  });
+});
+
+describe("agentOps.backtests against SPY", () => {
+  const BETA = 1.000_386_753_940_062_4;
+  // 209 weekly Friday closes from 2020-01-03, and an equity that follows them with its own noise.
+  const days = Array.from({ length: 209 }, (_, index) =>
+    new Date(Date.UTC(2020, 0, 3 + index * 7)).toISOString().slice(0, 10)
+  );
+  const close = days.map((_, index) => 100 + index + 5 * Math.sin(index));
+  const equity = days.map((t, index) => ({
+    equity: (close[index] as number) * (100 + 3 * Math.cos(index * 2)),
+    t,
+  }));
+  const record = (overrides: object) => ({
+    ...validRecord(),
+    equity,
+    folds: [],
+    isSplit: undefined,
+    periodEnd: days.at(-1) as string,
+    periodStart: days[0] as string,
+    trades: [],
+    ...overrides,
+  });
+  const setup = () => {
+    // Like the store, it answers only the days of the range.
+    const loadSeries = vi.fn(
+      async (_ids: readonly string[], range: { from: string; to: string }) => {
+        const keep = days.flatMap((day, index) =>
+          day >= range.from && day <= range.to ? [index] : []
+        );
+        const none = keep.map(() => null);
+        return new Map([
+          [
+            "SPY",
+            {
+              adjClose: none,
+              close: keep.map((index) => close[index] as number),
+              dates: keep.map((index) => days[index] as string),
+              high: none,
+              low: none,
+              open: none,
+            },
+          ],
+        ]);
+      }
+    );
+    const client = clientFor(session("operator"), {
+      agentOps: memoryAgentOps([task()]),
+      backtestResults: memoryBacktests(["task-1"]),
+      marketDailySeries: {
+        loadSeries,
+      } as unknown as MarketDailySeriesRepository,
+    });
+    const detailOf = async (overrides: object) => {
+      const recorded = await client.agentOps.backtests.record(
+        record(overrides)
+      );
+      expect(recorded).not.toHaveProperty("marketEdge");
+      return (await client.agentOps.backtests.get({ id: recorded.id }))
+        .backtest;
+    };
+    return { detailOf, loadSeries };
+  };
+
+  it("keeps the numbers of a result with its own benchmark and reads no SPY closes", async () => {
+    const { detailOf, loadSeries } = setup();
+    const points = days.map((t, index) => ({
+      equity: close[index] as number,
+      t,
+    }));
+    const backtest = await detailOf({
+      benchmark: { label: "Agent SPY", points },
+    });
+    expect(backtest.marketEdge).toBeNull();
+    expect(loadSeries).not.toHaveBeenCalled();
+    // Computed with the code before the SPY comparison existed.
+    expect(backtest.analytics.benchmark?.beta).toBeCloseTo(BETA, 10);
+    expect(backtest.analytics.benchmark?.alphaAnnual).toBeCloseTo(
+      0.027_796_521_406_213_34,
+      10
+    );
+    expect(backtest.analytics.benchmark?.correlation).toBeCloseTo(
+      0.478_136_584_953_017_8,
+      10
+    );
+    expect(backtest.analytics.benchmark?.benchmarkReturn).toBeCloseTo(
+      2.110_453_396_509_553_3,
+      10
+    );
+  });
+
+  it("compares a result without a benchmark with the stored SPY closes", async () => {
+    const { detailOf, loadSeries } = setup();
+    const byDate = await detailOf({});
+    expect(byDate.benchmark).toBeNull();
+    expect(byDate.marketEdge).toMatchObject({
+      edge: { observations: 208 },
+      missing: { days: 0 },
+      reason: null,
+      symbol: "SPY",
+    });
+    // Both regressions agree on the beta of the same two series.
+    expect(byDate.marketEdge?.edge?.beta).toBeCloseTo(BETA, 10);
+    // Equity stamped from the New York close on is the same daily series, also in the evening,
+    // when it is already the next day in UTC.
+    for (const clock of ["16:00:00", "21:30:00"]) {
+      const stamped = await detailOf({
+        equity: equity.map((point) => ({
+          ...point,
+          t: `${point.t}T${clock}-05:00`,
+        })),
+      });
+      expect(stamped.marketEdge).toEqual(byDate.marketEdge);
+    }
+    const short = await detailOf({ equity: equity.slice(0, 30) });
+    expect(short.marketEdge).toMatchObject({
+      edge: null,
+      reason: "too-short",
+      shared: { returns: 29 },
+    });
+    loadSeries.mockClear();
+    const none = await detailOf({ equity: [] });
+    expect(none.marketEdge).toMatchObject({ edge: null, reason: "no-equity" });
+    const atOpen = await detailOf({
+      equity: equity.map((point) => ({
+        ...point,
+        t: `${point.t}T09:30:00-05:00`,
+      })),
+    });
+    expect(atOpen.marketEdge).toMatchObject({
+      edge: null,
+      reason: "not-daily",
+    });
+    expect(loadSeries).not.toHaveBeenCalled();
+    // A failing store never fails the read.
+    loadSeries.mockRejectedValueOnce(new Error("down"));
+    expect((await detailOf({})).marketEdge).toMatchObject({
+      edge: null,
+      reason: "no-benchmark",
+      sourceReason: expect.stringMatching(/fail/iu),
+    });
   });
 });
 

@@ -11,6 +11,7 @@ import {
   MCP_TOOLS,
   type McpHttpOptions,
   presentBacktest,
+  presentBacktestRun,
   presentedApiKey,
   presentGexContext,
   presentMarketNotes,
@@ -825,6 +826,17 @@ describe("callMcpTool", () => {
     });
     const noFlow = { context, exposure: value.exposure, flow: null };
     return expect(presentGexContext(noFlow)).toBe(noFlow);
+  });
+
+  it("leaves the comparison with SPY out of a backtest run", async () => {
+    const result = await callMcpTool(
+      "backtest_runs_get",
+      { id: "r" },
+      okCall({ id: "r", marketEdge: { symbol: "SPY" }, report: null })
+    );
+    expect(result["structuredContent"]).toEqual({ id: "r", report: null });
+    expect(presentBacktestRun(null)).toBeNull();
+    expect(presentBacktestRun("text")).toBe("text");
   });
 
   it("strips the MCP-only includeSeries flag before calling backtests.get", async () => {

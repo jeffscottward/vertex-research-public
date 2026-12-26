@@ -78,6 +78,7 @@ import { loadBenchmark } from "./benchmark-prices.ts";
 import type { ApiContext } from "./context.ts";
 import { comparisonQueueFor } from "./engine-comparison.ts";
 import { COMPARISON_QUEUE_ERROR, columnsFor } from "./instant-backtest.ts";
+import { loadRunMarketEdge } from "./market-benchmark.ts";
 import { requireOperator } from "./operator-access.ts";
 import {
   loadSectorQuadrants,
@@ -659,7 +660,18 @@ const get = api.backtestRuns.get
       )
         run = (await dependencies.runs.get(run.id)) ?? run;
     }
-    return toOutput(run);
+    const output = toOutput(run);
+    if (output.report === null) return output;
+    return {
+      ...output,
+      marketEdge: await loadRunMarketEdge(
+        dependencies.marketDailySeries,
+        output.report.equity.map((point) => ({
+          t: point.t,
+          value: point.equity,
+        }))
+      ),
+    };
   });
 
 const list = api.backtestRuns.list
