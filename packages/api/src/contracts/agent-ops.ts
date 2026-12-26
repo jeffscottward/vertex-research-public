@@ -1,6 +1,7 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
+import { RunMarketEdgeSchema } from "./market-edge.ts";
 import { TradeConcentrationAuditSchema } from "./stress-audit.ts";
 // Workspace-scoped agent operations ledger and research paper library.
 // Any authenticated session reads and writes; rows carry no owner. No orders, intents or execution linkage.
@@ -989,6 +990,8 @@ export const BacktestResultSchema = z.object({
       points: z.array(z.object({ t: z.string(), equity: z.number() })),
     })
     .nullable(),
+  // Only from `backtests.get`: the equity against SPY; null when the result has its own benchmark.
+  marketEdge: RunMarketEdgeSchema.nullable().optional(),
   analytics: BacktestAnalyticsSchema,
   folds: z.array(
     z.object({

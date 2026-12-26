@@ -59,6 +59,7 @@ import {
   type BacktestsGateway,
 } from "./agent-ops-client.tsx";
 import { tabKeyTarget } from "./optimizations-model.ts";
+import { RunMarketEdgePanel } from "./run-market-edge.tsx";
 
 // Chart package code loads only when a detail view with series data is open.
 const LazyBacktestSeriesChart = lazy(async () => ({
@@ -737,6 +738,10 @@ const BacktestDetail = ({
               </h3>
               <BenchmarkStats backtest={backtest} />
             </section>
+            {backtest.marketEdge === undefined ||
+            backtest.marketEdge === null ? null : (
+              <RunMarketEdgePanel marketEdge={backtest.marketEdge} />
+            )}
             <SplitTable backtest={backtest} />
             <FoldsTable backtest={backtest} />
           </>

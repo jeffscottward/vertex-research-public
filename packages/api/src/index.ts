@@ -187,6 +187,7 @@ export {
 export * from "./contracts/market-context.ts";
 export * from "./contracts/intraday-planner.ts";
 export * from "./contracts/market-data.ts";
+export * from "./contracts/market-edge.ts";
 export * from "./contracts/market-health.ts";
 export * from "./contracts/market-news.ts";
 export * from "./contracts/market-notes.ts";

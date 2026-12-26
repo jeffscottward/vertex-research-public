@@ -1,0 +1,114 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1200 520"
+  role="img"
+  aria-label="Before: a backtest page shows an equity curve and no comparison. After: the same page compares the run with stored SPY closes and shows beta, alpha with t, returns and years. A gap in the SPY closes stays a gap and is listed with its dates."
+  font-family="Public Sans, Manrope, sans-serif"
+>
+  <rect width="1200" height="520" fill="#111214" />
+  <text x="40" y="46" fill="#e8e6e1" font-size="24" font-weight="700">
+    Backtest detail, no benchmark sent
+  </text>
+  <text x="1160" y="46" fill="#9a978f" font-size="15" text-anchor="end">
+    MOCK: shapes and values are illustrations
+  </text>
+  <text x="40" y="90" fill="#9a978f" font-size="18">Before</text>
+  <rect
+    x="40"
+    y="105"
+    width="380"
+    height="370"
+    rx="14"
+    fill="#191b1f"
+    stroke="#33363d"
+  />
+  <polyline
+    points="65,330 105,310 145,322 185,280 225,290 265,245 305,255 345,205 395,185"
+    fill="none"
+    stroke="#d4af37"
+    stroke-width="4"
+  />
+  <circle
+    cx="230"
+    cy="410"
+    r="30"
+    fill="none"
+    stroke="#6b6e76"
+    stroke-width="3"
+    stroke-dasharray="7 6"
+  />
+  <text x="230" y="419" fill="#9a978f" font-size="28" text-anchor="middle">
+    ?
+  </text>
+  <text x="230" y="462" fill="#9a978f" font-size="16" text-anchor="middle">
+    Only market return, or more?
+  </text>
+  <path d="M440 290 h60" stroke="#d4af37" stroke-width="4" />
+  <path d="M498 278 l20 12 -20 12z" fill="#d4af37" />
+  <text x="540" y="90" fill="#d4af37" font-size="18">After</text>
+  <rect
+    x="540"
+    y="105"
+    width="620"
+    height="370"
+    rx="14"
+    fill="#191b1f"
+    stroke="#d4af37"
+  />
+  <polyline
+    points="565,300 605,280 645,292 685,250 725,260 765,215 805,225 845,175 895,155"
+    fill="none"
+    stroke="#d4af37"
+    stroke-width="4"
+  />
+  <polyline
+    points="565,305 605,298 645,304 685,284"
+    fill="none"
+    stroke="#b9bdc7"
+    stroke-width="3"
+  />
+  <polyline
+    points="765,262 805,268 845,240 895,232"
+    fill="none"
+    stroke="#b9bdc7"
+    stroke-width="3"
+  />
+  <rect x="690" y="135" width="70" height="185" fill="#c2574b" opacity="0.18" />
+  <text x="725" y="345" fill="#e0897f" font-size="15" text-anchor="middle">
+    gap stays a gap,
+  </text>
+  <text x="725" y="364" fill="#e0897f" font-size="15" text-anchor="middle">
+    dates are listed
+  </text>
+  <text x="905" y="160" fill="#d4af37" font-size="15">run</text>
+  <text x="905" y="237" fill="#b9bdc7" font-size="15">SPY</text>
+  <g font-size="17" fill="#e8e6e1">
+    <text x="965" y="150" fill="#9a978f">Beta</text>
+    <rect x="965" y="160" width="170" height="10" rx="5" fill="#33363d" />
+    <rect x="965" y="160" width="75" height="10" rx="5" fill="#b9bdc7" />
+    <text x="965" y="215" fill="#9a978f">Alpha per year, t</text>
+    <rect x="965" y="225" width="170" height="10" rx="5" fill="#33363d" />
+    <rect x="965" y="225" width="50" height="10" rx="5" fill="#d4af37" />
+    <path d="M1105 219 v22" stroke="#e8e6e1" stroke-width="2" />
+    <text x="1105" y="260" font-size="13" text-anchor="middle" fill="#9a978f">
+      t of 3
+    </text>
+    <text x="965" y="300" fill="#9a978f">Returns</text>
+    <g fill="#b9bdc7">
+      <rect x="965" y="312" width="8" height="24" />
+      <rect x="979" y="318" width="8" height="18" />
+      <rect x="993" y="308" width="8" height="28" />
+      <rect x="1007" y="322" width="8" height="14" />
+      <rect x="1021" y="312" width="8" height="24" />
+      <rect x="1035" y="316" width="8" height="20" />
+    </g>
+    <text x="965" y="380" fill="#9a978f">Years</text>
+    <path d="M965 400 h170" stroke="#b9bdc7" stroke-width="3" />
+    <g fill="#b9bdc7">
+      <circle cx="965" cy="400" r="5" />
+      <circle cx="1022" cy="400" r="5" />
+      <circle cx="1079" cy="400" r="5" />
+      <circle cx="1135" cy="400" r="5" />
+    </g>
+  </g>
+</svg>

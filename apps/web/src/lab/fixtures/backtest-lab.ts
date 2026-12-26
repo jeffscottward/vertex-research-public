@@ -22,6 +22,7 @@ import {
   type InstantBacktestRunInput,
   type InstantBacktestRunOutput,
   type InstantBacktestSeries,
+  type RunMarketEdge,
   type SetupReplayOccurrence,
   type SetupReplayPreset,
   type SetupReplayRunInput,
@@ -229,12 +230,34 @@ const reportOf = (symbol: string, capital: number): BacktestRunReportOutput => {
 /** A finished fake run: its report is always present. */
 type LabRun = BacktestRun & Readonly<{ report: BacktestRunReportOutput }>;
 
+/** Fake comparison with SPY, with one gap in the closes. */
+const labMarketEdge: RunMarketEdge = {
+  edge: {
+    alphaPerYear: 0.021,
+    beta: 0.42,
+    observations: 781,
+    tStat: 1.3,
+    years: 15.1,
+  },
+  missing: {
+    days: 3,
+    gaps: [{ days: 3, from: "2020-03-06", to: "2020-03-20" }],
+    gapsTotal: 1,
+    runDays: 785,
+  },
+  reason: null,
+  shared: { from: "2011-06-03", returns: 781, to: "2026-07-10" },
+  sourceReason: null,
+  symbol: "SPY",
+};
+
 const runOf = (symbol: string, index: number): LabRun => ({
   createdAt: at(index + 1),
   engineVersion: "instant-2",
   error: null,
   finishedAt: at(index + 1),
   id: `lab-run-${symbol.replace("=F", "").toLowerCase()}`,
+  marketEdge: labMarketEdge,
   report: reportOf(symbol, 10_000),
   spec: {
     costBps: 2,

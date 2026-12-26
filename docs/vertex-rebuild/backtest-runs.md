@@ -1,6 +1,6 @@
 # Backtest runs
 
-Updated: 2026-11-05. Research and paper use only. Nothing in this feature creates, routes or simulates broker orders.
+Updated: 2026-12-26. Research and paper use only. Nothing in this feature creates, routes or simulates broker orders.
 
 ## Purpose
 
@@ -13,6 +13,7 @@ An operator or an agent queues a backtest of a rule over a date range of stored 
 | oRPC contract `backtestRuns.submit`, `backtestRuns.get`, `backtestRuns.list` | `packages/api/src/contracts/backtest-runs.ts` |
 | Procedures, execution, revision hash | `packages/api/src/server/backtest-runs.ts` |
 | Report and metrics (pure) | `packages/api/src/backtest-run-report.ts` |
+| Comparison with SPY (pure), closes, panel | `packages/api/src/run-market-edge.ts`, `packages/api/src/server/market-benchmark.ts`, `apps/web/src/components/portal/run-market-edge.tsx` |
 | Engine (shared with the instant backtest) | `packages/api/src/instant-backtest-engine.ts` |
 | Nautilus engine worker procedures `backtestRuns.engine.claim` (with `max`: a batch), `complete`, `completeMany`, `fail` | `packages/api/src/server/backtest-run-engine.ts`, worker `scripts/backtest-worker/nautilus-worker.ts`, see [nautilus-backtest-engine.md](nautilus-backtest-engine.md#backtest-runs-on-nautilus) |
 | Cost profiles and presets (pure), contract schema | `packages/api/src/backtest-costs.ts`, `packages/api/src/contracts/backtest-cost-profiles.ts` |
@@ -44,6 +45,24 @@ The repository changes only `status`, timing, `error` and `report`. The spec, th
 Money values use the initial capital (default 10,000). The metrics are: initial deposit, final equity, total net profit, gross profit and loss, profit factor, expected payoff (net profit per trade), absolute drawdown (initial capital minus the lowest equity), maximal drawdown in money and percent of the running peak, recovery factor, Sharpe and Sortino ratios (per-bar returns, risk-free rate 0), trade counts and win rate, largest and average profit and loss trades, maximum consecutive wins, maximum consecutive losses (the longest losing streak and its money), maximal consecutive loss (the most negative losing streak and its trade count), total return, CAGR, exposure and buy-and-hold return. A trade with zero profit ends both streaks.
 
 The equity, drawdown and price series have at most 2,000 points each; a run of more than 2,000 daily bars keeps the last bar of each UTC week, so long runs store the same days and can be compared; metrics always use every bar. The stored trade list has at most 5,000 trades (`tradesTruncated` marks a longer list). The page shows the metrics, equity and drawdown charts, the trade table and a trade-by-trade replay: the close price with the entry and exit of each trade up to the selected step.
+
+## Against SPY
+
+`backtestRuns.get` adds `marketEdge` to a finished run: beta to SPY, alpha per year with its t, the number of returns and the years. The page shows it below the metrics. Nothing is stored, so older runs have it too. The formula, the minimum of 60 returns and 3 years, and the limits of the reading are those of [Portfolio Combos](portfolio-combos.md#what-each-run-adds) with the run as the only slot. Portfolio Combos also tests a run against the other runs, so its result can differ.
+
+`agentOps.backtests.get` gives the same field for a result that an agent sent without a benchmark (page `/backtests`, tab Validation). A result with its own benchmark keeps only that comparison, and `marketEdge` is null.
+
+| Case | What the page shows |
+| --- | --- |
+| A stored day of the run is an NYSE trading day without a stored SPY close | The dates of the gaps (the first 20). The day is left out of both series and never filled, so one return then covers the gap in both. |
+| SPY closes are missing on more than 10% of the trading days between the first and last shared day | The dates, no alpha |
+| The run starts before the first or ends after the last SPY close | The dates. The comparison is shorter. |
+| Fewer than 60 returns or 3 years | The number of returns and the days found, no alpha |
+| Fewer than 90% of the stored days have a SPY close for another reason, for example calendar month ends | No alpha |
+| Equity from inside the day | No alpha. A value counts as a close when it has a date only, New York midnight, or a time at or after the NYSE close, once per day. |
+| SPY closes not available | The reason. The run still opens. |
+
+The NYSE calendar has the holiday rules since 1998. Before that, a gap can be reported or missed on the few days where the rules differ.
 
 ## Cost profiles
 
