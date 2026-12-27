@@ -223,6 +223,16 @@ describe("VertexOrders screen", () => {
     expect(host.querySelector("form")).not.toBeNull();
   });
 
+  it("a cancel review closes the review of a new order", async () => {
+    const g = gateway();
+    await render(g);
+    await fillAndReview();
+    expect(host.querySelector('[aria-label="Order review"]')).not.toBeNull();
+    await click("Cancel…");
+    expect(host.querySelector('[aria-label="Order review"]')).toBeNull();
+    expect(host.textContent).toContain("Review cancel");
+  });
+
   it("cannot send twice while a send runs", async () => {
     const g = gateway();
     g.submit.mockReturnValueOnce(new Promise(() => undefined));
@@ -519,6 +529,8 @@ describe("market check in the order form", () => {
       );
       await render(g);
       await fillAndReview();
+      expect(button("Review order").disabled).toBe(true);
+      expect(button("Cancel…").disabled).toBe(true);
       await type("order-strike", "105");
       await type("order-symbol", "other");
       await act(async () => answer(review(true)));

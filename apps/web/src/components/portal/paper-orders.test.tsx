@@ -850,6 +850,13 @@ describe("PaperOrders component", () => {
       });
       expect(gw.reset).toHaveBeenCalledOnce();
       expect(review()).toBeNull();
+
+      await click("Vertical spread");
+      await submitForm();
+      expect(review()).not.toBeNull();
+      await click("Confirm & fill paper spread");
+      expect(gw.comboSubmit).toHaveBeenCalledOnce();
+      expect(review()).toBeNull();
     });
   });
 
