@@ -72,7 +72,7 @@ Not in this change: the two-minute life of the token, and the Confirm button tha
 |---|---|
 |The ticket is freed during a send, and a second order starts.|The hook knows only about previews. The send has its own busy state. New tests change a value during a send, for both dialogs (where the locked fields already prevent it) and for paper.|
 |An abandoned request leaves the ticket busy.|The hook reports "loading" only for the values on the screen. New tests change a value and review at once.|
-|One error in the hook affects five tickets.|A test with random steps compares the hook with a small model in every render. Deliberate errors in the hook and in the busy states must each fail a test.|
+|One error in the hook affects five tickets.|A test with random steps compares the hook with a small model after each step, and checks in every render that the preview is for the shown order. Deliberate errors in the hook and in the busy states must each fail a test.|
 |More preview requests reach the server.|A request starts only on a press. The server limits stay: 20 previews per minute for owner orders, shared with cancel previews, and 30 for paper. An abandoned request still counts. At the limit the ticket shows the refusal of the server.|
 
 Revert: revert the pull request. There is no data, migration or configuration.

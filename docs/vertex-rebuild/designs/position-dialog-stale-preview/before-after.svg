@@ -639,7 +639,7 @@
     x="56"
     y="702"
   >
-    Measured with the mock gateway of the unit tests on 823257038. No order
-    reached a broker.
+    Measured with the mock gateway of the unit tests: BEFORE on 823257038, AFTER
+    on this change. No order reached a broker.
   </text>
 </svg>
