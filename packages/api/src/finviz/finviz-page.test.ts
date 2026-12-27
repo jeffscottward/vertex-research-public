@@ -119,7 +119,7 @@ describe("parseFinvizStockPage", () => {
 
   it("treats a page without the ticker heading as a refusal", () => {
     expect(parseFinvizStockPage(FINVIZ_TEST_CHALLENGE, "ACME")).toEqual({
-      type: "not_a_stock_page",
+      type: "other_page",
     });
   });
 

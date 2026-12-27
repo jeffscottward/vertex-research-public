@@ -343,6 +343,7 @@ export {
   createFinvizRepository,
   type FinvizAcquireInput,
   type FinvizAcquireResult,
+  type FinvizPageSnapshotRow,
   type FinvizPause,
   type FinvizProblem,
   type FinvizRepository,

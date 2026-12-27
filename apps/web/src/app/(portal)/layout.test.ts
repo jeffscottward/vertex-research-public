@@ -349,6 +349,7 @@ describe("operator route filter", () =>
     expect(guest).not.toContain("/settings");
     expect(guest).not.toContain("/calendar");
     expect(guest).not.toContain("/valuation-screen");
+    expect(guest).not.toContain("/finviz");
     return expect(admin).toContain("/settings/administration");
   }));
 
@@ -384,6 +385,7 @@ describe("portal route manifests", () =>
       "/sector-rotation",
       "/deep-value",
       "/valuation-screen",
+      "/finviz",
       "/congress-trades",
       "/smart-money",
       "/insider-clusters",

@@ -1,4 +1,6 @@
 import {
+  FinvizIndustriesOutputSchema,
+  FinvizListOutputSchema,
   FinvizStockOutputSchema,
   MarketBarsOutputSchema,
   OptionsChainExpiriesOutputSchema,
@@ -19,6 +21,12 @@ describe("fake Finviz gateway", () => {
   it("returns contract-valid made-up data", async () => {
     const output = await createFakeFinvizGateway().stock({ symbol: "ACME" });
     expect(FinvizStockOutputSchema.parse(output)).toEqual(output);
+    for (const id of ["upgrades", "channel_up"] as const) {
+      const list = await createFakeFinvizGateway().list({ list: id });
+      expect(FinvizListOutputSchema.parse(list)).toEqual(list);
+    }
+    const industries = await createFakeFinvizGateway().industries();
+    expect(FinvizIndustriesOutputSchema.parse(industries)).toEqual(industries);
   });
 });
 

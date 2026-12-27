@@ -12,15 +12,13 @@ import {
   vi,
 } from "vitest";
 
-import { createFakeFinvizGateway, FAKE_NOW } from "./fake-gateways.ts";
 import {
   createBrowserFinvizGateway,
-  FINVIZ_BUSY_RETRIES,
   FINVIZ_BUSY_RETRY_MS,
   type FinvizGateway,
-  loadFinvizStock,
-} from "./finviz-client.ts";
-import { FinvizTab } from "./finviz-tab.tsx";
+} from "../finviz/finviz-client.ts";
+import { createFakeFinvizGateway, FAKE_NOW } from "./fake-gateways.ts";
+import { FinvizTab, type FinvizTabGateway } from "./finviz-tab.tsx";
 
 const testGlobal: typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean } =
   globalThis;
@@ -41,7 +39,7 @@ afterEach(async () => {
 const sample = async (): Promise<FinvizStockOutput> =>
   await createFakeFinvizGateway().stock({ symbol: "ACME" });
 
-const mount = async (gateway?: FinvizGateway) => {
+const mount = async (gateway?: FinvizTabGateway) => {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -301,23 +299,5 @@ describe("FinvizTab", () => {
     );
     expect(urls).toHaveLength(2);
     for (const url of urls) expect(url).toContain("finviz/stock");
-  });
-});
-
-describe("loadFinvizStock", () => {
-  it("stops asking when the server stays busy", async () => {
-    const stock = vi.fn<FinvizGateway["stock"]>(async () => {
-      throw failure("BUSY", "Another read");
-    });
-    const result = loadFinvizStock(
-      { stock },
-      "ACME",
-      new AbortController().signal
-    ).catch((error: unknown) => error);
-    await vi.advanceTimersByTimeAsync(
-      FINVIZ_BUSY_RETRIES * FINVIZ_BUSY_RETRY_MS
-    );
-    expect(await result).toMatchObject({ code: "BUSY" });
-    expect(stock).toHaveBeenCalledTimes(FINVIZ_BUSY_RETRIES + 1);
   });
 });

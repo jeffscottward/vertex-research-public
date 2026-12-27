@@ -78,6 +78,35 @@ describe("finviz repository (Postgres)", () => {
     expect(await repository().find("EME")).toBeNull();
   });
 
+  it("rolls back the list pages alone and applies them again", async () => {
+    const store = repository();
+    const page = "groups/industry";
+    await store.savePageProblem({ at: NOW, page, problem: "unreadable" });
+    const payload = { rows: [] };
+    await store.savePage({
+      at: after(1),
+      page,
+      payload,
+      source: "finviz_page",
+    });
+    await store.savePageProblem({ at: after(2), page, problem: "unreadable" });
+    expect(await store.findPage(page)).toEqual({
+      checkedAt: after(2),
+      fetchedAt: after(1),
+      page,
+      payload,
+      problem: "unreadable",
+      source: "finviz_page",
+    });
+    await postgres().query(readSql("rollback/0132_finviz_lists.down.sql"));
+    // The request gate and its pause stay.
+    expect(await acquire("after-rollback", NOW)).toMatchObject({
+      status: "acquired",
+    });
+    await postgres().query(readSql("migrations/0132_finviz_lists.sql"));
+    expect(await store.findPage(page)).toBeNull();
+  });
+
   it("gives the lease to one of many parallel requests", async () => {
     // The row exists, so only its lock keeps the requests apart.
     await acquire("parallel", after(-60));

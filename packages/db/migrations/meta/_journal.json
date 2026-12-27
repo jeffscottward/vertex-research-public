@@ -925,6 +925,13 @@
       "when": 1798350617432,
       "tag": "0131_finviz_source",
       "breakpoints": true
+    },
+    {
+      "idx": 132,
+      "version": "7",
+      "when": 1798400663373,
+      "tag": "0132_finviz_lists",
+      "breakpoints": true
     }
   ]
 }

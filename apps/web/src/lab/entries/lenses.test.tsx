@@ -77,6 +77,7 @@ const EXPECTED: Readonly<Record<string, readonly [string, string]>> = {
   "sector-rotation": ["Sector rotation", "Technology"],
   "smart-money": ["Smart money", "Demo large options trades (fake data)"],
   "valuation-screen": ["Valuation screen", "MNST Demo Co (fake)"],
+  finviz: ["Finviz lists", "ACME Example Inc"],
 };
 
 describe("lenses lab entries", () => {

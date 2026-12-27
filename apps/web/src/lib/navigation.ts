@@ -57,6 +57,7 @@ import {
   Repeat,
   Rewind,
   Scale,
+  ScanSearch,
   ScrollText,
   Server,
   Settings,
@@ -152,6 +153,7 @@ export const PORTAL_RESEARCH_NAVIGATION: readonly NavigationItem[] =
     { href: "/sector-rotation", icon: Orbit, label: "Sector rotation" },
     { href: "/deep-value", icon: Gem, label: "Deep value screen" },
     { href: "/valuation-screen", icon: Funnel, label: "Valuation screen" },
+    { href: "/finviz", icon: ScanSearch, label: "Finviz lists" },
     { href: "/congress-trades", icon: Landmark, label: "Congress trades" },
     { href: "/smart-money", icon: Coins, label: "Smart money" },
     { href: "/papers", icon: ScrollText, label: "Papers" },
@@ -202,11 +204,11 @@ export const PORTAL_SMART_MONEY: NavigationDisclosure = Object.freeze({
 });
 
 /**
- * Stock screens: the deep value and valuation screens under one collapsible sidebar entry, for the
+ * Stock screens: the deep value, valuation and Finviz pages under one collapsible sidebar entry, for the
  * same 1440x900 fit. The items stay in PORTAL_RESEARCH_NAVIGATION, adjacent.
  */
 const PORTAL_STOCK_SCREENS: NavigationDisclosure = Object.freeze({
-  hrefs: Object.freeze(["/deep-value", "/valuation-screen"]),
+  hrefs: Object.freeze(["/deep-value", "/valuation-screen", "/finviz"]),
   icon: Gem,
   id: "stock-screens",
   label: "Stock screens",
@@ -398,6 +400,7 @@ const VERTEX_PORTAL_ROUTE_PATHS = Object.freeze([
   "/sector-rotation",
   "/deep-value",
   "/valuation-screen",
+  "/finviz",
   "/congress-trades",
   "/smart-money",
   "/insider-clusters",
@@ -479,6 +482,7 @@ export const OPERATOR_PORTAL_ROUTE_PATHS = Object.freeze([
   "/sector-rotation",
   "/deep-value",
   "/valuation-screen",
+  "/finviz",
   "/congress-trades",
   "/smart-money",
   "/insider-clusters",

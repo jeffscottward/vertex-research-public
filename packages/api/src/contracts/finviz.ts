@@ -1,12 +1,19 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
+import {
+  FINVIZ_LIST_IDS,
+  FinvizIndustriesDetailSchema,
+  FinvizListDetailSchema,
+  FinvizListInputSchema,
+} from "./finviz-lists.ts";
 import { OptionsChainSymbolSchema } from "./options-chain.ts";
 
 // Finviz detail of one symbol (finviz.stock), shown on the Finviz tab of /stock/<SYMBOL>.
 // The server reads one public Finviz page on demand and keeps the parsed fields in Postgres.
 // Finviz data is licensed for personal use: operator sessions only, never a guest or an API key.
 // Research only: no value here is an input of a score, a size or an order.
+// finviz.list and finviz.industries read the list and group pages the same way: finviz-lists.ts.
 // See: docs/vertex-rebuild/designs/finviz-source/design.md.
 
 /** A stored copy younger than this is returned without a request to Finviz. */
@@ -113,16 +120,32 @@ export const FinvizStockInputSchema = z.object({
   symbol: OptionsChainSymbolSchema,
 });
 
-export const FinvizStockOutputSchema = z.object({
-  detail: FinvizStockDetailSchema,
+/** Where an answer comes from. Every Finviz procedure returns these four fields. */
+const provenance = {
   fetchedAt: timestamp,
   /** The source as the page names it, for example "Finviz public page". */
   sourceLabel: text(60),
   /** Why an old copy is shown, with the time of the next try. null: the copy is fresh. */
   staleReason: text(300).nullable(),
-  symbol: OptionsChainSymbolSchema,
-  /** The public Finviz page of the symbol. */
+  /** The public Finviz page that was read. */
   url: z.url(),
+};
+
+export const FinvizStockOutputSchema = z.object({
+  ...provenance,
+  detail: FinvizStockDetailSchema,
+  symbol: OptionsChainSymbolSchema,
+});
+
+export const FinvizListOutputSchema = z.object({
+  ...provenance,
+  detail: FinvizListDetailSchema,
+  list: z.enum(FINVIZ_LIST_IDS),
+});
+
+export const FinvizIndustriesOutputSchema = z.object({
+  ...provenance,
+  detail: FinvizIndustriesDetailSchema,
 });
 
 export type FinvizField = z.infer<typeof FinvizFieldSchema>;
@@ -130,6 +153,10 @@ export type FinvizSeries = z.infer<typeof FinvizSeriesSchema>;
 export type FinvizStockDetail = z.infer<typeof FinvizStockDetailSchema>;
 export type FinvizStockInput = z.input<typeof FinvizStockInputSchema>;
 export type FinvizStockOutput = z.infer<typeof FinvizStockOutputSchema>;
+export type FinvizListOutput = z.infer<typeof FinvizListOutputSchema>;
+export type FinvizIndustriesOutput = z.infer<
+  typeof FinvizIndustriesOutputSchema
+>;
 
 export const FINVIZ_API_ERRORS = {
   BAD_REQUEST: { message: "Invalid request", status: 400 },
@@ -161,4 +188,36 @@ const stock = oc
   .input(FinvizStockInputSchema)
   .output(FinvizStockOutputSchema);
 
-export const finvizContract = { stock } as const;
+// A list or group page has no "no such symbol" answer.
+const { NOT_FOUND: _notFound, ...PAGE_ERRORS } = FINVIZ_API_ERRORS;
+
+const listProcedure = oc
+  .errors(PAGE_ERRORS)
+  .route({
+    method: "GET",
+    operationId: "finviz.list",
+    path: "/finviz/list",
+    summary:
+      "First names of one ready-made Finviz list, with its total, for research (operator only, read on demand, kept for 1 hour)",
+    tags: ["Finviz"],
+  })
+  .input(FinvizListInputSchema)
+  .output(FinvizListOutputSchema);
+
+const industries = oc
+  .errors(PAGE_ERRORS)
+  .route({
+    method: "GET",
+    operationId: "finviz.industries",
+    path: "/finviz/industries",
+    summary:
+      "Finviz valuation and growth of each industry for research (operator only, read on demand, kept for 6 hours)",
+    tags: ["Finviz"],
+  })
+  .output(FinvizIndustriesOutputSchema);
+
+export const finvizContract = {
+  industries,
+  list: listProcedure,
+  stock,
+} as const;

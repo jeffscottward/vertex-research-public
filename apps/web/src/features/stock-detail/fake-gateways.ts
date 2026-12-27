@@ -1,8 +1,10 @@
 import {
+  FINVIZ_LISTS,
   blackScholes,
   computeOptionsExpectedMove,
   daysToExpiry,
   expiryCloseMs,
+  type FinvizListInput,
   type FinvizStockInput,
   type MarketBarsInput,
   type MarketBarsOutput,
@@ -18,7 +20,7 @@ import {
 } from "@darkfactory/api";
 
 import type { MarketDataGateway } from "../../components/portal/market-data-client.ts";
-import type { FinvizGateway } from "./finviz-client.ts";
+import type { FinvizGateway } from "../finviz/finviz-client.ts";
 import type { OptionsChainGateway } from "./options-chain-client.ts";
 
 // Deterministic DUMMY market data for tests and the /lab component browser. Prices, quotes,
@@ -493,6 +495,46 @@ export const createFakeMarketDataGateway = (
   });
 };
 
+/** One made-up row of a Finviz list. */
+const fakeFinvizRow = (ticker: string, index: number) => ({
+  analystActions: [
+    {
+      action: "Upgrade",
+      date: "11/03/2026",
+      firm: "Example Bank",
+      rating: "Hold → Buy",
+    },
+  ],
+  averageVolume: 1_200_000,
+  change: 4.25 - index * 2,
+  country: "USA",
+  exchange: "NASD",
+  industry: "Example Machines",
+  marketCap: 2_400_000_000 / (index + 1),
+  name: `${ticker} Example Inc`,
+  price: cents(fakeSpot(ticker)),
+  ticker,
+  volume: 6_000_000 - index * 900_000,
+});
+
+/** One made-up industry. */
+const fakeFinvizIndustry = (name: string, index: number) => ({
+  change: 0.8 - index * 0.5,
+  epsNext5Y: 12.5 + index,
+  epsPast5Y: 9.1 - index * 4,
+  forwardPe: 16.4 + index,
+  marketCap: 820_000_000_000 / (index + 1),
+  name,
+  pb: 3.1 + index / 2,
+  pc: 14.2,
+  pe: index === 2 ? null : 19.8 + index * 3,
+  peg: 1.4,
+  pfcf: 21.3,
+  ps: 2.2 + index / 4,
+  salesPast5Y: 7.7,
+  volume: 84_000_000,
+});
+
 /** Finviz detail of a symbol with made-up values. */
 export const createFakeFinvizGateway = (): FinvizGateway => {
   const points = (values: readonly number[]) =>
@@ -507,7 +549,47 @@ export const createFakeFinvizGateway = (): FinvizGateway => {
     label,
     value,
   });
+  const provenance = {
+    fetchedAt: FAKE_NOW.toISOString(),
+    sourceLabel: "Made-up Finviz data",
+    staleReason: null,
+  };
   return Object.freeze({
+    industries: async () => ({
+      ...provenance,
+      detail: {
+        rows: ["Example Airlines", "Example Banks", "Example Software"].map(
+          fakeFinvizIndustry
+        ),
+      },
+      url: "https://finviz.com/groups?g=industry&v=120&o=name",
+    }),
+    list: ({ list }: FinvizListInput) => {
+      const { kind, path } = FINVIZ_LISTS[list];
+      return Promise.resolve({
+        ...provenance,
+        detail: {
+          rows: ["ACME", "BETA", "GAMA", "DLTA", "EPSN"]
+            .map(fakeFinvizRow)
+            .map((row) =>
+              kind === "quotes"
+                ? row
+                : {
+                    ...row,
+                    analystActions: [],
+                    averageVolume: null,
+                    change: null,
+                    exchange: "",
+                    price: null,
+                    volume: null,
+                  }
+            ),
+          total: 48,
+        },
+        list,
+        url: `https://finviz.com${path}`,
+      });
+    },
     stock: async ({ symbol }: FinvizStockInput) => ({
       detail: {
         analystActions: [
@@ -554,9 +636,7 @@ export const createFakeFinvizGateway = (): FinvizGateway => {
         tags: ["Industrials", "Example Industry", "USA", "NYSE"],
         unreadParts: [],
       },
-      fetchedAt: FAKE_NOW.toISOString(),
-      sourceLabel: "Made-up Finviz data",
-      staleReason: null,
+      ...provenance,
       symbol,
       url: `https://finviz.com/stock?t=${symbol}`,
     }),
