@@ -142666,6 +142666,862 @@
         ]
       }
     },
+    "/finviz/stock": {
+      "get": {
+        "operationId": "finviz.stock",
+        "parameters": [
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "in": "query",
+            "name": "symbol",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "properties": {
+                        "analystActions": {
+                          "items": {
+                            "properties": {
+                              "action": {
+                                "maxLength": 300,
+                                "type": "string"
+                              },
+                              "date": {
+                                "maxLength": 300,
+                                "type": "string"
+                              },
+                              "firm": {
+                                "maxLength": 300,
+                                "type": "string"
+                              },
+                              "rating": {
+                                "maxLength": 300,
+                                "type": "string"
+                              },
+                              "target": {
+                                "maxLength": 300,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "date",
+                              "firm",
+                              "rating",
+                              "target"
+                            ],
+                            "type": "object"
+                          },
+                          "maxItems": 20,
+                          "type": "array"
+                        },
+                        "fields": {
+                          "items": {
+                            "properties": {
+                              "hint": {
+                                "maxLength": 300,
+                                "type": "string"
+                              },
+                              "label": {
+                                "maxLength": 60,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "value": {
+                                "maxLength": 300,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "hint",
+                              "label",
+                              "value"
+                            ],
+                            "type": "object"
+                          },
+                          "maxItems": 120,
+                          "type": "array"
+                        },
+                        "financials": {
+                          "anyOf": [
+                            {
+                              "properties": {
+                                "annual": {
+                                  "properties": {
+                                    "eps": {
+                                      "items": {
+                                        "properties": {
+                                          "period": {
+                                            "maxLength": 12,
+                                            "minLength": 1,
+                                            "type": "string"
+                                          },
+                                          "value": {
+                                            "type": "number"
+                                          }
+                                        },
+                                        "required": [
+                                          "period",
+                                          "value"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      "maxItems": 12,
+                                      "type": "array"
+                                    },
+                                    "sales": {
+                                      "items": {
+                                        "properties": {
+                                          "period": {
+                                            "maxLength": 12,
+                                            "minLength": 1,
+                                            "type": "string"
+                                          },
+                                          "value": {
+                                            "type": "number"
+                                          }
+                                        },
+                                        "required": [
+                                          "period",
+                                          "value"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      "maxItems": 12,
+                                      "type": "array"
+                                    },
+                                    "shares": {
+                                      "items": {
+                                        "properties": {
+                                          "period": {
+                                            "maxLength": 12,
+                                            "minLength": 1,
+                                            "type": "string"
+                                          },
+                                          "value": {
+                                            "type": "number"
+                                          }
+                                        },
+                                        "required": [
+                                          "period",
+                                          "value"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      "maxItems": 12,
+                                      "type": "array"
+                                    }
+                                  },
+                                  "required": [
+                                    "eps",
+                                    "sales",
+                                    "shares"
+                                  ],
+                                  "type": "object"
+                                },
+                                "quarterly": {
+                                  "properties": {
+                                    "eps": {
+                                      "items": {
+                                        "properties": {
+                                          "period": {
+                                            "maxLength": 12,
+                                            "minLength": 1,
+                                            "type": "string"
+                                          },
+                                          "value": {
+                                            "type": "number"
+                                          }
+                                        },
+                                        "required": [
+                                          "period",
+                                          "value"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      "maxItems": 12,
+                                      "type": "array"
+                                    },
+                                    "sales": {
+                                      "items": {
+                                        "properties": {
+                                          "period": {
+                                            "maxLength": 12,
+                                            "minLength": 1,
+                                            "type": "string"
+                                          },
+                                          "value": {
+                                            "type": "number"
+                                          }
+                                        },
+                                        "required": [
+                                          "period",
+                                          "value"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      "maxItems": 12,
+                                      "type": "array"
+                                    },
+                                    "shares": {
+                                      "items": {
+                                        "properties": {
+                                          "period": {
+                                            "maxLength": 12,
+                                            "minLength": 1,
+                                            "type": "string"
+                                          },
+                                          "value": {
+                                            "type": "number"
+                                          }
+                                        },
+                                        "required": [
+                                          "period",
+                                          "value"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      "maxItems": 12,
+                                      "type": "array"
+                                    }
+                                  },
+                                  "required": [
+                                    "eps",
+                                    "sales",
+                                    "shares"
+                                  ],
+                                  "type": "object"
+                                }
+                              },
+                              "required": [
+                                "annual",
+                                "quarterly"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "heldBy": {
+                          "items": {
+                            "pattern": "^[A-Z][A-Z0-9-]{0,11}$",
+                            "type": "string"
+                          },
+                          "maxItems": 20,
+                          "type": "array"
+                        },
+                        "holders": {
+                          "properties": {
+                            "funds": {
+                              "items": {
+                                "properties": {
+                                  "name": {
+                                    "maxLength": 200,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "percent": {
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "percent"
+                                ],
+                                "type": "object"
+                              },
+                              "maxItems": 10,
+                              "type": "array"
+                            },
+                            "managers": {
+                              "items": {
+                                "properties": {
+                                  "name": {
+                                    "maxLength": 200,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "percent": {
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "percent"
+                                ],
+                                "type": "object"
+                              },
+                              "maxItems": 10,
+                              "type": "array"
+                            }
+                          },
+                          "required": [
+                            "funds",
+                            "managers"
+                          ],
+                          "type": "object"
+                        },
+                        "insiderTrades": {
+                          "items": {
+                            "properties": {
+                              "cost": {
+                                "maxLength": 300,
+                                "type": "string"
+                              },
+                              "date": {
+                                "maxLength": 300,
+                                "type": "string"
+                              },
+                              "filingUrl": {
+                                "anyOf": [
+                                  {
+                                    "maxLength": 300,
+                                    "pattern": "^https:\\/\\/www\\.sec\\.gov\\/[\\w./-]+$",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "name": {
+                                "maxLength": 300,
+                                "type": "string"
+                              },
+                              "relationship": {
+                                "maxLength": 300,
+                                "type": "string"
+                              },
+                              "shares": {
+                                "maxLength": 300,
+                                "type": "string"
+                              },
+                              "transaction": {
+                                "maxLength": 300,
+                                "type": "string"
+                              },
+                              "value": {
+                                "maxLength": 300,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "cost",
+                              "date",
+                              "filingUrl",
+                              "name",
+                              "relationship",
+                              "shares",
+                              "transaction",
+                              "value"
+                            ],
+                            "type": "object"
+                          },
+                          "maxItems": 20,
+                          "type": "array"
+                        },
+                        "name": {
+                          "maxLength": 200,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "peers": {
+                          "items": {
+                            "pattern": "^[A-Z][A-Z0-9-]{0,11}$",
+                            "type": "string"
+                          },
+                          "maxItems": 20,
+                          "type": "array"
+                        },
+                        "tags": {
+                          "items": {
+                            "maxLength": 120,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "maxItems": 8,
+                          "type": "array"
+                        },
+                        "unreadParts": {
+                          "items": {
+                            "enum": [
+                              "analystActions",
+                              "financials",
+                              "funds",
+                              "heldBy",
+                              "insiderTrades",
+                              "managers",
+                              "peers"
+                            ],
+                            "type": "string"
+                          },
+                          "maxItems": 7,
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "analystActions",
+                        "fields",
+                        "financials",
+                        "heldBy",
+                        "holders",
+                        "insiderTrades",
+                        "name",
+                        "peers",
+                        "tags",
+                        "unreadParts"
+                      ],
+                      "type": "object"
+                    },
+                    "fetchedAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "sourceLabel": {
+                      "maxLength": 60,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "staleReason": {
+                      "anyOf": [
+                        {
+                          "maxLength": 300,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "symbol": {
+                      "pattern": "^[A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?$",
+                      "type": "string"
+                    },
+                    "url": {
+                      "format": "uri",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail",
+                    "fetchedAt",
+                    "sourceLabel",
+                    "staleReason",
+                    "symbol",
+                    "url"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "BAD_REQUEST"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Invalid request",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 400
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "400"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "UNAUTHORIZED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Authentication required",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 401
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "401"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "FORBIDDEN"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Forbidden",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "403"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "NOT_FOUND"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Finviz has no page for this symbol. It covers stocks and ETFs listed on NYSE, NASDAQ and AMEX.",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 404
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "404"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "BUSY"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Another Finviz read is running",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 409
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "409"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "STORAGE_ERROR"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Finviz storage: database request failed; reload to retry",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "UNAVAILABLE"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Finviz could not be read",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "503"
+          }
+        },
+        "summary": "Finviz detail of one symbol for research (operator only, read on demand, kept for 6 hours)",
+        "tags": [
+          "Finviz"
+        ]
+      }
+    },
     "/flow/collect": {
       "post": {
         "operationId": "flow.collect",
