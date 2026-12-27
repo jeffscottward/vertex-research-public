@@ -223,6 +223,40 @@ describe("VertexOrders screen", () => {
     expect(host.querySelector("form")).not.toBeNull();
   });
 
+  it("a cancel review closes the review of a new order", async () => {
+    const g = gateway();
+    await render(g);
+    await fillAndReview();
+    expect(host.querySelector('[aria-label="Order review"]')).not.toBeNull();
+    await click("Cancel…");
+    expect(host.querySelector('[aria-label="Order review"]')).toBeNull();
+    expect(host.textContent).toContain("Review cancel");
+  });
+
+  it("cannot send twice while a send runs", async () => {
+    const g = gateway();
+    g.submit.mockReturnValueOnce(new Promise(() => undefined));
+    await render(g);
+    await fillAndReview();
+    await click("Send order");
+    expect(button("Send order").disabled).toBe(true);
+    expect(button("Back").disabled).toBe(true);
+    await click("Send order");
+    expect(g.submit).toHaveBeenCalledOnce();
+  });
+
+  it("names why a review failed and offers it again", async () => {
+    const g = gateway();
+    g.preview.mockRejectedValueOnce(new Error("Too many order requests"));
+    await render(g);
+    await fillAndReview();
+    expect(host.textContent).toContain("Too many order requests");
+    expect(button("Review order").disabled).toBe(false);
+    await click("Review order");
+    expect(host.textContent).not.toContain("Too many order requests");
+    expect(button("Send order")).toBeDefined();
+  });
+
   it("names why Premium % NLV is not computed: NLV not received, or not above zero", async () => {
     for (const [netLiquidation, cause] of [
       [null, "net liquidation not received from IBKR"],
@@ -482,7 +516,7 @@ describe("market check in the order form", () => {
     }
   });
 
-  it("checks the reviewed order, not a form that changed while the review loaded", async () => {
+  it("drops the review of a form that changed while it loaded, and checks the shown order", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       const g = gateway();
@@ -495,16 +529,20 @@ describe("market check in the order form", () => {
       );
       await render(g);
       await fillAndReview();
+      expect(button("Review order").disabled).toBe(true);
+      expect(button("Cancel…").disabled).toBe(true);
       await type("order-strike", "105");
       await type("order-symbol", "other");
       await act(async () => answer(review(true)));
       await act(async () => {
         await vi.advanceTimersByTimeAsync(600);
       });
-      expect(host.textContent).toContain("MOCKD 20280121 100 call");
+      expect(host.querySelector('[aria-label="Order review"]')).toBeNull();
+      expect(button("Send order")).toBeUndefined();
+      expect(button("Review order")?.disabled).toBe(false);
       expect(g.marketCheck).toHaveBeenLastCalledWith({
-        legs: [{ expiry: "20280121", right: "C", strike: 100 }],
-        symbol: "MOCKD",
+        legs: [{ expiry: "20280121", right: "C", strike: 105 }],
+        symbol: "OTHER",
       });
     } finally {
       vi.useRealTimers();

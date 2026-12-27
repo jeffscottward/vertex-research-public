@@ -20,6 +20,7 @@ import {
   OrderMarketPanel,
   useOrderMarketCheck,
 } from "./order-market-check.tsx";
+import { useOrderReview } from "./order-review.ts";
 import {
   type ComboDraft,
   comboLimit,
@@ -69,10 +70,19 @@ export const ComboOrderDialog = ({
   const [limit, setLimit] = useState(
     draft.limitPrice === null ? "" : String(draft.limitPrice)
   );
-  const [review, setReview] = useState<ComboPreview | null>(null);
+  const net = Number(limit);
+  const shown = toComboInput(draft, net);
+  const { ask, clear, loading, review } = useOrderReview(
+    shown,
+    (order) => gateway.comboPreview(order),
+    (failure) => setMessage(orderErrorMessage(failure))
+  );
   const [message, setMessage] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [sending, setSending] = useState(false);
+  const busy = sending || loading;
   const [sent, setSent] = useState(false);
+  // The fields keep the values that were sent; a failed send unlocks them.
+  const locked = sending || sent;
   const cancelRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -88,39 +98,37 @@ export const ComboOrderDialog = ({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const net = Number(limit);
   const valid = limit.trim() !== "" && Number.isFinite(net) && net !== 0;
   const amount = Math.round(net * draft.quantity * 100 * 100) / 100;
 
   const market = useOrderMarketCheck(
     gateway,
-    { ...toComboInput(draft, net), side: "BUY" },
+    { ...shown, side: "BUY" },
     review !== null
   );
 
   const run = async (step: () => Promise<void>) => {
-    setBusy(true);
+    setSending(true);
     setMessage(null);
     try {
       await step();
     } catch (error) {
       setMessage(orderErrorMessage(error));
     } finally {
-      setBusy(false);
+      setSending(false);
     }
   };
 
   const onMarketable = (next: boolean) => {
     setMarketable(next);
-    setReview(null);
     const value = comboLimit(draft.legs, next);
     if (value !== null) setLimit(String(value));
   };
 
-  const onReview = () =>
-    run(async () => {
-      setReview(await gateway.comboPreview(toComboInput(draft, net)));
-    });
+  const onReview = () => {
+    setMessage(null);
+    return ask();
+  };
 
   const onSend = (current: ComboPreview, token: string) =>
     run(async () => {
@@ -130,7 +138,7 @@ export const ComboOrderDialog = ({
         confirm: true,
       });
       setSent(true);
-      setReview(null);
+      clear();
       setMessage(`Order ${result.state} (${result.mode}): ${result.message}`);
     });
 
@@ -186,10 +194,8 @@ export const ComboOrderDialog = ({
             <Input
               id={`${titleId}-limit`}
               inputMode="decimal"
-              onChange={(event) => {
-                setLimit(event.target.value);
-                setReview(null);
-              }}
+              onChange={(event) => setLimit(event.target.value)}
+              readOnly={locked}
               step="0.01"
               type="number"
               value={limit}
@@ -199,6 +205,7 @@ export const ComboOrderDialog = ({
             <input
               checked={marketable}
               className="size-4"
+              disabled={locked}
               onChange={(event) => onMarketable(event.target.checked)}
               type="checkbox"
             />
@@ -206,12 +213,11 @@ export const ComboOrderDialog = ({
           </label>
           <OrderMarketPanel
             className="sm:min-h-[calc(24rem*var(--font-scale))]"
-            limit={String(review?.review.order.limitPrice ?? limit)}
+            limit={limit}
             locked={[review !== null, busy, sent].some(Boolean)}
             onUse={(chosen) => {
               setMarketable(false);
               setLimit(String(chosen));
-              setReview(null);
             }}
             state={market}
           />

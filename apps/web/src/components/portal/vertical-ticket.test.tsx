@@ -191,6 +191,71 @@ describe("VerticalTicket", () => {
     );
     await fill();
     expect(host.textContent).toContain("Too many order requests");
+    g.comboPreview.mockReturnValueOnce(new Promise(() => undefined));
+    await act(async () => button("Review vertical")?.click());
+    expect(host.textContent).not.toContain("Too many order requests");
+  });
+
+  it("drops the review of a form that changed while it loaded", async () => {
+    const g = gatewayWith(preview(allow));
+    let answer: () => void = () => undefined;
+    g.comboPreview.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = () => resolve(preview(allow));
+        })
+    );
+    await act(async () =>
+      root.render(
+        <VerticalTicket gateway={g} onPlaced={async () => undefined} />
+      )
+    );
+    await fill();
+    expect(button("Review vertical")?.disabled).toBe(true);
+    await type("vertical-netLimit", "3");
+    expect(button("Review vertical")?.disabled).toBe(false);
+    await act(async () => answer());
+    expect(host.querySelector('[aria-label="Vertical review"]')).toBeNull();
+    expect(button("Send vertical")).toBeUndefined();
+    expect(
+      host.querySelector<HTMLInputElement>("#vertical-netLimit")?.value
+    ).toBe("3");
+    await act(async () => button("Review vertical")?.click());
+    expect(g.comboPreview).toHaveBeenLastCalledWith({
+      ...input,
+      limitPrice: 3,
+    });
+    expect(button("Send vertical")).toBeDefined();
+  });
+
+  it("cannot send twice while a send runs", async () => {
+    const g = gatewayWith(preview(allow));
+    g.comboSubmit.mockReturnValueOnce(new Promise(() => undefined));
+    await act(async () =>
+      root.render(
+        <VerticalTicket gateway={g} onPlaced={async () => undefined} />
+      )
+    );
+    await fill();
+    await act(async () => button("Send vertical")?.click());
+    expect(button("Send vertical")?.disabled).toBe(true);
+    expect(button("Back")?.disabled).toBe(true);
+    await act(async () => button("Send vertical")?.click());
+    expect(g.comboSubmit).toHaveBeenCalledOnce();
+  });
+
+  it("names why a send failed and keeps the review", async () => {
+    const g = gatewayWith(preview(allow));
+    g.comboSubmit.mockRejectedValueOnce(new Error("Kill switch is on"));
+    await act(async () =>
+      root.render(
+        <VerticalTicket gateway={g} onPlaced={async () => undefined} />
+      )
+    );
+    await fill();
+    await act(async () => button("Send vertical")?.click());
+    expect(host.textContent).toContain("Kill switch is on");
+    expect(button("Send vertical")?.disabled).toBe(false);
   });
 
   it("names live mode and the live send button", async () => {

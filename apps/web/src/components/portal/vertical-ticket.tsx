@@ -12,6 +12,7 @@ import {
   OrderMarketPanel,
   useOrderMarketCheck,
 } from "./order-market-check.tsx";
+import { useOrderReview } from "./order-review.ts";
 import {
   orderErrorMessage,
   type VertexOrdersGateway,
@@ -79,35 +80,38 @@ export const VerticalTicket = ({
   onPlaced: () => Promise<void>;
 }>) => {
   const [form, setForm] = useState<VerticalForm>(EMPTY);
-  const [review, setReview] = useState<ComboPreview | null>(null);
+  const shown = toVerticalInput(form);
+  const { ask, clear, loading, review } = useOrderReview(
+    shown,
+    (order) => gateway.comboPreview(order),
+    (failure) => setMessage(orderErrorMessage(failure))
+  );
   const [message, setMessage] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [sending, setSending] = useState(false);
+  const busy = sending || loading;
 
-  // The review checks the order it shows, also when the form changed while the review was loading.
-  const checked = review?.review.order ?? toVerticalInput(form);
   const market = useOrderMarketCheck(
     gateway,
-    { legs: checked.legs, side: "BUY", symbol: checked.symbol },
+    { legs: shown.legs, side: "BUY", symbol: shown.symbol },
     review !== null
   );
 
   const run = async (step: () => Promise<void>) => {
-    setBusy(true);
+    setSending(true);
     setMessage(null);
     try {
       await step();
     } catch (error) {
       setMessage(orderErrorMessage(error));
     } finally {
-      setBusy(false);
+      setSending(false);
     }
   };
 
   const onReview = (event: FormEvent) => {
     event.preventDefault();
-    void run(async () => {
-      setReview(await gateway.comboPreview(toVerticalInput(form)));
-    });
+    setMessage(null);
+    void ask();
   };
 
   const onSend = (current: ComboPreview, confirmToken: string) =>
@@ -117,7 +121,7 @@ export const VerticalTicket = ({
         confirmToken,
         order: current.review.order,
       });
-      setReview(null);
+      clear();
       setForm(EMPTY);
       setMessage(
         `Vertical ${result.state} (${result.mode}): ${result.message}`
@@ -246,11 +250,7 @@ export const VerticalTicket = ({
             </ul>
           )}
           <div className="flex flex-wrap gap-3">
-            <Button
-              disabled={busy}
-              onClick={() => setReview(null)}
-              variant="outline"
-            >
+            <Button disabled={busy} onClick={clear} variant="outline">
               Back
             </Button>
             {review.confirmToken === null ? null : (
@@ -269,7 +269,7 @@ export const VerticalTicket = ({
           <div className="@container">
             <OrderMarketPanel
               className={MARKET_CHECK_SPACE}
-              limit={String(checked.limitPrice)}
+              limit={form.netLimit}
               state={market}
             />
           </div>

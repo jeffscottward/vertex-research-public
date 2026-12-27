@@ -727,7 +727,140 @@ describe("PaperOrders component", () => {
     expect(container.textContent).toContain("SPY 20270115 500C BUY x1");
   });
 
-  it("ignores runAction completions that resolve or reject after unmount", async () => {
+  describe("a review belongs to the values on the screen", () => {
+    const field = (label: string): HTMLInputElement => {
+      const id = [...container.querySelectorAll("label")].find(
+        (el) => el.textContent === label
+      )?.htmlFor;
+      const found = [...container.querySelectorAll("input")].find(
+        (el) => el.id === id
+      );
+      if (found === undefined) throw new Error(`Field not found: ${label}`);
+      return found;
+    };
+    const type = (label: string, value: string) =>
+      act(async () => setInput(field(label), value));
+    const click = (text: string) => act(async () => buttonByText(text).click());
+    const review = () => container.querySelector("[data-paper-review]");
+    const submitForm = () =>
+      act(async () => {
+        container
+          .querySelector("form")
+          ?.dispatchEvent(
+            new Event("submit", { bubbles: true, cancelable: true })
+          );
+      });
+
+    it("a change after the answer needs a new review", async () => {
+      const gw = makeGateway();
+      await act(async () => root.render(<PaperOrders gateway={gw} />));
+      await submitForm();
+      expect(review()).not.toBeNull();
+      await type("Limit price", "2.75");
+      expect(review()).toBeNull();
+      await click("Vertical spread");
+      await submitForm();
+      expect(review()).not.toBeNull();
+      await type("Net debit/credit", "2.25");
+      expect(review()).toBeNull();
+      expect(gw.submit).not.toHaveBeenCalled();
+      expect(gw.comboSubmit).not.toHaveBeenCalled();
+    });
+
+    it("a change during a send does not start a second order", async () => {
+      let finish: () => void = () => undefined;
+      const { submit } = makeGateway();
+      const gw = makeGateway({
+        submit: vi.fn(async (input) => {
+          await new Promise<void>((resolve) => {
+            finish = resolve;
+          });
+          return submit(input);
+        }),
+      });
+      await act(async () => root.render(<PaperOrders gateway={gw} />));
+      await submitForm();
+      await click("Confirm & fill paper order");
+      await type("Quantity", "2");
+      expect(review()).toBeNull();
+      expect(buttonByText("Review paper order").disabled).toBe(true);
+      await act(async () => finish());
+      expect(gw.submit).toHaveBeenCalledOnce();
+      expect(buttonByText("Review paper order").disabled).toBe(false);
+    });
+
+    it("drops the answer for an older limit or for the other mode, and a late failure", async () => {
+      const settle: Array<(answer: PaperSinglePreviewOutput | Error) => void> =
+        [];
+      const gw = makeGateway({
+        preview: vi.fn(
+          () =>
+            new Promise<PaperSinglePreviewOutput>((resolve, reject) => {
+              settle.push((answer) =>
+                answer instanceof Error ? reject(answer) : resolve(answer)
+              );
+            })
+        ),
+      });
+      await act(async () => root.render(<PaperOrders gateway={gw} />));
+      await submitForm();
+      expect(buttonByText("Review paper order").disabled).toBe(true);
+      await type("Limit price", "2.75");
+      expect(buttonByText("Review paper order").disabled).toBe(false);
+      await act(async () => settle[0]?.(SINGLE_PREVIEW));
+      expect(review()).toBeNull();
+
+      await submitForm();
+      await click("Vertical spread");
+      await act(async () => settle[1]?.(SINGLE_PREVIEW));
+      expect(review()).toBeNull();
+
+      await click("Single option");
+      await submitForm();
+      await type("Quantity", "2");
+      await act(async () => settle[2]?.(new Error("late preview failure")));
+      expect(container.textContent).not.toContain("late preview failure");
+
+      // The failure of the shown order is still named, until the next review.
+      await submitForm();
+      await act(async () => settle[3]?.(new Error("preview failed")));
+      expect(container.textContent).toContain("preview failed");
+      expect(buttonByText("Review paper order").disabled).toBe(false);
+      await submitForm();
+      expect(container.textContent).not.toContain("preview failed");
+    });
+
+    it("a send and a reset close the review", async () => {
+      const gw = makeGateway();
+      await act(async () => root.render(<PaperOrders gateway={gw} />));
+      await submitForm();
+      await click("Confirm & fill paper order");
+      expect(gw.submit).toHaveBeenCalledOnce();
+      expect(review()).toBeNull();
+
+      await submitForm();
+      expect(review()).not.toBeNull();
+      await click("Reset paper account");
+      await act(async () => {
+        buttonByText("Confirm reset ledger")
+          .closest("form")
+          ?.dispatchEvent(
+            new Event("submit", { bubbles: true, cancelable: true })
+          );
+      });
+      expect(gw.reset).toHaveBeenCalledOnce();
+      expect(review()).toBeNull();
+
+      await click("Vertical spread");
+      await submitForm();
+      expect(review()).not.toBeNull();
+      await click("Confirm & fill paper spread");
+      expect(gw.comboSubmit).toHaveBeenCalledOnce();
+      expect(review()).toBeNull();
+    });
+  });
+
+  it("ignores previews that resolve or reject after unmount", async () => {
     let resolvePreview: ((value: PaperSinglePreviewOutput) => void) | undefined;
     let rejectPreview: ((reason: unknown) => void) | undefined;
 
@@ -782,6 +915,43 @@ describe("PaperOrders component", () => {
     ]);
 
     expect(unhandled).toEqual([]);
+  });
+
+  it("names why a fill failed", async () => {
+    const gw = makeGateway({
+      fill: vi.fn(async () => {
+        throw new Error("Order is not working");
+      }),
+    });
+    await act(async () => root.render(<PaperOrders gateway={gw} />));
+    await act(async () => buttonByText("Simulate fill").click());
+    expect(container.textContent).toContain("Order is not working");
+    expect(buttonByText("Simulate fill").disabled).toBe(false);
+  });
+
+  it("ignores a fill that ends after unmount", async () => {
+    const result = await makeGateway().fill({ orderId: "o-work-1" });
+    for (const outcome of [result, new Error("late fill failure")]) {
+      let end: () => void = () => undefined;
+      const gw = makeGateway({
+        fill: vi.fn(
+          () =>
+            new Promise<typeof result>((resolve, reject) => {
+              end = () =>
+                outcome instanceof Error ? reject(outcome) : resolve(outcome);
+            })
+        ),
+      });
+      await act(async () => root.render(<PaperOrders gateway={gw} />));
+      await act(async () => buttonByText("Simulate fill").click());
+      const unhandled = await settleAfterTeardown(
+        () => act(async () => root.unmount()),
+        [() => end()]
+      );
+      expect(unhandled).toEqual([]);
+      expect(gw.status).toHaveBeenCalledOnce();
+      root = createRoot(container);
+    }
   });
 
   it("ignores post-submit refresh and busy reset when unmounted mid-submit refresh", async () => {

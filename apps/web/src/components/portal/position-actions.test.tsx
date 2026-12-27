@@ -9,7 +9,15 @@ import {
 } from "@darkfactory/api";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type Mock,
+  vi,
+} from "vitest";
 
 import { fixturePosition } from "./portfolio-monitor-fixture.ts";
 import { sinceClock } from "./portfolio-monitor-model.ts";
@@ -462,6 +470,11 @@ describe("spread close dialog", () => {
     await click(byText("Review order"));
     expect(host.textContent).toContain("does not close the held 0 exactly");
     expect(host.textContent).not.toContain("Confirm:");
+    // The reasons stay readable while the same order is reviewed again.
+    g.comboPreview.mockReturnValueOnce(new Promise(() => undefined));
+    await click(byText("Review order"));
+    expect(byText("Review order").disabled).toBe(true);
+    expect(host.textContent).toContain("does not close the held 0 exactly");
     g.comboPreview.mockRejectedValueOnce(new Error("Rate limit"));
     await type(limit, "0.6");
     await click(byText("Review order"));
@@ -850,6 +863,223 @@ describe("position action buttons", () => {
   });
 });
 
+// Every open preview waits until the test settles it, in any order.
+type HeldPreview = Readonly<{
+  answer: () => Promise<void>;
+  fail: () => Promise<void>;
+}>;
+const holdPreviews = <Order, Answer>(
+  mock: Mock<(order: Order) => Promise<Answer>>
+): readonly HeldPreview[] => {
+  const load = mock.getMockImplementation();
+  if (load === undefined) throw new Error("the mock has no answer");
+  const held: HeldPreview[] = [];
+  const settle = async (step: () => void) => {
+    await act(async () => step());
+    await flush();
+  };
+  mock.mockImplementation(
+    (order) =>
+      new Promise((resolve, reject) => {
+        held.push({
+          answer: () => settle(() => resolve(load(order))),
+          fail: () => settle(() => reject(new Error("late failure"))),
+        });
+      })
+  );
+  return held;
+};
+
+describe.each([
+  {
+    changed: { limitPrice: 1.5 },
+    field: 1,
+    kind: "single",
+    name: "single order, limit",
+    row: "2001",
+    shown: "1.9",
+  },
+  {
+    changed: { quantity: 1 },
+    field: 0,
+    kind: "single",
+    name: "single order, quantity",
+    row: "2001",
+    shown: "3",
+  },
+  {
+    changed: { limitPrice: -1.5 },
+    field: 0,
+    kind: "combo",
+    name: "spread close, net limit",
+    row: "2006",
+    shown: "-1.9",
+  },
+])("a preview belongs to the values that asked for it: $name", (ticket) => {
+  const { changed, field, kind, row, shown } = ticket;
+  const open = async () => {
+    const g = gateway();
+    const previews =
+      kind === "single"
+        ? holdPreviews(g.preview)
+        : holdPreviews(g.comboPreview);
+    await act(async () => root.render(<Harness g={g} />));
+    await flush();
+    await click(
+      button(`[data-position-id="${row}"] [data-position-action="close"]`)
+    );
+    const input = host.querySelectorAll<HTMLInputElement>(
+      '[role="dialog"] input'
+    )[field];
+    expect(input?.value).toBe(shown);
+    const type = (value: string) =>
+      act(async () => {
+        Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          "value"
+        )?.set?.call(input, value);
+        input?.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    return {
+      change: () => type(String(Object.values(changed)[0])),
+      changeBack: () => type(shown),
+      preview: async (index: number) => {
+        const held = previews[index];
+        if (held === undefined) throw new Error(`no preview ${index}`);
+        return held;
+      },
+      submit: kind === "single" ? g.submit : g.comboSubmit,
+    };
+  };
+  const expectNoConfirm = () => {
+    expect(host.textContent).not.toContain("Confirm:");
+    expect(host.textContent).not.toContain("Passes all order rules");
+  };
+
+  it("drops a late answer and can review the new values at once", async () => {
+    const dialog = await open();
+    await click(byText("Review order"));
+    expect(byText("Review order").disabled).toBe(true);
+    await dialog.change();
+    expect(byText("Review order").disabled).toBe(false);
+    await (await dialog.preview(0)).answer();
+    expectNoConfirm();
+    expect(byText("Review order").disabled).toBe(false);
+  });
+
+  it("answers in the wrong order: Confirm sends the values on the screen", async () => {
+    const dialog = await open();
+    await click(byText("Review order"));
+    await dialog.change();
+    await click(byText("Review order"));
+    await (await dialog.preview(1)).answer();
+    await (await dialog.preview(0)).answer();
+    await click(byText("Confirm: send"));
+    expect(dialog.submit.mock.calls).toMatchObject([[{ order: changed }]]);
+  });
+
+  it("waits for the second answer when the first one arrives first", async () => {
+    const dialog = await open();
+    await click(byText("Review order"));
+    await dialog.change();
+    await click(byText("Review order"));
+    await (await dialog.preview(0)).answer();
+    expectNoConfirm();
+    expect(byText("Review order").disabled).toBe(true);
+    await (await dialog.preview(1)).answer();
+    await click(byText("Confirm: send"));
+    expect(dialog.submit.mock.calls).toMatchObject([[{ order: changed }]]);
+  });
+
+  it("asks for a new review after a change and a change back", async () => {
+    const dialog = await open();
+    await click(byText("Review order"));
+    await dialog.change();
+    await dialog.changeBack();
+    await (await dialog.preview(0)).answer();
+    expectNoConfirm();
+    await click(byText("Review order"));
+    await (await dialog.preview(1)).answer();
+    expect(byText("Confirm: send").disabled).toBe(false);
+    await dialog.change();
+    expectNoConfirm();
+  });
+
+  it("drops a late failure", async () => {
+    const dialog = await open();
+    await click(byText("Review order"));
+    await dialog.change();
+    await (await dialog.preview(0)).fail();
+    expect(host.textContent).not.toContain("late failure");
+    expect(byText("Review order").disabled).toBe(false);
+  });
+
+  it("locks the fields during a send and after it, and unlocks them after a failure", async () => {
+    const dialog = await open();
+    // The values stay readable, so the text fields are read-only and not disabled.
+    const fields = () =>
+      [...host.querySelectorAll<HTMLInputElement>('[role="dialog"] input')].map(
+        (input) => (input.type === "checkbox" ? input.disabled : input.readOnly)
+      );
+    const locked = fields().map(() => true);
+    const unlocked = fields().map(() => false);
+    const sends: Readonly<{ fail: () => void; pass: () => void }>[] = [];
+    const result = dialog.submit.getMockImplementation();
+    (dialog.submit as Mock).mockImplementation(
+      () =>
+        new Promise((resolve, reject) => {
+          sends.push({
+            fail: () => reject(new Error("Not placed")),
+            pass: () => resolve(result?.()),
+          });
+        })
+    );
+    await click(byText("Review order"));
+    expect(fields()).toEqual(unlocked);
+    await (await dialog.preview(0)).answer();
+    await click(byText("Confirm: send"));
+    expect(fields()).toEqual(locked);
+    expect(byText("Confirm: send").disabled).toBe(true);
+    // Escape does not close the dialog before the result is there.
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    });
+    await act(async () => sends[0]?.fail());
+    expect(host.textContent).toContain("Not placed");
+    expect(fields()).toEqual(unlocked);
+
+    // The lock is not the only guard: a change that still arrives cannot start a second order.
+    await click(byText("Confirm: send"));
+    await dialog.change();
+    expect(byText("Review order").disabled).toBe(true);
+    expect(byText("Cancel").disabled).toBe(true);
+    await act(async () => sends[1]?.pass());
+    await flush();
+    expect(host.textContent).toContain("(simulated): ");
+    expect(() => byText("Review order")).toThrow();
+    expect(fields()).toEqual(locked);
+    expect(dialog.submit).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows no review after a send", async () => {
+    const dialog = await open();
+    await click(byText("Review order"));
+    await (await dialog.preview(0)).answer();
+    await click(byText("Confirm: send"));
+    expect(host.textContent).toContain("(simulated): ");
+    expectNoConfirm();
+  });
+
+  it("a new review of the same values clears the old failure", async () => {
+    const dialog = await open();
+    await click(byText("Review order"));
+    await (await dialog.preview(0)).fail();
+    expect(host.textContent).toContain("late failure");
+    await click(byText("Review order"));
+    expect(host.textContent).not.toContain("late failure");
+  });
+});
+
 describe("market checks in the dialogs", () => {
   const instrument = {
     bands: [
@@ -932,7 +1162,7 @@ describe("market checks in the dialogs", () => {
     ]);
   });
 
-  it("checks the reviewed price when the field changed while the review loaded", async () => {
+  it("checks the shown price when the field changed while the review loaded", async () => {
     const g = await open(
       '[data-position-id="2001"] [data-position-action="close"]'
     );
@@ -947,10 +1177,11 @@ describe("market checks in the dialogs", () => {
       return (load as NonNullable<typeof load>)(order);
     });
     await click(byText("Review order"));
-    await type(limit, "4.15");
+    await type(limit, "4.17");
     await act(async () => answer());
     await flush();
-    expect(host.textContent).toContain("$4.12 does not fit");
+    expect(host.textContent).toContain("$4.17 does not fit");
+    expect(host.textContent).not.toContain("$4.12");
   });
 
   it("asks for shares without legs", async () => {
