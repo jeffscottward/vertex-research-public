@@ -14,6 +14,7 @@ import {
   type TicketOrder,
   useOrderMarketCheck,
 } from "./order-market-check.tsx";
+import { useOrderReview } from "./order-review.ts";
 import { ComboOrderDialog, OrderResultBox } from "./position-combo-dialog.tsx";
 import {
   type ComboDraft,
@@ -96,10 +97,19 @@ const PositionOrderDialog = ({
   const [limit, setLimit] = useState(
     draft.limitPrice === null ? "" : String(draft.limitPrice)
   );
-  const [review, setReview] = useState<Preview | null>(null);
+  const qty = Number(quantity);
+  const price = Number(limit);
+  const { ask, clear, loading, review } = useOrderReview(
+    toPositionOrderInput(draft, qty, price),
+    (order) => gateway.preview(order),
+    (failure) => setMessage(orderErrorMessage(failure))
+  );
   const [message, setMessage] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [sending, setSending] = useState(false);
+  const busy = sending || loading;
   const [sent, setSent] = useState(false);
+  // The fields keep the values that were sent; a failed send unlocks them.
+  const locked = sending || sent;
   const cancelRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -117,8 +127,6 @@ const PositionOrderDialog = ({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const qty = Number(quantity);
-  const price = Number(limit);
   const valid =
     Number.isInteger(qty) && qty > 0 && Number.isFinite(price) && price > 0;
   const shares = draft.secType === "STK";
@@ -135,20 +143,19 @@ const PositionOrderDialog = ({
     : `${ACTION_LABEL[action]} ${contract.symbol} ${contract.expiry} ${contract.strike} ${contract.right === "C" ? "call" : "put"}`;
 
   const run = async (step: () => Promise<void>) => {
-    setBusy(true);
+    setSending(true);
     setMessage(null);
     try {
       await step();
     } catch (error) {
       setMessage(orderErrorMessage(error));
     } finally {
-      setBusy(false);
+      setSending(false);
     }
   };
 
   const onMarketable = (next: boolean) => {
     setMarketable(next);
-    setReview(null);
     const value = defaultLimit(
       position.last,
       draft.side,
@@ -158,10 +165,10 @@ const PositionOrderDialog = ({
     if (value !== null) setLimit(String(value));
   };
 
-  const onReview = () =>
-    run(async () => {
-      setReview(await gateway.preview(toPositionOrderInput(draft, qty, price)));
-    });
+  const onReview = () => {
+    setMessage(null);
+    return ask();
+  };
 
   const onSend = (current: Preview, token: string) =>
     run(async () => {
@@ -171,7 +178,7 @@ const PositionOrderDialog = ({
         confirm: true,
       });
       setSent(true);
-      setReview(null);
+      clear();
       setMessage(`Order ${result.state} (${result.mode}): ${result.message}`);
     });
 
@@ -211,13 +218,11 @@ const PositionOrderDialog = ({
                 {shares ? "Shares" : "Contracts"}
               </Label>
               <Input
+                disabled={locked}
                 id={`${titleId}-qty`}
                 inputMode="numeric"
                 min="1"
-                onChange={(event) => {
-                  setQuantity(event.target.value);
-                  setReview(null);
-                }}
+                onChange={(event) => setQuantity(event.target.value)}
                 step="1"
                 type="number"
                 value={quantity}
@@ -226,13 +231,11 @@ const PositionOrderDialog = ({
             <div className="space-y-1.5">
               <Label htmlFor={`${titleId}-limit`}>Limit price</Label>
               <Input
+                disabled={locked}
                 id={`${titleId}-limit`}
                 inputMode="decimal"
                 min="0.01"
-                onChange={(event) => {
-                  setLimit(event.target.value);
-                  setReview(null);
-                }}
+                onChange={(event) => setLimit(event.target.value)}
                 step="0.01"
                 type="number"
                 value={limit}
@@ -243,6 +246,7 @@ const PositionOrderDialog = ({
             <input
               checked={marketable}
               className="size-4"
+              disabled={locked}
               onChange={(event) => onMarketable(event.target.checked)}
               type="checkbox"
             />
@@ -252,12 +256,11 @@ const PositionOrderDialog = ({
           </label>
           <OrderMarketPanel
             className="sm:min-h-[calc(24rem*var(--font-scale))]"
-            limit={String(review?.review.order.limitPrice ?? limit)}
+            limit={limit}
             locked={[review !== null, busy, sent].some(Boolean)}
             onUse={(chosen) => {
               setMarketable(false);
               setLimit(String(chosen));
-              setReview(null);
             }}
             state={market}
           />

@@ -45,6 +45,9 @@ every order and every cancel. It grew out of the order screen of Gamma Forge, th
   2 minutes, one use, bound to the user and the exact order). `vertexOrders.submit` refuses a
   missing, changed, expired or reused token. Cancel uses the same two steps
   (`cancelPreview`, `cancel`). There is no bulk send.
+  A review belongs to the values on the screen: a change of a value drops it and abandons an open
+  preview request, so the send button only sends what the ticket shows
+  (`apps/web/src/components/portal/order-review.ts`).
 - **Access.** Owner only: operator allow-list (`VERTEX_OPERATOR_EMAILS`) AND the admin role.
   Non-admin operators and read-only agent viewers (`VERTEX_AGENT_VIEWER_EMAILS`) see the read-only
   Portfolio monitor without order buttons, the Vertex orders tab or `vertexOrders.status` calls,

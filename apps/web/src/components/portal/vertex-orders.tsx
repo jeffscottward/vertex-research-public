@@ -15,6 +15,7 @@ import {
   OrderMarketPanel,
   useOrderMarketCheck,
 } from "./order-market-check.tsx";
+import { useOrderReview } from "./order-review.ts";
 import { VerticalTicket } from "./vertical-ticket.tsx";
 import {
   orderErrorMessage,
@@ -147,27 +148,31 @@ export const VertexOrders = ({
 }: Readonly<{ gateway: VertexOrdersGateway }>) => {
   const [status, setStatus] = useState<VertexOrdersStatus | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY);
-  const [review, setReview] = useState<Preview | null>(null);
+  const shown = toOrderInput(form);
+  const { ask, clear, loading, review } = useOrderReview(
+    shown,
+    (order) => gateway.preview(order),
+    (failure) => setMessage(orderErrorMessage(failure))
+  );
   const [cancelReview, setCancelReview] = useState<CancelPreview | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [sending, setSending] = useState(false);
+  const busy = sending || loading;
 
-  // The review checks the order it shows, also when the form changed while the review was loading.
-  const checked = review?.review.order ?? toOrderInput(form);
   const market = useOrderMarketCheck(
     gateway,
     {
       legs: [
         {
-          expiry: checked.expiry,
+          expiry: shown.expiry,
           ratio: 1,
-          right: checked.right === "P" ? "P" : "C",
-          side: checked.side,
-          strike: checked.strike,
+          right: form.right,
+          side: shown.side,
+          strike: shown.strike,
         },
       ],
-      side: checked.side,
-      symbol: checked.symbol,
+      side: shown.side,
+      symbol: shown.symbol,
     },
     review !== null
   );
@@ -185,23 +190,22 @@ export const VertexOrders = ({
   }, [refresh]);
 
   const run = async (step: () => Promise<void>) => {
-    setBusy(true);
+    setSending(true);
     setMessage(null);
     try {
       await step();
     } catch (error) {
       setMessage(orderErrorMessage(error));
     } finally {
-      setBusy(false);
+      setSending(false);
     }
   };
 
   const onReview = (event: FormEvent) => {
     event.preventDefault();
-    void run(async () => {
-      setCancelReview(null);
-      setReview(await gateway.preview(toOrderInput(form)));
-    });
+    setMessage(null);
+    setCancelReview(null);
+    void ask();
   };
 
   const onSend = (order: VertexOrderInput, confirmToken: string) =>
@@ -211,7 +215,7 @@ export const VertexOrders = ({
         confirmToken,
         confirm: true,
       });
-      setReview(null);
+      clear();
       setForm(EMPTY);
       setMessage(`Order ${result.state} (${result.mode}): ${result.message}`);
       await refresh();
@@ -219,7 +223,7 @@ export const VertexOrders = ({
 
   const onCancelReview = (order: VertexOpenOrder) =>
     run(async () => {
-      setReview(null);
+      clear();
       setCancelReview(await gateway.cancelPreview({ permId: order.permId }));
     });
 
@@ -380,11 +384,7 @@ export const VertexOrders = ({
             </ul>
           )}
           <div className="flex flex-wrap gap-3">
-            <Button
-              disabled={busy}
-              onClick={() => setReview(null)}
-              variant="outline"
-            >
+            <Button disabled={busy} onClick={clear} variant="outline">
               Back
             </Button>
             {review.confirmToken === null ? null : (
@@ -406,7 +406,7 @@ export const VertexOrders = ({
           <div className="@container">
             <OrderMarketPanel
               className={MARKET_CHECK_SPACE}
-              limit={String(checked.limitPrice)}
+              limit={form.limitPrice}
               state={market}
             />
           </div>
