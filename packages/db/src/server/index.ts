@@ -340,6 +340,15 @@ export {
   createBreadth90Repository,
 } from "./breadth-90.ts";
 export {
+  createFinvizRepository,
+  type FinvizAcquireInput,
+  type FinvizAcquireResult,
+  type FinvizPause,
+  type FinvizProblem,
+  type FinvizRepository,
+  type FinvizStockSnapshotRow,
+} from "./finviz.ts";
+export {
   createValuationScanRepository,
   VALUATION_SCAN_INSERT_BATCH,
   type ValuationScanCounts,
