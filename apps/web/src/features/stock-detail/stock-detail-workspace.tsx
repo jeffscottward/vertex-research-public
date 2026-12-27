@@ -26,8 +26,7 @@ import { localClock } from "../../components/portal/portfolio-monitor-model.ts";
 import { TerminalSelect } from "../../components/portal/terminal-controls.tsx";
 import type { IvHistoryGateway, OpenbbGateway } from "../openbb/gateway.ts";
 import { OpenbbFilingsTab } from "../openbb/openbb-panels.tsx";
-import type { FinvizGateway } from "./finviz-client.ts";
-import { FinvizTab } from "./finviz-tab.tsx";
+import { FinvizTab, type FinvizTabGateway } from "./finviz-tab.tsx";
 import {
   createBrowserOptionsChainGateway,
   type OptionsChainGateway,
@@ -735,7 +734,7 @@ const StockTabs = ({
 );
 
 export interface StockDetailWorkspaceProps {
-  readonly finviz?: FinvizGateway;
+  readonly finviz?: FinvizTabGateway;
   readonly ivHistory?: IvHistoryGateway;
   readonly marketData?: MarketDataGateway;
   readonly openbb?: OpenbbGateway;

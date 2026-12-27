@@ -43,6 +43,9 @@ import { SmartMoneyWorkspace } from "../../components/portal/smart-money/smart-m
 import { ValuationScreenWorkspace } from "../../components/portal/valuation-screen-workspace.tsx";
 import type { EconomicDashboardGateway } from "../../features/economic-dashboard/economic-dashboard-gateway.ts";
 import { EconomicDashboardWorkspace } from "../../features/economic-dashboard/economic-dashboard-workspace.tsx";
+import { parseFinvizView } from "../../features/finviz/finviz-views.ts";
+import { FinvizWorkspace } from "../../features/finviz/finviz-workspace.tsx";
+import { createFakeFinvizGateway } from "../../features/stock-detail/fake-gateways.ts";
 import { LAB_NOW, labDaysAgo } from "../fixtures/core.ts";
 import { LAB_ECONOMIC_DASHBOARD } from "../fixtures/economic-dashboard.ts"; // json-data-ignore: TS lab fixture for the dev lab gallery (fake gateway), not app data
 import {
@@ -149,6 +152,8 @@ export const labSectorRotationGateway: SectorRotationGateway = {
   map: (input) => Promise.resolve(labSectorRotationMap(input)),
   universes: () => Promise.resolve(LAB_SECTOR_UNIVERSES),
 };
+
+const labFinvizGateway = createFakeFinvizGateway();
 
 export const labCongressTradesGateway: CongressTradesGateway = {
   // Filters run on the server in production; the lab applies them to the fake feed.
@@ -350,6 +355,18 @@ export const LENSES_LAB_ENTRIES: readonly LabEntry[] = [
     ),
     route: "/valuation-screen",
     title: "Valuation screen",
+  },
+  {
+    group: GROUP,
+    id: "finviz",
+    render: (params) => (
+      <FinvizWorkspace
+        gateway={labFinvizGateway}
+        initial={parseFinvizView(Object.fromEntries(params))}
+      />
+    ),
+    route: "/finviz",
+    title: "Finviz lists",
   },
   {
     group: GROUP,

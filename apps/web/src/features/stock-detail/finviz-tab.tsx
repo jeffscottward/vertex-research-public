@@ -5,27 +5,18 @@ import {
   type FinvizPart,
   type FinvizSeries,
   type FinvizStockDetail,
-  type FinvizStockOutput,
   finvizSections,
 } from "@darkfactory/api";
-import { Button } from "@darkfactory/ui";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { QuantLabChart } from "../../components/portal/quant-lab-charts.tsx";
 import { TickerLink } from "../../components/ticker-link.tsx";
-import { formatAge } from "../flow/format.ts";
-import {
-  Block,
-  DataTable,
-  type Load,
-  LoadStatus,
-  useLoad,
-} from "../openbb/panel-parts.tsx";
 import {
   createBrowserFinvizGateway,
   type FinvizGateway,
-  loadFinvizStock,
-} from "./finviz-client.ts";
+} from "../finviz/finviz-client.ts";
+import { FinvizRead } from "../finviz/finviz-read.tsx";
+import { Block, DataTable } from "../openbb/panel-parts.tsx";
 
 // Finviz tab of /stock/<SYMBOL>: the parsed Finviz page of one symbol with its source and read time.
 // Values are text as Finviz shows them. Research only: nothing here is an input of an order.
@@ -35,86 +26,6 @@ const NOT_READ = "This part of the Finviz page could not be read";
 
 const emptyText = (detail: FinvizStockDetail, part: FinvizPart): string =>
   detail.unreadParts.includes(part) ? NOT_READ : NOT_ON_PAGE;
-
-/** What the "Try again" row says, or null when there is nothing to read again. */
-const againText = (
-  state: Load<FinvizStockOutput>,
-  staleReason: string | null,
-  attempt: number
-): string | null => {
-  if (state.type === "error")
-    return attempt === 0
-      ? "There is no Finviz data to show."
-      : `The last read failed. ${state.message}`;
-  if (state.type === "ready")
-    return staleReason === null ? null : `${staleReason}.`;
-  if (attempt === 0) return null;
-  return state.type === "loading" ? "Reading again…" : "No answer yet.";
-};
-
-/** One row for each later read, so the button and the page below it keep their place. */
-const ReadAgain = ({
-  attempt,
-  hasCopy,
-  onRetry,
-  staleReason,
-  state,
-}: Readonly<{
-  attempt: number;
-  hasCopy: boolean;
-  onRetry: () => void;
-  staleReason: string | null;
-  state: Load<FinvizStockOutput>;
-}>) => {
-  const text = againText(state, staleReason, attempt);
-  if (text === null) return null;
-  return (
-    <div
-      className="flex min-h-14 flex-wrap items-center gap-3 rounded-md border border-border px-4 py-2 text-sm"
-      data-finviz-again=""
-      role="status"
-    >
-      <p>
-        {hasCopy ? "This is an old copy. " : ""}
-        {text}
-      </p>
-      <Button
-        aria-disabled={state.type === "loading"}
-        className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
-        onClick={state.type === "loading" ? undefined : onRetry}
-        size="sm"
-        variant="outline"
-      >
-        Try again
-      </Button>
-    </div>
-  );
-};
-
-const SourceLine = ({ data }: Readonly<{ data: FinvizStockOutput }>) => {
-  const readAt = new Date(data.fetchedAt);
-  const seconds = Math.max(
-    0,
-    Math.floor((Date.now() - readAt.getTime()) / 1000)
-  );
-  return (
-    <p className="text-muted-foreground text-sm" data-finviz-source="">
-      Source: {data.sourceLabel} · read{" "}
-      <time dateTime={data.fetchedAt}>
-        {readAt.toUTCString().slice(5, 22)} UTC
-      </time>{" "}
-      ({formatAge(seconds)} ago) · Research only ·{" "}
-      <a
-        className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-foreground"
-        href={data.url}
-        rel="noreferrer"
-        target="_blank"
-      >
-        Open on Finviz ↗
-      </a>
-    </p>
-  );
-};
 
 /** Two fields can share a label ("EPS next Y"): their explanation tells them apart. */
 const fieldName = (
@@ -368,45 +279,27 @@ const Detail = ({ detail }: Readonly<{ detail: FinvizStockDetail }>) => (
   </>
 );
 
+/** The tab reads one procedure of the gateway. */
+export type FinvizTabGateway = Pick<FinvizGateway, "stock">;
+
 export const FinvizTab = ({
   gateway: supplied,
   symbol,
-}: Readonly<{ gateway?: FinvizGateway | undefined; symbol: string }>) => {
+}: Readonly<{ gateway?: FinvizTabGateway | undefined; symbol: string }>) => {
   const [gateway] = useState(() => supplied ?? createBrowserFinvizGateway());
-  const [attempt, setAttempt] = useState(0);
-  // The last answer stays on the page while a new one loads or fails.
-  const [shown, setShown] = useState<FinvizStockOutput | null>(null);
-  const request = useRef<AbortController | null>(null);
-  useEffect(() => () => request.current?.abort(), []);
-  const state = useLoad(async () => {
-    request.current?.abort();
-    const current = new AbortController();
-    request.current = current;
-    const data = await loadFinvizStock(gateway, symbol, current.signal);
-    // useLoad drops a late answer of an older read; the copy on the page must not take it either.
-    if (!current.signal.aborted) setShown(data);
-    return data;
-  }, `${symbol}:${attempt}`);
-  const retry = () => setAttempt(attempt + 1);
   return (
     <section
       aria-label={`${symbol} on Finviz`}
       className="space-y-4"
       data-finviz-tab={symbol}
     >
-      {/* The first read has its own state line; later ones keep the "Try again" row in place. */}
-      {attempt === 0 && state.type !== "ready" ? (
-        <LoadStatus state={state} what={`Finviz data for ${symbol}`} />
-      ) : null}
-      {shown === null ? null : <SourceLine data={shown} />}
-      <ReadAgain
-        attempt={attempt}
-        hasCopy={shown !== null}
-        onRetry={retry}
-        staleReason={shown?.staleReason ?? null}
-        state={state}
-      />
-      {shown === null ? null : <Detail detail={shown.detail} />}
+      <FinvizRead
+        name={symbol}
+        read={() => gateway.stock({ symbol })}
+        what={`Finviz data for ${symbol}`}
+      >
+        {({ detail }) => <Detail detail={detail} />}
+      </FinvizRead>
     </section>
   );
 };

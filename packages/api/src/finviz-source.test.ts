@@ -1,12 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  finvizTestIndustriesPage,
+  finvizTestListPage,
+} from "./finviz/finviz-lists.fixture.ts";
+import {
   FINVIZ_TEST_CHALLENGE,
   finvizTestPage,
 } from "./finviz/finviz-page.fixture.ts";
 import {
   createFinvizPageSource,
+  FINVIZ_INDUSTRIES_URL,
   type FinvizFetch,
+  finvizListUrl,
   finvizStockUrl,
 } from "./server/finviz-source.ts";
 
@@ -191,6 +197,59 @@ describe("createFinvizPageSource", () => {
       reason: "Finviz did not answer",
       type: "refused",
     });
+  });
+});
+
+describe("the list and industry pages", () => {
+  const source = (answer: () => Response) => {
+    const doFetch = vi.fn<FinvizFetch>(async () => answer());
+    return { doFetch, pages: createFinvizPageSource(doFetch) };
+  };
+
+  it("sends the same plain request to each public page", async () => {
+    const list = source(() => new Response(finvizTestListPage()));
+    expect(await list.pages.readList("upgrades")).toMatchObject({
+      type: "detail",
+    });
+    const groups = source(() => new Response(finvizTestIndustriesPage()));
+    expect(await groups.pages.readIndustries()).toMatchObject({
+      type: "detail",
+    });
+    expect(list.doFetch.mock.calls[0]?.[0]).toBe(finvizListUrl("upgrades"));
+    expect(groups.doFetch.mock.calls[0]?.[0]).toBe(FINVIZ_INDUSTRIES_URL);
+    for (const { doFetch } of [list, groups])
+      expect(doFetch.mock.calls[0]?.[1]).toMatchObject({
+        headers: { "user-agent": expect.stringContaining("VertexResearch") },
+        redirect: "manual",
+      });
+  });
+
+  it("pauses a day when the answer is a bot check", async () => {
+    const { pages } = source(() => new Response(FINVIZ_TEST_CHALLENGE));
+    expect(await pages.readList("upgrades")).toEqual({
+      pauseMs: 24 * HOUR,
+      reason: "Finviz did not send a list page",
+      type: "refused",
+    });
+    expect(await pages.readIndustries()).toMatchObject({
+      reason: "Finviz did not send the industry page",
+      type: "refused",
+    });
+  });
+
+  it("takes a moved list as a fact about that page, and a login page as a refusal", async () => {
+    const moved = (location: string) =>
+      source(
+        () => new Response(null, { headers: { location }, status: 302 })
+      ).pages.readList("upgrades");
+    for (const location of [
+      "/screener?v=340&s=n_upgrades",
+      "/screener/stocks/?v=340",
+      "/screener/charts",
+    ])
+      expect(await moved(location)).toEqual({ type: "unreadable" });
+    for (const location of ["/login", "/screener-login", "/stock?t=ACME"])
+      expect(await moved(location)).toMatchObject({ type: "refused" });
   });
 });
 

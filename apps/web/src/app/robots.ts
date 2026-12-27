@@ -44,6 +44,7 @@ export default function robots() {
         "/sector-rotation",
         "/deep-value",
         "/valuation-screen",
+        "/finviz",
         "/congress-trades",
         "/smart-money",
         "/insider-clusters",

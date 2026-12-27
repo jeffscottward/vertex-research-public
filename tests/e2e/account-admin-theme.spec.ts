@@ -85,6 +85,7 @@ const PORTAL_NAVIGATION_HREFS = [
   "/sector-rotation",
   "/deep-value",
   "/valuation-screen",
+  "/finviz",
   "/congress-trades",
   "/smart-money",
   "/papers",

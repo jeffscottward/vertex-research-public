@@ -7,6 +7,7 @@ import {
   DatabasePersistenceError,
   type FinvizAcquireInput,
   type FinvizAcquireResult,
+  type FinvizPageSnapshotRow,
   type FinvizRepository,
   type FinvizStockSnapshotRow,
   type Repositories,
@@ -15,7 +16,15 @@ import { ORPCError } from "@orpc/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "./client.ts";
-import { FinvizStockOutputSchema } from "./contracts/finviz.ts";
+import {
+  FinvizIndustriesOutputSchema,
+  FinvizListOutputSchema,
+  FinvizStockOutputSchema,
+} from "./contracts/finviz.ts";
+import {
+  finvizTestIndustriesPage,
+  finvizTestListPage,
+} from "./finviz/finviz-lists.fixture.ts";
 import {
   FINVIZ_TEST_CHALLENGE,
   finvizTestPage,
@@ -83,8 +92,13 @@ const store = (
           ...row,
         }
   ),
+  findPage: vi.fn<FinvizRepository["findPage"]>(async () => null),
   release: vi.fn<FinvizRepository["release"]>(async () => undefined),
   saveDetail: vi.fn<FinvizRepository["saveDetail"]>(async () => undefined),
+  savePage: vi.fn<FinvizRepository["savePage"]>(async () => undefined),
+  savePageProblem: vi.fn<FinvizRepository["savePageProblem"]>(
+    async () => undefined
+  ),
   saveProblem: vi.fn<FinvizRepository["saveProblem"]>(async () => undefined),
 });
 
@@ -100,10 +114,9 @@ const fetchPage = vi.fn(
 );
 
 /** Signed-in user; null = signed out. "owner" is an operator, "viewer" the agent viewer. */
-const read = (
+const api = (
   finviz: FinvizRepository | undefined,
   user: string | null = "owner",
-  symbol = "ACME",
   apiKey?: string
 ) =>
   createApiClient({
@@ -133,7 +146,14 @@ const read = (
       });
       return handleApiRequest(request, context);
     },
-  }).finviz.stock({ symbol });
+  }).finviz;
+
+const read = (
+  finviz: FinvizRepository | undefined,
+  user: string | null = "owner",
+  symbol = "ACME",
+  apiKey?: string
+) => api(finviz, user, apiKey).stock({ symbol });
 
 const failure = async (promise: Promise<unknown>) => {
   const error = await promise.then(
@@ -374,9 +394,10 @@ describe("finviz.stock", () => {
   });
 
   it("reports missing storage and unexpected errors", async () => {
-    expect(await failure(read(undefined))).toMatchObject({
-      code: "STORAGE_ERROR",
-    });
+    for (const symbol of ["ACME", "ABCDEFGHIJ.ABC"])
+      expect(await failure(read(undefined, "owner", symbol))).toMatchObject({
+        code: "STORAGE_ERROR",
+      });
     const repository = store();
     repository.find.mockRejectedValueOnce(new Error("bug"));
     expect(await failure(read(repository))).toMatchObject({
@@ -403,5 +424,161 @@ describe("finviz.stock", () => {
       { code }
     );
     expect(repository.find).not.toHaveBeenCalled();
+  });
+});
+
+describe("finviz.list and finviz.industries", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+    vi.stubGlobal("fetch", fetchPage);
+    fetchPage.mockClear();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  const stored = (
+    payload: unknown,
+    age: number,
+    problem: FinvizPageSnapshotRow["problem"] = null
+  ) => {
+    const repository = store();
+    repository.findPage.mockResolvedValue({
+      checkedAt: ago(age),
+      fetchedAt: ago(age),
+      page: "list/upgrades",
+      payload,
+      problem,
+      source: "finviz_page",
+    });
+    return repository;
+  };
+  const answer = (html: string) =>
+    fetchPage.mockResolvedValueOnce(new Response(html));
+
+  it("reads a list through the gate of the stock page and stores it", async () => {
+    answer(finvizTestListPage({ total: 100 }));
+    const repository = store();
+    const output = await api(repository).list({ list: "upgrades" });
+    expect(FinvizListOutputSchema.parse(output)).toEqual(output);
+    expect(output).toMatchObject({
+      detail: { total: 100 },
+      fetchedAt: NOW.toISOString(),
+      list: "upgrades",
+      sourceLabel: "Finviz public page",
+      staleReason: null,
+      url: "https://finviz.com/screener/stocks?v=340&s=n_upgrades",
+    });
+    expect(fetchPage.mock.calls.map(([url]) => url)).toEqual([output.url]);
+    expect(repository.findPage).toHaveBeenCalledWith("list/upgrades");
+    expect(repository.acquire).toHaveBeenCalledWith({
+      dayLimit: FINVIZ_DAY_LIMIT,
+      leaseMs: 30_000,
+      now: NOW,
+      source: "finviz_page",
+    });
+    expect(repository.savePage).toHaveBeenCalledWith({
+      at: NOW,
+      page: "list/upgrades",
+      payload: output.detail,
+      source: "finviz_page",
+    });
+    expect(repository.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a list for 1 hour and the industry table for 6 hours", async () => {
+    const list = { rows: [], total: 0 };
+    expect(
+      await api(stored(list, HOUR - 1)).list({ list: "upgrades" })
+    ).toMatchObject({ detail: list, staleReason: null });
+    expect(
+      await api(stored({ rows: [] }, 6 * HOUR - 1)).industries()
+    ).toMatchObject({ detail: { rows: [] }, staleReason: null });
+    expect(fetchPage).not.toHaveBeenCalled();
+
+    answer(finvizTestListPage({ total: 7 }));
+    expect(
+      await api(stored(list, HOUR)).list({ list: "upgrades" })
+    ).toMatchObject({ detail: { total: 7 } });
+    answer(finvizTestIndustriesPage());
+    const repository = stored({ rows: [] }, 6 * HOUR);
+    const output = await api(repository).industries();
+    expect(FinvizIndustriesOutputSchema.parse(output)).toEqual(output);
+    expect(output.url).toBe(
+      "https://finviz.com/groups?g=industry&v=120&o=name"
+    );
+    expect(repository.savePage).toHaveBeenCalledWith(
+      expect.objectContaining({ page: "groups/industry" })
+    );
+  });
+
+  it("stops one changed page for 1 hour and keeps its last good copy", async () => {
+    answer(finvizTestListPage({ signal: "ta_newhigh" }));
+    const repository = store();
+    expect(await failure(api(repository).list({ list: "upgrades" }))).toEqual({
+      code: "UNAVAILABLE",
+      message:
+        "This Finviz page is not in the known form. Next try after 2026-12-28 16:00 UTC",
+      status: 503,
+    });
+    expect(repository.savePageProblem).toHaveBeenCalledWith({
+      at: NOW,
+      page: "list/upgrades",
+      problem: "unreadable",
+    });
+    // The other Finviz pages stay readable.
+    expect(repository.release).toHaveBeenCalledWith(
+      expect.objectContaining({ pause: null })
+    );
+    const list = { rows: [], total: 0 };
+    fetchPage.mockClear();
+    expect(
+      await api(stored(list, HOUR - 1, "unreadable")).list({ list: "upgrades" })
+    ).toMatchObject({
+      detail: list,
+      staleReason: expect.stringContaining("not in the known form"),
+    });
+    expect(fetchPage).not.toHaveBeenCalled();
+  });
+
+  it("says that a page is gone after HTTP 404", async () => {
+    fetchPage.mockImplementation(
+      async () => new Response(null, { status: 404 })
+    );
+    const message =
+      "Finviz does not have this page now. Next try after 2026-12-28 21:00 UTC";
+    expect(await failure(api(store()).list({ list: "wedge" }))).toMatchObject({
+      code: "UNAVAILABLE",
+      message,
+    });
+    expect(await failure(api(store()).industries())).toMatchObject({
+      code: "UNAVAILABLE",
+      message,
+    });
+    fetchPage.mockImplementation(async () => new Response(finvizTestPage()));
+  });
+
+  it("answers BUSY while another Finviz read runs", async () => {
+    const repository = store(null, { status: "busy" });
+    expect(await failure(api(repository).industries())).toMatchObject({
+      code: "BUSY",
+      status: 409,
+    });
+  });
+
+  it.each([
+    ["a signed-out caller", null, undefined, "UNAUTHORIZED"],
+    ["another member", "member", undefined, "FORBIDDEN"],
+    ["a guest", "guest", undefined, "FORBIDDEN"],
+    ["any API key", "owner", "dfk_test_key", "FORBIDDEN"],
+  ])("refuses %s", async (_case, user, apiKey, code) => {
+    const repository = store();
+    const finviz = api(repository, user, apiKey);
+    expect(await failure(finviz.list({ list: "upgrades" }))).toMatchObject({
+      code,
+    });
+    expect(await failure(finviz.industries())).toMatchObject({ code });
+    expect(repository.findPage).not.toHaveBeenCalled();
   });
 });

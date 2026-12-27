@@ -58,7 +58,8 @@ Finviz tab ── finviz.stock ── stored copy under 6 h? ── yes ── s
 
 ## Non-goals
 
-- No screener, market map, groups or calendars. No bulk read of many symbols.
+- No screener, market map, groups or calendars. No bulk read of many symbols. (Step 2 adds named lists and the industry table:
+  [finviz-lists](../finviz-lists/design.md).)
 - No Elite account, token, login or cookie.
 - No news headlines and no price bars (Vertex has them), no images or logos.
 - No price-correlation list: the free page does not have it.
@@ -157,7 +158,7 @@ next try (`UNAVAILABLE`), or "Finviz has no page for this symbol" (`NOT_FOUND`).
 
 ### Port
 
-`FinvizStockSource` has `id`, `label` and `read(ticker)`. `read` returns `detail`, `not_covered`, `unreadable`, or a
+`FinvizSource` has `id`, `label` and `read(ticker)` (step 2 adds `readList` and `readIndustries`: [finviz-lists](../finviz-lists/design.md)). `read` returns `detail`, `not_covered`, `unreadable`, or a
 refusal with a reason and a pause length. The output carries the label, so the page does not know the adapter.
 
 ### Tab

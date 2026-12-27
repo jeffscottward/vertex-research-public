@@ -1,7 +1,15 @@
 import { and, eq, isNull, lt, or } from "drizzle-orm";
 
-import type { FinvizProblem, FinvizStockSnapshotRow } from "../schema/index.ts";
-import { finvizRequestGate, finvizStockSnapshots } from "../schema/index.ts";
+import type {
+  FinvizPageSnapshotRow,
+  FinvizProblem,
+  FinvizStockSnapshotRow,
+} from "../schema/index.ts";
+import {
+  finvizPageSnapshots,
+  finvizRequestGate,
+  finvizStockSnapshots,
+} from "../schema/index.ts";
 import { type DatabaseExecutor, withTransaction } from "./client.ts";
 import { newYorkDay } from "./openbb.ts";
 import {
@@ -9,12 +17,13 @@ import {
   databaseErrorDetails,
 } from "./repository-errors.ts";
 
-// Finviz store (finviz.stock): the newest detail of each symbol, and the request gate that lets one
-// read run at a time, keeps the pause after a refusal and counts the reads of the New York day.
+// Finviz store (finviz.stock, finviz.list, finviz.industries): the newest detail of each symbol and
+// page, and the request gate that lets one read of any of them run at a time, keeps the pause after a refusal and counts the reads of the New York day.
 // The gate is in Postgres so that a restart or a second process keeps all three.
 // See: docs/vertex-rebuild/designs/finviz-source/design.md. Research only: no order path.
 
 export type {
+  FinvizPageSnapshotRow,
   FinvizProblem,
   FinvizStockSnapshotRow,
 } from "../schema/index.ts";
@@ -38,6 +47,20 @@ export type FinvizAcquireResult =
 export type FinvizPause = Readonly<{ reason: string; until: Date }>;
 
 export type FinvizRepository = Readonly<{
+  /** The stored copy of a list or group page, for example "list/upgrades". */
+  findPage: (page: string) => Promise<FinvizPageSnapshotRow | null>;
+  savePage: (
+    input: Readonly<{
+      page: string;
+      source: string;
+      payload: unknown;
+      at: Date;
+    }>
+  ) => Promise<void>;
+  /** Records the problem of the last read. An earlier payload stays. */
+  savePageProblem: (
+    input: Readonly<{ page: string; problem: FinvizProblem; at: Date }>
+  ) => Promise<void>;
   find: (ticker: string) => Promise<FinvizStockSnapshotRow | null>;
   saveDetail: (
     input: Readonly<{
@@ -77,6 +100,19 @@ const orPersistenceError = async <T>(work: () => Promise<T>): Promise<T> => {
     throw error;
   }
 };
+
+/** Columns that a good read writes. */
+const goodRead = ({
+  at,
+  payload,
+  source,
+}: Readonly<{ at: Date; payload: unknown; source: string }>) => ({
+  checkedAt: at,
+  fetchedAt: at,
+  payload,
+  problem: null,
+  source,
+});
 
 /** Why no read may start now, or null when the lease is free. */
 const gateRefusal = (
@@ -135,6 +171,15 @@ export const createFinvizRepository = (
         .limit(1);
       return row ?? null;
     }),
+  findPage: (page) =>
+    orPersistenceError(async () => {
+      const [row] = await database
+        .select()
+        .from(finvizPageSnapshots)
+        .where(eq(finvizPageSnapshots.page, page))
+        .limit(1);
+      return row ?? null;
+    }),
   release: ({ source, lease, nextAt, pause }) =>
     orPersistenceError(async () => {
       // The pause first: until the lease ends, no other request can start a read.
@@ -161,15 +206,9 @@ export const createFinvizRepository = (
           )
         );
     }),
-  saveDetail: ({ ticker, source, payload, at }) =>
+  saveDetail: ({ ticker, ...read }) =>
     orPersistenceError(async () => {
-      const values = {
-        checkedAt: at,
-        fetchedAt: at,
-        payload,
-        problem: null,
-        source,
-      };
+      const values = goodRead(read);
       await database
         .insert(finvizStockSnapshots)
         .values({ ticker, ...values })
@@ -177,6 +216,22 @@ export const createFinvizRepository = (
           set: values,
           target: finvizStockSnapshots.ticker,
         });
+    }),
+  savePage: ({ page, ...read }) =>
+    orPersistenceError(async () => {
+      const values = goodRead(read);
+      await database
+        .insert(finvizPageSnapshots)
+        .values({ page, ...values })
+        .onConflictDoUpdate({ set: values, target: finvizPageSnapshots.page });
+    }),
+  savePageProblem: ({ page, problem, at }) =>
+    orPersistenceError(async () => {
+      const values = { checkedAt: at, problem };
+      await database
+        .insert(finvizPageSnapshots)
+        .values({ page, ...values })
+        .onConflictDoUpdate({ set: values, target: finvizPageSnapshots.page });
     }),
   saveProblem: ({ ticker, problem, at }) =>
     orPersistenceError(async () => {

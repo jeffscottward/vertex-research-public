@@ -2,7 +2,11 @@ import type { SQL } from "drizzle-orm";
 import { getTableConfig, PgDialect } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
 
-import { finvizRequestGate, finvizStockSnapshots } from "../schema/index.ts";
+import {
+  finvizPageSnapshots,
+  finvizRequestGate,
+  finvizStockSnapshots,
+} from "../schema/index.ts";
 import type { Database } from "./client.ts";
 import { createFinvizRepository } from "./finviz.ts";
 import { DatabasePersistenceError } from "./repository-errors.ts";
@@ -88,11 +92,13 @@ const acquire = async (row: unknown, dayLimit = 200) => {
 
 describe("finviz tables", () => {
   it("ties a payload to its source and time, and names the known problems", () => {
-    const [fields] = getTableConfig(finvizStockSnapshots).checks;
-    const text = dialect.sqlToQuery(fields?.value as SQL).sql;
-    expect(text).toContain("in ('not_covered', 'unreadable')");
-    expect(text).toContain('"fetched_at" is null)');
-    expect(text).toContain('"source" is null)');
+    for (const table of [finvizStockSnapshots, finvizPageSnapshots]) {
+      const [fields] = getTableConfig(table).checks;
+      const text = dialect.sqlToQuery(fields?.value as SQL).sql;
+      expect(text).toContain("in ('not_covered', 'unreadable')");
+      expect(text).toContain('"fetched_at" is null)');
+      expect(text).toContain('"source" is null)');
+    }
     expect(
       getTableConfig(finvizRequestGate).checks.map(({ name }) => name)
     ).toEqual(["finviz_request_gate_fields_check"]);
@@ -211,6 +217,43 @@ describe("finviz repository", () => {
       {
         set: { checkedAt: NOW, problem: "unreadable" },
         target: finvizStockSnapshots.ticker,
+      },
+    ]);
+  });
+
+  it("stores and finds a list or group page by its name", async () => {
+    const row = { page: "list/upgrades" };
+    const { operations, repository } = createDouble([[], [], [row], []]);
+    await repository.savePage({
+      at: NOW,
+      page: "list/upgrades",
+      payload: { rows: [], total: 0 },
+      source: "finviz_page",
+    });
+    await repository.savePageProblem({
+      at: NOW,
+      page: "list/upgrades",
+      problem: "unreadable",
+    });
+    expect(await repository.findPage("list/upgrades")).toBe(row);
+    expect(await repository.findPage("list/none")).toBeNull();
+    expect(operations.map(({ table }) => table)).toEqual(
+      Array.from({ length: 4 }, () => finvizPageSnapshots)
+    );
+    expect(operations.slice(0, 2).map(({ conflict }) => conflict)).toEqual([
+      {
+        set: {
+          checkedAt: NOW,
+          fetchedAt: NOW,
+          payload: { rows: [], total: 0 },
+          problem: null,
+          source: "finviz_page",
+        },
+        target: finvizPageSnapshots.page,
+      },
+      {
+        set: { checkedAt: NOW, problem: "unreadable" },
+        target: finvizPageSnapshots.page,
       },
     ]);
   });

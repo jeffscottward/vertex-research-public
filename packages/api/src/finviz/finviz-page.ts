@@ -8,6 +8,20 @@ import {
   type FinvizStockDetail,
   FinvizStockDetailSchema,
 } from "../contracts/finviz.ts";
+import {
+  attribute,
+  type Element,
+  elements,
+  type FinvizPageResult,
+  finite,
+  firstPart,
+  list,
+  plain,
+  property,
+  storable,
+  TICKER,
+  tableRows,
+} from "./finviz-html.ts";
 
 // Reads the public Finviz stock page (https://finviz.com/stock?t=EME) into FinvizStockDetail. Pure.
 // The grid is read by its own labels, so stock pages, ETF pages and new cells all work. The page is
@@ -15,81 +29,6 @@ import {
 
 /** Fewer grid cells than this means that the page is not a stock or ETF page as known. */
 export const FINVIZ_MIN_FIELDS = 40;
-
-const ENTITIES: Readonly<Record<string, string>> = {
-  amp: "&",
-  apos: "'",
-  gt: ">",
-  lt: "<",
-  nbsp: " ",
-  quot: '"',
-  rarr: "→",
-};
-
-const codePoint = (code: number): string =>
-  Number.isInteger(code) && code > 0 && code <= 0x10_ff_ff
-    ? String.fromCodePoint(code)
-    : "";
-
-const decode = (value: string): string =>
-  value.replace(
-    /&(?:#(\d{1,7})|#x([\da-f]{1,6})|([a-z]{2,6}));/giu,
-    (whole, decimal?: string, hex?: string, name?: string) => {
-      if (decimal !== undefined) return codePoint(Number(decimal));
-      if (hex !== undefined) return codePoint(Number.parseInt(hex, 16));
-      return ENTITIES[String(name).toLowerCase()] ?? whole;
-    }
-  );
-
-/** Text of at most `max` characters without NUL and half surrogate pairs: jsonb cannot store them. */
-const storable = (text: string, max: number): string =>
-  text.slice(0, max).replace(/[\0\p{Surrogate}]/gu, "");
-
-/** Visible text of a fragment: tags out, entities decoded, white space collapsed, length capped. */
-const plain = (fragment: string, max = 300): string =>
-  storable(
-    decode(fragment.replace(/<[^<>]*>/gu, " "))
-      .replace(/\s+/gu, " ")
-      .trim(),
-    max
-  );
-
-type Element = Readonly<{ attributes: string; body: string }>;
-
-/**
- * The innermost elements of one tag, in page order. The page is untrusted, so the time must stay
- * linear: one forward scan for the tags, and each character is in at most one element.
- */
-const elements = (html: string, tag: "a" | "table" | "td" | "th" | "tr") => {
-  const found: Element[] = [];
-  let open = -1;
-  for (const { 0: token, index } of html.matchAll(
-    new RegExp(`<${tag}(?=[\\s>])|</${tag}>`, "gu")
-  )) {
-    if (!token.startsWith("</")) {
-      open = index;
-      continue;
-    }
-    if (open === -1) continue;
-    const element = html.slice(open, index);
-    // The first ">" outside a quoted attribute value.
-    const start = /^(?:[^>"]|"[^"]*")*>/u.exec(element)?.[0].length ?? 0;
-    found.push({
-      attributes: element.slice(0, start),
-      body: element.slice(start),
-    });
-    open = -1;
-  }
-  return found;
-};
-
-/** Decoded value of `name="..."` in the attributes of one tag, or null. */
-const attribute = (attributes: string, name: string): string | null => {
-  const start = attributes.indexOf(` ${name}="`);
-  if (start === -1) return null;
-  const from = start + name.length + 3;
-  return decode(attributes.slice(from, attributes.indexOf('"', from)));
-};
 
 /** Cells read at most, before repeated ones are joined. */
 const MAX_CELLS = 2 * FINVIZ_MAX_FIELDS;
@@ -139,17 +78,6 @@ const readJson = (html: string, id: string): unknown => {
   }
 };
 
-const property = (value: unknown, key: string): unknown =>
-  typeof value === "object" && value !== null
-    ? (value as Record<string, unknown>)[key]
-    : undefined;
-
-const list = (value: unknown): readonly unknown[] =>
-  Array.isArray(value) ? value : [];
-
-const finite = (value: unknown): value is number =>
-  typeof value === "number" && Number.isFinite(value);
-
 const readPoints = (value: unknown): FinvizSeries["eps"] =>
   list(value)
     .flatMap((point) => {
@@ -193,8 +121,6 @@ const readHolders = (value: unknown): FinvizStockDetail["holders"]["funds"] =>
     })
     .slice(0, 10);
 
-const TICKER = /^[A-Z][A-Z0-9-]{0,11}$/u;
-
 /** Tickers in the link with the text `title` ("Peers", "Held by"): "/screener?t=AAA,BBB". */
 const readTickers = (links: readonly Element[], title: string): string[] => {
   const link = links.find(
@@ -206,17 +132,6 @@ const readTickers = (links: readonly Element[], title: string): string[] => {
   ).split("?t=");
   const [tickers = ""] = query.split("&");
   return [...new Set(tickers.split(",").filter((item) => TICKER.test(item)))];
-};
-
-/** Cell texts of the rows of the table whose first header cells are `headers`. */
-const tableRows = (html: string, headers: readonly string[]): string[][] => {
-  const table = elements(html, "table").find(({ body }) => {
-    const shown = elements(body, "th").map((header) => plain(header.body));
-    return headers.every((header, index) => shown[index] === header);
-  });
-  return elements(table?.body ?? "", "tr").map((row) =>
-    elements(row.body, "td").map(({ body }) => body)
-  );
 };
 
 const readAnalystActions = (
@@ -275,13 +190,6 @@ const readTags = (links: readonly Element[]): string[] =>
     .filter((tag) => tag !== "")
     .slice(0, 8);
 
-/** From the first `open` up to the next `close`, or "" when one of them is missing. */
-const firstPart = (html: string, open: string, close: string): string => {
-  const start = html.indexOf(open);
-  const end = html.indexOf(close, start);
-  return start === -1 || end === -1 ? "" : html.slice(start, end);
-};
-
 /** The ticker as Finviz writes it (BRK.B is BRK-B), or null for a symbol it cannot have. */
 export const finvizTicker = (symbol: string): string | null => {
   const ticker = symbol.toUpperCase().replaceAll(".", "-");
@@ -318,21 +226,14 @@ const unreadParts = (
   );
 };
 
-export type FinvizPageResult =
-  | Readonly<{ type: "detail"; detail: FinvizStockDetail }>
-  /** A stock page, but of another ticker, without a price or with too few cells. */
-  | Readonly<{ type: "unreadable" }>
-  /** No ticker heading: a bot check, a login page or a notice. */
-  | Readonly<{ type: "not_a_stock_page" }>;
-
 /** The detail on the Finviz page of `ticker`. */
 export const parseFinvizStockPage = (
   html: string,
   ticker: string
-): FinvizPageResult => {
+): FinvizPageResult<FinvizStockDetail> => {
   const heading = firstPart(html, '<h1 class="js-recent-quote-ticker', ">");
   const shown = attribute(heading, "data-ticker");
-  if (shown === null) return { type: "not_a_stock_page" };
+  if (shown === null) return { type: "other_page" };
   const fields = readFields(html);
   const price = fields.find(({ label }) => label === "Price")?.value ?? "";
   if (shown !== ticker || price === "" || fields.length < FINVIZ_MIN_FIELDS)

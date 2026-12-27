@@ -3,22 +3,31 @@
 import {
   type ApiClient,
   createApiClient,
+  type FinvizIndustriesOutput,
+  type FinvizListInput,
+  type FinvizListOutput,
   type FinvizStockInput,
   type FinvizStockOutput,
 } from "@darkfactory/api";
 
-// Read-only Finviz detail of one symbol (finviz.stock), operator and agent viewer sessions only.
+// Read-only Finviz pages (finviz.stock, finviz.list, finviz.industries), operator and agent viewer
+// sessions only.
 export interface FinvizGateway {
+  readonly industries: () => Promise<FinvizIndustriesOutput>;
+  readonly list: (input: FinvizListInput) => Promise<FinvizListOutput>;
   readonly stock: (input: FinvizStockInput) => Promise<FinvizStockOutput>;
 }
 
 export const createBrowserFinvizGateway = (): FinvizGateway => {
   let client: ApiClient | undefined;
+  const finviz = () => {
+    client ??= createApiClient({ baseUrl: window.location.origin });
+    return client.finviz;
+  };
   return Object.freeze({
-    stock: (input: FinvizStockInput) => {
-      client ??= createApiClient({ baseUrl: window.location.origin });
-      return client.finviz.stock(input);
-    },
+    industries: () => finviz().industries(),
+    list: (input: FinvizListInput) => finviz().list(input),
+    stock: (input: FinvizStockInput) => finviz().stock(input),
   });
 };
 
@@ -29,24 +38,23 @@ export const FINVIZ_BUSY_RETRIES = 5;
 const isBusy = (error: unknown): boolean =>
   error instanceof Error && "code" in error && error.code === "BUSY";
 
-/** The detail of `symbol`, asked again while another read runs, until `signal` ends it. */
-export const loadFinvizStock = async (
-  gateway: FinvizGateway,
-  symbol: string,
+/** The answer of `read`, asked again while another Finviz read runs, until `signal` ends it. */
+export const loadFinviz = async <T>(
+  read: () => Promise<T>,
   signal: AbortSignal
-): Promise<FinvizStockOutput> => {
+): Promise<T> => {
   for (let left = FINVIZ_BUSY_RETRIES; left > 0; left -= 1) {
     try {
-      return await gateway.stock({ symbol });
+      return await read();
     } catch (error) {
       if (!isBusy(error)) throw error;
       // Promise.withResolvers is outside the ES2023 lib of this package.
       await new Promise((resolve) => {
         window.setTimeout(resolve, FINVIZ_BUSY_RETRY_MS);
       });
-      // The tab is gone or asks again: another request would only use one of the daily reads.
+      // The page is gone or asks again: another request would only use one of the daily reads.
       signal.throwIfAborted();
     }
   }
-  return await gateway.stock({ symbol });
+  return await read();
 };

@@ -288,6 +288,8 @@ const REVIEWED_READS: readonly string[] = [
   "engines.status",
   "featureItems.get",
   "featureItems.list",
+  "finviz.industries",
+  "finviz.list",
   "finviz.stock",
   "flow.control",
   "flow.events",
