@@ -132,6 +132,8 @@ const VERTEX_PRIMARY_KEYS: Readonly<Record<string, string>> = {
     "tenant_key,account_alias,environment,record_kind,authority_id",
   notification_authority_versions:
     "tenant_key,account_alias,environment,record_kind,authority_id,version",
+  finviz_request_gate: "source",
+  finviz_stock_snapshots: "ticker",
   notification_cooldowns: "tenant_key,recipient_key,channel",
   openbb_ais_vessels: "mmsi",
   openbb_company_fundamentals: "symbol,period_end,form_type,metric",

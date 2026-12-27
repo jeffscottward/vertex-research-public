@@ -9,7 +9,13 @@ import {
 // URL state for /stock/<SYMBOL>?interval=&expiry=&tab=. Missing or invalid values fall back
 // to the defaults (1D chart, nearest expiry, chart tab), so every link opens a useful page.
 
-export const STOCK_TABS = ["chart", "options", "analytics", "filings"] as const;
+export const STOCK_TABS = [
+  "chart",
+  "options",
+  "analytics",
+  "filings",
+  "finviz",
+] as const;
 export type StockTab = (typeof STOCK_TABS)[number];
 
 export type StockQuery = Readonly<{
@@ -40,6 +46,13 @@ export const parseStockQuery = (search: string): StockQuery => {
       : "chart",
   };
 };
+
+/** Finviz data is for operators only: a link to its tab opens the chart in another session. */
+export const visibleStockQuery = (
+  query: StockQuery | null,
+  operator: boolean
+): StockQuery | null =>
+  query?.tab === "finviz" && !operator ? { ...query, tab: "chart" } : query;
 
 /** Query string for a state; defaults are left out ("" when everything is default). */
 export const stockQueryString = (query: StockQuery): string => {
