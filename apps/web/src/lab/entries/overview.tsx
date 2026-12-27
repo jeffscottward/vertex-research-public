@@ -49,7 +49,9 @@ import {
   LAB_TODOS,
   LAB_VERTEX_ORDERS_STATUS,
   labDecisionInbox,
+  labOrderMarketCheck,
   labPortfolioMonitorSnapshot,
+  labRefusedOrder,
   labWallClock,
 } from "../fixtures/overview.ts";
 import { readLabChoice } from "../params.ts";
@@ -96,13 +98,20 @@ const labTodos: TodosGateway = {
   update: labReadOnly,
 };
 
-/** Fake order gateway: status only; preview, submit and cancel are refused in the browser. */
+/**
+ * Fake order gateway: status and market checks. Market checks fail while the browser is offline. A
+ * single-order preview is refused with five reasons; every other call fails in the browser.
+ */
 const labVertexOrders: VertexOrdersGateway = {
   cancelPreview: labReadOnly,
   cancelSubmit: labReadOnly,
   comboPreview: labReadOnly,
   comboSubmit: labReadOnly,
-  preview: labReadOnly,
+  marketCheck: (input) =>
+    navigator.onLine
+      ? Promise.resolve(labOrderMarketCheck(input))
+      : Promise.reject(new Error("Failed to fetch")),
+  preview: (order) => Promise.resolve(labRefusedOrder(order)),
   status: () => Promise.resolve(LAB_VERTEX_ORDERS_STATUS),
   submit: labReadOnly,
 };

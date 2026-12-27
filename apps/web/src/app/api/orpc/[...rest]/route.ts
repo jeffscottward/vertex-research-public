@@ -17,6 +17,7 @@ import {
   bridgeQuotesReaderFor,
   bufferBoundedRequest,
   createApiContext,
+  createHistoryOrderMarket,
   createVertexLocalSetupService,
   createVertexPlatformRequestDependencies,
   createVertexRuntimeConfiguredOptions,
@@ -293,6 +294,10 @@ const vertexContextDependencies = (
     request,
     requireSession: () => requireSession(scope.auth, request.headers),
   });
+  const marketHistory = resolveMarketHistoryConfig(
+    env.VERTEX_HISTORY_URL,
+    env.VERTEX_DEPLOY_STATUS_TOKEN
+  );
   return {
     ...vertexDependencies.contextDependencies,
     ...(vertexLocalSetup === undefined ? {} : { vertexLocalSetup }),
@@ -345,12 +350,11 @@ const vertexContextDependencies = (
     jev: resolveJevConfig(env.OPENROUTER_API_KEY),
     // Read-only London Strategic Edge Data 3.0 (lseData.*); key stays server-side.
     lseData: resolveLseDataConfig(env.LSE_API_BASE_URL, env.LSE_API_KEY),
-    marketHistory: resolveMarketHistoryConfig(
-      env.VERTEX_HISTORY_URL,
-      env.VERTEX_DEPLOY_STATUS_TOKEN
-    ),
+    marketHistory,
     // Operator allow-list (fail closed when unset) for agentOps.*, papers.*, agentApiKeys.*.
     operatorEmails: env.VERTEX_OPERATOR_EMAILS,
+    // Order ticket market checks: halt status, live quotes and price steps (read only).
+    orderMarket: createHistoryOrderMarket(marketHistory),
     // Isolated paper order screen (LuxAlgo P7): raw secret checked for >= 32 chars and domain-separated in paper-orders.ts.
     paperOrdersConfirmSecret: env.BETTER_AUTH_SECRET,
     // Read-only IBKR portfolio monitor (portfolioMonitor.snapshot); operator-only, never agent keys.

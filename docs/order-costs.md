@@ -6,7 +6,7 @@ Vertex saves the bid and ask that it had when it sent an option order, joins the
 
 |Data|Source|Code|
 |---|---|---|
-|Quote at the send|The last live IBKR quote that the web server read for each leg: options chain page, go-live draft quotes. In memory only, empty after a restart. The chain read takes up to 14 seconds and gives all its quotes the end time, so a quote can be that much older than its age says. No quote is requested for an order|`packages/api/src/server/order-quote-book.ts`, `order-quote-capture.ts`; table `vertex_order_quotes`|
+|Quote at the send|The last live IBKR quote that the web server read for each leg: options chain page, go-live draft quotes, market check of the order ticket. In memory only, empty after a restart. The chain read takes up to 14 seconds and gives all its quotes the end time, so a quote can be that much older than its age says. No quote is requested for an order|`packages/api/src/server/order-quote-book.ts`, `order-quote-capture.ts`; table `vertex_order_quotes`|
 |Fills|IBKR executions with an order ref that starts with `vertex-`, stored after each margin check (every 5 minutes on weekdays from 09:00 to 16:55 New York time)|`packages/api/src/server/order-fill-recorder.ts`; table `vertex_order_fills`|
 |Marks|IBKR position mark of the filled contract, stored at the same check|columns `mark_30m` and `mark_1d`|
 |Report|`orderCosts.report`, `GET /order-costs/report?days=90`, operator and read-only viewer sessions only|`packages/api/src/order-costs.ts`|

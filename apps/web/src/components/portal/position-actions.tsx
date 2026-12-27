@@ -9,7 +9,12 @@ import { Button, Input, Label, StatusBadge } from "@darkfactory/ui";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { localClock } from "./portfolio-monitor-model.ts";
-import { ComboOrderDialog } from "./position-combo-dialog.tsx";
+import {
+  OrderMarketPanel,
+  type TicketOrder,
+  useOrderMarketCheck,
+} from "./order-market-check.tsx";
+import { ComboOrderDialog, OrderResultBox } from "./position-combo-dialog.tsx";
 import {
   type ComboDraft,
   type PositionAction,
@@ -56,6 +61,19 @@ const Row = ({ label, value }: Readonly<{ label: string; value: string }>) => (
     <dd className="text-right font-medium tabular-nums">{value}</dd>
   </div>
 );
+
+const ticketOrder = ({
+  contract: { expiry, right, strike, symbol },
+  secType,
+  side,
+}: PositionOrderDraft): TicketOrder => ({
+  legs:
+    secType === "STK"
+      ? []
+      : [{ expiry, ratio: 1, right: right === "C" ? "C" : "P", side, strike }],
+  side,
+  symbol,
+});
 
 type DialogProps = Readonly<{
   action: PositionAction;
@@ -107,6 +125,11 @@ const PositionOrderDialog = ({
   const amount = valid ? estimatedAmount(qty, price, shares ? 1 : 100) : null;
   const { contract } = draft;
   const offsetPct = shares ? 1 : 5;
+  const market = useOrderMarketCheck(
+    gateway,
+    ticketOrder(draft),
+    review !== null
+  );
   const title = shares
     ? `${ACTION_LABEL[action]} ${contract.symbol} shares`
     : `${ACTION_LABEL[action]} ${contract.symbol} ${contract.expiry} ${contract.strike} ${contract.right === "C" ? "call" : "put"}`;
@@ -160,121 +183,143 @@ const PositionOrderDialog = ({
       <div
         aria-labelledby={titleId}
         aria-modal="true"
-        className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-lg border border-border bg-background p-4 shadow-lg"
+        className="flex max-h-[90vh] w-full max-w-md flex-col rounded-lg border border-border bg-background shadow-lg"
         role="dialog"
       >
-        <h2 className="font-semibold text-lg" id={titleId}>
-          {title}
-        </h2>
-        <dl>
-          <Row label="Symbol" value={contract.symbol} />
-          <Row label="Side" value={draft.side} />
-          <Row
-            label={shares ? "Held shares" : "Held contracts"}
-            value={String(position.position)}
-          />
-          <Row label="Order type" value="Limit (LMT), day" />
-          <Row
-            label={
-              draft.side === "BUY" ? "Estimated cost" : "Estimated proceeds"
-            }
-            value={usd(amount, amountMissing(qty))}
-          />
-        </dl>
-        <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1.5">
-            <Label htmlFor={`${titleId}-qty`}>
-              {shares ? "Shares" : "Contracts"}
-            </Label>
-            <Input
-              id={`${titleId}-qty`}
-              inputMode="numeric"
-              min="1"
-              onChange={(event) => {
-                setQuantity(event.target.value);
-                setReview(null);
-              }}
-              step="1"
-              type="number"
-              value={quantity}
+        <div className="min-h-0 space-y-4 overflow-y-auto p-4">
+          <h2 className="font-semibold text-lg" id={titleId}>
+            {title}
+          </h2>
+          <dl>
+            <Row label="Symbol" value={contract.symbol} />
+            <Row label="Side" value={draft.side} />
+            <Row
+              label={shares ? "Held shares" : "Held contracts"}
+              value={String(position.position)}
             />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor={`${titleId}-limit`}>Limit price</Label>
-            <Input
-              id={`${titleId}-limit`}
-              inputMode="decimal"
-              min="0.01"
-              onChange={(event) => {
-                setLimit(event.target.value);
-                setReview(null);
-              }}
-              step="0.01"
-              type="number"
-              value={limit}
+            <Row label="Order type" value="Limit (LMT), day" />
+            <Row
+              label={
+                draft.side === "BUY" ? "Estimated cost" : "Estimated proceeds"
+              }
+              value={usd(amount, amountMissing(qty))}
             />
+          </dl>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor={`${titleId}-qty`}>
+                {shares ? "Shares" : "Contracts"}
+              </Label>
+              <Input
+                id={`${titleId}-qty`}
+                inputMode="numeric"
+                min="1"
+                onChange={(event) => {
+                  setQuantity(event.target.value);
+                  setReview(null);
+                }}
+                step="1"
+                type="number"
+                value={quantity}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor={`${titleId}-limit`}>Limit price</Label>
+              <Input
+                id={`${titleId}-limit`}
+                inputMode="decimal"
+                min="0.01"
+                onChange={(event) => {
+                  setLimit(event.target.value);
+                  setReview(null);
+                }}
+                step="0.01"
+                type="number"
+                value={limit}
+              />
+            </div>
           </div>
-        </div>
-        <label className="flex min-h-11 items-center gap-2 text-sm">
-          <input
-            checked={marketable}
-            className="size-4"
-            onChange={(event) => onMarketable(event.target.checked)}
-            type="checkbox"
+          <label className="flex min-h-11 items-center gap-2 text-sm">
+            <input
+              checked={marketable}
+              className="size-4"
+              onChange={(event) => onMarketable(event.target.checked)}
+              type="checkbox"
+            />
+            Marketable limit (mark {draft.side === "BUY" ? "+" : "−"}{" "}
+            {offsetPct}
+            %)
+          </label>
+          <OrderMarketPanel
+            className="sm:min-h-[calc(24rem*var(--font-scale))]"
+            limit={String(review?.review.order.limitPrice ?? limit)}
+            locked={[review !== null, busy, sent].some(Boolean)}
+            onUse={(chosen) => {
+              setMarketable(false);
+              setLimit(String(chosen));
+              setReview(null);
+            }}
+            state={market}
           />
-          Marketable limit (mark {draft.side === "BUY" ? "+" : "−"} {offsetPct}
-          %)
-        </label>
-        <p className="text-muted-foreground text-xs">
-          Default limit is the IBKR mark (
-          {usd(position.last, "no IBKR mark received")}). Options are never
-          exercised.
-        </p>
-        {message === null ? null : (
-          <p
-            className="rounded-md border border-border p-3 text-sm"
-            role="alert"
-          >
-            {message}
+          <p className="text-muted-foreground text-xs">
+            Default limit is the IBKR mark (
+            {usd(position.last, "no IBKR mark received")}). Options are never
+            exercised.
           </p>
-        )}
-        {review === null ? null : review.review.accepted ? (
-          <StatusBadge status="success">
-            {review.gates.mode === "live"
-              ? "Passes all order rules · LIVE IBKR"
-              : "Passes all order rules · simulated (orders disabled)"}
-          </StatusBadge>
-        ) : (
-          <ul className="list-disc space-y-1 pl-5 text-destructive text-sm">
-            {review.review.reasons.map((reason) => (
-              <li key={reason}>{reason}</li>
-            ))}
-          </ul>
-        )}
-        <div className="flex flex-wrap justify-end gap-3">
-          <Button
-            disabled={busy}
-            onClick={onClose}
-            ref={cancelRef}
-            variant="outline"
-          >
-            {sent ? "Close" : "Cancel"}
-          </Button>
-          {sent ? null : review?.confirmToken ? (
+        </div>
+        {/* Outside the scroll area: the result and the buttons are always in view, and a late
+            market check does not move them. */}
+        <div className="shrink-0 space-y-3 border-border border-t p-4">
+          <OrderResultBox>
+            {message === null ? null : (
+              <p
+                className="rounded-md border border-border p-3 text-sm"
+                role="alert"
+              >
+                {message}
+              </p>
+            )}
+            {review === null ? null : review.review.accepted ? (
+              <StatusBadge status="success">
+                {review.gates.mode === "live"
+                  ? "Passes all order rules · LIVE IBKR"
+                  : "Passes all order rules · simulated (orders disabled)"}
+              </StatusBadge>
+            ) : (
+              <ul className="list-disc space-y-1 pl-5 text-destructive text-sm">
+                {review.review.reasons.map((reason) => (
+                  <li key={reason}>{reason}</li>
+                ))}
+              </ul>
+            )}
+          </OrderResultBox>
+          <div className="flex flex-wrap justify-end gap-3">
             <Button
               disabled={busy}
-              onClick={() => void onSend(review, review.confirmToken as string)}
-              variant={action === "buy" ? "primary" : "destructive"}
+              onClick={onClose}
+              ref={cancelRef}
+              variant="outline"
             >
-              {review.gates.mode === "live"
-                ? `Confirm: send ${draft.side} to IBKR`
-                : `Confirm: send ${draft.side} (simulated)`}
+              {sent ? "Close" : "Cancel"}
             </Button>
-          ) : (
-            <Button disabled={busy || !valid} onClick={() => void onReview()}>
-              Review order
-            </Button>
-          )}
+            {sent ? null : review?.confirmToken ? (
+              <Button
+                disabled={busy}
+                onClick={() =>
+                  void onSend(review, review.confirmToken as string)
+                }
+                variant={action === "buy" ? "primary" : "destructive"}
+              >
+                {review.gates.mode === "live"
+                  ? `Confirm: send ${draft.side} to IBKR`
+                  : `Confirm: send ${draft.side} (simulated)`}
+              </Button>
+            ) : (
+              <Button disabled={busy || !valid} onClick={() => void onReview()}>
+                Review order
+              </Button>
+            )}
+          </div>
         </div>
       </div>
     </div>

@@ -97,6 +97,7 @@ vi.mock("@darkfactory/api/server", async () => ({
     )
   ).bufferBoundedRequest,
   createApiContext: mocks.createApiContext,
+  createHistoryOrderMarket: vi.fn(() => ({ read: vi.fn() })),
   createVertexLocalSetupService: vi.fn(() => undefined),
   createVertexPlatformRequestDependencies: vi.fn(() => ({
     contextDependencies: {},

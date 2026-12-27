@@ -4,10 +4,12 @@ import {
   AgentTaskSchema,
   IbkrRecoveryStatusOutputSchema,
   NautilusArmStatusOutputSchema,
+  OrderMarketCheckSchema,
   PortfolioMonitorOutputSchema,
   RoundHandleCheckOutputSchema,
   SectorRotationSnapshotSchema,
   TodoItemSchema,
+  VertexOrderPreviewOutputSchema,
   VertexOrdersStatusSchema,
 } from "@darkfactory/api";
 import {
@@ -36,6 +38,8 @@ import {
   LAB_VERTEX_ORDERS_STATUS,
   labDecisionInbox,
   labHex,
+  labOrderMarketCheck,
+  labRefusedOrder,
 } from "../fixtures/overview.ts";
 import { findLabEntry } from "../registry.ts";
 import { mountLab, unmountLab } from "../test-support.tsx";
@@ -66,6 +70,7 @@ afterEach(async () => {
   await unmountLab();
   window.localStorage.clear();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 const render = (id: string, query = ""): Promise<HTMLElement> => {
@@ -196,6 +201,76 @@ describe("overview lab entries", () => {
     expect(
       RoundHandleCheckOutputSchema.parse(await gateway.roundHandles())
     ).toEqual(LAB_ROUND_HANDLES);
+  });
+
+  it("checks the market in a close dialog and refuses the review with five reasons", async () => {
+    const host = await render("portfolio", "tab=positions");
+    const press = (button: HTMLButtonElement | undefined) =>
+      act(() => button?.click());
+    await press(
+      host.querySelector<HTMLButtonElement>('[data-position-action="close"]') ??
+        undefined
+    );
+    await act(() => new Promise((resolve) => setTimeout(resolve, 650)));
+    await settle(host, "SPY is not halted.");
+    const dialog = host.querySelector('[role="dialog"]');
+    await press(
+      [...(dialog?.querySelectorAll("button") ?? [])].find(
+        ({ textContent }) => textContent === "Review order"
+      )
+    );
+    await settle(host, "Max loss: this order risks $5900");
+    expect(
+      dialog?.querySelectorAll('[aria-label="Order result"] li')
+    ).toHaveLength(5);
+    expect(dialog?.textContent).not.toContain("Confirm");
+
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    await press(
+      [...(dialog?.querySelectorAll("button") ?? [])].find(
+        ({ textContent }) => textContent === "Check again"
+      )
+    );
+    await settle(host, "Market check failed: Failed to fetch");
+  });
+
+  it("gives valid market checks and refusals, with a halted and a wide symbol", () => {
+    const check = (symbol: string) =>
+      OrderMarketCheckSchema.parse(
+        labOrderMarketCheck({
+          legs: [
+            { expiry: "20280121", right: "C", strike: 110 },
+            { expiry: "20280121", right: "C", strike: 100 },
+          ],
+          symbol,
+        })
+      );
+    expect(check("DEMO").halt).toMatchObject({
+      kind: "volatility",
+      state: "halted",
+    });
+    expect(check("ZZZZ").halt.state).toBe("not-halted");
+    expect(check("ZZZZ").legs.map(({ quote }) => quote)).toEqual([
+      { ask: 1.85, bid: 1.7 },
+      { ask: 4.25, bid: 4.1 },
+    ]);
+    expect(check("WIDE").halt.state).toBe("unconfirmed");
+    expect(check("WIDE").legs[1]?.quote).toEqual({ ask: 9.1, bid: 4.1 });
+    const refused = VertexOrderPreviewOutputSchema.parse(
+      labRefusedOrder({
+        expiry: "20280121",
+        limitPrice: 59,
+        orderType: "LMT",
+        quantity: 1,
+        right: "C",
+        secType: "OPT",
+        side: "BUY",
+        strike: 100,
+        symbol: "ZZZZ",
+      })
+    );
+    expect(refused.confirmToken).toBeNull();
+    expect(refused.review.reasons).toHaveLength(5);
   });
 
   it("keeps every fixture valid against its contract schema", async () => {

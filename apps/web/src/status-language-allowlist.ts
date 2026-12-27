@@ -429,6 +429,27 @@ export const STATUS_LANGUAGE_ALLOWLIST: readonly StatusLanguageEntry[] = [
     reason: "Kept: En dash separates two real values.",
   },
   {
+    file: "components/portal/order-market-check.tsx",
+    text: "Halt status unknown: ${}${}.",
+    count: 1,
+    reason:
+      "Kept: the owner's task for the order ticket (2026-12-25) asks for the word when IBKR data is missing or old, so that no value is assumed. The text goes on with the cause or the age, and the panel has a Check again button.",
+  },
+  {
+    file: "components/portal/order-market-check.tsx",
+    text: "Price step unknown: ${}.",
+    count: 1,
+    reason:
+      "Kept: the owner's task for the order ticket (2026-12-25) asks for the word when IBKR data is missing or old, so that no value is assumed. The text goes on with the cause.",
+  },
+  {
+    file: "components/portal/order-market-check.tsx",
+    text: "bid and ask unknown, last read ${}",
+    count: 1,
+    reason:
+      "Kept: the owner's task for the order ticket (2026-12-25) asks for the word when IBKR data is missing or old, so that no value is assumed. The text gives the age, and the panel has a Check again button.",
+  },
+  {
     file: "components/portal/owner-market-notes-card.tsx",
     text: "Owner market notes unavailable.",
     count: 1,
