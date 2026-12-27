@@ -4,6 +4,7 @@ import {
   normalizeStockSymbol,
   parseStockQuery,
   stockQueryString,
+  visibleStockQuery,
 } from "./url-state.ts";
 
 describe("stock page URL state", () => {
@@ -36,6 +37,19 @@ describe("stock page URL state", () => {
         tab: "analytics",
       })
     ).toBe("?interval=1W&expiry=2026-12-18&tab=analytics");
+  });
+
+  it("opens the chart for a Finviz link outside an operator session", () => {
+    const finviz = parseStockQuery("?tab=finviz&expiry=2026-12-18");
+    expect(finviz.tab).toBe("finviz");
+    expect(visibleStockQuery(finviz, true)).toBe(finviz);
+    expect(visibleStockQuery(finviz, false)).toEqual({
+      ...finviz,
+      tab: "chart",
+    });
+    const filings = parseStockQuery("?tab=filings");
+    expect(visibleStockQuery(filings, false)).toBe(filings);
+    expect(visibleStockQuery(null, false)).toBeNull();
   });
 
   it("normalizes route symbols", () => {

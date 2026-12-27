@@ -1,4 +1,5 @@
 import {
+  FinvizStockOutputSchema,
   MarketBarsOutputSchema,
   OptionsChainExpiriesOutputSchema,
   OptionsChainOutputSchema,
@@ -7,11 +8,19 @@ import {
 import { describe, expect, it } from "vitest";
 
 import {
+  createFakeFinvizGateway,
   createFakeMarketDataGateway,
   createFakeOptionsChainGateway,
   FAKE_NOW,
   fakeSpot,
 } from "./fake-gateways.ts";
+
+describe("fake Finviz gateway", () => {
+  it("returns contract-valid made-up data", async () => {
+    const output = await createFakeFinvizGateway().stock({ symbol: "ACME" });
+    expect(FinvizStockOutputSchema.parse(output)).toEqual(output);
+  });
+});
 
 describe("fake options chain gateway", () => {
   const gateway = createFakeOptionsChainGateway();
