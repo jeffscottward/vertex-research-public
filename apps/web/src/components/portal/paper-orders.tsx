@@ -21,6 +21,7 @@ import {
   useState,
 } from "react";
 
+import { useOrderReview } from "./order-review.ts";
 import {
   type PaperOrdersGateway,
   paperOrderErrorMessage,
@@ -525,13 +526,26 @@ export const PaperOrders = ({ gateway, initialDraft }: PaperOrdersProps) => {
   const [verticalForm, setVerticalForm] =
     useState<VerticalFormState>(DEFAULT_VERTICAL);
   const [fillImmediately, setFillImmediately] = useState(true);
-  const [singlePreview, setSinglePreview] =
-    useState<PaperSinglePreviewOutput | null>(null);
-  const [comboPreview, setComboPreview] =
-    useState<PaperComboPreviewOutput | null>(null);
+  const { ask, clear, loading, review } = useOrderReview(
+    mode === "single"
+      ? { mode, order: buildPaperSingleInput(singleForm) }
+      : { mode, order: buildPaperVerticalInput(verticalForm) },
+    async (ticket) =>
+      ticket.mode === "single"
+        ? {
+            mode: ticket.mode,
+            preview: await gateway.preview(ticket.order),
+          }
+        : {
+            mode: ticket.mode,
+            preview: await gateway.comboPreview(ticket.order),
+          },
+    (failure) => setMessage(paperOrderErrorMessage(failure))
+  );
   const [resetOpen, setResetOpen] = useState(false);
   const [resetCash, setResetCash] = useState("100000");
-  const [busy, setBusy] = useState(false);
+  const [acting, setActing] = useState(false);
+  const busy = acting || loading;
   const [message, setMessage] = useState<string | null>(null);
   const mounted = useRef(false);
   const refreshAbort = useRef<AbortController | null>(null);
@@ -570,8 +584,6 @@ export const PaperOrders = ({ gateway, initialDraft }: PaperOrdersProps) => {
   useEffect(() => {
     if (initialDraft === undefined || initialDraft === null) return;
     setMode(initialDraft.mode);
-    setSinglePreview(null);
-    setComboPreview(null);
     if (initialDraft.mode === "single") {
       setSingleForm({
         expiry: initialDraft.expiry,
@@ -599,7 +611,7 @@ export const PaperOrders = ({ gateway, initialDraft }: PaperOrdersProps) => {
     request: () => Promise<T>,
     apply: (result: T) => Promise<void> | void
   ) => {
-    setBusy(true);
+    setActing(true);
     setMessage(null);
     try {
       const result = await request();
@@ -611,31 +623,15 @@ export const PaperOrders = ({ gateway, initialDraft }: PaperOrdersProps) => {
       }
     } finally {
       if (mounted.current) {
-        setBusy(false);
+        setActing(false);
       }
     }
   };
 
-  const handleSinglePreview = (event: FormEvent) => {
+  const handlePreview = (event: FormEvent) => {
     event.preventDefault();
-    void runAction(
-      () => gateway.preview(buildPaperSingleInput(singleForm)),
-      (result) => {
-        setSinglePreview(result);
-        setComboPreview(null);
-      }
-    );
-  };
-
-  const handleComboPreview = (event: FormEvent) => {
-    event.preventDefault();
-    void runAction(
-      () => gateway.comboPreview(buildPaperVerticalInput(verticalForm)),
-      (result) => {
-        setComboPreview(result);
-        setSinglePreview(null);
-      }
-    );
+    setMessage(null);
+    void ask();
   };
 
   const handleSingleSubmit = (token: string, order: VertexOrderInput) => {
@@ -648,7 +644,7 @@ export const PaperOrders = ({ gateway, initialDraft }: PaperOrdersProps) => {
           order,
         }),
       async (res) => {
-        setSinglePreview(null);
+        clear();
         setMessage(res.message);
         await refresh();
       }
@@ -665,7 +661,7 @@ export const PaperOrders = ({ gateway, initialDraft }: PaperOrdersProps) => {
           order,
         }),
       async (res) => {
-        setComboPreview(null);
+        clear();
         setMessage(res.message);
         await refresh();
       }
@@ -702,8 +698,7 @@ export const PaperOrders = ({ gateway, initialDraft }: PaperOrdersProps) => {
         }),
       async (res) => {
         setResetOpen(false);
-        setSinglePreview(null);
-        setComboPreview(null);
+        clear();
         setMessage(res.message);
         await refresh();
       }
@@ -712,8 +707,6 @@ export const PaperOrders = ({ gateway, initialDraft }: PaperOrdersProps) => {
 
   const handlePrepareClose = (pos: PaperPositionRecordOutput) => {
     setMode("single");
-    setSinglePreview(null);
-    setComboPreview(null);
     setSingleForm({
       expiry: pos.expiry,
       limitPrice: String(pos.avgPrice),
@@ -821,10 +814,7 @@ export const PaperOrders = ({ gateway, initialDraft }: PaperOrdersProps) => {
         <Button
           aria-pressed={mode === "single"}
           className="min-h-11"
-          onClick={() => {
-            setMode("single");
-            setComboPreview(null);
-          }}
+          onClick={() => setMode("single")}
           type="button"
           variant={mode === "single" ? "default" : "outline"}
         >
@@ -833,10 +823,7 @@ export const PaperOrders = ({ gateway, initialDraft }: PaperOrdersProps) => {
         <Button
           aria-pressed={mode === "vertical"}
           className="min-h-11"
-          onClick={() => {
-            setMode("vertical");
-            setSinglePreview(null);
-          }}
+          onClick={() => setMode("vertical")}
           type="button"
           variant={mode === "vertical" ? "default" : "outline"}
         >
@@ -856,7 +843,7 @@ export const PaperOrders = ({ gateway, initialDraft }: PaperOrdersProps) => {
       {mode === "single" ? (
         <form
           className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
-          onSubmit={handleSinglePreview}
+          onSubmit={handlePreview}
         >
           <div className="space-y-1">
             <Label htmlFor={`${idPrefix}-sym`}>Symbol</Label>
@@ -971,7 +958,7 @@ export const PaperOrders = ({ gateway, initialDraft }: PaperOrdersProps) => {
       ) : (
         <form
           className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
-          onSubmit={handleComboPreview}
+          onSubmit={handlePreview}
         >
           <div className="space-y-1">
             <Label htmlFor={`${idPrefix}-vsym`}>Symbol</Label>
@@ -1085,25 +1072,25 @@ export const PaperOrders = ({ gateway, initialDraft }: PaperOrdersProps) => {
         </form>
       )}
 
-      {singlePreview === null ? null : (
+      {review?.mode === "single" ? (
         <SingleReviewPanel
           busy={busy}
           fillImmediately={fillImmediately}
-          onClear={() => setSinglePreview(null)}
+          onClear={clear}
           onConfirm={handleSingleSubmit}
-          preview={singlePreview}
+          preview={review.preview}
         />
-      )}
+      ) : null}
 
-      {comboPreview === null ? null : (
+      {review?.mode === "vertical" ? (
         <ComboReviewPanel
           busy={busy}
           fillImmediately={fillImmediately}
-          onClear={() => setComboPreview(null)}
+          onClear={clear}
           onConfirm={handleComboSubmit}
-          preview={comboPreview}
+          preview={review.preview}
         />
-      )}
+      ) : null}
 
       {status === null ? null : (
         <div className="space-y-6">
