@@ -26,10 +26,12 @@ import {
   type AgentTaskOutput,
   type BacktestResultOutput,
   type BacktestResultSummaryOutput,
+  backtestTimeMs,
   type RatingEvaluationOutput,
   RatingEvaluationSchema,
   type ResearchPaperOutput,
 } from "../contracts/agent-ops.ts";
+import type { RunMarketEdge } from "../contracts/market-edge.ts";
 import {
   ArxivInputError,
   ArxivNotFoundError,
@@ -47,6 +49,7 @@ import {
   type FetchDeployStatusOptions,
 } from "./deploy-status.ts";
 import { columnsFor } from "./instant-backtest.ts";
+import { loadRunMarketEdge } from "./market-benchmark.ts";
 import { requireOperator } from "./operator-access.ts";
 import { storageNotConfiguredMessage } from "./storage-not-configured.ts";
 
@@ -261,6 +264,21 @@ const ratingEvaluationFor = async (
   } catch {
     return { status: "unavailable", reason: "evaluation_error" };
   }
+};
+
+// A result without its own benchmark is compared with SPY. A result with one keeps only that one.
+const marketEdgeFor = (
+  context: ApiContext,
+  row: BacktestResult
+): Promise<RunMarketEdge | null> => {
+  if ((row.benchmark ?? null) !== null) return Promise.resolve(null);
+  return loadRunMarketEdge(
+    context.repositories.marketDailySeries,
+    (row.equity ?? []).map((point) => ({
+      t: backtestTimeMs(point.t),
+      value: point.equity,
+    }))
+  );
 };
 
 const agentOpsSummary = api.agentOps.summary
@@ -536,11 +554,14 @@ const agentOpsBacktestsGet = api.agentOps.backtests.get
     }
     if (row === null || ledger === null) throw factories(errors).NOT_FOUND();
     return {
-      backtest: toBacktestOutput(
-        row,
-        ledger,
-        await ratingEvaluationFor(context, row)
-      ),
+      backtest: {
+        ...toBacktestOutput(
+          row,
+          ledger,
+          await ratingEvaluationFor(context, row)
+        ),
+        marketEdge: await marketEdgeFor(context, row),
+      },
       task: task === null ? null : toAgentTaskOutput(task),
     };
   });

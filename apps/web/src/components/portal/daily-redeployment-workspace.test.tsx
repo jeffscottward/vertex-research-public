@@ -386,15 +386,16 @@ const sampleResponse = (
 });
 
 describe("daily-redeployment-client", () => {
-  it("delegates latest and setPreference through ApiClient", async () => {
+  it("delegates latest, holdingsOverlap and setPreference through ApiClient", async () => {
     const latest = vi.fn().mockResolvedValue(sampleResponse(null));
     const setPreference = vi.fn().mockResolvedValue({
       liveExecutionEnabled: false,
       position: samplePosition(),
       proposalOnly: true,
     });
+    const holdingsOverlap = vi.fn();
     const fakeClient = {
-      dailyRedeployment: { latest, setPreference },
+      dailyRedeployment: { holdingsOverlap, latest, setPreference },
     } as unknown as ApiClient;
 
     const gw = createDailyRedeploymentGateway(fakeClient);
@@ -409,6 +410,10 @@ describe("daily-redeployment-client", () => {
     expect(latest).toHaveBeenNthCalledWith(1, {});
     expect(latest).toHaveBeenNthCalledWith(2, { planDate: "2026-12-18" });
     expect(setPreference).toHaveBeenCalledTimes(1);
+    await gw.holdingsOverlap("2026-12-18");
+    expect(holdingsOverlap).toHaveBeenCalledExactlyOnceWith({
+      planDate: "2026-12-18",
+    });
   });
 
   it("constructs lazy browser gateway and forwards requests via fetch", async () => {
@@ -446,6 +451,13 @@ describe("daily-redeployment-client", () => {
       });
       expect(updated.proposalOnly).toBe(true);
       expect(fetchSpy).toHaveBeenCalledTimes(2);
+      fetchSpy.mockResolvedValueOnce(
+        new Response("{}", {
+          headers: { "content-type": "application/json" },
+          status: 503,
+        })
+      );
+      await expect(browserGw.holdingsOverlap("2026-12-18")).rejects.toThrow();
     } finally {
       fetchSpy.mockRestore();
     }
@@ -478,6 +490,7 @@ describe("bid/ask check, blocked list, and bottom verdict", () => {
     const container = await render(
       <DailyRedeploymentWorkspace
         gateway={{
+          holdingsOverlap: vi.fn().mockRejectedValue(new Error("not loaded")),
           latest: vi.fn().mockResolvedValue(sampleResponse(plan)),
           setPreference: vi.fn(),
         }}
@@ -498,7 +511,7 @@ describe("bid/ask check, blocked list, and bottom verdict", () => {
       })
     );
     const rows = [...container.querySelectorAll("tbody tr")];
-    expect(rows.map((row) => row.children[6]?.textContent)).toEqual([
+    expect(rows.map((row) => row.children[7]?.textContent)).toEqual([
       "Pass (6/6)",
       "Blocked",
       "Quotes not live",
@@ -578,6 +591,7 @@ describe("DailyRedeploymentWorkspace", () => {
       preferenceUpdatedBy: "user-1",
     });
     const gateway: DailyRedeploymentGateway = {
+      holdingsOverlap: vi.fn().mockRejectedValue(new Error("not loaded")),
       latest: vi.fn().mockResolvedValue(sampleResponse(plan)),
       setPreference: vi.fn().mockResolvedValue({
         liveExecutionEnabled: false,
@@ -709,6 +723,7 @@ describe("DailyRedeploymentWorkspace", () => {
 
   it("handles empty snapshot, zero-bucket/zero-phase/zero-position/zero-note fallbacks, configured NLV, and redacted NLV", async () => {
     const emptyGw: DailyRedeploymentGateway = {
+      holdingsOverlap: vi.fn().mockRejectedValue(new Error("not loaded")),
       latest: vi.fn().mockResolvedValue(sampleResponse(null)),
       setPreference: vi.fn(),
     };
@@ -725,6 +740,7 @@ describe("DailyRedeploymentWorkspace", () => {
 
     // Date list present while selected date has no snapshot
     const missingDateGw: DailyRedeploymentGateway = {
+      holdingsOverlap: vi.fn().mockRejectedValue(new Error("not loaded")),
       latest: vi.fn().mockResolvedValue({
         ...sampleResponse(samplePlan()),
         plan: null,
@@ -845,6 +861,7 @@ describe("DailyRedeploymentWorkspace", () => {
       );
 
     const raceGw: DailyRedeploymentGateway = {
+      holdingsOverlap: vi.fn().mockRejectedValue(new Error("not loaded")),
       latest: latestMock,
       setPreference: vi.fn(),
     };
@@ -906,7 +923,11 @@ describe("DailyRedeploymentWorkspace", () => {
       );
     const container2 = await render(
       <DailyRedeploymentWorkspace
-        gateway={{ latest: latestMock2, setPreference: vi.fn() }}
+        gateway={{
+          holdingsOverlap: vi.fn().mockRejectedValue(new Error("not loaded")),
+          latest: latestMock2,
+          setPreference: vi.fn(),
+        }}
       />
     );
     await flush();
@@ -943,6 +964,7 @@ describe("DailyRedeploymentWorkspace", () => {
       positions: [],
     });
     const zeroGw: DailyRedeploymentGateway = {
+      holdingsOverlap: vi.fn().mockRejectedValue(new Error("not loaded")),
       latest: vi.fn().mockResolvedValue(sampleResponse(zeroPlan, true)),
       setPreference: vi.fn(),
     };
@@ -970,6 +992,7 @@ describe("DailyRedeploymentWorkspace", () => {
       .mockRejectedValueOnce("non-error-save");
 
     const gateway: DailyRedeploymentGateway = {
+      holdingsOverlap: vi.fn().mockRejectedValue(new Error("not loaded")),
       latest: latestMock,
       setPreference: setPrefMock,
     };
@@ -1023,6 +1046,7 @@ describe("DailyRedeploymentWorkspace", () => {
 
     // Read-only viewer renders locked notice
     const viewerGw: DailyRedeploymentGateway = {
+      holdingsOverlap: vi.fn().mockRejectedValue(new Error("not loaded")),
       latest: vi.fn().mockResolvedValue(sampleResponse(samplePlan(), true)),
       setPreference: vi.fn(),
     };
@@ -1053,6 +1077,7 @@ describe("DailyRedeploymentWorkspace", () => {
       proposalOnly: true,
     });
     const gateway: DailyRedeploymentGateway = {
+      holdingsOverlap: vi.fn().mockRejectedValue(new Error("not loaded")),
       latest: vi.fn().mockResolvedValue(sampleResponse(plan, false)),
       setPreference: setPrefMock,
     };

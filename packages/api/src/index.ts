@@ -192,6 +192,7 @@ export {
 export * from "./contracts/market-context.ts";
 export * from "./contracts/intraday-planner.ts";
 export * from "./contracts/market-data.ts";
+export * from "./contracts/market-edge.ts";
 export * from "./contracts/market-health.ts";
 export * from "./contracts/market-news.ts";
 export * from "./contracts/market-notes.ts";
@@ -216,6 +217,7 @@ export * from "./contracts/portfolio-monitor.ts";
 export * from "./contracts/portfolio-risk.ts";
 export * from "./contracts/price-alerts.ts";
 export * from "./contracts/quant-lab.ts";
+export * from "./contracts/redeployment-overlap.ts";
 export {
   studentTCdf,
   studentTQuantile,
@@ -251,6 +253,8 @@ export {
 } from "./contracts/system-status.ts";
 export * from "./contracts/todos.ts";
 export * from "./contracts/top-down-thesis.ts";
+export * from "./contracts/finviz.ts";
+export * from "./finviz/finviz-sections.ts";
 export * from "./contracts/valuation-scan.ts";
 export * from "./contracts/valuation-screen.ts";
 export * from "./contracts/vertex-chart-read.ts";

@@ -485,6 +485,13 @@ export const STATUS_LANGUAGE_ALLOWLIST: readonly StatusLanguageEntry[] = [
       "Identifier of a score flag, not a sentence. Its label names the state: 'Debt not tagged in SEC data (counted as $0)'.",
   },
   {
+    file: "finviz/finviz-page.ts",
+    text: "-",
+    count: 1,
+    reason:
+      "Not a status: the character that replaces the dot of a share class in a ticker symbol.",
+  },
+  {
     file: "flow/flow-options.ts",
     text: "unknown",
     count: 2,

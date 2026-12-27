@@ -107,6 +107,8 @@ Run on the rig outside the [deploy blackout](#deploy-blackout):
 
 8. Release the deploy claim.
 
+No step is needed for the rig backtest worker: a timer on the rig checks every 10 minutes and brings it to the live commit when shared code changed ([Follow the live web app](../../research-worker/README.md#follow-the-live-web-app)).
+
 ## Rollback
 
 - **Automatic rollback (exit 5):** If health verification fails after `--deploy`, `restart-when-idle.sh` atomically flips `/opt/vertex-web/current` back to the previous release, marks the failed release `FAILED`, restarts `vertex-web`, and re-verifies health.

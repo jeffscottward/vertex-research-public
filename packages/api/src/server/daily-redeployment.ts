@@ -22,9 +22,17 @@ import {
   evaluateRedeploymentGates,
   summarizeRedeploymentGates,
 } from "../daily-redeployment-math.ts";
+import {
+  buildHoldingsOverlap,
+  type OverlapHoldings,
+  overlapSymbols,
+} from "../portfolio-risk/holdings-overlap.ts";
+import { heldUnderlyings } from "../portfolio-risk/portfolio-risk-report.ts";
 import { OWNER_RISK_CAPS } from "../risk-allocator.ts";
-import type { ApiContext } from "./context.ts";
+import { type ApiContext, releaseRequestDatabase } from "./context.ts";
+import { IbkrMonitorError, readIbkrMonitorSnapshot } from "./ibkr-monitor.ts";
 import { requireOperator } from "./operator-access.ts";
+import { loadRiskHistory } from "./portfolio-risk.ts";
 import { storageNotConfiguredMessage } from "./storage-not-configured.ts";
 
 const api = implement(appContract).$context<ApiContext>();
@@ -220,6 +228,68 @@ const latest = api.dailyRedeployment.latest
     };
   });
 
+const unknownHoldings = (reason: string): OverlapHoldings => ({
+  connected: false,
+  dataAsOf: null,
+  names: null,
+  notCompared: 0,
+  reason,
+});
+
+// The names held now. A failed read, or no name without a live connection, is unknown: it must
+// not read as "nothing is held".
+const readHoldings = async (context: ApiContext): Promise<OverlapHoldings> => {
+  try {
+    const snapshot = await readIbkrMonitorSnapshot(context);
+    const { connected, dataAsOf } = snapshot.status;
+    const { names, unread } = heldUnderlyings(snapshot);
+    if (names.length === 0 && (!connected || dataAsOf === null))
+      return unknownHoldings(
+        "Could not read the held names: ibkr-monitor has no live IBKR positions"
+      );
+    return { connected, dataAsOf, names, notCompared: unread, reason: null };
+  } catch (error) {
+    return unknownHoldings(
+      `Could not read the held names: ${
+        error instanceof IbkrMonitorError
+          ? error.message
+          : "ibkr-monitor request failed"
+      }`
+    );
+  }
+};
+
+// Read-only, and apart from `latest`: the plan is shown at once and never depends on this answer.
+const holdingsOverlap = api.dailyRedeployment.holdingsOverlap
+  .use(requireOperator)
+  .handler(async ({ context, input, errors }) => {
+    const failures = errors as unknown as Failures;
+    const repository = repositoryFor(context, failures);
+    const { snapshot } = await repository.getByDateOrLatest(input.planDate);
+    if (snapshot === null)
+      return buildHoldingsOverlap({
+        history: [],
+        holdings: unknownHoldings("No plan is stored for this date"),
+        ideas: [],
+        now: new Date(),
+        planDate: null,
+      });
+    await releaseRequestDatabase(context);
+    const ideas = snapshot.positions.map((row) => row.symbol);
+    const holdings = await readHoldings(context);
+    const history = await loadRiskHistory(
+      context.marketHistory ?? null,
+      overlapSymbols(ideas, holdings.names)
+    );
+    return buildHoldingsOverlap({
+      history,
+      holdings,
+      ideas,
+      now: new Date(),
+      planDate: snapshot.plan.planDate,
+    });
+  });
+
 const ingest = api.dailyRedeployment.ingest
   .use(requireOperator)
   .handler(async ({ context, input, errors }) => {
@@ -375,6 +445,7 @@ const setPreference = api.dailyRedeployment.setPreference
   });
 
 export const dailyRedeploymentRouter = {
+  holdingsOverlap,
   ingest,
   latest,
   setPreference,

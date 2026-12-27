@@ -3,6 +3,7 @@ import {
   computeOptionsExpectedMove,
   daysToExpiry,
   expiryCloseMs,
+  type FinvizStockInput,
   type MarketBarsInput,
   type MarketBarsOutput,
   type OptionContract,
@@ -17,6 +18,7 @@ import {
 } from "@darkfactory/api";
 
 import type { MarketDataGateway } from "../../components/portal/market-data-client.ts";
+import type { FinvizGateway } from "./finviz-client.ts";
 import type { OptionsChainGateway } from "./options-chain-client.ts";
 
 // Deterministic DUMMY market data for tests and the /lab component browser. Prices, quotes,
@@ -488,5 +490,75 @@ export const createFakeMarketDataGateway = (
           source: "ibkr-gateway",
         } satisfies MarketBarsOutput;
       }),
+  });
+};
+
+/** Finviz detail of a symbol with made-up values. */
+export const createFakeFinvizGateway = (): FinvizGateway => {
+  const points = (values: readonly number[]) =>
+    values.map((value, index) => ({ period: String(2022 + index), value }));
+  const series = {
+    eps: points([-0.4, 1.1, 2.3, 3.2]),
+    sales: points([820, 910, 1040, 1180]),
+    shares: points([52, 51, 50, 49]),
+  };
+  const field = (label: string, value: string, hint = label) => ({
+    hint,
+    label,
+    value,
+  });
+  return Object.freeze({
+    stock: async ({ symbol }: FinvizStockInput) => ({
+      detail: {
+        analystActions: [
+          {
+            action: "Upgrade",
+            date: "Nov 02, 2026",
+            firm: "Example Bank",
+            rating: "Hold → Buy",
+            target: "$40 → $50",
+          },
+        ],
+        fields: [
+          field("P/E", "18.20", "Price-to-Earnings (ttm)"),
+          field("P/S", "1.40", "Price-to-Sales (ttm)"),
+          field("Target Price", "50.00", "Analysts' mean target price"),
+          field("EPS next Y", "3.60", "EPS estimate for next year"),
+          field("EPS next Y", "12.50%", "EPS growth next year"),
+          field("ROE", "21.00%", "Return on Equity (ttm)"),
+          field("Short Float", "3.10%", "Short interest share"),
+          field("RSI (14)", "54.00", "Relative Strength Index"),
+          field("Perf YTD", "7.70%", "Performance (Year To Date)"),
+          field("Price", "42.10", "Current stock price"),
+        ],
+        financials: { annual: series, quarterly: series },
+        heldBy: ["SPY", "VTI"],
+        holders: {
+          funds: [{ name: "Example Index Fund", percent: 2.5 }],
+          managers: [{ name: "Example Asset Management", percent: 9.1 }],
+        },
+        insiderTrades: [
+          {
+            cost: "41.00",
+            date: "Oct 20 '26",
+            filingUrl: "https://www.sec.gov/Archives/edgar/data/1/form4.xml",
+            name: "DOE JANE",
+            relationship: "Director",
+            shares: "500",
+            transaction: "Sale",
+            value: "20,500",
+          },
+        ],
+        name: `${symbol} Example Inc`,
+        peers: ["AAPL", "MSFT"],
+        tags: ["Industrials", "Example Industry", "USA", "NYSE"],
+        unreadParts: [],
+      },
+      fetchedAt: FAKE_NOW.toISOString(),
+      sourceLabel: "Made-up Finviz data",
+      staleReason: null,
+      symbol,
+      url: `https://finviz.com/stock?t=${symbol}`,
+    }),
   });
 };

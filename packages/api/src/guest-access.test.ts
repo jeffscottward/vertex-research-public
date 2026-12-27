@@ -143,6 +143,7 @@ describe("guest role isolation gate", () => {
     "ibkrMonitor.roundHandles",
     "ibkrMonitor.scanner",
     "valuationScan.sectors",
+    "dailyRedeployment.holdingsOverlap",
     "dailyRedeployment.latest",
     "dailyRedeployment.ingest",
     "dailyRedeployment.setPreference",

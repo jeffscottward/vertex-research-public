@@ -17,6 +17,7 @@ vi.mock("../charts/market-chart.tsx", () => ({
 import type { MarketDataGateway } from "../../components/portal/market-data-client.ts";
 import type { OptionsAnalyticsGateway } from "../../components/portal/options-analytics-client.ts";
 import {
+  createFakeFinvizGateway,
   createFakeMarketDataGateway,
   createFakeOptionsChainGateway,
 } from "./fake-gateways.ts";
@@ -115,6 +116,34 @@ vi.mock("../openbb/openbb-panels.tsx", () => ({
 }));
 
 describe("StockDetailWorkspace", () => {
+  it("shows the Finviz tab to operators only and opens the chart for others", async () => {
+    window.history.pushState(null, "", "/stock/AAPL?tab=finviz");
+    const finviz = { stock: vi.fn(createFakeFinvizGateway().stock) };
+    const mountAs = (operator: boolean) => {
+      const gateways = spies();
+      return mount(
+        <StockDetailWorkspace
+          finviz={finviz}
+          marketData={gateways.market}
+          operator={operator}
+          optionsAnalytics={gateways.analytics}
+          optionsChain={gateways.chain}
+          symbol="AAPL"
+        />
+      );
+    };
+    const member = await mountAs(false);
+    expect(member.querySelector("[data-finviz-tab]")).toBeNull();
+    expect(() => link(member, "Finviz")).toThrow("Missing tab Finviz");
+    expect(link(member, "Chart").getAttribute("aria-current")).toBe("page");
+    expect(finviz.stock).not.toHaveBeenCalled();
+
+    const operator = await mountAs(true);
+    expect(link(operator, "Finviz").getAttribute("aria-current")).toBe("page");
+    expect(operator.querySelector("[data-finviz-tab=AAPL]")).not.toBeNull();
+    expect(finviz.stock).toHaveBeenCalledExactlyOnceWith({ symbol: "AAPL" });
+  });
+
   it("passes a supplied openbb gateway to the filings tab", async () => {
     window.history.pushState(null, "", "/stock/AAPL?tab=filings");
     const gateways = spies();

@@ -36,6 +36,7 @@ import {
   isOperatorAccessDenied,
   OperatorAccessRequired,
 } from "./agent-ops-client.tsx";
+import { CandidateMeasured } from "./autopilot-measured.tsx";
 import {
   type AutopilotForm,
   BEST_FITNESS_MISSING,
@@ -901,6 +902,7 @@ const Tearsheet = ({
           </div>
         ))}
       </dl>
+      <CandidateMeasured measured={detail.measured} />
       <h3 className="font-semibold text-base">Gate checklist</h3>
       <GateChecklist detail={detail} />
       <section aria-label="Lineage" className="grid gap-2 text-sm">

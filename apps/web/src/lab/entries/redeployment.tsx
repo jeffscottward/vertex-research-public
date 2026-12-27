@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  type DailyRedeploymentHoldingsOverlapOutput,
   type DailyRedeploymentLatestOutput,
   GOLIVE_EXIT_RULE,
 } from "@darkfactory/api";
@@ -258,7 +259,63 @@ const findLabPosition = (positionKey: string): LabPosition => {
   return position;
 };
 
+const LAB_OVERLAP: DailyRedeploymentHoldingsOverlapOutput = {
+  asOf: "2026-12-18T15:00:00.000Z",
+  holdings: {
+    connected: true,
+    dataAsOf: "2026-12-18T14:59:00.000Z",
+    missingHistory: [
+      { reason: "Only 41 daily returns; 60 needed", symbol: "DEMO" },
+    ],
+    names: 4,
+    notCompared: 1,
+    reason: null,
+  },
+  ideas: [
+    {
+      alreadyHeld: false,
+      beta: { beta: 1, observations: 250, status: "estimate" },
+      correlation: {
+        comparedNames: 3,
+        correlation: 0.87,
+        heldSymbol: "QQQ",
+        observations: 250,
+        status: "estimate",
+      },
+      symbol: "SPY",
+    },
+    {
+      alreadyHeld: true,
+      beta: { beta: 0.12, observations: 248, status: "estimate" },
+      correlation: {
+        comparedNames: 3,
+        correlation: 1,
+        heldSymbol: "GLD",
+        observations: 248,
+        status: "estimate",
+      },
+      symbol: "GLD",
+    },
+    {
+      alreadyHeld: false,
+      beta: {
+        reason:
+          "IWM: History request deferred for IBKR pacing; reload in a minute",
+        status: "no_estimate",
+      },
+      correlation: {
+        reason:
+          "IWM: History request deferred for IBKR pacing; reload in a minute",
+        status: "no_estimate",
+      },
+      symbol: "IWM",
+    },
+  ],
+  planDate: "2026-12-18",
+};
+
 export const labDailyRedeploymentGateway: DailyRedeploymentGateway = {
+  holdingsOverlap: async () => LAB_OVERLAP,
   latest: async () => LAB_PLAN,
   setPreference: async (input) => ({
     liveExecutionEnabled: false,

@@ -337,6 +337,10 @@ describe("agent API key scope", () => {
     expect(
       isAgentApiKeyProcedurePath(["dailyRedeployment", "setPreference"])
     ).toBe(false);
+    // It names held positions, so no API key may read it.
+    expect(
+      isAgentApiKeyProcedurePath(["dailyRedeployment", "holdingsOverlap"])
+    ).toBe(false);
     expect(AGENT_API_KEY_READ_PROCEDURES.has("dailyRedeployment.latest")).toBe(
       true
     );

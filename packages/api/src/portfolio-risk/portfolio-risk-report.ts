@@ -36,9 +36,9 @@ import {
   yearsToExpiry,
 } from "../options/options-chain-greeks.ts";
 import { parsePositionOptionContract } from "../position-option-contract.ts";
+import { historyReturns, type RiskHistory } from "./history-returns.ts";
 import {
   alignReturns,
-  dailyReturns,
   impliedVolatility,
   MAX_VOLATILITY,
   MIN_VOLATILITY,
@@ -50,13 +50,6 @@ import {
 } from "./portfolio-risk-math.ts";
 import { buildShareRisk } from "./share-risk.ts";
 import type { UnderlyingQuote } from "./underlying-quote.ts";
-
-export type RiskHistory = Readonly<{
-  symbol: string;
-  closes: readonly DailyClose[] | null;
-  // Why closes is null (from the history loader).
-  reason: string | null;
-}>;
 
 export type PortfolioRiskInput = Readonly<{
   snapshot: PortfolioMonitorOutput;
@@ -113,17 +106,27 @@ const underlyingOf = (position: PortfolioMonitorPosition): string | null => {
   return null;
 };
 
+type HeldPositions = Pick<PortfolioMonitorOutput, "positions">;
+
+/** Distinct underlyings of the open stock and option rows; `unread` counts the other open rows. */
+export const heldUnderlyings = (
+  snapshot: HeldPositions
+): Readonly<{ names: string[]; unread: number }> => {
+  const underlyings = snapshot.positions
+    .filter((position) => position.position !== 0)
+    .map(underlyingOf);
+  const names = underlyings.filter(
+    (symbol): symbol is string => symbol !== null
+  );
+  return {
+    names: [...new Set(names)],
+    unread: underlyings.length - names.length,
+  };
+};
+
 /** Benchmark first, then each underlying of a stock or option row (the history to load). */
-export const riskReportSymbols = (
-  snapshot: Pick<PortfolioMonitorOutput, "positions">
-): string[] => [
-  ...new Set([
-    PORTFOLIO_RISK_BENCHMARK,
-    ...snapshot.positions
-      .filter((position) => position.position !== 0)
-      .map(underlyingOf)
-      .filter((symbol): symbol is string => symbol !== null),
-  ]),
+export const riskReportSymbols = (snapshot: HeldPositions): string[] => [
+  ...new Set([PORTFOLIO_RISK_BENCHMARK, ...heldUnderlyings(snapshot).names]),
 ];
 
 const lastClose = (closes: readonly DailyClose[]): number | null => {
@@ -586,29 +589,10 @@ export const buildPortfolioRiskReport = ({
   }
 
   const names = [...new Set(instruments.map((item) => item.underlying))];
-  const returns = new Map<string, ReadonlyMap<string, number>>();
-  const missingHistory: PortfolioRiskReportOutput["coverage"]["missingHistory"] =
-    [];
-  for (const symbol of new Set([PORTFOLIO_RISK_BENCHMARK, ...names])) {
-    const closes = historyBySymbol.get(symbol)?.closes ?? null;
-    if (closes === null) {
-      missingHistory.push({
-        reason: (
-          historyBySymbol.get(symbol)?.reason ?? "No daily history loaded"
-        ).slice(0, 300),
-        symbol,
-      });
-      continue;
-    }
-    const series = dailyReturns(closes, PORTFOLIO_RISK_MAX_OBSERVATIONS);
-    if (series.size >= PORTFOLIO_RISK_MIN_OBSERVATIONS)
-      returns.set(symbol, series);
-    else
-      missingHistory.push({
-        reason: `Only ${series.size} daily returns; ${PORTFOLIO_RISK_MIN_OBSERVATIONS} needed`,
-        symbol,
-      });
-  }
+  const { missing: missingHistory, returns } = historyReturns(historyBySymbol, [
+    PORTFOLIO_RISK_BENCHMARK,
+    ...names,
+  ]);
 
   const { valueAtRisk, note } = varReport(instruments, returns, percent);
   const rows = concentrationRows(instruments, percent);

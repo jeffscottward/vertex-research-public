@@ -13,6 +13,7 @@ describe("autopilot broker isolation", () => {
     resolve(here, "autopilot-breeding.ts"),
     resolve(here, "autopilot-gate.ts"),
     resolve(here, "autopilot-handoff.ts"),
+    resolve(here, "server/autopilot-measured.ts"),
     resolve(here, "server/autopilot-runner.ts"),
     resolve(here, "../../../scripts/vertex-autopilot-tick.ts"),
   ];

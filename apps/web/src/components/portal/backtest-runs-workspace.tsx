@@ -99,6 +99,7 @@ import {
   TerminalSlider,
 } from "./quant-controls.tsx";
 import { NumberField } from "./number-field.tsx";
+import { RunMarketEdgePanel } from "./run-market-edge.tsx";
 
 // Backtest runs: queue a run over a date range, follow it until it finishes, then read the report
 // (metrics, equity and drawdown charts, trade list and trade-by-trade replay; the options book of an
@@ -444,6 +445,9 @@ const RunReport = ({ run }: Readonly<{ run: BacktestRun }>) => {
               </div>
             ))}
           </dl>
+          {run.marketEdge === undefined ? null : (
+            <RunMarketEdgePanel marketEdge={run.marketEdge} />
+          )}
           <ChartRendererBoundary>
             <Suspense
               fallback={

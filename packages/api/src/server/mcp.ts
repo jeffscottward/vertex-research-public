@@ -133,6 +133,13 @@ const BacktestGetToolInputSchema = z
   })
   .strict();
 
+// The comparison with SPY is for the backtest page: a changed answer makes the recorded evals stale.
+export const presentBacktestRun = (value: unknown): unknown => {
+  if (typeof value !== "object" || value === null) return value;
+  const { marketEdge: _marketEdge, ...run } = value as Record<string, unknown>;
+  return run;
+};
+
 // Large series are omitted by default to keep agent context small; analytics stay.
 export const presentBacktest = (
   value: unknown,
@@ -659,6 +666,7 @@ export const MCP_TOOLS: readonly McpTool[] = Object.freeze([
     procedure: "backtestRuns/get",
     input: BacktestRunGetInputSchema,
     readOnly: true,
+    present: presentBacktestRun,
   },
   {
     name: "backtest_runs_list",

@@ -20,6 +20,12 @@ import {
   type DailyRedeploymentGateway,
 } from "./daily-redeployment-client.ts";
 import { DailyRedeploymentDetailDrawer } from "./daily-redeployment-drawer.tsx";
+import {
+  HoldingsOverlapCell,
+  HoldingsOverlapNotes,
+  type HoldingsOverlapState,
+  useHoldingsOverlap,
+} from "./daily-redeployment-overlap.tsx";
 
 const REGIME_SHORT_LABELS: Record<
   DailyRedeploymentPlanOutput["regimeSummary"],
@@ -268,7 +274,11 @@ const MarketNotesContext = ({
 const PositionsTable = ({
   positions,
   onInspect,
+  onReloadOverlap,
+  overlap,
 }: {
+  readonly overlap: HoldingsOverlapState;
+  readonly onReloadOverlap: () => void;
   readonly positions: readonly DailyRedeploymentPositionOutput[];
   readonly onInspect: (positionKey: string) => void;
 }) => (
@@ -294,10 +304,11 @@ const PositionsTable = ({
       </p>
     ) : (
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[720px] text-left text-sm">
+        <table className="w-full min-w-[960px] text-left text-sm">
           <thead className="border-border border-b text-muted-foreground text-xs">
             <tr>
               <th className="py-2 pr-3 font-medium">Position</th>
+              <th className="py-2 pr-3 font-medium">Overlap with holdings</th>
               <th className="py-2 pr-3 font-medium">Bucket</th>
               <th className="py-2 pr-3 font-medium">Action</th>
               <th className="py-2 pr-3 font-medium">NLV (Cur -&gt; Tgt)</th>
@@ -321,6 +332,9 @@ const PositionsTable = ({
                     <div className="text-muted-foreground text-xs">
                       {`${pos.structure} · ${pos.dte}d`}
                     </div>
+                  </td>
+                  <td className="py-2.5 pr-3">
+                    <HoldingsOverlapCell state={overlap} symbol={pos.symbol} />
                   </td>
                   <td className="py-2.5 pr-3 text-foreground text-xs">
                     {pos.bucketName}
@@ -367,6 +381,9 @@ const PositionsTable = ({
           </tbody>
         </table>
       </div>
+    )}
+    {positions.length === 0 ? null : (
+      <HoldingsOverlapNotes onReload={onReloadOverlap} state={overlap} />
     )}
   </section>
 );
@@ -462,6 +479,11 @@ export const DailyRedeploymentWorkspace = ({
   };
 
   const plan = data?.plan ?? null;
+  // A plan without positions has nothing to compare, so no request is made for it.
+  const { reload: reloadOverlap, state: overlap } = useHoldingsOverlap(
+    gateway,
+    plan === null || plan.positions.length === 0 ? null : plan.planDate
+  );
   const activePosition =
     plan?.positions.find((pos) => pos.positionKey === activePositionKey) ??
     null;
@@ -561,6 +583,8 @@ export const DailyRedeploymentWorkspace = ({
                 setSaveError(null);
                 setActivePositionKey(key);
               }}
+              onReloadOverlap={reloadOverlap}
+              overlap={overlap}
               positions={plan.positions}
             />
             <BlockedProposals proposals={plan.blockedProposals} />

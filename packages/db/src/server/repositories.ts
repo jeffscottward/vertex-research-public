@@ -157,6 +157,7 @@ import {
   type Breadth90Repository,
   createBreadth90Repository,
 } from "./breadth-90.ts";
+import { createFinvizRepository, type FinvizRepository } from "./finviz.ts";
 import {
   createValuationScanRepository,
   type ValuationScanRepository,
@@ -797,6 +798,7 @@ export type Repositories = Readonly<{
   semanticLayer?: SemanticLayerRepository;
   breadth90?: Breadth90Repository;
   valuationScan?: ValuationScanRepository;
+  finviz?: FinvizRepository;
   goLiveDrafts?: GoLiveDraftsRepository;
   leveragedEtfUniverse?: LeveragedEtfUniverseRepository;
   marketNotes?: MarketNotesRepository;
@@ -920,6 +922,7 @@ export const createRepositories = (
     resolveDependencies(dependencies)
   ),
   valuationScan: createValuationScanRepository(database),
+  finviz: createFinvizRepository(database),
   goLiveDrafts: createGoLiveDraftsRepository(
     database,
     resolveDependencies(dependencies)

@@ -755,6 +755,35 @@ describe("BacktestRunsWorkspace", () => {
     expect(document.querySelector('[role="alert"]')?.textContent).toBeTruthy();
   });
 
+  it("shows the run against SPY when the server sends it", async () => {
+    const plain = await mount(<BacktestRunsWorkspace gateway={gatewayOf()} />);
+    expect(plain.querySelector("[data-market-edge]")).toBeNull();
+    const gateway = gatewayOf({
+      get: vi.fn(async () =>
+        runOf({
+          marketEdge: {
+            edge: {
+              alphaPerYear: 0.021,
+              beta: 0.417,
+              observations: 781,
+              tStat: 1.34,
+              years: 15.1,
+            },
+            missing: { days: 0, gaps: [], gapsTotal: 0, runDays: 782 },
+            reason: null,
+            shared: { from: "2011-06-03", returns: 781, to: "2026-07-10" },
+            sourceReason: null,
+            symbol: "SPY",
+          },
+        })
+      ),
+    });
+    const container = await mount(<BacktestRunsWorkspace gateway={gateway} />);
+    const panel = container.querySelector("[data-market-edge]");
+    expect(panel?.textContent).toContain("Against SPY");
+    expect(panel?.textContent).toContain("2.10% (t 1.3)");
+  });
+
   it("opens the latest succeeded run with no input and keeps the URL clean", async () => {
     const gateway = gatewayOf({
       list: vi.fn(async () => [

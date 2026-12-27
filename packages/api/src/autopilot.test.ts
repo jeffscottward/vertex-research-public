@@ -136,7 +136,9 @@ const marketBars = (): MarketBarsRepository => ({
           ? series("SHORT", 900)
           : symbol === "FLAT"
             ? series("FLAT", 900)
-            : null,
+            : symbol === "LONG"
+              ? series("LONG", 3000)
+              : null,
   latestBars: vi.fn(),
   listSeries: async () => [],
   // SHORT claims 900 bars but holds 450 (a series replaced after the campaign started).
@@ -144,7 +146,7 @@ const marketBars = (): MarketBarsRepository => ({
   loadColumns: async (id) =>
     id === "FLAT-1d"
       ? { ...bars(900), t: new Float64Array(900) }
-      : bars(id === "SHORT-1d" ? 450 : 900),
+      : bars(id === "SHORT-1d" ? 450 : id === "LONG-1d" ? 3000 : 900),
   replaceSeries: async () => {
     throw new Error("not used");
   },
@@ -1130,6 +1132,68 @@ describe("autopilot procedures", () => {
       (await client.autopilot.candidates.get({ id: verified.id })).liveReadiness
         .checks[1]?.detail
     ).toContain("request-1");
+  });
+
+  it("shows what every stored candidate adds and leaves its gate result as it was", async () => {
+    clearInstantBacktestCacheForTesting();
+    const memory = memoryAutopilot();
+    const recordGate = vi.spyOn(memory.repository, "recordGate");
+    const spy = bars(3000);
+    const dailySeries = {
+      loadSeries: async () =>
+        new Map([
+          [
+            "SPY",
+            {
+              close: spy.o,
+              dates: Array.from(spy.t, (t) =>
+                new Date(t).toISOString().slice(0, 10)
+              ),
+            },
+          ],
+        ]),
+    } as unknown as NonNullable<Repositories["marketDailySeries"]>;
+    const client = clientFor({ autopilot: memory.repository, dailySeries });
+    for (const symbol of ["LONG", "TEST"]) {
+      await client.autopilot.campaigns.create({
+        budget,
+        name: symbol,
+        seed: 7,
+        symbol,
+        timeframe: "1d",
+      });
+      await client.autopilot.campaigns.tick({});
+    }
+    await verifyOne(memory);
+    expect(new Set(memory.candidates.map((row) => row.status))).toEqual(
+      new Set(["evaluated", "rejected", "verified"])
+    );
+    const stored = structuredClone(memory.candidates);
+    const writes = recordGate.mock.calls.length;
+    let estimates = 0;
+    for (const row of stored) {
+      const { candidate, measured } = await client.autopilot.candidates.get({
+        id: row.id,
+      });
+      expect(candidate.status).toBe(row.status);
+      expect(candidate.gate?.passed).toBe(row.gate?.["passed"]);
+      expect(candidate.gate?.checks).toEqual(row.gate?.["checks"]);
+      expect(measured.alphas.map((alpha) => alpha.symbol)).toEqual([
+        row.series.slice(0, 4),
+        "SPY",
+      ]);
+      // Each number, or the reason why there is none.
+      for (const part of [...measured.alphas, measured.drawdown])
+        expect(part.estimate === null).toBe(part.reason !== null);
+      if (measured.alphas[0]?.estimate) estimates += 1;
+      if (row.gate === null)
+        expect(measured.drawdown.reason).toContain("The gate has not run");
+      else if (row.series === "TEST/1d")
+        expect(measured.drawdown.reason).toContain("Too short: ");
+    }
+    expect(estimates).toBeGreaterThan(0);
+    expect(memory.candidates).toEqual(stored);
+    expect(recordGate).toHaveBeenCalledTimes(writes);
   });
 
   it("maps hand-off failures", async () => {

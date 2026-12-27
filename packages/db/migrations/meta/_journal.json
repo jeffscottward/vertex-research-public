@@ -918,6 +918,13 @@
       "when": 1798206866007,
       "tag": "0130_vertex_order_costs",
       "breakpoints": true
+    },
+    {
+      "idx": 131,
+      "version": "7",
+      "when": 1798350617432,
+      "tag": "0131_finviz_source",
+      "breakpoints": true
     }
   ]
 }

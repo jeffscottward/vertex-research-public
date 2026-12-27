@@ -23,6 +23,7 @@ import type {
 } from "../../features/openbb/gateway.ts";
 import type { OrderFlowGateway } from "../../features/order-flow/order-flow-client.ts";
 import {
+  createFakeFinvizGateway,
   createFakeMarketDataGateway,
   createFakeOptionsChainGateway,
 } from "../../features/stock-detail/fake-gateways.ts";
@@ -121,6 +122,7 @@ const labChartsOpenbb: Pick<OpenbbGateway, "macro" | "shorts"> = {
 };
 
 // The stock page's own dummy gateways (deterministic bars and a Black-Scholes chain).
+const labFinvizGateway = createFakeFinvizGateway();
 const labStockMarketData = createFakeMarketDataGateway();
 const labStockOptionsChain = createFakeOptionsChainGateway();
 // Aligned to LAB_NOW and labBarsOutput close prices so /lab/charts cones sit on-canvas.
@@ -177,6 +179,7 @@ export const CHARTS_LAB_ENTRIES: readonly LabEntry[] = [
         <div className="space-y-6">
           <PageHeader title={symbol} />
           <StockDetailWorkspace
+            finviz={labFinvizGateway}
             ivHistory={labOpenbbIvHistoryGateway}
             marketData={labStockMarketData}
             operator

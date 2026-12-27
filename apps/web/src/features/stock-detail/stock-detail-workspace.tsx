@@ -26,6 +26,8 @@ import { localClock } from "../../components/portal/portfolio-monitor-model.ts";
 import { TerminalSelect } from "../../components/portal/terminal-controls.tsx";
 import type { IvHistoryGateway, OpenbbGateway } from "../openbb/gateway.ts";
 import { OpenbbFilingsTab } from "../openbb/openbb-panels.tsx";
+import type { FinvizGateway } from "./finviz-client.ts";
+import { FinvizTab } from "./finviz-tab.tsx";
 import {
   createBrowserOptionsChainGateway,
   type OptionsChainGateway,
@@ -43,6 +45,7 @@ import {
   type StockQuery,
   type StockTab,
   stockQueryString,
+  visibleStockQuery,
 } from "./url-state.ts";
 
 // /stock/<SYMBOL>: price chart, options chain per expiry with Greeks, and options analytics.
@@ -54,7 +57,11 @@ const TABS: readonly (readonly [StockTab, string])[] = [
   ["options", "Options chain"],
   ["analytics", "Analytics"],
   ["filings", "Filings"],
+  ["finviz", "Finviz"],
 ];
+
+/** Tabs that show the options chain; undefined while the URL is not read yet. */
+const CHAIN_TABS: readonly (StockTab | undefined)[] = ["chart", "options"];
 
 /** A chain request with no answer after this long shows when it started, with Retry. */
 export const CHAIN_REQUEST_TIMEOUT_MS = 30_000;
@@ -691,11 +698,48 @@ const askClosingQuotes = (
   };
 };
 
+const StockTabs = ({
+  onSelect,
+  operator,
+  query,
+  symbol,
+}: Readonly<{
+  onSelect: (tab: StockTab) => (event: MouseEvent<HTMLAnchorElement>) => void;
+  operator: boolean;
+  query: StockQuery;
+  symbol: string;
+}>) => (
+  <nav aria-label={`${symbol} views`}>
+    <ul className="flex flex-wrap gap-1 border-border border-b">
+      {TABS.filter(([tab]) => tab !== "finviz" || operator).map(
+        ([tab, label]) => (
+          <li key={tab}>
+            <a
+              aria-current={query.tab === tab ? "page" : undefined}
+              className={cn(
+                "-mb-px inline-flex min-h-11 items-center border-b-2 px-4 font-medium text-sm transition-colors",
+                query.tab === tab
+                  ? "border-[var(--vx-viz-gold-accent)] text-foreground"
+                  : "border-transparent text-muted-foreground hover:text-foreground"
+              )}
+              href={stockQueryString({ ...query, tab }) || "?"}
+              onClick={onSelect(tab)}
+            >
+              {label}
+            </a>
+          </li>
+        )
+      )}
+    </ul>
+  </nav>
+);
+
 export interface StockDetailWorkspaceProps {
+  readonly finviz?: FinvizGateway;
   readonly ivHistory?: IvHistoryGateway;
   readonly marketData?: MarketDataGateway;
   readonly openbb?: OpenbbGateway;
-  /** Operator session: shows operator-only reads (the wall x drift badge). */
+  /** Operator session: shows operator-only reads (the wall x drift badge, the Finviz tab). */
   readonly operator?: boolean;
   readonly optionsAnalytics?: OptionsAnalyticsGateway;
   readonly optionsChain?: OptionsChainGateway;
@@ -704,6 +748,7 @@ export interface StockDetailWorkspaceProps {
 
 export const StockDetailWorkspace = ({
   symbol,
+  finviz,
   marketData: suppliedMarketData,
   optionsChain: suppliedOptionsChain,
   optionsAnalytics,
@@ -718,7 +763,7 @@ export const StockDetailWorkspace = ({
     () => suppliedOptionsChain ?? createBrowserOptionsChainGateway()
   );
   // The URL is read after mount, so server and first client render match.
-  const [query, setQuery] = useState<StockQuery | null>(null);
+  const [urlQuery, setQuery] = useState<StockQuery | null>(null);
   const [chain, setChain] = useState<ChainState>({ type: "loading" });
   const [notice, setNotice] = useState<string | null>(null);
   const [lastChain, setLastChain] = useState<OptionsChainOutput | null>(null);
@@ -743,6 +788,7 @@ export const StockDetailWorkspace = ({
     return () => window.removeEventListener("popstate", read);
   }, []);
 
+  const query = visibleStockQuery(urlQuery, operator);
   const expiry = query?.expiry ?? null;
   const ready = query !== null;
   const request = useMemo(
@@ -801,7 +847,7 @@ export const StockDetailWorkspace = ({
 
   // The market is closed and the server says that IBKR's closing quotes can be asked for: ask while the
   // chain is on the page. The table stays until they arrive, also when they do not.
-  const showsChain = query?.tab === "chart" || query?.tab === "options";
+  const showsChain = CHAIN_TABS.includes(query?.tab);
   useEffect(() => {
     if (chain.type !== "ready" || chain.request !== request || !showsChain)
       return;
@@ -907,28 +953,15 @@ export const StockDetailWorkspace = ({
         <KpiRow state={chain} />
         {chain.type === "ready" ? <SourceLines chain={chain.chain} /> : null}
       </div>
-      <nav aria-label={`${symbol} views`}>
-        <ul className="flex flex-wrap gap-1 border-border border-b">
-          {TABS.map(([tab, label]) => (
-            <li key={tab}>
-              <a
-                aria-current={query.tab === tab ? "page" : undefined}
-                className={cn(
-                  "-mb-px inline-flex min-h-11 items-center border-b-2 px-4 font-medium text-sm transition-colors",
-                  query.tab === tab
-                    ? "border-[var(--vx-viz-gold-accent)] text-foreground"
-                    : "border-transparent text-muted-foreground hover:text-foreground"
-                )}
-                href={stockQueryString({ ...query, tab }) || "?"}
-                onClick={selectTab(tab)}
-              >
-                {label}
-              </a>
-            </li>
-          ))}
-        </ul>
-      </nav>
-      {query.tab === "filings" ? (
+      <StockTabs
+        onSelect={selectTab}
+        operator={operator}
+        query={query}
+        symbol={symbol}
+      />
+      {query.tab === "finviz" ? (
+        <FinvizTab gateway={finviz} key={symbol} symbol={symbol} />
+      ) : query.tab === "filings" ? (
         <OpenbbFilingsTab
           {...(openbb === undefined ? {} : { gateway: openbb })}
           symbol={symbol}

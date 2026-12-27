@@ -1676,6 +1676,109 @@ describe("backtestRuns.combine", () => {
     }
   });
 
+  it("shows the same numbers on the detail read, and names missing closes", async () => {
+    const { first, runs } = await prepared();
+    // Weekly Friday closes for 4 years; the run follows them with its own noise.
+    const days = Array.from({ length: 209 }, (_, index) =>
+      new Date(Date.UTC(2020, 0, 3 + index * 7)).toISOString().slice(0, 10)
+    );
+    const close = days.map((_, index) => 100 + index + 5 * Math.sin(index));
+    const row = runs.rows.get(first.id) as BacktestRunRecord;
+    runs.rows.set(first.id, {
+      ...row,
+      report: {
+        ...(row.report as Record<string, unknown>),
+        equity: days.map((day, index) => ({
+          drawdownPct: 0,
+          equity: (close[index] as number) * (100 + 3 * Math.cos(index * 2)),
+          t: Date.parse(day),
+        })),
+      },
+    });
+    const store = (holes: readonly number[]) => {
+      const keep = days.flatMap((_, index) =>
+        holes.includes(index) ? [] : [index]
+      );
+      const none = keep.map(() => null);
+      return {
+        loadSeries: vi.fn(
+          async () =>
+            new Map([
+              [
+                "SPY",
+                {
+                  adjClose: none,
+                  close: keep.map((index) => close[index] as number),
+                  dates: keep.map((index) => days[index] as string),
+                  high: none,
+                  low: none,
+                  open: none,
+                },
+              ],
+            ])
+        ),
+      };
+    };
+    const read = (series?: object) => {
+      const client = clientFor({
+        bars: fakeBars(),
+        dailySeries: series as MarketDailySeriesRepository,
+        runs,
+      });
+      return Promise.all([
+        client.backtestRuns.get({ id: first.id }),
+        client.backtestRuns.combine({
+          deposit: 1000,
+          slots: [{ runId: first.id, weight: 1 }],
+        }),
+      ]);
+    };
+
+    const full = store([]);
+    const [detail, combo] = await read(full);
+    expect(full.loadSeries).toHaveBeenCalledWith(["SPY"], {
+      from: days[0],
+      to: days.at(-1),
+    });
+    // Portfolio Combos divides the equity by the capital first, so the last digits can differ.
+    const expected = combo.slots[0]?.edge?.benchmark;
+    for (const key of ["alphaPerYear", "beta", "tStat", "years"] as const)
+      expect(detail.marketEdge?.edge?.[key]).toBeCloseTo(
+        expected?.[key] as number,
+        10
+      );
+    expect(detail.marketEdge).toMatchObject({
+      edge: { beta: expect.any(Number), observations: 208 },
+      missing: { days: 0 },
+      reason: null,
+      symbol: "SPY",
+    });
+
+    const [gap] = await read(store([20, 21]));
+    expect(gap.marketEdge).toMatchObject({
+      edge: { observations: 206 },
+      missing: {
+        days: 2,
+        gaps: [{ days: 2, from: days[20], to: days[21] }],
+      },
+    });
+
+    // Without closes the run still opens and says why there is no comparison.
+    for (const [series, reason] of [
+      [undefined, /not configured/iu],
+      [{ loadSeries: vi.fn().mockRejectedValue(new Error("down")) }, /fail/iu],
+      [{ loadSeries: vi.fn().mockResolvedValue(new Map()) }, /No stored SPY/u],
+    ] as const) {
+      const [without] = await read(series);
+      expect(without.report).not.toBeNull();
+      expect(without.marketEdge).toMatchObject({
+        edge: null,
+        reason: "no-benchmark",
+        sourceReason: expect.stringMatching(reason),
+      });
+    }
+  });
+
   it("lists the newest run of each strategy when asked", async () => {
     const { client, first } = await prepared();
     const { runs } = await client.backtestRuns.list({

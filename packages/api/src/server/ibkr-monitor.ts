@@ -780,6 +780,15 @@ export const setIbkrMonitorFetchOptionsForTesting = (
   ibkrMonitorFetchOptions = options;
 };
 
+/** The snapshot of ibkrMonitor.snapshot for another read-only procedure; throws IbkrMonitorError. */
+export const readIbkrMonitorSnapshot = async (
+  context: Pick<ApiContext, "ibkrMonitor">
+): Promise<PortfolioMonitorOutput> =>
+  await fetchIbkrMonitorSnapshot(
+    context.ibkrMonitor ?? null,
+    ibkrMonitorFetchOptions
+  );
+
 // Maps typed proxy failures to the contract errors once for every ibkrMonitor procedure.
 const viaProxy = async <T>(
   context: ApiContext,
@@ -800,12 +809,7 @@ const viaProxy = async <T>(
 const ibkrMonitorSnapshot = api.ibkrMonitor.snapshot
   .use(requireOperator)
   .handler(({ context, errors }) =>
-    viaProxy(context, errors, () =>
-      fetchIbkrMonitorSnapshot(
-        context.ibkrMonitor ?? null,
-        ibkrMonitorFetchOptions
-      )
-    )
+    viaProxy(context, errors, () => readIbkrMonitorSnapshot(context))
   );
 
 const ibkrMonitorRoundHandles = api.ibkrMonitor.roundHandles
@@ -836,12 +840,7 @@ const ibkrMonitorRiskReport = api.ibkrMonitor.riskReport
   .handler(async ({ context, errors }) =>
     // Only the snapshot read maps to the ibkr-monitor errors; a report failure stays its own error.
     loadPortfolioRiskReport(
-      await viaProxy(context, errors, () =>
-        fetchIbkrMonitorSnapshot(
-          context.ibkrMonitor ?? null,
-          ibkrMonitorFetchOptions
-        )
-      ),
+      await viaProxy(context, errors, () => readIbkrMonitorSnapshot(context)),
       context.marketHistory ?? null
     )
   );

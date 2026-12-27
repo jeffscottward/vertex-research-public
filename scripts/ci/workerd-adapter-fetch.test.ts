@@ -13,6 +13,7 @@ import { fetchArxivMetadata } from "../../packages/api/src/server/arxiv.ts";
 import { createOpenRouterClient } from "../../packages/api/src/server/assistant-runtime.ts";
 import { createApiContext } from "../../packages/api/src/server/context.ts";
 import { fetchDeploymentStatus } from "../../packages/api/src/server/deploy-status.ts";
+import { createFinvizPageSource } from "../../packages/api/src/server/finviz-source.ts";
 import { createBridgeQuotesReader } from "../../packages/api/src/server/golive-live-quotes.ts";
 import { handleApiRequest } from "../../packages/api/src/server/handler.ts";
 import { fetchIbkrMonitorJson } from "../../packages/api/src/server/ibkr-monitor.ts";
@@ -602,6 +603,17 @@ const ADAPTER_CASES: readonly AdapterReplayCase[] = [
         }
       );
       await ignoreAdapterOutcome(source.read("AAPL", "2026-12-18"));
+    },
+  },
+  {
+    expectManualRedirect: true,
+    file: "packages/api/src/server/finviz-source.ts",
+    name: "api/finviz-source: createFinvizPageSource",
+    run: async (replayFetch) => {
+      const source = createFinvizPageSource((url, init) =>
+        replayFetch(url, init)
+      );
+      await ignoreAdapterOutcome(source.read("ACME"));
     },
   },
   {

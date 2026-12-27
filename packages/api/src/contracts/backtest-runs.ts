@@ -25,6 +25,12 @@ import {
   InstantBacktestBreakoutSchema,
   InstantBacktestSmaCrossSchema,
 } from "./instant-backtest.ts";
+import {
+  alphaFields,
+  BenchmarkAlphaSchema,
+  ComboEdgeReasonSchema,
+  RunMarketEdgeSchema,
+} from "./market-edge.ts";
 import { SECTOR_ROTATION_QUADRANTS } from "./sector-rotation.ts";
 import { strategyDefinitionsContract } from "./strategy-definitions.ts";
 
@@ -366,6 +372,8 @@ export const BacktestRunSummarySchema = z.object({
 });
 
 export const BacktestRunSchema = BacktestRunSummarySchema.extend({
+  /** Only from `backtestRuns.get`, for a run with a report: the run against SPY. */
+  marketEdge: RunMarketEdgeSchema.optional(),
   report: BacktestRunReportSchema.nullable(),
 });
 
@@ -504,30 +512,9 @@ export const COMBO_EDGE_VERDICTS = [
 ] as const;
 export const ComboEdgeVerdictSchema = z.enum(COMBO_EDGE_VERDICTS);
 
-/**
- * no-benchmark: no benchmark prices. different-dates: the runs stored different days, so an alpha
- * would be biased upward. too-short: fewer than 60 returns or 3 years. flat: a series never moves.
- */
-export const COMBO_EDGE_REASONS = [
-  "no-benchmark",
-  "different-dates",
-  "too-short",
-  "flat",
-] as const;
-export const ComboEdgeReasonSchema = z.enum(COMBO_EDGE_REASONS);
-
-// alphaPerYear is the regression intercept per period times the periods per year (0.01 = 1%).
-// tStat is null for an exact fit.
-const alphaFields = {
-  alphaPerYear: z.number(),
-  observations: z.number().int(),
-  tStat: nullableNumber,
-  years: z.number(),
-};
-
 const ComboEdgeSchema = z.object({
   // The run against the benchmark alone.
-  benchmark: z.object({ ...alphaFields, beta: z.number() }).nullable(),
+  benchmark: BenchmarkAlphaSchema.nullable(),
   // The run against the benchmark and the other weighted slots in one regression; null without
   // another weighted slot. The verdict uses this test when it exists, else `benchmark`.
   combined: z

@@ -69,6 +69,7 @@ The result uses the regression on SPY and the rest together. A run that is only 
 - Set a weight to 0 to test a run as a candidate against the current mix.
 - Two runs that are nearly the same both read "No edge" or "Unproven", because each explains the other. Remove one and read the other again.
 - SPY closes leave dividends out, like the engine bars, and the risk-free rate is 0. For a run that is fully invested in shares or bonds, missing dividends and interest can move alpha by a few percentage points per year.
+- The backtest detail pages show the comparison with SPY alone for one run ([backtest-runs.md](backtest-runs.md#against-spy)).
 - "Strategy runs" selects the newest finished run of each strategy, at most 12.
 
 ## Verdict per slot
