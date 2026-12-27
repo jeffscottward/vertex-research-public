@@ -9,7 +9,8 @@ import { useLayoutEffect, useRef, useState } from "react";
 
 type Asked<Preview> = Readonly<{
   key: string;
-  /** Null while the request is open. */
+  loading: boolean;
+  /** Stays while the same order is reviewed again, so the reasons of a refusal stay readable. */
   review: Preview | null;
 }>;
 
@@ -44,15 +45,19 @@ export const useOrderReview = <Order, Preview>(
   };
 
   const ask = async () => {
-    const mine: Asked<Preview> = { key, review: null };
+    const mine: Asked<Preview> = {
+      key,
+      loading: true,
+      review: current?.review ?? null,
+    };
     open.current = mine;
     setAsked(mine);
     try {
       const review = await request(order);
-      if (open.current === mine) setAsked({ key, review });
+      if (open.current === mine) setAsked({ key, loading: false, review });
     } catch (failure) {
       if (open.current !== mine) return;
-      clear();
+      setAsked({ ...mine, loading: false });
       onError(failure);
     }
   };
@@ -60,7 +65,7 @@ export const useOrderReview = <Order, Preview>(
   return {
     ask,
     clear,
-    loading: current !== null && current.review === null,
+    loading: current?.loading ?? false,
     review: current?.review ?? null,
   };
 };

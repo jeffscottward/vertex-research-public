@@ -191,6 +191,9 @@ describe("VerticalTicket", () => {
     );
     await fill();
     expect(host.textContent).toContain("Too many order requests");
+    g.comboPreview.mockReturnValueOnce(new Promise(() => undefined));
+    await act(async () => button("Review vertical")?.click());
+    expect(host.textContent).not.toContain("Too many order requests");
   });
 
   it("drops the review of a form that changed while it loaded", async () => {
@@ -223,6 +226,22 @@ describe("VerticalTicket", () => {
       limitPrice: 3,
     });
     expect(button("Send vertical")).toBeDefined();
+  });
+
+  it("cannot send twice while a send runs", async () => {
+    const g = gatewayWith(preview(allow));
+    g.comboSubmit.mockReturnValueOnce(new Promise(() => undefined));
+    await act(async () =>
+      root.render(
+        <VerticalTicket gateway={g} onPlaced={async () => undefined} />
+      )
+    );
+    await fill();
+    await act(async () => button("Send vertical")?.click());
+    expect(button("Send vertical")?.disabled).toBe(true);
+    expect(button("Back")?.disabled).toBe(true);
+    await act(async () => button("Send vertical")?.click());
+    expect(g.comboSubmit).toHaveBeenCalledOnce();
   });
 
   it("names why a send failed and keeps the review", async () => {

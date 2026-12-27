@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from "react";
+import { act, useLayoutEffect, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -118,6 +118,46 @@ describe("useOrderReview", () => {
     expect(ticket().review).toBeNull();
   });
 
+  it("keeps the review while the same order is reviewed again", async () => {
+    const { requests, show, ticket } = setup();
+    await show(FIRST);
+    await act(async () => void ticket().ask());
+    await act(async () => requests[0]?.answer());
+    await act(async () => void ticket().ask());
+    expect(ticket()).toMatchObject({ loading: true, review: { request: 0 } });
+    await act(async () => requests[1]?.fail());
+    expect(ticket()).toMatchObject({ loading: false, review: { request: 0 } });
+    await act(async () => void ticket().ask());
+    await act(async () => requests[2]?.answer());
+    expect(ticket()).toMatchObject({ loading: false, review: { request: 2 } });
+  });
+
+  it("a request made as soon as the change is on the screen counts", async () => {
+    const answers: Array<() => void> = [];
+    const Eager = ({ order }: Readonly<{ order: Order }>) => {
+      const { ask, review } = useOrderReview<Order, Order>(
+        order,
+        (asked) =>
+          new Promise((resolve) => {
+            answers.push(() => resolve(asked));
+          }),
+        () => undefined
+      );
+      const press = useRef(ask);
+      press.current = ask;
+      useLayoutEffect(() => {
+        void press.current();
+      }, [order]);
+      return <p>{review === null ? "none" : review.limitPrice}</p>;
+    };
+    await act(async () => root.render(<Eager order={FIRST} />));
+    await act(async () =>
+      root.render(<Eager order={{ ...FIRST, limitPrice: 1.5 }} />)
+    );
+    await act(async () => answers[1]?.());
+    expect(host.textContent).toBe("1.5");
+  });
+
   it("changes nothing after the ticket is gone", async () => {
     const { renders, requests, show, ticket } = setup();
     await show(FIRST);
@@ -140,9 +180,9 @@ describe("useOrderReview", () => {
       const pick = (below: number): number => Math.floor(random() * below);
       const { failures, renders, requests, show, ticket } = setup();
       let shown: Order = FIRST;
-      // The request that still counts, and how it ended.
+      // The open request that still counts, and the last answer for the shown values.
       let counts: number | null = null;
-      let ended: "answer" | "failure" | null = null;
+      let answered: Answer | null = null;
       const settled = new Set<number>();
       const expectedFailures: string[] = [];
       const seen = { dropped: 0, reviews: 0 };
@@ -157,18 +197,17 @@ describe("useOrderReview", () => {
           };
           if (JSON.stringify(next) !== JSON.stringify(shown)) {
             counts = null;
-            ended = null;
+            answered = null;
           }
           shown = next;
           await show(shown);
         } else if (action < 8) {
           if (ticket().loading) continue;
           counts = requests.length;
-          ended = null;
           await act(async () => void ticket().ask());
         } else if (action === 8) {
           counts = null;
-          ended = null;
+          answered = null;
           await act(async () => ticket().clear());
         } else {
           const open = requests.flatMap((_, index) =>
@@ -179,9 +218,10 @@ describe("useOrderReview", () => {
           settled.add(index);
           const outcome = pick(4) === 0 ? "failure" : "answer";
           if (index === counts) {
-            ended = outcome;
+            counts = null;
             if (outcome === "failure")
               expectedFailures.push(`failure ${index}`);
+            else answered = { order: shown, request: index };
           } else seen.dropped += 1;
           await act(async () =>
             outcome === "answer"
@@ -190,11 +230,9 @@ describe("useOrderReview", () => {
           );
         }
         const now = ticket();
-        expect(now.loading).toBe(counts !== null && ended === null);
+        expect(now.loading).toBe(counts !== null);
         expect(failures).toEqual(expectedFailures);
-        expect(now.review).toEqual(
-          ended === "answer" ? { order: shown, request: counts } : null
-        );
+        expect(now.review).toEqual(answered);
         if (now.review !== null) seen.reviews += 1;
       }
       // No render at all, also not the one right after a change, shows another order.

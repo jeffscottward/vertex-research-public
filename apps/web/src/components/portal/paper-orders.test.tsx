@@ -821,11 +821,35 @@ describe("PaperOrders component", () => {
       await act(async () => settle[2]?.(new Error("late preview failure")));
       expect(container.textContent).not.toContain("late preview failure");
 
-      // The failure of the shown order is still named.
+      // The failure of the shown order is still named, until the next review.
       await submitForm();
       await act(async () => settle[3]?.(new Error("preview failed")));
       expect(container.textContent).toContain("preview failed");
       expect(buttonByText("Review paper order").disabled).toBe(false);
+      await submitForm();
+      expect(container.textContent).not.toContain("preview failed");
+    });
+
+    it("a send and a reset close the review", async () => {
+      const gw = makeGateway();
+      await act(async () => root.render(<PaperOrders gateway={gw} />));
+      await submitForm();
+      await click("Confirm & fill paper order");
+      expect(gw.submit).toHaveBeenCalledOnce();
+      expect(review()).toBeNull();
+
+      await submitForm();
+      expect(review()).not.toBeNull();
+      await click("Reset paper account");
+      await act(async () => {
+        buttonByText("Confirm reset ledger")
+          .closest("form")
+          ?.dispatchEvent(
+            new Event("submit", { bubbles: true, cancelable: true })
+          );
+      });
+      expect(gw.reset).toHaveBeenCalledOnce();
+      expect(review()).toBeNull();
     });
   });
 

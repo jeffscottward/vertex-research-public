@@ -218,11 +218,11 @@ const PositionOrderDialog = ({
                 {shares ? "Shares" : "Contracts"}
               </Label>
               <Input
-                disabled={locked}
                 id={`${titleId}-qty`}
                 inputMode="numeric"
                 min="1"
                 onChange={(event) => setQuantity(event.target.value)}
+                readOnly={locked}
                 step="1"
                 type="number"
                 value={quantity}
@@ -231,11 +231,11 @@ const PositionOrderDialog = ({
             <div className="space-y-1.5">
               <Label htmlFor={`${titleId}-limit`}>Limit price</Label>
               <Input
-                disabled={locked}
                 id={`${titleId}-limit`}
                 inputMode="decimal"
                 min="0.01"
                 onChange={(event) => setLimit(event.target.value)}
+                readOnly={locked}
                 step="0.01"
                 type="number"
                 value={limit}

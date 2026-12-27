@@ -470,6 +470,11 @@ describe("spread close dialog", () => {
     await click(byText("Review order"));
     expect(host.textContent).toContain("does not close the held 0 exactly");
     expect(host.textContent).not.toContain("Confirm:");
+    // The reasons stay readable while the same order is reviewed again.
+    g.comboPreview.mockReturnValueOnce(new Promise(() => undefined));
+    await click(byText("Review order"));
+    expect(byText("Review order").disabled).toBe(true);
+    expect(host.textContent).toContain("does not close the held 0 exactly");
     g.comboPreview.mockRejectedValueOnce(new Error("Rate limit"));
     await type(limit, "0.6");
     await click(byText("Review order"));
@@ -1011,12 +1016,13 @@ describe.each([
 
   it("locks the fields during a send and after it, and unlocks them after a failure", async () => {
     const dialog = await open();
-    const disabled = () =>
+    // The values stay readable, so the text fields are read-only and not disabled.
+    const fields = () =>
       [...host.querySelectorAll<HTMLInputElement>('[role="dialog"] input')].map(
-        (input) => input.disabled
+        (input) => (input.type === "checkbox" ? input.disabled : input.readOnly)
       );
-    const locked = disabled().map(() => true);
-    const unlocked = disabled().map(() => false);
+    const locked = fields().map(() => true);
+    const unlocked = fields().map(() => false);
     const sends: Readonly<{ fail: () => void; pass: () => void }>[] = [];
     const result = dialog.submit.getMockImplementation();
     (dialog.submit as Mock).mockImplementation(
@@ -1029,13 +1035,18 @@ describe.each([
         })
     );
     await click(byText("Review order"));
-    expect(disabled()).toEqual(unlocked);
+    expect(fields()).toEqual(unlocked);
     await (await dialog.preview(0)).answer();
     await click(byText("Confirm: send"));
-    expect(disabled()).toEqual(locked);
+    expect(fields()).toEqual(locked);
+    expect(byText("Confirm: send").disabled).toBe(true);
+    // Escape does not close the dialog before the result is there.
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    });
     await act(async () => sends[0]?.fail());
     expect(host.textContent).toContain("Not placed");
-    expect(disabled()).toEqual(unlocked);
+    expect(fields()).toEqual(unlocked);
 
     // The lock is not the only guard: a change that still arrives cannot start a second order.
     await click(byText("Confirm: send"));
@@ -1046,8 +1057,26 @@ describe.each([
     await flush();
     expect(host.textContent).toContain("(simulated): ");
     expect(() => byText("Review order")).toThrow();
-    expect(disabled()).toEqual(locked);
+    expect(fields()).toEqual(locked);
     expect(dialog.submit).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows no review after a send", async () => {
+    const dialog = await open();
+    await click(byText("Review order"));
+    await (await dialog.preview(0)).answer();
+    await click(byText("Confirm: send"));
+    expect(host.textContent).toContain("(simulated): ");
+    expectNoConfirm();
+  });
+
+  it("a new review of the same values clears the old failure", async () => {
+    const dialog = await open();
+    await click(byText("Review order"));
+    await (await dialog.preview(0)).fail();
+    expect(host.textContent).toContain("late failure");
+    await click(byText("Review order"));
+    expect(host.textContent).not.toContain("late failure");
   });
 });
 

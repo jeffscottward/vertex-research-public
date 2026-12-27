@@ -223,6 +223,18 @@ describe("VertexOrders screen", () => {
     expect(host.querySelector("form")).not.toBeNull();
   });
 
+  it("cannot send twice while a send runs", async () => {
+    const g = gateway();
+    g.submit.mockReturnValueOnce(new Promise(() => undefined));
+    await render(g);
+    await fillAndReview();
+    await click("Send order");
+    expect(button("Send order").disabled).toBe(true);
+    expect(button("Back").disabled).toBe(true);
+    await click("Send order");
+    expect(g.submit).toHaveBeenCalledOnce();
+  });
+
   it("names why a review failed and offers it again", async () => {
     const g = gateway();
     g.preview.mockRejectedValueOnce(new Error("Too many order requests"));

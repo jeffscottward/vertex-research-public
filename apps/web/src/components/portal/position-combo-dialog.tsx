@@ -192,10 +192,10 @@ export const ComboOrderDialog = ({
               Net limit per combo (+ debit / − credit)
             </Label>
             <Input
-              disabled={locked}
               id={`${titleId}-limit`}
               inputMode="decimal"
               onChange={(event) => setLimit(event.target.value)}
+              readOnly={locked}
               step="0.01"
               type="number"
               value={limit}

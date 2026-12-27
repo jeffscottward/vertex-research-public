@@ -42,8 +42,9 @@ The rule for every ticket: **a preview exists only for the values on the screen.
 - A change of such a value drops the preview and abandons an open request. A late answer or a late failure of an abandoned request changes nothing.
 - After a change, "Review order" is available at once. The owner does not wait for the abandoned request.
 - A change back to the first values does not bring the old answer back. The owner reviews again.
+- A second review of the same values keeps the reasons of the first answer on the screen until the new answer arrives, as now.
 - A running **send** is different. It keeps the ticket busy until it ends, so a second order cannot start.
-- In the two position dialogs, the fields are locked during a send and after it. The result text does not name the price, so the fields must keep the values that were sent. A failed send unlocks them. The paper form stays editable: its tables show the order after a send, and no broker is involved.
+- In the two position dialogs, the fields are locked during a send and after it. The result text does not name the price, so the fields must keep the values that were sent. A failed send unlocks them. Locked number fields are read-only and not disabled, so the values stay readable. The paper form stays editable: its tables show the order after a send, and no broker is involved.
 
 One shared React hook holds the preview rule. The hook compares the values of the preview with the values of the ticket in every render, so the rule does not depend on the time at which React runs an effect. The input handlers need no code for it.
 
@@ -71,7 +72,7 @@ Not in this change: the two-minute life of the token, and the Confirm button tha
 |---|---|
 |The ticket is freed during a send, and a second order starts.|The hook knows only about previews. The send has its own busy state. New tests change a value during a send, for both dialogs (where the locked fields already prevent it) and for paper.|
 |An abandoned request leaves the ticket busy.|The hook reports "loading" only for the values on the screen. New tests change a value and review at once.|
-|One error in the hook affects five tickets.|A test with random steps compares the hook with a small model in every render. Five deliberate errors in the hook must each fail the tests.|
+|One error in the hook affects five tickets.|A test with random steps compares the hook with a small model in every render. Deliberate errors in the hook and in the busy states must each fail a test.|
 |More preview requests reach the server.|A request starts only on a press. The server limits stay: 20 previews per minute for owner orders, shared with cancel previews, and 30 for paper. An abandoned request still counts. At the limit the ticket shows the refusal of the server.|
 
 Revert: revert the pull request. There is no data, migration or configuration.
@@ -105,7 +106,7 @@ export const useOrderReview: <Order, Preview>(
 ```
 
 - The key of an order is `JSON.stringify(order)`. The order objects are plain data from one builder per ticket. Different valid orders have different keys. An invalid number (`NaN`) becomes `null`; "Review order" is disabled or the form refuses the submit for such a value.
-- The state is `null` or a record with the key and the preview. A record with another key counts as `null` in the same render.
+- The state is `null` or a record with the key, `loading` and the preview. `ask` for the same values keeps the preview of the record until the new answer arrives. A failure also keeps it. A record with another key counts as `null` in the same render.
 - The cleanup of a layout effect on the key removes the record and abandons the open request. It also runs when the ticket closes, so a late answer sets no state after that. The key pattern comes from `useOrderMarketCheck` in `order-market-check.tsx`.
 - `request(order)` runs inside `try`, so a throw and a rejection both reach `onError`.
 
@@ -121,17 +122,18 @@ export const useOrderReview: <Order, Preview>(
 
 - `onError` sets the existing `message` state, with `orderErrorMessage`, or `paperOrderErrorMessage` for paper. An error text stays until the next press, as now.
 - Remove the `review` state (paper: `singlePreview` and `comboPreview`) and every call that clears it because a value changed. This includes the "Marketable limit" checkbox, the paper mode buttons, the paper `initialDraft` effect and the paper "Close" button of a position. If the values stay equal, the preview stays valid.
-- Keep `clear()` for Back, Edit order, Cancel review, the paper reset and a successful send.
+- Keep `clear()` for Back, "Edit order", "Edit spread", Cancel review, the paper reset and a successful send.
 - `sending` (paper: `acting`) replaces the `busy` state. `busy = sending || loading` keeps all current uses: the buttons, the Escape guard `busyRef` and the market check panel. `busy` disables no input field.
-- The two dialogs disable their fields with `sending || sent`.
+- The two dialogs lock their fields while `sending || sent` is true: `readOnly` for the number fields, `disabled` for the checkbox.
 - The market check panel reads the values of the ticket. Remove the `review?.review.order` fallback in the four tickets that have the panel.
 
 ### 4. Tests
 
-- `position-actions.test.tsx`, for limit, quantity and net limit: a late answer; two answers in the wrong order; two answers in the right order; a change and a change back; a late failure; the locked fields and a change during a send.
-- `vertex-orders.test.tsx`, `vertical-ticket.test.tsx`, `paper-orders.test.tsx`: a late answer after a change. Paper also: a change after the answer, a change of the mode, a change during a send.
-- `order-review.test.tsx`: random changes, presses, answers, failures and `clear()` calls from five fixed seeds (`createSeededRandom` in `apps/web/src/lab/fixtures/core.ts`). After each step, `review`, `loading` and the reported failures must equal a small model: only the latest press counts, and only if no change or `clear()` followed it. In every render, the preview must be for the order of that render.
-- Two existing tests assert the old behavior. Change them to expect that the late answer is dropped: "checks the reviewed price when the field changed while the review loaded" in `position-actions.test.tsx`, and "checks the reviewed order, not a form that changed while the review loaded" in `vertex-orders.test.tsx`. The order rule tests in `packages/api` stay unchanged.
+- `position-actions.test.tsx`, for limit, quantity and net limit: a late answer; two answers in the wrong order; two answers in the right order; a change and a change back; a late failure; the locked fields, Escape and a change during a send; no review after a send.
+- `vertex-orders.test.tsx`, `vertical-ticket.test.tsx`, `paper-orders.test.tsx`: a late answer after a change. The two form tickets also: no second send while a send runs. Paper also: a change after the answer, a change of the mode, a change during a send, a send and a reset close the review.
+- `order-review.test.tsx`: fixed cases for the basic flow, a throw in the request, `clear()` during a request, a second review of the same values, a request in the same commit as a change, and a closed ticket. Also random changes, presses, answers, failures and `clear()` calls from five fixed seeds (`createSeededRandom` in `apps/web/src/lab/fixtures/core.ts`). After each step, `review`, `loading` and the reported failures must equal a small model: an answer counts only for the latest press, and only if no change or `clear()` followed it. In every render, the preview must be for the order of that render.
+- In `paper-orders.test.tsx`, the test for actions that end after unmount used previews. It is now two tests, one for previews and one for a fill.
+- Two existing tests assert the old behavior. Change and rename them to expect that the late answer is dropped: "checks the reviewed price when the field changed while the review loaded" in `position-actions.test.tsx`, and "checks the reviewed order, not a form that changed while the review loaded" in `vertex-orders.test.tsx`. The order rule tests in `packages/api` stay unchanged.
 - The pull request shows the failing run on the baseline and the runs with the deliberate errors.
 
 ### 5. Document and checks
