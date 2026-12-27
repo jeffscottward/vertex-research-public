@@ -85,10 +85,10 @@ const SortIcon = ({
   state: "ascending" | "descending" | "none";
 }) => {
   if (state === "ascending")
-    return <ArrowUp aria-hidden className="size-3.5" />;
+    return <ArrowUp aria-hidden className="size-3.5 shrink-0" />;
   if (state === "descending")
-    return <ArrowDown aria-hidden className="size-3.5" />;
-  return <ArrowUpDown aria-hidden className="size-3.5 opacity-50" />;
+    return <ArrowDown aria-hidden className="size-3.5 shrink-0" />;
+  return <ArrowUpDown aria-hidden className="size-3.5 shrink-0 opacity-50" />;
 };
 
 export const DataTable = <Row,>({
@@ -137,7 +137,8 @@ export const DataTable = <Row,>({
                 <button
                   className={cn(
                     "-mx-2 inline-flex min-h-11 min-w-11 items-center gap-1 rounded-md px-2 font-medium outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50",
-                    column.align === "right" && "w-full justify-end"
+                    // min-w-full: a button of width 100% adds nothing to the column width, so its icon shrank.
+                    column.align === "right" && "min-w-full justify-end"
                   )}
                   onClick={() => toggle(column.id)}
                   type="button"
