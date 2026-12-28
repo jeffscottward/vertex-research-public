@@ -11,6 +11,7 @@
 
 import {
   createLiveDomIcebergTracker,
+  EMPTY_LIVE_DOM_ICEBERG_SNAPSHOT,
   type FlowIcebergZone,
   type FlowLiveDom,
   type FlowLiveDomCadenceMs,
@@ -510,12 +511,7 @@ export const FlowLiveDomPanel = ({
     null
   );
   const [icebergSnapshot, setIcebergSnapshot] =
-    useState<LiveDomIcebergSnapshot>({
-      byTick: new Map(),
-      flowSampled: false,
-      levels: [],
-      ofi10s: 0,
-    });
+    useState<LiveDomIcebergSnapshot>(EMPTY_LIVE_DOM_ICEBERG_SNAPSHOT);
 
   const prevFrameRef = useRef<FlowLiveDom | null>(null);
   const icebergTrackerRef = useRef<LiveDomIcebergTrackerState>(
@@ -541,12 +537,7 @@ export const FlowLiveDomPanel = ({
     icebergTrackerRef.current = createLiveDomIcebergTracker();
     setFrame(null);
     setPrevBookSizes(null);
-    setIcebergSnapshot({
-      byTick: new Map(),
-      flowSampled: false,
-      levels: [],
-      ofi10s: 0,
-    });
+    setIcebergSnapshot(EMPTY_LIVE_DOM_ICEBERG_SNAPSHOT);
     setLockedCenterTick(null);
     setSelectedTick(null);
     dispatchStream({ type: "RESET_SYMBOL" });

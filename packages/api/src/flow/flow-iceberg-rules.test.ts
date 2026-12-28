@@ -6,6 +6,7 @@ import {
   computeExhaustionProbability,
   conditionalSurvival,
   createLiveDomIcebergTracker,
+  EMPTY_LIVE_DOM_ICEBERG_SNAPSHOT,
   detectHeatmapIcebergs,
   detectLiveTapeIcebergEvents,
   estimateRemainingHidden,
@@ -2156,5 +2157,71 @@ describe("Historical Bookmap iceberg detector & live collector event builder", (
       dropFrame(200)
     );
     expect(reseeded.state.seededFrameCount).toBe(1);
+  });
+});
+
+describe("Live DOM OFI window coverage", () => {
+  const at = (seconds: number) =>
+    new Date(
+      Date.parse("2026-12-10T15:00:00.000Z") + seconds * 1000
+    ).toISOString();
+  const run = (
+    frames: readonly ReturnType<typeof makeLiveDomFrame>[]
+  ): ReturnType<typeof updateLiveDomIcebergTracker>["snapshot"] => {
+    let state = createLiveDomIcebergTracker();
+    let snapshot = EMPTY_LIVE_DOM_ICEBERG_SNAPSHOT;
+    for (const frame of frames) {
+      const step = updateLiveDomIcebergTracker(state, frame);
+      state = step.state;
+      snapshot = step.snapshot;
+    }
+    return snapshot;
+  };
+  const oneSided = (seconds: number) =>
+    makeLiveDomFrame({ bids: [], capturedAt: at(seconds) });
+
+  it("grows with each frame, stops at 10 s, and is empty after a restart", () => {
+    const frames = [0, 0.5, 4, 9.5, 10, 14].map((seconds) =>
+      makeLiveDomFrame({ capturedAt: at(seconds) })
+    );
+    const covered = frames.map(
+      (_, index) => run(frames.slice(0, index + 1)).ofiWindow.coveredSeconds
+    );
+    expect(covered).toEqual([0, 0.5, 4, 9.5, 10, 10]);
+    expect(run(frames).ofiWindow.unknownSteps).toBe(0);
+    expect(
+      run([...frames, makeLiveDomFrame({ asks: [], bids: [] })]).ofiWindow
+    ).toEqual({ coveredSeconds: 0, unknownSteps: 0 });
+  });
+
+  it("counts steps that touch a one-sided or locked book until they leave the window", () => {
+    const normal = (seconds: number) =>
+      makeLiveDomFrame({ capturedAt: at(seconds) });
+    expect(run([normal(0), oneSided(1)]).ofiWindow.unknownSteps).toBe(1);
+    expect(
+      run([normal(0), oneSided(1), normal(2)]).ofiWindow.unknownSteps
+    ).toBe(2);
+    expect(
+      run([
+        normal(0),
+        makeLiveDomFrame({ bids: [[6000.25, 5]], capturedAt: at(1) }),
+        normal(2),
+        normal(3),
+      ]).ofiWindow.unknownSteps
+    ).toBe(2);
+    expect(
+      run([normal(0), oneSided(1), normal(2), normal(8), normal(12.5)])
+        .ofiWindow
+    ).toEqual({ coveredSeconds: 10, unknownSteps: 0 });
+  });
+
+  it("counts a step as unknown when a normal frame has no best-price row", () => {
+    const cut = (seconds: number, side: "isBestAsk" | "isBestBid") => {
+      const frame = makeLiveDomFrame({ capturedAt: at(seconds) });
+      return { ...frame, rows: frame.rows.filter((row) => !row[side]) };
+    };
+    const first = makeLiveDomFrame({ capturedAt: at(0) });
+    expect(run([first, cut(1, "isBestBid")]).ofiWindow.unknownSteps).toBe(1);
+    expect(run([first, cut(1, "isBestAsk")]).ofiWindow.unknownSteps).toBe(1);
   });
 });

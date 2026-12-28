@@ -8,6 +8,8 @@ import {
   FLOW_LIVE_DOM_HEARTBEAT_MS,
   FLOW_LIVE_DOM_MAX_LEVELS,
   FLOW_LIVE_DOM_MAX_POLLS_PER_LEASE,
+  FLOW_LIVE_DOM_MAX_VOLUME_PRICES,
+  FLOW_LIVE_DOM_MAX_VOLUME_PRINTS,
   FLOW_LIVE_DOM_RULES_VERSION,
   FLOW_LIVE_DOM_STREAM_LEASE_MS,
   FLOW_LIVE_DOM_VERSION,
@@ -19,6 +21,7 @@ import {
   type FlowLiveDomRow,
   type FlowLiveDomRules,
   type FlowLiveDomSource,
+  type FlowLiveDomVolumeLimit,
   type FlowLiveDomVolumeSource,
   type FlowTapeSymbol,
 } from "../contracts/flow.ts";
@@ -108,7 +111,8 @@ const classifyImbalance = (
   return null;
 };
 
-const aggregateSide = (
+/** Resting size per tick of one book side; drops levels without a positive price and size. */
+export const aggregateSide = (
   levels: readonly LiveDomBookLevelInput[],
   minTick: number
 ): Map<number, number> => {
@@ -154,7 +158,7 @@ const aggregateVolumes = (
   return byTick;
 };
 
-const classifyBookState = (
+export const classifyBookState = (
   bestBidTick: number | null,
   bestAskTick: number | null
 ): FlowLiveDomBookState => {
@@ -163,6 +167,24 @@ const classifyBookState = (
   if (bestBidTick === bestAskTick) return "locked";
   if (bestBidTick > bestAskTick) return "crossed";
   return "normal";
+};
+
+/** Names the known reason why a live frame's traded volume can miss trades. */
+const classifyVolumeLimit = (
+  input: BuildFlowLiveDomInput
+): FlowLiveDomVolumeLimit => {
+  const fromTape =
+    input.volumeSource === "streamed_tape" ||
+    (input.source === "live_stream" && input.volumeSource === "none");
+  if (!fromTape) return "none";
+  if (input.volumeByPrice.length >= FLOW_LIVE_DOM_MAX_VOLUME_PRICES) {
+    return "prices";
+  }
+  let trades = 0;
+  for (const [, , , , count] of input.volumeByPrice) trades += count;
+  if (trades >= FLOW_LIVE_DOM_MAX_VOLUME_PRINTS) return "prints";
+  // Every trade the feed ever received is in the window: the window can start before the feed did.
+  return trades >= input.tapeSeq ? "feed_start" : "none";
 };
 
 const findPoc = (
@@ -379,6 +401,7 @@ export const buildFlowLiveDom = (input: BuildFlowLiveDomInput): FlowLiveDom => {
       tradedUnsigned: tradedUnsignedTotal,
       trades: tradesTotal,
     },
+    volumeLimit: classifyVolumeLimit(input),
     volumeSource: input.volumeSource,
     windowSeconds: input.windowSeconds,
   };

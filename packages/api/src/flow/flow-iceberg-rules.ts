@@ -257,6 +257,11 @@ export type BboTickQuote = Readonly<{
   bookState: FlowLiveDomBookState;
 }>;
 
+const isNormalBbo = (bbo: BboTickQuote): boolean =>
+  bbo.bookState === "normal" &&
+  bbo.bestBidTick !== null &&
+  bbo.bestAskTick !== null;
+
 /** Cont-Kukanov-Stoikov (2014) 6-branch BBO order flow imbalance increment e_n on integer ticks. */
 export const computeCksOfiDelta = (
   prev: BboTickQuote,
@@ -376,12 +381,28 @@ export type LiveDomIcebergLevel = FlowLiquidityHeatmapIceberg &
     flowSampled: boolean;
   }>;
 
+/** How much of the 10 s OFI window was measured; separates a measured 0 from "not measured". */
+export type LiveDomOfiWindow = Readonly<{
+  /** Seconds from the start of the oldest kept step to the newest frame, at most 10. */
+  coveredSeconds: number;
+  /** Kept steps that count as 0 because a book was not two-sided and uncrossed. */
+  unknownSteps: number;
+}>;
+
 export type LiveDomIcebergSnapshot = Readonly<{
   byTick: ReadonlyMap<number, LiveDomIcebergLevel>;
   flowSampled: boolean;
   levels: readonly LiveDomIcebergLevel[];
   ofi10s: number;
+  ofiWindow: LiveDomOfiWindow;
 }>;
+
+interface OfiSample {
+  delta: number;
+  fromMs: number;
+  known: boolean;
+  ms: number;
+}
 
 interface LiveTrackedEntry {
   displayedSamples: number[];
@@ -411,7 +432,7 @@ export interface LiveDomIcebergTrackerState {
   readonly lastBbo: BboTickQuote | null;
   readonly lastFrame: FlowLiveDom | null;
   readonly lastFrameMs: number | null;
-  readonly ofiSamples: Array<{ delta: number; ms: number }>;
+  readonly ofiSamples: OfiSample[];
   readonly prevRows: Map<number, LivePrevRowState>;
   readonly seededFrameCount: number;
 }
@@ -572,9 +593,29 @@ const finalizeLiveEntry = (
   };
 };
 
+const measureOfiWindow = (
+  samples: readonly OfiSample[],
+  nowMs: number
+): LiveDomOfiWindow => {
+  let oldestMs = nowMs;
+  let unknownSteps = 0;
+  for (const sample of samples) {
+    oldestMs = Math.min(oldestMs, sample.fromMs);
+    if (!sample.known) unknownSteps += 1;
+  }
+  return {
+    coveredSeconds: Math.min(
+      FLOW_ICEBERG_WINDOW_SECONDS,
+      (nowMs - oldestMs) / 1000
+    ),
+    unknownSteps,
+  };
+};
+
 const buildLiveSnapshot = (
   state: LiveDomIcebergTrackerState,
-  profile: FlowIcebergSymbolProfile
+  profile: FlowIcebergSymbolProfile,
+  nowMs: number
 ): LiveDomIcebergSnapshot => {
   const flowSampled = state.seededFrameCount >= 2;
   const ofi10s = flowSampled
@@ -598,7 +639,13 @@ const buildLiveSnapshot = (
       byTick.set(level.tickIndex, level);
     }
   }
-  return { byTick, flowSampled, levels: capped, ofi10s };
+  return {
+    byTick,
+    flowSampled,
+    levels: capped,
+    ofi10s,
+    ofiWindow: measureOfiWindow(state.ofiSamples, nowMs),
+  };
 };
 
 const seedTouchSide = (
@@ -803,12 +850,15 @@ const pruneLiveCandidates = (
   }
 };
 
-const EMPTY_LIVE_SNAPSHOT: LiveDomIcebergSnapshot = Object.freeze({
-  byTick: new Map<number, LiveDomIcebergLevel>(),
-  flowSampled: false,
-  levels: [],
-  ofi10s: 0,
-});
+/** Snapshot before the first eligible frame and after a tracker restart. */
+export const EMPTY_LIVE_DOM_ICEBERG_SNAPSHOT: LiveDomIcebergSnapshot =
+  Object.freeze({
+    byTick: new Map<number, LiveDomIcebergLevel>(),
+    flowSampled: false,
+    levels: [],
+    ofi10s: 0,
+    ofiWindow: Object.freeze({ coveredSeconds: 0, unknownSteps: 0 }),
+  });
 
 /**
  * Advances the Live DOM client iceberg tracker with one incoming FlowLiveDom frame.
@@ -824,7 +874,7 @@ export const updateLiveDomIcebergTracker = (
   const nowMs = Date.parse(frame.capturedAt);
   if (!(isLiveDomEligible(frame) && Number.isFinite(nowMs))) {
     return {
-      snapshot: EMPTY_LIVE_SNAPSHOT,
+      snapshot: EMPTY_LIVE_DOM_ICEBERG_SNAPSHOT,
       state: createLiveDomIcebergTracker(),
     };
   }
@@ -862,13 +912,15 @@ export const updateLiveDomIcebergTracker = (
       seededFrameCount: 1,
     };
     return {
-      snapshot: buildLiveSnapshot(seededState, profile),
+      snapshot: buildLiveSnapshot(seededState, profile, nowMs),
       state: seededState,
     };
   }
 
   ofiSamples.push({
     delta: computeCksOfiDelta(lastBbo, nextBbo),
+    fromMs: Date.parse(baseState.lastFrame.capturedAt),
+    known: isNormalBbo(lastBbo) && isNormalBbo(nextBbo),
     ms: nowMs,
   });
   const rowTicks = new Set<number>();
@@ -890,7 +942,7 @@ export const updateLiveDomIcebergTracker = (
     seededFrameCount: baseState.seededFrameCount + 1,
   };
   return {
-    snapshot: buildLiveSnapshot(nextState, profile),
+    snapshot: buildLiveSnapshot(nextState, profile, nowMs),
     state: nextState,
   };
 };

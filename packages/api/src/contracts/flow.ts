@@ -2119,6 +2119,17 @@ export const FLOW_LIVE_DOM_VOLUME_SOURCES = [
   "large_trades_only",
   "none",
 ] as const;
+/** Why the traded volume of a frame can be incomplete (first match wins, "none" = no known gap). */
+export const FLOW_LIVE_DOM_VOLUME_LIMITS = [
+  "none",
+  "prices",
+  "prints",
+  "feed_start",
+] as const;
+/** vertex-history /dom returns at most this many traded prices (DOM_MAX_VOLUME_LEVELS). */
+export const FLOW_LIVE_DOM_MAX_VOLUME_PRICES = 200;
+/** vertex-history /dom counts at most this many trades (DOM_MAX_PRINTS). */
+export const FLOW_LIVE_DOM_MAX_VOLUME_PRINTS = 50_000;
 export const FLOW_LIVE_DOM_BOOK_STATES = [
   "normal",
   "locked",
@@ -2149,6 +2160,8 @@ export type FlowLiveDomCadenceMs = (typeof FLOW_LIVE_DOM_CADENCE_MS)[number];
 export type FlowLiveDomSource = (typeof FLOW_LIVE_DOM_SOURCES)[number];
 export type FlowLiveDomVolumeSource =
   (typeof FLOW_LIVE_DOM_VOLUME_SOURCES)[number];
+export type FlowLiveDomVolumeLimit =
+  (typeof FLOW_LIVE_DOM_VOLUME_LIMITS)[number];
 export type FlowLiveDomBookState = (typeof FLOW_LIVE_DOM_BOOK_STATES)[number];
 export type FlowLiveDomFeedState = (typeof FLOW_LIVE_DOM_FEED_STATES)[number];
 export type FlowLiveDomTradeSide = (typeof FLOW_LIVE_DOM_TRADE_SIDES)[number];
@@ -2290,6 +2303,7 @@ export const FlowLiveDomSchema = z
     tapeFeed: FlowLiveDomFeedSchema,
     tapeSeq: z.number().int().nonnegative(),
     totals: FlowLiveDomTotalsSchema,
+    volumeLimit: z.enum(FLOW_LIVE_DOM_VOLUME_LIMITS),
     volumeSource: z.enum(FLOW_LIVE_DOM_VOLUME_SOURCES),
     windowSeconds: z.number().int().positive(),
   })

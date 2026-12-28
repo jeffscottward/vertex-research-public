@@ -226,6 +226,27 @@ describe("live-dom-view-model", () => {
     expect(buildLiveDomDisplayRows(empty, null, null)).toEqual([]);
   });
 
+  it("shows no net volume when the traded volume can be incomplete", () => {
+    const detail = (volumeLimit: FlowLiveDom["volumeLimit"]) =>
+      buildLiveDomKpis({ ...makeFrame(), volumeLimit })[3]?.detail ?? "";
+    expect(detail("none")).toMatch(/^Net [+-]\d+ · POC [\d.]+$/);
+    expect(detail("prices")).toMatch(
+      /^Net unknown · POC [\d.]+ · Limit of 200 traded prices reached: total can be incomplete$/
+    );
+    expect(detail("prints")).toContain("Limit of 50,000 trades reached");
+    expect(detail("feed_start")).toContain(
+      "Trade feed may have started inside this window"
+    );
+    expect(
+      buildLiveDomKpis({
+        ...makeFrame({ volumeByPrice: [], volumeSource: "none" }),
+        volumeLimit: "feed_start",
+      })[3]?.detail
+    ).toBe(
+      "0 prints in active window · Trade feed may have started inside this window"
+    );
+  });
+
   it("builds KPI cards for normal, multi-tick, locked, crossed, one-sided, and empty books", () => {
     const normalKpis = buildLiveDomKpis(makeFrame());
     expect(normalKpis[0]?.detail).toContain("1 tick");
@@ -569,6 +590,7 @@ describe("live-dom-view-model", () => {
         flowSampled: true,
         levels: [bidIntact, askExhausted],
         ofi10s: -25,
+        ofiWindow: { coveredSeconds: 10, unknownSteps: 0 },
       },
       0.25
     );

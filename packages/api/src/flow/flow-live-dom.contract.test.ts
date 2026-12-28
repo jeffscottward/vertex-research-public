@@ -112,6 +112,16 @@ describe("flow.liveDom and flow.liveDomStream contracts", () => {
     expect(FlowLiveDomSchema.parse(frame).schemaVersion).toBe(
       FLOW_LIVE_DOM_VERSION
     );
+    for (const volumeLimit of ["none", "prices", "prints", "feed_start"]) {
+      expect(
+        FlowLiveDomSchema.safeParse({ ...frame, volumeLimit }).success
+      ).toBe(true);
+    }
+    expect(
+      FlowLiveDomSchema.safeParse({ ...frame, volumeLimit: "capped" }).success
+    ).toBe(false);
+    const { volumeLimit: _volumeLimit, ...withoutLimit } = frame;
+    expect(FlowLiveDomSchema.safeParse(withoutLimit).success).toBe(false);
     expect(
       FlowLiveDomStreamEventSchema.parse({ frame, type: "frame" }).type
     ).toBe("frame");

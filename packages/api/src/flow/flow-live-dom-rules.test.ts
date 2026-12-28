@@ -277,4 +277,56 @@ describe("buildFlowLiveDom", () => {
     expect(nearZero.rows).toHaveLength(FLOW_LIVE_DOM_MAX_LEVELS);
     expect(nearZero.rows.at(-1)?.tickIndex).toBe(1);
   });
+
+  it("names the known reason why the traded volume can be incomplete", () => {
+    const prices = (count: number) =>
+      Array.from(
+        { length: count },
+        (_, index) => [6000 + index * 0.25, 1, 0, 0, 1] as const
+      );
+    const limitOf = (over: Parameters<typeof baseInput>[0]) =>
+      buildFlowLiveDom(baseInput(over)).volumeLimit;
+
+    expect(limitOf({})).toBe("none");
+    expect(limitOf({ tapeSeq: 9000, volumeByPrice: prices(199) })).toBe("none");
+    expect(limitOf({ tapeSeq: 9000, volumeByPrice: prices(200) })).toBe(
+      "prices"
+    );
+    expect(
+      limitOf({
+        tapeSeq: 90_000,
+        volumeByPrice: [[6000, 60_000, 0, 0, 49_999]],
+      })
+    ).toBe("none");
+    expect(
+      limitOf({
+        tapeSeq: 90_000,
+        volumeByPrice: [
+          [6000, 10, 0, 0, 20_000],
+          [6000.25, 10, 0, 0, 30_000],
+        ],
+      })
+    ).toBe("prints");
+    expect(limitOf({ tapeSeq: 74 })).toBe("feed_start");
+    expect(limitOf({ tapeSeq: 75 })).toBe("none");
+  });
+
+  it("checks the volume limit only for volume that comes from the streamed tape", () => {
+    const limitOf = (over: Parameters<typeof baseInput>[0]) =>
+      buildFlowLiveDom(baseInput(over)).volumeLimit;
+    const quiet = { volumeByPrice: [], volumeSource: "none" as const };
+
+    expect(limitOf({ ...quiet, tapeSeq: 5 })).toBe("none");
+    expect(limitOf({ ...quiet, tapeSeq: 0 })).toBe("feed_start");
+    expect(limitOf({ ...quiet, source: "recorded_fallback", tapeSeq: 0 })).toBe(
+      "none"
+    );
+    expect(
+      limitOf({
+        source: "recorded_fallback",
+        tapeSeq: 0,
+        volumeSource: "large_trades_only",
+      })
+    ).toBe("none");
+  });
 });

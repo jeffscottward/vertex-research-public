@@ -15,6 +15,7 @@ import {
   type FlowLiveDom,
   type FlowLiveDomCadenceMs,
   type FlowLiveDomRow,
+  type FlowLiveDomVolumeLimit,
   type FlowLiveDomWindowSeconds,
   type FlowTapeSymbol,
   formatIcebergExhaustionPct,
@@ -26,6 +27,7 @@ import type { LiveDomConnectionPhase } from "@darkfactory/state/live-dom-stream"
 import { formatEtSeconds, formatNyDateTime } from "./format.ts";
 import { tapeSymbolOf } from "./tape-speed-view-model.ts";
 import type { FlowSymbol } from "./view-model.ts";
+
 type LiveDomRequest = Readonly<{
   rows?: number;
   since?: number;
@@ -366,6 +368,15 @@ export const buildLiveDomDisplayRows = (
   });
 };
 
+/** Cause text for a traded-volume total that can miss trades. */
+export const LIVE_DOM_VOLUME_LIMIT_TEXT: Readonly<
+  Record<Exclude<FlowLiveDomVolumeLimit, "none">, string>
+> = Object.freeze({
+  feed_start: "Trade feed may have started inside this window",
+  prices: "Limit of 200 traded prices reached: total can be incomplete",
+  prints: "Limit of 50,000 trades reached: total can be incomplete",
+});
+
 /** Builds the four KPI cards shown above the Live DOM ladder. */
 export const buildLiveDomKpis = (frame: FlowLiveDom): readonly LiveDomKpi[] => {
   const decimals = domPriceDecimals(frame.minTick);
@@ -426,12 +437,20 @@ export const buildLiveDomKpis = (frame: FlowLiveDom): readonly LiveDomKpi[] => {
     frame.pocPrice === null
       ? "no POC yet"
       : `POC ${formatDomPrice(frame.pocPrice, decimals)}`;
-  const volumeDetail =
+  const netText =
+    frame.volumeLimit === "none"
+      ? formatSignedContracts(frame.totals.tradedDelta)
+      : "unknown";
+  const volumeText =
     frame.totals.tradedTotal > 0
-      ? `Net ${formatSignedContracts(frame.totals.tradedDelta)} · ${pocText}`
+      ? `Net ${netText} · ${pocText}`
       : frame.volumeSource === "large_trades_only"
         ? "Large trades only in fallback window"
         : "0 prints in active window";
+  const volumeDetail =
+    frame.volumeLimit === "none"
+      ? volumeText
+      : `${volumeText} · ${LIVE_DOM_VOLUME_LIMIT_TEXT[frame.volumeLimit]}`;
 
   return [
     {
