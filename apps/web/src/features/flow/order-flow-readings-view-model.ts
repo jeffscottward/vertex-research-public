@@ -112,10 +112,10 @@ const signOf = (value: number): -1 | 0 | 1 => {
   return value > 0 ? 1 : -1;
 };
 
-const midText = (offset: number, unit = "ticks"): string => {
+const midText = (offset: number): string => {
   const rounded = round2(offset);
   if (rounded === 0) return "at mid";
-  return `${Math.abs(rounded).toFixed(2)} ${unit} ${rounded > 0 ? "above" : "below"} mid`;
+  return `${Math.abs(rounded).toFixed(2)} ticks ${rounded > 0 ? "above" : "below"} mid`;
 };
 
 const gradientValue = (gradient: number): string => {
@@ -239,8 +239,7 @@ const stepText = (step: number): string =>
 
 /** One line with the two readings that a single order book snapshot can give. */
 export const bookIndicatorsLine = (
-  input: Pick<BookIndicatorsInput, "asks" | "bids" | "minTick"> &
-    Readonly<{ decimals: number; stale: boolean }>
+  input: BookIndicatorsInput & Readonly<{ decimals: number; stale: boolean }>
 ): string => {
   const noValueLine = ({ detail, value }: NoValueText) =>
     `No VAMP or pressure gradient: ${value.toLowerCase()} (${detail.charAt(0).toLowerCase()}${detail.slice(1)})`;
@@ -250,9 +249,17 @@ export const bookIndicatorsLine = (
       value: "Stale snapshot",
     });
   }
-  const book = readBookIndicators({ ...input, step: "shown_prices" });
+  const book = readBookIndicators(input);
   if (book.state === "no_value") return noValueLine(BOOK_NO_VALUE[book.reason]);
-  const vamp = `VAMP ${formatDomPrice(book.vamp, input.decimals)} (${midText(book.vampOffsetTicks, "price steps")})`;
-  const gradient = `pressure gradient ${gradientValue(book.pressureGradient)} (${leanText(book.pressureGradient).toLowerCase()}, ${book.reachTicks} × ${stepText(book.stepSize)} each side)`;
-  return `At this snapshot: ${vamp} · ${gradient}`;
+  const offset = book.vampOffsetTicks * book.stepSize;
+  const offsetText = formatDomPrice(Math.abs(offset), input.decimals);
+  let mid = "at mid";
+  if (Number(offsetText) > 0) {
+    mid = `${offsetText} ${offset > 0 ? "above" : "below"} mid`;
+  }
+  const range =
+    book.reachTicks === 1
+      ? "best prices only"
+      : `${book.reachTicks} × ${stepText(book.stepSize)} each side`;
+  return `At this snapshot: VAMP ${formatDomPrice(book.vamp, input.decimals)} (${mid}) · pressure gradient ${gradientValue(book.pressureGradient)} (${leanText(book.pressureGradient).toLowerCase()}, ${range})`;
 };

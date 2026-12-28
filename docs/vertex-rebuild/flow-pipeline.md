@@ -476,7 +476,8 @@ the CME book and tape, never a trade signal.
   Σ((bid − ask) ÷ d) ÷ Σ((bid + ask) ÷ d), with d = 1 at each side's own best price and + 1 per tick
   away, cut at the shorter side's range. "Book pressure" and "Book imbalance" use no distance
   weights. The chart's order book view shows VAMP and the pressure gradient of its snapshot, with
-  d counted in steps of the shown prices (IBKR's `minTick` of a stock can be smaller than its quotes).
+  d counted in steps of the shown prices for stocks (IBKR's `minTick` of a stock can be smaller than
+  its quotes).
   Descriptive only: none of the five is tested as a trading signal.
   - A named state with its cause (for example "Old book") replaces a number. All four: the stream is not live or the book is
     recorded. VAMP, OFI and pressure gradient: the depth feed is not live, or the book is empty,

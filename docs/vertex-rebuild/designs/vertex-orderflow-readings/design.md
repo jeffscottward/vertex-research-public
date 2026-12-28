@@ -142,7 +142,7 @@ buildLiveDomReadings({ asOfMs, frame, ofi, streamLive })
   the first four can also be { state: "no_value", reason }; "ofi_collecting" adds coveredSeconds
 
 buildLiveDomReadingCards(readings, frame, cadenceMs)          -> { id, label, value, detail, sign, state }[]
-bookIndicatorsLine({ asks, bids, decimals, minTick, stale })  -> string
+bookIndicatorsLine({ asks, bids, decimals, minTick, stale, step })  -> string
 withSilenceLimit(open, limitMs, signal)                       -> AsyncGenerator of stream events
 ```
 
@@ -178,9 +178,9 @@ OFI needs trades because the shared tracker starts again when the tape stops, wh
 - `ofiWindow.coveredSeconds` = the smaller of 10 and (frame time − start time of the oldest kept step), in seconds.
 - `ofiWindow.unknownSteps` = the number of kept steps where the book before or after was not normal, had no best-price row, or was more than 10 s old. Without the age rule, the first update after a stalled depth feed would show the change of the whole stall as a 10 s change.
 
-A step is kept while its end is inside the last 10 s, so the oldest step can start a little earlier. Example with 0.5 s frames: at 10.0 s the oldest kept step is 0.0 to 0.5 s, so 10 s are covered. The first frame and the empty snapshot have `{ coveredSeconds: 0, unknownSteps: 0 }`. After a short interruption one step can be up to 10 s long; it compares only its first and last book. The tracker's `ofi10s` and every iceberg result stay the same. The iceberg strip shows "OFI not measured yet" until the window is measured, like the card.
+A step is kept while its end is inside the last 10 s, so the oldest step can start a little earlier. Example with 0.5 s frames: at 10.0 s the oldest kept step is 0.0 to 0.5 s, so 10 s are covered. The first frame and the empty snapshot have `{ coveredSeconds: 0, unknownSteps: 0 }`. After a short interruption one step can be up to 10 s long; it compares only its first and last book. The tracker's `ofi10s` and every iceberg result stay the same. The iceberg strip shows the same OFI reading as the card, or "OFI not measured" when the card has no number.
 
-A heartbeat means that the book did not change. `readLiveDomOfiAt()` then lets old steps leave the window, so both show an old change for at most about 15 s (10 s, and up to 5 s until the next heartbeat).
+A heartbeat means that the book did not change. `readLiveDomOfiAt()` then lets old steps leave the window, so the card shows an old change for at most about 15 s (10 s, and up to 5 s until the next heartbeat).
 
 ### 4. Freshness in the panel
 
@@ -232,7 +232,7 @@ Without a number the card names the state and its cause. The repository's status
 | `ofi_window_gap` | Gap in the book | Book was locked, one-sided or old in the last 10 s |
 | `ofi_collecting` | Collecting | 4 of 10 s measured |
 
-Chart order book view: one line below the book summary, "At this snapshot: VAMP 581.442 (0.20 price steps above mid) · pressure gradient +0.17 (more bids near the price, 10 × 0.01 each side)". The distance here is counted in steps of the shown prices: the largest step that fits every distance between two shown prices. IBKR's `minTick` of a stock is the smallest increment on any exchange or price (for example 0.0001 for a stock quoted in cents), and with it only the best price would have weight. ES and NQ use their real tick of 0.25. The snapshot's fetch time is on the line above it. A stale cached snapshot or a book that cannot be read gives a line such as "No VAMP or pressure gradient: one-sided book (only bids or only asks arrived)"; the stale cache is checked first. A snapshot without price levels keeps the existing "IBKR returned an empty book" message and has no line. OFI needs change over time, so it is not shown there.
+Chart order book view: one line below the book summary, "At this snapshot: VAMP 581.442 (0.002 above mid) · pressure gradient +0.17 (more bids near the price, 10 × 0.01 each side)". With one price on a side it says "best prices only". For stocks the distance is counted in steps of the shown prices: the largest step that fits every distance from the best price. One price between two cents therefore makes the step smaller; the line shows the step it used. IBKR's `minTick` of a stock is the smallest increment on any exchange or price (for example 0.0001 for a stock quoted in cents), and with it only the best price would have weight. Futures use their real tick. The snapshot's fetch time is on the line above it. A stale cached snapshot or a book that cannot be read gives a line such as "No VAMP or pressure gradient: one-sided book (only bids or only asks arrived)"; the stale cache is checked first. A snapshot without price levels keeps the existing "IBKR returned an empty book" message and has no line. OFI needs change over time, so it is not shown there.
 
 Sign and words carry the meaning; colour is an addition.
 

@@ -132,10 +132,10 @@ describe("readBookIndicators", () => {
     expect(shown.stepSize).toBeCloseTo(0.02, 9);
     expect(shown.pressureGradient).toBeCloseTo(coarse.pressureGradient, 9);
     expect(shown.vampOffsetTicks).toBeCloseTo(coarse.vampOffsetTicks, 9);
-    // A locked book with one price on each side has no distance to divide.
+    // One price on each side has no distance to divide; the spread is not a step.
     expect(
       readBookIndicators({
-        asks: [[10, 5]],
+        asks: [[11.01, 5]],
         bids: [[10, 5]],
         minTick: 0.0001,
         step: "shown_prices",

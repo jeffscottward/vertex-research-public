@@ -162,7 +162,16 @@ describe("bookIndicatorsLine", () => {
 
   it("writes both readings of one snapshot", () => {
     expect(bookIndicatorsLine(book)).toBe(
-      "At this snapshot: VAMP 100.018 (0.30 price steps above mid) · pressure gradient +0.60 (more bids near the price, 1 × 0.01 each side)"
+      "At this snapshot: VAMP 100.018 (0.003 above mid) · pressure gradient +0.60 (more bids near the price, best prices only)"
+    );
+  });
+
+  it("says at mid and below mid with the price difference", () => {
+    expect(bookIndicatorsLine({ ...book, asks: [[100.02, 40]] })).toContain(
+      "VAMP 100.015 (at mid)"
+    );
+    expect(bookIndicatorsLine({ ...book, asks: [[100.02, 160]] })).toContain(
+      "VAMP 100.012 (0.003 below mid)"
     );
   });
 
@@ -181,7 +190,11 @@ describe("bookIndicatorsLine", () => {
       decimals: 4,
       stale: false,
     } as const;
-    const line = bookIndicatorsLine({ ...cents, minTick: 0.0001 });
+    const line = bookIndicatorsLine({
+      ...cents,
+      minTick: 0.0001,
+      step: "shown_prices",
+    });
     expect(line).toBe(bookIndicatorsLine({ ...cents, minTick: 0.01 }));
     // (40 + 60 / 2 - 10 - 20 / 2) / (40 + 30 + 10 + 10)
     expect(line).toContain(

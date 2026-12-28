@@ -703,8 +703,23 @@ describe("OrderFlowPanel edge states", () => {
     };
     // (100 x 3 + 100.02 x 4) / 7; both sides are cut at the 1-tick reach of the bids.
     expect(await lineOf({})).toBe(
-      "At this snapshot: VAMP 100.011 (0.14 price steps above mid) · pressure gradient +0.14 (more bids near the price, 1 × 0.01 each side)"
+      "At this snapshot: VAMP 100.011 (0.001 above mid) · pressure gradient +0.14 (more bids near the price, best prices only)"
     );
+    // A stock's minTick can be smaller than its quote step; a future's cannot.
+    const deeper = {
+      bids: [
+        { price: 100, size: 4, venue: "BATS" },
+        { price: 99.99, size: 4, venue: "BATS" },
+      ],
+      minTick: 0.0001,
+    };
+    expect(await lineOf(deeper)).toContain("2 × 0.01 each side");
+    expect(
+      await lineOf({
+        ...deeper,
+        request: { ...depthOutput().request, secType: "FUT" },
+      })
+    ).toContain("101 × 0.0001 each side");
     expect(await lineOf({ cache })).toBe(
       "No VAMP or pressure gradient: stale snapshot (the cache holds an old snapshot)"
     );

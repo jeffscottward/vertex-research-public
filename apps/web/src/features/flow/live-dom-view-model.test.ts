@@ -72,6 +72,8 @@ const makeFrame = (
     ...over,
   });
 
+const OFI = { state: "known", value: -25 } as const;
+
 describe("live-dom-view-model", () => {
   it("maps symbols, titles, decimals, signed contracts, options, and exponential backoff", () => {
     expect(domSymbolOf("SPY")).toBe("ES");
@@ -620,7 +622,7 @@ describe("live-dom-view-model", () => {
     expect(formatIcebergRowBadge(bidIntact).shortLabel).toBe("ICE 18% INTACT");
     expect(formatIcebergRowBadge(askExhausted).shortLabel).toBe("ICE RAN OUT");
 
-    expect(buildLiveDomIcebergSummary(null, 0.25)).toEqual([]);
+    expect(buildLiveDomIcebergSummary(null, 0.25, OFI)).toEqual([]);
     const summary = buildLiveDomIcebergSummary(
       {
         byTick: new Map([
@@ -632,32 +634,16 @@ describe("live-dom-view-model", () => {
         ofi10s: -25,
         ofiWindow: { coveredSeconds: 10, unknownSteps: 0 },
       },
-      0.25
+      0.25,
+      OFI
     );
     expect(summary).toHaveLength(2);
     expect(summary[0]?.sideLabel).toBe("Bid");
     expect(summary[0]?.telemetry).toContain("λ 4.5/s");
     expect(summary[1]?.sideLabel).toBe("Ask");
     expect(summary[1]?.telemetry).toBe("window volume · baseline prior");
-    expect(summary[0]?.telemetry).toMatch(/OFI [+-]\d+/);
-    for (const ofiWindow of [
-      { coveredSeconds: 9.5, unknownSteps: 0 },
-      { coveredSeconds: 10, unknownSteps: 1 },
-    ]) {
-      expect(
-        buildLiveDomIcebergSummary(
-          {
-            byTick: new Map(),
-            flowSampled: true,
-            levels: [bidIntact],
-            ofi10s: -25,
-            ofiWindow,
-          },
-          0.25
-        )[0]?.telemetry
-      ).toContain("OFI not measured yet");
-    }
-    // The panel passes the OFI that heartbeats keep current.
+    // The strip shows the OFI of the card: no number when the card has none.
+    expect(summary[0]?.telemetry).toContain("OFI -25");
     expect(
       buildLiveDomIcebergSummary(
         {
@@ -665,12 +651,12 @@ describe("live-dom-view-model", () => {
           flowSampled: true,
           levels: [bidIntact],
           ofi10s: -25,
-          ofiWindow: { coveredSeconds: 9.5, unknownSteps: 0 },
+          ofiWindow: { coveredSeconds: 10, unknownSteps: 0 },
         },
         0.25,
-        { ofi10s: 7, ofiWindow: { coveredSeconds: 10, unknownSteps: 0 } }
+        { reason: "book_stale", state: "no_value" }
       )[0]?.telemetry
-    ).toContain("OFI +7");
+    ).toContain("OFI not measured");
 
     const frame = makeFrame();
     const rows = buildLiveDomDisplayRows(

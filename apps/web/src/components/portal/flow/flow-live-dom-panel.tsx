@@ -680,35 +680,23 @@ export const FlowLiveDomPanel = ({
     [frame, icebergSnapshot, lockedCenterTick, prevBookSizes]
   );
 
-  const icebergItems = useMemo(
-    () =>
-      frame === null
-        ? []
-        : buildLiveDomIcebergSummary(icebergSnapshot, frame.minTick, ofi),
-    [frame, icebergSnapshot, ofi]
-  );
-
   const kpis = useMemo(
     () => (frame === null ? [] : buildLiveDomKpis(frame)),
     [frame]
   );
   const streamLive = paused ? deliveringAtPause : delivering;
-  const readingCards = useMemo(
-    () =>
-      frame === null
-        ? []
-        : buildLiveDomReadingCards(
-            buildLiveDomReadings({
-              asOfMs,
-              frame,
-              ofi,
-              streamLive,
-            }),
-            frame,
-            frameCadenceMs
-          ),
-    [asOfMs, frame, frameCadenceMs, ofi, streamLive]
-  );
+  const { icebergItems, readingCards } = useMemo(() => {
+    if (frame === null) return { icebergItems: [], readingCards: [] };
+    const readings = buildLiveDomReadings({ asOfMs, frame, ofi, streamLive });
+    return {
+      icebergItems: buildLiveDomIcebergSummary(
+        icebergSnapshot,
+        frame.minTick,
+        readings.ofi
+      ),
+      readingCards: buildLiveDomReadingCards(readings, frame, frameCadenceMs),
+    };
+  }, [asOfMs, frame, frameCadenceMs, icebergSnapshot, ofi, streamLive]);
   const statusBanner = useMemo(
     () =>
       buildLiveDomStatusBanner({

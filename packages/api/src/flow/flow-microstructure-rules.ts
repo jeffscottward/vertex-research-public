@@ -25,7 +25,7 @@ export type BookIndicatorsInput = Readonly<{
   minTick: number | null;
   /**
    * Unit of the distance from the best price. "min_tick": the instrument's tick (ES, NQ).
-   * "shown_prices": the largest step that fits all shown prices. IBKR's minTick of a stock is the
+   * "shown_prices": the largest step that fits the distances between the shown prices of each side. IBKR's minTick of a stock is the
    * smallest increment on any exchange or price (often 0.0001), not the step between its quotes.
    */
   step?: "min_tick" | "shown_prices";
@@ -55,15 +55,9 @@ export type BookIndicators =
 const greatestCommonDivisor = (a: number, b: number): number =>
   b === 0 ? a : greatestCommonDivisor(b, a % b);
 
-/** Largest number of ticks that divides every distance between two shown prices. */
-const shownStepTicks = (ticks: readonly number[]): number => {
-  const origin = ticks[0] as number;
-  const step = ticks.reduce(
-    (divisor, tick) => greatestCommonDivisor(divisor, Math.abs(tick - origin)),
-    0
-  );
-  return Math.max(1, step);
-};
+/** Largest number of ticks that divides every distance from the best price; 1 without a distance. */
+const shownStepTicks = (distances: readonly number[]): number =>
+  Math.max(1, distances.reduce(greatestCommonDivisor, 0));
 
 /** Sizes of one side by distance in steps; the best price has distance 1. */
 const sizesByDistance = (
@@ -121,7 +115,10 @@ export const readBookIndicators = (
   );
   const stepTicks =
     input.step === "shown_prices"
-      ? shownStepTicks([...bids.keys(), ...asks.keys()])
+      ? shownStepTicks([
+          ...[...bids.keys()].map((tick) => bestBid - tick),
+          ...[...asks.keys()].map((tick) => tick - bestAsk),
+        ])
       : 1;
   const bidLevels = sizesByDistance(bids, bestBid, stepTicks);
   const askLevels = sizesByDistance(asks, bestAsk, stepTicks);

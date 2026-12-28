@@ -19,9 +19,8 @@ import {
   type FlowTapeSymbol,
   formatIcebergExhaustionPct,
   type LiveDomIcebergLevel,
-  isOfiWindowMeasured,
   type LiveDomIcebergSnapshot,
-  type LiveDomOfi,
+  type LiveDomReadings,
   type NetVolumeUnknownReason,
   netVolumeUnknownReason,
 } from "@darkfactory/api";
@@ -245,15 +244,13 @@ const formatIcebergReadout = (level: LiveDomIcebergLevel): string => {
 export const buildLiveDomIcebergSummary = (
   snapshot: LiveDomIcebergSnapshot | null,
   minTick: number,
-  ofi?: LiveDomOfi
+  ofi: LiveDomReadings["ofi"]
 ): readonly LiveDomIcebergSummaryItem[] => {
   if (snapshot === null || snapshot.levels.length === 0) return [];
   const decimals = domPriceDecimals(minTick);
-  // The OFI card shows no number for the same sum until its window is measured.
-  const { ofi10s, ofiWindow } = ofi ?? snapshot;
-  const ofiText = isOfiWindowMeasured(ofiWindow)
-    ? formatSignedContracts(ofi10s)
-    : "not measured yet";
+  // The same reading as the OFI card, so both show a number or neither does.
+  const ofiText =
+    ofi.state === "known" ? formatSignedContracts(ofi.value) : "not measured";
   return snapshot.levels.slice(0, 3).map((level) => {
     const badge = formatIcebergRowBadge(level);
     const telemetry = level.flowSampled
