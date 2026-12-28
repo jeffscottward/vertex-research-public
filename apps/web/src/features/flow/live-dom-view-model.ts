@@ -577,6 +577,14 @@ export const buildLiveDomStatusBanner = (
     };
   }
 
+  if (input.phase === "connecting") {
+    return {
+      badge: "Connecting",
+      detail: `Connecting to ${contractLabel} live DOM stream · holding snapshot from ${formatEtSeconds(input.frame.capturedAt)}`,
+      tone: "neutral",
+    };
+  }
+
   if (input.frame.source === "live_stream") {
     const cadenceLabel =
       input.cadenceMs < 1000

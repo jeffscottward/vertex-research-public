@@ -519,6 +519,25 @@ describe("live-dom-view-model", () => {
       }).tone
     ).toBe("success");
 
+    // After a pause or a hidden tab the old frame stays until the first new one arrives.
+    expect(
+      buildLiveDomStatusBanner({
+        cadenceMs: 500,
+        errorAtMs: null,
+        errorMessage: null,
+        frame: fLive,
+        pausedAtMs: null,
+        phase: "connecting",
+        retryInMs: null,
+        symbol: "ES",
+      })
+    ).toEqual({
+      badge: "Connecting",
+      detail:
+        "Connecting to ESZ6 live DOM stream · holding snapshot from 09:30:00 ET",
+      tone: "neutral",
+    });
+
     const fRecorded = makeFrame({
       depthFeed: {
         error: "History /dom not deployed (HTTP 404)",
