@@ -20,8 +20,10 @@ import {
   type FlowLiveDomStreamEvent,
   type FlowLiveDomWindowSeconds,
   isLiveDomEligible,
+  type LiveDomOfi,
   type LiveDomIcebergSnapshot,
   type LiveDomIcebergTrackerState,
+  readLiveDomOfiAt,
   updateLiveDomIcebergTracker,
 } from "@darkfactory/api";
 import {
@@ -525,6 +527,8 @@ export const FlowLiveDomPanel = ({
   const [icebergSnapshot, setIcebergSnapshot] =
     useState<LiveDomIcebergSnapshot>(EMPTY_LIVE_DOM_ICEBERG_SNAPSHOT);
 
+  const [ofi, setOfi] = useState<LiveDomOfi>(EMPTY_LIVE_DOM_ICEBERG_SNAPSHOT);
+
   const prevFrameRef = useRef<FlowLiveDom | null>(null);
   const icebergTrackerRef = useRef<LiveDomIcebergTrackerState>(
     createLiveDomIcebergTracker()
@@ -551,6 +555,7 @@ export const FlowLiveDomPanel = ({
     setAsOfMs(0);
     setPrevBookSizes(null);
     setIcebergSnapshot(EMPTY_LIVE_DOM_ICEBERG_SNAPSHOT);
+    setOfi(EMPTY_LIVE_DOM_ICEBERG_SNAPSHOT);
     setLockedCenterTick(null);
     setSelectedTick(null);
     dispatchStream({ type: "RESET_SYMBOL" });
@@ -607,12 +612,15 @@ export const FlowLiveDomPanel = ({
               );
               icebergTrackerRef.current = tracked.state;
               setIcebergSnapshot(tracked.snapshot);
+              setOfi(tracked.snapshot);
               setFrame(event.frame);
               setAsOfMs(Date.parse(event.frame.capturedAt));
               setFrameCadenceMs(cadenceMs);
               dispatchStream({ type: "FRAME_RECEIVED" });
             } else if (event.type === "heartbeat") {
-              setAsOfMs(Date.parse(event.at));
+              const atMs = Date.parse(event.at);
+              setAsOfMs(atMs);
+              setOfi(readLiveDomOfiAt(icebergTrackerRef.current, atMs));
               dispatchStream({ type: "HEARTBEAT_RECEIVED" });
             } else {
               nextDelayMs = event.retryAfterMs;
@@ -693,13 +701,13 @@ export const FlowLiveDomPanel = ({
             buildLiveDomReadings({
               asOfMs,
               frame,
-              ofi: icebergSnapshot,
+              ofi,
               streamLive,
             }),
             frame,
             frameCadenceMs
           ),
-    [asOfMs, frame, frameCadenceMs, icebergSnapshot, streamLive]
+    [asOfMs, frame, frameCadenceMs, ofi, streamLive]
   );
   const statusBanner = useMemo(
     () =>

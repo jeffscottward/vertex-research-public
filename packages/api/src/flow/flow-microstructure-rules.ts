@@ -10,13 +10,9 @@ import {
   microprice,
   orderBookImbalance,
 } from "../quant-lab/quant-microstructure.ts";
-import {
-  FLOW_ICEBERG_WINDOW_SECONDS,
-  type LiveDomIcebergSnapshot,
-} from "./flow-iceberg-rules.ts";
+import { isOfiWindowMeasured, type LiveDomOfi } from "./flow-iceberg-rules.ts";
 import {
   aggregateSide,
-  canonicalDomPrice,
   classifyBookState,
   type LiveDomBookLevelInput,
 } from "./flow-live-dom-rules.ts";
@@ -111,7 +107,7 @@ export const readBookIndicators = (
     ),
     reachTicks,
     state: "known",
-    vamp: canonicalDomPrice(vampTicks, minTick),
+    vamp: vampTicks * minTick,
     vampOffsetTicks: vampTicks - (bestBid + bestAsk) / 2,
   };
 };
@@ -170,7 +166,7 @@ export type LiveDomReadingsInput = Readonly<{
   /** Newest server time the browser received (frame or heartbeat), epoch ms. */
   asOfMs: number;
   frame: FlowLiveDom;
-  ofi: Pick<LiveDomIcebergSnapshot, "ofi10s" | "ofiWindow">;
+  ofi: LiveDomOfi;
   /** False while the stream is not delivering events. */
   streamLive: boolean;
 }>;
@@ -257,15 +253,14 @@ const readOfi = (
   if (volumeSource === "none") return unknown("no_trades");
   if (bookState === "locked") return unknown("book_locked");
   const { ofi10s, ofiWindow } = input.ofi;
-  if (ofiWindow.unknownSteps > 0) return unknown("ofi_window_gap");
-  if (ofiWindow.coveredSeconds < FLOW_ICEBERG_WINDOW_SECONDS) {
-    return {
-      coveredSeconds: ofiWindow.coveredSeconds,
-      reason: "ofi_collecting",
-      state: "unknown",
-    };
-  }
-  return { state: "known", value: ofi10s };
+  if (isOfiWindowMeasured(ofiWindow)) return { state: "known", value: ofi10s };
+  return ofiWindow.unknownSteps > 0
+    ? unknown("ofi_window_gap")
+    : {
+        coveredSeconds: ofiWindow.coveredSeconds,
+        reason: "ofi_collecting",
+        state: "unknown",
+      };
 };
 
 /** The five order flow readings of one Live DOM frame, each with a value or the reason it has none. */

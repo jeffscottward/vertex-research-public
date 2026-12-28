@@ -394,13 +394,22 @@ export type LiveDomOfiWindow = Readonly<{
   unknownSteps: number;
 }>;
 
-export type LiveDomIcebergSnapshot = Readonly<{
-  byTick: ReadonlyMap<number, LiveDomIcebergLevel>;
-  flowSampled: boolean;
-  levels: readonly LiveDomIcebergLevel[];
+/** True when the 10 s OFI sum is a measurement: a full window in which every step is known. */
+export const isOfiWindowMeasured = (window: LiveDomOfiWindow): boolean =>
+  window.coveredSeconds >= FLOW_ICEBERG_WINDOW_SECONDS &&
+  window.unknownSteps === 0;
+
+export type LiveDomOfi = Readonly<{
   ofi10s: number;
   ofiWindow: LiveDomOfiWindow;
 }>;
+
+export type LiveDomIcebergSnapshot = LiveDomOfi &
+  Readonly<{
+    byTick: ReadonlyMap<number, LiveDomIcebergLevel>;
+    flowSampled: boolean;
+    levels: readonly LiveDomIcebergLevel[];
+  }>;
 
 interface OfiSample {
   delta: number;
@@ -614,6 +623,34 @@ const measureOfiWindow = (
       (nowMs - oldestMs) / 1000
     ),
     unknownSteps,
+  };
+};
+
+/**
+ * The OFI of the last 10 s at a server time after the newest frame. A heartbeat means that the book
+ * did not change since that frame, so old steps leave the window and nothing is added.
+ */
+export const readLiveDomOfiAt = (
+  state: LiveDomIcebergTrackerState,
+  nowMs: number
+): LiveDomOfi => {
+  if (state.lastFrameMs === null) {
+    return { ofi10s: 0, ofiWindow: { coveredSeconds: 0, unknownSteps: 0 } };
+  }
+  const cutoffMs = nowMs - FLOW_ICEBERG_WINDOW_SECONDS * 1000;
+  const quiet: OfiSample = {
+    delta: 0,
+    fromMs: state.lastFrameMs,
+    known: true,
+    ms: nowMs,
+  };
+  const samples = [
+    ...state.ofiSamples.filter((sample) => sample.ms > cutoffMs),
+    quiet,
+  ];
+  return {
+    ofi10s: round2(samples.reduce((sum, sample) => sum + sample.delta, 0)),
+    ofiWindow: measureOfiWindow(samples, nowMs),
   };
 };
 

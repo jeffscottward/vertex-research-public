@@ -812,4 +812,23 @@ describe("FlowLiveDomPanel", () => {
     await flushMicrotasks(12);
     expect(readingsOf(container)["ofi"]?.[1]).toContain("every 2 s");
   });
+
+  it("drops an old size change from OFI while only heartbeats arrive", async () => {
+    const liveDomStream = vi.fn<LiveDomStreamGateway["liveDomStream"]>(
+      async (_input, options) =>
+        streamOf(
+          [
+            frameAt(-10, { bids: [[6012.25, 40]] }),
+            frameAt(-3, { bids: [[6012.25, 100]] }),
+            { at: at(7), seq: 150, type: "heartbeat" },
+          ],
+          options?.signal
+        )
+    );
+    const { container } = await mount(
+      <FlowLiveDomPanel gateway={{ liveDomStream }} symbol="ES" />
+    );
+    await flushMicrotasks(12);
+    expect(readingsOf(container)["ofi"]?.[0]).toBe("0");
+  });
 });

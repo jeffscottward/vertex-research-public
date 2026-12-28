@@ -178,7 +178,9 @@ OFI needs trades because the shared tracker starts again when the tape stops, wh
 - `ofiWindow.coveredSeconds` = the smaller of 10 and (frame time − start time of the oldest kept step), in seconds.
 - `ofiWindow.unknownSteps` = the number of kept steps where the book before or after was not normal, had no best-price row, or was more than 10 s old. Without the age rule, the first update after a stalled depth feed would show the change of the whole stall as a 10 s change.
 
-A step is kept while its end is inside the last 10 s, so the oldest step can start a little earlier. Example with 0.5 s frames: at 10.0 s the oldest kept step is 0.0 to 0.5 s, so 10 s are covered. The first frame and the empty snapshot have `{ coveredSeconds: 0, unknownSteps: 0 }`. After a short interruption one step can be up to 10 s long; it compares only its first and last book. The values of `ofi10s` and every iceberg result stay the same.
+A step is kept while its end is inside the last 10 s, so the oldest step can start a little earlier. Example with 0.5 s frames: at 10.0 s the oldest kept step is 0.0 to 0.5 s, so 10 s are covered. The first frame and the empty snapshot have `{ coveredSeconds: 0, unknownSteps: 0 }`. After a short interruption one step can be up to 10 s long; it compares only its first and last book. The tracker's `ofi10s` and every iceberg result stay the same. The iceberg strip shows "OFI unknown" until the window is measured, like the card.
+
+A heartbeat means that the book did not change. `readLiveDomOfiAt()` then lets old steps leave the window, so the card does not keep an old change for longer than 10 s.
 
 ### 4. Freshness in the panel
 
@@ -192,7 +194,7 @@ A step is kept while its end is inside the last 10 s, so the oldest step can sta
 
 While paused, no events arrive, so `asOfMs` also stays. The readings stay with the frozen ladder. If the stream was already broken, they stay "Unknown".
 
-**Silent connection.** Today a connection that stops without an error keeps the "Live stream" badge. The panel now waits at most 10 s for the answer to its request, and then at most 10 s for each stream event. The limit is the same constant as the age limit of the book. After that it uses the existing transport error path: phase `error`, badge "Retrying", then a new connection. Each connection gets its own abort signal, linked to the panel's signal, so closing one connection does not stop the retry loop. The limit covers the request and each event, not the wait before a retry. The strip needs no timer of its own.
+**Silent connection.** Today a connection that stops without an error keeps the "Live stream" badge. The panel now waits at most 10 s for the answer to its request, and then at most 10 s for each stream event. The limit is the same constant as the age limit of the book. After that it uses the existing transport error path: phase `error`, badge "Retrying", then a new connection. Each connection gets its own abort signal, linked to the panel's signal, so closing one connection does not stop the retry loop. The limit covers the request and each event, not the wait before a retry. The strip needs no timer of its own. A connection that goes silent keeps its last readings for at most 10 s more, so a book that already had no update can be up to about 20 s old before the readings become "Unknown".
 
 **"Reset vol"** sends a start time to the service. It now sends `asOfMs` in place of the phone's clock. With a fast phone clock the service corrected the start time every second, and each correction restarted the tracker. The button is enabled only while the phase is `streaming` or `reconnecting` and the frame is live, because `asOfMs` is old in every other case. "Full window" stays enabled.
 

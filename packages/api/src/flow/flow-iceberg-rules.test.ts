@@ -7,6 +7,7 @@ import {
   conditionalSurvival,
   createLiveDomIcebergTracker,
   EMPTY_LIVE_DOM_ICEBERG_SNAPSHOT,
+  readLiveDomOfiAt,
   detectHeatmapIcebergs,
   detectLiveTapeIcebergEvents,
   estimateRemainingHidden,
@@ -2255,5 +2256,34 @@ describe("Live DOM OFI window coverage", () => {
         }),
       ]).ofiWindow.unknownSteps
     ).toBe(1);
+  });
+
+  it("lets old changes leave the OFI while only heartbeats arrive", () => {
+    const base = Date.parse(at(0));
+    let state = createLiveDomIcebergTracker();
+    expect(readLiveDomOfiAt(state, base)).toEqual({
+      ofi10s: 0,
+      ofiWindow: { coveredSeconds: 0, unknownSteps: 0 },
+    });
+    for (const frame of [
+      frameAt(0),
+      frameAt(4, { bids: [[6000, 112]] }),
+      frameAt(6, { bids: [[6000, 100]] }),
+    ]) {
+      state = updateLiveDomIcebergTracker(state, frame).state;
+    }
+    const ofiAt = (seconds: number) =>
+      readLiveDomOfiAt(state, base + seconds * 1000);
+    // Bid 12 -> 112 at 4 s, 112 -> 100 at 6 s.
+    expect(ofiAt(8)).toEqual({
+      ofi10s: 88,
+      ofiWindow: { coveredSeconds: 8, unknownSteps: 0 },
+    });
+    expect(ofiAt(13.9).ofi10s).toBe(88);
+    expect(ofiAt(14)).toEqual({
+      ofi10s: -12,
+      ofiWindow: { coveredSeconds: 10, unknownSteps: 0 },
+    });
+    expect(ofiAt(16).ofi10s).toBe(0);
   });
 });

@@ -19,6 +19,7 @@ import {
   type FlowTapeSymbol,
   formatIcebergExhaustionPct,
   type LiveDomIcebergLevel,
+  isOfiWindowMeasured,
   type LiveDomIcebergSnapshot,
   type NetVolumeUnknownReason,
   netVolumeUnknownReason,
@@ -246,10 +247,12 @@ export const buildLiveDomIcebergSummary = (
 ): readonly LiveDomIcebergSummaryItem[] => {
   if (snapshot === null || snapshot.levels.length === 0) return [];
   const decimals = domPriceDecimals(minTick);
+  // The OFI card says "Unknown" for the same sum until its window is measured.
+  const measured = isOfiWindowMeasured(snapshot.ofiWindow);
   return snapshot.levels.slice(0, 3).map((level) => {
     const badge = formatIcebergRowBadge(level);
     const telemetry = level.flowSampled
-      ? `λ ${level.lambdaRate.toFixed(1)}/s · OFI ${formatSignedContracts(level.ofi)} · ρ ${level.refillRate.toFixed(2)}/s`
+      ? `λ ${level.lambdaRate.toFixed(1)}/s · OFI ${measured ? formatSignedContracts(level.ofi) : "unknown"} · ρ ${level.refillRate.toFixed(2)}/s`
       : "window volume · baseline prior";
     return {
       detail: `${wholeFmt.format(level.filledVolume)} filled / ${wholeFmt.format(level.medianDisplayedSize)} shown · est. ${wholeFmt.format(level.estimatedRemaining)} hidden`,

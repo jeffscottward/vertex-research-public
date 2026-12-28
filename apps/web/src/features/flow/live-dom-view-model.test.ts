@@ -625,6 +625,24 @@ describe("live-dom-view-model", () => {
     expect(summary[0]?.telemetry).toContain("λ 4.5/s");
     expect(summary[1]?.sideLabel).toBe("Ask");
     expect(summary[1]?.telemetry).toBe("window volume · baseline prior");
+    expect(summary[0]?.telemetry).toMatch(/OFI [+-]\d+/);
+    for (const ofiWindow of [
+      { coveredSeconds: 9.5, unknownSteps: 0 },
+      { coveredSeconds: 10, unknownSteps: 1 },
+    ]) {
+      expect(
+        buildLiveDomIcebergSummary(
+          {
+            byTick: new Map(),
+            flowSampled: true,
+            levels: [bidIntact],
+            ofi10s: -25,
+            ofiWindow,
+          },
+          0.25
+        )[0]?.telemetry
+      ).toContain("OFI unknown");
+    }
 
     const frame = makeFrame();
     const rows = buildLiveDomDisplayRows(

@@ -104,6 +104,12 @@ describe("readBookIndicators", () => {
     }
   });
 
+  it("keeps the price exact for a tick smaller than 0.000001", () => {
+    // CME yen future: tick 0.0000005; equal sizes put VAMP on the mid.
+    const result = known([[0.006_450_5, 10]], [[0.006_451, 10]], 0.000_000_5);
+    expect(result.vamp).toBeCloseTo(0.006_450_75, 10);
+  });
+
   it("adds sizes at one price and drops levels without a positive price and size", () => {
     const clean = known([[100, 30]], [[100.25, 10]]);
     expect(
