@@ -593,6 +593,33 @@ def make_service(outcomes=None, **kw):
     return svc, gw, c
 
 
+class DiskCacheTest(unittest.TestCase):
+    def test_two_threads_store_the_same_key_at_the_same_time(self):
+        """1.11.1: two equal /order-market reads end together. Both files are written before the first rename."""
+        cache, failures = vh.DiskCache(cache_dir(), clock=Clock()), []
+        written, replace = threading.Barrier(2, timeout=5), os.replace
+
+        def replace_together(source, target):
+            written.wait()
+            replace(source, target)
+
+        def store(n):
+            try:
+                cache.put("k", {"n": n})
+            except Exception as e:
+                failures.append(e)
+
+        threads = [threading.Thread(target=store, args=(n,)) for n in (1, 2)]
+        with mock.patch.object(vh.os, "replace", replace_together):
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(10)
+        self.assertEqual(failures, [])
+        self.assertIn(cache.get("k", 60)[0]["n"], (1, 2))
+        self.assertEqual(os.listdir(cache.dir), ["k.json"])
+
+
 class ServiceTest(unittest.TestCase):
     def test_fetch_then_cache(self):
         svc, gw, c = make_service()
@@ -1641,7 +1668,7 @@ class Extend130Test(unittest.TestCase):
 
     def test_health_reports_the_version(self):
         svc, _gw, _c = make_service()
-        self.assertEqual(svc.health()[1]["version"], "1.11.0")
+        self.assertEqual(svc.health()[1]["version"], "1.11.1")
 
 
 class IbapiPinTest(unittest.TestCase):
@@ -2090,7 +2117,7 @@ class OptionChainTest(unittest.TestCase):
             self.assertIn("VERTEX_HISTORY_OPTION_QUOTES", body["message"])
         self.assertEqual((gw._client.calls, connects, svc.logs), ([], [], []))
         health = make_service()[0].health()[1]
-        self.assertEqual((health["optionQuotes"], health["version"]), (False, "1.11.0"))
+        self.assertEqual((health["optionQuotes"], health["version"]), (False, "1.11.1"))
         self.assertEqual(health["closing"], {"client_id": 79, "connected": False})
         self.assertEqual(make_service(option_quotes=True)[0].health()[1]["optionQuotes"], True)
 
@@ -2714,7 +2741,7 @@ class OptionChainTest(unittest.TestCase):
                     self.assertEqual(gw.calls, [])
                 self.assertEqual(call("/option-chain?symbol=SPY", token=None)[0], 401)
                 self.assertEqual(call("/health")[1]["optionQuotes"], enabled)
-                self.assertEqual(call("/health")[1]["version"], "1.11.0")
+                self.assertEqual(call("/health")[1]["version"], "1.11.1")
             finally:
                 server.shutdown()
                 server.server_close()
@@ -3678,6 +3705,19 @@ class TapeFeedTest(unittest.TestCase):
         self.assertEqual(([row[0] for row in late["trades"]], late["until"]), ([T0 + 1, T0 + 1, T0 + 2], T0 + 57))
         self.assertEqual(late["previousPrice"], 100.25)
         self.assertIsNone(feed.read(T0, T0 + 60)["previousPrice"])
+
+    def test_read_after_a_contract_roll_of_a_ring_that_was_full(self):
+        """1.11.1: the roll empties the ring; the lifetime count stays above TAPE_RING."""
+        with mock.patch.object(vh, "TAPE_RING", 3):
+            feed = tape_feed()
+            for t in range(T0, T0 + 5):
+                feed.trade(t + 0.5, t, 100.25, 1)
+            feed.attach(dict(ES_INFO, conId=ES_INFO["conId"] + 1), 0.25, 21, T0 + 60)
+            self.assertEqual(feed.read(T0, T0 + 60)["trades"], [])
+            feed.trades_on(22, T0 + 60)
+            feed.quote(T0 + 60, 100.0, 100.25)
+            feed.trade(T0 + 61.5, T0 + 61, 100.25, 1)  # nothing is dropped after the roll: its second is whole
+            self.assertEqual([row[0] for row in feed.read(T0 + 61, T0 + 120)["trades"]], [T0 + 61])
 
     def test_since_after_the_settled_end_gives_an_empty_answer(self):
         feed = tape_feed()
