@@ -71,7 +71,8 @@ Off with the existing switch `VERTEX_HISTORY_OPTION_QUOTES`. Budget: 14 s for th
 1. **Contracts and price steps, without the option chain lock, at most 9 s.** The stock contract; the option chain
    definition, which fixes the trading class, so an adjusted option is never taken for the standard one; one
    `reqContractDetails` per leg (for a share order, for the stock); the rule id at the `SMART` place of
-   `validExchanges`; then `reqMarketRule`. More than one match is "ambiguous". Kept 24 h; failures are not kept. The
+   `validExchanges` (for an option leg, since 1.14.0, the
+   [rules of all venues](../vertex-ticket-option-step-exchange/plan.md)); then `reqMarketRule`. More than one match is "ambiguous". Kept 24 h; failures are not kept. The
    `marketRule` answer has no request id: it is matched by rule id to the one pending request. Without a rule the
    step is `null`; `minTick` is not a substitute.
 2. **Quotes and halt, with the option chain lock** (`live=1`). One snapshot wave: the stock and each leg, at most 7

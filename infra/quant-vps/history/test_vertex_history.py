@@ -1668,7 +1668,7 @@ class Extend130Test(unittest.TestCase):
 
     def test_health_reports_the_version(self):
         svc, _gw, _c = make_service()
-        self.assertEqual(svc.health()[1]["version"], "1.12.0")
+        self.assertEqual(svc.health()[1]["version"], "1.14.0")
 
 
 class IbapiPinTest(unittest.TestCase):
@@ -2117,7 +2117,7 @@ class OptionChainTest(unittest.TestCase):
             self.assertIn("VERTEX_HISTORY_OPTION_QUOTES", body["message"])
         self.assertEqual((gw._client.calls, connects, svc.logs), ([], [], []))
         health = make_service()[0].health()[1]
-        self.assertEqual((health["optionQuotes"], health["version"]), (False, "1.12.0"))
+        self.assertEqual((health["optionQuotes"], health["version"]), (False, "1.14.0"))
         self.assertEqual(health["closing"], {"client_id": 79, "connected": False})
         self.assertEqual(make_service(option_quotes=True)[0].health()[1]["optionQuotes"], True)
 
@@ -2741,7 +2741,7 @@ class OptionChainTest(unittest.TestCase):
                     self.assertEqual(gw.calls, [])
                 self.assertEqual(call("/option-chain?symbol=SPY", token=None)[0], 401)
                 self.assertEqual(call("/health")[1]["optionQuotes"], enabled)
-                self.assertEqual(call("/health")[1]["version"], "1.12.0")
+                self.assertEqual(call("/health")[1]["version"], "1.14.0")
             finally:
                 server.shutdown()
                 server.server_close()
@@ -2750,14 +2750,19 @@ class OptionChainTest(unittest.TestCase):
 NOT_SUBSCRIBED = (354, "Requested market data is not subscribed")
 
 
+CENT = [(0.0, 0.01)]
 PENNY = [(3.0, 0.05), (0.0, 0.01)]  # out of order on purpose
+NICKEL = [(0.0, 0.05), (3.0, 0.1)]
 BANDS = [{"lowEdge": 0.0, "increment": 0.01}, {"lowEdge": 3.0, "increment": 0.05}]
 LEG = "20270115:C:600"
 SPREAD = LEG + ",20270115:C:602.5"
 
 
 def order_market_service(**kw):
-    kw.setdefault("rules", {32: PENNY})
+    """Venues and rule ids as IBKR sent them for AAPL on 2026-12-28 (shortened): SMART and NASDAQOM say $0.01."""
+    kw.setdefault("exchanges", "SMART,AMEX,CBOE,NASDAQOM,IBUSOPT")
+    kw.setdefault("rule_ids", "32,109,109,32,32")
+    kw.setdefault("rules", {32: CENT, 109: PENNY, 110: NICKEL})
     kw.setdefault("quotes", {"STK": dict(SPY_QUOTE, halted=0.0)})
     return chain_service(**kw)
 
@@ -2854,11 +2859,45 @@ class OrderMarketTest(unittest.TestCase):
         self.assertEqual([leg["increments"] for leg in body["legs"]], [BANDS, BANDS])
         self.assertEqual((body["underlying"]["halted"], body["legs"][0]["bid"]), (None, None))
 
+    def test_option_step_is_the_step_of_its_exchanges_not_of_smart(self):
+        cent, nickel = [{"lowEdge": 0.0, "increment": 0.01}], [{"lowEdge": 0.0, "increment": 0.05},
+                                                                {"lowEdge": 3.0, "increment": 0.1}]
+        # The three kinds of class that IBKR reported on 2026-12-28: SPY, AAPL and CASY.
+        for rule_ids, want in (("32,32,32,32,32", cent), ("32,109,109,32,32", BANDS), ("32,110,110,32,32", nickel),
+                               ("32,109,110,32,32", nickel), ("110,109,109,32,32", nickel)):
+            svc, _gw, _c = order_market_service(rule_ids=rule_ids)
+            body = svc.order_market(q(symbol="SPY", legs=SPREAD))[1]
+            self.assertEqual([(leg["increments"], leg["error"]) for leg in body["legs"]], [(want, None)] * 2, rule_ids)
+
+    def test_share_order_keeps_the_smart_rule(self):
+        svc, gw, _c = order_market_service(rule_ids="32,109,x,110,32")
+        self.assertEqual(svc.order_market(q(symbol="SPY"))[1]["underlying"]["increments"],
+                         [{"lowEdge": 0.0, "increment": 0.01}])
+        self.assertEqual([call for call in gw._client.calls if call[0] == "reqMarketRule"], [("reqMarketRule", 32)])
+
+    def test_coarsest_increments(self):
+        def bands(*rows):
+            return [{"lowEdge": low, "increment": step} for low, step in rows]
+
+        for rules, want in (([bands((0.0, 0.01))], bands((0.0, 0.01))),
+                            ([bands((0.0, 0.01), (3.0, 0.05)), bands((0.0, 0.05), (3.0, 0.1))],
+                             bands((0.0, 0.05), (3.0, 0.1))),
+                            ([bands((0.0, 0.01), (3.0, 0.05)), bands((0.0, 0.01), (1.0, 0.05))],
+                             bands((0.0, 0.01), (1.0, 0.05))),
+                            ([bands((0.0, 0.05)), bands((0.0, 0.01), (2.01, 0.05))], bands((0.0, 0.05))),
+                            ([bands((0.0, 0.05)), bands((0.0, 0.02))], None),  # 0.05 is no multiple of 0.02
+                            ([bands((0.0, 0.0000001))], None)):
+            self.assertEqual(vh.coarsest_increments(rules), want, rules)
+
     def test_missing_or_unusable_market_rule_is_unknown_not_min_tick(self):
-        for kw in ({"rules": {}}, {"rules": {32: []}}, {"rules": {32: [(3.0, 0.05)]}}, {"rules": {32: [(0.0, 0.0)]}},
-                   {"rules": {32: [(0.0, 0.01), (0.0, 0.05)]}}, {"rules": {32: [(0.0, None)]}},
-                   {"rules": {32: [(-1.0, 0.01), (0.0, 0.05)]}}, {"exchanges": "AMEX,CBOE", "rule_ids": "1,2"},
-                   {"rule_ids": "32"}, {"rule_ids": "1,x,2"}, {"exchanges": None, "rule_ids": None}):
+        for kw in ({"rules": {}}, {"rules": {32: CENT}}, {"rules": {109: PENNY}}, {"rules": {32: CENT, 109: []}},
+                   {"rules": {32: CENT, 109: [(3.0, 0.05)]}}, {"rules": {32: CENT, 109: [(0.0, 0.0)]}},
+                   {"rules": {32: CENT, 109: [(0.0, 0.01), (0.0, 0.05)]}}, {"rules": {32: CENT, 109: [(0.0, None)]}},
+                   {"rules": {32: CENT, 109: [(-1.0, 0.01), (0.0, 0.05)]}}, {"rules": {32: [(0.0, 0.02)], 109: PENNY}},
+                   {"exchanges": "AMEX,CBOE", "rule_ids": "109,109"}, {"exchanges": "SMART", "rule_ids": "32"},
+                   {"exchanges": "SMART,IBUSOPT", "rule_ids": "32,32"}, {"rule_ids": "32"},
+                   {"rule_ids": "x,109,109,32,32"}, {"rule_ids": "32,109,,32,32"},
+                   {"exchanges": None, "rule_ids": None}):
             svc, gw, _c = order_market_service(slow={"reqMarketRule": (0, False)}, **kw)
             with mock.patch.object(vh, "IB_TIMEOUT", 0.01):
                 status, body = svc.order_market(q(symbol="SPY", legs=LEG))
@@ -2872,13 +2911,13 @@ class OrderMarketTest(unittest.TestCase):
             return sum(1 for call in gw._client.calls if call[0] == name)
 
         svc.order_market(q(symbol="SPY", legs=SPREAD))
-        self.assertEqual((count("reqContractDetails"), count("reqMarketRule")), (3, 1))  # stock and two legs, one rule
+        self.assertEqual((count("reqContractDetails"), count("reqMarketRule")), (3, 2))  # stock and two legs, two rules
         c.sleep(60)
         svc.order_market(q(symbol="SPY", legs=SPREAD))
-        self.assertEqual((count("reqContractDetails"), count("reqMarketRule")), (3, 1))
+        self.assertEqual((count("reqContractDetails"), count("reqMarketRule")), (3, 2))
         c.sleep(vh.CONTRACT_TTL)
         svc.order_market(q(symbol="SPY", legs=SPREAD))
-        self.assertEqual((count("reqContractDetails"), count("reqMarketRule")), (6, 2))
+        self.assertEqual((count("reqContractDetails"), count("reqMarketRule")), (6, 4))
 
     def test_leg_lookup_failures_stay_in_their_row(self):
         for script, label in (((200, "No security definition"), "no_security_definition"), ("empty", "no_security_definition"), ("twice", "ambiguous_contract"),
