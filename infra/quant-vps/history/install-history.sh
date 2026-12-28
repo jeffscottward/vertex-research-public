@@ -234,6 +234,9 @@ smoke eur-usd "bars?symbol=EUR&secType=CASH&exchange=IDEALPRO&whatToShow=MIDPOIN
 smoke gbp-usd "bars?symbol=GBP&secType=CASH&exchange=IDEALPRO&whatToShow=MIDPOINT&barSize=1%20day&duration=1%20M" \
   'b["schema"] == "vertex-history-bars-v2" and len(b["bars"]) > 0'
 smoke health-connected "health" 'b.get("connected") is True and b.get("ibapi") == "10.30.1"'
+# coveredSince is null until the first trade after the start.
+smoke es-dom "dom?symbol=ES" \
+  'b["schema"] == "vertex-history-dom-v1" and set(b["volumeTotals"]) == {"buy", "sell", "unsigned", "trades", "windowStart", "coveredSince"}'
 
 trap - ERR
 # 4) tailnet Caddy: write in place (keeps the bind-mounted inode). The running config has "admin off", so

@@ -66,6 +66,10 @@ increments are read without the /option-chain lock; only the snapshots take it. 
 still has the increments and names the failure in liveError. live=0 sends no market data request.
 1.11.1 (card vertex-history-release-pr714): two reads that lost their answer. Equal requests that end at the same
 moment no longer share one temporary cache file, and /tape answers after a contract roll of a ring that was full.
+1.12.0 (card vertex-history-dom-volume-totals): /dom adds volumeTotals. It counts every print of the window, also
+at prices that volumeByPrice leaves out (more than 200), and names the first second of the window and of the covered
+trade stream. Prints get their side and their count per second and price on arrival, so the limit of 50,000 prints
+per answer is gone.
 
 Tests: python3 infra/quant-vps/history/test_vertex_history.py
 """
@@ -85,7 +89,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo
 
-VERSION = "1.11.1"
+VERSION = "1.12.0"
 SCHEMA = "vertex-history-bars-v2"
 MIN_CLIENT_VER = 163  # lowest ibapi.server_versions.MAX_CLIENT_VER accepted (10.30.1 has 187); older clients get wrong sizes
 # The client's UNSET_DECIMAL is Decimal(2**127 - 1); any size at or above this bound is "not set".
@@ -175,8 +179,10 @@ DOM_SYMBOLS = DEPTH_STREAM_SYMBOLS
 DOM_ROWS_MIN, DOM_ROWS_MAX, DOM_ROWS_DEFAULT = 1, DEPTH_STREAM_ROWS, DEPTH_STREAM_ROWS
 DOM_WINDOW_SECONDS_ALLOWED = (300, 900, 1800, 3600)
 DOM_WINDOW_SECONDS_DEFAULT = 900
-DOM_MAX_PRINTS = 50_000
 DOM_MAX_VOLUME_LEVELS = 200
+DOM_SIDES = ("buy", "sell", "unsigned")
+# Counts per second are kept for the longest window, plus a minute for a clock that runs behind the exchange.
+DOM_COUNT_SECONDS = max(DOM_WINDOW_SECONDS_ALLOWED) + 60
 # Tape (1.5.0): tick-by-tick trades and quotes of the front-month ES and NQ contracts, a ring of prints per symbol.
 TAPE_SCHEMA = "vertex-history-tape-v1"
 TAPE_OFF_FILE = "tape-off"  # in the configuration directory: while it exists, no tick-by-tick subscription
@@ -1402,6 +1408,7 @@ class HistoryService:
             "bids": book["bids"],
             "asks": book["asks"],
             "volumeByPrice": vol["volumeByPrice"],
+            "volumeTotals": vol["volumeTotals"],
             "lastTrade": vol["lastTrade"],
             "depthStream": book["depthStream"],
             "tapeStream": vol["tapeStream"],
@@ -1707,55 +1714,29 @@ def _aggregate_depth_pairs(levels, descending, rows):
     return ordered[:rows]
 
 
-def _sign_dom_prints(rows, previous, different):
-    """Signs live tape prints (quote rule first, tick rule fallback, else 'unsigned') and aggregates volume by price."""
-    by_price = {}
-    last_trade = None
-    prev, diff = previous, different
-    for t, price, size, bid, ask in rows:
-        quote_side = None
-        if bid is not None and ask is not None and bid > 0 and ask > bid:
-            if price >= ask:
-                quote_side = "buy"
-            elif price <= bid:
-                quote_side = "sell"
-        tick_side = None
-        if prev is not None:
-            if price > prev:
-                tick_side = "buy"
-            elif price < prev:
-                tick_side = "sell"
-            elif diff is not None:
-                tick_side = "buy" if price > diff else "sell"
-        if prev is not None and price != prev:
-            diff = prev
-        prev = price
-        side = quote_side if quote_side is not None else (tick_side if tick_side is not None else "unsigned")
-        key = round(price, 6)
-        bucket = by_price.get(key)
-        if bucket is None:
-            bucket = [price, 0.0, 0.0, 0.0, 0]
-            by_price[key] = bucket
-        if side == "buy":
-            bucket[1] += size
-        elif side == "sell":
-            bucket[2] += size
-        else:
-            bucket[3] += size
-        bucket[4] += 1
-        last_trade = {"t": t, "price": price, "size": size, "side": side}
-    levels = list(by_price.values())
+def _dom_side(price, bid, ask, previous, different):
+    """Side of one print: the quote rule first, then the tick rule, else "unsigned". `previous` is the price of the
+    print before it; `different` is the newest earlier price that differs from `previous`."""
+    if bid is not None and ask is not None and bid > 0 and ask > bid:
+        if price >= ask:
+            return "buy"
+        if price <= bid:
+            return "sell"
+    reference = different if price == previous else previous
+    if reference is None:
+        return "unsigned"
+    return "buy" if price > reference else "sell"
+
+
+def _nearest_levels(levels, last_price):
+    """At most DOM_MAX_VOLUME_LEVELS traded prices, highest first: the busiest one and those nearest to `last_price`.
+    A level is [price, buy, sell, unsigned, prints]."""
     if len(levels) > DOM_MAX_VOLUME_LEVELS:
-        anchor = last_trade["price"] if last_trade is not None else 0.0
-        poc = max(levels, key=lambda b: (b[1] + b[2] + b[3], -abs(b[0] - anchor), b[0]))
-        poc_key = round(poc[0], 6)
-        nearest = sorted(
-            (b for b in levels if round(b[0], 6) != poc_key),
-            key=lambda b: (abs(b[0] - anchor), -(b[1] + b[2] + b[3]), -b[0]),
-        )[: DOM_MAX_VOLUME_LEVELS - 1]
-        levels = [poc] + nearest
-    levels.sort(key=lambda b: -b[0])
-    return levels, last_trade
+        poc = max(levels, key=lambda b: (b[1] + b[2] + b[3], -abs(b[0] - last_price), b[0]))
+        nearest = sorted((b for b in levels if b is not poc),
+                         key=lambda b: (abs(b[0] - last_price), -(b[1] + b[2] + b[3]), -b[0]))
+        levels = [poc] + nearest[: DOM_MAX_VOLUME_LEVELS - 1]
+    return sorted(levels, key=lambda b: -b[0])
 
 
 class DepthFeed(_Holder):
@@ -2028,7 +2009,10 @@ class TapeFeed(_Holder):
         self.attached_at = self.trades_at = None
         self.trades_due = 0.0
         self.retry_at, self.delay = 0.0, TAPE_RETRY_SECONDS  # no new subscription before retry_at; the next wait
-        self._rollover_gen = 0
+        # For /dom: (second, {price: [price, buy, sell, unsigned, prints]}) of each second with a print, sorted; the
+        # newest print with its side; the tick rule state.
+        self.seconds = deque()
+        self.last_trade = self.previous_price = self.different_price = None
         self._dom_cache_key = None
         self._dom_cache_val = None
 
@@ -2040,7 +2024,8 @@ class TapeFeed(_Holder):
             if old_con_id is not None and new_con_id is not None and old_con_id != new_con_id:
                 self.prints.clear()
                 self.spans.clear()
-                self._rollover_gen += 1
+                self.seconds.clear()
+                self.last_trade = self.previous_price = self.different_price = None
                 self._dom_cache_key = None
                 self._dom_cache_val = None
             self.done.clear()
@@ -2111,6 +2096,7 @@ class TapeFeed(_Holder):
                 self._insert(row)
             else:
                 self.prints.append(row)
+            self._count_print(row)
             self.count += 1
             if unreported:
                 self.unreported += 1
@@ -2158,6 +2144,41 @@ class TapeFeed(_Holder):
             self.prints.popleft()  # a full bounded deque refuses insert()
             at -= 1
         self.prints.insert(at, row)
+
+    def _count_print(self, row):
+        """Gives a print its side and adds it to the counts of its second and price. The caller holds the lock."""
+        t, price, size, bid, ask = row
+        side = _dom_side(price, bid, ask, self.previous_price, self.different_price)
+        if self.previous_price is not None and price != self.previous_price:
+            self.different_price = self.previous_price
+        self.previous_price = price
+        if self.last_trade is None or t >= self.last_trade["t"]:
+            self.last_trade = {"t": t, "price": price, "size": size, "side": side}
+        at = len(self.seconds)
+        while at and self.seconds[at - 1][0] > t:  # only an out-of-order print moves back
+            at -= 1
+        if not at or self.seconds[at - 1][0] != t:
+            self.seconds.insert(at, (t, {}))
+            at += 1
+        level = self.seconds[at - 1][1].setdefault(round(price, 6), [price, 0, 0, 0, 0])
+        level[1 + DOM_SIDES.index(side)] += size
+        level[4] += 1
+        while self.seconds[0][0] < self.seconds[-1][0] - DOM_COUNT_SECONDS:
+            self.seconds.popleft()
+
+    def _window_levels(self, start):
+        """[price, buy, sell, unsigned, prints] of each price traded from second `start`. The caller holds the lock."""
+        by_price = {}
+        for t, levels in reversed(self.seconds):
+            if t < start:
+                break
+            for key, (price, buy, sell, unsigned, prints) in levels.items():
+                level = by_price.setdefault(key, [price, 0, 0, 0, 0])
+                level[1] += buy
+                level[2] += sell
+                level[3] += unsigned
+                level[4] += prints
+        return list(by_price.values())
 
     def read(self, since, now):
         """Whole exchange seconds from `since` to TAPE_SETTLE_SECONDS before now, oldest first, at most TAPE_MAX
@@ -2214,44 +2235,27 @@ class TapeFeed(_Holder):
                 "covered": covered, "previousPrice": previous, "previousDifferentPrice": different}
 
     def live_volume(self, window_seconds, now, since=None, halted=None):
-        """Live unsettled per-price traded volume for /dom: copies slice under lock, signs outside lock, caches."""
+        """Live unsettled traded volume for /dom, from the counts per second and price: `volumeTotals` over every
+        print of the window, `volumeByPrice` over at most DOM_MAX_VOLUME_LEVELS prices. The counts are cached until
+        the next print or second; coveredSince is not, because a span can end without a print."""
         now_sec = int(now)
         base_cutoff = now_sec - window_seconds
         eff_since = min(since, now_sec) if since is not None else None
-        effective_cutoff = max(base_cutoff, eff_since) if eff_since is not None else base_cutoff
+        start = max(base_cutoff, eff_since) if eff_since is not None else base_cutoff
         state = self.state(now, halted)
         with self.lock:
-            rollover_gen = self._rollover_gen
             tape_seq = self.count
             info, min_tick = self.info, self.min_tick
             last_at = now_iso(self.last_print) if self.last_print is not None else None
             err = halted or self.cause()
-            cache_key_now = (rollover_gen, tape_seq, effective_cutoff)
-            cached = self._dom_cache_val if self._dom_cache_key == cache_key_now else None
-            rows, previous, different = [], None, None
-            if cached is None:
-                scanned = 0
-                for row in reversed(self.prints):
-                    if row[0] >= effective_cutoff and len(rows) < DOM_MAX_PRINTS:
-                        rows.append(row)
-                        continue
-                    if scanned == 0:
-                        previous = row[1]
-                    elif row[1] != previous:
-                        different = row[1]
-                        break
-                    scanned += 1
-                    if scanned >= TAPE_SEED_SCAN:
-                        break
-        if cached is not None:
-            levels, last_trade = cached
-        else:
-            rows.reverse()
-            levels, last_trade = _sign_dom_prints(rows, previous, different)
-            with self.lock:
-                if self._rollover_gen == rollover_gen and self.count == tape_seq:
-                    self._dom_cache_key = cache_key_now
-                    self._dom_cache_val = (levels, last_trade)
+            last_trade = self.last_trade if self.last_trade is not None and self.last_trade["t"] >= start else None
+            if self._dom_cache_key != (tape_seq, start):
+                self._dom_cache_key, self._dom_cache_val = (tape_seq, start), self._window_levels(start)
+            levels = self._dom_cache_val
+            # A print more than TAPE_IDLE_SECONDS after the last one ends the span: a longer silence already does here.
+            covered = self.open_span and now - self.last_print <= TAPE_IDLE_SECONDS
+            covered_since = self.spans[-1][0] if covered else None
+        buy, sell, unsigned, trades = (sum(level[i] for level in levels) for i in (1, 2, 3, 4))
         return {
             "contract": info,
             "minTick": min_tick,
@@ -2259,7 +2263,9 @@ class TapeFeed(_Holder):
             "windowSeconds": window_seconds,
             "since": eff_since,
             "lastTrade": dict(last_trade) if last_trade is not None else None,
-            "volumeByPrice": [list(row) for row in levels],
+            "volumeByPrice": _nearest_levels(levels, last_trade["price"] if last_trade is not None else 0.0),
+            "volumeTotals": {"buy": buy, "sell": sell, "unsigned": unsigned, "trades": trades,
+                             "windowStart": start, "coveredSince": covered_since},
             "tapeStream": {"state": state, "error": scrub(err) if err is not None else None, "lastAt": last_at},
         }
 
