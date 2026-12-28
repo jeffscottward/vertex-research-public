@@ -26,7 +26,7 @@ import {
 } from "@darkfactory/api";
 import type { LiveDomConnectionPhase } from "@darkfactory/state/live-dom-stream";
 
-import { formatEtSeconds, formatNyDateTime } from "./format.ts";
+import { formatEtSeconds, formatNyDateTime, nyIsoDate } from "./format.ts";
 import { tapeSymbolOf } from "./tape-speed-view-model.ts";
 import type { FlowSymbol } from "./view-model.ts";
 
@@ -385,6 +385,23 @@ export const NO_NET_VOLUME_TEXT: Readonly<
   volume_prints: "Limit of 50,000 trades reached: total can be incomplete",
 });
 
+/** "13:53:58 ET", with the New York date first when it is not the day of the frame. */
+const coveredSinceText = (at: string, capturedAt: string): string => {
+  const day = nyIsoDate(at);
+  return day === nyIsoDate(capturedAt)
+    ? formatEtSeconds(at)
+    : `${day} ${formatEtSeconds(at)}`;
+};
+
+/** The reason, with the start of the trade stream when the frame knows it. */
+export const noNetVolumeText = (
+  reason: NetVolumeUnknownReason,
+  frame: Pick<FlowLiveDom, "capturedAt" | "tapeCoveredSince">
+): string =>
+  reason === "volume_feed_start" && frame.tapeCoveredSince !== null
+    ? `Trade feed complete only since ${coveredSinceText(frame.tapeCoveredSince, frame.capturedAt)}, inside this window`
+    : NO_NET_VOLUME_TEXT[reason];
+
 /** True while the volume window still starts at the owner's reset, not at the window length. */
 export const startsAtReset = (
   frame: Pick<FlowLiveDom, "capturedAt" | "since" | "windowSeconds">
@@ -468,10 +485,12 @@ export const buildLiveDomKpis = (frame: FlowLiveDom): readonly LiveDomKpi[] => {
       : frame.volumeSource === "large_trades_only"
         ? "Large trades only in fallback window"
         : "0 prints in active window";
-  const volumeDetail =
-    netUnknown === null
-      ? volumeText
-      : `${volumeText} · ${NO_NET_VOLUME_TEXT[netUnknown]}`;
+  let volumeDetail = volumeText;
+  if (netUnknown !== null) {
+    volumeDetail += ` · ${noNetVolumeText(netUnknown, frame)}`;
+  } else if (frame.tapeCoveredSince !== null) {
+    volumeDetail += ` · Trade feed complete since ${coveredSinceText(frame.tapeCoveredSince, frame.capturedAt)}`;
+  }
 
   return [
     {

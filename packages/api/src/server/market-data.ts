@@ -366,6 +366,20 @@ const VertexDomUpstreamSchema = z
         ])
       )
       .max(200),
+    // vertex-history 1.12.0: every trade of the window, also at prices that volumeByPrice leaves out.
+    // windowStart is the first second of the window; coveredSince is the first second of the
+    // unbroken trade stream, null when the stream is not open or silent.
+    volumeTotals: z
+      .object({
+        buy: z.number().nonnegative(),
+        coveredSince: z.number().int().positive().nullable(),
+        sell: z.number().nonnegative(),
+        trades: z.number().int().nonnegative(),
+        unsigned: z.number().nonnegative(),
+        windowStart: z.number().int().positive(),
+      })
+      .strict()
+      .optional(),
     windowSeconds: z.number().int().positive(),
   })
   .strict();

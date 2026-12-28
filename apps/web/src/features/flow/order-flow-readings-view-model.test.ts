@@ -18,6 +18,7 @@ const FRAME = {
   capturedAt: "2026-12-27T15:00:00.000Z",
   minTick: 0.25,
   since: null,
+  tapeCoveredSince: null,
   windowSeconds: 900,
 };
 const RESET_SECONDS = Date.parse(FRAME.capturedAt) / 1000;
@@ -100,6 +101,20 @@ describe("buildLiveDomReadingCards", () => {
       sign: -1,
       value: "-0.50",
     });
+  });
+
+  it("names the start of a trade feed that began inside the window", () => {
+    const cvd = { reason: "volume_feed_start", state: "no_value" } as const;
+    const detail = (tapeCoveredSince: string | null) =>
+      cardsOf({ cvd }, { ...FRAME, tapeCoveredSince }).get("cvd");
+    expect(detail("2026-12-27T14:50:00.000Z")).toMatchObject({
+      detail: "Trade feed complete only since 09:50:00 ET, inside this window",
+      state: "no_value",
+      value: "Incomplete",
+    });
+    expect(detail(null)?.detail).toBe(
+      "Trade feed may have started inside this window"
+    );
   });
 
   it("names the window again when the reset is older than the window", () => {

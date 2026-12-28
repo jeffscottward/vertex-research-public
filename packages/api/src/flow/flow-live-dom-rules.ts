@@ -50,6 +50,18 @@ export type LiveDomVolumeLevelInput = readonly [
   trades: number,
 ];
 
+/** Traded volume of the window as vertex-history 1.12.0 counts it: all trades at all prices. */
+export type LiveDomVolumeTotals = Readonly<{
+  buy: number;
+  /** First second of the unbroken trade stream, epoch seconds; null when no stream is open. */
+  coveredSince: number | null;
+  sell: number;
+  trades: number;
+  unsigned: number;
+  /** First second of the volume window, epoch seconds. */
+  windowStart: number;
+}>;
+
 export type BuildFlowLiveDomInput = Readonly<{
   asks: readonly LiveDomBookLevelInput[];
   bids: readonly LiveDomBookLevelInput[];
@@ -67,6 +79,8 @@ export type BuildFlowLiveDomInput = Readonly<{
   tapeSeq: number;
   volumeByPrice: readonly LiveDomVolumeLevelInput[];
   volumeSource: FlowLiveDomVolumeSource;
+  /** Null for an older history service and for volume that does not come from the tape. */
+  volumeTotals: LiveDomVolumeTotals | null;
   windowSeconds: number;
 }>;
 
@@ -76,6 +90,17 @@ interface VolumeBucket {
   trades: number;
   unsigned: number;
 }
+
+const sumBuckets = (buckets: Iterable<VolumeBucket>): VolumeBucket => {
+  const sum: VolumeBucket = { buy: 0, sell: 0, trades: 0, unsigned: 0 };
+  for (const bucket of buckets) {
+    sum.buy += bucket.buy;
+    sum.sell += bucket.sell;
+    sum.trades += bucket.trades;
+    sum.unsigned += bucket.unsigned;
+  }
+  return sum;
+};
 
 const roundPrice = (value: number): number =>
   Math.round(value * 1_000_000) / 1_000_000;
@@ -177,6 +202,12 @@ const classifyVolumeLimit = (
     input.volumeSource === "streamed_tape" ||
     (input.source === "live_stream" && input.volumeSource === "none");
   if (!fromTape) return "none";
+  if (input.volumeTotals !== null) {
+    const { coveredSince, windowStart } = input.volumeTotals;
+    return coveredSince === null || coveredSince > windowStart
+      ? "feed_start"
+      : "none";
+  }
   if (input.volumeByPrice.length >= FLOW_LIVE_DOM_MAX_VOLUME_PRICES) {
     return "prices";
   }
@@ -311,16 +342,9 @@ export const buildFlowLiveDom = (input: BuildFlowLiveDomInput): FlowLiveDom => {
   let totalAsk = 0;
   for (const size of asksByTick.values()) totalAsk += size;
 
-  let tradedBuyTotal = 0;
-  let tradedSellTotal = 0;
-  let tradedUnsignedTotal = 0;
-  let tradesTotal = 0;
-  for (const bucket of volumesByTick.values()) {
-    tradedBuyTotal += bucket.buy;
-    tradedSellTotal += bucket.sell;
-    tradedUnsignedTotal += bucket.unsigned;
-    tradesTotal += bucket.trades;
-  }
+  // With more than 200 traded prices the rows hold only a part of the volume.
+  const traded = input.volumeTotals ?? sumBuckets(volumesByTick.values());
+  const coveredSince = input.volumeTotals?.coveredSince ?? null;
 
   const ladderTicks = [
     ...bidTicks,
@@ -388,18 +412,22 @@ export const buildFlowLiveDom = (input: BuildFlowLiveDomInput): FlowLiveDom => {
     spread,
     spreadTicks,
     symbol: input.symbol,
+    tapeCoveredSince:
+      coveredSince === null
+        ? null
+        : new Date(coveredSince * 1000).toISOString(),
     tapeFeed: input.tapeFeed,
     tapeSeq: input.tapeSeq,
     totals: {
       askSize: totalAsk,
       bidSharePct,
       bidSize: totalBid,
-      tradedBuy: tradedBuyTotal,
-      tradedDelta: roundPrice(tradedBuyTotal - tradedSellTotal),
-      tradedSell: tradedSellTotal,
-      tradedTotal: tradedBuyTotal + tradedSellTotal + tradedUnsignedTotal,
-      tradedUnsigned: tradedUnsignedTotal,
-      trades: tradesTotal,
+      tradedBuy: traded.buy,
+      tradedDelta: roundPrice(traded.buy - traded.sell),
+      tradedSell: traded.sell,
+      tradedTotal: traded.buy + traded.sell + traded.unsigned,
+      tradedUnsigned: traded.unsigned,
+      trades: traded.trades,
     },
     volumeLimit: classifyVolumeLimit(input),
     volumeSource: input.volumeSource,

@@ -187,8 +187,66 @@ describe("readFlowLiveDomSnapshot", () => {
     expect(repo.readBookSnapshots).not.toHaveBeenCalled();
     expect(repo.readLargeTrades).not.toHaveBeenCalled();
     expect(liveDomFrameKey(frame)).toBe(
-      "ESZ6:live_stream:live:live:100:20:50:40:10:6012.5"
+      "ESZ6:live_stream:live:live:100:20:50:40:10:6012.5:none:"
     );
+  });
+
+  it("passes the totals of the history service on, for a live and for a recorded book", async () => {
+    const start = T0.getTime() / 1000 - 900;
+    const volumeTotals = {
+      buy: 700,
+      coveredSince: start - 60,
+      sell: 650,
+      trades: 900,
+      unsigned: 5,
+      windowStart: start,
+    };
+    const read = (over: Partial<MarketDom>, input = baseInput) =>
+      readFlowLiveDomSnapshot(
+        {
+          fetchDom: vi.fn(async () => sampleDom({ volumeTotals, ...over })),
+          now: () => T0,
+          // The stored book is a day older than the live trades.
+          repository: makeRepo({
+            readBookSnapshots: vi.fn(async () => [
+              snapshotRow({ capturedAt: new Date(T0.getTime() - 86_400_000) }),
+            ]),
+          }),
+        },
+        input
+      );
+    const starting = {
+      asks: [],
+      bids: [],
+      depthStream: { error: null, lastAt: null, state: "starting" as const },
+    };
+    for (const [over, source] of [
+      [{}, "live_stream"],
+      [starting, "recorded_fallback"],
+    ] as const) {
+      const frame = await read(over);
+      expect(frame.source).toBe(source);
+      expect(frame.totals).toMatchObject({ tradedDelta: 50, trades: 900 });
+      expect(frame.volumeLimit).toBe("none");
+      expect(frame.tapeCoveredSince).toBe("2026-11-24T14:14:00.000Z");
+    }
+    // A reset before the window of the live trades is not the start of the volume.
+    const sinceOf = async (since: number) =>
+      (await read(starting, { ...baseInput, since })).since;
+    expect(await sinceOf(start - 1)).toBeNull();
+    expect(await sinceOf(start)).toBe(start);
+    // Recorded large trades have no totals and no start time.
+    const largeOnly = await read({ ...starting, volumeByPrice: [] });
+    expect(largeOnly.volumeSource).toBe("large_trades_only");
+    expect(largeOnly.tapeCoveredSince).toBeNull();
+    expect(largeOnly.totals.trades).toBe(4);
+
+    // A break of the trade stream sends a new frame, also without a new trade.
+    const broken = await read({
+      volumeTotals: { ...volumeTotals, coveredSince: null },
+    });
+    expect(broken.volumeLimit).toBe("feed_start");
+    expect(liveDomFrameKey(broken)).not.toBe(liveDomFrameKey(await read({})));
   });
 
   it("handles live /dom with null contract, null lastTrade, and empty volumeByPrice", async () => {
@@ -208,7 +266,9 @@ describe("readFlowLiveDomSnapshot", () => {
     expect(frame.volumeSource).toBe("none");
     expect(frame.contract).toBeNull();
     expect(frame.lastTrade).toBeNull();
-    expect(liveDomFrameKey(frame)).toBe(":live_stream:live:live:100:20:0:0:0:");
+    expect(liveDomFrameKey(frame)).toBe(
+      ":live_stream:live:live:100:20:0:0:0::none:"
+    );
   });
 
   it("falls back to recorded Postgres snapshots when /dom returns 404, errors, or is unconfigured", async () => {

@@ -72,6 +72,7 @@ const makeLiveDomFrame = (
       [6000, 8, 96, 0, 20],
     ],
     volumeSource: "streamed_tape",
+    volumeTotals: null,
     windowSeconds: 900,
     ...overrides,
   });

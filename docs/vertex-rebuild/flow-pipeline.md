@@ -487,10 +487,19 @@ the CME book and tape, never a trade signal.
   - Cancel-to-fill shows "No order data". IBKR depth sends one total size per price: no order IDs, order
     counts or cancel events. It needs order-by-order data (for example Databento CME `mbo`), a paid
     feed.
-  - `volumeLimit` in the frame says when the traded volume can miss trades: `prices` (the service
-    returns at most 200 prices), `prints` (at most 50,000 trades) or `feed_start` (every trade the
-    service received is inside the window). The CVD card then says "Incomplete" and the volume card "No net value". A gap after a
-    short reconnect or a contract roll inside the service is not reported by `/dom` (known limit).
+  - `volumeLimit` in the frame says when the traded volume can miss trades. The CVD card then says
+    "Incomplete" and the volume card "No net value". Design:
+    [vertex-history-dom-volume-totals/plan.md](designs/vertex-history-dom-volume-totals/plan.md).
+    - When `/dom` sends `volumeTotals` (`vertex-history` 1.12.0): the totals count every trade of the
+      window. The only limit is `feed_start`: the trade feed started after `windowStart`, or it has no
+      open covered span. `tapeCoveredSince` is the start of the trade feed, and the volume card names
+      it.
+    - Without `volumeTotals` (older service): `prices` (at most 200 prices), `prints` (at most 50,000
+      trades) or `feed_start` (every trade the service received is inside the window). A gap after a
+      short reconnect or a contract roll is not reported.
+    - Known limits: a break of less than 60 s that IBKR does not report is not visible. A trade with
+      a size or price that is not valid is not in the totals and does not end the covered span;
+      `/health` counts it (`invalid`, `unsetSizes`).
   - Every book reading can include orders that their owner never means to trade (spoofing).
 - **Silent connections.** The panel waits at most 10 s for the answer to its request and at most 10 s
   for each stream event. After that it closes the connection and retries. "Reset vol" sends the server time of the newest event and is enabled

@@ -150000,6 +150000,17 @@
                       ],
                       "type": "string"
                     },
+                    "tapeCoveredSince": {
+                      "anyOf": [
+                        {
+                          "maxLength": 40,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "tapeFeed": {
                       "additionalProperties": false,
                       "properties": {
@@ -150157,6 +150168,7 @@
                     "spread",
                     "spreadTicks",
                     "symbol",
+                    "tapeCoveredSince",
                     "tapeFeed",
                     "tapeSeq",
                     "totals",
@@ -150883,6 +150895,17 @@
                                       ],
                                       "type": "string"
                                     },
+                                    "tapeCoveredSince": {
+                                      "anyOf": [
+                                        {
+                                          "maxLength": 40,
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
                                     "tapeFeed": {
                                       "additionalProperties": false,
                                       "properties": {
@@ -151040,6 +151063,7 @@
                                     "spread",
                                     "spreadTicks",
                                     "symbol",
+                                    "tapeCoveredSince",
                                     "tapeFeed",
                                     "tapeSeq",
                                     "totals",

@@ -19,6 +19,7 @@ import {
   formatDomPrice,
   formatSignedContracts,
   NO_NET_VOLUME_TEXT,
+  noNetVolumeText,
   startsAtReset,
 } from "./live-dom-view-model.ts";
 
@@ -31,6 +32,11 @@ export type OrderFlowReadingCard = Readonly<{
   state: "known" | "no_data" | "no_value";
   value: string;
 }>;
+
+type ReadingCardsFrame = Pick<
+  FlowLiveDom,
+  "capturedAt" | "minTick" | "since" | "tapeCoveredSince" | "windowSeconds"
+>;
 
 /** The named state in the place of the number, and its cause. */
 type NoValueText = Readonly<{ detail: string; value: string }>;
@@ -144,20 +150,30 @@ const noValueCard = (
 
 const cvdCard = (
   reading: LiveDomReadings["cvd"],
-  span: string
-): OrderFlowReadingCard => ({
-  id: "cvd",
-  label: "CVD",
-  ...(reading.state === "no_value"
-    ? noValueCard(reading)
-    : {
-        detail: `${span}: ${countFmt.format(reading.bought)} bought, ${countFmt.format(reading.sold)} sold${reading.unsigned > 0 ? `, ${countFmt.format(reading.unsigned)} without a side` : ""}`,
-        sign: signOf(Math.round(reading.value)),
-        state: "known",
-        value: formatSignedContracts(reading.value),
-      }),
-});
-
+  frame: ReadingCardsFrame
+): OrderFlowReadingCard => {
+  const card = { id: "cvd", label: "CVD" } as const;
+  if (reading.state === "no_value") {
+    const noValue = { ...card, ...noValueCard(reading) };
+    return reading.reason === "volume_feed_start"
+      ? { ...noValue, detail: noNetVolumeText(reading.reason, frame) }
+      : noValue;
+  }
+  const span = startsAtReset(frame)
+    ? "Since reset"
+    : `${Math.round(frame.windowSeconds / 60)}m window`;
+  const unsigned =
+    reading.unsigned > 0
+      ? `, ${countFmt.format(reading.unsigned)} without a side`
+      : "";
+  return {
+    ...card,
+    detail: `${span}: ${countFmt.format(reading.bought)} bought, ${countFmt.format(reading.sold)} sold${unsigned}`,
+    sign: signOf(Math.round(reading.value)),
+    state: "known",
+    value: formatSignedContracts(reading.value),
+  };
+};
 const vampCard = (
   reading: LiveDomReadings["vamp"],
   decimals: number
@@ -208,18 +224,10 @@ const pressureGradientCard = (
 /** Five cards in reading order: trades, price, change at the best prices, whole book, cancels. */
 export const buildLiveDomReadingCards = (
   readings: LiveDomReadings,
-  frame: Pick<
-    FlowLiveDom,
-    "capturedAt" | "minTick" | "since" | "windowSeconds"
-  >,
+  frame: ReadingCardsFrame,
   cadenceMs: FlowLiveDomCadenceMs
 ): readonly OrderFlowReadingCard[] => [
-  cvdCard(
-    readings.cvd,
-    startsAtReset(frame)
-      ? "Since reset"
-      : `${Math.round(frame.windowSeconds / 60)}m window`
-  ),
+  cvdCard(readings.cvd, frame),
   vampCard(readings.vamp, domPriceDecimals(frame.minTick) + 1),
   ofiCard(readings.ofi, cadenceMs),
   pressureGradientCard(readings.pressureGradient),

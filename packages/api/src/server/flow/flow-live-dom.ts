@@ -84,7 +84,7 @@ export const abortableSleep: SleepFn = (ms, signal) =>
 
 /** Composite deduplication key so state, contract, or source transitions always emit a frame. */
 export const liveDomFrameKey = (frame: FlowLiveDom): string =>
-  `${frame.contract ?? ""}:${frame.source}:${frame.depthFeed.state}:${frame.tapeFeed.state}:${frame.depthUpdates}:${frame.tapeSeq}:${frame.totals.tradedTotal}:${frame.totals.tradedBuy}:${frame.totals.tradedSell}:${frame.pocPrice ?? ""}`;
+  `${frame.contract ?? ""}:${frame.source}:${frame.depthFeed.state}:${frame.tapeFeed.state}:${frame.depthUpdates}:${frame.tapeSeq}:${frame.totals.tradedTotal}:${frame.totals.tradedBuy}:${frame.totals.tradedSell}:${frame.pocPrice ?? ""}:${frame.volumeLimit}:${frame.tapeCoveredSince ?? ""}`;
 
 const contractNameOf = (dom: MarketDom): string | null => {
   const local = dom.contract?.localSymbol?.trim();
@@ -128,6 +128,7 @@ const buildFromMarketDom = (dom: MarketDom): FlowLiveDom =>
     tapeSeq: dom.tapeSeq,
     volumeByPrice: dom.volumeByPrice,
     volumeSource: dom.volumeByPrice.length > 0 ? "streamed_tape" : "none",
+    volumeTotals: dom.volumeTotals ?? null,
     windowSeconds: dom.windowSeconds,
   });
 
@@ -309,6 +310,10 @@ const readRecordedFallback = async (
       contractNameOf(liveDom) === null ||
       contractNameOf(liveDom) === snapshot.contract);
 
+  const volumeTotals = useLiveTape ? (liveDom.volumeTotals ?? null) : null;
+  // The live trades are newer than the recorded book: a reset before their window no longer counts.
+  const resetOutsideWindow =
+    volumeTotals !== null && volumeTotals.windowStart > (input.since ?? 0);
   const volumeByPrice = useLiveTape
     ? liveDom.volumeByPrice
     : tradesAgg.volumeByPrice;
@@ -340,13 +345,14 @@ const readRecordedFallback = async (
     lastTrade,
     minTick: snapshot?.minTick ?? liveDom?.minTick ?? null,
     seq: liveDom?.seq ?? 0,
-    since: input.since ?? null,
+    since: resetOutsideWindow ? null : (input.since ?? null),
     source: hasSnapshot ? "recorded_fallback" : "empty",
     symbol: input.symbol,
     tapeFeed,
     tapeSeq: liveDom?.tapeSeq ?? 0,
     volumeByPrice,
     volumeSource,
+    volumeTotals,
     windowSeconds: input.windowSeconds,
   });
 };

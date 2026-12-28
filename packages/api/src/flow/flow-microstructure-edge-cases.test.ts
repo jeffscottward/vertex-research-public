@@ -39,6 +39,7 @@ const frameAt = (
     tapeSeq: 1_000_000,
     volumeByPrice: [[5000, 30, 10, 0, 8]],
     volumeSource: "streamed_tape",
+    volumeTotals: null,
     windowSeconds: 900,
     ...overrides,
   });

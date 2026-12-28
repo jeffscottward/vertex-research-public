@@ -10,6 +10,7 @@ const FRAME = {
   capturedAt: "2026-12-27T15:00:00.000Z",
   minTick: 0.25,
   since: null,
+  tapeCoveredSince: null,
   windowSeconds: 900,
 };
 

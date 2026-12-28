@@ -218,6 +218,7 @@ const frameOf = (over: Partial<FrameInput> = {}): FlowLiveDom =>
       [100.25, 40, 8, 0, 12],
     ],
     volumeSource: "streamed_tape",
+    volumeTotals: null,
     windowSeconds: 900,
     ...over,
   });
@@ -355,6 +356,22 @@ describe("buildLiveDomReadings", () => {
       { length: 200 },
       (_, index) => [100 + index * TICK, 1, 0, 0, 1] as const
     );
+    // The totals of the history service count more than 50,000 trades.
+    const totals = {
+      buy: 30_000,
+      coveredSince: AS_OF_MS / 1000 - 900,
+      sell: 29_000,
+      trades: 50_001,
+      unsigned: 0,
+      windowStart: AS_OF_MS / 1000 - 900,
+    };
+    expect(read({ volumeTotals: totals }).cvd).toMatchObject({
+      state: "known",
+      value: 1000,
+    });
+    expect(
+      reasons(read({ volumeTotals: { ...totals, coveredSince: null } })).cvd
+    ).toBe("volume_feed_start");
     // Two causes at once: each reading keeps its own reason.
     expect(
       reasons(
