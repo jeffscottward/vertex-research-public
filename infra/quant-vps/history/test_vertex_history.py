@@ -1668,7 +1668,7 @@ class Extend130Test(unittest.TestCase):
 
     def test_health_reports_the_version(self):
         svc, _gw, _c = make_service()
-        self.assertEqual(svc.health()[1]["version"], "1.11.1")
+        self.assertEqual(svc.health()[1]["version"], "1.12.0")
 
 
 class IbapiPinTest(unittest.TestCase):
@@ -2117,7 +2117,7 @@ class OptionChainTest(unittest.TestCase):
             self.assertIn("VERTEX_HISTORY_OPTION_QUOTES", body["message"])
         self.assertEqual((gw._client.calls, connects, svc.logs), ([], [], []))
         health = make_service()[0].health()[1]
-        self.assertEqual((health["optionQuotes"], health["version"]), (False, "1.11.1"))
+        self.assertEqual((health["optionQuotes"], health["version"]), (False, "1.12.0"))
         self.assertEqual(health["closing"], {"client_id": 79, "connected": False})
         self.assertEqual(make_service(option_quotes=True)[0].health()[1]["optionQuotes"], True)
 
@@ -2741,7 +2741,7 @@ class OptionChainTest(unittest.TestCase):
                     self.assertEqual(gw.calls, [])
                 self.assertEqual(call("/option-chain?symbol=SPY", token=None)[0], 401)
                 self.assertEqual(call("/health")[1]["optionQuotes"], enabled)
-                self.assertEqual(call("/health")[1]["version"], "1.11.1")
+                self.assertEqual(call("/health")[1]["version"], "1.12.0")
             finally:
                 server.shutdown()
                 server.server_close()
@@ -5268,6 +5268,129 @@ class LiveDomTest(unittest.TestCase):
         prices = [r[0] for r in capped["volumeByPrice"]]
         self.assertIn(20000.0, prices)
 
+    @staticmethod
+    def _direct_count(prints, start):
+        """Independent count for volumeTotals: each print is (second, price, size, bid, ask) in order of arrival."""
+        totals = {"buy": 0, "sell": 0, "unsigned": 0, "trades": 0}
+        history = []
+        for second, price, size, bid, ask in prints:
+            earlier = [p for p in reversed(history[-400:]) if p != price]
+            if bid is not None and price >= ask:
+                side = "buy"
+            elif bid is not None and price <= bid:
+                side = "sell"
+            elif not earlier:
+                side = "unsigned"
+            else:
+                side = "buy" if price > earlier[0] else "sell"
+            history.append(price)
+            if second >= start:
+                totals[side] += size
+                totals["trades"] += 1
+        return totals
+
+    def _tape_with_prints(self, prints):
+        feed = vh.TapeFeed("NQ")
+        feed.attach({"conId": 200, "localSymbol": "NQH7"}, 0.25, 1, 900.0)
+        feed.trades_on(2, 916.0)
+        for second, price, size, bid, ask in prints:
+            if bid is not None:
+                feed.quote(float(second), bid, ask)
+            feed.trade(float(second), second, price, size)
+        return feed
+
+    def test_dom_volume_totals_equal_a_direct_count_above_the_price_limit(self):
+        # No quote and one price first: no side. Then no quote: tick rule. Then quotes: at the bid, inside, at the ask.
+        prints = [(1000, 20000.0, 7, None, None), (1000, 20000.0, 2, None, None)]
+        for i in range(1, 1501):
+            price = 20000.0 + (i * 8 % 301) * 0.25
+            quote = (None, None) if i < 300 else (price - 0.25 * (i % 3), price - 0.25 * (i % 3) + 0.5)
+            prints.append((1000 + i, price, 1 + i % 4, *quote))
+        feed = self._tape_with_prints(prints)
+        self.assertGreater(len({row[1] for row in prints[-800:]}), vh.DOM_MAX_VOLUME_LEVELS)
+        for window, since in ((900, None), (1800, None), (3600, None), (900, 2400), (900, 1700)):
+            vol = feed.live_volume(window, 2500.0, since)
+            start = 2500 - window if since is None else max(2500 - window, since)
+            totals = vol["volumeTotals"]
+            self.assertEqual({key: totals[key] for key in ("buy", "sell", "unsigned", "trades")},
+                             self._direct_count(prints, start), (window, since))
+            self.assertEqual(totals["windowStart"], start)
+            self.assertEqual(totals["coveredSince"], 1001)
+            if window > 900:
+                self.assertEqual(totals["unsigned"], 9)
+            in_rows = sum(row[4] for row in vol["volumeByPrice"])
+            capped = len(vol["volumeByPrice"]) == vh.DOM_MAX_VOLUME_LEVELS
+            (self.assertLess if capped else self.assertEqual)(in_rows, totals["trades"])
+        # The same number of prints, but the window moved: the oldest second leaves the totals.
+        first = feed.live_volume(900, 2500.0)["volumeTotals"]
+        later = feed.live_volume(900, 2501.0)["volumeTotals"]
+        self.assertEqual((later["trades"], later["windowStart"]), (first["trades"] - 1, first["windowStart"] + 1))
+
+    def test_dom_counts_every_print_and_drops_old_seconds(self):
+        # More prints than the 50,000 that an answer before 1.12.0 could count.
+        prints = [(1000 + i // 60, 20000.0 + (i % 2) * 0.25, 1, None, None) for i in range(54_000)]
+        vol = self._tape_with_prints(prints).live_volume(900, 1900.0)
+        self.assertEqual({key: vol["volumeTotals"][key] for key in ("buy", "sell", "unsigned", "trades")},
+                         dict(self._direct_count(prints, 1000), trades=54_000))
+        self.assertEqual([row[4] for row in vol["volumeByPrice"]], [27_000, 27_000])
+        # Seconds before the longest window are dropped; its first second stays.
+        feed = self._tape_with_prints([(1000 + i, 20000.0, 1, None, None) for i in range(5000)])
+        self.assertLessEqual(len(feed.seconds), vh.DOM_COUNT_SECONDS + 1)
+        self.assertEqual(feed.live_volume(3600, 5999.0)["volumeTotals"]["trades"], 3601)
+        # A print with a wrong future second does not drop the real ones.
+        feed.trade(6000.0, 99_999, 20000.0, 1)
+        feed.trade(6001.0, 6001, 20000.0, 1)
+        self.assertEqual(feed.live_volume(3600, 6001.0)["volumeTotals"]["trades"], 3601)
+
+    def test_dom_volume_totals_with_an_out_of_order_print_and_a_contract_change(self):
+        feed = self._tape_with_prints([(1000, 100.0, 1, None, None), (1003, 101.0, 2, None, None)])
+        feed.trade(1004.0, 1001, 102.0, 4)
+        feed.trade(1004.5, 1003, 103.0, 8)
+        self.assertEqual([row[0] for row in feed.seconds], [1000, 1001, 1003])
+        self.assertEqual(feed.live_volume(300, 1005.0, since=1001)["volumeTotals"]["trades"], 3)
+        self.assertEqual(feed.live_volume(300, 1005.0, since=1002)["volumeTotals"]["buy"], 10)
+        # The out-of-order print is in the counts, but it is not the last trade.
+        feed.trade(1005.0, 1002, 99.0, 1)
+        vol = feed.live_volume(300, 1005.0)
+        self.assertEqual(vol["lastTrade"], {"t": 1003, "price": 103.0, "size": 8, "side": "buy"})
+        self.assertIn([99.0, 0, 1, 0, 1], vol["volumeByPrice"])
+        self.assertIsNone(feed.live_volume(300, 1005.0, since=1004)["lastTrade"])
+        self.assertEqual(feed.live_volume(300, 1005.0, since=1000)["volumeTotals"]["trades"], 5)
+        feed.attach({"conId": 201, "localSymbol": "NQM7"}, 0.25, 3, 1010.0)
+        # The same window start as before the change: no cached counts of the old contract.
+        self.assertEqual(feed.live_volume(300, 1011.0, since=1000)["volumeTotals"]["trades"], 0)
+        totals = feed.live_volume(300, 1011.0)["volumeTotals"]
+        self.assertEqual((totals["trades"], totals["coveredSince"]), (0, None))
+        self.assertIsNone(feed.live_volume(300, 1011.0)["lastTrade"])
+        # The price of the old contract gives no side to the first print of the new one.
+        feed.trades_on(4, 1026.0)
+        feed.trade(1027.0, 1027, 500.0, 3)
+        self.assertEqual(feed.live_volume(300, 1027.0)["volumeTotals"]["unsigned"], 3)
+
+    def test_dom_covered_since_follows_the_open_span(self):
+        feed = vh.TapeFeed("ES")
+        start = lambda now: feed.live_volume(300, now)["volumeTotals"]["coveredSince"]
+        self.assertIsNone(start(1000.0))
+        feed.attach({"conId": 1, "localSymbol": "ESH7"}, 0.25, 1, 1000.0)
+        feed.trades_on(2, 1016.0)
+        self.assertIsNone(start(1017.0))
+        feed.trade(1020.0, 1020, 6000.0, 1)
+        self.assertEqual(start(1020.0), 1021)
+        feed.trade(1030.0, 1030, 6000.0, 1)
+        # Silence: the next print after more than TAPE_IDLE_SECONDS would end the span.
+        self.assertEqual(start(1090.0), 1021)
+        self.assertIsNone(start(1090.5))
+        feed.trade(1095.0, 1095, 6000.0, 1)
+        self.assertEqual(start(1095.0), 1096)
+        # A break without a new print: the same totals, no start time.
+        before = feed.live_volume(300, 1096.0)["volumeTotals"]
+        feed.break_span()
+        self.assertEqual(feed.live_volume(300, 1096.0)["volumeTotals"], dict(before, coveredSince=None))
+        feed.trade(1097.0, 1097, 6000.0, 1)
+        self.assertEqual(start(1097.0), 1098)
+        feed.detach()
+        self.assertIsNone(start(1098.0))
+
     def test_service_dom_and_http_routing(self):
         svc, gw, clock = make_service()
         t0 = clock()
@@ -5290,6 +5413,9 @@ class LiveDomTest(unittest.TestCase):
         self.assertEqual(body["asks"], [[6012.50, 52.0]])
         self.assertEqual(body["lastTrade"]["side"], "buy")
         self.assertEqual(body["volumeByPrice"], [[6012.50, 6.0, 0.0, 0.0, 1]])
+        self.assertEqual(body["volumeTotals"], {
+            "buy": 6, "sell": 0, "unsigned": 0, "trades": 1,
+            "windowStart": int(clock()) - 900, "coveredSince": int(t0) + 1})
         self.assertEqual(body["depthStream"]["state"], "live")
         self.assertEqual(body["tapeStream"]["state"], "live")
         # Invalid request returns 400

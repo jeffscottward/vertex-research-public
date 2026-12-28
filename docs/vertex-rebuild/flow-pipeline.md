@@ -449,11 +449,13 @@ the CME book and tape, never a trade signal.
 - **Uncached live endpoint (`vertex-history` 1.8.0).** `GET /vertex-history/v1/dom?symbol=ES|NQ&rows=10&windowSeconds=900[&since=<epoch>]`
   reads directly from the already-running in-memory `DepthStream` and `TapeStream` with zero extra
   IBKR subscriptions and zero disk cache. `DepthFeed.live_dom_book` filters positive finite levels
-  and aggregates duplicate prices before slicing `rows`; `TapeFeed.attach` clears `self.prints` on
-  contract rollover (`conId` change); `TapeFeed.live_volume` copies the bounded print slice
-  (`<= 50,000` prints plus `TAPE_SEED_SCAN` zero-tick seeds) under `self.lock`, signs outside the
-  lock (quote rule first, tick rule fallback, else `"unsigned"`), caps returned levels to 200
-  (preserving POC), and caches by `(tapeSeq, effectiveCutoff)`.
+  and aggregates duplicate prices before slicing `rows`; `TapeFeed.attach` clears the trades and
+  their counts on contract rollover (`conId` change). Since 1.12.0 each trade gets its side on arrival
+  (quote rule first, tick rule fallback, else `"unsigned"`) and is added to the count of its second
+  and price. `TapeFeed.live_volume` adds up the counts of the window (cached by
+  `(tapeSeq, windowStart)`), sends every trade in `volumeTotals`, and cuts `volumeByPrice` to 200
+  prices (the POC is always one of them). `volumeTotals.coveredSince` is the first second of the open
+  covered span, or `null` without one and after 60 s without a trade.
 - **oRPC streaming and recorded fallback (`packages/api`).** `flow.liveDom` (`GET /flow/live-dom`,
   `flow-live-dom.v1`) returns a single contiguous 1-tick ladder frame; `flow.liveDomStream`
   (`GET /flow/live-dom/stream`, oRPC `eventIterator` SSE) streams live updates at `500 ms` / `1 s`

@@ -97,16 +97,19 @@ With `volumeTotals` the only volume limit is `feed_start`: `coveredSince` is `nu
 
 Without `volumeTotals` the limits of today apply: `prices`, `prints`, `feed_start` from the counter. They go away when `volumeTotals` becomes required (follow-up card, after 1.12.0 has run for a week).
 
-- A recorded book with live trades uses the same totals. Stored large trades have no totals and no start time.
+- A recorded book with live trades uses the same totals. A reset before `windowStart` is dropped there, because the recorded book can be older than the live trades. Stored large trades have no totals and no start time.
 - `flow-live-dom.v1` gets one required field, `tapeCoveredSince` (time or `null`). The server and the page ship in one release.
 - The stream also sends a new frame when the volume limit or the start time changes without a new trade.
 
 ### Texts
 
+With a live book and a live trade feed:
+
 | Case | "Window volume" card, detail | "CVD" card |
 | --- | --- | --- |
 | `none`, start known | Net +412 · POC 21512.25 · Trade feed complete since 13:53:58 ET | Number, as today |
 | `feed_start`, start known | No net value · POC 21512.25 · Trade feed complete only since 16:05:10 ET, inside this window | "Incomplete" with the same reason |
+| `none`, no trade in the window | 0 prints in active window · Trade feed complete since 13:53:58 ET | 0, as today |
 | Every other case | As today | As today |
 
 When the start is on another New York day than the frame, the date comes first: "complete since 2026-12-27 18:00:01 ET".
@@ -168,7 +171,7 @@ Expected results of the edge cases:
 | `infra/quant-vps/history/install-history.sh` | Smoke check after `health-connected`: the ES `/dom` answer has all six keys. `coveredSince` can be `null` |
 | `docs/vertex-rebuild/flow-pipeline.md`, `docs/vertex-rebuild/quantvps-status-endpoint.md`, `CHANGELOG.md` | Version, object, known limits |
 
-Tests: the totals equal a direct count with more than 200 prices, with more than 50,000 trades and with all three sides; a reset time; trades that leave the window without a new trade; an out-of-order trade; the start time after the first trade, a break, 60 s and 61 s of silence, a new subscription and a contract change.
+Tests: the totals equal a direct count with more than 200 prices, with more than 50,000 trades and with all three sides; a reset time; trades that leave the window without a new trade; an out-of-order trade; the start time after the first trade, a break, 60 s and 60.5 s of silence, a new subscription and a contract change.
 
 ### Release and live check
 
