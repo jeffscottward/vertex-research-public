@@ -23,6 +23,12 @@ export type BookIndicatorsInput = Readonly<{
   asks: readonly LiveDomBookLevelInput[];
   bids: readonly LiveDomBookLevelInput[];
   minTick: number | null;
+  /**
+   * Unit of the distance from the best price. "min_tick": the instrument's tick (ES, NQ).
+   * "shown_prices": the largest step that fits all shown prices. IBKR's minTick of a stock is the
+   * smallest increment on any exchange or price (often 0.0001), not the step between its quotes.
+   */
+  step?: "min_tick" | "shown_prices";
 }>;
 
 export type BookUnknownReason =
@@ -35,35 +41,52 @@ export type BookIndicators =
   | Readonly<{
       /** Σ((bid − ask) / d) / Σ((bid + ask) / d), −1 (only asks) to +1 (only bids). */
       pressureGradient: number;
-      /** Last distance used on both sides; the best price has distance 1. */
+      /** Last distance used on both sides, in steps; the best price has distance 1. */
       reachTicks: number;
       state: "known";
+      /** Price size of one step. */
+      stepSize: number;
       vamp: number;
-      /** VAMP minus mid, in ticks. */
+      /** VAMP minus mid, in steps. */
       vampOffsetTicks: number;
     }>
   | Readonly<{ reason: BookUnknownReason; state: "no_value" }>;
 
-const reachOf = (
-  sizes: ReadonlyMap<number, number>,
-  bestTick: number
-): number => {
-  let reach = 1;
-  for (const tick of sizes.keys()) {
-    reach = Math.max(reach, Math.abs(tick - bestTick) + 1);
-  }
-  return reach;
+const greatestCommonDivisor = (a: number, b: number): number =>
+  b === 0 ? a : greatestCommonDivisor(b, a % b);
+
+/** Largest number of ticks that divides every distance between two shown prices. */
+const shownStepTicks = (ticks: readonly number[]): number => {
+  const origin = ticks[0] as number;
+  const step = ticks.reduce(
+    (divisor, tick) => greatestCommonDivisor(divisor, Math.abs(tick - origin)),
+    0
+  );
+  return Math.max(1, step);
 };
+
+/** Sizes of one side by distance in steps; the best price has distance 1. */
+const sizesByDistance = (
+  sizes: ReadonlyMap<number, number>,
+  bestTick: number,
+  stepTicks: number
+): readonly (readonly [distance: number, size: number])[] =>
+  [...sizes].map(([tick, size]) => [
+    Math.abs(tick - bestTick) / stepTicks + 1,
+    size,
+  ]);
+
+const reachOf = (
+  levels: readonly (readonly [distance: number, size: number])[]
+): number => Math.max(...levels.map(([distance]) => distance));
 
 /** Size of one side with each level divided by its distance; levels past `reach` are left out. */
 const distanceWeightedSize = (
-  sizes: ReadonlyMap<number, number>,
-  bestTick: number,
+  levels: readonly (readonly [distance: number, size: number])[],
   reach: number
 ): number => {
   let sum = 0;
-  for (const [tick, size] of sizes) {
-    const distance = Math.abs(tick - bestTick) + 1;
+  for (const [distance, size] of levels) {
     if (distance <= reach) sum += size / distance;
   }
   return sum;
@@ -96,18 +119,25 @@ export const readBookIndicators = (
     bids.get(bestBid) as number,
     asks.get(bestAsk) as number
   );
+  const stepTicks =
+    input.step === "shown_prices"
+      ? shownStepTicks([...bids.keys(), ...asks.keys()])
+      : 1;
+  const bidLevels = sizesByDistance(bids, bestBid, stepTicks);
+  const askLevels = sizesByDistance(asks, bestAsk, stepTicks);
   // The feed can send a wider range on one side; comparing past the shorter side would add pressure
   // only because more prices arrived there.
-  const reachTicks = Math.min(reachOf(bids, bestBid), reachOf(asks, bestAsk));
+  const reachTicks = Math.min(reachOf(bidLevels), reachOf(askLevels));
   return {
     pressureGradient: orderBookImbalance(
-      distanceWeightedSize(bids, bestBid, reachTicks),
-      distanceWeightedSize(asks, bestAsk, reachTicks)
+      distanceWeightedSize(bidLevels, reachTicks),
+      distanceWeightedSize(askLevels, reachTicks)
     ),
     reachTicks,
     state: "known",
+    stepSize: stepTicks * minTick,
     vamp: vampTicks * minTick,
-    vampOffsetTicks: vampTicks - (bestBid + bestAsk) / 2,
+    vampOffsetTicks: (vampTicks - (bestBid + bestAsk) / 2) / stepTicks,
   };
 };
 

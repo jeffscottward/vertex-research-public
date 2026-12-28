@@ -246,13 +246,23 @@ describe("live-dom-view-model", () => {
     expect(
       detail(makeFrame({ volumeByPrice: [[6012.25, 0, 0, 40, 4]] }))
     ).toMatch(/^No net value · .* · No trade has a known side$/);
-    // A recorded frame keeps its number; the banner names the trades it holds.
+    // Recorded large trades keep their number; the banner names them.
+    const recorded = {
+      source: "recorded_fallback" as const,
+      tapeFeed: { error: null, lastAt: null, state: "recorded" as const },
+    };
+    expect(detail({ ...recorded, volumeSource: "large_trades_only" })).toMatch(
+      /^Net [+-]\d+/
+    );
+    // Live trades next to a recorded book follow the rule of a live frame.
     expect(
       detail({
-        source: "recorded_fallback",
-        tapeFeed: { error: null, lastAt: null, state: "recorded" },
+        ...recorded,
+        tapeFeed: { error: null, lastAt: null, state: "live" },
+        volumeLimit: "prices",
+        volumeSource: "streamed_tape",
       })
-    ).toMatch(/^Net [+-]\d+/);
+    ).toMatch(/^No net value · .* · Limit of 200 traded prices reached/);
     expect(
       detail({
         ...makeFrame({ volumeByPrice: [], volumeSource: "none" }),
@@ -270,6 +280,10 @@ describe("live-dom-view-model", () => {
     expect(label(null)).toBe("Window volume");
     expect(label(captured - 900)).toBe("Since-reset volume");
     expect(label(captured - 901)).toBe("Window volume");
+    const lastPrint = (since: number) =>
+      buildLiveDomKpis(makeFrame({ lastTrade: null, since }))[1]?.detail;
+    expect(lastPrint(captured - 900)).toBe("No trades since reset");
+    expect(lastPrint(captured - 901)).toBe("No trades in 15m window");
   });
 
   it("builds KPI cards for normal, multi-tick, locked, crossed, one-sided, and empty books", () => {
@@ -321,7 +335,7 @@ describe("live-dom-view-model", () => {
         asks: [[6012.5, 10]],
         bids: [],
         lastTrade: null,
-        since: 1_763_900_000,
+        since: Date.parse(makeFrame().capturedAt) / 1000 - 60,
         volumeByPrice: [],
         source: "recorded_fallback",
         volumeSource: "large_trades_only",
@@ -643,6 +657,20 @@ describe("live-dom-view-model", () => {
         )[0]?.telemetry
       ).toContain("OFI not measured yet");
     }
+    // The panel passes the OFI that heartbeats keep current.
+    expect(
+      buildLiveDomIcebergSummary(
+        {
+          byTick: new Map(),
+          flowSampled: true,
+          levels: [bidIntact],
+          ofi10s: -25,
+          ofiWindow: { coveredSeconds: 9.5, unknownSteps: 0 },
+        },
+        0.25,
+        { ofi10s: 7, ofiWindow: { coveredSeconds: 10, unknownSteps: 0 } }
+      )[0]?.telemetry
+    ).toContain("OFI +7");
 
     const frame = makeFrame();
     const rows = buildLiveDomDisplayRows(

@@ -1,5 +1,5 @@
 // What: "Order flow readings" strip of the Live DOM panel: CVD, VAMP, OFI, pressure gradient and
-// cancel-to-fill as plain cards. A reading without a value says "Unknown" or "Unavailable" and why.
+// cancel-to-fill as plain cards. A reading without a number names its state and the cause.
 // Research only: no threshold, alert or order uses these numbers.
 // Used by: apps/web/src/components/portal/flow/flow-live-dom-panel.tsx.
 import { formatEtSeconds } from "../../../features/flow/format.ts";

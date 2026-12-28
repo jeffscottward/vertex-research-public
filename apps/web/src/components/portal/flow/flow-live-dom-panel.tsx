@@ -684,8 +684,8 @@ export const FlowLiveDomPanel = ({
     () =>
       frame === null
         ? []
-        : buildLiveDomIcebergSummary(icebergSnapshot, frame.minTick),
-    [frame, icebergSnapshot]
+        : buildLiveDomIcebergSummary(icebergSnapshot, frame.minTick, ofi),
+    [frame, icebergSnapshot, ofi]
   );
 
   const kpis = useMemo(

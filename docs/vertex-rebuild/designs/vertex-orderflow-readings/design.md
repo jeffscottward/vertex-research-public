@@ -122,14 +122,14 @@ chart order book snapshot ──► readBookIndicators() ──► line in Order
 | `feed_start` | Every trade the service received since it started is inside the window (`trades >= tapeSeq`) | The window can start before the feed did |
 | `none` | Otherwise | No known gap. A contract roll is not detected: the service clears its trades but not its counter |
 
-Exactly 200 prices can be a complete result; the field means "can be incomplete". When the field is not `none`, the "Window volume" card shows "No net value" and adds " · " and the text of the reason (section 5) to its detail. For a live frame both cards use one function, `netVolumeUnknownReason()`: trade feed not live, a volume limit, or no trade with a known side. With no trades the card keeps "0 prints in active window". A held frame of a broken stream keeps its card numbers, and the status banner says that it is old; the readings then say "Not live". The server and the web app ship in one release, and no agent key can call `flow.liveDom` or `flow.liveDomStream`, so the version stays `v1`.
+Exactly 200 prices can be a complete result; the field means "can be incomplete". When the field is not `none`, the "Window volume" card shows "No net value" and adds " · " and the text of the reason (section 5) to its detail. For a frame with live trades both cards use one function, `netVolumeUnknownReason()`: trade feed not live, a volume limit, or no trade with a known side. With no trades the card keeps "0 prints in active window". A held frame of a broken stream keeps its card numbers, and the status banner says that it is old; the readings then say "Not live". The server and the web app ship in one release, and no agent key can call `flow.liveDom` or `flow.liveDomStream`, so the version stays `v1`.
 
 ### 2. Pure calculations (`packages/api/src/flow/flow-microstructure-rules.ts`)
 
 ```text
-readBookIndicators({ asks, bids, minTick })
-  asks, bids: [price, size][]      minTick: number | null
-  -> { state: "known", vamp, vampOffsetTicks, pressureGradient, reachTicks }
+readBookIndicators({ asks, bids, minTick, step })
+  asks, bids: [price, size][]      minTick: number | null      step: "min_tick" | "shown_prices"
+  -> { state: "known", vamp, vampOffsetTicks, pressureGradient, reachTicks, stepSize }
    | { state: "no_value", reason: "book_empty" | "book_one_sided" | "book_crossed" | "tick_missing" }
 
 buildLiveDomReadings({ asOfMs, frame, ofi, streamLive })
@@ -180,7 +180,7 @@ OFI needs trades because the shared tracker starts again when the tape stops, wh
 
 A step is kept while its end is inside the last 10 s, so the oldest step can start a little earlier. Example with 0.5 s frames: at 10.0 s the oldest kept step is 0.0 to 0.5 s, so 10 s are covered. The first frame and the empty snapshot have `{ coveredSeconds: 0, unknownSteps: 0 }`. After a short interruption one step can be up to 10 s long; it compares only its first and last book. The tracker's `ofi10s` and every iceberg result stay the same. The iceberg strip shows "OFI not measured yet" until the window is measured, like the card.
 
-A heartbeat means that the book did not change. `readLiveDomOfiAt()` then lets old steps leave the window, so the card does not keep an old change for longer than 10 s.
+A heartbeat means that the book did not change. `readLiveDomOfiAt()` then lets old steps leave the window, so both show an old change for at most about 15 s (10 s, and up to 5 s until the next heartbeat).
 
 ### 4. Freshness in the panel
 
@@ -204,7 +204,7 @@ Live DOM panel: a strip "Order flow readings" between the summary cards and the 
 
 | Card | Value | Detail |
 | --- | --- | --- |
-| CVD | `+157`, `-51`, `0` | "15m window: 998 bought, 841 sold", and ", 40 without a side" when there are such trades; after a reset "Since reset: ..." while the reset is inside the volume window. The older "Since-reset volume" label follows the same rule |
+| CVD | `+157`, `-51`, `0` | "15m window: 998 bought, 841 sold", and ", 40 without a side" when there are such trades; after a reset "Since reset: ..." while the reset is inside the volume window. The older "Since-reset volume" and "No trades since reset" texts follow the same rule |
 | VAMP | `6012.392` (one decimal more than the price) | "0.07 ticks above mid", "below mid" or "at mid" |
 | OFI (10 s) | `-34`, `0` | "Net size change at the best prices, sampled every 500 ms" (the cadence of the shown frames) |
 | Pressure gradient | `+0.13` | "More bids near the price", "More asks near the price", or "Balanced" when the value rounds to 0.00; then "5 ticks each side" |
@@ -232,7 +232,7 @@ Without a number the card names the state and its cause. The repository's status
 | `ofi_window_gap` | Gap in the book | Book was locked, one-sided or old in the last 10 s |
 | `ofi_collecting` | Collecting | 4 of 10 s measured |
 
-Chart order book view: one line below the book summary, "At this snapshot: VAMP 6012.392 (0.07 ticks above mid) · pressure gradient +0.13 (more bids near the price, 5 ticks each side)". The snapshot's fetch time is on the line above it. A stale cached snapshot or a book that cannot be read gives a line such as "No VAMP or pressure gradient: one-sided book (only bids or only asks arrived)"; the stale cache is checked first. A snapshot without price levels keeps the existing "IBKR returned an empty book" message and has no line. OFI needs change over time, so it is not shown there.
+Chart order book view: one line below the book summary, "At this snapshot: VAMP 581.442 (0.20 price steps above mid) · pressure gradient +0.17 (more bids near the price, 10 × 0.01 each side)". The distance here is counted in steps of the shown prices: the largest step that fits every distance between two shown prices. IBKR's `minTick` of a stock is the smallest increment on any exchange or price (for example 0.0001 for a stock quoted in cents), and with it only the best price would have weight. ES and NQ use their real tick of 0.25. The snapshot's fetch time is on the line above it. A stale cached snapshot or a book that cannot be read gives a line such as "No VAMP or pressure gradient: one-sided book (only bids or only asks arrived)"; the stale cache is checked first. A snapshot without price levels keeps the existing "IBKR returned an empty book" message and has no line. OFI needs change over time, so it is not shown there.
 
 Sign and words carry the meaning; colour is an addition.
 

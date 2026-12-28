@@ -162,7 +162,30 @@ describe("bookIndicatorsLine", () => {
 
   it("writes both readings of one snapshot", () => {
     expect(bookIndicatorsLine(book)).toBe(
-      "At this snapshot: VAMP 100.018 (0.30 ticks above mid) · pressure gradient +0.60 (more bids near the price, 1 tick each side)"
+      "At this snapshot: VAMP 100.018 (0.30 price steps above mid) · pressure gradient +0.60 (more bids near the price, 1 × 0.01 each side)"
+    );
+  });
+
+  it("counts steps between the shown prices, not IBKR's smallest increment", () => {
+    // A stock quoted in cents whose IBKR minTick is 0.0001.
+    const cents = {
+      asks: [
+        [25.02, 10],
+        [25.03, 20],
+        [25.05, 40],
+      ],
+      bids: [
+        [25.01, 40],
+        [25, 60],
+      ],
+      decimals: 4,
+      stale: false,
+    } as const;
+    const line = bookIndicatorsLine({ ...cents, minTick: 0.0001 });
+    expect(line).toBe(bookIndicatorsLine({ ...cents, minTick: 0.01 }));
+    // (40 + 60 / 2 - 10 - 20 / 2) / (40 + 30 + 10 + 10)
+    expect(line).toContain(
+      "pressure gradient +0.56 (more bids near the price, 2 × 0.01 each side)"
     );
   });
 

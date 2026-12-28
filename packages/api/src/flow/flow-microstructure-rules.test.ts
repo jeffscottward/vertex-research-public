@@ -110,6 +110,39 @@ describe("readBookIndicators", () => {
     expect(result.vamp).toBeCloseTo(0.006_450_75, 10);
   });
 
+  it("finds the step of the shown prices when the tick is not the quote step", () => {
+    const book = (prices: readonly number[], offset: number) =>
+      prices.map((price, index) => [price, offset + index] as const);
+    const read = (minTick: number, step?: "shown_prices") =>
+      readBookIndicators({
+        asks: book([10.04, 10.06, 10.1], 5),
+        bids: book([10.02, 9.98], 9),
+        minTick,
+        ...(step === undefined ? {} : { step }),
+      });
+    expect(read(0.0001, "shown_prices")).toMatchObject({
+      reachTicks: 3,
+      state: "known",
+    });
+    const shown = read(0.0001, "shown_prices");
+    const coarse = read(0.02);
+    if (shown.state !== "known" || coarse.state !== "known") {
+      throw new Error("expected two readable books");
+    }
+    expect(shown.stepSize).toBeCloseTo(0.02, 9);
+    expect(shown.pressureGradient).toBeCloseTo(coarse.pressureGradient, 9);
+    expect(shown.vampOffsetTicks).toBeCloseTo(coarse.vampOffsetTicks, 9);
+    // A locked book with one price on each side has no distance to divide.
+    expect(
+      readBookIndicators({
+        asks: [[10, 5]],
+        bids: [[10, 5]],
+        minTick: 0.0001,
+        step: "shown_prices",
+      })
+    ).toMatchObject({ pressureGradient: 0, reachTicks: 1, stepSize: 0.0001 });
+  });
+
   it("adds sizes at one price and drops levels without a positive price and size", () => {
     const clean = known([[100, 30]], [[100.25, 10]]);
     expect(

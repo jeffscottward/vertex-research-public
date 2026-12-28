@@ -112,10 +112,10 @@ const signOf = (value: number): -1 | 0 | 1 => {
   return value > 0 ? 1 : -1;
 };
 
-const midText = (offsetTicks: number): string => {
-  const offset = round2(offsetTicks);
-  if (offset === 0) return "at mid";
-  return `${Math.abs(offset).toFixed(2)} ticks ${offset > 0 ? "above" : "below"} mid`;
+const midText = (offset: number, unit = "ticks"): string => {
+  const rounded = round2(offset);
+  if (rounded === 0) return "at mid";
+  return `${Math.abs(rounded).toFixed(2)} ${unit} ${rounded > 0 ? "above" : "below"} mid`;
 };
 
 const gradientValue = (gradient: number): string => {
@@ -123,12 +123,10 @@ const gradientValue = (gradient: number): string => {
   return `${rounded > 0 ? "+" : ""}${rounded.toFixed(2)}`;
 };
 
-const gradientText = (gradient: number, reachTicks: number): string => {
+const leanText = (gradient: number): string => {
   const sign = signOf(round2(gradient));
-  let lean = "Balanced";
-  if (sign > 0) lean = "More bids near the price";
-  else if (sign < 0) lean = "More asks near the price";
-  return `${lean}, ${reachTicks} ${reachTicks === 1 ? "tick" : "ticks"} each side`;
+  if (sign === 0) return "Balanced";
+  return sign > 0 ? "More bids near the price" : "More asks near the price";
 };
 
 const noValueCard = (
@@ -200,7 +198,7 @@ const pressureGradientCard = (
   ...(reading.state === "no_value"
     ? noValueCard(reading)
     : {
-        detail: gradientText(reading.value, reading.reachTicks),
+        detail: `${leanText(reading.value)}, ${reading.reachTicks} ${reading.reachTicks === 1 ? "tick" : "ticks"} each side`,
         sign: signOf(round2(reading.value)),
         state: "known",
         value: gradientValue(reading.value),
@@ -235,9 +233,14 @@ export const buildLiveDomReadingCards = (
   },
 ];
 
+/** Shortest text of a price step without float noise: 0.01, 0.0001, 0.0000005. */
+const stepText = (step: number): string =>
+  step.toFixed(8).replace(/\.?0+$/, "");
+
 /** One line with the two readings that a single order book snapshot can give. */
 export const bookIndicatorsLine = (
-  input: BookIndicatorsInput & Readonly<{ decimals: number; stale: boolean }>
+  input: Pick<BookIndicatorsInput, "asks" | "bids" | "minTick"> &
+    Readonly<{ decimals: number; stale: boolean }>
 ): string => {
   const noValueLine = ({ detail, value }: NoValueText) =>
     `No VAMP or pressure gradient: ${value.toLowerCase()} (${detail.charAt(0).toLowerCase()}${detail.slice(1)})`;
@@ -247,10 +250,9 @@ export const bookIndicatorsLine = (
       value: "Stale snapshot",
     });
   }
-  const book = readBookIndicators(input);
-  if (book.state === "no_value") {
-    return noValueLine(BOOK_NO_VALUE[book.reason]);
-  }
-  const lean = gradientText(book.pressureGradient, book.reachTicks);
-  return `At this snapshot: VAMP ${formatDomPrice(book.vamp, input.decimals)} (${midText(book.vampOffsetTicks)}) · pressure gradient ${gradientValue(book.pressureGradient)} (${lean.charAt(0).toLowerCase()}${lean.slice(1)})`;
+  const book = readBookIndicators({ ...input, step: "shown_prices" });
+  if (book.state === "no_value") return noValueLine(BOOK_NO_VALUE[book.reason]);
+  const vamp = `VAMP ${formatDomPrice(book.vamp, input.decimals)} (${midText(book.vampOffsetTicks, "price steps")})`;
+  const gradient = `pressure gradient ${gradientValue(book.pressureGradient)} (${leanText(book.pressureGradient).toLowerCase()}, ${book.reachTicks} × ${stepText(book.stepSize)} each side)`;
+  return `At this snapshot: ${vamp} · ${gradient}`;
 };

@@ -21,6 +21,7 @@ import {
   type LiveDomIcebergLevel,
   isOfiWindowMeasured,
   type LiveDomIcebergSnapshot,
+  type LiveDomOfi,
   type NetVolumeUnknownReason,
   netVolumeUnknownReason,
 } from "@darkfactory/api";
@@ -243,16 +244,20 @@ const formatIcebergReadout = (level: LiveDomIcebergLevel): string => {
 
 export const buildLiveDomIcebergSummary = (
   snapshot: LiveDomIcebergSnapshot | null,
-  minTick: number
+  minTick: number,
+  ofi?: LiveDomOfi
 ): readonly LiveDomIcebergSummaryItem[] => {
   if (snapshot === null || snapshot.levels.length === 0) return [];
   const decimals = domPriceDecimals(minTick);
   // The OFI card shows no number for the same sum until its window is measured.
-  const measured = isOfiWindowMeasured(snapshot.ofiWindow);
+  const { ofi10s, ofiWindow } = ofi ?? snapshot;
+  const ofiText = isOfiWindowMeasured(ofiWindow)
+    ? formatSignedContracts(ofi10s)
+    : "not measured yet";
   return snapshot.levels.slice(0, 3).map((level) => {
     const badge = formatIcebergRowBadge(level);
     const telemetry = level.flowSampled
-      ? `λ ${level.lambdaRate.toFixed(1)}/s · OFI ${measured ? formatSignedContracts(level.ofi) : "not measured yet"} · ρ ${level.refillRate.toFixed(2)}/s`
+      ? `λ ${level.lambdaRate.toFixed(1)}/s · OFI ${ofiText} · ρ ${level.refillRate.toFixed(2)}/s`
       : "window volume · baseline prior";
     return {
       detail: `${wholeFmt.format(level.filledVolume)} filled / ${wholeFmt.format(level.medianDisplayedSize)} shown · est. ${wholeFmt.format(level.estimatedRemaining)} hidden`,
@@ -431,9 +436,9 @@ export const buildLiveDomKpis = (frame: FlowLiveDom): readonly LiveDomKpi[] => {
       : `${formatDomPrice(frame.lastTrade.price, decimals)} × ${wholeFmt.format(frame.lastTrade.size)} ${frame.lastTrade.side}`;
   const lastDetail =
     frame.lastTrade === null
-      ? frame.since === null
-        ? `No trades in ${Math.round(frame.windowSeconds / 60)}m window`
-        : "No trades since reset"
+      ? startsAtReset(frame)
+        ? "No trades since reset"
+        : `No trades in ${Math.round(frame.windowSeconds / 60)}m window`
       : `Last print at ${formatEtSeconds(frame.lastTrade.t)}`;
 
   const imbalanceValue =
@@ -450,9 +455,12 @@ export const buildLiveDomKpis = (frame: FlowLiveDom): readonly LiveDomKpi[] => {
     frame.pocPrice === null
       ? "no POC yet"
       : `POC ${formatDomPrice(frame.pocPrice, decimals)}`;
-  // A recorded frame says in the status banner which trades it holds.
+  // Recorded large trades keep their number; the status banner names them. Streamed trades can also
+  // come with a recorded book.
   const netUnknown =
-    frame.source === "live_stream" ? netVolumeUnknownReason(frame) : null;
+    frame.source === "live_stream" || frame.volumeSource === "streamed_tape"
+      ? netVolumeUnknownReason(frame)
+      : null;
   const netText =
     netUnknown === null
       ? `Net ${formatSignedContracts(frame.totals.tradedDelta)}`
