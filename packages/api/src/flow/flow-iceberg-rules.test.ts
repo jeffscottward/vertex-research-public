@@ -6,6 +6,8 @@ import {
   computeExhaustionProbability,
   conditionalSurvival,
   createLiveDomIcebergTracker,
+  EMPTY_LIVE_DOM_ICEBERG_SNAPSHOT,
+  readLiveDomOfiAt,
   detectHeatmapIcebergs,
   detectLiveTapeIcebergEvents,
   estimateRemainingHidden,
@@ -2156,5 +2158,132 @@ describe("Historical Bookmap iceberg detector & live collector event builder", (
       dropFrame(200)
     );
     expect(reseeded.state.seededFrameCount).toBe(1);
+  });
+});
+
+describe("Live DOM OFI window coverage", () => {
+  const at = (seconds: number) =>
+    new Date(
+      Date.parse("2026-12-10T15:00:00.000Z") + seconds * 1000
+    ).toISOString();
+  const frameAt = (
+    seconds: number,
+    over: Parameters<typeof makeLiveDomFrame>[0] = {},
+    depthSeconds = seconds
+  ) =>
+    makeLiveDomFrame({
+      capturedAt: at(seconds),
+      depthFeed: { error: null, lastAt: at(depthSeconds), state: "live" },
+      ...over,
+    });
+  const run = (
+    frames: readonly ReturnType<typeof makeLiveDomFrame>[]
+  ): ReturnType<typeof updateLiveDomIcebergTracker>["snapshot"] => {
+    let state = createLiveDomIcebergTracker();
+    let snapshot = EMPTY_LIVE_DOM_ICEBERG_SNAPSHOT;
+    for (const frame of frames) {
+      const step = updateLiveDomIcebergTracker(state, frame);
+      state = step.state;
+      snapshot = step.snapshot;
+    }
+    return snapshot;
+  };
+  const oneSided = (seconds: number) => frameAt(seconds, { bids: [] });
+
+  it("grows with each frame, stops at 10 s, and is empty after a restart", () => {
+    const frames = [0, 0.5, 4, 9.5, 10, 14].map((seconds) => frameAt(seconds));
+    const covered = frames.map(
+      (_, index) => run(frames.slice(0, index + 1)).ofiWindow.coveredSeconds
+    );
+    expect(covered).toEqual([0, 0.5, 4, 9.5, 10, 10]);
+    expect(run(frames).ofiWindow.unknownSteps).toBe(0);
+    expect(
+      run([...frames, makeLiveDomFrame({ asks: [], bids: [] })]).ofiWindow
+    ).toEqual({ coveredSeconds: 0, unknownSteps: 0 });
+  });
+
+  it("counts steps that touch a one-sided or locked book until they leave the window", () => {
+    const normal = (seconds: number) => frameAt(seconds);
+    expect(run([normal(0), oneSided(1)]).ofiWindow.unknownSteps).toBe(1);
+    expect(
+      run([normal(0), oneSided(1), normal(2)]).ofiWindow.unknownSteps
+    ).toBe(2);
+    expect(
+      run([
+        normal(0),
+        frameAt(1, { bids: [[6000.25, 5]] }),
+        normal(2),
+        normal(3),
+      ]).ofiWindow.unknownSteps
+    ).toBe(2);
+    expect(
+      run([normal(0), oneSided(1), normal(2), normal(8), normal(12.5)])
+        .ofiWindow
+    ).toEqual({ coveredSeconds: 10, unknownSteps: 0 });
+  });
+
+  it("counts a step as unknown when a normal frame has no best-price row", () => {
+    const cut = (seconds: number, side: "isBestAsk" | "isBestBid") => {
+      const frame = frameAt(seconds);
+      return { ...frame, rows: frame.rows.filter((row) => !row[side]) };
+    };
+    const first = frameAt(0);
+    expect(run([first, cut(1, "isBestBid")]).ofiWindow.unknownSteps).toBe(1);
+    expect(run([first, cut(1, "isBestAsk")]).ofiWindow.unknownSteps).toBe(1);
+  });
+
+  it("does not call the change after a stalled book a 10 s change", () => {
+    // Trades keep the frames coming while the depth feed sends nothing for 40 s.
+    const stalled = Array.from({ length: 21 }, (_, index) =>
+      frameAt(index * 2, {}, 0)
+    );
+    const recovered = frameAt(42, { bids: [[6000, 500]] });
+    expect(run([...stalled.slice(0, 6)]).ofiWindow.unknownSteps).toBe(0);
+    expect(run([...stalled, recovered]).ofiWindow.unknownSteps).toBeGreaterThan(
+      0
+    );
+    const later = [44, 48, 53].map((seconds) => frameAt(seconds));
+    expect(run([...stalled, recovered, ...later]).ofiWindow).toEqual({
+      coveredSeconds: 10,
+      unknownSteps: 0,
+    });
+    expect(
+      run([
+        frameAt(0),
+        makeLiveDomFrame({
+          capturedAt: at(1),
+          depthFeed: { error: null, lastAt: null, state: "live" },
+        }),
+      ]).ofiWindow.unknownSteps
+    ).toBe(1);
+  });
+
+  it("lets old changes leave the OFI while only heartbeats arrive", () => {
+    const base = Date.parse(at(0));
+    let state = createLiveDomIcebergTracker();
+    expect(readLiveDomOfiAt(state, base)).toEqual({
+      ofi10s: 0,
+      ofiWindow: { coveredSeconds: 0, unknownSteps: 0 },
+    });
+    for (const frame of [
+      frameAt(0),
+      frameAt(4, { bids: [[6000, 112]] }),
+      frameAt(6, { bids: [[6000, 100]] }),
+    ]) {
+      state = updateLiveDomIcebergTracker(state, frame).state;
+    }
+    const ofiAt = (seconds: number) =>
+      readLiveDomOfiAt(state, base + seconds * 1000);
+    // Bid 12 -> 112 at 4 s, 112 -> 100 at 6 s.
+    expect(ofiAt(8)).toEqual({
+      ofi10s: 88,
+      ofiWindow: { coveredSeconds: 8, unknownSteps: 0 },
+    });
+    expect(ofiAt(13.9).ofi10s).toBe(88);
+    expect(ofiAt(14)).toEqual({
+      ofi10s: -12,
+      ofiWindow: { coveredSeconds: 10, unknownSteps: 0 },
+    });
+    expect(ofiAt(16).ofi10s).toBe(0);
   });
 });

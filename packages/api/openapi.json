@@ -150111,6 +150111,15 @@
                       ],
                       "type": "object"
                     },
+                    "volumeLimit": {
+                      "enum": [
+                        "none",
+                        "prices",
+                        "prints",
+                        "feed_start"
+                      ],
+                      "type": "string"
+                    },
                     "volumeSource": {
                       "enum": [
                         "streamed_tape",
@@ -150151,6 +150160,7 @@
                     "tapeFeed",
                     "tapeSeq",
                     "totals",
+                    "volumeLimit",
                     "volumeSource",
                     "windowSeconds"
                   ],
@@ -150984,6 +150994,15 @@
                                       ],
                                       "type": "object"
                                     },
+                                    "volumeLimit": {
+                                      "enum": [
+                                        "none",
+                                        "prices",
+                                        "prints",
+                                        "feed_start"
+                                      ],
+                                      "type": "string"
+                                    },
                                     "volumeSource": {
                                       "enum": [
                                         "streamed_tape",
@@ -151024,6 +151043,7 @@
                                     "tapeFeed",
                                     "tapeSeq",
                                     "totals",
+                                    "volumeLimit",
                                     "volumeSource",
                                     "windowSeconds"
                                   ],

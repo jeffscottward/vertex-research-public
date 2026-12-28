@@ -469,6 +469,32 @@ the CME book and tape, never a trade signal.
   and compact 375 px layout (`Bid`, `Price`, `Ask`, `Volume`), `3x` aggressive imbalance markers
   (`>= 15` contracts), server-side Reset vol (`since`), Lock axis + Re-center, Pause/Resume,
   hidden-tab auto-pause, exponential backoff, and keyboard row inspection.
+- **Order flow readings.** Design:
+  [vertex-orderflow-readings/design.md](designs/vertex-orderflow-readings/design.md). A strip on the
+  panel shows CVD (the window's net volume), VAMP (`microprice()` at the best prices), OFI (the
+  iceberg tracker's 10 s sum), the pressure gradient, and cancel-to-fill. The pressure gradient is
+  Σ((bid − ask) ÷ d) ÷ Σ((bid + ask) ÷ d), with d = 1 at each side's own best price and + 1 per tick
+  away, cut at the shorter side's range. "Book pressure" and "Book imbalance" use no distance
+  weights. The chart's order book view shows VAMP and the pressure gradient of its snapshot, with
+  d counted in steps of the shown prices for stocks (IBKR's `minTick` of a stock can be smaller than
+  its quotes).
+  Descriptive only: none of the five is tested as a trading signal.
+  - A named state with its cause (for example "Old book") replaces a number. All four: the stream is not live or the book is
+    recorded. VAMP, OFI and pressure gradient: the depth feed is not live, or the book is empty,
+    one-sided, crossed or older than 10 s. CVD and OFI: the tape is not live. CVD: a volume limit, or
+    no trade with a known side. OFI: no trade in the window, a locked book, or a 10 s window that is
+    not complete or holds a locked, one-sided or old book.
+  - Cancel-to-fill shows "No order data". IBKR depth sends one total size per price: no order IDs, order
+    counts or cancel events. It needs order-by-order data (for example Databento CME `mbo`), a paid
+    feed.
+  - `volumeLimit` in the frame says when the traded volume can miss trades: `prices` (the service
+    returns at most 200 prices), `prints` (at most 50,000 trades) or `feed_start` (every trade the
+    service received is inside the window). The CVD card then says "Incomplete" and the volume card "No net value". A gap after a
+    short reconnect or a contract roll inside the service is not reported by `/dom` (known limit).
+  - Every book reading can include orders that their owner never means to trade (spoofing).
+- **Silent connections.** The panel waits at most 10 s for the answer to its request and at most 10 s
+  for each stream event. After that it closes the connection and retries. "Reset vol" sends the server time of the newest event and is enabled
+  only on a live book.
 
 ## Liquidity heatmap (ES, NQ)
 

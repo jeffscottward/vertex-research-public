@@ -257,6 +257,16 @@ export type BboTickQuote = Readonly<{
   bookState: FlowLiveDomBookState;
 }>;
 
+/** True when the frame's book had an update in the last window; a missing time (NaN) is false. */
+const hasRecentDepth = (frame: FlowLiveDom): boolean =>
+  Date.parse(frame.capturedAt) - Date.parse(frame.depthFeed.lastAt ?? "") <=
+  FLOW_ICEBERG_WINDOW_SECONDS * 1000;
+
+const isNormalBbo = (bbo: BboTickQuote): boolean =>
+  bbo.bookState === "normal" &&
+  bbo.bestBidTick !== null &&
+  bbo.bestAskTick !== null;
+
 /** Cont-Kukanov-Stoikov (2014) 6-branch BBO order flow imbalance increment e_n on integer ticks. */
 export const computeCksOfiDelta = (
   prev: BboTickQuote,
@@ -376,12 +386,37 @@ export type LiveDomIcebergLevel = FlowLiquidityHeatmapIceberg &
     flowSampled: boolean;
   }>;
 
-export type LiveDomIcebergSnapshot = Readonly<{
-  byTick: ReadonlyMap<number, LiveDomIcebergLevel>;
-  flowSampled: boolean;
-  levels: readonly LiveDomIcebergLevel[];
-  ofi10s: number;
+/** How much of the 10 s OFI window was measured; separates a measured 0 from "not measured". */
+export type LiveDomOfiWindow = Readonly<{
+  /** Seconds from the start of the oldest kept step to the newest frame, at most 10. */
+  coveredSeconds: number;
+  /** Kept steps whose change is unknown: a locked, one-sided or old book before or after. */
+  unknownSteps: number;
 }>;
+
+/** True when the 10 s OFI sum is a measurement: a full window in which every step is known. */
+export const isOfiWindowMeasured = (window: LiveDomOfiWindow): boolean =>
+  window.coveredSeconds >= FLOW_ICEBERG_WINDOW_SECONDS &&
+  window.unknownSteps === 0;
+
+export type LiveDomOfi = Readonly<{
+  ofi10s: number;
+  ofiWindow: LiveDomOfiWindow;
+}>;
+
+export type LiveDomIcebergSnapshot = LiveDomOfi &
+  Readonly<{
+    byTick: ReadonlyMap<number, LiveDomIcebergLevel>;
+    flowSampled: boolean;
+    levels: readonly LiveDomIcebergLevel[];
+  }>;
+
+interface OfiSample {
+  delta: number;
+  fromMs: number;
+  known: boolean;
+  ms: number;
+}
 
 interface LiveTrackedEntry {
   displayedSamples: number[];
@@ -411,7 +446,7 @@ export interface LiveDomIcebergTrackerState {
   readonly lastBbo: BboTickQuote | null;
   readonly lastFrame: FlowLiveDom | null;
   readonly lastFrameMs: number | null;
-  readonly ofiSamples: Array<{ delta: number; ms: number }>;
+  readonly ofiSamples: OfiSample[];
   readonly prevRows: Map<number, LivePrevRowState>;
   readonly seededFrameCount: number;
 }
@@ -572,9 +607,57 @@ const finalizeLiveEntry = (
   };
 };
 
+const measureOfiWindow = (
+  samples: readonly OfiSample[],
+  nowMs: number
+): LiveDomOfiWindow => {
+  let oldestMs = nowMs;
+  let unknownSteps = 0;
+  for (const sample of samples) {
+    oldestMs = Math.min(oldestMs, sample.fromMs);
+    if (!sample.known) unknownSteps += 1;
+  }
+  return {
+    coveredSeconds: Math.min(
+      FLOW_ICEBERG_WINDOW_SECONDS,
+      (nowMs - oldestMs) / 1000
+    ),
+    unknownSteps,
+  };
+};
+
+/**
+ * The OFI of the last 10 s at a server time after the newest frame. A heartbeat means that the book
+ * did not change since that frame, so old steps leave the window and nothing is added.
+ */
+export const readLiveDomOfiAt = (
+  state: LiveDomIcebergTrackerState,
+  nowMs: number
+): LiveDomOfi => {
+  if (state.lastFrameMs === null) {
+    return { ofi10s: 0, ofiWindow: { coveredSeconds: 0, unknownSteps: 0 } };
+  }
+  const cutoffMs = nowMs - FLOW_ICEBERG_WINDOW_SECONDS * 1000;
+  const quiet: OfiSample = {
+    delta: 0,
+    fromMs: state.lastFrameMs,
+    known: true,
+    ms: nowMs,
+  };
+  const samples = [
+    ...state.ofiSamples.filter((sample) => sample.ms > cutoffMs),
+    quiet,
+  ];
+  return {
+    ofi10s: round2(samples.reduce((sum, sample) => sum + sample.delta, 0)),
+    ofiWindow: measureOfiWindow(samples, nowMs),
+  };
+};
+
 const buildLiveSnapshot = (
   state: LiveDomIcebergTrackerState,
-  profile: FlowIcebergSymbolProfile
+  profile: FlowIcebergSymbolProfile,
+  nowMs: number
 ): LiveDomIcebergSnapshot => {
   const flowSampled = state.seededFrameCount >= 2;
   const ofi10s = flowSampled
@@ -598,7 +681,13 @@ const buildLiveSnapshot = (
       byTick.set(level.tickIndex, level);
     }
   }
-  return { byTick, flowSampled, levels: capped, ofi10s };
+  return {
+    byTick,
+    flowSampled,
+    levels: capped,
+    ofi10s,
+    ofiWindow: measureOfiWindow(state.ofiSamples, nowMs),
+  };
 };
 
 const seedTouchSide = (
@@ -803,12 +892,15 @@ const pruneLiveCandidates = (
   }
 };
 
-const EMPTY_LIVE_SNAPSHOT: LiveDomIcebergSnapshot = Object.freeze({
-  byTick: new Map<number, LiveDomIcebergLevel>(),
-  flowSampled: false,
-  levels: [],
-  ofi10s: 0,
-});
+/** Snapshot before the first eligible frame and after a tracker restart. */
+export const EMPTY_LIVE_DOM_ICEBERG_SNAPSHOT: LiveDomIcebergSnapshot =
+  Object.freeze({
+    byTick: new Map<number, LiveDomIcebergLevel>(),
+    flowSampled: false,
+    levels: [],
+    ofi10s: 0,
+    ofiWindow: Object.freeze({ coveredSeconds: 0, unknownSteps: 0 }),
+  });
 
 /**
  * Advances the Live DOM client iceberg tracker with one incoming FlowLiveDom frame.
@@ -824,7 +916,7 @@ export const updateLiveDomIcebergTracker = (
   const nowMs = Date.parse(frame.capturedAt);
   if (!(isLiveDomEligible(frame) && Number.isFinite(nowMs))) {
     return {
-      snapshot: EMPTY_LIVE_SNAPSHOT,
+      snapshot: EMPTY_LIVE_DOM_ICEBERG_SNAPSHOT,
       state: createLiveDomIcebergTracker(),
     };
   }
@@ -862,13 +954,19 @@ export const updateLiveDomIcebergTracker = (
       seededFrameCount: 1,
     };
     return {
-      snapshot: buildLiveSnapshot(seededState, profile),
+      snapshot: buildLiveSnapshot(seededState, profile, nowMs),
       state: seededState,
     };
   }
 
   ofiSamples.push({
     delta: computeCksOfiDelta(lastBbo, nextBbo),
+    fromMs: Date.parse(baseState.lastFrame.capturedAt),
+    known:
+      isNormalBbo(lastBbo) &&
+      isNormalBbo(nextBbo) &&
+      hasRecentDepth(baseState.lastFrame) &&
+      hasRecentDepth(frame),
     ms: nowMs,
   });
   const rowTicks = new Set<number>();
@@ -890,7 +988,7 @@ export const updateLiveDomIcebergTracker = (
     seededFrameCount: baseState.seededFrameCount + 1,
   };
   return {
-    snapshot: buildLiveSnapshot(nextState, profile),
+    snapshot: buildLiveSnapshot(nextState, profile, nowMs),
     state: nextState,
   };
 };

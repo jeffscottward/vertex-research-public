@@ -10,15 +10,20 @@
 "use client";
 
 import {
+  buildLiveDomReadings,
   createLiveDomIcebergTracker,
+  EMPTY_LIVE_DOM_ICEBERG_SNAPSHOT,
+  FLOW_MICROSTRUCTURE_STALE_SECONDS,
   type FlowIcebergZone,
   type FlowLiveDom,
   type FlowLiveDomCadenceMs,
   type FlowLiveDomStreamEvent,
   type FlowLiveDomWindowSeconds,
   isLiveDomEligible,
+  type LiveDomOfi,
   type LiveDomIcebergSnapshot,
   type LiveDomIcebergTrackerState,
+  readLiveDomOfiAt,
   updateLiveDomIcebergTracker,
 } from "@darkfactory/api";
 import {
@@ -68,8 +73,11 @@ import {
   liveDomTitle,
   shouldResetDomClientState,
 } from "../../../features/flow/live-dom-view-model.ts";
+import { buildLiveDomReadingCards } from "../../../features/flow/order-flow-readings-view-model.ts";
+import { withSilenceLimit } from "../../../features/flow/stream-silence.ts";
 import type { FlowSymbol } from "../../../features/flow/view-model.ts";
 import { TerminalSelect } from "../terminal-controls.tsx";
+import { OrderFlowReadingsStrip } from "./order-flow-readings-strip.tsx";
 
 export interface LiveDomStreamGateway {
   readonly liveDomStream: (
@@ -501,21 +509,25 @@ export const FlowLiveDomPanel = ({
   );
   const { phase, context: streamCtx } = streamState;
   const paused = phase === "paused";
+  const delivering = phase === "streaming" || phase === "reconnecting";
+  // A pause freezes the ladder: the readings keep the state they had, also when it was "not live".
+  const [deliveringAtPause, setDeliveringAtPause] = useState(false);
   const { errorAtMs, errorMessage, pausedAtMs, retryInMs } = streamCtx;
   const [lockedCenterTick, setLockedCenterTick] = useState<number | null>(null);
   const [selectedTick, setSelectedTick] = useState<number | null>(null);
 
   const [frame, setFrame] = useState<FlowLiveDom | null>(null);
+  // Newest server time received (frame or heartbeat); an unchanged book gets old without a frame.
+  const [asOfMs, setAsOfMs] = useState(0);
+  // Cadence of the shown frames; the selector can already hold the next one.
+  const [frameCadenceMs, setFrameCadenceMs] = useState(cadenceMs);
   const [prevBookSizes, setPrevBookSizes] = useState<BookSizesByTick | null>(
     null
   );
   const [icebergSnapshot, setIcebergSnapshot] =
-    useState<LiveDomIcebergSnapshot>({
-      byTick: new Map(),
-      flowSampled: false,
-      levels: [],
-      ofi10s: 0,
-    });
+    useState<LiveDomIcebergSnapshot>(EMPTY_LIVE_DOM_ICEBERG_SNAPSHOT);
+
+  const [ofi, setOfi] = useState<LiveDomOfi>(EMPTY_LIVE_DOM_ICEBERG_SNAPSHOT);
 
   const prevFrameRef = useRef<FlowLiveDom | null>(null);
   const icebergTrackerRef = useRef<LiveDomIcebergTrackerState>(
@@ -540,13 +552,10 @@ export const FlowLiveDomPanel = ({
     prevFrameRef.current = null;
     icebergTrackerRef.current = createLiveDomIcebergTracker();
     setFrame(null);
+    setAsOfMs(0);
     setPrevBookSizes(null);
-    setIcebergSnapshot({
-      byTick: new Map(),
-      flowSampled: false,
-      levels: [],
-      ofi10s: 0,
-    });
+    setIcebergSnapshot(EMPTY_LIVE_DOM_ICEBERG_SNAPSHOT);
+    setOfi(EMPTY_LIVE_DOM_ICEBERG_SNAPSHOT);
     setLockedCenterTick(null);
     setSelectedTick(null);
     dispatchStream({ type: "RESET_SYMBOL" });
@@ -566,15 +575,20 @@ export const FlowLiveDomPanel = ({
       while (!signal.aborted) {
         let nextDelayMs = 250;
         try {
-          const stream = await gateway.liveDomStream(
-            {
-              cadenceMs,
-              rows: 10,
-              ...(since === null ? {} : { since }),
-              symbol: domSymbol,
-              windowSeconds,
-            },
-            { signal }
+          const stream = withSilenceLimit(
+            (connection) =>
+              gateway.liveDomStream(
+                {
+                  cadenceMs,
+                  rows: 10,
+                  ...(since === null ? {} : { since }),
+                  symbol: domSymbol,
+                  windowSeconds,
+                },
+                { signal: connection }
+              ),
+            FLOW_MICROSTRUCTURE_STALE_SECONDS * 1000,
+            signal
           );
 
           for await (const event of stream) {
@@ -598,9 +612,15 @@ export const FlowLiveDomPanel = ({
               );
               icebergTrackerRef.current = tracked.state;
               setIcebergSnapshot(tracked.snapshot);
+              setOfi(tracked.snapshot);
               setFrame(event.frame);
+              setAsOfMs(Date.parse(event.frame.capturedAt));
+              setFrameCadenceMs(cadenceMs);
               dispatchStream({ type: "FRAME_RECEIVED" });
             } else if (event.type === "heartbeat") {
+              const atMs = Date.parse(event.at);
+              setAsOfMs(atMs);
+              setOfi(readLiveDomOfiAt(icebergTrackerRef.current, atMs));
               dispatchStream({ type: "HEARTBEAT_RECEIVED" });
             } else {
               nextDelayMs = event.retryAfterMs;
@@ -660,18 +680,23 @@ export const FlowLiveDomPanel = ({
     [frame, icebergSnapshot, lockedCenterTick, prevBookSizes]
   );
 
-  const icebergItems = useMemo(
-    () =>
-      frame === null
-        ? []
-        : buildLiveDomIcebergSummary(icebergSnapshot, frame.minTick),
-    [frame, icebergSnapshot]
-  );
-
   const kpis = useMemo(
     () => (frame === null ? [] : buildLiveDomKpis(frame)),
     [frame]
   );
+  const streamLive = paused ? deliveringAtPause : delivering;
+  const { icebergItems, readingCards } = useMemo(() => {
+    if (frame === null) return { icebergItems: [], readingCards: [] };
+    const readings = buildLiveDomReadings({ asOfMs, frame, ofi, streamLive });
+    return {
+      icebergItems: buildLiveDomIcebergSummary(
+        icebergSnapshot,
+        frame.minTick,
+        readings.ofi
+      ),
+      readingCards: buildLiveDomReadingCards(readings, frame, frameCadenceMs),
+    };
+  }, [asOfMs, frame, frameCadenceMs, icebergSnapshot, ofi, streamLive]);
   const statusBanner = useMemo(
     () =>
       buildLiveDomStatusBanner({
@@ -705,14 +730,18 @@ export const FlowLiveDomPanel = ({
     if (paused) {
       dispatchStream({ tabHidden, type: "RESUME" });
     } else {
+      setDeliveringAtPause(delivering);
       dispatchStream({ atMs: now(), type: "PAUSE" });
     }
   };
 
+  // The service compares the start time with its own clock, so the reset sends the server time of the
+  // newest event. That time is current only while a live book arrives.
+  const canReset = delivering && frame?.source === "live_stream";
   const handleToggleReset = () => {
     setSinceState({
       symbol: domSymbol,
-      value: since === null ? Math.max(1, Math.floor(now() / 1000)) : null,
+      value: since === null ? Math.floor(asOfMs / 1000) : null,
     });
   };
 
@@ -842,6 +871,7 @@ export const FlowLiveDomPanel = ({
             aria-pressed={since !== null}
             className="min-h-11"
             data-live-dom-reset=""
+            disabled={since === null && !canReset}
             onClick={handleToggleReset}
             size="sm"
             variant={since === null ? "outline" : "secondary"}
@@ -902,6 +932,15 @@ export const FlowLiveDomPanel = ({
             ))}
           </dl>
         ) : null}
+
+        {frame === null ? null : (
+          <OrderFlowReadingsStrip
+            bookAt={
+              frame.source === "live_stream" ? frame.depthFeed.lastAt : null
+            }
+            cards={readingCards}
+          />
+        )}
 
         {frame === null ? null : (
           <IcebergStrip

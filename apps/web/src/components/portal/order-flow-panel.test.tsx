@@ -692,6 +692,44 @@ describe("OrderFlowPanel edge states", () => {
     expect(alert).not.toContain("last successful request");
   });
 
+  it("adds VAMP and pressure gradient to the book, or names the state that hides them", async () => {
+    const lineOf = async (over: Partial<MarketDepthOutput>) => {
+      const container = await render(
+        gateways({ depth: async () => ({ ...depthOutput(), ...over }) })
+      );
+      await click(button(container, "Load order flow"));
+      await click(tab(container, "book"));
+      return container.querySelector("[data-book-indicators]")?.textContent;
+    };
+    // (100 x 3 + 100.02 x 4) / 7; both sides are cut at the 1-tick reach of the bids.
+    expect(await lineOf({})).toBe(
+      "At this snapshot: VAMP 100.011 (0.001 above mid) · pressure gradient +0.14 (more bids near the price, best prices only)"
+    );
+    // A stock's minTick can be smaller than its quote step; a future's cannot.
+    const deeper = {
+      bids: [
+        { price: 100, size: 4, venue: "BATS" },
+        { price: 99.99, size: 4, venue: "BATS" },
+      ],
+      minTick: 0.0001,
+    };
+    expect(await lineOf(deeper)).toContain("2 × 0.01 each side");
+    for (const secType of ["FUT", "CONTFUT"] as const) {
+      expect(
+        await lineOf({
+          ...deeper,
+          request: { ...depthOutput().request, secType },
+        })
+      ).toContain("101 × 0.0001 each side");
+    }
+    expect(await lineOf({ cache })).toBe(
+      "No VAMP or pressure gradient: stale snapshot (the cache holds an old snapshot)"
+    );
+    expect(await lineOf({ minTick: null })).toContain("no tick size");
+    expect(await lineOf({ bids: [] })).toContain("one-sided book");
+    expect(await lineOf({ asks: [], bids: [] })).toBeUndefined();
+  });
+
   it("handles a one-sided futures book with zero sizes and no venues", async () => {
     const gates = gateways({
       depth: async () => ({
