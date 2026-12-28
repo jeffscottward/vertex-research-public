@@ -84,7 +84,7 @@ export const abortableSleep: SleepFn = (ms, signal) =>
 
 /** Composite deduplication key so state, contract, or source transitions always emit a frame. */
 export const liveDomFrameKey = (frame: FlowLiveDom): string =>
-  `${frame.contract ?? ""}:${frame.source}:${frame.depthFeed.state}:${frame.tapeFeed.state}:${frame.depthUpdates}:${frame.tapeSeq}:${frame.totals.tradedTotal}:${frame.totals.tradedBuy}:${frame.totals.tradedSell}:${frame.pocPrice ?? ""}`;
+  `${frame.contract ?? ""}:${frame.source}:${frame.depthFeed.state}:${frame.tapeFeed.state}:${frame.depthUpdates}:${frame.tapeSeq}:${frame.totals.tradedTotal}:${frame.totals.tradedBuy}:${frame.totals.tradedSell}:${frame.pocPrice ?? ""}:${frame.volumeLimit}:${frame.tapeCoveredSince ?? ""}`;
 
 const contractNameOf = (dom: MarketDom): string | null => {
   const local = dom.contract?.localSymbol?.trim();
@@ -128,6 +128,7 @@ const buildFromMarketDom = (dom: MarketDom): FlowLiveDom =>
     tapeSeq: dom.tapeSeq,
     volumeByPrice: dom.volumeByPrice,
     volumeSource: dom.volumeByPrice.length > 0 ? "streamed_tape" : "none",
+    volumeTotals: dom.volumeTotals ?? null,
     windowSeconds: dom.windowSeconds,
   });
 
@@ -347,6 +348,7 @@ const readRecordedFallback = async (
     tapeSeq: liveDom?.tapeSeq ?? 0,
     volumeByPrice,
     volumeSource,
+    volumeTotals: useLiveTape ? (liveDom.volumeTotals ?? null) : null,
     windowSeconds: input.windowSeconds,
   });
 };

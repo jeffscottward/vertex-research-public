@@ -106,6 +106,7 @@ describe("flow.liveDom and flow.liveDomStream contracts", () => {
       tapeSeq: 2,
       volumeByPrice: [[6012.5, 3, 0, 0, 1]],
       volumeSource: "streamed_tape",
+      volumeTotals: null,
       windowSeconds: 900,
     });
 

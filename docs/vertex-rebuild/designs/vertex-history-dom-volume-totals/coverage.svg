@@ -1,0 +1,114 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1200 430"
+  role="img"
+  aria-label="The volume window is complete when the trade feed started before it. It is incomplete when the feed started inside it"
+  font-family="Public Sans, Segoe UI, sans-serif"
+>
+  <rect width="1200" height="430" fill="#0b0d10" />
+  <defs>
+    <g id="plug" fill="none" stroke-width="4" stroke-linecap="round">
+      <path
+        d="M0 0 h16 M16 -12 v24 M16 -12 h14 a12 12 0 0 1 0 24 h-14 M42 -5 h10 M42 5 h10"
+      />
+    </g>
+  </defs>
+  <g id="r1">
+    <text x="40" y="46" fill="#6fbf8b" font-size="22" font-weight="700">
+      Complete
+    </text>
+    <line
+      x1="40"
+      y1="120"
+      x2="1160"
+      y2="120"
+      stroke="#2b3038"
+      stroke-width="3"
+    />
+    <rect
+      x="240"
+      y="106"
+      width="900"
+      height="28"
+      rx="6"
+      fill="#6fbf8b"
+      opacity="0.35"
+    />
+    <use href="#plug" x="176" y="120" stroke="#6fbf8b" />
+    <text x="240" y="162" fill="#a9adb5" font-size="16">feed start</text>
+    <rect
+      x="700"
+      y="84"
+      width="440"
+      height="72"
+      rx="8"
+      fill="none"
+      stroke="#d8a93a"
+      stroke-width="3"
+    />
+    <text x="700" y="74" fill="#d8a93a" font-size="16">30m window</text>
+    <text x="1140" y="182" fill="#a9adb5" font-size="16" text-anchor="end">
+      now
+    </text>
+    <path
+      d="M610 118 l10 12 l22 -26"
+      transform="translate(290 0)"
+      fill="none"
+      stroke="#e8e6e0"
+      stroke-width="5"
+    />
+  </g>
+  <g id="r2">
+    <text x="40" y="256" fill="#e0685a" font-size="22" font-weight="700">
+      Incomplete
+    </text>
+    <line
+      x1="40"
+      y1="330"
+      x2="1160"
+      y2="330"
+      stroke="#2b3038"
+      stroke-width="3"
+    />
+    <rect
+      x="240"
+      y="316"
+      width="430"
+      height="28"
+      rx="6"
+      fill="#6fbf8b"
+      opacity="0.18"
+    />
+    <path
+      d="M690 312 l14 12 l-14 12 l14 12 M716 312 l14 12 l-14 12 l14 12"
+      fill="none"
+      stroke="#e0685a"
+      stroke-width="4"
+    />
+    <rect
+      x="860"
+      y="316"
+      width="280"
+      height="28"
+      rx="6"
+      fill="#6fbf8b"
+      opacity="0.35"
+    />
+    <use href="#plug" x="796" y="330" stroke="#6fbf8b" />
+    <text x="860" y="386" fill="#a9adb5" font-size="16">new feed start</text>
+    <rect
+      x="700"
+      y="294"
+      width="440"
+      height="72"
+      rx="8"
+      fill="none"
+      stroke="#d8a93a"
+      stroke-width="3"
+    />
+    <text x="700" y="284" fill="#d8a93a" font-size="16">30m window</text>
+    <text x="1140" y="392" fill="#a9adb5" font-size="16" text-anchor="end">
+      now
+    </text>
+  </g>
+</svg>

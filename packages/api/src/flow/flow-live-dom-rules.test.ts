@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   FLOW_LIVE_DOM_MAX_LEVELS,
+  FLOW_LIVE_DOM_MAX_VOLUME_PRICES,
   FLOW_LIVE_DOM_RULES_VERSION,
   FLOW_LIVE_DOM_VERSION,
 } from "../contracts/flow.ts";
@@ -12,6 +13,7 @@ import {
   canonicalDomTickIndex,
   FLOW_LIVE_DOM_IMBALANCE_MIN_CONTRACTS,
   FLOW_LIVE_DOM_IMBALANCE_RATIO,
+  type LiveDomVolumeTotals,
 } from "./flow-live-dom-rules.ts";
 
 const baseInput = (
@@ -56,6 +58,7 @@ const baseInput = (
     [6012.0, 310, 290, 0, 42],
   ],
   volumeSource: "streamed_tape",
+  volumeTotals: null,
   windowSeconds: 900,
   ...over,
 });
@@ -328,5 +331,65 @@ describe("buildFlowLiveDom", () => {
         volumeSource: "large_trades_only",
       })
     ).toBe("none");
+  });
+
+  describe("with the totals of the history service", () => {
+    const WINDOW_START = Date.parse("2026-11-24T14:15:00.000Z") / 1000;
+    const withTotals = (
+      totals: Partial<LiveDomVolumeTotals> = {},
+      over: Parameters<typeof baseInput>[0] = {}
+    ) =>
+      buildFlowLiveDom(
+        baseInput({
+          volumeTotals: {
+            buy: 9000.5,
+            coveredSince: WINDOW_START,
+            sell: 8000,
+            trades: 12_000,
+            unsigned: 40,
+            windowStart: WINDOW_START,
+            ...totals,
+          },
+          ...over,
+        })
+      );
+
+    it("shows the complete totals when more than 200 prices traded", () => {
+      const volumeByPrice = Array.from(
+        { length: FLOW_LIVE_DOM_MAX_VOLUME_PRICES },
+        (_, index) => [6000 + index * 0.25, 10, 5, 0, 3] as const
+      );
+      const out = withTotals({}, { volumeByPrice });
+      expect(out.volumeLimit).toBe("none");
+      expect(out.totals).toMatchObject({
+        tradedBuy: 9000.5,
+        tradedDelta: 1000.5,
+        tradedSell: 8000,
+        tradedTotal: 17_040.5,
+        tradedUnsigned: 40,
+        trades: 12_000,
+      });
+      expect(out.tapeCoveredSince).toBe("2026-11-24T14:15:00.000Z");
+      expect(out.rows.every((row) => row.tradedTotal <= 15)).toBe(true);
+    });
+
+    it("needs a trade stream that started at or before the window", () => {
+      const limitOf = (coveredSince: number | null) =>
+        withTotals({ coveredSince, trades: 60_000 }).volumeLimit;
+      expect(limitOf(WINDOW_START - 1)).toBe("none");
+      expect(limitOf(WINDOW_START)).toBe("none");
+      expect(limitOf(WINDOW_START + 1)).toBe("feed_start");
+      expect(limitOf(null)).toBe("feed_start");
+      expect(withTotals({ coveredSince: null }).tapeCoveredSince).toBeNull();
+    });
+
+    it("keeps a window without trades at zero", () => {
+      const out = withTotals(
+        { buy: 0, sell: 0, trades: 0, unsigned: 0 },
+        { tapeSeq: 0, volumeByPrice: [], volumeSource: "none" }
+      );
+      expect(out.volumeLimit).toBe("none");
+      expect(out.totals.tradedTotal).toBe(0);
+    });
   });
 });

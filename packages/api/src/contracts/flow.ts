@@ -2128,7 +2128,7 @@ export const FLOW_LIVE_DOM_VOLUME_LIMITS = [
 ] as const;
 /** vertex-history /dom returns at most this many traded prices (DOM_MAX_VOLUME_LEVELS). */
 export const FLOW_LIVE_DOM_MAX_VOLUME_PRICES = 200;
-/** vertex-history /dom counts at most this many trades (DOM_MAX_PRINTS). */
+/** vertex-history /dom before 1.12.0 counted at most this many trades. */
 export const FLOW_LIVE_DOM_MAX_VOLUME_PRINTS = 50_000;
 export const FLOW_LIVE_DOM_BOOK_STATES = [
   "normal",
@@ -2300,6 +2300,8 @@ export const FlowLiveDomSchema = z
     spread: z.number().finite().nullable(),
     spreadTicks: z.number().int().nullable(),
     symbol: z.enum(FLOW_TAPE_SYMBOLS),
+    /** First second of the unbroken trade stream; null when it is not known. */
+    tapeCoveredSince: timestamp.nullable(),
     tapeFeed: FlowLiveDomFeedSchema,
     tapeSeq: z.number().int().nonnegative(),
     totals: FlowLiveDomTotalsSchema,

@@ -1678,6 +1678,45 @@ describe("fetchMarketDom", () => {
     expect(parsed.receivedAt).toBe(at.toISOString());
     expect(parsed.depthStream.error).not.toContain("U1234567");
     expect(parsed.tapeStream.error).not.toContain("DU987654");
+    expect(parsed.volumeTotals).toBeUndefined();
+
+    const volumeTotals = {
+      buy: 30,
+      coveredSince: null,
+      sell: 10,
+      trades: 4,
+      unsigned: 0,
+      windowStart: 1_763_993_700,
+    };
+    const parseTotals = (totals: unknown) =>
+      fetchMarketDom(
+        config,
+        { rows: 10, symbol: "ES", windowSeconds: 900 },
+        {
+          fetch: vi.fn(
+            async () =>
+              new Response(
+                JSON.stringify({ ...payload, volumeTotals: totals }),
+                {
+                  headers: { "content-type": "application/json" },
+                  status: 200,
+                }
+              )
+          ),
+        }
+      );
+    expect((await parseTotals(volumeTotals)).volumeTotals).toEqual(
+      volumeTotals
+    );
+    const { coveredSince: _coveredSince, ...withoutStart } = volumeTotals;
+    for (const wrong of [
+      withoutStart,
+      null,
+      { ...volumeTotals, buy: -1 },
+      { ...volumeTotals, more: 1 },
+    ]) {
+      await expect(parseTotals(wrong)).rejects.toBeInstanceOf(MarketDataError);
+    }
 
     const notFound = await fetchMarketDom(
       config,

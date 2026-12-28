@@ -115,6 +115,7 @@ const makeFrame = (
       [6012.0, 300, 250, 50, 42],
     ],
     volumeSource: "streamed_tape",
+    volumeTotals: null,
     windowSeconds: 900,
     ...over,
   });

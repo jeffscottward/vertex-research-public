@@ -40,6 +40,7 @@ import {
   foldPutCallDays,
   foldPutCallSession,
   foldStrikeHeatmap,
+  type LiveDomVolumeLevelInput,
   OFF_EXCHANGE_LEVELS_RULES,
   type OffExchangeEventRow,
   type OffExchangeFinraRow,
@@ -1733,6 +1734,14 @@ export const labFlowLiveDom = (
     Date.parse("2026-10-30T15:00:00.000Z") - secondsAgo * 1000
   ).toISOString();
   const scale = since === null ? 1 : 0.25;
+  const volumeByPrice: LiveDomVolumeLevelInput[] = [
+    [baseBid + 0.75, Math.round(168 * scale), Math.round(84 * scale), 0, 14],
+    [baseBid + 0.5, Math.round(110 * scale), Math.round(72 * scale), 0, 11],
+    [baseBid + 0.25, Math.round(240 * scale), Math.round(60 * scale), 0, 24],
+    [baseBid, Math.round(45 * scale), Math.round(195 * scale), 0, 19],
+    [baseBid - 0.25, Math.round(310 * scale), Math.round(290 * scale), 0, 42],
+    [baseBid - 0.5, Math.round(125 * scale), Math.round(140 * scale), 0, 16],
+  ];
   return buildFlowLiveDom({
     asks: [
       [baseBid + 0.25, askSize],
@@ -1773,15 +1782,16 @@ export const labFlowLiveDom = (
       state: "live",
     },
     tapeSeq: isEs ? 300 : 200,
-    volumeByPrice: [
-      [baseBid + 0.75, Math.round(168 * scale), Math.round(84 * scale), 0, 14],
-      [baseBid + 0.5, Math.round(110 * scale), Math.round(72 * scale), 0, 11],
-      [baseBid + 0.25, Math.round(240 * scale), Math.round(60 * scale), 0, 24],
-      [baseBid, Math.round(45 * scale), Math.round(195 * scale), 0, 19],
-      [baseBid - 0.25, Math.round(310 * scale), Math.round(290 * scale), 0, 42],
-      [baseBid - 0.5, Math.round(125 * scale), Math.round(140 * scale), 0, 16],
-    ],
+    volumeByPrice,
     volumeSource: "streamed_tape",
+    volumeTotals: {
+      buy: volumeByPrice.reduce((sum, [, buy]) => sum + buy, 0),
+      coveredSince: Date.parse("2026-10-30T13:30:01.000Z") / 1000,
+      sell: volumeByPrice.reduce((sum, [, , sell]) => sum + sell, 0),
+      trades: volumeByPrice.reduce((sum, [, , , , trades]) => sum + trades, 0),
+      unsigned: 0,
+      windowStart: Math.max(Date.parse(at) / 1000 - windowSeconds, since ?? 0),
+    },
     windowSeconds,
   });
 };

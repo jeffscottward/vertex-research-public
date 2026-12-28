@@ -68,6 +68,7 @@ const makeFrame = (
       [6012.0, 310, 290, 0, 42],
     ],
     volumeSource: "streamed_tape",
+    volumeTotals: null,
     windowSeconds: 900,
     ...over,
   });
@@ -273,6 +274,30 @@ describe("live-dom-view-model", () => {
     ).toBe(
       "0 prints in active window · Trade feed may have started inside this window"
     );
+  });
+
+  it("names the start of the trade feed next to the volume", () => {
+    const detail = (over: Partial<FlowLiveDom>) =>
+      buildLiveDomKpis({
+        ...makeFrame(),
+        tapeCoveredSince: "2026-11-24T13:53:58.000Z",
+        volumeLimit: "none",
+        ...over,
+      })[3]?.detail;
+    expect(detail({})).toBe(
+      "Net +90 · POC 6012.00 · Trade feed complete since 08:53:58 ET"
+    );
+    // Another New York day than the frame: the date comes first.
+    expect(detail({ tapeCoveredSince: "2026-11-24T04:59:59.000Z" })).toContain(
+      "complete since 2026-11-23 23:59:59 ET"
+    );
+    expect(detail({ volumeLimit: "feed_start" })).toBe(
+      "No net value · POC 6012.00 · Trade feed complete only since 08:53:58 ET, inside this window"
+    );
+    // Without a live feed the start says nothing about now.
+    expect(
+      detail({ tapeFeed: { error: null, lastAt: null, state: "down" } })
+    ).toBe("No net value · POC 6012.00 · Trade feed is not live");
   });
 
   it("calls the volume since-reset only while the reset is inside the window", () => {
