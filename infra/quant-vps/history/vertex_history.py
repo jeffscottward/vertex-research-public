@@ -715,13 +715,12 @@ def halted_value(value):
 
 def venue_market_rules(details):
     """{venue: market rule id, or None when it is not a rule id} of ContractDetails (marketRuleIds has the order of
-    validExchanges); empty when the two lists do not match."""
-    exchanges = str(getattr(details, "validExchanges", "") or "").split(",")
-    rules = str(getattr(details, "marketRuleIds", "") or "").split(",")
-    if len(exchanges) != len(rules):
+    validExchanges); empty when the two lists do not match or a venue has no name or is there twice."""
+    venues = [venue.strip() for venue in str(getattr(details, "validExchanges", "") or "").split(",")]
+    rules = [rule.strip() for rule in str(getattr(details, "marketRuleIds", "") or "").split(",")]
+    if len(venues) != len(rules) or "" in venues or len(set(venues)) != len(venues):
         return {}
-    return {exchange.strip(): int(rule) if MARKET_RULE_RE.fullmatch(rule.strip()) else None
-            for exchange, rule in zip(exchanges, rules)}
+    return {venue: int(rule) if MARKET_RULE_RE.fullmatch(rule) else None for venue, rule in zip(venues, rules)}
 
 
 def order_market_rules(details, option):
@@ -3168,6 +3167,8 @@ class IbGateway:
             rules = order_market_rules(rows[0], spec.secType == "OPT") or []
             bands = [self._market_rule(rule, remaining) for rule in rules]
             increments = coarsest_increments(bands) if bands and None not in bands else None
+            if increments is None:
+                self.log("ib_increment_unknown", symbol=spec.symbol, rules=",".join(map(str, rules)) or None)
         except IbError as e:
             if e.kind == "unavailable":
                 raise

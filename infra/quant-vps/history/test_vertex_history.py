@@ -2896,13 +2896,20 @@ class OrderMarketTest(unittest.TestCase):
                    {"rules": {32: CENT, 109: [(-1.0, 0.01), (0.0, 0.05)]}}, {"rules": {32: [(0.0, 0.02)], 109: PENNY}},
                    {"exchanges": "AMEX,CBOE", "rule_ids": "109,109"}, {"exchanges": "SMART", "rule_ids": "32"},
                    {"exchanges": "SMART,IBUSOPT", "rule_ids": "32,32"}, {"rule_ids": "32"},
-                   {"rule_ids": "x,109,109,32,32"}, {"rule_ids": "32,109,,32,32"},
+                   {"rule_ids": "32,109,109"}, {"exchanges": "SMART,CBOE,CBOE", "rule_ids": "32,x,109"},
+                   {"exchanges": "SMART,", "rule_ids": "32,32"}, {"rule_ids": "x,109,109,32,32"}, {"rule_ids": "32,109,,32,32"},
                    {"exchanges": None, "rule_ids": None}):
             svc, gw, _c = order_market_service(slow={"reqMarketRule": (0, False)}, **kw)
             with mock.patch.object(vh, "IB_TIMEOUT", 0.01):
                 status, body = svc.order_market(q(symbol="SPY", legs=LEG))
             self.assertEqual((status, body["legs"][0]["increments"], body["legs"][0]["error"]), (200, None, None), kw)
             self.assertIsNone(gw.market_rule_pending)
+
+    def test_unknown_step_is_logged_with_its_rules(self):
+        svc, gw, _c = order_market_service(rules={32: [(0.0, 0.02)], 109: PENNY})
+        with mock.patch.object(gw, "log") as log:
+            svc.order_market(q(symbol="SPY", legs=LEG))
+        log.assert_any_call("ib_increment_unknown", symbol="SPY", rules="32,109")
 
     def test_increments_and_rules_are_kept_for_a_day(self):
         svc, gw, c = order_market_service()
