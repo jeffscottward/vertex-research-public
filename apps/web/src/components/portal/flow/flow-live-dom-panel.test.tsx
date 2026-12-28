@@ -235,7 +235,8 @@ describe("FlowLiveDomPanel", () => {
     await flushMicrotasks();
     expect(liveDomStream).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        since: Math.floor(Date.parse("2026-11-24T14:30:10.000Z") / 1000),
+        // Server time of the newest event, not the browser clock (14:30:10).
+        since: Math.floor(Date.parse("2026-11-24T14:30:00.000Z") / 1000),
         symbol: "ES",
       }),
       expect.anything()
@@ -394,6 +395,10 @@ describe("FlowLiveDomPanel", () => {
     expect(
       container.querySelector("[data-live-dom-empty]")?.textContent
     ).toContain("Connecting to ES live DOM stream");
+    expect(
+      container.querySelector<HTMLButtonElement>("[data-live-dom-reset]")
+        ?.disabled
+    ).toBe(true);
     await act(async () => root.unmount());
     roots.pop();
     rejectors[0]?.(new Error("aborted after unmount"));
@@ -571,5 +576,167 @@ describe("FlowLiveDomPanel", () => {
     expect(
       container.querySelector("[data-live-dom-icebergs]")?.textContent
     ).toContain("No active iceberg inferred");
+  });
+
+  const T0 = Date.parse("2026-11-24T14:30:00.000Z");
+  const at = (seconds: number) => new Date(T0 + seconds * 1000).toISOString();
+  const frameAt = (
+    seconds: number,
+    over: Parameters<typeof makeFrame>[0] = {}
+  ): FlowLiveDomStreamEvent => ({
+    frame: makeFrame({
+      capturedAt: at(seconds),
+      depthFeed: { error: null, lastAt: at(seconds), state: "live" },
+      tapeSeq: 5000,
+      ...over,
+    }),
+    type: "frame",
+  });
+  const readingsOf = (container: HTMLElement) =>
+    Object.fromEntries(
+      [
+        ...container.querySelectorAll<HTMLElement>("[data-order-flow-reading]"),
+      ].map((card) => [
+        card.dataset["orderFlowReading"],
+        [...card.querySelectorAll("dd")].map((dd) => dd.textContent),
+      ])
+    );
+  const button = (container: HTMLElement, name: "pause" | "reset") =>
+    container.querySelector<HTMLButtonElement>(`[data-live-dom-${name}]`)!;
+
+  it("shows the five order flow readings of a live book", async () => {
+    const liveDomStream = vi.fn<LiveDomStreamGateway["liveDomStream"]>(
+      async (_input, options) =>
+        streamOf(
+          [
+            frameAt(-10, {
+              asks: [[6012.5, 30]],
+              bids: [[6012.25, 100]],
+            }),
+            frameAt(0),
+          ],
+          options?.signal
+        )
+    );
+    const { container } = await mount(
+      <FlowLiveDomPanel gateway={{ liveDomStream }} symbol="ES" />
+    );
+    await flushMicrotasks(12);
+    const readings = readingsOf(container);
+    // OFI: bid 100 -> 68, ask 30 -> 52: -32 - 22.
+    expect(readings["ofi"]?.[0]).toBe("-54");
+    // (6012.25 x 52 + 6012.5 x 68) / 120
+    expect(readings["vamp"]).toEqual(["6012.392", "0.07 ticks above mid"]);
+    // (68 - 52) + (264 - 86) / 2 over 120 + 350 / 2
+    expect(readings["pressureGradient"]?.[0]).toBe("+0.36");
+    expect(readings["cvd"]?.[0]).toMatch(/^[+-]?\d+$/);
+    expect(readings["cancelToFill"]?.[0]).toBe("Unavailable");
+    const strip = container.querySelector("[data-order-flow-readings]");
+    expect(strip?.textContent).toContain("Book at 09:30:00");
+    expect(strip?.textContent).toContain("Not tested as a trading signal");
+  });
+
+  it("makes the book readings unknown when heartbeats show that the book got old", async () => {
+    const liveDomStream = vi.fn<LiveDomStreamGateway["liveDomStream"]>(
+      async (_input, options) =>
+        streamOf(
+          [
+            frameAt(0),
+            { at: at(5), seq: 150, type: "heartbeat" },
+            { at: at(11), seq: 150, type: "heartbeat" },
+          ],
+          options?.signal
+        )
+    );
+    const { container } = await mount(
+      <FlowLiveDomPanel gateway={{ liveDomStream }} symbol="ES" />
+    );
+    await flushMicrotasks(12);
+    const readings = readingsOf(container);
+    for (const id of ["vamp", "ofi", "pressureGradient"]) {
+      expect(readings[id]).toEqual([
+        "Unknown",
+        "No book update for more than 10 s",
+      ]);
+    }
+    expect(readings["cvd"]?.[0]).not.toBe("Unknown");
+  });
+
+  it("retries a silent connection and makes the readings unknown until it delivers again", async () => {
+    vi.useFakeTimers();
+    const signals: AbortSignal[] = [];
+    const liveDomStream = vi.fn<LiveDomStreamGateway["liveDomStream"]>(
+      async (_input, options) => {
+        if (options?.signal !== undefined) signals.push(options.signal);
+        return streamOf([frameAt(0)], new AbortController().signal);
+      }
+    );
+    const { container } = await mount(
+      <FlowLiveDomPanel gateway={{ liveDomStream }} symbol="ES" />
+    );
+    await flushMicrotasks(12);
+    expect(readingsOf(container)["vamp"]?.[0]).toBe("6012.392");
+    expect(button(container, "reset").disabled).toBe(false);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(container.textContent).toContain("No stream event for 10 s");
+    expect(signals[0]?.aborted).toBe(true);
+    for (const id of ["cvd", "vamp", "ofi", "pressureGradient"]) {
+      expect(readingsOf(container)[id]).toEqual([
+        "Unknown",
+        "Stream is not live",
+      ]);
+    }
+    expect(button(container, "reset").disabled).toBe(true);
+
+    // A pause after the failure does not bring the old numbers back.
+    await act(async () => button(container, "pause").click());
+    expect(readingsOf(container)["vamp"]?.[0]).toBe("Unknown");
+
+    await act(async () => button(container, "pause").click());
+    await flushMicrotasks(12);
+    expect(liveDomStream).toHaveBeenCalledTimes(2);
+    expect(readingsOf(container)["vamp"]?.[0]).toBe("6012.392");
+  });
+
+  it("keeps the readings of a live ladder that the owner pauses", async () => {
+    vi.useFakeTimers();
+    const liveDomStream = vi.fn<LiveDomStreamGateway["liveDomStream"]>(
+      async (_input, options) => streamOf([frameAt(0)], options?.signal)
+    );
+    const { container } = await mount(
+      <FlowLiveDomPanel gateway={{ liveDomStream }} symbol="ES" />
+    );
+    await flushMicrotasks(12);
+    await act(async () => button(container, "pause").click());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(readingsOf(container)["vamp"]?.[0]).toBe("6012.392");
+    expect(button(container, "reset").disabled).toBe(true);
+  });
+
+  it("shows no readings from a recorded book and says when the book time is missing", async () => {
+    const liveDomStream = vi.fn<LiveDomStreamGateway["liveDomStream"]>(
+      async (_input, options) =>
+        streamOf(
+          [
+            frameAt(0, {
+              depthFeed: { error: "HTTP 404", lastAt: null, state: "never" },
+              source: "recorded_fallback",
+            }),
+          ],
+          options?.signal
+        )
+    );
+    const { container } = await mount(
+      <FlowLiveDomPanel gateway={{ liveDomStream }} symbol="ES" />
+    );
+    await flushMicrotasks(12);
+    expect(readingsOf(container)["vamp"]).toEqual(["Unknown", "No live book"]);
+    expect(container.textContent).toContain("No book time");
+    expect(button(container, "reset").disabled).toBe(true);
   });
 });

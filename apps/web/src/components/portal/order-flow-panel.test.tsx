@@ -692,6 +692,27 @@ describe("OrderFlowPanel edge states", () => {
     expect(alert).not.toContain("last successful request");
   });
 
+  it("adds VAMP and pressure gradient to the book, or says why they are unknown", async () => {
+    const lineOf = async (over: Partial<MarketDepthOutput>) => {
+      const container = await render(
+        gateways({ depth: async () => ({ ...depthOutput(), ...over }) })
+      );
+      await click(button(container, "Load order flow"));
+      await click(tab(container, "book"));
+      return container.querySelector("[data-book-indicators]")?.textContent;
+    };
+    // (100 x 3 + 100.02 x 4) / 7; both sides are cut at the 1-tick reach of the bids.
+    expect(await lineOf({})).toBe(
+      "At this snapshot: VAMP 100.011 (0.14 ticks above mid) · pressure gradient +0.14 (more bids near the price, 1 tick each side)"
+    );
+    expect(await lineOf({ cache })).toBe(
+      "VAMP and pressure gradient: Unknown (Cached snapshot is stale)"
+    );
+    expect(await lineOf({ minTick: null })).toContain("Tick size is missing");
+    expect(await lineOf({ bids: [] })).toContain("Book is one-sided");
+    expect(await lineOf({ asks: [], bids: [] })).toBeUndefined();
+  });
+
   it("handles a one-sided futures book with zero sizes and no venues", async () => {
     const gates = gateways({
       depth: async () => ({

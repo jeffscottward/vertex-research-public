@@ -26,6 +26,7 @@ import {
   TableRow,
 } from "@darkfactory/ui";
 import { useId, useState } from "react";
+import { bookIndicatorsLine } from "../../features/flow/order-flow-readings-view-model.ts";
 import type { DeltaSeries } from "../../features/order-flow/delta.ts";
 import {
   buildDepthLadder,
@@ -411,6 +412,15 @@ export const OrderBookView = ({
             <span data-book-state={ladder.bookState ?? ""}>{spreadText}</span> ·
             bid {formatSize(ladder.totalBid)} / ask{" "}
             {formatSize(ladder.totalAsk)} {unit} shown
+          </p>
+          <p className="text-muted-foreground text-xs" data-book-indicators="">
+            {bookIndicatorsLine({
+              asks: data.asks.map((level) => [level.price, level.size]),
+              bids: data.bids.map((level) => [level.price, level.size]),
+              decimals: digits + 1,
+              minTick: data.minTick,
+              stale: data.cache.stale,
+            })}
           </p>
           <DepthCurveChart
             digits={digits}

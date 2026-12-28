@@ -23,7 +23,7 @@ import {
   PUT_CALL_RATIO_RULES,
   STRIKE_HEATMAP_RULES,
 } from "@darkfactory/api";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   createSeededRandom,
   hashSeed,
@@ -655,5 +655,41 @@ describe("lab flow live DOM fixture", () => {
       events2.push(event.type);
     }
     expect(events2).toEqual(["frame"]);
+  });
+
+  it("streams 10 s of Live DOM data at once, then heartbeats at the fixed lab time", async () => {
+    vi.useFakeTimers();
+    try {
+      const events = labFlowLiveDomStream("ES")[Symbol.asyncIterator]();
+      const times: string[] = [];
+      for (let index = 0; index < 3; index += 1) {
+        const { value } = await events.next();
+        if (value?.type === "frame") times.push(value.frame.capturedAt);
+      }
+      expect(times).toEqual([
+        "2026-10-30T14:59:50.000Z",
+        "2026-10-30T14:59:55.000Z",
+        "2026-10-30T15:00:00.000Z",
+      ]);
+      for (let index = 0; index < 2; index += 1) {
+        const heartbeat = events.next();
+        await vi.advanceTimersByTimeAsync(5000);
+        expect((await heartbeat).value).toMatchObject({
+          at: "2026-10-30T15:00:00.000Z",
+          type: "heartbeat",
+        });
+      }
+
+      const ac = new AbortController();
+      const held = labFlowLiveDomStream("NQ", 900, null, ac.signal)[
+        Symbol.asyncIterator
+      ]();
+      for (let index = 0; index < 3; index += 1) await held.next();
+      const pending = held.next();
+      ac.abort();
+      expect((await pending).done).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

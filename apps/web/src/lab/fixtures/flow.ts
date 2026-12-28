@@ -1713,35 +1713,46 @@ export const labFlowStrikeHeatmap = (
   };
 };
 
+/** Sizes at the best bid and ask 10 s, 5 s and 0 s before the lab time (OFI: ES -34, NQ +6). */
+const LAB_DOM_TOUCH = {
+  ES: { 0: [68, 52], 5: [75, 44], 10: [82, 32] },
+  NQ: { 0: [22, 18], 5: [20, 19], 10: [19, 21] },
+} as const;
+
 /** Deterministic Jigsaw-style Live DOM ladder fixture for /lab/flow and tests (ES or NQ). */
 export const labFlowLiveDom = (
   symbol: FlowTapeSymbol,
   windowSeconds: FlowLiveDomWindowSeconds = 900,
-  since: number | null = null
+  since: number | null = null,
+  secondsAgo: 0 | 5 | 10 = 0
 ): FlowLiveDom => {
   const isEs = symbol === "ES";
   const baseBid = isEs ? 6012.25 : 21_140.25;
+  const [bidSize, askSize] = LAB_DOM_TOUCH[symbol][secondsAgo];
+  const at = new Date(
+    Date.parse("2026-10-30T15:00:00.000Z") - secondsAgo * 1000
+  ).toISOString();
   const scale = since === null ? 1 : 0.25;
   return buildFlowLiveDom({
     asks: [
-      [baseBid + 0.25, isEs ? 52 : 18],
+      [baseBid + 0.25, askSize],
       [baseBid + 0.5, isEs ? 86 : 24],
       [baseBid + 0.75, isEs ? 215 : 42],
       [baseBid + 1.0, isEs ? 148 : 31],
       [baseBid + 1.25, isEs ? 94 : 19],
     ],
     bids: [
-      [baseBid, isEs ? 68 : 22],
+      [baseBid, bidSize],
       [baseBid - 0.25, isEs ? 264 : 58],
       [baseBid - 0.5, isEs ? 112 : 29],
       [baseBid - 0.75, isEs ? 140 : 35],
       [baseBid - 1.0, isEs ? 95 : 21],
     ],
-    capturedAt: "2026-10-30T15:00:00.000Z",
+    capturedAt: at,
     contract: isEs ? "ESZ6" : "NQZ6",
     depthFeed: {
       error: null,
-      lastAt: "2026-10-30T15:00:00.000Z",
+      lastAt: at,
       state: "live",
     },
     depthUpdates: isEs ? 1240 : 890,
@@ -1775,7 +1786,23 @@ export const labFlowLiveDom = (
   });
 };
 
-/** Deterministic single-frame async stream for /lab/flow and workspace tests. */
+const LAB_HEARTBEAT_MS = 5000;
+
+const waitForAbort = (ms: number, signal?: AbortSignal): Promise<void> =>
+  new Promise<void>((resolve) => {
+    const finish = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, ms);
+    signal?.addEventListener("abort", finish, { once: true });
+  });
+
+/**
+ * Deterministic stream for /lab/flow and workspace tests: three frames that cover 10 s of data time
+ * at once, then heartbeats with the fixed lab time until abort.
+ */
 export const labFlowLiveDomStream = (
   symbol: FlowTapeSymbol,
   windowSeconds: FlowLiveDomWindowSeconds = 900,
@@ -1783,17 +1810,19 @@ export const labFlowLiveDomStream = (
   signal?: AbortSignal
 ): AsyncIterable<FlowLiveDomStreamEvent> => ({
   async *[Symbol.asyncIterator]() {
-    yield {
-      frame: labFlowLiveDom(symbol, windowSeconds, since),
-      type: "frame",
-    };
-    await new Promise<void>((resolve) => {
-      if (signal?.aborted) {
-        resolve();
-        return;
-      }
-      signal?.addEventListener("abort", () => resolve(), { once: true });
-    });
+    for (const secondsAgo of [10, 5, 0] as const) {
+      yield {
+        frame: labFlowLiveDom(symbol, windowSeconds, since, secondsAgo),
+        type: "frame",
+      };
+      if (signal?.aborted) return;
+    }
+    const last = labFlowLiveDom(symbol, windowSeconds, since);
+    for (;;) {
+      await waitForAbort(LAB_HEARTBEAT_MS, signal);
+      if (signal?.aborted) return;
+      yield { at: last.capturedAt, seq: last.seq, type: "heartbeat" };
+    }
   },
 });
 
