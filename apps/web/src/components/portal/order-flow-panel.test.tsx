@@ -692,7 +692,7 @@ describe("OrderFlowPanel edge states", () => {
     expect(alert).not.toContain("last successful request");
   });
 
-  it("adds VAMP and pressure gradient to the book, or says why they are unknown", async () => {
+  it("adds VAMP and pressure gradient to the book, or names the state that hides them", async () => {
     const lineOf = async (over: Partial<MarketDepthOutput>) => {
       const container = await render(
         gateways({ depth: async () => ({ ...depthOutput(), ...over }) })
@@ -706,10 +706,10 @@ describe("OrderFlowPanel edge states", () => {
       "At this snapshot: VAMP 100.011 (0.14 ticks above mid) · pressure gradient +0.14 (more bids near the price, 1 tick each side)"
     );
     expect(await lineOf({ cache })).toBe(
-      "VAMP and pressure gradient: Unknown (Cached snapshot is stale)"
+      "No VAMP or pressure gradient: stale snapshot (the cache holds an old snapshot)"
     );
-    expect(await lineOf({ minTick: null })).toContain("Tick size is missing");
-    expect(await lineOf({ bids: [] })).toContain("Book is one-sided");
+    expect(await lineOf({ minTick: null })).toContain("no tick size");
+    expect(await lineOf({ bids: [] })).toContain("one-sided book");
     expect(await lineOf({ asks: [], bids: [] })).toBeUndefined();
   });
 

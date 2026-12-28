@@ -4,7 +4,7 @@
   width="1160"
   height="570"
   role="img"
-  aria-label="The feed gives totals per price and trades, so four readings work. It has no single orders, so cancel to fill is unavailable"
+  aria-label="The feed gives totals per price and trades, so four readings work. It has no single orders, so cancel to fill has no data"
   font-family="Public Sans, DejaVu Sans, sans-serif"
 >
   <defs>
@@ -771,7 +771,7 @@
     text-anchor="start"
     font-weight="400"
   >
-    unavailable
+    no order data
   </text>
   <path
     d="M545 125C660 125 700 110 792 110"

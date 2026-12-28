@@ -150,7 +150,7 @@ describe("readBookIndicators", () => {
     for (const [bids, asks, minTick, reason] of cases) {
       expect(readBookIndicators({ asks, bids, minTick })).toEqual({
         reason,
-        state: "unknown",
+        state: "no_value",
       });
     }
   });
@@ -205,13 +205,13 @@ const read = (
   });
 
 const reasons = (readings: ReturnType<typeof read>) => ({
-  cvd: readings.cvd.state === "unknown" ? readings.cvd.reason : null,
+  cvd: readings.cvd.state === "no_value" ? readings.cvd.reason : null,
   gradient:
-    readings.pressureGradient.state === "unknown"
+    readings.pressureGradient.state === "no_value"
       ? readings.pressureGradient.reason
       : null,
-  ofi: readings.ofi.state === "unknown" ? readings.ofi.reason : null,
-  vamp: readings.vamp.state === "unknown" ? readings.vamp.reason : null,
+  ofi: readings.ofi.state === "no_value" ? readings.ofi.reason : null,
+  vamp: readings.vamp.state === "no_value" ? readings.vamp.reason : null,
 });
 
 const all = (reason: string) => ({
@@ -240,7 +240,7 @@ describe("buildLiveDomReadings", () => {
     });
     expect(readings.cancelToFill).toEqual({
       reason: "no_order_events",
-      state: "unavailable",
+      state: "no_data",
     });
   });
 
@@ -341,9 +341,9 @@ describe("buildLiveDomReadings", () => {
     expect(ofi(9.5, 0, 12)).toEqual({
       coveredSeconds: 9.5,
       reason: "ofi_collecting",
-      state: "unknown",
+      state: "no_value",
     });
-    expect(ofi(10, 1)).toEqual({ reason: "ofi_window_gap", state: "unknown" });
+    expect(ofi(10, 1)).toEqual({ reason: "ofi_window_gap", state: "no_value" });
 
     const locked = read({ bids: [[100.25, 9]] });
     expect(reasons(locked)).toEqual({

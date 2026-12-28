@@ -26,7 +26,7 @@ const line = (
   });
 
 const known = (value: number): LiveDomReadings => ({
-  cancelToFill: { reason: "no_order_events", state: "unavailable" },
+  cancelToFill: { reason: "no_order_events", state: "no_data" },
   cvd: {
     unsigned: 0,
     bought: Math.max(value, 0),
@@ -55,7 +55,7 @@ describe("order flow reading text edge cases", () => {
     }
   });
 
-  it("says unknown with a reason for unusable books", () => {
+  it("names a state and its cause for unusable books", () => {
     for (const text of [
       line({ asks: [], bids: [] }),
       line({ asks: [] }),
@@ -64,7 +64,7 @@ describe("order flow reading text edge cases", () => {
       line({ minTick: Number.NaN }),
       line({ stale: true }),
     ]) {
-      expect(text).toMatch(/unknown \(.+\)/i);
+      expect(text).toMatch(/^No VAMP or pressure gradient: .+ \(.+\)$/);
       expect(text).not.toMatch(BAD_TEXT);
     }
   });
@@ -82,7 +82,7 @@ describe("order flow reading text edge cases", () => {
       for (const card of cards) {
         expect(`${card.value} ${card.detail}`).not.toMatch(BAD_TEXT);
         const unavailable = card.id === "cancelToFill";
-        expect(card.state).toBe(unavailable ? "unavailable" : "known");
+        expect(card.state).toBe(unavailable ? "no_data" : "known");
         const signed = !(unavailable || card.id === "vamp");
         expect(card.sign).toBe(signed ? Math.sign(value) : 0);
         if (signed && value === 0) expect(card.value).toMatch(/^0(\.0+)?$/);
@@ -91,12 +91,12 @@ describe("order flow reading text edge cases", () => {
   });
 
   it("never shows a number as the value of an unknown card", () => {
-    const stale = { reason: "book_stale", state: "unknown" } as const;
+    const stale = { reason: "book_stale", state: "no_value" } as const;
     const cards = buildLiveDomReadingCards(
       {
-        cancelToFill: { reason: "no_order_events", state: "unavailable" },
-        cvd: { reason: "no_trades", state: "unknown" },
-        ofi: { coveredSeconds: 0, reason: "ofi_collecting", state: "unknown" },
+        cancelToFill: { reason: "no_order_events", state: "no_data" },
+        cvd: { reason: "no_trades", state: "no_value" },
+        ofi: { coveredSeconds: 0, reason: "ofi_collecting", state: "no_value" },
         pressureGradient: stale,
         vamp: stale,
       },

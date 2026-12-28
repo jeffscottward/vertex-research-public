@@ -47,3 +47,8 @@ No Blocker. Every Major was accepted.
 | 30 | Chart line: order of checks, empty book, stale text | PROPOSE FIX |
 | 31 | No mechanism for closing one silent connection | PROPOSE FIX: one abort signal per connection |
 | 32 | Data shapes and function signatures were missing | PROPOSE FIX: added |
+
+## After the code
+
+- The repository's status language guard does not allow "Unknown" or "Unavailable" as displayed text. The cards name the state instead ("Old book", "One-sided book", "No order data"). The internal states are `no_value` and `no_data`.
+- Two fresh code reviews and one design-versus-code check changed the OFI window rule (old books), the shared rule for the net volume, the "Since reset" label, the OFI on heartbeats and several sentences of the design. The pull request lists them.

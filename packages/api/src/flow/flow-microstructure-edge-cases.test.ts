@@ -174,14 +174,14 @@ describe("readBookIndicators edge cases", () => {
     const bids = [[5000, 1]] as const;
     const read = (input: Partial<BookIndicatorsInput>) =>
       readBookIndicators({ asks, bids, minTick: 0.25, ...input });
-    const unknown = (reason: string) => ({ reason, state: "unknown" });
+    const unknown = (reason: string) => ({ reason, state: "no_value" });
     expect(read({ asks: [], bids: [] })).toEqual(unknown("book_empty"));
     expect(read({ asks: [] })).toEqual(unknown("book_one_sided"));
     expect(read({ bids: [[5000, 0]] })).toEqual(unknown("book_one_sided"));
     expect(read({ bids: [[5000.5, 1]] })).toEqual(unknown("book_crossed"));
     expect(read({ minTick: null })).toEqual(unknown("tick_missing"));
     for (const minTick of [0, -0.25, Number.NaN, Number.POSITIVE_INFINITY]) {
-      expect(read({ minTick }).state).toBe("unknown");
+      expect(read({ minTick }).state).toBe("no_value");
     }
   });
 });
@@ -197,7 +197,7 @@ describe("live DOM readings edge cases", () => {
     // 15 s of frames: only the 20 steps of the last 10 s count.
     expect(readings.ofi).toEqual({ state: "known", value: 80 });
     expect(readings.cvd).toMatchObject({ state: "known", value: 20 });
-    expect(readings.cancelToFill.state).toBe("unavailable");
+    expect(readings.cancelToFill.state).toBe("no_data");
     expect(readings.vamp.state).toBe("known");
     if (readings.vamp.state === "known") {
       expect(readings.vamp.value).toBeCloseTo(5000 + (0.25 * 100) / 170, 6);
@@ -223,9 +223,9 @@ describe("live DOM readings edge cases", () => {
   it("holds OFI unknown until 10 s are covered and while a gap is inside", () => {
     const oneSidedAt = (gap: number) => (step: number) =>
       step === gap ? { asks: [] } : {};
-    expect(readingsAfter(steps(0, () => ({}))).ofi.state).toBe("unknown");
-    expect(readingsAfter(steps(10, () => ({}))).ofi.state).toBe("unknown");
-    expect(readingsAfter(steps(24, oneSidedAt(12))).ofi.state).toBe("unknown");
+    expect(readingsAfter(steps(0, () => ({}))).ofi.state).toBe("no_value");
+    expect(readingsAfter(steps(10, () => ({}))).ofi.state).toBe("no_value");
+    expect(readingsAfter(steps(24, oneSidedAt(12))).ofi.state).toBe("no_value");
     expect(readingsAfter(steps(40, oneSidedAt(12))).ofi.state).toBe("known");
   });
 
@@ -240,7 +240,7 @@ describe("live DOM readings edge cases", () => {
     }
     const stale = readingsAfter(frames, end + 10_001);
     for (const reading of [stale.vamp, stale.pressureGradient, stale.ofi]) {
-      expect(reading).toEqual({ reason: "book_stale", state: "unknown" });
+      expect(reading).toEqual({ reason: "book_stale", state: "no_value" });
     }
   });
 
@@ -250,12 +250,12 @@ describe("live DOM readings edge cases", () => {
         depthFeed: { error: null, lastAt, state: "live" },
       });
       const readings = readingsAfter([frame], T0);
-      expect(readings.vamp.state).toBe("unknown");
-      expect(readings.pressureGradient.state).toBe("unknown");
+      expect(readings.vamp.state).toBe("no_value");
+      expect(readings.pressureGradient.state).toBe("no_value");
     }
     const readings = readingsAfter([frameAt(T0)], Number.NaN);
-    expect(readings.vamp.state).toBe("unknown");
-    expect(readings.pressureGradient.state).toBe("unknown");
+    expect(readings.vamp.state).toBe("no_value");
+    expect(readings.pressureGradient.state).toBe("no_value");
   });
 
   it("separates zero CVD from missing and capped volume", () => {
@@ -272,7 +272,7 @@ describe("live DOM readings edge cases", () => {
       return [frame.volumeLimit, readingsAfter([frame]).cvd] as const;
     };
     const zero = { state: "known", value: 0 };
-    const unknown = { state: "unknown" };
+    const unknown = { state: "no_value" };
     expect(read(levels(199, 1))).toMatchObject(["none", zero]);
     expect(read(levels(200, 1))).toMatchObject(["prices", unknown]);
     expect(read(levels(1, 49_999))).toMatchObject(["none", zero]);

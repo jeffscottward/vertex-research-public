@@ -247,12 +247,12 @@ export const buildLiveDomIcebergSummary = (
 ): readonly LiveDomIcebergSummaryItem[] => {
   if (snapshot === null || snapshot.levels.length === 0) return [];
   const decimals = domPriceDecimals(minTick);
-  // The OFI card says "Unknown" for the same sum until its window is measured.
+  // The OFI card shows no number for the same sum until its window is measured.
   const measured = isOfiWindowMeasured(snapshot.ofiWindow);
   return snapshot.levels.slice(0, 3).map((level) => {
     const badge = formatIcebergRowBadge(level);
     const telemetry = level.flowSampled
-      ? `λ ${level.lambdaRate.toFixed(1)}/s · OFI ${measured ? formatSignedContracts(level.ofi) : "unknown"} · ρ ${level.refillRate.toFixed(2)}/s`
+      ? `λ ${level.lambdaRate.toFixed(1)}/s · OFI ${measured ? formatSignedContracts(level.ofi) : "not measured yet"} · ρ ${level.refillRate.toFixed(2)}/s`
       : "window volume · baseline prior";
     return {
       detail: `${wholeFmt.format(level.filledVolume)} filled / ${wholeFmt.format(level.medianDisplayedSize)} shown · est. ${wholeFmt.format(level.estimatedRemaining)} hidden`,
@@ -372,8 +372,8 @@ export const buildLiveDomDisplayRows = (
   });
 };
 
-/** Why the net traded volume is unknown; shared by the volume card and the CVD card. */
-export const NET_VOLUME_UNKNOWN_TEXT: Readonly<
+/** Why there is no net traded volume; shared by the volume card and the CVD card. */
+export const NO_NET_VOLUME_TEXT: Readonly<
   Record<NetVolumeUnknownReason, string>
 > = Object.freeze({
   tape_not_live: "Trade feed is not live",
@@ -455,18 +455,18 @@ export const buildLiveDomKpis = (frame: FlowLiveDom): readonly LiveDomKpi[] => {
     frame.source === "live_stream" ? netVolumeUnknownReason(frame) : null;
   const netText =
     netUnknown === null
-      ? formatSignedContracts(frame.totals.tradedDelta)
-      : "unknown";
+      ? `Net ${formatSignedContracts(frame.totals.tradedDelta)}`
+      : "No net value";
   const volumeText =
     frame.totals.tradedTotal > 0
-      ? `Net ${netText} · ${pocText}`
+      ? `${netText} · ${pocText}`
       : frame.volumeSource === "large_trades_only"
         ? "Large trades only in fallback window"
         : "0 prints in active window";
   const volumeDetail =
     netUnknown === null
       ? volumeText
-      : `${volumeText} · ${NET_VOLUME_UNKNOWN_TEXT[netUnknown]}`;
+      : `${volumeText} · ${NO_NET_VOLUME_TEXT[netUnknown]}`;
 
   return [
     {

@@ -232,7 +232,7 @@ describe("live-dom-view-model", () => {
         ?.detail ?? "";
     expect(detail({})).toMatch(/^Net [+-]\d+ · POC [\d.]+$/);
     expect(detail({ volumeLimit: "prices" })).toMatch(
-      /^Net unknown · POC [\d.]+ · Limit of 200 traded prices reached: total can be incomplete$/
+      /^No net value · POC [\d.]+ · Limit of 200 traded prices reached: total can be incomplete$/
     );
     expect(detail({ volumeLimit: "prints" })).toContain(
       "Limit of 50,000 trades reached"
@@ -242,10 +242,10 @@ describe("live-dom-view-model", () => {
     );
     expect(
       detail({ tapeFeed: { error: null, lastAt: null, state: "down" } })
-    ).toMatch(/^Net unknown · .* · Trade feed is not live$/);
+    ).toMatch(/^No net value · .* · Trade feed is not live$/);
     expect(
       detail(makeFrame({ volumeByPrice: [[6012.25, 0, 0, 40, 4]] }))
-    ).toMatch(/^Net unknown · .* · No trade has a known side$/);
+    ).toMatch(/^No net value · .* · No trade has a known side$/);
     // A recorded frame keeps its number; the banner names the trades it holds.
     expect(
       detail({
@@ -641,7 +641,7 @@ describe("live-dom-view-model", () => {
           },
           0.25
         )[0]?.telemetry
-      ).toContain("OFI unknown");
+      ).toContain("OFI not measured yet");
     }
 
     const frame = makeFrame();

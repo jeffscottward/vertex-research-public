@@ -1,8 +1,7 @@
 // What: pure order flow readings for the Live DOM strip and the chart order book view: volume
-// adjusted mid price (VAMP), distance-weighted book pressure gradient, and the known / unknown /
-// unavailable state of CVD, VAMP, OFI, pressure gradient and cancel-to-fill.
+// adjusted mid price (VAMP), distance-weighted book pressure gradient, and the state of CVD, VAMP, OFI, pressure gradient and cancel-to-fill.
 // Research only: describes the resting book and executed tape; not tested as a trading signal,
-// never places orders. A missing, stale or incomplete input is "unknown", never 0.
+// never places orders. A missing, stale or incomplete input gives the state "no_value" and a reason, never 0.
 // Doc: docs/vertex-rebuild/designs/vertex-orderflow-readings/design.md.
 
 import type { FlowLiveDom, FlowLiveDomVolumeLimit } from "../contracts/flow.ts";
@@ -43,7 +42,7 @@ export type BookIndicators =
       /** VAMP minus mid, in ticks. */
       vampOffsetTicks: number;
     }>
-  | Readonly<{ reason: BookUnknownReason; state: "unknown" }>;
+  | Readonly<{ reason: BookUnknownReason; state: "no_value" }>;
 
 const reachOf = (
   sizes: ReadonlyMap<number, number>,
@@ -76,20 +75,20 @@ export const readBookIndicators = (
 ): BookIndicators => {
   const { minTick } = input;
   if (minTick === null || !(Number.isFinite(minTick) && minTick > 0)) {
-    return { reason: "tick_missing", state: "unknown" };
+    return { reason: "tick_missing", state: "no_value" };
   }
   const bids = aggregateSide(input.bids, minTick);
   const asks = aggregateSide(input.asks, minTick);
   if (bids.size === 0 && asks.size === 0) {
-    return { reason: "book_empty", state: "unknown" };
+    return { reason: "book_empty", state: "no_value" };
   }
   if (bids.size === 0 || asks.size === 0) {
-    return { reason: "book_one_sided", state: "unknown" };
+    return { reason: "book_one_sided", state: "no_value" };
   }
   const bestBid = Math.max(...bids.keys());
   const bestAsk = Math.min(...asks.keys());
   if (classifyBookState(bestBid, bestAsk) === "crossed") {
-    return { reason: "book_crossed", state: "unknown" };
+    return { reason: "book_crossed", state: "no_value" };
   }
   const vampTicks = microprice(
     bestBid,
@@ -131,11 +130,11 @@ export type LiveDomReadingUnknownReason =
 
 export type UnknownReading = Readonly<{
   reason: LiveDomReadingUnknownReason;
-  state: "unknown";
+  state: "no_value";
 }>;
 
 export type LiveDomReadings = Readonly<{
-  cancelToFill: Readonly<{ reason: "no_order_events"; state: "unavailable" }>;
+  cancelToFill: Readonly<{ reason: "no_order_events"; state: "no_data" }>;
   cvd:
     | Readonly<{
         bought: number;
@@ -151,7 +150,7 @@ export type LiveDomReadings = Readonly<{
     | Readonly<{
         coveredSeconds: number;
         reason: "ofi_collecting";
-        state: "unknown";
+        state: "no_value";
       }>
     | UnknownReading;
   pressureGradient:
@@ -173,7 +172,7 @@ export type LiveDomReadingsInput = Readonly<{
 
 const unknown = (reason: LiveDomReadingUnknownReason): UnknownReading => ({
   reason,
-  state: "unknown",
+  state: "no_value",
 });
 
 /** Reason that makes every reading of the frame unknown. */
@@ -259,7 +258,7 @@ const readOfi = (
     : {
         coveredSeconds: ofiWindow.coveredSeconds,
         reason: "ofi_collecting",
-        state: "unknown",
+        state: "no_value",
       };
 };
 
@@ -271,13 +270,13 @@ export const buildLiveDomReadings = (
   const book = readBook(input, allBlocked);
   const cancelToFill = {
     reason: "no_order_events",
-    state: "unavailable",
+    state: "no_data",
   } as const;
   const cvd = readCvd(
     input.frame,
     allBlocked ?? netVolumeUnknownReason(input.frame)
   );
-  if (book.state === "unknown") {
+  if (book.state === "no_value") {
     const blocked = unknown(book.reason);
     return {
       cancelToFill,

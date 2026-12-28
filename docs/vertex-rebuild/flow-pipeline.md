@@ -477,17 +477,17 @@ the CME book and tape, never a trade signal.
   away, cut at the shorter side's range. "Book pressure" and "Book imbalance" use no distance
   weights. The chart's order book view shows VAMP and the pressure gradient of its snapshot.
   Descriptive only: none of the five is tested as a trading signal.
-  - "Unknown" with a reason replaces a number. All four: the stream is not live or the book is
+  - A named state with its cause (for example "Old book") replaces a number. All four: the stream is not live or the book is
     recorded. VAMP, OFI and pressure gradient: the depth feed is not live, or the book is empty,
     one-sided, crossed or older than 10 s. CVD and OFI: the tape is not live. CVD: a volume limit, or
     no trade with a known side. OFI: no trade in the window, a locked book, or a 10 s window that is
     not complete or holds a locked, one-sided or old book.
-  - Cancel-to-fill is "Unavailable". IBKR depth sends one total size per price: no order IDs, order
+  - Cancel-to-fill shows "No order data". IBKR depth sends one total size per price: no order IDs, order
     counts or cancel events. It needs order-by-order data (for example Databento CME `mbo`), a paid
     feed.
   - `volumeLimit` in the frame says when the traded volume can miss trades: `prices` (the service
     returns at most 200 prices), `prints` (at most 50,000 trades) or `feed_start` (every trade the
-    service received is inside the window). CVD and the "Net" value are then unknown. A gap after a
+    service received is inside the window). The CVD card then says "Incomplete" and the volume card "No net value". A gap after a
     short reconnect or a contract roll inside the service is not reported by `/dom` (known limit).
   - Every book reading can include orders that their owner never means to trade (spoofing).
 - **Silent connections.** The panel waits at most 10 s for the answer to its request and at most 10 s

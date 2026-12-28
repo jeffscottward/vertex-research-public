@@ -630,13 +630,13 @@ describe("FlowLiveDomPanel", () => {
     // (68 - 52) + (264 - 86) / 2 over 120 + 350 / 2
     expect(readings["pressureGradient"]?.[0]).toBe("+0.36");
     expect(readings["cvd"]?.[0]).toMatch(/^[+-]?\d+$/);
-    expect(readings["cancelToFill"]?.[0]).toBe("Unavailable");
+    expect(readings["cancelToFill"]?.[0]).toBe("No order data");
     const strip = container.querySelector("[data-order-flow-readings]");
     expect(strip?.textContent).toContain("Book at 09:30:00");
     expect(strip?.textContent).toContain("Not tested as a trading signal");
   });
 
-  it("makes the book readings unknown when heartbeats show that the book got old", async () => {
+  it("shows no book reading when heartbeats show that the book got old", async () => {
     const liveDomStream = vi.fn<LiveDomStreamGateway["liveDomStream"]>(
       async (_input, options) =>
         streamOf(
@@ -655,14 +655,14 @@ describe("FlowLiveDomPanel", () => {
     const readings = readingsOf(container);
     for (const id of ["vamp", "ofi", "pressureGradient"]) {
       expect(readings[id]).toEqual([
-        "Unknown",
+        "Old book",
         "No book update for more than 10 s",
       ]);
     }
-    expect(readings["cvd"]?.[0]).not.toBe("Unknown");
+    expect(readings["cvd"]?.[0]).toMatch(/^[+-]?\d+$/);
   });
 
-  it("retries a silent connection and makes the readings unknown until it delivers again", async () => {
+  it("retries a silent connection and shows no reading until it delivers again", async () => {
     vi.useFakeTimers();
     const signals: AbortSignal[] = [];
     const liveDomStream = vi.fn<LiveDomStreamGateway["liveDomStream"]>(
@@ -685,15 +685,15 @@ describe("FlowLiveDomPanel", () => {
     expect(signals[0]?.aborted).toBe(true);
     for (const id of ["cvd", "vamp", "ofi", "pressureGradient"]) {
       expect(readingsOf(container)[id]).toEqual([
-        "Unknown",
-        "Stream is not live",
+        "Not live",
+        "The live stream is not connected",
       ]);
     }
     expect(button(container, "reset").disabled).toBe(true);
 
     // A pause after the failure does not bring the old numbers back.
     await act(async () => button(container, "pause").click());
-    expect(readingsOf(container)["vamp"]?.[0]).toBe("Unknown");
+    expect(readingsOf(container)["vamp"]?.[0]).toBe("Not live");
 
     await act(async () => button(container, "pause").click());
     await flushMicrotasks(12);
@@ -735,14 +735,17 @@ describe("FlowLiveDomPanel", () => {
       <FlowLiveDomPanel gateway={{ liveDomStream }} symbol="ES" />
     );
     await flushMicrotasks(12);
-    expect(readingsOf(container)["vamp"]).toEqual(["Unknown", "No live book"]);
+    expect(readingsOf(container)["vamp"]).toEqual([
+      "No live book",
+      "The ladder shows no live book",
+    ]);
     expect(
       container.querySelector("[data-order-flow-readings]")?.textContent
     ).toContain("No live book");
     expect(button(container, "reset").disabled).toBe(true);
   });
 
-  it("makes every reading unknown while the stream is interrupted, hidden or signed out", async () => {
+  it("shows no reading while the stream is interrupted, hidden or signed out", async () => {
     vi.useFakeTimers();
     let step = 0;
     const liveDomStream = vi.fn<LiveDomStreamGateway["liveDomStream"]>(
@@ -771,7 +774,10 @@ describe("FlowLiveDomPanel", () => {
     const expectNotLive = () => {
       const readings = readingsOf(container);
       for (const id of ["cvd", "vamp", "ofi", "pressureGradient"]) {
-        expect(readings[id]).toEqual(["Unknown", "Stream is not live"]);
+        expect(readings[id]).toEqual([
+          "Not live",
+          "The live stream is not connected",
+        ]);
       }
       expect(button(container, "reset").disabled).toBe(true);
     };

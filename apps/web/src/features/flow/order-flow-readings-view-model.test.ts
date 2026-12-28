@@ -8,7 +8,7 @@ import {
 } from "./order-flow-readings-view-model.ts";
 
 const KNOWN: LiveDomReadings = {
-  cancelToFill: { reason: "no_order_events", state: "unavailable" },
+  cancelToFill: { reason: "no_order_events", state: "no_data" },
   cvd: { bought: 1998, sold: 841, state: "known", unsigned: 0, value: 1157 },
   ofi: { state: "known", value: -34 },
   pressureGradient: { reachTicks: 5, state: "known", value: 0.134 },
@@ -74,8 +74,8 @@ describe("buildLiveDomReadingCards", () => {
         id: "cancelToFill",
         label: "Cancel-to-fill",
         sign: 0,
-        state: "unavailable",
-        value: "Unavailable",
+        state: "no_data",
+        value: "No order data",
       },
     ]);
   });
@@ -124,25 +124,28 @@ describe("buildLiveDomReadingCards", () => {
     });
   });
 
-  it("writes Unknown and the reason, never a number", () => {
+  it("names the state and its cause, never a number", () => {
     const cards = cardsOf({
-      cvd: { reason: "volume_prices", state: "unknown" },
-      ofi: { coveredSeconds: 4.7, reason: "ofi_collecting", state: "unknown" },
-      pressureGradient: { reason: "book_one_sided", state: "unknown" },
-      vamp: { reason: "book_stale", state: "unknown" },
+      cvd: { reason: "volume_prices", state: "no_value" },
+      ofi: { coveredSeconds: 4.7, reason: "ofi_collecting", state: "no_value" },
+      pressureGradient: { reason: "book_one_sided", state: "no_value" },
+      vamp: { reason: "book_stale", state: "no_value" },
     });
     const text = (id: OrderFlowReadingCard["id"]) => [
       cards.get(id)?.value,
       cards.get(id)?.detail,
     ];
     expect(text("cvd")).toEqual([
-      "Unknown",
+      "Incomplete",
       "Limit of 200 traded prices reached: total can be incomplete",
     ]);
-    expect(text("ofi")).toEqual(["Unknown", "Collecting: 4 of 10 s"]);
-    expect(text("pressureGradient")).toEqual(["Unknown", "Book is one-sided"]);
+    expect(text("ofi")).toEqual(["Collecting", "4 of 10 s measured"]);
+    expect(text("pressureGradient")).toEqual([
+      "One-sided book",
+      "Only bids or only asks arrived",
+    ]);
     expect(text("vamp")).toEqual([
-      "Unknown",
+      "Old book",
       "No book update for more than 10 s",
     ]);
   });
@@ -163,17 +166,16 @@ describe("bookIndicatorsLine", () => {
     );
   });
 
-  it("writes Unknown with the reason for a stale cache or an unreadable book", () => {
-    const unknown = (reason: string) =>
-      `VAMP and pressure gradient: Unknown (${reason})`;
+  it("names the state for a stale cache or an unreadable book", () => {
+    const noValue = (state: string) => `No VAMP or pressure gradient: ${state}`;
     expect(bookIndicatorsLine({ ...book, stale: true })).toBe(
-      unknown("Cached snapshot is stale")
+      noValue("stale snapshot (the cache holds an old snapshot)")
     );
     expect(bookIndicatorsLine({ ...book, bids: [] })).toBe(
-      unknown("Book is one-sided")
+      noValue("one-sided book (only bids or only asks arrived)")
     );
     expect(bookIndicatorsLine({ ...book, minTick: null })).toBe(
-      unknown("Tick size is missing")
+      noValue("no tick size (the feed sent no tick size)")
     );
   });
 });

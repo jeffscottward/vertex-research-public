@@ -42,14 +42,14 @@ The reel shows five numbers that describe the order book and the trades. Vertex 
 
 ## Overview
 
-The Live DOM panel gets one strip with all five readings for ES or NQ. The chart's order book view, which also covers stocks, gets VAMP and pressure gradient, because one book snapshot is enough for these two. Each reading shows a number, or "Unknown" or "Unavailable" with the reason.
+The Live DOM panel gets one strip with all five readings for ES or NQ. The chart's order book view, which also covers stocks, gets VAMP and pressure gradient, because one book snapshot is enough for these two. Each reading shows a number, or a named state with its cause, such as "Old book" or "No order data".
 
 ## Goals
 
 1. Show the five readings together on the screen that already shows the live book.
 2. Show VAMP and pressure gradient on the only screen that has stock order books.
 3. Use one calculation per number. Reuse `microprice()`, the iceberg tracker's OFI and the frame's net traded volume.
-4. Show "Unknown" with a reason when data is missing, one-sided, crossed, stale or known to be incomplete. Never show zero in these cases.
+4. Show a named state with its cause, not a number, when data is missing, one-sided, crossed, stale or known to be incomplete. Never show zero in these cases.
 5. Say on screen that the readings describe the market and are not tested as a trading signal.
 
 ## Non-goals
@@ -86,7 +86,7 @@ Consequences:
 | CVD | Σ(V_buy − V_sell) | `frame.totals.tradedDelta` over the selected volume window | Same formula. The start is the window (or the moment the owner pressed "Reset vol"), not the session open. The side comes from the quote, then from the last price change. Trades with no known side are left out |
 | VAMP | (P_bid·Q_ask + P_ask·Q_bid) / (Q_bid + Q_ask) | `microprice()` at the best prices | Same formula. Papers call it the "weighted mid". Stoikov's "micro-price" is a different, fitted quantity, so the label is VAMP |
 | OFI | Σ(ΔQ_bid − ΔQ_ask) | `ofi10s` from the iceberg tracker: Cont, Kukanov and Stoikov (2014) | The reel's short form is correct only while the best prices stay the same. The paper has separate cases for a best price that moves up or down. Vertex uses the paper's cases, summed over about 10 seconds of sampled frames |
-| Cancel-to-fill | N_cancel / N_fill | Unavailable | Khomyn and Putniņš (2021) study the order-to-trade ratio, a related measure. Both ratios need order events |
+| Cancel-to-fill | N_cancel / N_fill | No order data | Khomyn and Putniņš (2021) study the order-to-trade ratio, a related measure. Both ratios need order events |
 | Pressure gradient | Σ(net_d / d) / Σ(size_d / d) | The same formula, with d = 1 at each side's own best price and + 1 per tick away, and both sides cut at the same distance | The reel draws net_d as resting bid size minus resting ask size. Xu, Gould and Howison (2019) study something else: order *flow* per level, with fitted weights. The 1/d weight is the reel's choice, not a result of that paper |
 
 **Why both sides are cut at the same distance.** NQ can show 15 ticks of bids and 10 ticks of asks at the same moment. Without the cut, the bid prices past 10 ticks would add buy pressure only because the feed sent a wider bid side. `reachTicks` = the smaller of the two sides' last distances. Levels past it are left out.
@@ -102,7 +102,7 @@ history service /dom (IBKR depth + trades, unchanged)
 FlowLiveDom frame ──► iceberg tracker ──► ofi10s + ofiWindow (new)
         │                                     │
         └────────► buildLiveDomReadings() ◄───┘   packages/api, pure
-                          │  five readings: known | unknown | unavailable
+                          │  five readings: known | no_value | no_data
                           ▼
                 buildLiveDomReadingCards()        apps/web, text only
                           ▼
@@ -122,7 +122,7 @@ chart order book snapshot ──► readBookIndicators() ──► line in Order
 | `feed_start` | Every trade the service received since it started is inside the window (`trades >= tapeSeq`) | The window can start before the feed did |
 | `none` | Otherwise | No known gap. A contract roll is not detected: the service clears its trades but not its counter |
 
-Exactly 200 prices can be a complete result; the field means "can be incomplete". When the field is not `none`, the "Window volume" card shows "Net unknown" and adds " · " and the text of the reason (section 5) to its detail. For a live frame both cards use one function, `netVolumeUnknownReason()`: trade feed not live, a volume limit, or no trade with a known side. With no trades the card keeps "0 prints in active window". A held frame of a broken stream keeps its card numbers, and the status banner says that it is old; the readings are then "Unknown". The server and the web app ship in one release, and no agent key can call `flow.liveDom` or `flow.liveDomStream`, so the version stays `v1`.
+Exactly 200 prices can be a complete result; the field means "can be incomplete". When the field is not `none`, the "Window volume" card shows "No net value" and adds " · " and the text of the reason (section 5) to its detail. For a live frame both cards use one function, `netVolumeUnknownReason()`: trade feed not live, a volume limit, or no trade with a known side. With no trades the card keeps "0 prints in active window". A held frame of a broken stream keeps its card numbers, and the status banner says that it is old; the readings then say "Not live". The server and the web app ship in one release, and no agent key can call `flow.liveDom` or `flow.liveDomStream`, so the version stays `v1`.
 
 ### 2. Pure calculations (`packages/api/src/flow/flow-microstructure-rules.ts`)
 
@@ -130,7 +130,7 @@ Exactly 200 prices can be a complete result; the field means "can be incomplete"
 readBookIndicators({ asks, bids, minTick })
   asks, bids: [price, size][]      minTick: number | null
   -> { state: "known", vamp, vampOffsetTicks, pressureGradient, reachTicks }
-   | { state: "unknown", reason: "book_empty" | "book_one_sided" | "book_crossed" | "tick_missing" }
+   | { state: "no_value", reason: "book_empty" | "book_one_sided" | "book_crossed" | "tick_missing" }
 
 buildLiveDomReadings({ asOfMs, frame, ofi, streamLive })
   ofi: { ofi10s, ofiWindow } from the iceberg tracker snapshot
@@ -138,8 +138,8 @@ buildLiveDomReadings({ asOfMs, frame, ofi, streamLive })
      vamp:             { state: "known", value, offsetTicks }
      ofi:              { state: "known", value }
      pressureGradient: { state: "known", value, reachTicks }
-     cancelToFill:     { state: "unavailable", reason: "no_order_events" }
-  the first four can also be { state: "unknown", reason }; "ofi_collecting" adds coveredSeconds
+     cancelToFill:     { state: "no_data", reason: "no_order_events" }
+  the first four can also be { state: "no_value", reason }; "ofi_collecting" adds coveredSeconds
 
 buildLiveDomReadingCards(readings, frame, cadenceMs)          -> { id, label, value, detail, sign, state }[]
 bookIndicatorsLine({ asks, bids, decimals, minTick, stale })  -> string
@@ -165,7 +165,7 @@ For each reading, the first row that names it wins:
 | The OFI window has a step with a locked, one-sided or old book | OFI | `ofi_window_gap` |
 | The OFI window covers less than 10 s | OFI | `ofi_collecting`, with the seconds covered |
 
-Cancel-to-fill is always `unavailable`.
+Cancel-to-fill is always `no_data`.
 
 The 10 s limit is provisional. It equals the OFI window and is about 60 ES updates in the measured quiet session.
 
@@ -178,7 +178,7 @@ OFI needs trades because the shared tracker starts again when the tape stops, wh
 - `ofiWindow.coveredSeconds` = the smaller of 10 and (frame time − start time of the oldest kept step), in seconds.
 - `ofiWindow.unknownSteps` = the number of kept steps where the book before or after was not normal, had no best-price row, or was more than 10 s old. Without the age rule, the first update after a stalled depth feed would show the change of the whole stall as a 10 s change.
 
-A step is kept while its end is inside the last 10 s, so the oldest step can start a little earlier. Example with 0.5 s frames: at 10.0 s the oldest kept step is 0.0 to 0.5 s, so 10 s are covered. The first frame and the empty snapshot have `{ coveredSeconds: 0, unknownSteps: 0 }`. After a short interruption one step can be up to 10 s long; it compares only its first and last book. The tracker's `ofi10s` and every iceberg result stay the same. The iceberg strip shows "OFI unknown" until the window is measured, like the card.
+A step is kept while its end is inside the last 10 s, so the oldest step can start a little earlier. Example with 0.5 s frames: at 10.0 s the oldest kept step is 0.0 to 0.5 s, so 10 s are covered. The first frame and the empty snapshot have `{ coveredSeconds: 0, unknownSteps: 0 }`. After a short interruption one step can be up to 10 s long; it compares only its first and last book. The tracker's `ofi10s` and every iceberg result stay the same. The iceberg strip shows "OFI not measured yet" until the window is measured, like the card.
 
 A heartbeat means that the book did not change. `readLiveDomOfiAt()` then lets old steps leave the window, so the card does not keep an old change for longer than 10 s.
 
@@ -192,9 +192,9 @@ A heartbeat means that the book did not change. `readLiveDomOfiAt()` then lets o
 | `connecting`, `hidden`, `interrupted`, `error`, `auth_error` | false |
 | `paused` | The value from the moment before the pause |
 
-While paused, no events arrive, so `asOfMs` also stays. The readings stay with the frozen ladder. If the stream was already broken, they stay "Unknown".
+While paused, no events arrive, so `asOfMs` also stays. The readings stay with the frozen ladder. If the stream was already broken, the cards keep "Not live".
 
-**Silent connection.** Today a connection that stops without an error keeps the "Live stream" badge. The panel now waits at most 10 s for the answer to its request, and then at most 10 s for each stream event. The limit is the same constant as the age limit of the book. After that it uses the existing transport error path: phase `error`, badge "Retrying", then a new connection. Each connection gets its own abort signal, linked to the panel's signal, so closing one connection does not stop the retry loop. The limit covers the request and each event, not the wait before a retry. The strip needs no timer of its own. A connection that goes silent keeps its last readings for at most 10 s more, so a book that already had no update can be up to about 20 s old before the readings become "Unknown".
+**Silent connection.** Today a connection that stops without an error keeps the "Live stream" badge. The panel now waits at most 10 s for the answer to its request, and then at most 10 s for each stream event. The limit is the same constant as the age limit of the book. After that it uses the existing transport error path: phase `error`, badge "Retrying", then a new connection. Each connection gets its own abort signal, linked to the panel's signal, so closing one connection does not stop the retry loop. The limit covers the request and each event, not the wait before a retry. The strip needs no timer of its own. A connection that goes silent keeps its last readings for at most 10 s more, so a book that already had no update can be up to about 20 s old before the numbers disappear.
 
 **"Reset vol"** sends a start time to the service. It now sends `asOfMs` in place of the phone's clock. With a fast phone clock the service corrected the start time every second, and each correction restarted the tracker. The button is enabled only while the phase is `streaming` or `reconnecting` and the frame is live, because `asOfMs` is old in every other case. "Full window" stays enabled.
 
@@ -208,28 +208,31 @@ Live DOM panel: a strip "Order flow readings" between the summary cards and the 
 | VAMP | `6012.392` (one decimal more than the price) | "0.07 ticks above mid", "below mid" or "at mid" |
 | OFI (10 s) | `-34`, `0` | "Net size change at the best prices, sampled every 500 ms" (the cadence of the shown frames) |
 | Pressure gradient | `+0.13` | "More bids near the price", "More asks near the price", or "Balanced" when the value rounds to 0.00; then "5 ticks each side" |
-| Cancel-to-fill | `Unavailable` | "Needs order-by-order data. This feed sends only totals per price." |
+| Cancel-to-fill | `No order data` | "Needs order-by-order data. This feed sends only totals per price." |
 
-An unknown card shows `Unknown` and one of these texts:
+Without a number the card names the state and its cause. The repository's status language guard does not allow "Unknown" or "Unavailable" as a displayed status, so no card uses these words. In this document "unknown" and "unavailable" name the internal states `no_value` and `no_data`.
 
-| Reason | Text |
-| --- | --- |
-| `stream_not_live` | Stream is not live |
-| `recorded_book` | No live book |
-| `depth_not_live` | Depth feed is not live |
-| `book_stale` | No book update for more than 10 s |
-| `book_empty`, `book_one_sided`, `book_crossed`, `book_locked` | Book is empty / one-sided / crossed / locked |
-| `tick_missing` | Tick size is missing |
-| `tape_not_live` | Trade feed is not live |
-| `no_trades` | Waiting for a trade in the window |
-| `trades_unsigned` | No trade has a known side |
-| `volume_prices` | Limit of 200 traded prices reached: total can be incomplete |
-| `volume_prints` | Limit of 50,000 trades reached: total can be incomplete |
-| `volume_feed_start` | Trade feed may have started inside this window |
-| `ofi_window_gap` | Book was locked, one-sided or old in the last 10 s |
-| `ofi_collecting` | Collecting: 4 of 10 s |
+| Reason | Value | Detail |
+| --- | --- | --- |
+| `stream_not_live` | Not live | The live stream is not connected |
+| `recorded_book` | No live book | The ladder shows no live book |
+| `depth_not_live` | No live depth | Depth feed is not live |
+| `book_stale` | Old book | No book update for more than 10 s |
+| `book_empty` | Empty book | No resting orders arrived |
+| `book_one_sided` | One-sided book | Only bids or only asks arrived |
+| `book_crossed` | Crossed book | Best bid is above best ask |
+| `book_locked` | Locked book | Best bid equals best ask |
+| `tick_missing` | No tick size | The feed sent no tick size |
+| `tape_not_live` | No live trades | Trade feed is not live |
+| `no_trades` | Waiting for a trade | No trade in the window yet |
+| `trades_unsigned` | No trade sides | No trade has a known side |
+| `volume_prices` | Incomplete | Limit of 200 traded prices reached: total can be incomplete |
+| `volume_prints` | Incomplete | Limit of 50,000 trades reached: total can be incomplete |
+| `volume_feed_start` | Incomplete | Trade feed may have started inside this window |
+| `ofi_window_gap` | Gap in the book | Book was locked, one-sided or old in the last 10 s |
+| `ofi_collecting` | Collecting | 4 of 10 s measured |
 
-Chart order book view: one line below the book summary, "At this snapshot: VAMP 6012.392 (0.07 ticks above mid) · pressure gradient +0.13 (more bids near the price, 5 ticks each side)". The snapshot's fetch time is on the line above it. A stale cached snapshot ("Cached snapshot is stale") or a book that cannot be read gives "VAMP and pressure gradient: Unknown" with the reason; the stale cache is checked first. A snapshot without price levels keeps the existing "IBKR returned an empty book" message and has no line. OFI needs change over time, so it is not shown there.
+Chart order book view: one line below the book summary, "At this snapshot: VAMP 6012.392 (0.07 ticks above mid) · pressure gradient +0.13 (more bids near the price, 5 ticks each side)". The snapshot's fetch time is on the line above it. A stale cached snapshot or a book that cannot be read gives a line such as "No VAMP or pressure gradient: one-sided book (only bids or only asks arrived)"; the stale cache is checked first. A snapshot without price levels keeps the existing "IBKR returned an empty book" message and has no line. OFI needs change over time, so it is not shown there.
 
 Sign and words carry the meaning; colour is an addition.
 
@@ -316,8 +319,8 @@ An independent agent wrote `flow-microstructure-edge-cases.test.ts` and `order-f
 ### Acceptance
 
 1. All five cards are visible on `/lab/flow` at 375 px and 1440 px in dark mode (image labelled MOCK).
-2. With normal live frames for 10 s, VAMP, OFI and pressure gradient show numbers. CVD shows a number unless a volume limit applies. Cancel-to-fill shows "Unavailable". Checked before the merge with recorded production frames, and on the live page after the web release.
-3. The panel tests prove "Unknown" when the feed stops.
+2. With normal live frames for 10 s, VAMP, OFI and pressure gradient show numbers. CVD shows a number unless a volume limit applies. Cancel-to-fill shows "No order data". Checked before the merge with recorded production frames, and on the live page after the web release.
+3. The panel tests prove that no number stays when the feed stops.
 4. `bun run verify:prepush` and `ci-gate` pass.
 
 ## Sources

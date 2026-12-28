@@ -18,7 +18,7 @@ import {
   domPriceDecimals,
   formatDomPrice,
   formatSignedContracts,
-  NET_VOLUME_UNKNOWN_TEXT,
+  NO_NET_VOLUME_TEXT,
   startsAtReset,
 } from "./live-dom-view-model.ts";
 
@@ -28,29 +28,78 @@ export type OrderFlowReadingCard = Readonly<{
   label: string;
   /** Direction of a signed value for its colour; 0 for prices, zero and cards without a value. */
   sign: -1 | 0 | 1;
-  state: "known" | "unavailable" | "unknown";
+  state: "known" | "no_data" | "no_value";
   value: string;
 }>;
 
-const BOOK_UNKNOWN_TEXT: Readonly<Record<BookUnknownReason, string>> =
+/** The named state in the place of the number, and its cause. */
+type NoValueText = Readonly<{ detail: string; value: string }>;
+
+const BOOK_NO_VALUE: Readonly<Record<BookUnknownReason, NoValueText>> =
   Object.freeze({
-    book_crossed: "Book is crossed",
-    book_empty: "Book is empty",
-    book_one_sided: "Book is one-sided",
-    tick_missing: "Tick size is missing",
+    book_crossed: {
+      detail: "Best bid is above best ask",
+      value: "Crossed book",
+    },
+    book_empty: { detail: "No resting orders arrived", value: "Empty book" },
+    book_one_sided: {
+      detail: "Only bids or only asks arrived",
+      value: "One-sided book",
+    },
+    tick_missing: {
+      detail: "The feed sent no tick size",
+      value: "No tick size",
+    },
   });
 
-const UNKNOWN_TEXT: Readonly<Record<LiveDomReadingUnknownReason, string>> =
+const NO_VALUE: Readonly<Record<LiveDomReadingUnknownReason, NoValueText>> =
   Object.freeze({
-    ...BOOK_UNKNOWN_TEXT,
-    ...NET_VOLUME_UNKNOWN_TEXT,
-    book_locked: "Book is locked",
-    book_stale: "No book update for more than 10 s",
-    depth_not_live: "Depth feed is not live",
-    no_trades: "Waiting for a trade in the window",
-    ofi_window_gap: "Book was locked, one-sided or old in the last 10 s",
-    recorded_book: "No live book",
-    stream_not_live: "Stream is not live",
+    ...BOOK_NO_VALUE,
+    book_locked: { detail: "Best bid equals best ask", value: "Locked book" },
+    book_stale: {
+      detail: "No book update for more than 10 s",
+      value: "Old book",
+    },
+    depth_not_live: {
+      detail: "Depth feed is not live",
+      value: "No live depth",
+    },
+    no_trades: {
+      detail: "No trade in the window yet",
+      value: "Waiting for a trade",
+    },
+    ofi_window_gap: {
+      detail: "Book was locked, one-sided or old in the last 10 s",
+      value: "Gap in the book",
+    },
+    recorded_book: {
+      detail: "The ladder shows no live book",
+      value: "No live book",
+    },
+    stream_not_live: {
+      detail: "The live stream is not connected",
+      value: "Not live",
+    },
+    tape_not_live: {
+      detail: NO_NET_VOLUME_TEXT.tape_not_live,
+      value: "No live trades",
+    },
+    trades_unsigned: {
+      detail: NO_NET_VOLUME_TEXT.trades_unsigned,
+      value: "No trade sides",
+    },
+    volume_feed_start: {
+      detail: NO_NET_VOLUME_TEXT.volume_feed_start,
+      value: "Incomplete",
+    },
+    volume_prices: {
+      detail: NO_NET_VOLUME_TEXT.volume_prices,
+      value: "Incomplete",
+    },
+    volume_prints: {
+      detail: NO_NET_VOLUME_TEXT.volume_prints,
+      value: "Incomplete",
+    },
   });
 
 const countFmt = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
@@ -82,16 +131,17 @@ const gradientText = (gradient: number, reachTicks: number): string => {
   return `${lean}, ${reachTicks} ${reachTicks === 1 ? "tick" : "ticks"} each side`;
 };
 
-const unknownCard = (
-  reading: Extract<LiveDomReadings["ofi"], { state: "unknown" }>
+const noValueCard = (
+  reading: Extract<LiveDomReadings["ofi"], { state: "no_value" }>
 ): Pick<OrderFlowReadingCard, "detail" | "sign" | "state" | "value"> => ({
-  detail:
-    reading.reason === "ofi_collecting"
-      ? `Collecting: ${Math.floor(reading.coveredSeconds)} of 10 s`
-      : UNKNOWN_TEXT[reading.reason],
+  ...(reading.reason === "ofi_collecting"
+    ? {
+        detail: `${Math.floor(reading.coveredSeconds)} of 10 s measured`,
+        value: "Collecting",
+      }
+    : NO_VALUE[reading.reason]),
   sign: 0,
-  state: "unknown",
-  value: "Unknown",
+  state: "no_value",
 });
 
 const cvdCard = (
@@ -100,8 +150,8 @@ const cvdCard = (
 ): OrderFlowReadingCard => ({
   id: "cvd",
   label: "CVD",
-  ...(reading.state === "unknown"
-    ? unknownCard(reading)
+  ...(reading.state === "no_value"
+    ? noValueCard(reading)
     : {
         detail: `${span}: ${countFmt.format(reading.bought)} bought, ${countFmt.format(reading.sold)} sold${reading.unsigned > 0 ? `, ${countFmt.format(reading.unsigned)} without a side` : ""}`,
         sign: signOf(Math.round(reading.value)),
@@ -116,8 +166,8 @@ const vampCard = (
 ): OrderFlowReadingCard => ({
   id: "vamp",
   label: "VAMP",
-  ...(reading.state === "unknown"
-    ? unknownCard(reading)
+  ...(reading.state === "no_value"
+    ? noValueCard(reading)
     : {
         detail: midText(reading.offsetTicks),
         sign: 0,
@@ -132,8 +182,8 @@ const ofiCard = (
 ): OrderFlowReadingCard => ({
   id: "ofi",
   label: "OFI (10 s)",
-  ...(reading.state === "unknown"
-    ? unknownCard(reading)
+  ...(reading.state === "no_value"
+    ? noValueCard(reading)
     : {
         detail: `Net size change at the best prices, sampled every ${cadenceMs < 1000 ? `${cadenceMs} ms` : `${cadenceMs / 1000} s`}`,
         sign: signOf(Math.round(reading.value)),
@@ -147,8 +197,8 @@ const pressureGradientCard = (
 ): OrderFlowReadingCard => ({
   id: "pressureGradient",
   label: "Pressure gradient",
-  ...(reading.state === "unknown"
-    ? unknownCard(reading)
+  ...(reading.state === "no_value"
+    ? noValueCard(reading)
     : {
         detail: gradientText(reading.value, reading.reachTicks),
         sign: signOf(round2(reading.value)),
@@ -181,7 +231,7 @@ export const buildLiveDomReadingCards = (
     label: "Cancel-to-fill",
     sign: 0,
     state: readings.cancelToFill.state,
-    value: "Unavailable",
+    value: "No order data",
   },
 ];
 
@@ -189,12 +239,17 @@ export const buildLiveDomReadingCards = (
 export const bookIndicatorsLine = (
   input: BookIndicatorsInput & Readonly<{ decimals: number; stale: boolean }>
 ): string => {
-  const unknownLine = (reason: string) =>
-    `VAMP and pressure gradient: Unknown (${reason})`;
-  if (input.stale) return unknownLine("Cached snapshot is stale");
+  const noValueLine = ({ detail, value }: NoValueText) =>
+    `No VAMP or pressure gradient: ${value.toLowerCase()} (${detail.charAt(0).toLowerCase()}${detail.slice(1)})`;
+  if (input.stale) {
+    return noValueLine({
+      detail: "The cache holds an old snapshot",
+      value: "Stale snapshot",
+    });
+  }
   const book = readBookIndicators(input);
-  if (book.state === "unknown") {
-    return unknownLine(BOOK_UNKNOWN_TEXT[book.reason]);
+  if (book.state === "no_value") {
+    return noValueLine(BOOK_NO_VALUE[book.reason]);
   }
   const lean = gradientText(book.pressureGradient, book.reachTicks);
   return `At this snapshot: VAMP ${formatDomPrice(book.vamp, input.decimals)} (${midText(book.vampOffsetTicks)}) · pressure gradient ${gradientValue(book.pressureGradient)} (${lean.charAt(0).toLowerCase()}${lean.slice(1)})`;
