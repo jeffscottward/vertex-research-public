@@ -34,8 +34,9 @@ storage only: no order, arming, sizing or risk path.
 - **Waves, not more lines.** vertex-history 1.9.0 sends the strikes in waves of 12, nearest the money first. The live
   engine shares the gateway, so the number of lines open at one time stays 24 and the message limit stays 40 per
   second. The adapter asks for 60; a service before 1.9.0 answers 400 before any IBKR call and is asked for 12.
-- **No frozen quotes yet.** Outside the session IBKR gives the closing quotes only after `reqMarketDataType(2)`. A
-  safety test forbids that call on the shared gateway. It stays forbidden until a live test shows what it does.
+- **No frozen quotes in this change.** `reqMarketDataType(2)` stays forbidden on the shared connection. Card
+  `vertex-options-chain-frozen-quotes` later added IBKR's closing quotes on a second connection. While the market is
+  closed they now come before the stored IBKR quotes.
 - **Stored IBKR quotes only of the last session.** An older one says less about the last close than Yahoo's quote.
 - **Provider of bid and ask stored on its own.** `source` covers all fields of a row, so nearly every IBKR row is
   `mixed`. Migration `0129` adds the nullable `quote_source`. Old rows stay null and are not taken as IBKR's.
@@ -68,15 +69,69 @@ that time, so no live value came from Yahoo. The stored bid and ask below do not
 
 The bid and ask are for the page (`quoteFallback: "stored"`). Without that option all three symbols had none.
 
-## Not measured yet
+## Measured after the rollout
 
-This change was built in a sandbox without access to QuantVPS, IBKR, Quant Data or the production API. No number
-below is assumed; each needs one live run.
+Monday 2026-12-28, New York time. No fault below is fixed here; each has its own card or is a known limit.
 
-- The share of values from Yahoo per field for AAPL, SPY and one small-cap, in the session, and outside it
-  after the rollout.
-- How many waves fit in 14 s, so how many strikes IBKR really gives.
-- Whether IBKR gives frozen bid and ask to this account.
+### Page in the session
+
+Expiry 2027-02-19, with `quoteFallback: "stored"`. Yahoo refused the server (HTTP 429) at all three times.
+
+| Time | Symbol | Contracts | IBKR live | Stored | None |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 10:00 | AAPL | 90 | 78 | 12 | 0 |
+| 10:00 | SPY | 108 | 24 | 81 | 3 |
+| 10:00 | PLUG | 7 | 7 | 0 | 0 |
+| 12:45 | AAPL | 72 | 0 | 72 | 0 |
+| 12:45 | SPY | 139 | 0 | 136 | 3 |
+| 12:45 | PLUG | 3 | 0 | 0 | 3 |
+| 15:45 | AAPL | 96 | 78 | 18 | 0 |
+| 15:45 | SPY | 146 | 0 | 143 | 3 |
+| 15:45 | PLUG | 4 | 0 | 0 | 4 |
+
+| Field, all 665 contracts | From Yahoo now | Other sources |
+| --- | ---: | --- |
+| Bid and ask | 0 % | IBKR 187 (28 %), stored 462 (69 %), none 16 |
+| IV and delta | 0 % | Quant Data 604, none 61 |
+| Open interest | 0 % | Nasdaq 632, Quant Data 7, none 26 |
+
+- The 0 % is not only the new order: Yahoo gave this server nothing. Last price, change, volume and dividend yield have
+  no other source, so they were missing.
+- Stored quotes are often Yahoo quotes from the collector. For SPY at 15:45 at least 119 of the 143 were: its 15:30
+  snapshot has 24 IBKR quotes.
+- **12:45, no IBKR quote for any symbol.** The IB gateway lost its IBKR session at 12:39 with the dialog "Existing
+  session detected". It was restarted at 13:52 and logged in at 13:53. No IBKR option request between these times
+  got an answer.
+- **15:45, no IBKR quote for SPY and PLUG.** The IBKR quote service answers one request at a time. It was busy with
+  another request and refused these two.
+
+### Collector rows with a bid or an ask
+
+| Runs | Chains | Rows | IBKR | Yahoo | No quote source |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 2026-12-24, 11:15, 12:00 and 12:30 (before) | 384 | 40,335 | at most 3.4 % | at least 96.6 % | not stored then |
+| 2026-12-28, 11:15, 12:00 and 12:30 (after) | 383 | 36,680 | 24.1 % | 75.9 % | 0 |
+| 2026-12-28, all six runs | 766 | 73,242 | 23.5 % | 76.5 % | 0 |
+
+- Only the collector has a "before" for the session. The page was not measured in the session before the rollout.
+- In the 372 chains with IBKR quotes, IBKR gave 49 % of the rows. The other 394 chains are Yahoo only: 388 are
+  later expiries of the leaders runs, which ask IBKR for one expiry per stock, and 6 are BRK-B.
+- Same expiry (2027-02-19), Yahoo share before and after: AAPL 100 % and 57 %, SPY at least 97 % and 90 %.
+- Every row with a bid or an ask names its source. The 102 rows without both have none on purpose.
+
+### Strikes from IBKR in 14 s
+
+389 live requests that returned a chain, 10:00 to 15:46, from the log of the history service. Failed requests are not
+in it.
+
+- 60 strikes fit: 265 of the 296 requests for 60 strikes sent all 60 in time, 23 sent 48 and 8 sent 36. About 1 % of
+  the contracts got no answer in time.
+- Many of these strikes do not exist. The service takes the 60 nearest strikes of all expiries together. IBKR answered
+  "no such contract" for about half of the contracts. SPY 2027-02-19 lists a strike every 5 dollars near the price, so
+  only 12 of the 60 had quotes. Card `vertex-options-chain-unlisted-strikes`.
+
+IBKR gives frozen bid and ask to this account: 16 of 16 contracts, measured on
+2026-12-25 at 00:46 (closing quotes of 2026-12-24).
 
 The share per field, read-only, with `VERTEX_ORIGIN` and an agent read key in the environment (from the repository
 root; run it before and after the rollout):
@@ -100,4 +155,5 @@ PY
 
 - Covered by tests: the order per field, 60 strikes and the fallback to 12, waves and their budget, stored IBKR
   quotes before Yahoo only while the market is closed, a full collector run while Yahoo refuses, and the migration.
-- Open until the rollout: the measured table, and the live page with dark screenshots (desktop and 375 px).
+- Done after the rollout: the measured tables above. The live AAPL page was checked at 1440 and 375 px on 2026-12-28
+  after the close: 57 IBKR closing quotes and 19 stored quotes for 76 contracts.
