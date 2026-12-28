@@ -420,9 +420,9 @@ export const OrderBookView = ({
               decimals: digits + 1,
               minTick: data.minTick,
               stale: data.cache.stale,
-              // A future trades in its minTick; a stock does not (see BookIndicatorsInput.step).
+              // Only a stock's minTick can be smaller than its quote step (BookIndicatorsInput.step).
               step:
-                data.request.secType === "FUT" ? "min_tick" : "shown_prices",
+                data.request.secType === "STK" ? "shown_prices" : "min_tick",
             })}
           </p>
           <DepthCurveChart

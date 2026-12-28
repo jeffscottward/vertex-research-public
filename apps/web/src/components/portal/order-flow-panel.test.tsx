@@ -714,12 +714,14 @@ describe("OrderFlowPanel edge states", () => {
       minTick: 0.0001,
     };
     expect(await lineOf(deeper)).toContain("2 × 0.01 each side");
-    expect(
-      await lineOf({
-        ...deeper,
-        request: { ...depthOutput().request, secType: "FUT" },
-      })
-    ).toContain("101 × 0.0001 each side");
+    for (const secType of ["FUT", "CONTFUT"] as const) {
+      expect(
+        await lineOf({
+          ...deeper,
+          request: { ...depthOutput().request, secType },
+        })
+      ).toContain("101 × 0.0001 each side");
+    }
     expect(await lineOf({ cache })).toBe(
       "No VAMP or pressure gradient: stale snapshot (the cache holds an old snapshot)"
     );
