@@ -50,6 +50,7 @@ const UNKNOWN_TEXT: Readonly<Record<LiveDomReadingUnknownReason, string>> =
     recorded_book: "No live book",
     stream_not_live: "Stream is not live",
     tape_not_live: "Trade feed is not live",
+    trades_unsigned: "No trade has a known side",
     volume_feed_start: LIVE_DOM_VOLUME_LIMIT_TEXT.feed_start,
     volume_prices: LIVE_DOM_VOLUME_LIMIT_TEXT.prices,
     volume_prints: LIVE_DOM_VOLUME_LIMIT_TEXT.prints,
@@ -105,7 +106,7 @@ const cvdCard = (
   ...(reading.state === "unknown"
     ? unknownCard(reading)
     : {
-        detail: `${span}: ${countFmt.format(reading.bought)} bought, ${countFmt.format(reading.sold)} sold`,
+        detail: `${span}: ${countFmt.format(reading.bought)} bought, ${countFmt.format(reading.sold)} sold${reading.unsigned > 0 ? `, ${countFmt.format(reading.unsigned)} without a side` : ""}`,
         sign: signOf(Math.round(reading.value)),
         state: "known",
         value: formatSignedContracts(reading.value),

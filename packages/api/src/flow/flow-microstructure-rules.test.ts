@@ -223,6 +223,7 @@ describe("buildLiveDomReadings", () => {
       bought: 45,
       sold: 33,
       state: "known",
+      unsigned: 3,
       value: 12,
     });
     expect(readings.ofi).toEqual({ state: "known", value: -34 });
@@ -289,9 +290,19 @@ describe("buildLiveDomReadings", () => {
       bought: 0,
       sold: 0,
       state: "known",
+      unsigned: 0,
       value: 0,
     });
     expect(reasons(read(quiet)).ofi).toBe("no_trades");
+    // Trades without any known side give no difference between buys and sells.
+    expect(reasons(read({ volumeByPrice: [[100, 0, 0, 40, 4]] })).cvd).toBe(
+      "trades_unsigned"
+    );
+    expect(read({ volumeByPrice: [[100, 5, 2, 40, 4]] }).cvd).toMatchObject({
+      state: "known",
+      unsigned: 40,
+      value: 3,
+    });
     expect(reasons(read({ ...quiet, tapeSeq: 0 })).cvd).toBe(
       "volume_feed_start"
     );

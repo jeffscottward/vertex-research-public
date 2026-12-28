@@ -134,7 +134,7 @@ readBookIndicators({ asks, bids, minTick })
 
 buildLiveDomReadings({ asOfMs, frame, ofi, streamLive })
   ofi: { ofi10s, ofiWindow } from the iceberg tracker snapshot
-  -> cvd:              { state: "known", value, bought, sold }
+  -> cvd:              { state: "known", value, bought, sold, unsigned }
      vamp:             { state: "known", value, offsetTicks }
      ofi:              { state: "known", value }
      pressureGradient: { state: "known", value, reachTicks }
@@ -160,6 +160,7 @@ For each reading, the first row that names it wins:
 | Tape feed state is not `live`, or volume comes from recorded large trades | CVD, OFI | `tape_not_live` |
 | `volumeLimit` is not `none` | CVD | `volume_` and the limit |
 | Tape is live and the window has no trades | CVD is known: 0. OFI is unknown | `no_trades` |
+| No trade in the window has a known side | CVD | `trades_unsigned` |
 | Book is locked now | OFI | `book_locked` |
 | The OFI window has a step with a locked or one-sided book | OFI | `ofi_window_gap` |
 | The OFI window covers less than 10 s | OFI | `ofi_collecting`, with the seconds covered |
@@ -201,7 +202,7 @@ Live DOM panel: a strip "Order flow readings" between the summary cards and the 
 
 | Card | Value | Detail |
 | --- | --- | --- |
-| CVD | `+157`, `-51`, `0` | "15m window: 998 bought, 841 sold"; after a reset "Since reset: ..." |
+| CVD | `+157`, `-51`, `0` | "15m window: 998 bought, 841 sold", and ", 40 without a side" when there are such trades; after a reset "Since reset: ..." |
 | VAMP | `6012.392` (one decimal more than the price) | "0.07 ticks above mid", "below mid" or "at mid" |
 | OFI (10 s) | `-34`, `0` | "Net size change at the best prices, sampled every 500 ms" |
 | Pressure gradient | `+0.13` | "More bids near the price", "More asks near the price", or "Balanced" when the value rounds to 0.00; then "5 ticks each side" |
@@ -219,6 +220,7 @@ An unknown card shows `Unknown` and one of these texts:
 | `tick_missing` | Tick size is missing |
 | `tape_not_live` | Trade feed is not live |
 | `no_trades` | Waiting for a trade in the window |
+| `trades_unsigned` | No trade has a known side |
 | `volume_prices` | Limit of 200 traded prices reached: total can be incomplete |
 | `volume_prints` | Limit of 50,000 trades reached: total can be incomplete |
 | `volume_feed_start` | Trade feed may have started inside this window |

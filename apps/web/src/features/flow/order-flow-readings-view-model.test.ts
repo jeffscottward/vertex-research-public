@@ -9,7 +9,7 @@ import {
 
 const KNOWN: LiveDomReadings = {
   cancelToFill: { reason: "no_order_events", state: "unavailable" },
-  cvd: { bought: 1998, sold: 841, state: "known", value: 1157 },
+  cvd: { bought: 1998, sold: 841, state: "known", unsigned: 0, value: 1157 },
   ofi: { state: "known", value: -34 },
   pressureGradient: { reachTicks: 5, state: "known", value: 0.134 },
   vamp: { offsetTicks: 0.0667, state: "known", value: 6012.391_667 },
@@ -77,13 +77,16 @@ describe("buildLiveDomReadingCards", () => {
   it("names the reset, the cadence, and the other side of each reading", () => {
     const cards = cardsOf(
       {
+        cvd: { bought: 5, sold: 2, state: "known", unsigned: 40, value: 3 },
         pressureGradient: { reachTicks: 1, state: "known", value: -0.5 },
         vamp: { offsetTicks: -0.5, state: "known", value: 6012.25 },
       },
       { ...FRAME, since: 1_800_000_000 },
       2000
     );
-    expect(cards.get("cvd")?.detail).toContain("Since reset:");
+    expect(cards.get("cvd")?.detail).toBe(
+      "Since reset: 5 bought, 2 sold, 40 without a side"
+    );
     expect(cards.get("ofi")?.detail).toContain("sampled every 2 s");
     expect(cards.get("vamp")?.detail).toBe("0.50 ticks below mid");
     expect(cards.get("pressureGradient")).toMatchObject({
@@ -95,7 +98,7 @@ describe("buildLiveDomReadingCards", () => {
 
   it("shows a measured zero as 0, without a sign or a minus", () => {
     const cards = cardsOf({
-      cvd: { bought: 0, sold: 0, state: "known", value: 0 },
+      cvd: { bought: 0, sold: 0, state: "known", unsigned: 0, value: 0 },
       ofi: { state: "known", value: 0 },
       pressureGradient: { reachTicks: 5, state: "known", value: -0.004 },
       vamp: { offsetTicks: -0.001, state: "known", value: 6012.375 },

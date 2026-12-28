@@ -126,6 +126,7 @@ export type LiveDomReadingUnknownReason =
   | "recorded_book"
   | "stream_not_live"
   | "tape_not_live"
+  | "trades_unsigned"
   | `volume_${Exclude<FlowLiveDomVolumeLimit, "none">}`;
 
 export type UnknownReading = Readonly<{
@@ -140,6 +141,8 @@ export type LiveDomReadings = Readonly<{
         bought: number;
         sold: number;
         state: "known";
+        /** Volume without a known side; not part of the value. */
+        unsigned: number;
         value: number;
       }>
     | UnknownReading;
@@ -221,10 +224,15 @@ const readCvd = (
   if (blocked !== null) return unknown(blocked);
   const { totals, volumeLimit } = input.frame;
   if (volumeLimit !== "none") return unknown(`volume_${volumeLimit}`);
+  const bought = totals.tradedBuy;
+  const sold = totals.tradedSell;
+  const unsigned = totals.tradedUnsigned;
+  if (bought + sold === 0 && unsigned > 0) return unknown("trades_unsigned");
   return {
-    bought: totals.tradedBuy,
-    sold: totals.tradedSell,
+    bought,
+    sold,
     state: "known",
+    unsigned,
     value: totals.tradedDelta,
   };
 };
