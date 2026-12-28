@@ -64,6 +64,8 @@ one lock, one spacing and the limit of 24 market data lines.
 (reqContractDetails, then reqMarketRule). Read-only, one-shot snapshots only, behind the /option-chain switch. The
 increments are read without the /option-chain lock; only the snapshots take it. When the snapshots fail, the answer
 still has the increments and names the failure in liveError. live=0 sends no market data request.
+1.11.1 (card vertex-history-release-pr714): two reads that lost their answer. Equal requests that end at the same
+moment no longer share one temporary cache file, and /tape answers after a contract roll of a ring that was full.
 
 Tests: python3 infra/quant-vps/history/test_vertex_history.py
 """
@@ -83,7 +85,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo
 
-VERSION = "1.11.0"
+VERSION = "1.11.1"
 SCHEMA = "vertex-history-bars-v2"
 MIN_CLIENT_VER = 163  # lowest ibapi.server_versions.MAX_CLIENT_VER accepted (10.30.1 has 187); older clients get wrong sizes
 # The client's UNSET_DECIMAL is Decimal(2**127 - 1); any size at or above this bound is "not set".
@@ -1075,7 +1077,7 @@ class DiskCache:
         return entry["payload"], int(age)
 
     def put(self, key, payload):
-        tmp = self._path(key) + ".tmp"
+        tmp = "%s.%d.tmp" % (self._path(key), threading.get_ident())  # equal requests can end at the same time
         with open(tmp, "w") as f:
             json.dump({"stored_at": self.clock(), "payload": payload}, f, separators=(",", ":"))
         os.replace(tmp, self._path(key))
@@ -2170,7 +2172,9 @@ class TapeFeed(_Holder):
         end = int(now) - TAPE_SETTLE_SECONDS
         with self.lock:
             start = since
-            if self.count > TAPE_RING and self.prints[0][0] + 1 > start:
+            # A contract roll empties the ring but not `count`: only a ring that is full now has dropped prints.
+            full = len(self.prints) == self.prints.maxlen
+            if self.count > TAPE_RING and full and self.prints[0][0] + 1 > start:
                 start = self.prints[0][0] + 1  # a full ring dropped older prints: its oldest second can be partial
             rows, previous, different, scanned = [], None, None, 0
             for row in reversed(self.prints):  # sorted by second: after the first row before `start`, all are

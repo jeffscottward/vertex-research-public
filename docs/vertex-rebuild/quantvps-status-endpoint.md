@@ -125,7 +125,7 @@ State on 2026-10-03:
 
 ## Read-only IBKR history service (2026-10-04)
 
-Sources: `infra/quant-vps/history/` (`vertex_history.py` 1.11.0, `test_vertex_history.py` 252 tests incl. a static scan that fails on any order, account or position API name and an AST allow-list of IB client calls, `vertex-history.service`, `resolve-gateway.sh`, `install-history.sh`, `python-history.test.ts`, which runs the test file in pre-push and the full CI lane). Rig deployer: `VERTEX_INFRA_DIR=<clean checkout of the merged commit>/infra/quant-vps node ~/.local/state/vertex-vps-status/deploy-history-from-dir.mjs` (the older `deploy-history.mjs` there reads a retired checkout with service version 1.0.0; do not use it).
+Sources: `infra/quant-vps/history/` (`vertex_history.py` 1.11.1, `test_vertex_history.py` 254 tests incl. a static scan that fails on any order, account or position API name and an AST allow-list of IB client calls, `vertex-history.service`, `resolve-gateway.sh`, `install-history.sh`, `python-history.test.ts`, which runs the test file in pre-push and the full CI lane). Rig deployer: `VERTEX_INFRA_DIR=<clean checkout of the merged commit>/infra/quant-vps node ~/.local/state/vertex-vps-status/deploy-history-from-dir.mjs` (the older `deploy-history.mjs` there reads a retired checkout with service version 1.0.0; do not use it).
 
 | Item | Value |
 | --- | --- |
@@ -281,7 +281,7 @@ Verification from the rig, 2026-10-04T02:17Z: no token 401, wrong token 401, hea
 
 Roll back: `systemctl disable --now vertex-history; rm /etc/systemd/system/vertex-history.service; systemctl daemon-reload; cat /opt/vertex-history/rollback-20261004T021635Z/Caddyfile.tailnet.before > /opt/vertex-status/Caddyfile.tailnet; docker restart vertex-status-tailnet; rm -rf /opt/vertex-history`.
 
-### Order ticket checks: `GET /vertex-history/v1/order-market` (service 1.11.0, 2026-12-25, not yet deployed)
+### Order ticket checks: `GET /vertex-history/v1/order-market` (service 1.11.0, live since 2026-12-28 UTC)
 
 Design: [vertex-order-ticket-market-checks](designs/vertex-order-ticket-market-checks/design.md). Schema
 `vertex-history-order-market-v1`: `underlying {bid, ask, dataType, error, increments, halted}`, `legs[] {expiry, right,
@@ -300,9 +300,14 @@ strike, bid, ask, dataType, error, increments}`, `liveError`, `fetchedAt` (the t
   matches, 422 no such stock or no option chain, 429 busy or pacing, 503, 504.
 - The IB call allow-list grew by exactly `reqMarketRule` (pinned).
 
-**Check after the deploy, in a regular session (read-only):** ask for several liquid stocks, and for a halted stock when
-there is one, and look at `halted`. IBKR documents that `0` comes "only if the contract is in a TWS watchlist", so it is
-not proved that a snapshot gets it.
+**Probe, Sunday 2026-12-27, 19:32 New York time (read-only, overnight session):** IBKR sent tick 49 in every snapshot:
+`halted` 0 for 10 liquid stocks and 1 for 7 stocks that Nasdaq listed as halted, so no fallback source is needed. The
+quotes of a halted stock time out (`error` `timeout`); `halted` is still set. The regular session was not probed yet.
+
+**Price step of options:** the rule of `SMART` was $0.01 at every price for all 11 option classes read (SPY, AAPL, NVDA,
+TSLA, F, KO, CASY, WING, DECK, POOL, CHE). For classes with $0.05 or $0.10 steps IBKR documents a price in between as a
+[discretionary order](https://www.interactivebrokers.com/support/faq/content/submit-penny-increment-price-option-40363789).
+So `increments` of an option leg can be finer than the step of the exchanges.
 
 ## Read-only IBKR portfolio service (2026-10-10)
 
