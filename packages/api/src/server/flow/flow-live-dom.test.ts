@@ -201,7 +201,7 @@ describe("readFlowLiveDomSnapshot", () => {
       unsigned: 5,
       windowStart: start,
     };
-    const read = (over: Partial<MarketDom>) =>
+    const read = (over: Partial<MarketDom>, input = baseInput) =>
       readFlowLiveDomSnapshot(
         {
           fetchDom: vi.fn(async () => sampleDom({ volumeTotals, ...over })),
@@ -213,7 +213,7 @@ describe("readFlowLiveDomSnapshot", () => {
             ]),
           }),
         },
-        baseInput
+        input
       );
     const starting = {
       asks: [],
@@ -230,6 +230,11 @@ describe("readFlowLiveDomSnapshot", () => {
       expect(frame.volumeLimit).toBe("none");
       expect(frame.tapeCoveredSince).toBe("2026-11-24T14:14:00.000Z");
     }
+    // A reset before the window of the live trades is not the start of the volume.
+    const sinceOf = async (since: number) =>
+      (await read(starting, { ...baseInput, since })).since;
+    expect(await sinceOf(start - 1)).toBeNull();
+    expect(await sinceOf(start)).toBe(start);
     // Recorded large trades have no totals and no start time.
     const largeOnly = await read({ ...starting, volumeByPrice: [] });
     expect(largeOnly.volumeSource).toBe("large_trades_only");

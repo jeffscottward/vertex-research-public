@@ -497,7 +497,9 @@ the CME book and tape, never a trade signal.
     - Without `volumeTotals` (older service): `prices` (at most 200 prices), `prints` (at most 50,000
       trades) or `feed_start` (every trade the service received is inside the window). A gap after a
       short reconnect or a contract roll is not reported.
-    - Known limit: a break of less than 60 s that IBKR does not report is not visible.
+    - Known limits: a break of less than 60 s that IBKR does not report is not visible. A trade with
+      a size or price that is not valid is not in the totals and does not end the covered span;
+      `/health` counts it (`invalid`, `unsetSizes`).
   - Every book reading can include orders that their owner never means to trade (spoofing).
 - **Silent connections.** The panel waits at most 10 s for the answer to its request and at most 10 s
   for each stream event. After that it closes the connection and retries. "Reset vol" sends the server time of the newest event and is enabled

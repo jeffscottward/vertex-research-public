@@ -310,6 +310,10 @@ const readRecordedFallback = async (
       contractNameOf(liveDom) === null ||
       contractNameOf(liveDom) === snapshot.contract);
 
+  const volumeTotals = useLiveTape ? (liveDom.volumeTotals ?? null) : null;
+  // The live trades are newer than the recorded book: a reset before their window no longer counts.
+  const resetOutsideWindow =
+    volumeTotals !== null && volumeTotals.windowStart > (input.since ?? 0);
   const volumeByPrice = useLiveTape
     ? liveDom.volumeByPrice
     : tradesAgg.volumeByPrice;
@@ -341,14 +345,14 @@ const readRecordedFallback = async (
     lastTrade,
     minTick: snapshot?.minTick ?? liveDom?.minTick ?? null,
     seq: liveDom?.seq ?? 0,
-    since: input.since ?? null,
+    since: resetOutsideWindow ? null : (input.since ?? null),
     source: hasSnapshot ? "recorded_fallback" : "empty",
     symbol: input.symbol,
     tapeFeed,
     tapeSeq: liveDom?.tapeSeq ?? 0,
     volumeByPrice,
     volumeSource,
-    volumeTotals: useLiveTape ? (liveDom.volumeTotals ?? null) : null,
+    volumeTotals,
     windowSeconds: input.windowSeconds,
   });
 };
