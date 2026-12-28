@@ -5330,12 +5330,17 @@ class LiveDomTest(unittest.TestCase):
         # More prints than the 50,000 that an answer before 1.12.0 could count.
         prints = [(1000 + i // 60, 20000.0 + (i % 2) * 0.25, 1, None, None) for i in range(54_000)]
         vol = self._tape_with_prints(prints).live_volume(900, 1900.0)
-        self.assertEqual(vol["volumeTotals"]["trades"], 54_000)
+        self.assertEqual({key: vol["volumeTotals"][key] for key in ("buy", "sell", "unsigned", "trades")},
+                         dict(self._direct_count(prints, 1000), trades=54_000))
         self.assertEqual([row[4] for row in vol["volumeByPrice"]], [27_000, 27_000])
         # Seconds before the longest window are dropped; its first second stays.
         feed = self._tape_with_prints([(1000 + i, 20000.0, 1, None, None) for i in range(5000)])
         self.assertLessEqual(len(feed.seconds), vh.DOM_COUNT_SECONDS + 1)
         self.assertEqual(feed.live_volume(3600, 5999.0)["volumeTotals"]["trades"], 3601)
+        # A print with a wrong future second does not drop the real ones.
+        feed.trade(6000.0, 99_999, 20000.0, 1)
+        feed.trade(6001.0, 6001, 20000.0, 1)
+        self.assertEqual(feed.live_volume(3600, 6001.0)["volumeTotals"]["trades"], 3601)
 
     def test_dom_volume_totals_with_an_out_of_order_print_and_a_contract_change(self):
         feed = self._tape_with_prints([(1000, 100.0, 1, None, None), (1003, 101.0, 2, None, None)])
@@ -5350,7 +5355,10 @@ class LiveDomTest(unittest.TestCase):
         self.assertEqual(vol["lastTrade"], {"t": 1003, "price": 103.0, "size": 8, "side": "buy"})
         self.assertIn([99.0, 0, 1, 0, 1], vol["volumeByPrice"])
         self.assertIsNone(feed.live_volume(300, 1005.0, since=1004)["lastTrade"])
+        self.assertEqual(feed.live_volume(300, 1005.0, since=1000)["volumeTotals"]["trades"], 5)
         feed.attach({"conId": 201, "localSymbol": "NQM7"}, 0.25, 3, 1010.0)
+        # The same window start as before the change: no cached counts of the old contract.
+        self.assertEqual(feed.live_volume(300, 1011.0, since=1000)["volumeTotals"]["trades"], 0)
         totals = feed.live_volume(300, 1011.0)["volumeTotals"]
         self.assertEqual((totals["trades"], totals["coveredSince"]), (0, None))
         self.assertIsNone(feed.live_volume(300, 1011.0)["lastTrade"])

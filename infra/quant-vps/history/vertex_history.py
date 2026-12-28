@@ -181,7 +181,7 @@ DOM_WINDOW_SECONDS_ALLOWED = (300, 900, 1800, 3600)
 DOM_WINDOW_SECONDS_DEFAULT = 900
 DOM_MAX_VOLUME_LEVELS = 200
 DOM_SIDES = ("buy", "sell", "unsigned")
-# Counts per second are kept for the longest window, plus a minute for a clock that runs behind the exchange.
+# Counts per second are kept for the longest window, plus a minute: a request can carry an older clock reading.
 DOM_COUNT_SECONDS = max(DOM_WINDOW_SECONDS_ALLOWED) + 60
 # Tape (1.5.0): tick-by-tick trades and quotes of the front-month ES and NQ contracts, a ring of prints per symbol.
 TAPE_SCHEMA = "vertex-history-tape-v1"
@@ -2096,7 +2096,7 @@ class TapeFeed(_Holder):
                 self._insert(row)
             else:
                 self.prints.append(row)
-            self._count_print(row)
+            self._count_print(row, now)
             self.count += 1
             if unreported:
                 self.unreported += 1
@@ -2145,7 +2145,7 @@ class TapeFeed(_Holder):
             at -= 1
         self.prints.insert(at, row)
 
-    def _count_print(self, row):
+    def _count_print(self, row, now):
         """Gives a print its side and adds it to the counts of its second and price. The caller holds the lock."""
         t, price, size, bid, ask = row
         side = _dom_side(price, bid, ask, self.previous_price, self.different_price)
@@ -2163,7 +2163,8 @@ class TapeFeed(_Holder):
         level = self.seconds[at - 1][1].setdefault(round(price, 6), [price, 0, 0, 0, 0])
         level[1 + DOM_SIDES.index(side)] += size
         level[4] += 1
-        while self.seconds[0][0] < self.seconds[-1][0] - DOM_COUNT_SECONDS:
+        # By the service clock: one print with a wrong future second must not drop the real seconds.
+        while self.seconds and self.seconds[0][0] < now - DOM_COUNT_SECONDS:
             self.seconds.popleft()
 
     def _window_levels(self, start):
