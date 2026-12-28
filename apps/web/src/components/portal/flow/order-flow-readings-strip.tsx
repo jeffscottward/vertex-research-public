@@ -16,7 +16,7 @@ export const OrderFlowReadingsStrip = ({
   bookAt,
   cards,
 }: Readonly<{
-  /** Time of the last book update, ISO. */
+  /** Time of the last live book update, ISO; null without a live book. */
   bookAt: string | null;
   cards: readonly OrderFlowReadingCard[];
 }>) => (
@@ -29,14 +29,14 @@ export const OrderFlowReadingsStrip = ({
       <h3 className="font-medium text-foreground">Order flow readings</h3>
       <span className="text-muted-foreground tabular-nums">
         {bookAt === null
-          ? "No book time"
+          ? "No live book"
           : `Book at ${formatEtSeconds(bookAt)}`}
       </span>
     </div>
     <dl className="grid grid-cols-2 gap-3 lg:grid-cols-5">
       {cards.map((card) => (
         <div
-          className="min-h-24 rounded-md border border-border bg-muted/20 px-3 py-2 last:col-span-2 lg:last:col-span-1"
+          className="min-h-32 rounded-md border border-border bg-muted/20 px-3 py-2 last:col-span-2 last:min-h-24 lg:min-h-24 lg:last:col-span-1"
           data-order-flow-reading={card.id}
           data-state={card.state}
           key={card.id}

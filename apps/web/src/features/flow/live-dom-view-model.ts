@@ -15,12 +15,13 @@ import {
   type FlowLiveDom,
   type FlowLiveDomCadenceMs,
   type FlowLiveDomRow,
-  type FlowLiveDomVolumeLimit,
   type FlowLiveDomWindowSeconds,
   type FlowTapeSymbol,
   formatIcebergExhaustionPct,
   type LiveDomIcebergLevel,
   type LiveDomIcebergSnapshot,
+  type NetVolumeUnknownReason,
+  netVolumeUnknownReason,
 } from "@darkfactory/api";
 import type { LiveDomConnectionPhase } from "@darkfactory/state/live-dom-stream";
 
@@ -368,14 +369,23 @@ export const buildLiveDomDisplayRows = (
   });
 };
 
-/** Cause text for a traded-volume total that can miss trades. */
-export const LIVE_DOM_VOLUME_LIMIT_TEXT: Readonly<
-  Record<Exclude<FlowLiveDomVolumeLimit, "none">, string>
+/** Why the net traded volume is unknown; shared by the volume card and the CVD card. */
+export const NET_VOLUME_UNKNOWN_TEXT: Readonly<
+  Record<NetVolumeUnknownReason, string>
 > = Object.freeze({
-  feed_start: "Trade feed may have started inside this window",
-  prices: "Limit of 200 traded prices reached: total can be incomplete",
-  prints: "Limit of 50,000 trades reached: total can be incomplete",
+  tape_not_live: "Trade feed is not live",
+  trades_unsigned: "No trade has a known side",
+  volume_feed_start: "Trade feed may have started inside this window",
+  volume_prices: "Limit of 200 traded prices reached: total can be incomplete",
+  volume_prints: "Limit of 50,000 trades reached: total can be incomplete",
 });
+
+/** True while the volume window still starts at the owner's reset, not at the window length. */
+export const startsAtReset = (
+  frame: Pick<FlowLiveDom, "capturedAt" | "since" | "windowSeconds">
+): boolean =>
+  frame.since !== null &&
+  Date.parse(frame.capturedAt) / 1000 - frame.since <= frame.windowSeconds;
 
 /** Builds the four KPI cards shown above the Live DOM ladder. */
 export const buildLiveDomKpis = (frame: FlowLiveDom): readonly LiveDomKpi[] => {
@@ -437,8 +447,11 @@ export const buildLiveDomKpis = (frame: FlowLiveDom): readonly LiveDomKpi[] => {
     frame.pocPrice === null
       ? "no POC yet"
       : `POC ${formatDomPrice(frame.pocPrice, decimals)}`;
+  // A recorded frame says in the status banner which trades it holds.
+  const netUnknown =
+    frame.source === "live_stream" ? netVolumeUnknownReason(frame) : null;
   const netText =
-    frame.volumeLimit === "none"
+    netUnknown === null
       ? formatSignedContracts(frame.totals.tradedDelta)
       : "unknown";
   const volumeText =
@@ -448,9 +461,9 @@ export const buildLiveDomKpis = (frame: FlowLiveDom): readonly LiveDomKpi[] => {
         ? "Large trades only in fallback window"
         : "0 prints in active window";
   const volumeDetail =
-    frame.volumeLimit === "none"
+    netUnknown === null
       ? volumeText
-      : `${volumeText} · ${LIVE_DOM_VOLUME_LIMIT_TEXT[frame.volumeLimit]}`;
+      : `${volumeText} · ${NET_VOLUME_UNKNOWN_TEXT[netUnknown]}`;
 
   return [
     {
@@ -469,7 +482,7 @@ export const buildLiveDomKpis = (frame: FlowLiveDom): readonly LiveDomKpi[] => {
     {
       detail: volumeDetail,
       id: "volume",
-      label: frame.since === null ? "Window volume" : "Since-reset volume",
+      label: startsAtReset(frame) ? "Since-reset volume" : "Window volume",
       value: volumeValue,
     },
   ];

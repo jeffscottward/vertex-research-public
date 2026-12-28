@@ -517,6 +517,8 @@ export const FlowLiveDomPanel = ({
   const [frame, setFrame] = useState<FlowLiveDom | null>(null);
   // Newest server time received (frame or heartbeat); an unchanged book gets old without a frame.
   const [asOfMs, setAsOfMs] = useState(0);
+  // Cadence of the shown frames; the selector can already hold the next one.
+  const [frameCadenceMs, setFrameCadenceMs] = useState(cadenceMs);
   const [prevBookSizes, setPrevBookSizes] = useState<BookSizesByTick | null>(
     null
   );
@@ -607,6 +609,7 @@ export const FlowLiveDomPanel = ({
               setIcebergSnapshot(tracked.snapshot);
               setFrame(event.frame);
               setAsOfMs(Date.parse(event.frame.capturedAt));
+              setFrameCadenceMs(cadenceMs);
               dispatchStream({ type: "FRAME_RECEIVED" });
             } else if (event.type === "heartbeat") {
               setAsOfMs(Date.parse(event.at));
@@ -694,9 +697,9 @@ export const FlowLiveDomPanel = ({
               streamLive,
             }),
             frame,
-            cadenceMs
+            frameCadenceMs
           ),
-    [asOfMs, cadenceMs, frame, icebergSnapshot, streamLive]
+    [asOfMs, frame, frameCadenceMs, icebergSnapshot, streamLive]
   );
   const statusBanner = useMemo(
     () =>
@@ -936,7 +939,9 @@ export const FlowLiveDomPanel = ({
 
         {frame === null ? null : (
           <OrderFlowReadingsStrip
-            bookAt={frame.depthFeed.lastAt}
+            bookAt={
+              frame.source === "live_stream" ? frame.depthFeed.lastAt : null
+            }
             cards={readingCards}
           />
         )}

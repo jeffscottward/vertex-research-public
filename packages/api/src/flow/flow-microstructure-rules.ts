@@ -116,18 +116,22 @@ export const readBookIndicators = (
   };
 };
 
+/** Why the net traded volume (buys minus sells) of a live frame is unknown. */
+export type NetVolumeUnknownReason =
+  | "tape_not_live"
+  | "trades_unsigned"
+  | `volume_${Exclude<FlowLiveDomVolumeLimit, "none">}`;
+
 export type LiveDomReadingUnknownReason =
   | BookUnknownReason
+  | NetVolumeUnknownReason
   | "book_locked"
   | "book_stale"
   | "depth_not_live"
   | "no_trades"
   | "ofi_window_gap"
   | "recorded_book"
-  | "stream_not_live"
-  | "tape_not_live"
-  | "trades_unsigned"
-  | `volume_${Exclude<FlowLiveDomVolumeLimit, "none">}`;
+  | "stream_not_live";
 
 export type UnknownReading = Readonly<{
   reason: LiveDomReadingUnknownReason;
@@ -212,30 +216,37 @@ const readBook = (
     : unknown(reason);
 };
 
-const tapeBlock = (frame: FlowLiveDom): LiveDomReadingUnknownReason | null =>
+const tapeBlock = (frame: FlowLiveDom): "tape_not_live" | null =>
   frame.tapeFeed.state === "live" && frame.volumeSource !== "large_trades_only"
     ? null
     : "tape_not_live";
 
-const readCvd = (
-  input: LiveDomReadingsInput,
-  blocked: LiveDomReadingUnknownReason | null
-): LiveDomReadings["cvd"] => {
-  if (blocked !== null) return unknown(blocked);
-  const { totals, volumeLimit } = input.frame;
-  if (volumeLimit !== "none") return unknown(`volume_${volumeLimit}`);
-  const bought = totals.tradedBuy;
-  const sold = totals.tradedSell;
-  const unsigned = totals.tradedUnsigned;
-  if (bought + sold === 0 && unsigned > 0) return unknown("trades_unsigned");
-  return {
-    bought,
-    sold,
-    state: "known",
-    unsigned,
-    value: totals.tradedDelta,
-  };
+/** One rule for every place that shows the net traded volume of a live frame. */
+export const netVolumeUnknownReason = (
+  frame: FlowLiveDom
+): NetVolumeUnknownReason | null => {
+  const { totals, volumeLimit } = frame;
+  const blocked = tapeBlock(frame);
+  if (blocked !== null) return blocked;
+  if (volumeLimit !== "none") return `volume_${volumeLimit}`;
+  return totals.tradedBuy + totals.tradedSell === 0 && totals.tradedUnsigned > 0
+    ? "trades_unsigned"
+    : null;
 };
+
+const readCvd = (
+  { totals }: FlowLiveDom,
+  blocked: LiveDomReadingUnknownReason | null
+): LiveDomReadings["cvd"] =>
+  blocked === null
+    ? {
+        bought: totals.tradedBuy,
+        sold: totals.tradedSell,
+        state: "known",
+        unsigned: totals.tradedUnsigned,
+        value: totals.tradedDelta,
+      }
+    : unknown(blocked);
 
 const readOfi = (
   input: LiveDomReadingsInput,
@@ -262,13 +273,15 @@ export const buildLiveDomReadings = (
   input: LiveDomReadingsInput
 ): LiveDomReadings => {
   const allBlocked = frameBlock(input);
-  const tapeBlocked = tapeBlock(input.frame);
   const book = readBook(input, allBlocked);
   const cancelToFill = {
     reason: "no_order_events",
     state: "unavailable",
   } as const;
-  const cvd = readCvd(input, allBlocked ?? tapeBlocked);
+  const cvd = readCvd(
+    input.frame,
+    allBlocked ?? netVolumeUnknownReason(input.frame)
+  );
   if (book.state === "unknown") {
     const blocked = unknown(book.reason);
     return {
@@ -282,7 +295,7 @@ export const buildLiveDomReadings = (
   return {
     cancelToFill,
     cvd,
-    ofi: readOfi(input, tapeBlocked),
+    ofi: readOfi(input, tapeBlock(input.frame)),
     pressureGradient: {
       reachTicks: book.reachTicks,
       state: "known",

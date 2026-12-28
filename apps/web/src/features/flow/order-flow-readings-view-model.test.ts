@@ -14,7 +14,13 @@ const KNOWN: LiveDomReadings = {
   pressureGradient: { reachTicks: 5, state: "known", value: 0.134 },
   vamp: { offsetTicks: 0.0667, state: "known", value: 6012.391_667 },
 };
-const FRAME = { minTick: 0.25, since: null, windowSeconds: 900 };
+const FRAME = {
+  capturedAt: "2026-12-27T15:00:00.000Z",
+  minTick: 0.25,
+  since: null,
+  windowSeconds: 900,
+};
+const RESET_SECONDS = Date.parse(FRAME.capturedAt) / 1000;
 
 const cardsOf = (
   over: Partial<LiveDomReadings> = {},
@@ -81,7 +87,7 @@ describe("buildLiveDomReadingCards", () => {
         pressureGradient: { reachTicks: 1, state: "known", value: -0.5 },
         vamp: { offsetTicks: -0.5, state: "known", value: 6012.25 },
       },
-      { ...FRAME, since: 1_800_000_000 },
+      { ...FRAME, since: RESET_SECONDS - 900 },
       2000
     );
     expect(cards.get("cvd")?.detail).toBe(
@@ -94,6 +100,11 @@ describe("buildLiveDomReadingCards", () => {
       sign: -1,
       value: "-0.50",
     });
+  });
+
+  it("names the window again when the reset is older than the window", () => {
+    const cards = cardsOf({}, { ...FRAME, since: RESET_SECONDS - 901 });
+    expect(cards.get("cvd")?.detail).toBe("15m window: 1,998 bought, 841 sold");
   });
 
   it("shows a measured zero as 0, without a sign or a minus", () => {

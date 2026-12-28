@@ -1,892 +1,99 @@
-<svg
-  xmlns="http://www.w3.org/2000/svg"
-  viewBox="0 0 1160 570"
-  width="1160"
-  height="570"
-  role="img"
-  aria-label="The feed gives totals per price and trades, so four readings work. It has no single orders, so cancel to fill is unavailable"
-  font-family="Public Sans, DejaVu Sans, sans-serif"
->
-  <defs>
-    <marker
-      id="a"
-      viewBox="0 0 10 10"
-      refX="8"
-      refY="5"
-      markerWidth="6"
-      markerHeight="6"
-      orient="auto"
-    >
-      <path d="M0 1L10 5L0 9z" fill="#9ca3af" />
-    </marker>
-  </defs>
-  <rect
-    x="0"
-    y="0"
-    width="1160"
-    height="570"
-    rx="0"
-    fill="#0f1115"
-    stroke="none"
-    opacity="1"
-  />
-  <text
-    x="40"
-    y="44"
-    fill="#e5e7eb"
-    font-size="26"
-    text-anchor="start"
-    font-weight="700"
-  >
-    What the feed gives, and what it cannot give
-  </text>
-  <path
-    d="M60 210L130 165L200 210Z"
-    stroke="#eab308"
-    stroke-width="3"
-    fill="#171b23"
-    stroke-linecap="round"
-  />
-  <rect
-    x="72"
-    y="216"
-    width="14"
-    height="70"
-    rx="2"
-    fill="#eab308"
-    stroke="none"
-    opacity="0.8"
-  />
-  <rect
-    x="102"
-    y="216"
-    width="14"
-    height="70"
-    rx="2"
-    fill="#eab308"
-    stroke="none"
-    opacity="0.8"
-  />
-  <rect
-    x="132"
-    y="216"
-    width="14"
-    height="70"
-    rx="2"
-    fill="#eab308"
-    stroke="none"
-    opacity="0.8"
-  />
-  <rect
-    x="162"
-    y="216"
-    width="14"
-    height="70"
-    rx="2"
-    fill="#eab308"
-    stroke="none"
-    opacity="0.8"
-  />
-  <rect
-    x="192"
-    y="216"
-    width="14"
-    height="70"
-    rx="2"
-    fill="#eab308"
-    stroke="none"
-    opacity="0.8"
-  />
-  <rect
-    x="58"
-    y="292"
-    width="146"
-    height="10"
-    rx="2"
-    fill="#eab308"
-    stroke="none"
-    opacity="1"
-  />
-  <text
-    x="131"
-    y="330"
-    fill="#e5e7eb"
-    font-size="16"
-    text-anchor="middle"
-    font-weight="400"
-  >
-    CME: ES and NQ
-  </text>
-  <path
-    d="M215 225C260 225 260 140 300 140"
-    stroke="#9ca3af"
-    stroke-width="3"
-    fill="none"
-    stroke-linecap="round"
-    marker-end="url(#a)"
-  />
-  <path
-    d="M215 260C260 260 260 290 300 290"
-    stroke="#9ca3af"
-    stroke-width="3"
-    fill="none"
-    stroke-linecap="round"
-    marker-end="url(#a)"
-  />
-  <path
-    d="M215 285C260 300 250 455 300 455"
-    stroke="#ef4444"
-    stroke-width="3"
-    fill="none"
-    stroke-linecap="round"
-    stroke-dasharray="7 8"
-  />
-  <rect
-    x="310"
-    y="80"
-    width="230"
-    height="120"
-    rx="10"
-    fill="#171b23"
-    stroke="#2a2f3a"
-    opacity="1"
-  />
-  <rect
-    x="330"
-    y="116"
-    width="12"
-    height="64"
-    rx="2"
-    fill="#22c55e"
-    stroke="none"
-    opacity="0.7"
-  />
-  <rect
-    x="348"
-    y="130"
-    width="12"
-    height="50"
-    rx="2"
-    fill="#22c55e"
-    stroke="none"
-    opacity="0.7"
-  />
-  <rect
-    x="366"
-    y="122"
-    width="12"
-    height="58"
-    rx="2"
-    fill="#22c55e"
-    stroke="none"
-    opacity="0.7"
-  />
-  <rect
-    x="384"
-    y="144"
-    width="12"
-    height="36"
-    rx="2"
-    fill="#22c55e"
-    stroke="none"
-    opacity="0.7"
-  />
-  <rect
-    x="402"
-    y="152"
-    width="12"
-    height="28"
-    rx="2"
-    fill="#22c55e"
-    stroke="none"
-    opacity="0.7"
-  />
-  <rect
-    x="430"
-    y="156"
-    width="12"
-    height="24"
-    rx="2"
-    fill="#ef4444"
-    stroke="none"
-    opacity="0.7"
-  />
-  <rect
-    x="448"
-    y="146"
-    width="12"
-    height="34"
-    rx="2"
-    fill="#ef4444"
-    stroke="none"
-    opacity="0.7"
-  />
-  <rect
-    x="466"
-    y="128"
-    width="12"
-    height="52"
-    rx="2"
-    fill="#ef4444"
-    stroke="none"
-    opacity="0.7"
-  />
-  <rect
-    x="484"
-    y="132"
-    width="12"
-    height="48"
-    rx="2"
-    fill="#ef4444"
-    stroke="none"
-    opacity="0.7"
-  />
-  <rect
-    x="502"
-    y="114"
-    width="12"
-    height="66"
-    rx="2"
-    fill="#ef4444"
-    stroke="none"
-    opacity="0.7"
-  />
-  <text
-    x="425"
-    y="100"
-    fill="#e5e7eb"
-    font-size="15"
-    text-anchor="middle"
-    font-weight="600"
-  >
-    Total size per price
-  </text>
-  <rect
-    x="310"
-    y="230"
-    width="230"
-    height="120"
-    rx="10"
-    fill="#171b23"
-    stroke="#2a2f3a"
-    opacity="1"
-  />
-  <text
-    x="425"
-    y="252"
-    fill="#e5e7eb"
-    font-size="15"
-    text-anchor="middle"
-    font-weight="600"
-  >
-    Trades
-  </text>
-  <circle
-    cx="332"
-    cy="286"
-    r="5"
-    fill="#22c55e"
-    stroke="none"
-    stroke-width="2"
-  />
-  <circle
-    cx="353"
-    cy="286"
-    r="9"
-    fill="#22c55e"
-    stroke="none"
-    stroke-width="2"
-  />
-  <circle
-    cx="374"
-    cy="314"
-    r="6"
-    fill="#ef4444"
-    stroke="none"
-    stroke-width="2"
-  />
-  <circle
-    cx="395"
-    cy="286"
-    r="4"
-    fill="#22c55e"
-    stroke="none"
-    stroke-width="2"
-  />
-  <circle
-    cx="416"
-    cy="314"
-    r="11"
-    fill="#ef4444"
-    stroke="none"
-    stroke-width="2"
-  />
-  <circle
-    cx="437"
-    cy="314"
-    r="5"
-    fill="#ef4444"
-    stroke="none"
-    stroke-width="2"
-  />
-  <circle
-    cx="458"
-    cy="286"
-    r="7"
-    fill="#22c55e"
-    stroke="none"
-    stroke-width="2"
-  />
-  <circle
-    cx="479"
-    cy="286"
-    r="5"
-    fill="#22c55e"
-    stroke="none"
-    stroke-width="2"
-  />
-  <circle
-    cx="500"
-    cy="314"
-    r="4"
-    fill="#ef4444"
-    stroke="none"
-    stroke-width="2"
-  />
-  <circle
-    cx="521"
-    cy="286"
-    r="10"
-    fill="#22c55e"
-    stroke="none"
-    stroke-width="2"
-  />
-  <rect
-    x="310"
-    y="395"
-    width="230"
-    height="120"
-    rx="10"
-    fill="#1a1316"
-    stroke="#ef4444"
-    opacity="1"
-    stroke-dasharray="7 6"
-  />
-  <text
-    x="425"
-    y="417"
-    fill="#e5e7eb"
-    font-size="15"
-    text-anchor="middle"
-    font-weight="600"
-  >
-    Each single order
-  </text>
-  <rect
-    x="328"
-    y="432"
-    width="18"
-    height="14"
-    rx="2"
-    fill="#2a2f3a"
-    stroke="#4b5563"
-    opacity="1"
-  />
-  <rect
-    x="353"
-    y="432"
-    width="18"
-    height="14"
-    rx="2"
-    fill="#2a2f3a"
-    stroke="#4b5563"
-    opacity="1"
-  />
-  <rect
-    x="378"
-    y="432"
-    width="18"
-    height="14"
-    rx="2"
-    fill="#2a2f3a"
-    stroke="#4b5563"
-    opacity="1"
-  />
-  <rect
-    x="403"
-    y="432"
-    width="18"
-    height="14"
-    rx="2"
-    fill="#2a2f3a"
-    stroke="#4b5563"
-    opacity="1"
-  />
-  <rect
-    x="428"
-    y="432"
-    width="18"
-    height="14"
-    rx="2"
-    fill="#2a2f3a"
-    stroke="#4b5563"
-    opacity="1"
-  />
-  <rect
-    x="453"
-    y="432"
-    width="18"
-    height="14"
-    rx="2"
-    fill="#2a2f3a"
-    stroke="#4b5563"
-    opacity="1"
-  />
-  <rect
-    x="478"
-    y="432"
-    width="18"
-    height="14"
-    rx="2"
-    fill="#2a2f3a"
-    stroke="#4b5563"
-    opacity="1"
-  />
-  <rect
-    x="503"
-    y="432"
-    width="18"
-    height="14"
-    rx="2"
-    fill="#2a2f3a"
-    stroke="#4b5563"
-    opacity="1"
-  />
-  <rect
-    x="328"
-    y="456"
-    width="18"
-    height="14"
-    rx="2"
-    fill="#2a2f3a"
-    stroke="#4b5563"
-    opacity="1"
-  />
-  <rect
-    x="353"
-    y="456"
-    width="18"
-    height="14"
-    rx="2"
-    fill="#2a2f3a"
-    stroke="#4b5563"
-    opacity="1"
-  />
-  <rect
-    x="378"
-    y="456"
-    width="18"
-    height="14"
-    rx="2"
-    fill="#2a2f3a"
-    stroke="#4b5563"
-    opacity="1"
-  />
-  <rect
-    x="403"
-    y="456"
-    width="18"
-    height="14"
-    rx="2"
-    fill="#2a2f3a"
-    stroke="#4b5563"
-    opacity="1"
-  />
-  <rect
-    x="428"
-    y="456"
-    width="18"
-    height="14"
-    rx="2"
-    fill="#2a2f3a"
-    stroke="#4b5563"
-    opacity="1"
-  />
-  <rect
-    x="453"
-    y="456"
-    width="18"
-    height="14"
-    rx="2"
-    fill="#2a2f3a"
-    stroke="#4b5563"
-    opacity="1"
-  />
-  <rect
-    x="478"
-    y="456"
-    width="18"
-    height="14"
-    rx="2"
-    fill="#2a2f3a"
-    stroke="#4b5563"
-    opacity="1"
-  />
-  <rect
-    x="503"
-    y="456"
-    width="18"
-    height="14"
-    rx="2"
-    fill="#2a2f3a"
-    stroke="#4b5563"
-    opacity="1"
-  />
-  <rect
-    x="328"
-    y="480"
-    width="18"
-    height="14"
-    rx="2"
-    fill="#2a2f3a"
-    stroke="#4b5563"
-    opacity="1"
-  />
-  <rect
-    x="353"
-    y="480"
-    width="18"
-    height="14"
-    rx="2"
-    fill="#2a2f3a"
-    stroke="#4b5563"
-    opacity="1"
-  />
-  <rect
-    x="378"
-    y="480"
-    width="18"
-    height="14"
-    rx="2"
-    fill="#2a2f3a"
-    stroke="#4b5563"
-    opacity="1"
-  />
-  <rect
-    x="403"
-    y="480"
-    width="18"
-    height="14"
-    rx="2"
-    fill="#2a2f3a"
-    stroke="#4b5563"
-    opacity="1"
-  />
-  <rect
-    x="428"
-    y="480"
-    width="18"
-    height="14"
-    rx="2"
-    fill="#2a2f3a"
-    stroke="#4b5563"
-    opacity="1"
-  />
-  <rect
-    x="453"
-    y="480"
-    width="18"
-    height="14"
-    rx="2"
-    fill="#2a2f3a"
-    stroke="#4b5563"
-    opacity="1"
-  />
-  <rect
-    x="478"
-    y="480"
-    width="18"
-    height="14"
-    rx="2"
-    fill="#2a2f3a"
-    stroke="#4b5563"
-    opacity="1"
-  />
-  <rect
-    x="503"
-    y="480"
-    width="18"
-    height="14"
-    rx="2"
-    fill="#2a2f3a"
-    stroke="#4b5563"
-    opacity="1"
-  />
-  <line x1="330" y1="505" x2="520" y2="428" stroke="#ef4444" stroke-width="4" />
-  <text
-    x="425"
-    y="540"
-    fill="#ef4444"
-    font-size="15"
-    text-anchor="middle"
-    font-weight="400"
-  >
-    Not in our feed (paid data)
-  </text>
-  <circle
-    cx="820"
-    cy="290"
-    r="20"
-    fill="#171b23"
-    stroke="#22c55e"
-    stroke-width="3"
-  />
-  <text
-    x="856"
-    y="289"
-    fill="#e5e7eb"
-    font-size="19"
-    text-anchor="start"
-    font-weight="700"
-  >
-    CVD
-  </text>
-  <text
-    x="856"
-    y="309"
-    fill="#9ca3af"
-    font-size="15"
-    text-anchor="start"
-    font-weight="400"
-  >
-    buys minus sells
-  </text>
-  <circle
-    cx="820"
-    cy="110"
-    r="20"
-    fill="#171b23"
-    stroke="#eab308"
-    stroke-width="3"
-  />
-  <text
-    x="856"
-    y="109"
-    fill="#e5e7eb"
-    font-size="19"
-    text-anchor="start"
-    font-weight="700"
-  >
-    VAMP
-  </text>
-  <text
-    x="856"
-    y="129"
-    fill="#9ca3af"
-    font-size="15"
-    text-anchor="start"
-    font-weight="400"
-  >
-    mid price moved by size
-  </text>
-  <circle
-    cx="820"
-    cy="170"
-    r="20"
-    fill="#171b23"
-    stroke="#eab308"
-    stroke-width="3"
-  />
-  <text
-    x="856"
-    y="169"
-    fill="#e5e7eb"
-    font-size="19"
-    text-anchor="start"
-    font-weight="700"
-  >
-    Pressure gradient
-  </text>
-  <text
-    x="856"
-    y="189"
-    fill="#9ca3af"
-    font-size="15"
-    text-anchor="start"
-    font-weight="400"
-  >
-    near sizes count more
-  </text>
-  <circle
-    cx="820"
-    cy="230"
-    r="20"
-    fill="#171b23"
-    stroke="#38bdf8"
-    stroke-width="3"
-  />
-  <text
-    x="856"
-    y="229"
-    fill="#e5e7eb"
-    font-size="19"
-    text-anchor="start"
-    font-weight="700"
-  >
-    OFI
-  </text>
-  <text
-    x="856"
-    y="249"
-    fill="#9ca3af"
-    font-size="15"
-    text-anchor="start"
-    font-weight="400"
-  >
-    change at the best price
-  </text>
-  <circle
-    cx="820"
-    cy="455"
-    r="20"
-    fill="#171b23"
-    stroke="#ef4444"
-    stroke-width="3"
-  />
-  <text
-    x="856"
-    y="454"
-    fill="#e5e7eb"
-    font-size="19"
-    text-anchor="start"
-    font-weight="700"
-  >
-    Cancel / fill
-  </text>
-  <text
-    x="856"
-    y="474"
-    fill="#9ca3af"
-    font-size="15"
-    text-anchor="start"
-    font-weight="400"
-  >
-    unavailable
-  </text>
-  <path
-    d="M545 125C660 125 700 110 792 110"
-    stroke="#22c55e"
-    stroke-width="3"
-    fill="none"
-    stroke-linecap="round"
-    marker-end="url(#a)"
-  />
-  <path
-    d="M545 145C660 145 700 170 792 170"
-    stroke="#22c55e"
-    stroke-width="3"
-    fill="none"
-    stroke-linecap="round"
-    marker-end="url(#a)"
-  />
-  <path
-    d="M545 165C650 165 700 230 792 230"
-    stroke="#22c55e"
-    stroke-width="3"
-    fill="none"
-    stroke-linecap="round"
-    marker-end="url(#a)"
-  />
-  <path
-    d="M545 290L792 290"
-    stroke="#22c55e"
-    stroke-width="3"
-    fill="none"
-    stroke-linecap="round"
-    marker-end="url(#a)"
-  />
-  <path
-    d="M545 455L792 455"
-    stroke="#ef4444"
-    stroke-width="3"
-    fill="none"
-    stroke-linecap="round"
-    stroke-dasharray="7 8"
-  />
-  <path
-    d="M812 110l6 7l11-14"
-    stroke="#eab308"
-    stroke-width="3"
-    fill="none"
-    stroke-linecap="round"
-  />
-  <path
-    d="M812 170l6 7l11-14"
-    stroke="#eab308"
-    stroke-width="3"
-    fill="none"
-    stroke-linecap="round"
-  />
-  <path
-    d="M812 230l6 7l11-14"
-    stroke="#38bdf8"
-    stroke-width="3"
-    fill="none"
-    stroke-linecap="round"
-  />
-  <path
-    d="M812 290l6 7l11-14"
-    stroke="#22c55e"
-    stroke-width="3"
-    fill="none"
-    stroke-linecap="round"
-  />
-  <line x1="812" y1="447" x2="828" y2="463" stroke="#ef4444" stroke-width="4" />
-  <line x1="828" y1="447" x2="812" y2="463" stroke="#ef4444" stroke-width="4" />
-  <rect
-    x="650"
-    y="325"
-    width="96"
-    height="60"
-    rx="8"
-    fill="#171b23"
-    stroke="#38bdf8"
-    opacity="1"
-  />
-  <circle
-    cx="698"
-    cy="357"
-    r="17"
-    fill="none"
-    stroke="#38bdf8"
-    stroke-width="4"
-  />
-  <rect
-    x="684"
-    y="317"
-    width="28"
-    height="10"
-    rx="3"
-    fill="#38bdf8"
-    stroke="none"
-    opacity="1"
-  />
-  <text
-    x="698"
-    y="408"
-    fill="#9ca3af"
-    font-size="15"
-    text-anchor="middle"
-    font-weight="400"
-  >
-    at most a picture every 0.5 s
-  </text>
-  <path
-    d="M700 312C700 270 715 235 735 233"
-    stroke="#38bdf8"
-    stroke-width="2"
-    fill="none"
-    stroke-linecap="round"
-    stroke-dasharray="4 5"
-  />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 570" width="1160" height="570" role="img" aria-label="The feed gives totals per price and trades, so four readings work. It has no single orders, so cancel to fill is unavailable" font-family="Public Sans, DejaVu Sans, sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1L10 5L0 9z" fill="#9ca3af"/></marker></defs>
+<rect x="0" y="0" width="1160" height="570" rx="0" fill="#0f1115" stroke="none" opacity="1" />
+<text x="40" y="44" fill="#e5e7eb" font-size="26" text-anchor="start" font-weight="700">What the feed gives, and what it cannot give</text>
+<path d="M60 210L130 165L200 210Z" stroke="#eab308" stroke-width="3" fill="#171b23" stroke-linecap="round" />
+<rect x="72" y="216" width="14" height="70" rx="2" fill="#eab308" stroke="none" opacity="0.8" />
+<rect x="102" y="216" width="14" height="70" rx="2" fill="#eab308" stroke="none" opacity="0.8" />
+<rect x="132" y="216" width="14" height="70" rx="2" fill="#eab308" stroke="none" opacity="0.8" />
+<rect x="162" y="216" width="14" height="70" rx="2" fill="#eab308" stroke="none" opacity="0.8" />
+<rect x="192" y="216" width="14" height="70" rx="2" fill="#eab308" stroke="none" opacity="0.8" />
+<rect x="58" y="292" width="146" height="10" rx="2" fill="#eab308" stroke="none" opacity="1" />
+<text x="131" y="330" fill="#e5e7eb" font-size="16" text-anchor="middle" font-weight="400">CME: ES and NQ</text>
+<path d="M215 225C260 225 260 140 300 140" stroke="#9ca3af" stroke-width="3" fill="none" stroke-linecap="round" marker-end="url(#a)"/>
+<path d="M215 260C260 260 260 290 300 290" stroke="#9ca3af" stroke-width="3" fill="none" stroke-linecap="round" marker-end="url(#a)"/>
+<path d="M215 285C260 300 250 455 300 455" stroke="#ef4444" stroke-width="3" fill="none" stroke-linecap="round" stroke-dasharray="7 8"/>
+<rect x="310" y="80" width="230" height="120" rx="10" fill="#171b23" stroke="#2a2f3a" opacity="1" />
+<rect x="330" y="116" width="12" height="64" rx="2" fill="#22c55e" stroke="none" opacity="0.7" />
+<rect x="348" y="130" width="12" height="50" rx="2" fill="#22c55e" stroke="none" opacity="0.7" />
+<rect x="366" y="122" width="12" height="58" rx="2" fill="#22c55e" stroke="none" opacity="0.7" />
+<rect x="384" y="144" width="12" height="36" rx="2" fill="#22c55e" stroke="none" opacity="0.7" />
+<rect x="402" y="152" width="12" height="28" rx="2" fill="#22c55e" stroke="none" opacity="0.7" />
+<rect x="430" y="156" width="12" height="24" rx="2" fill="#ef4444" stroke="none" opacity="0.7" />
+<rect x="448" y="146" width="12" height="34" rx="2" fill="#ef4444" stroke="none" opacity="0.7" />
+<rect x="466" y="128" width="12" height="52" rx="2" fill="#ef4444" stroke="none" opacity="0.7" />
+<rect x="484" y="132" width="12" height="48" rx="2" fill="#ef4444" stroke="none" opacity="0.7" />
+<rect x="502" y="114" width="12" height="66" rx="2" fill="#ef4444" stroke="none" opacity="0.7" />
+<text x="425" y="100" fill="#e5e7eb" font-size="15" text-anchor="middle" font-weight="600">Total size per price</text>
+<rect x="310" y="230" width="230" height="120" rx="10" fill="#171b23" stroke="#2a2f3a" opacity="1" />
+<text x="425" y="252" fill="#e5e7eb" font-size="15" text-anchor="middle" font-weight="600">Trades</text>
+<circle cx="332" cy="286" r="5" fill="#22c55e" stroke="none" stroke-width="2"/>
+<circle cx="353" cy="286" r="9" fill="#22c55e" stroke="none" stroke-width="2"/>
+<circle cx="374" cy="314" r="6" fill="#ef4444" stroke="none" stroke-width="2"/>
+<circle cx="395" cy="286" r="4" fill="#22c55e" stroke="none" stroke-width="2"/>
+<circle cx="416" cy="314" r="11" fill="#ef4444" stroke="none" stroke-width="2"/>
+<circle cx="437" cy="314" r="5" fill="#ef4444" stroke="none" stroke-width="2"/>
+<circle cx="458" cy="286" r="7" fill="#22c55e" stroke="none" stroke-width="2"/>
+<circle cx="479" cy="286" r="5" fill="#22c55e" stroke="none" stroke-width="2"/>
+<circle cx="500" cy="314" r="4" fill="#ef4444" stroke="none" stroke-width="2"/>
+<circle cx="521" cy="286" r="10" fill="#22c55e" stroke="none" stroke-width="2"/>
+<rect x="310" y="395" width="230" height="120" rx="10" fill="#1a1316" stroke="#ef4444" opacity="1" stroke-dasharray="7 6"/>
+<text x="425" y="417" fill="#e5e7eb" font-size="15" text-anchor="middle" font-weight="600">Each single order</text>
+<rect x="328" y="432" width="18" height="14" rx="2" fill="#2a2f3a" stroke="#4b5563" opacity="1" />
+<rect x="353" y="432" width="18" height="14" rx="2" fill="#2a2f3a" stroke="#4b5563" opacity="1" />
+<rect x="378" y="432" width="18" height="14" rx="2" fill="#2a2f3a" stroke="#4b5563" opacity="1" />
+<rect x="403" y="432" width="18" height="14" rx="2" fill="#2a2f3a" stroke="#4b5563" opacity="1" />
+<rect x="428" y="432" width="18" height="14" rx="2" fill="#2a2f3a" stroke="#4b5563" opacity="1" />
+<rect x="453" y="432" width="18" height="14" rx="2" fill="#2a2f3a" stroke="#4b5563" opacity="1" />
+<rect x="478" y="432" width="18" height="14" rx="2" fill="#2a2f3a" stroke="#4b5563" opacity="1" />
+<rect x="503" y="432" width="18" height="14" rx="2" fill="#2a2f3a" stroke="#4b5563" opacity="1" />
+<rect x="328" y="456" width="18" height="14" rx="2" fill="#2a2f3a" stroke="#4b5563" opacity="1" />
+<rect x="353" y="456" width="18" height="14" rx="2" fill="#2a2f3a" stroke="#4b5563" opacity="1" />
+<rect x="378" y="456" width="18" height="14" rx="2" fill="#2a2f3a" stroke="#4b5563" opacity="1" />
+<rect x="403" y="456" width="18" height="14" rx="2" fill="#2a2f3a" stroke="#4b5563" opacity="1" />
+<rect x="428" y="456" width="18" height="14" rx="2" fill="#2a2f3a" stroke="#4b5563" opacity="1" />
+<rect x="453" y="456" width="18" height="14" rx="2" fill="#2a2f3a" stroke="#4b5563" opacity="1" />
+<rect x="478" y="456" width="18" height="14" rx="2" fill="#2a2f3a" stroke="#4b5563" opacity="1" />
+<rect x="503" y="456" width="18" height="14" rx="2" fill="#2a2f3a" stroke="#4b5563" opacity="1" />
+<rect x="328" y="480" width="18" height="14" rx="2" fill="#2a2f3a" stroke="#4b5563" opacity="1" />
+<rect x="353" y="480" width="18" height="14" rx="2" fill="#2a2f3a" stroke="#4b5563" opacity="1" />
+<rect x="378" y="480" width="18" height="14" rx="2" fill="#2a2f3a" stroke="#4b5563" opacity="1" />
+<rect x="403" y="480" width="18" height="14" rx="2" fill="#2a2f3a" stroke="#4b5563" opacity="1" />
+<rect x="428" y="480" width="18" height="14" rx="2" fill="#2a2f3a" stroke="#4b5563" opacity="1" />
+<rect x="453" y="480" width="18" height="14" rx="2" fill="#2a2f3a" stroke="#4b5563" opacity="1" />
+<rect x="478" y="480" width="18" height="14" rx="2" fill="#2a2f3a" stroke="#4b5563" opacity="1" />
+<rect x="503" y="480" width="18" height="14" rx="2" fill="#2a2f3a" stroke="#4b5563" opacity="1" />
+<line x1="330" y1="505" x2="520" y2="428" stroke="#ef4444" stroke-width="4" />
+<text x="425" y="540" fill="#ef4444" font-size="15" text-anchor="middle" font-weight="400">Not in our feed (paid data)</text>
+<circle cx="820" cy="290" r="20" fill="#171b23" stroke="#22c55e" stroke-width="3"/>
+<text x="856" y="289" fill="#e5e7eb" font-size="19" text-anchor="start" font-weight="700">CVD</text>
+<text x="856" y="309" fill="#9ca3af" font-size="15" text-anchor="start" font-weight="400">buys minus sells</text>
+<circle cx="820" cy="110" r="20" fill="#171b23" stroke="#eab308" stroke-width="3"/>
+<text x="856" y="109" fill="#e5e7eb" font-size="19" text-anchor="start" font-weight="700">VAMP</text>
+<text x="856" y="129" fill="#9ca3af" font-size="15" text-anchor="start" font-weight="400">mid price moved by size</text>
+<circle cx="820" cy="170" r="20" fill="#171b23" stroke="#eab308" stroke-width="3"/>
+<text x="856" y="169" fill="#e5e7eb" font-size="19" text-anchor="start" font-weight="700">Pressure gradient</text>
+<text x="856" y="189" fill="#9ca3af" font-size="15" text-anchor="start" font-weight="400">near sizes count more</text>
+<circle cx="820" cy="230" r="20" fill="#171b23" stroke="#38bdf8" stroke-width="3"/>
+<text x="856" y="229" fill="#e5e7eb" font-size="19" text-anchor="start" font-weight="700">OFI</text>
+<text x="856" y="249" fill="#9ca3af" font-size="15" text-anchor="start" font-weight="400">change at the best price</text>
+<circle cx="820" cy="455" r="20" fill="#171b23" stroke="#ef4444" stroke-width="3"/>
+<text x="856" y="454" fill="#e5e7eb" font-size="19" text-anchor="start" font-weight="700">Cancel / fill</text>
+<text x="856" y="474" fill="#9ca3af" font-size="15" text-anchor="start" font-weight="400">unavailable</text>
+<path d="M545 125C660 125 700 110 792 110" stroke="#22c55e" stroke-width="3" fill="none" stroke-linecap="round" marker-end="url(#a)"/>
+<path d="M545 145C660 145 700 170 792 170" stroke="#22c55e" stroke-width="3" fill="none" stroke-linecap="round" marker-end="url(#a)"/>
+<path d="M545 165C650 165 700 230 792 230" stroke="#22c55e" stroke-width="3" fill="none" stroke-linecap="round" marker-end="url(#a)"/>
+<path d="M545 290L792 290" stroke="#22c55e" stroke-width="3" fill="none" stroke-linecap="round" marker-end="url(#a)"/>
+<path d="M545 455L792 455" stroke="#ef4444" stroke-width="3" fill="none" stroke-linecap="round" stroke-dasharray="7 8"/>
+<path d="M812 110l6 7l11-14" stroke="#eab308" stroke-width="3" fill="none" stroke-linecap="round" />
+<path d="M812 170l6 7l11-14" stroke="#eab308" stroke-width="3" fill="none" stroke-linecap="round" />
+<path d="M812 230l6 7l11-14" stroke="#38bdf8" stroke-width="3" fill="none" stroke-linecap="round" />
+<path d="M812 290l6 7l11-14" stroke="#22c55e" stroke-width="3" fill="none" stroke-linecap="round" />
+<line x1="812" y1="447" x2="828" y2="463" stroke="#ef4444" stroke-width="4" />
+<line x1="828" y1="447" x2="812" y2="463" stroke="#ef4444" stroke-width="4" />
+<rect x="650" y="325" width="96" height="60" rx="8" fill="#171b23" stroke="#38bdf8" opacity="1" />
+<circle cx="698" cy="357" r="17" fill="none" stroke="#38bdf8" stroke-width="4"/>
+<rect x="684" y="317" width="28" height="10" rx="3" fill="#38bdf8" stroke="none" opacity="1" />
+<text x="698" y="408" fill="#9ca3af" font-size="15" text-anchor="middle" font-weight="400">at most a picture every 0.5 s</text>
+<path d="M700 312C700 270 715 235 735 233" stroke="#38bdf8" stroke-width="2" fill="none" stroke-linecap="round" stroke-dasharray="4 5"/>
 </svg>

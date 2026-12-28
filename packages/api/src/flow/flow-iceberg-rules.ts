@@ -257,6 +257,11 @@ export type BboTickQuote = Readonly<{
   bookState: FlowLiveDomBookState;
 }>;
 
+/** True when the frame's book had an update in the last window; a missing time (NaN) is false. */
+const hasRecentDepth = (frame: FlowLiveDom): boolean =>
+  Date.parse(frame.capturedAt) - Date.parse(frame.depthFeed.lastAt ?? "") <=
+  FLOW_ICEBERG_WINDOW_SECONDS * 1000;
+
 const isNormalBbo = (bbo: BboTickQuote): boolean =>
   bbo.bookState === "normal" &&
   bbo.bestBidTick !== null &&
@@ -385,7 +390,7 @@ export type LiveDomIcebergLevel = FlowLiquidityHeatmapIceberg &
 export type LiveDomOfiWindow = Readonly<{
   /** Seconds from the start of the oldest kept step to the newest frame, at most 10. */
   coveredSeconds: number;
-  /** Kept steps that count as 0 because a book was not two-sided and uncrossed. */
+  /** Kept steps whose change is unknown: a locked, one-sided or old book before or after. */
   unknownSteps: number;
 }>;
 
@@ -920,7 +925,11 @@ export const updateLiveDomIcebergTracker = (
   ofiSamples.push({
     delta: computeCksOfiDelta(lastBbo, nextBbo),
     fromMs: Date.parse(baseState.lastFrame.capturedAt),
-    known: isNormalBbo(lastBbo) && isNormalBbo(nextBbo),
+    known:
+      isNormalBbo(lastBbo) &&
+      isNormalBbo(nextBbo) &&
+      hasRecentDepth(baseState.lastFrame) &&
+      hasRecentDepth(frame),
     ms: nowMs,
   });
   const rowTicks = new Set<number>();

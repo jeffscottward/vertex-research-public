@@ -718,7 +718,7 @@ describe("FlowLiveDomPanel", () => {
     expect(button(container, "reset").disabled).toBe(true);
   });
 
-  it("shows no readings from a recorded book and says when the book time is missing", async () => {
+  it("shows no readings from a recorded book and names no book time", async () => {
     const liveDomStream = vi.fn<LiveDomStreamGateway["liveDomStream"]>(
       async (_input, options) =>
         streamOf(
@@ -736,7 +736,80 @@ describe("FlowLiveDomPanel", () => {
     );
     await flushMicrotasks(12);
     expect(readingsOf(container)["vamp"]).toEqual(["Unknown", "No live book"]);
-    expect(container.textContent).toContain("No book time");
+    expect(
+      container.querySelector("[data-order-flow-readings]")?.textContent
+    ).toContain("No live book");
     expect(button(container, "reset").disabled).toBe(true);
+  });
+
+  it("makes every reading unknown while the stream is interrupted, hidden or signed out", async () => {
+    vi.useFakeTimers();
+    let step = 0;
+    const liveDomStream = vi.fn<LiveDomStreamGateway["liveDomStream"]>(
+      async (_input, options) => {
+        step += 1;
+        if (step === 1) {
+          return streamOf([
+            frameAt(0),
+            {
+              at: at(1),
+              reason: "upstream_interrupted",
+              retryAfterMs: 5000,
+              type: "reconnect",
+            },
+          ]);
+        }
+        if (step === 2) return streamOf([frameAt(6)], options?.signal);
+        throw Object.assign(new Error("Session expired"), {
+          code: "UNAUTHORIZED",
+        });
+      }
+    );
+    const { container } = await mount(
+      <FlowLiveDomPanel gateway={{ liveDomStream }} symbol="ES" />
+    );
+    const expectNotLive = () => {
+      const readings = readingsOf(container);
+      for (const id of ["cvd", "vamp", "ofi", "pressureGradient"]) {
+        expect(readings[id]).toEqual(["Unknown", "Stream is not live"]);
+      }
+      expect(button(container, "reset").disabled).toBe(true);
+    };
+    await flushMicrotasks(12);
+    expect(container.textContent).toContain("Reconnecting");
+    expectNotLive();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    await flushMicrotasks(12);
+    expect(readingsOf(container)["vamp"]?.[0]).toBe("6012.392");
+
+    await act(async () => setVisibility("hidden"));
+    expectNotLive();
+    await act(async () => setVisibility("visible"));
+    await flushMicrotasks(12);
+    expect(container.textContent).toContain("Sign-in required");
+    expectNotLive();
+  });
+
+  it("names the cadence of the shown frames, not of the next request", async () => {
+    const liveDomStream = vi.fn<LiveDomStreamGateway["liveDomStream"]>(
+      async (_input, options) =>
+        streamOf([frameAt(-10), frameAt(0)], options?.signal)
+    );
+    const { container } = await mount(
+      <FlowLiveDomPanel gateway={{ liveDomStream }} symbol="ES" />
+    );
+    await flushMicrotasks(12);
+    await act(async () => button(container, "pause").click());
+    await changeTerminalSelect(
+      container.querySelector<HTMLButtonElement>("[data-live-dom-cadence]")!,
+      "2000"
+    );
+    expect(readingsOf(container)["ofi"]?.[1]).toContain("every 500 ms");
+    await act(async () => button(container, "pause").click());
+    await flushMicrotasks(12);
+    expect(readingsOf(container)["ofi"]?.[1]).toContain("every 2 s");
   });
 });

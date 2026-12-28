@@ -226,25 +226,50 @@ describe("live-dom-view-model", () => {
     expect(buildLiveDomDisplayRows(empty, null, null)).toEqual([]);
   });
 
-  it("shows no net volume when the traded volume can be incomplete", () => {
-    const detail = (volumeLimit: FlowLiveDom["volumeLimit"]) =>
-      buildLiveDomKpis({ ...makeFrame(), volumeLimit })[3]?.detail ?? "";
-    expect(detail("none")).toMatch(/^Net [+-]\d+ · POC [\d.]+$/);
-    expect(detail("prices")).toMatch(
+  it("shows no net volume when the CVD card shows none either", () => {
+    const detail = (over: Partial<FlowLiveDom>) =>
+      buildLiveDomKpis({ ...makeFrame(), volumeLimit: "none", ...over })[3]
+        ?.detail ?? "";
+    expect(detail({})).toMatch(/^Net [+-]\d+ · POC [\d.]+$/);
+    expect(detail({ volumeLimit: "prices" })).toMatch(
       /^Net unknown · POC [\d.]+ · Limit of 200 traded prices reached: total can be incomplete$/
     );
-    expect(detail("prints")).toContain("Limit of 50,000 trades reached");
-    expect(detail("feed_start")).toContain(
+    expect(detail({ volumeLimit: "prints" })).toContain(
+      "Limit of 50,000 trades reached"
+    );
+    expect(detail({ volumeLimit: "feed_start" })).toContain(
       "Trade feed may have started inside this window"
     );
     expect(
-      buildLiveDomKpis({
+      detail({ tapeFeed: { error: null, lastAt: null, state: "down" } })
+    ).toMatch(/^Net unknown · .* · Trade feed is not live$/);
+    expect(
+      detail(makeFrame({ volumeByPrice: [[6012.25, 0, 0, 40, 4]] }))
+    ).toMatch(/^Net unknown · .* · No trade has a known side$/);
+    // A recorded frame keeps its number; the banner names the trades it holds.
+    expect(
+      detail({
+        source: "recorded_fallback",
+        tapeFeed: { error: null, lastAt: null, state: "recorded" },
+      })
+    ).toMatch(/^Net [+-]\d+/);
+    expect(
+      detail({
         ...makeFrame({ volumeByPrice: [], volumeSource: "none" }),
         volumeLimit: "feed_start",
-      })[3]?.detail
+      })
     ).toBe(
       "0 prints in active window · Trade feed may have started inside this window"
     );
+  });
+
+  it("calls the volume since-reset only while the reset is inside the window", () => {
+    const captured = Date.parse(makeFrame().capturedAt) / 1000;
+    const label = (since: number | null) =>
+      buildLiveDomKpis(makeFrame({ since }))[3]?.label;
+    expect(label(null)).toBe("Window volume");
+    expect(label(captured - 900)).toBe("Since-reset volume");
+    expect(label(captured - 901)).toBe("Window volume");
   });
 
   it("builds KPI cards for normal, multi-tick, locked, crossed, one-sided, and empty books", () => {
@@ -256,7 +281,7 @@ describe("live-dom-view-model", () => {
       makeFrame({
         asks: [[6013.0, 10]],
         bids: [[6012.25, 10]],
-        since: 1_763_900_000,
+        since: Date.parse(makeFrame().capturedAt) / 1000 - 60,
       })
     );
     expect(wideSpread[0]?.detail).toContain("3 ticks");
@@ -298,6 +323,7 @@ describe("live-dom-view-model", () => {
         lastTrade: null,
         since: 1_763_900_000,
         volumeByPrice: [],
+        source: "recorded_fallback",
         volumeSource: "large_trades_only",
       })
     );

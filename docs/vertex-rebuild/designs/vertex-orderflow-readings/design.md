@@ -5,7 +5,7 @@
 - **Owner request:** "Add this into Vertex wherever it's relevant" (owner Discord message, private, 2026-12-27), about the Instagram reel `DheCgqZhEsB` by modelingsignals. The reel explains five order flow indicators. It makes no performance claim.
 - **Scope:** Read-only research display. Nothing here places, changes or cancels an order, arms trading, or changes a size, a cap or a risk setting.
 
-![Figure 1. Before and after on the Live DOM panel. The five readings appear between the summary cards and the iceberg strip (MOCK)](before-after-mock.svg)
+![Figure 1. Before and after on the Live DOM panel. The five readings appear above the price ladder (MOCK)](before-after-mock.svg)
 
 ![Figure 2. Which market data each reading uses, and why cancel-to-fill has no data](data-flow.svg)
 
@@ -34,7 +34,7 @@ The reel shows five numbers that describe the order book and the trades. Vertex 
 
 | Reading | Before this change |
 | --- | --- |
-| Cumulative volume delta (CVD) | On the chart's order flow panel, and as "Net" in the Live DOM "Window volume" card |
+| Cumulative volume delta (CVD) | On the chart's order flow panel, on the `/flow` overview (session chart), and as "Net" in the Live DOM "Window volume" card |
 | Volume adjusted mid price (VAMP) | Calculated by `microprice()` for one Quant Lab API call. No screen shows it |
 | Order flow imbalance (OFI) | Calculated by the iceberg tracker. The screen shows it only next to a detected iceberg |
 | Cancel-to-fill ratio | Not in Vertex |
@@ -120,9 +120,9 @@ chart order book snapshot ──► readBookIndicators() ──► line in Order
 | `prices` | 200 or more traded prices arrived | Far prices can be missing |
 | `prints` | The trades in the window add up to 50,000 or more | The oldest trades can be missing |
 | `feed_start` | Every trade the service received since it started is inside the window (`trades >= tapeSeq`) | The window can start before the feed did |
-| `none` | Otherwise | No known gap |
+| `none` | Otherwise | No known gap. A contract roll is not detected: the service clears its trades but not its counter |
 
-Exactly 200 prices can be a complete result; the field means "can be incomplete". When the field is not `none`, the "Window volume" card shows "Net unknown" and adds " · " and the text of the limit (section 5) to its detail. The volume card and the CVD card therefore agree. The server and the web app ship in one release, and no agent key can call `flow.liveDom` or `flow.liveDomStream`, so the version stays `v1`.
+Exactly 200 prices can be a complete result; the field means "can be incomplete". When the field is not `none`, the "Window volume" card shows "Net unknown" and adds " · " and the text of the reason (section 5) to its detail. For a live frame both cards use one function, `netVolumeUnknownReason()`: trade feed not live, a volume limit, or no trade with a known side. With no trades the card keeps "0 prints in active window". A held frame of a broken stream keeps its card numbers, and the status banner says that it is old; the readings are then "Unknown". The server and the web app ship in one release, and no agent key can call `flow.liveDom` or `flow.liveDomStream`, so the version stays `v1`.
 
 ### 2. Pure calculations (`packages/api/src/flow/flow-microstructure-rules.ts`)
 
@@ -141,7 +141,7 @@ buildLiveDomReadings({ asOfMs, frame, ofi, streamLive })
      cancelToFill:     { state: "unavailable", reason: "no_order_events" }
   the first four can also be { state: "unknown", reason }; "ofi_collecting" adds coveredSeconds
 
-buildLiveDomReadingCards(readings, frame, cadenceMs)          -> { id, label, value, detail, state }[]
+buildLiveDomReadingCards(readings, frame, cadenceMs)          -> { id, label, value, detail, sign, state }[]
 bookIndicatorsLine({ asks, bids, decimals, minTick, stale })  -> string
 withSilenceLimit(open, limitMs, signal)                       -> AsyncGenerator of stream events
 ```
@@ -162,27 +162,27 @@ For each reading, the first row that names it wins:
 | Tape is live and the window has no trades | CVD is known: 0. OFI is unknown | `no_trades` |
 | No trade in the window has a known side | CVD | `trades_unsigned` |
 | Book is locked now | OFI | `book_locked` |
-| The OFI window has a step with a locked or one-sided book | OFI | `ofi_window_gap` |
+| The OFI window has a step with a locked, one-sided or old book | OFI | `ofi_window_gap` |
 | The OFI window covers less than 10 s | OFI | `ofi_collecting`, with the seconds covered |
 
 Cancel-to-fill is always `unavailable`.
 
 The 10 s limit is provisional. It equals the OFI window and is about 60 ES updates in the measured quiet session.
 
-OFI needs trades because the shared tracker starts again when the tape stops, when the owner presses "Reset vol" or changes the volume window, and when the book is crossed or empty. OFI then collects for 10 s again. A lease renewal does not restart it. A second OFI total without these restarts would break goal 3, and moving the samples out of the tracker would change the iceberg scores.
+OFI needs trades because the shared tracker starts again when the tape stops, when the owner presses "Reset vol" or changes the volume window, when the book is crossed or empty, when the depth feed is not live, when the contract or the source changes, and after a gap of more than 10 s between frames. OFI then collects for 10 s again. A lease renewal does not restart it. A second OFI total without these restarts would break goal 3, and moving the samples out of the tracker would change the iceberg scores.
 
 ### 3. OFI window coverage (`flow-iceberg-rules.ts`)
 
 `computeCksOfiDelta` returns 0 when a book is not normal, and the tracker returns `ofi10s: 0` before it has two frames. Both zeros mean "not measured". The snapshot gets:
 
 - `ofiWindow.coveredSeconds` = the smaller of 10 and (frame time − start time of the oldest kept step), in seconds.
-- `ofiWindow.unknownSteps` = the number of kept steps where the book before or after was not normal.
+- `ofiWindow.unknownSteps` = the number of kept steps where the book before or after was not normal, had no best-price row, or was more than 10 s old. Without the age rule, the first update after a stalled depth feed would show the change of the whole stall as a 10 s change.
 
 A step is kept while its end is inside the last 10 s, so the oldest step can start a little earlier. Example with 0.5 s frames: at 10.0 s the oldest kept step is 0.0 to 0.5 s, so 10 s are covered. The first frame and the empty snapshot have `{ coveredSeconds: 0, unknownSteps: 0 }`. After a short interruption one step can be up to 10 s long; it compares only its first and last book. The values of `ofi10s` and every iceberg result stay the same.
 
 ### 4. Freshness in the panel
 
-`asOfMs` is the newest server time the browser received: the frame's `capturedAt`, or a later heartbeat's `at`. An unchanged book therefore becomes stale on screen without a new frame. The history service and the web server run on the same QuantVPS machine and share its clock. The phone's clock is not used. Times are cut to whole seconds, so the 10 s limit is exact to about 1 s.
+`asOfMs` is the newest server time the browser received: the frame's `capturedAt`, or a later heartbeat's `at`. An unchanged book therefore becomes stale on screen without a new frame. The history service and the web server run on the same QuantVPS machine and share its clock. The phone's clock is not used. Frame times are cut to whole seconds, so the 10 s limit is exact to about 1 s.
 
 | Stream phase | `streamLive` |
 | --- | --- |
@@ -192,19 +192,19 @@ A step is kept while its end is inside the last 10 s, so the oldest step can sta
 
 While paused, no events arrive, so `asOfMs` also stays. The readings stay with the frozen ladder. If the stream was already broken, they stay "Unknown".
 
-**Silent connection.** Today a connection that stops without an error keeps the "Live stream" badge. The panel now waits at most 10 s for each stream event, including the first. After that it uses the existing transport error path: phase `error`, badge "Retrying", then a new connection. Each connection gets its own abort signal, linked to the panel's signal, so closing one connection does not stop the retry loop. The limit covers the request and each event, not the wait before a retry. The strip needs no timer of its own.
+**Silent connection.** Today a connection that stops without an error keeps the "Live stream" badge. The panel now waits at most 10 s for the answer to its request, and then at most 10 s for each stream event. The limit is the same constant as the age limit of the book. After that it uses the existing transport error path: phase `error`, badge "Retrying", then a new connection. Each connection gets its own abort signal, linked to the panel's signal, so closing one connection does not stop the retry loop. The limit covers the request and each event, not the wait before a retry. The strip needs no timer of its own.
 
 **"Reset vol"** sends a start time to the service. It now sends `asOfMs` in place of the phone's clock. With a fast phone clock the service corrected the start time every second, and each correction restarted the tracker. The button is enabled only while the phase is `streaming` or `reconnecting` and the frame is live, because `asOfMs` is old in every other case. "Full window" stays enabled.
 
 ### 5. Screen
 
-Live DOM panel: a strip "Order flow readings" between the summary cards and the iceberg strip, hidden before the first frame. Two columns on a phone (cancel-to-fill uses the full last row) and five on a wide screen. The header shows the time of the last book update (`depthFeed.lastAt`) in New York time. The footer says "Describes the book and trades. Not tested as a trading signal."
+Live DOM panel: a strip "Order flow readings" between the summary cards and the iceberg strip, hidden before the first frame. Two columns on a phone (cancel-to-fill uses the full last row) and five on a wide screen. The header shows the time of the last book update (`depthFeed.lastAt`) in New York time, or "No live book". The footer says "Describes the book and trades. Not tested as a trading signal."
 
 | Card | Value | Detail |
 | --- | --- | --- |
-| CVD | `+157`, `-51`, `0` | "15m window: 998 bought, 841 sold", and ", 40 without a side" when there are such trades; after a reset "Since reset: ..." |
+| CVD | `+157`, `-51`, `0` | "15m window: 998 bought, 841 sold", and ", 40 without a side" when there are such trades; after a reset "Since reset: ..." while the reset is inside the volume window. The older "Since-reset volume" label follows the same rule |
 | VAMP | `6012.392` (one decimal more than the price) | "0.07 ticks above mid", "below mid" or "at mid" |
-| OFI (10 s) | `-34`, `0` | "Net size change at the best prices, sampled every 500 ms" |
+| OFI (10 s) | `-34`, `0` | "Net size change at the best prices, sampled every 500 ms" (the cadence of the shown frames) |
 | Pressure gradient | `+0.13` | "More bids near the price", "More asks near the price", or "Balanced" when the value rounds to 0.00; then "5 ticks each side" |
 | Cancel-to-fill | `Unavailable` | "Needs order-by-order data. This feed sends only totals per price." |
 
@@ -224,10 +224,10 @@ An unknown card shows `Unknown` and one of these texts:
 | `volume_prices` | Limit of 200 traded prices reached: total can be incomplete |
 | `volume_prints` | Limit of 50,000 trades reached: total can be incomplete |
 | `volume_feed_start` | Trade feed may have started inside this window |
-| `ofi_window_gap` | Book was locked or one-sided in the last 10 s |
+| `ofi_window_gap` | Book was locked, one-sided or old in the last 10 s |
 | `ofi_collecting` | Collecting: 4 of 10 s |
 
-Chart order book view: one line below the book summary, "At this snapshot: VAMP 6012.392 (0.07 ticks above mid) · pressure gradient +0.13 (more bids near the price, 5 ticks each side)". The snapshot's fetch time is on the line above it. A stale cached snapshot ("Cached snapshot is stale") or a book that cannot be read gives "VAMP and pressure gradient: Unknown" with the reason; the stale cache is checked first. An empty book keeps the existing "IBKR returned an empty book" message and has no line. OFI needs change over time, so it is not shown there.
+Chart order book view: one line below the book summary, "At this snapshot: VAMP 6012.392 (0.07 ticks above mid) · pressure gradient +0.13 (more bids near the price, 5 ticks each side)". The snapshot's fetch time is on the line above it. A stale cached snapshot ("Cached snapshot is stale") or a book that cannot be read gives "VAMP and pressure gradient: Unknown" with the reason; the stale cache is checked first. A snapshot without price levels keeps the existing "IBKR returned an empty book" message and has no line. OFI needs change over time, so it is not shown there.
 
 Sign and words carry the meaning; colour is an addition.
 
@@ -237,12 +237,12 @@ Sign and words carry the meaning; colour is an addition.
 | --- | --- |
 | The owner reads the strip as advice | Fixed footer text; no thresholds, badges or alerts |
 | OFI looks exact but comes from samples | The card says "sampled" and names the cadence |
-| CVD misses trades after a short feed interruption inside the service | `/dom` does not report it. Known limit in `flow-pipeline.md`; a follow-up card asks for complete totals and a coverage time from the history service |
+| CVD misses trades after a short feed interruption or a contract roll inside the service | `/dom` does not report it. Known limit in `flow-pipeline.md`; a follow-up card asks for complete totals and a coverage time from the history service |
 | Resting orders can be fake (spoofing) | Known limit of every book reading; this change adds it to `flow-pipeline.md` |
 | CVD is often unknown for NQ in a fast market because of the 200-price limit | The card names the limit; a shorter window or "Reset vol" gives a complete total; same follow-up card |
-| A flickering strip in a fast market | Fixed card sizes and equal-width digits; no animation |
+| A flickering strip in a fast market | Each card reserves the height of its longest text at 375 px; equal-width digits; no animation |
 | Access | No new endpoint, secret or permission. Both procedures stay session-only and read-only |
-| Browser load | No new request. One pass over at most 80 rows per frame, at most 2 frames per second |
+| Browser load | No new request. A few passes over at most 80 rows per frame, at most 2 frames per second |
 
 **Undo:** revert the pull request. No data migration and no service change is part of it.
 
@@ -287,7 +287,7 @@ Four phases. In each phase, write the failing tests first and finish with the na
 
 | File | | Change |
 | --- | --- | --- |
-| `apps/web/src/features/flow/order-flow-readings-view-model.ts`, `order-flow-readings-view-model.test.ts` | C | `buildLiveDomReadingCards`, `bookIndicatorsLine`; reuse `formatSignedContracts`, `domPriceDecimals`, `formatEtSeconds` |
+| `apps/web/src/features/flow/order-flow-readings-view-model.ts`, `order-flow-readings-view-model.test.ts` | C | `buildLiveDomReadingCards`, `bookIndicatorsLine`; reuse `formatSignedContracts`, `formatDomPrice`, `domPriceDecimals` |
 | `apps/web/src/components/portal/flow/order-flow-readings-strip.tsx` | C | The strip. The panel test covers it |
 | `apps/web/src/features/flow/stream-silence.ts`, `stream-silence.test.ts` | C | Wait at most N ms for the next stream event |
 | `apps/web/src/components/portal/flow/flow-live-dom-panel.tsx`, `flow-live-dom-panel.test.tsx` | M | `asOfMs`, liveness at pause, silent connection, reset time, the strip |
@@ -302,11 +302,13 @@ Four phases. In each phase, write the failing tests first and finish with the na
 
 ### Test list
 
+An independent agent wrote `flow-microstructure-edge-cases.test.ts` and `order-flow-readings-edge-cases.test.ts` from the acceptance check and the signatures only.
+
 - `readBookIndicators`: normal, locked, crossed, one-sided (each side), empty, zero and invalid sizes, duplicate prices, unequal reach, missing tick size, mirror property (swap the sides: the gradient changes sign), range property (−1 to +1), hand-calculated values.
 - `buildLiveDomReadings`: every row of the rule table, two causes at the same time (stale book and volume limit), the 10 s edge on both sides, a true zero stays 0 and known.
 - `volumeLimit`: 199 and 200 prices, 49,999 and 50,000 trades, trades equal to and below `tapeSeq`, no trade since the feed started, fallback volume; one "Window volume" text per value.
-- Tracker: coverage grows to 10 s; a one-sided frame marks the window; old steps leave the window; the existing iceberg tests stay unchanged.
-- Panel: known values; unknown on interruption, on an old heartbeat and on a silent connection; values stay while paused; error and then pause stays unknown; "Reset vol" uses server time and is disabled while paused, interrupted, recorded or before the first frame.
+- Tracker: coverage grows to 10 s; a one-sided frame or an old book marks the window; old steps leave the window; the existing iceberg tests stay unchanged.
+- Panel: known values; unknown on interruption, in a hidden tab, after a sign-out, on an old heartbeat and on a silent connection; values stay while paused; error and then pause stays unknown; "Reset vol" uses server time and is disabled while paused, interrupted, recorded or before the first frame.
 - Order book view: known, one-sided, empty and stale snapshot, and a missing tick size.
 
 ### Acceptance

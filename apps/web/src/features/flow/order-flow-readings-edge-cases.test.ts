@@ -6,7 +6,12 @@ import {
 } from "./order-flow-readings-view-model.ts";
 
 const BAD_TEXT = /NaN|Infinity|∞|undefined|null/;
-const FRAME = { minTick: 0.25, since: null, windowSeconds: 900 };
+const FRAME = {
+  capturedAt: "2026-12-27T15:00:00.000Z",
+  minTick: 0.25,
+  since: null,
+  windowSeconds: 900,
+};
 
 const line = (
   overrides: Partial<Parameters<typeof bookIndicatorsLine>[0]> = {}

@@ -18,7 +18,8 @@ import {
   domPriceDecimals,
   formatDomPrice,
   formatSignedContracts,
-  LIVE_DOM_VOLUME_LIMIT_TEXT,
+  NET_VOLUME_UNKNOWN_TEXT,
+  startsAtReset,
 } from "./live-dom-view-model.ts";
 
 export type OrderFlowReadingCard = Readonly<{
@@ -42,18 +43,14 @@ const BOOK_UNKNOWN_TEXT: Readonly<Record<BookUnknownReason, string>> =
 const UNKNOWN_TEXT: Readonly<Record<LiveDomReadingUnknownReason, string>> =
   Object.freeze({
     ...BOOK_UNKNOWN_TEXT,
+    ...NET_VOLUME_UNKNOWN_TEXT,
     book_locked: "Book is locked",
     book_stale: "No book update for more than 10 s",
     depth_not_live: "Depth feed is not live",
     no_trades: "Waiting for a trade in the window",
-    ofi_window_gap: "Book was locked or one-sided in the last 10 s",
+    ofi_window_gap: "Book was locked, one-sided or old in the last 10 s",
     recorded_book: "No live book",
     stream_not_live: "Stream is not live",
-    tape_not_live: "Trade feed is not live",
-    trades_unsigned: "No trade has a known side",
-    volume_feed_start: LIVE_DOM_VOLUME_LIMIT_TEXT.feed_start,
-    volume_prices: LIVE_DOM_VOLUME_LIMIT_TEXT.prices,
-    volume_prints: LIVE_DOM_VOLUME_LIMIT_TEXT.prints,
   });
 
 const countFmt = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
@@ -163,14 +160,17 @@ const pressureGradientCard = (
 /** Five cards in reading order: trades, price, change at the best prices, whole book, cancels. */
 export const buildLiveDomReadingCards = (
   readings: LiveDomReadings,
-  frame: Pick<FlowLiveDom, "minTick" | "since" | "windowSeconds">,
+  frame: Pick<
+    FlowLiveDom,
+    "capturedAt" | "minTick" | "since" | "windowSeconds"
+  >,
   cadenceMs: FlowLiveDomCadenceMs
 ): readonly OrderFlowReadingCard[] => [
   cvdCard(
     readings.cvd,
-    frame.since === null
-      ? `${Math.round(frame.windowSeconds / 60)}m window`
-      : "Since reset"
+    startsAtReset(frame)
+      ? "Since reset"
+      : `${Math.round(frame.windowSeconds / 60)}m window`
   ),
   vampCard(readings.vamp, domPriceDecimals(frame.minTick) + 1),
   ofiCard(readings.ofi, cadenceMs),
