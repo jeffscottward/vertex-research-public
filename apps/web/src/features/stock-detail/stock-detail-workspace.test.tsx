@@ -506,6 +506,23 @@ describe("StockDetailWorkspace", () => {
       }
     });
 
+    it("asks for the shown expiry when IBKR's nearest one is another", async () => {
+      const gateways = spies();
+      const answer = gateways.chain.chain.getMockImplementation()!;
+      gateways.chain.chain.mockImplementation(async (input) => {
+        const data = await answer({ ...input, expiry: EXPIRY });
+        return input.quoteFallback === "closing" && input.expiry === undefined
+          ? { ...data, expiry: "2030-01-18" }
+          : data;
+      });
+      const host = await open(gateways, "");
+      expect(closingCalls(gateways)).toEqual([
+        [{ quoteFallback: "closing", symbol: "CLOSED" }],
+        [{ expiry: EXPIRY, quoteFallback: "closing", symbol: "CLOSED" }],
+      ]);
+      expect(quoteOf(host, "closing")).toBeGreaterThan(0);
+    });
+
     it("stops with the page and does not ask on a tab without the chain", async () => {
       const analytics = spies();
       const host = await open(analytics, `?expiry=${EXPIRY}&tab=analytics`);

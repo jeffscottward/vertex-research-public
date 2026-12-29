@@ -1614,10 +1614,28 @@ describe("optionsChain source fallback", () => {
         })),
         snapshotAt: now,
       }));
-      const chain = await withStore(store).optionsChain.chain(input);
-      expect(chain.expiry).toBe("2026-12-11");
-      expect(atmCall(chain)?.sources.quote).toBe("stored");
-      expect(chain.closingQuotes?.pending).toBe(true);
+      closing.read.mockClear();
+      for (const request of [input, closingInput]) {
+        const chain = await withStore(store).optionsChain.chain(request);
+        expect(chain.expiry).toBe("2026-12-11");
+        expect(atmCall(chain)?.sources.quote).toBe("stored");
+        expect(chain.closingQuotes?.pending).toBe(true);
+      }
+      // One wait for IBKR per request.
+      expect(closing.read).toHaveBeenCalledTimes(2);
+      const old = storeFake(async () => {
+        const read = await store.readSnapshot({ underlying: "DEMO" });
+        return {
+          ...read,
+          availableSnapshots: read.availableSnapshots.map((run) => ({
+            ...run,
+            snapshotAt: new Date("2026-11-20T18:30:00.000Z"),
+          })),
+        };
+      });
+      await expect(
+        withStore(old).optionsChain.chain(input)
+      ).rejects.toMatchObject({ code: "UNAVAILABLE" });
       const broken = storeFake(async () => {
         throw new Error("database down");
       });

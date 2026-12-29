@@ -701,13 +701,17 @@ const askClosingQuotes = (
   const giveUp = () => {
     if (active) onEnd(null);
   };
-  const ask = (left: number) => {
-    gateway.chain({ ...request, quoteFallback: "closing" }).then((data) => {
+  const ask = (left: number, input = request) => {
+    gateway.chain({ ...input, quoteFallback: "closing" }).then((data) => {
       if (!active) return;
-      if (data.expiry !== shown.expiry) giveUp();
-      else if (data.closingQuotes?.pending !== true) onEnd(data);
+      if (data.expiry !== shown.expiry) {
+        // Without a chosen expiry IBKR's nearest one can differ from the one shown: ask for that one.
+        if (input.expiry === undefined)
+          ask(left, { ...request, expiry: shown.expiry });
+        else giveUp();
+      } else if (data.closingQuotes?.pending !== true) onEnd(data);
       else if (left > 1)
-        timer = window.setTimeout(() => ask(left - 1), CLOSING_RETRY_MS);
+        timer = window.setTimeout(() => ask(left - 1, input), CLOSING_RETRY_MS);
       else giveUp();
     }, giveUp);
   };

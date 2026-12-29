@@ -50,7 +50,7 @@ Out of scope: an IV or Greeks for the added contracts (no source sends one then)
 |---|---|
 |`packages/api/src/server/options-chain-source.ts`|`OptionsListedContract`; optional `listed` and `expiries` on `OptionsClosingSnapshot`; `expiry` optional in `OptionsClosingQuoteSource.read`|
 |`packages/api/src/server/options-chain-ibkr.ts`|The closing read fills `listed` and `expiries`|
-|`packages/api/src/options/options-chain-merge.ts`|Strikes from closing quotes, `listed` and (without Yahoo's list) stored quotes; IBKR status `used` with "Listed contracts only: no IBKR quotes in this answer"; `nasdaqSkipReason(…, moreContracts)`|
+|`packages/api/src/options/options-chain-merge.ts`|Strikes from closing quotes, `listed` and (without Yahoo's list) stored quotes; IBKR status `used` with "Listed contracts only: no closing or off-hours quotes from IBKR"; `nasdaqSkipReason(…, moreContracts)`|
 |`packages/api/src/options/options-chain-closing.ts`|The text "for other strikes" is gone: it cannot occur|
 |`packages/api/src/server/options-chain.ts`|`NoCurrentChain` error and `readWithoutChain`; cache key `nearest`; the evening cache keeps the closing quotes and the union of `listed` per expiry, also for a busy or failed read; an answer with only the list is kept for 60 s, so the page's second request and a reload do not start a new 14 s read|
 |`packages/api/src/options/options-expected-move.ts`|Straddle from the nearest pair, else the IV of the nearest pair with one|

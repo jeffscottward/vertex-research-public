@@ -30,6 +30,7 @@ import {
   needsStoredQuotes,
   noStoredQuotes,
   olderStoredRuns,
+  STORED_QUOTE_MAX_AGE_MS,
   shownStoredQuotes,
   type StoredQuotesRead,
   storedIbkrQuotesFrom,
@@ -744,17 +745,22 @@ const readClosing = async (
   };
 };
 
-// The expiries of the newest stored chain, ascending; none when it cannot be read.
+// The expiries of the newest stored chain, ascending; none when it is too old or cannot be read.
 const storedExpiries = async (
   context: ApiContext,
-  symbol: string
+  symbol: string,
+  now: Date
 ): Promise<readonly string[]> => {
   try {
     const stored =
       await context.repositories.optionChainSnapshots?.readSnapshot({
         underlying: symbol,
       });
-    return stored?.availableSnapshots[0]?.expiries ?? [];
+    const newest = stored?.availableSnapshots[0];
+    return newest !== undefined &&
+      now.getTime() - newest.snapshotAt.getTime() <= STORED_QUOTE_MAX_AGE_MS
+      ? newest.expiries
+      : [];
   } catch {
     return [];
   }
@@ -793,12 +799,17 @@ const readWithoutChain = async (
   if (expiry !== undefined) return { closing, read: { expiry, reads } };
   // IBKR gave no expiry, or one that has closed: it ends an expiry at 16:00, also on a day on which the
   // session closes at 13:00.
-  const next =
-    closing?.quotes?.expiries?.find(open) ??
-    (await storedExpiries(context, symbol)).find(open);
-  return next === undefined
-    ? null
-    : readWithoutChain(context, { ...input, expiry: next }, reads, now);
+  const next = closing?.quotes?.expiries?.find(open);
+  if (next !== undefined)
+    return readWithoutChain(context, { ...input, expiry: next }, reads, now);
+  const stored = (await storedExpiries(context, symbol, now)).find(open);
+  if (stored === undefined) return null;
+  // IBKR did not answer just now: the page asks it again.
+  const later = { quoteFallback: "stored", symbol };
+  return {
+    closing: await readClosing(context, later, stored, now),
+    read: { expiry: stored, reads },
+  };
 };
 
 // The model prices of past quotes, once per read and dividend yield.
