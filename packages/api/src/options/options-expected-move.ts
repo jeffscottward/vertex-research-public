@@ -275,7 +275,14 @@ export const computeOptionsExpectedMove = (
   return {
     ...quoteEnvelope(chain),
     band,
-    notes: buildNotes(basisDescription(band.basis), chain.notes),
+    notes: buildNotes(
+      `${basisDescription(band.basis)}${
+        band.atmStrike === pair.strike
+          ? ""
+          : ` The IV is of strike ${band.atmStrike}, the nearest with one.`
+      }`,
+      chain.notes
+    ),
     unavailableReason: null,
   };
 };

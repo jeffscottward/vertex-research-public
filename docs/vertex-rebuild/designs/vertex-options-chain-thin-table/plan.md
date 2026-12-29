@@ -37,7 +37,7 @@ The raw answers are on `omarchy-rig` in `~/Documents/reports/vertex-options-chai
 2. **Stored quotes add contracts while Yahoo gives no list.** A contract stays listed until its expiry. So the first table is already full, and it does not shrink when IBKR's part arrives.
 3. **"No contract" is gone.** A cell without a contract says "not sent": no source sent it, and it can still be listed.
 4. **No current chain is not the end.** When Yahoo did not answer and no source has a contract, `optionsChain.chain` with `quoteFallback` uses the stored chain, or else waits for IBKR's closing answer. Without a requested expiry it takes the one IBKR answers with. The old error returns when there is no contract either, or when Yahoo says that the symbol does not exist. A typed error carries the reads to this step, so failures stay uncached and the other procedures keep their error.
-5. **ATM values skip strikes without an IV.** The ATM IV card and the IV-based expected move use the nearest strike with an IV, and the card names it. The straddle-based move still uses the nearest strike only.
+5. **ATM values skip strikes without an IV.** The ATM IV card and the IV-based expected move use the nearest strike with an IV, and the card and the note name it. The straddle-based move still uses the nearest strike only.
 6. **Open interest.** Nasdaq is asked when past sources can add contracts. Without it the added contracts would hide the put/call ratio.
 
 The labels of PR #731 stay: closing (dashed), off-hours (wavy), stored (italics).
@@ -52,7 +52,7 @@ Out of scope: an IV or Greeks for the added contracts (no source sends one then)
 |`packages/api/src/server/options-chain-ibkr.ts`|The closing read fills `listed` and `expiries`|
 |`packages/api/src/options/options-chain-merge.ts`|Strikes from closing quotes, `listed` and (without Yahoo's list) stored quotes; IBKR status `used` with "Listed contracts only: IBKR sent no quotes for them"; `nasdaqSkipReason(…, moreContracts)`|
 |`packages/api/src/options/options-chain-closing.ts`|The text "for other strikes" is gone: it cannot occur|
-|`packages/api/src/server/options-chain.ts`|`NoCurrentChain` error and `readWithoutChain`; cache key `nearest`; the evening cache keeps the union of `listed`; an answer with only the list is kept for 60 s, so the page's second request and a reload do not start a new 14 s read|
+|`packages/api/src/server/options-chain.ts`|`NoCurrentChain` error and `readWithoutChain`; cache key `nearest`; the evening cache keeps the closing quotes and the union of `listed` per expiry, also for a busy or failed read; an answer with only the list is kept for 60 s, so the page's second request and a reload do not start a new 14 s read|
 |`packages/api/src/options/options-expected-move.ts`|Straddle from the nearest pair, else the IV of the nearest pair with one|
 |`packages/api/src/contracts/options-chain.ts`|Comment: "stored" can wait when no other source has a contract|
 |`apps/web/src/features/stock-detail/`|`chainSummary` has `ivStrike`; "not sent" in the table and the lambda chart|
@@ -64,7 +64,7 @@ Tests: `options-chain-{ibkr,stored}.test.ts`, `options-chain.test.ts`, `options-
 
 - After a stock split a stored snapshot can add old strikes for at most 5 days, only while Yahoo refuses. The page shows its date.
 - The IBKR wait of up to 15 s comes after the other reads (2 s on 2026-12-29). In a slow case the page first says "no answer after 30 s" and then shows the late chain.
-- When IBKR is busy and nothing is stored, the old error stays until a reload.
+- When IBKR is busy on the first read and nothing is stored, the old error stays until a reload.
 - A page that failed before now causes one closing read per try. This read shares a lock with the order ticket's option quotes.
 
 ## Test and revert

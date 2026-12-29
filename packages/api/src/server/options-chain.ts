@@ -155,8 +155,8 @@ let clock = systemClock;
 const cache = new Map<string, CacheEntry>();
 const nasdaqCache = new Map<string, NasdaqCacheEntry>();
 const closingCache = new Map<string, ClosingCacheEntry>();
-// The last closing quotes by the same key, until the next session starts: before the open IBKR no longer
-// sends them.
+// The last closing quotes and listed contracts by the same key, until the next session starts: before the
+// open IBKR no longer sends these quotes.
 const closedQuotes = new Map<string, OptionsClosingSnapshot>();
 // The model prices of a cached read: the math blocks the server for a fraction of a second on the
 // largest chains, so it runs once per read and not once per view.
@@ -594,28 +594,45 @@ const mergedContracts = <Contract extends OptionsListedContract>(
   ).values(),
 ];
 
-// The closing quotes read so far for this key, with those of `data`: they do not change during the night, so
-// an answer with fewer strikes takes nothing away. `data` null: the read failed. Quotes of this moment and
-// empty answers count only when no closing quotes are kept; the contracts they list always count.
-const withKeptClosingQuotes = <Data extends OptionsClosingSnapshot | null>(
+// The answer `data` with what the earlier ones for this key gave: closing quotes do not change during the
+// night, and a contract stays listed, so an answer with fewer rows takes nothing away. Quotes of this
+// moment count only when there are no closing ones.
+const withKeptClosingQuotes = (
   key: string,
-  data: Data
-): Data | OptionsClosingSnapshot => {
-  const kept = closedQuotes.get(key);
-  if (data === null) return kept ?? data;
-  const closed = data.offHoursAt === undefined && data.quotes.length > 0;
-  if (kept === undefined) {
-    if (closed) keep(closedQuotes, key, data);
-    return data;
-  }
+  data: OptionsClosingSnapshot
+): OptionsClosingSnapshot => {
+  const { offHoursAt, ...answer } = data;
+  const before = closedQuotes.get(key);
+  // The nearest expiry can change under its key.
+  const kept = before?.expiry === data.expiry ? before : undefined;
+  const closing = offHoursAt === undefined ? data.quotes : [];
   const all: OptionsClosingSnapshot = {
-    ...(closed ? data : kept),
-    listed: mergedContracts(kept.listed, data.listed),
-    quotes: closed ? mergedContracts(kept.quotes, data.quotes) : kept.quotes,
+    ...answer,
+    complete:
+      closing.length === 0 && kept?.quotes.length
+        ? kept.complete
+        : data.complete,
+    listed: mergedContracts(kept?.listed, data.listed),
+    quotes: mergedContracts(kept?.quotes, closing),
   };
   keep(closedQuotes, key, all);
-  return all;
+  return offHoursAt === undefined || all.quotes.length > 0
+    ? all
+    : { ...all, offHoursAt, quotes: data.quotes };
 };
+
+const closingKey = (
+  context: ApiContext,
+  symbol: string,
+  expiry: string | undefined,
+  session: UsSession
+): string =>
+  [
+    symbol,
+    expiry ?? "nearest",
+    session.day,
+    context.marketHistory?.url ?? "",
+  ].join("|");
 
 // One read of the source; never rejects. Kept closing quotes stand in for a failed or busy one.
 const askClosingQuotes = async (
@@ -630,8 +647,8 @@ const askClosingQuotes = async (
       ? { data: withKeptClosingQuotes(key, data), status: "ok" }
       : { message: "IBKR answered for another expiry", status: "failed" };
   } catch (error) {
-    const kept = withKeptClosingQuotes(key, null);
-    if (kept !== null) return { data: kept, status: "ok" };
+    const kept = closedQuotes.get(key);
+    if (kept?.quotes.length) return { data: kept, status: "ok" };
     if (error instanceof OptionsChainSourceBusy) return { status: "busy" };
     return {
       message:
@@ -653,12 +670,7 @@ const readClosingQuotes = async (
   session: UsSession,
   now: Date
 ): Promise<ClosingQuotesRead> => {
-  const key = [
-    symbol,
-    expiry ?? "nearest",
-    session.day,
-    context.marketHistory?.url ?? "",
-  ].join("|");
+  const key = closingKey(context, symbol, expiry, session);
   const hit = closingCache.get(key);
   if (hit !== undefined && now.getTime() < hit.expiresAt) {
     const waited = await waitAtMost(hit.value, CLOSING_SHARED_WAIT_MS);
@@ -685,6 +697,8 @@ const readClosingQuotes = async (
 };
 
 type Closing = Readonly<{
+  // The expiry that IBKR answered for.
+  expiry: string | null;
   // The quotes to merge; null: not read, not there or failed.
   quotes: OptionsChainReads["closing"];
   read: ClosingQuotesRead | null;
@@ -701,7 +715,7 @@ const readClosing = async (
   const session = closedSession(context, input.symbol, now);
   if (session === null) return null;
   if (input.quoteFallback !== "closing")
-    return { quotes: null, read: null, session };
+    return { expiry: null, quotes: null, read: null, session };
   const read = await readClosingQuotes(
     context,
     input.symbol,
@@ -709,17 +723,22 @@ const readClosing = async (
     session,
     now
   );
+  // Without an answer the contracts of an earlier one still count.
+  const data =
+    read.status === "ok"
+      ? read.data
+      : closedQuotes.get(closingKey(context, input.symbol, expiry, session));
   return {
-    quotes:
-      read.status === "ok"
-        ? {
-            expiries: read.data.expiries,
-            listed: read.data.listed,
-            offHoursAt: read.data.offHoursAt,
-            quotes: read.data.quotes,
-            sessionDate: session.day,
-          }
-        : null,
+    expiry: data?.expiry ?? null,
+    quotes: data
+      ? {
+          expiries: data.expiries,
+          listed: data.listed,
+          offHoursAt: data.offHoursAt,
+          quotes: read.status === "ok" ? data.quotes : [],
+          sessionDate: session.day,
+        }
+      : null,
     read,
     session,
   };
@@ -751,10 +770,12 @@ const readWithoutChain = async (
     asked,
     now
   );
-  const answer = closing?.read;
-  const expiry =
-    asked ?? (answer?.status === "ok" ? answer.data.expiry : undefined);
-  return expiry === undefined ? null : { closing, read: { expiry, reads } };
+  const expiry = asked ?? closing?.expiry ?? null;
+  // IBKR ends an expiry at 16:00, also on a day on which the session closes at 13:00.
+  return expiry === null ||
+    (asked === undefined && expiryCloseMs(expiry) <= now.getTime())
+    ? null
+    : { closing, read: { expiry, reads } };
 };
 
 // The model prices of past quotes, once per read and dividend yield.

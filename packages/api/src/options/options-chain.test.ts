@@ -1458,10 +1458,10 @@ describe("optionsChain source fallback", () => {
       expect(await count(0)).toEqual([all, 1]);
       // Asked again after a minute, not on each view.
       expect(await count(0.5)).toEqual([all, 1]);
-      answer = {};
-      expect(await count(1)).toEqual([1, 2]);
-      now = new Date(EVENING.getTime() + 17 * 60_000);
-      answer = { listed, quotes: [] };
+      // A shorter list takes no contract away, before and after the closing quotes came.
+      answer = { listed: listed.slice(2) };
+      expect(await count(1)).toEqual([all, 2]);
+      answer = { listed: listed.slice(0, 1), quotes: [] };
       expect(await count(17)).toEqual([all, 3]);
       const chain = await api.optionsChain.chain(closingInput);
       expect(atmCall(chain)?.sources.quote).toBe("closing");
@@ -1517,6 +1517,64 @@ describe("optionsChain source fallback", () => {
           message: expect.stringMatching(failed.message),
         });
       expect(closing.read).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps IBKR's list while IBKR is busy, and never mixes two nearest expiries", async () => {
+      // The day after Thanksgiving: the session ends at 13:00, IBKR ends the expiry at 16:00.
+      let now = new Date("2026-11-27T22:00:00.000Z");
+      let expiry = "2026-11-30";
+      let error: Error | null = null;
+      const closing = closingFake(async () => {
+        if (error !== null) throw error;
+        const strike = expiry === "2026-11-30" ? 100 : 105;
+        return closingData({
+          expiry,
+          listed: [{ right: "call", strike }],
+          quotes: [],
+        });
+      });
+      setOptionsChainForTesting({
+        closing,
+        nasdaq: nasdaqOff(),
+        now: () => now,
+        quantData: noQuantData(),
+        yahoo: yahooDown(),
+      });
+      const api = withStore();
+      const shown = async (minutes: number) => {
+        now = new Date(now.getTime() + minutes * 60_000);
+        const chain = await api.optionsChain.chain(closingInput);
+        return [
+          chain.expiry,
+          chain.rows.map(({ strike }) => strike),
+          chain.closingQuotes?.pending,
+        ];
+      };
+      expect(await shown(0)).toEqual(["2026-11-30", [100], false]);
+      error = new OptionsChainSourceBusy("busy");
+      expect(await shown(2)).toEqual(["2026-11-30", [100], true]);
+      error = null;
+      expiry = "2026-12-04";
+      expect(await shown(2)).toEqual(["2026-12-04", [105], false]);
+      // An expiry that has closed is not the nearest one.
+      expiry = "2026-11-27";
+      await expect(shown(2)).rejects.toMatchObject({ code: "UNAVAILABLE" });
+    });
+
+    it("does not ask Nasdaq when Yahoo lists the chain and Quant Data has each open interest", async () => {
+      const nasdaq = nasdaqOff();
+      setOptionsChainForTesting({
+        nasdaq,
+        now: () => NOW,
+        quantData: quantData(),
+        yahoo: yahooFake(async () => ({
+          ...snapshot,
+          calls: snapshot.calls.filter(({ strike }) => strike === 100),
+          puts: [],
+        })),
+      });
+      await withStore().optionsChain.chain(input);
+      expect(nasdaq.read).not.toHaveBeenCalled();
     });
 
     it("fails as before when the past sources have no contract either", async () => {

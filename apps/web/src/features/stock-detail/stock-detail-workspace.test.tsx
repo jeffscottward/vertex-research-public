@@ -1397,6 +1397,12 @@ describe("expected move on stock chart tab", () => {
     expect(
       emptyHost.querySelector('[data-stock-inspector="NVDA"]')?.textContent
     ).toContain("No strikes in this expiry snapshot.");
+    const noSpot = spies();
+    noSpot.chain.chain.mockResolvedValue({ ...baseChain, spot: null });
+    const noSpotHost = await mount(workspace("NVDA", noSpot));
+    expect(
+      noSpotHost.querySelector('[data-stock-inspector="NVDA"]')?.textContent
+    ).toContain("so no near-ATM strikes.");
 
     const flowGateways = spies();
     flowGateways.chain.chain.mockResolvedValue({

@@ -338,7 +338,7 @@ const StockInspector = ({
   }
   const center = atmIndex(chain.rows, chain.spot);
   const start = Math.max(0, center - 2);
-  const nearAtm = chain.rows.slice(start, start + 5);
+  const nearAtm = center < 0 ? [] : chain.rows.slice(start, start + 5);
   const prints = chain.rows
     .flatMap((row) => [
       ...(row.call?.flow === undefined || row.call.flow === null
@@ -400,7 +400,9 @@ const StockInspector = ({
         )}
         {nearAtm.length === 0 ? (
           <p className="text-muted-foreground text-xs">
-            No strikes in this expiry snapshot.
+            {chain.rows.length === 0
+              ? "No strikes in this expiry snapshot."
+              : "No price in this chain snapshot, so no near-ATM strikes."}
           </p>
         ) : (
           <ul className="space-y-1 font-mono text-xs tabular-nums">

@@ -257,9 +257,12 @@ describe("computeOptionsExpectedMove", () => {
       { call: quoted, put: null, strike: 505 },
       { call: quoted, put: quoted, strike: 530 },
     ];
-    const { band } = computeOptionsExpectedMove(
+    const { band, notes } = computeOptionsExpectedMove(
       makeChain({ rows, spot: 500 }),
       NOW
+    );
+    expect(notes[0]).toContain(
+      "The IV is of strike 530, the nearest with one."
     );
     expect(band).toMatchObject({
       atmIv: 0.25,
