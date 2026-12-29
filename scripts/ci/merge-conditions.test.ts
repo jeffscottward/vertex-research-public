@@ -1,6 +1,7 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   classifyPath,
@@ -51,6 +52,97 @@ describe("classifyPath", () => {
     ["apps/web/src/features/charts/alarm.ts", "none"],
   ])("%s -> %s", (path, cls) => {
     expect(classifyPath(path)).toBe(cls);
+  });
+});
+
+// Card merge-conditions-order-ticket-paths: real files, so a rename fails here.
+const REPO_ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const ORDER_TICKET_FILES = [
+  "apps/web/src/components/portal/position-actions.tsx",
+  "apps/web/src/components/portal/position-combo-dialog.tsx",
+  "apps/web/src/components/portal/vertex-orders.tsx",
+  "apps/web/src/components/portal/vertical-ticket.tsx",
+  "apps/web/src/components/portal/paper-orders.tsx",
+  "apps/web/src/components/portal/order-review.ts",
+  "apps/web/src/components/portal/use-order-step-up.ts",
+  "apps/web/src/components/portal/order-market-check.tsx",
+  "apps/web/src/components/portal/final-gate-panel.tsx",
+  "packages/api/src/contracts/attached-exit-plan.ts",
+  "packages/api/src/contracts/jev-verdict.ts",
+  "packages/api/src/gex-wall-drift-rules.ts",
+  "packages/api/src/server/final-order-gate.ts",
+  "packages/api/src/server/jev-verdict-engine.ts",
+  "packages/api/src/server/jev-verdict.ts",
+  "packages/api/src/server/order-market.ts",
+  "packages/api/src/server/order-quote-capture.ts",
+  "packages/api/src/server/paper-orders.ts",
+  "packages/api/src/server/vertex-orders-rules.ts",
+  "packages/db/migrations/0071_vertex_order_send_claims.sql",
+  "packages/db/migrations/0118_vertex_order_placement_leases.sql",
+  "packages/db/src/schema/vertex-order-claims.ts",
+  "packages/db/src/server/order-confirm-nonces.ts",
+  "packages/db/src/server/order-intents.ts",
+];
+const DISPLAY_FILES = [
+  "apps/web/src/components/portal/drafts-and-orders.tsx",
+  "apps/web/src/components/portal/order-costs.tsx",
+  "apps/web/src/components/portal/order-flow-panel.tsx",
+  "apps/web/src/components/portal/order-payoff-dialog.tsx",
+  "apps/web/src/components/portal/jev-verdict-panel.tsx",
+  "packages/api/src/server/order-costs.ts",
+  "packages/api/src/server/order-fill-recorder.ts",
+  "docs/vertex-orders.md",
+];
+
+describe("order ticket paths", () => {
+  const problems = (file: string) =>
+    evaluateMergeConditions({
+      body: `Agent review: ${HEAD}`,
+      coveredShas: [HEAD],
+      files: [file],
+    }).problems;
+
+  it.each(ORDER_TICKET_FILES)(
+    "%s asks for the owner decision",
+    async (file) => {
+      await readFile(join(REPO_ROOT, file));
+      expect(problems(file)).toEqual([
+        expect.stringContaining("Owner decision:"),
+      ]);
+    }
+  );
+
+  it.each(DISPLAY_FILES)("%s does not ask", async (file) => {
+    await readFile(join(REPO_ROOT, file));
+    expect(problems(file)).toEqual([]);
+  });
+
+  it("covers every web component that sends a confirm token", async () => {
+    const root = "apps/web/src/components";
+    const names = await readdir(join(REPO_ROOT, root), { recursive: true });
+    const sources = names
+      .filter((n) => /\.tsx?$/.test(n) && !/\.test\.tsx?$/.test(n))
+      .map((n) => `${root}/${n}`);
+    const texts = await Promise.all(
+      sources.map((f) => readFile(join(REPO_ROOT, f), "utf8"))
+    );
+    const senders = sources.filter((_, i) =>
+      /\bconfirmToken\b/.test(String(texts[i]))
+    );
+    // The six known senders: a renamed token field must not empty this list.
+    expect(senders).toEqual(
+      expect.arrayContaining(
+        [
+          "golive-draft-queue",
+          "paper-orders",
+          "position-actions",
+          "position-combo-dialog",
+          "vertex-orders",
+          "vertical-ticket",
+        ].map((n) => `${root}/portal/${n}.tsx`)
+      )
+    );
+    expect(senders.filter((f) => classifyPath(f) === "none")).toEqual([]);
   });
 });
 

@@ -1,0 +1,78 @@
+<svg
+  font-family="Public Sans, DejaVu Sans, sans-serif"
+  height="560"
+  viewBox="0 0 1200 560"
+  width="1200"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <title>Before and after: which order tickets the merge gate asks about</title>
+  <rect fill="#0f1115" height="560" width="1200" />
+  <line stroke="#2c313c" stroke-width="2" x1="600" x2="600" y1="40" y2="520" />
+  <g fill="#e8eaed" font-size="30" font-weight="700">
+    <text x="60" y="70">Before</text>
+    <text x="660" y="70">After</text>
+  </g>
+  <g id="docs">
+    <g fill="#1b1f27" stroke="#8a93a3" stroke-width="3">
+      <rect height="104" rx="8" width="80" x="60" y="130" />
+      <rect height="104" rx="8" width="80" x="60" y="330" />
+      <rect height="104" rx="8" width="80" x="660" y="130" />
+      <rect height="104" rx="8" width="80" x="660" y="330" />
+    </g>
+    <g stroke="#8a93a3" stroke-width="4">
+      <path
+        d="M76 156h48M76 176h48M76 196h30M76 356h48M76 376h48M76 396h30M676 156h48M676 176h48M676 196h30M676 356h48M676 376h48M676 396h30"
+      />
+    </g>
+  </g>
+  <g fill="#c3c8d1" font-size="20">
+    <text x="60" y="264">position dialog</text>
+    <text x="60" y="464">4 other tickets</text>
+    <text x="660" y="264">position dialog</text>
+    <text x="660" y="464">4 other tickets</text>
+  </g>
+  <g fill="none" stroke="#8a93a3" stroke-width="4">
+    <path d="M160 182h110M160 382h110M760 182h110M760 382h110" />
+  </g>
+  <g fill="none" stroke-width="8">
+    <path d="M290 120v124M400 120v124" stroke="#d9b45b" />
+    <path d="M290 182h110" stroke="#d9b45b" />
+    <path d="M290 320v124M400 320v124" stroke="#59606d" />
+    <path d="M290 382l84 -76" stroke="#59606d" />
+    <path d="M890 120v124M1000 120v124M890 182h110" stroke="#d9b45b" />
+    <path d="M890 320v124M1000 320v124M890 382h110" stroke="#d9b45b" />
+  </g>
+  <g fill="none" stroke="#e06c5f" stroke-width="4">
+    <path d="M410 382h70M466 370l14 12l-14 12" />
+  </g>
+  <g fill="none" stroke="#6cc08b" stroke-width="4">
+    <path
+      d="M410 182h70M466 170l14 12l-14 12M1010 182h70M1066 170l14 12l-14 12M1010 382h70M1066 370l14 12l-14 12"
+    />
+  </g>
+  <g fill="#6cc08b">
+    <circle cx="520" cy="164" r="14" />
+    <path d="M494 212a26 28 0 0 1 52 0z" />
+    <circle cx="1120" cy="164" r="14" />
+    <path d="M1094 212a26 28 0 0 1 52 0z" />
+    <circle cx="1120" cy="364" r="14" />
+    <path d="M1094 412a26 28 0 0 1 52 0z" />
+  </g>
+  <g fill="#6cc08b" font-size="18" text-anchor="middle">
+    <text x="520" y="244">owner line</text>
+    <text x="1120" y="244">owner line</text>
+    <text x="1120" y="444">owner line</text>
+  </g>
+  <text fill="#e06c5f" font-size="20" text-anchor="middle" x="520" y="390">
+    merged
+  </text>
+  <text fill="#e06c5f" font-size="18" text-anchor="middle" x="530" y="414">
+    no question
+  </text>
+  <text fill="#c3c8d1" font-size="20" x="60" y="520">
+    169 of 7,280 files ask
+  </text>
+  <text fill="#c3c8d1" font-size="20" x="660" y="520">
+    236 of 7,280 files ask (+67, none removed)
+  </text>
+</svg>

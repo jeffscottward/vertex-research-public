@@ -28,6 +28,9 @@ const OWNER_DECISION_PATH_PREFIXES = [
   "infra/quant-vps/exec-node/",
   "infra/golive-drafts/",
   "scripts/golive/",
+  // The verdict that the final order gate reads (its panel and log are display only).
+  "packages/api/src/contracts/jev-verdict",
+  "packages/api/src/server/jev-verdict",
 ] as const;
 
 // Vendored third-party code and lesson text name these words as topics; a word match
@@ -37,6 +40,11 @@ const NO_WORD_MATCH =
 // A path segment (or a word inside one) that names an owner-decision item.
 const OWNER_DECISION_WORD =
   /(^|[/_.-])(risk|arming|arm|kill[-_]?switch|live[-_]?orders?|caps?|sizing|go[-_]?live|position[-_]actions)([/_.-]|$)/i;
+// The order tickets and what a send passes through: preview and confirm, second factor,
+// market check, final gate, exit plan and the records that stop a double send. Order
+// costs, payoff charts, fill records and order flow only show or record data.
+const ORDER_TICKET_WORD =
+  /(^|[/_.-])((vertex|paper)[-_]orders|vertical[-_]ticket|position[-_]combo[-_]dialog|order[-_](review|step[-_]up|market|quote[-_]capture|intents|confirm[-_]nonces|send[-_]claims|placement[-_]leases)|vertex[-_]order[-_]claims|final[-_](order[-_])?gate|gex[-_]wall[-_]drift[-_]rules|attached[-_]exit[-_]plan)([/_.-]|$)/i;
 
 export type PathClass = "owner-decision" | "none";
 
@@ -47,6 +55,7 @@ export function classifyPath(path: string): PathClass {
     : path.replace(/([a-z0-9])([A-Z])/g, "$1-$2");
   if (
     OWNER_DECISION_WORD.test(words) ||
+    ORDER_TICKET_WORD.test(words) ||
     OWNER_DECISION_PATH_PREFIXES.some((p) => path.startsWith(p))
   ) {
     return "owner-decision";
