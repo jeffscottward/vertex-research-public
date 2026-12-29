@@ -86,7 +86,8 @@ before 09:30 (planned for 2026-12-29).
   itself. A live row without a bid is not used, because there a missing bid proves nothing.
 - When the read ended after 09:30, the answer counts as "busy" and the page asks again, which gives the normal live chain.
 - The API keeps the closing quotes it read during a night until the next session starts (at most 200 expiries, in memory).
-  When IBKR sends live rows later that night, the page still shows these closing quotes.
+  Later answers of the same night add strikes to them. When IBKR later sends live rows, nothing or an error, the page
+  still shows them.
 - Without kept closing quotes the contracts are tagged `sources.quote: "offHours"`. They take the place of closing quotes
   in the source order, before the stored IBKR quotes of the last session: they are newer, and their time is shown. They are
   only sent when the page asks with `quoteFallback: "closing"`, so the snapshot collector never stores them. The spread, the

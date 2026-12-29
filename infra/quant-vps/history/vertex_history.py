@@ -3115,10 +3115,11 @@ class IbGateway:
         # wait ends a little late.
         list_wait = min(STRIKE_LIST_WAIT_SECONDS, STRIKE_LIST_WAIT_SECONDS if remaining is None
                         else remaining() - OPTION_MIN_WINDOW - STRIKE_LIST_MARGIN_SECONDS)
-        asked = {}  # strike -> its rows
+        asked, listed = {}, None  # asked: strike -> its rows
         while True:
-            # The list of this expiry can arrive between two waves: from then on only its strikes count.
-            listed = self._listed_strikes(inst, info, definition, expiry, 0.0 if asked else list_wait)
+            # The list of this expiry can arrive between two waves: from then on only its strikes count, also when the
+            # New York day ends before the next wave.
+            listed = listed or self._listed_strikes(inst, info, definition, expiry, 0.0 if asked else list_wait)
             strikes = nearest_strikes(listed or definition["strikes"], price, count)
             if not strikes:
                 raise IbError("no_option_chain", "the option chain lists no strikes")

@@ -21,6 +21,9 @@ code found one blocker (finding 1 below), which the design reviewer also found.
 | 11 | File list without tests; undefined terms; headings | code details, structure, comprehension | Fixed |
 | 12 | Contract records can delay the ES and NQ streams | design | Added as a risk and to check 3 |
 
+A second code review of commit `734aa4990` had no blocker. Its three findings are fixed: kept closing quotes are merged by
+contract, they also stand in for an empty or failed read, and a request that crosses midnight keeps its strike list.
+
 ## Contested
 
 | Finding | Reviewer | Reason |

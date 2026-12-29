@@ -1268,13 +1268,12 @@ describe("optionsChain source fallback", () => {
 
     it("keeps the closing quotes of the evening for the time before the open", async () => {
       let now = EVENING;
-      let offHoursAt: string | undefined;
-      const closing = closingFake(async () =>
-        closingData({
-          complete: false,
-          ...(offHoursAt === undefined ? {} : { offHoursAt }),
-        })
-      );
+      let answer: Partial<OptionsClosingSnapshot> | null = {};
+      const closing = closingFake(async () => {
+        if (answer === null)
+          throw new OptionsChainSourceError("UNAVAILABLE", "IBKR is down");
+        return closingData({ complete: false, ...answer });
+      });
       setOptionsChainForTesting({
         closing,
         nasdaq: nasdaqOff(),
@@ -1282,16 +1281,29 @@ describe("optionsChain source fallback", () => {
         yahoo: yahoo(),
       });
       const api = withStore();
-      const source = async () =>
-        atmCall(await api.optionsChain.chain(closingInput))?.sources.quote;
-      expect(await source()).toBe("closing");
-      now = new Date("2026-11-05T14:00:00.000Z");
-      offHoursAt = now.toISOString();
-      expect(await source()).toBe("closing");
+      const at = async (time: string, next: typeof answer) => {
+        now = new Date(time);
+        answer = next;
+        const contract = atmCall(await api.optionsChain.chain(closingInput));
+        return [contract?.sources.quote, contract?.bid];
+      };
+      expect(await at(EVENING.toISOString(), {})).toEqual(["closing", 1.8]);
+      // A later answer adds strikes and takes none away, also an empty and a failed one.
+      const other = { ask: 9, bid: 8, right: "put", strike: 100 } as const;
+      for (const [time, next] of [
+        ["2026-11-05T09:00:00.000Z", { quotes: [other] }],
+        ["2026-11-05T09:02:00.000Z", { quotes: [] }],
+        ["2026-11-05T09:04:00.000Z", null],
+        [
+          "2026-11-05T14:00:00.000Z",
+          { offHoursAt: "2026-11-05T14:00:00.000Z" },
+        ],
+      ] as const)
+        expect(await at(time, next), time).toEqual(["closing", 1.8]);
       // The evening after: another session, nothing kept for it yet.
-      now = new Date("2026-11-05T21:03:00.000Z");
-      expect(await source()).toBe("offHours");
-      expect(closing.read).toHaveBeenCalledTimes(3);
+      const offHoursAt = "2026-11-05T21:03:00.000Z";
+      expect(await at(offHoursAt, { offHoursAt })).toEqual(["offHours", 1.8]);
+      expect(closing.read).toHaveBeenCalledTimes(6);
     });
 
     it("reads them once for simultaneous requests and keeps a complete answer 15 minutes", async () => {
@@ -1456,7 +1468,7 @@ describe("optionsChain source fallback", () => {
         await vi.advanceTimersByTimeAsync(10);
         expect((await fresh).closingQuotes?.quoteCount).toBe(1);
         // The late failure of the first read does not drop the new answer.
-        fail(new Error("late"));
+        fail(new OptionsChainSourceBusy("late"));
         await vi.advanceTimersByTimeAsync(10);
         await started;
         const again = api.optionsChain.chain(closingInput);

@@ -550,14 +550,33 @@ const keep = <Value>(map: Map<string, Value>, key: string, value: Value) => {
   }
 };
 
-// `data`, or the closing quotes read earlier when IBKR now sends quotes of this moment instead.
-const withKeptClosingQuotes = (
+// The closing quotes read so far for this key, with those of `data`: they do not change during the night, so
+// an answer with fewer strikes takes nothing away. `data` null: the read failed. Quotes of this moment and
+// empty answers count only when no closing quotes are kept.
+const withKeptClosingQuotes = <Data extends OptionsClosingSnapshot | null>(
   key: string,
-  data: OptionsClosingSnapshot
-): OptionsClosingSnapshot => {
-  if (data.offHoursAt !== undefined) return closedQuotes.get(key) ?? data;
-  if (data.quotes.length > 0) keep(closedQuotes, key, data);
-  return data;
+  data: Data
+): Data | OptionsClosingSnapshot => {
+  const kept = closedQuotes.get(key);
+  if (
+    data === null ||
+    data.offHoursAt !== undefined ||
+    data.quotes.length === 0
+  )
+    return kept ?? data;
+  const quotes = new Map(
+    [...(kept?.quotes ?? []), ...data.quotes].map((quote) => [
+      `${quote.right}|${quote.strike}`,
+      quote,
+    ])
+  );
+  const all: OptionsClosingSnapshot = {
+    complete: data.complete || kept?.complete === true,
+    expiry: data.expiry,
+    quotes: [...quotes.values()],
+  };
+  keep(closedQuotes, key, all);
+  return all;
 };
 
 // IBKR's closing quotes of one expiry. Requests for the same ones share one read; an answer without
@@ -590,6 +609,8 @@ const readClosingQuotes = async (
         : { message: "IBKR answered for another expiry", status: "failed" };
     } catch (error) {
       if (error instanceof OptionsChainSourceBusy) return { status: "busy" };
+      const kept = withKeptClosingQuotes(key, null);
+      if (kept !== null) return { data: kept, status: "ok" };
       return {
         message:
           error instanceof OptionsChainSourceError ||

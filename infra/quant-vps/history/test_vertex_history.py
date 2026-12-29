@@ -3242,6 +3242,21 @@ class StrikeListTest(unittest.TestCase):
         self.assertEqual(len(snapshot_calls(gw)), 1 + 2 * (12 + 30 - 3))
         self.assertEqual((len(self.lists(gw)), gw.holders), (1, {}))
 
+    def test_the_list_holds_for_a_request_that_crosses_midnight(self):
+        gw = self.gateway()
+        gw.clock.t = vh.expiry_close_ts("20270115") + 8 * 3600 - 1
+        sent = gw._snapshots
+
+        def snapshots(specs, *args, **kw):
+            if len(snapshot_calls(gw)) > 1:
+                gw.clock.sleep(1)
+                gw._client.listed = "silent"
+            return sent(specs, *args, **kw)
+
+        gw._snapshots = snapshots
+        chain, strikes, errors = self.fetch(gw, 30)
+        self.assertEqual((strikes, errors, chain["complete"]), (vh.nearest_strikes(self.LISTED, 601.0, 30), {None}, True))
+
     def test_without_a_list_the_answer_has_the_gaps_of_before_and_says_so(self):
         for listed in ("silent", self.REFUSED, (100, "Max rate of messages per second has been exceeded"), []):
             gw = self.gateway(listed)
