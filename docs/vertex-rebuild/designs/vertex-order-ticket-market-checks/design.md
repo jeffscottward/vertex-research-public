@@ -107,8 +107,9 @@ It also works while orders are disabled (simulated mode): it reads market data o
 
   A single sell is the same with one minus sign: wait = ask rounded up, fill sooner = bid rounded down.
 - **Combos.** IBKR reports no price step for a combo. Suggestions use the coarsest step of the legs, each taken at that
-  leg's ask, when it is a whole multiple of the others. Exchanges can take finer net prices, so this is on the safe
-  side, and the ticket says so. For the same reason a typed combo price gets no "does not fit" note.
+  leg's ask, when it is a whole multiple of the others. Exchanges can take finer net prices, and the
+  ticket says so. "Fill sooner" can then be above the net ask by almost one step (up to $0.09 at a $0.10 step). For the
+  same reason a typed combo price gets no "does not fit" note.
 - Example, close of a call spread: sell 1 at 4.10 / 4.20 (step 0.05), buy 1 at 1.20 / 1.25 (step 0.01). Net: wait
   1.20 − 4.20 = −3.00, middle −2.925 → −2.95, fill sooner 1.25 − 4.10 = −2.85 (credits, as the ticket writes them).
 - **Not suggested:** a price of 0; a net on the other side of 0 from the middle; the middle of a wide market (the rule
@@ -188,8 +189,8 @@ no ticket and no price field, so it does not get the checks.
 
 ## Tests (acceptance)
 
-- Python: parameters, `SMART` rule lookup, missing and broken rules, every tick 49 value, prices kept without tick 49, no
-  market data request with `live=0`, busy lock, budget, static allow list (one new IBKR call: `reqMarketRule`).
+- Python: parameters, `SMART` rule for shares, merged venue rules for options, missing and broken rules, every tick 49
+  value, prices kept without tick 49, no market data request with `live=0`, busy lock, budget, static allow list (one new IBKR call: `reqMarketRule`).
 - API: each row of the failure table, quote problems, clock ahead, owner-only access, rate limit, database slot release.
 - Prices: bands that change at $3.00, both sides, ratios, debit, credit, zero, wide markets, and a property test: every
   suggestion is a whole multiple of the step and lies between the rounded net bid and ask.

@@ -2870,10 +2870,11 @@ class OrderMarketTest(unittest.TestCase):
             self.assertEqual([(leg["increments"], leg["error"]) for leg in body["legs"]], [(want, None)] * 2, rule_ids)
 
     def test_share_order_keeps_the_smart_rule(self):
-        svc, gw, _c = order_market_service(rule_ids="32,109,x,110,32")
-        self.assertEqual(svc.order_market(q(symbol="SPY"))[1]["underlying"]["increments"],
-                         [{"lowEdge": 0.0, "increment": 0.01}])
-        self.assertEqual([call for call in gw._client.calls if call[0] == "reqMarketRule"], [("reqMarketRule", 32)])
+        for exchanges in ("SMART,AMEX,CBOE,NASDAQOM,IBUSOPT", "SMART,NYSE,NYSE,,IBUSOPT"):
+            svc, gw, _c = order_market_service(exchanges=exchanges, rule_ids="32,109,x,110,32")
+            self.assertEqual(svc.order_market(q(symbol="SPY"))[1]["underlying"]["increments"],
+                             [{"lowEdge": 0.0, "increment": 0.01}])
+            self.assertEqual([call for call in gw._client.calls if call[0] == "reqMarketRule"], [("reqMarketRule", 32)])
 
     def test_coarsest_increments(self):
         def bands(*rows):
@@ -2905,11 +2906,17 @@ class OrderMarketTest(unittest.TestCase):
             self.assertEqual((status, body["legs"][0]["increments"], body["legs"][0]["error"]), (200, None, None), kw)
             self.assertIsNone(gw.market_rule_pending)
 
-    def test_unknown_step_is_logged_with_its_rules(self):
-        svc, gw, _c = order_market_service(rules={32: [(0.0, 0.02)], 109: PENNY})
-        with mock.patch.object(gw, "log") as log:
-            svc.order_market(q(symbol="SPY", legs=LEG))
-        log.assert_any_call("ib_increment_unknown", symbol="SPY", rules="32,109")
+    def test_unknown_step_is_logged_with_its_symbol(self):
+        venues = "SMART,AMEX,CBOE,NASDAQOM,IBUSOPT"
+        for kw, event, fields in (
+                ({"rules": {32: [(0.0, 0.02)], 109: PENNY}}, "ib_increment_unknown",
+                 {"venues": venues, "rules": "32,109,109,32,32"}),
+                ({"rule_ids": "32,109"}, "ib_increment_unknown", {"venues": venues, "rules": "32,109"}),
+                ({"rules": {32: CENT}}, "ib_increment_failed", {"kind": "timeout", "code": None})):
+            svc, gw, _c = order_market_service(**kw)
+            with mock.patch.object(gw, "log") as log, mock.patch.object(vh, "IB_TIMEOUT", 0.01):
+                svc.order_market(q(symbol="SPY", legs=LEG))
+            log.assert_any_call(event, symbol="SPY", **fields)
 
     def test_increments_and_rules_are_kept_for_a_day(self):
         svc, gw, c = order_market_service()

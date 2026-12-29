@@ -311,7 +311,8 @@ for `SMART`, `NASDAQOM` and `IBUSOPT` in all 16 classes read. The other venues r
 32); $0.01 below $3 and $0.05 from $3 for AAPL, NVDA, TSLA, F, KO and SOFI (rule 109); $0.05 below $3 and $0.10 from $3
 for CASY, WING, DECK, POOL, CHE, MUSA and AZO (rule 110). IBKR documents a price in between as a
 [discretionary order](https://www.interactivebrokers.com/support/faq/content/submit-penny-increment-price-option-40363789).
-Versions 1.11.0 to 1.13.x send the `SMART` step. Plan:
+Versions 1.11.0 to 1.13.x send the `SMART` step. `increments` is `null` when a venue has no usable rule or the steps do not
+divide each other. All cases:
 [vertex-ticket-option-step-exchange](designs/vertex-ticket-option-step-exchange/plan.md).
 
 ## Read-only IBKR portfolio service (2026-10-10)

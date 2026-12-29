@@ -59,9 +59,9 @@ Only the lookup in the service changes. The response schema, the API and the tic
    - a smaller step does not divide the largest one in any band, for example $0.02 and $0.05.
 4. A share order keeps the rule of `SMART`, as today.
 
-An unknown step writes a log line with the symbol and the rule ids. The panel then says "Price step unknown" and suggests
-no prices for that contract or for a combo with it. It gives the reason "IBKR sent no value", also when the steps do not
-divide. No such class was found, so the text stays.
+An unknown step writes a log line with the symbol, and with the venue and rule lists when IBKR answered. For a single order
+the panel then says "Price step unknown". For a single order and for a combo with such a leg it says "No suggested prices".
+Both give the reason "IBKR sent no value", also when the steps do not divide. No such class was found, so the text stays.
 
 ### Effects in the ticket
 
@@ -85,12 +85,14 @@ divide. No such class was found, so the text stays.
 
 ## Owner decision
 
-May this pull request merge? The choices:
+May this pull request merge, and may `vertex-history` 1.14.0 then be released on QuantVPS? The ticket changes only with the
+release. The choices:
 
-1. Merge it as built.
-2. Merge it, but keep $0.01 steps for combo suggestions, because exchanges can take finer net prices. This needs one more
-   change: the ticket rounds combo nets to $0.01.
-3. Do not merge.
+1. **Yes, as built (recommended).** It follows the combo rule of the market checks design. The dialogs often show the note
+   for their own default price; rounding that default to the step would be a separate change.
+2. **Yes, but keep $0.01 steps for combo suggestions.** The panel says that exchanges can take finer net prices, but we did
+   not test $0.01 nets. This needs one more ticket change, and a web app release before the service release.
+3. **No.** The ticket keeps its $0.01 step and shows no note for prices such as $4.15.
 
 ## Alternatives
 
@@ -108,24 +110,25 @@ May this pull request merge? The choices:
 |The note appears for a price that `NASDAQOM` or another venue with a small step accepts|The note says "can refuse" and blocks nothing. A missed note can cost a refused order; an extra note costs one look|
 |IBKR never answers one of the rules|The step is unknown, never wrong. The wait ends with the existing 9 s lookup budget, as today for the `SMART` rule; 5 s stay reserved for the quotes and the halt status. All legs of an order have the same class, so a shorter limit per rule would not save another leg|
 |More rule calls take too long|Measured 2026-12-28: 0.7 s for an order with 6 legs and an empty cache, including the connect|
-|IBKR adds a venue without a rule id, or changes a step|Unknown until IBKR sends it (log line), or the old step for at most 24 hours|
+|IBKR adds a venue without a rule id, or changes a step|Unknown until IBKR sends it (log line), or the old step for at most 48 hours (a 24 h cache of the rule, then one of the contract; both exist today)|
 
 ## Files
 
-One commit series, in this order. Each step leaves the tests green.
+Items 1 and 2 are one commit.
 
 1. `infra/quant-vps/history/vertex_history.py` (modify):
-   - `venue_market_rules(details)` gives `{venue: rule id or None}`, empty for a bad list.
-   - `order_market_rules(details, option)` gives the list of rule ids to read, or `None`.
-   - `coarsest_increments(rules)` merges band lists, or gives `None`. These three replace `smart_market_rule`.
+   - `order_market_rules(details, option)` gives the list of rule ids to read, or `None`. It replaces `smart_market_rule`.
+   - `coarsest_increments(rules)` merges band lists, or gives `None`.
    - `_price_increments` stays the only caller of `_market_rule` (a static test checks this).
    - `VERSION` 1.14.0 and its docstring entry. 1.13.0 is reserved for the card vertex-options-chain-unlisted-strikes. The two
      changes do not depend on each other.
 2. `infra/quant-vps/history/test_vertex_history.py` (modify): `order_market_service` gets the venues and rules of AAPL as
    default, the rule call counts become 2 and 4, three version checks change, and the new cases below are added.
 3. `apps/web/src/components/portal/order-market-check.test.tsx` (modify): the note for a $0.05/$0.10 class.
+   `packages/api/src/order-market-prices.test.ts` (modify): the combo example above.
 4. `docs/vertex-rebuild/quantvps-status-endpoint.md`, `docs/vertex-orders.md` and
-   `docs/vertex-rebuild/designs/vertex-order-ticket-market-checks/design.md` (modify): all venues instead of `SMART`.
+   `docs/vertex-rebuild/designs/vertex-order-ticket-market-checks/design.md` (modify): all venues instead of `SMART`, and
+   the effect of the combo rule on "Fill sooner".
 
 ## Acceptance checks
 
@@ -140,7 +143,7 @@ One commit series, in this order. Each step leaves the tests green.
 
 ## Rollout and revert
 
-This job does not merge and does not deploy. After the owner's approval: merge the pull request, then release
+This job does not merge and does not deploy before the owner decides. After the owner's approval: merge the pull request, then release
 `vertex-history` as described in [quantvps-status-endpoint.md](../../quantvps-status-endpoint.md), outside the
 [deploy blackout](../../../../infra/quant-vps/web/README.md#deploy-blackout). The ticket uses the new step after that
 release; the web app needs no release. To revert, install the service version that ran before the release. A revert of the

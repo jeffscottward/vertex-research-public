@@ -713,28 +713,22 @@ def halted_value(value):
     return int(number) if number in HALTED_VALUES else None
 
 
-def venue_market_rules(details):
-    """{venue: market rule id, or None when it is not a rule id} of ContractDetails (marketRuleIds has the order of
-    validExchanges); empty when the two lists do not match or a venue has no name or is there twice."""
+def order_market_rules(details, option):
+    """The market rule ids that decide the price step of an order sent to SMART, else None (unknown). marketRuleIds of
+    ContractDetails has the order of validExchanges. A stock: the rule of SMART. An option: the rules of all its venues,
+    because SMART reports $0.01 at every price also for a class that its exchanges quote in $0.05 or $0.10. One venue
+    without a rule id or without a name, a venue that is there twice, or no exchange at all is unknown."""
     venues = [venue.strip() for venue in str(getattr(details, "validExchanges", "") or "").split(",")]
     rules = [rule.strip() for rule in str(getattr(details, "marketRuleIds", "") or "").split(",")]
-    if len(venues) != len(rules) or "" in venues or len(set(venues)) != len(venues):
-        return {}
-    return {venue: int(rule) if MARKET_RULE_RE.fullmatch(rule) else None for venue, rule in zip(venues, rules)}
-
-
-def order_market_rules(details, option):
-    """The market rule ids that decide the price step of an order sent to SMART, else None (unknown). A stock: the rule
-    of SMART. An option: the rules of all its venues, because SMART reports $0.01 at every price also for a class that
-    its exchanges quote in $0.05 or $0.10. One venue without a rule id, or no exchange at all, is unknown."""
-    venues = venue_market_rules(details)
-    if venues.get("SMART") is None:
+    if len(venues) != len(rules) or "SMART" not in venues:
         return None
     if not option:
-        return [venues["SMART"]]
-    if None in venues.values() or not set(venues) - IB_OWN_VENUES:
+        rules = [rules[venues.index("SMART")]]
+    elif "" in venues or len(set(venues)) != len(venues) or not set(venues) - IB_OWN_VENUES:
         return None
-    return sorted(set(venues.values()))
+    if not all(MARKET_RULE_RE.fullmatch(rule) for rule in rules):
+        return None
+    return sorted({int(rule) for rule in rules})
 
 
 def coarsest_increments(rules):
@@ -3168,11 +3162,12 @@ class IbGateway:
             bands = [self._market_rule(rule, remaining) for rule in rules]
             increments = coarsest_increments(bands) if bands and None not in bands else None
             if increments is None:
-                self.log("ib_increment_unknown", symbol=spec.symbol, rules=",".join(map(str, rules)) or None)
+                self.log("ib_increment_unknown", symbol=spec.symbol, venues=getattr(rows[0], "validExchanges", None),
+                         rules=getattr(rows[0], "marketRuleIds", None))
         except IbError as e:
             if e.kind == "unavailable":
                 raise
-            self.log("ib_increment_failed", kind=e.kind, code=e.code)
+            self.log("ib_increment_failed", symbol=spec.symbol, kind=e.kind, code=e.code)
             return None, "no_security_definition" if e.kind == "no_contract" else None
         if increments is not None:
             self.increments[key] = (self.clock(), increments)
