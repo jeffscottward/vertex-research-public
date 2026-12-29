@@ -1451,6 +1451,7 @@ describe("chainSummary", () => {
       atmIv: null,
       atmStrike: null,
       calls: none,
+      ivStrike: null,
       putCallOi: null,
       puts: none,
     });
@@ -1464,8 +1465,35 @@ describe("chainSummary", () => {
       atmIv: null,
       atmStrike: 250,
       calls: none,
+      ivStrike: null,
       putCallOi: null,
       puts: none,
+    });
+  });
+
+  it("shows the nearest strike with an IV when nearer ones are listed without", async () => {
+    const chain = await createFakeOptionsChainGateway().chain({
+      symbol: "NVDA",
+    });
+    const legs = chain.rows.find((row) => typeof row.call?.iv === "number");
+    const call = legs?.call ?? null;
+    if (call === null) throw new Error("the fake chain has no IV");
+    const thin = {
+      ...chain,
+      rows: [
+        { call: { ...call, iv: 0.3 }, put: null, strike: 240 },
+        { call: { ...call, iv: null }, put: null, strike: 250 },
+        { call: null, put: { ...call, iv: 0.5 }, strike: 270 },
+      ],
+      spot: 250,
+    };
+    expect(chainKpis({ chain: thin, type: "ready" }).strike).toBe(
+      "Strike 240.00, the nearest with an IV"
+    );
+    expect(chainSummary(thin)).toMatchObject({
+      atmIv: 0.3,
+      atmStrike: 250,
+      ivStrike: 240,
     });
   });
 

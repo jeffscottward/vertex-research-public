@@ -150,7 +150,9 @@ export const chainKpis = (state: ChainState): ChainKpis => {
     strike:
       summary.atmStrike === null
         ? NO_ATM_STRIKE
-        : `Strike ${summary.atmStrike.toFixed(2)}`,
+        : summary.ivStrike === null || summary.ivStrike === summary.atmStrike
+          ? `Strike ${summary.atmStrike.toFixed(2)}`
+          : `Strike ${summary.ivStrike.toFixed(2)}, the nearest with an IV`,
   };
 };
 
@@ -160,6 +162,8 @@ type OiSide = Readonly<{ contracts: number; reported: number; total: number }>;
 type ChainSummary = Readonly<{
   atmStrike: number | null;
   atmIv: number | null;
+  /** The strike of `atmIv`: the nearest one with an IV. */
+  ivStrike: number | null;
   calls: OiSide;
   puts: OiSide;
   /**
@@ -221,12 +225,19 @@ const addLeg = (side: OiSide, openInterest: number | null): OiSide =>
 
 const NO_LEGS: OiSide = { contracts: 0, reported: 0, total: 0 };
 
-/** ATM strike and IV (mean of call and put) and the put/call open-interest ratio. */
+/**
+ * ATM strike and IV (mean of call and put) and the put/call open-interest ratio. A strike that is listed
+ * without an IV does not hide the IV of the next one; the card names the strike of the IV.
+ */
 export const chainSummary = (chain: OptionsChainOutput): ChainSummary => {
-  const row = chain.rows[atmIndex(chain.rows, chain.spot)];
-  const ivs = [row?.call?.iv, row?.put?.iv].filter(
-    (value): value is number => typeof value === "number"
-  );
+  const withIv = chain.rows.flatMap((row) => {
+    const ivs = [row.call?.iv, row.put?.iv].filter(
+      (value): value is number => typeof value === "number"
+    );
+    return ivs.length > 0 ? [{ ...row, ivs }] : [];
+  });
+  const ivRow = withIv[atmIndex(withIv, chain.spot)];
+  const ivs = ivRow?.ivs ?? [];
   let calls = NO_LEGS;
   let puts = NO_LEGS;
   for (const item of chain.rows) {
@@ -238,8 +249,9 @@ export const chainSummary = (chain: OptionsChainOutput): ChainSummary => {
       ivs.length === 0
         ? null
         : ivs.reduce((sum, value) => sum + value, 0) / ivs.length,
-    atmStrike: row?.strike ?? null,
+    atmStrike: chain.rows[atmIndex(chain.rows, chain.spot)]?.strike ?? null,
     calls,
+    ivStrike: ivRow?.strike ?? null,
     putCallOi:
       covered(calls) && covered(puts) && calls.total > 0
         ? puts.total / calls.total

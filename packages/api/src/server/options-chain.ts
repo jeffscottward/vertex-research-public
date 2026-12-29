@@ -61,6 +61,7 @@ import {
   OptionsChainSourceOff,
   type OptionsClosingQuoteSource,
   type OptionsClosingSnapshot,
+  type OptionsListedContract,
   type OptionsOpenInterestSnapshot,
   type OptionsOpenInterestSource,
   type OptionsQuoteSource,
@@ -113,6 +114,16 @@ type ChainRead = Readonly<{
   // The expiry to show; null when no source has a chain for the request.
   expiry: string | null;
 }>;
+// No source has a chain and Yahoo did not answer. IBKR's closing answer or the stored quotes can still
+// list contracts for `reads`; without them the call fails with `cause`.
+class NoCurrentChain extends Error {
+  readonly reads: OptionsPrimaryChainReads;
+  constructor(cause: Error, reads: OptionsPrimaryChainReads) {
+    super(cause.message, { cause });
+    this.name = "NoCurrentChain";
+    this.reads = reads;
+  }
+}
 type CacheEntry = Readonly<{ at: number; value: Promise<ChainRead> }>;
 type NasdaqCacheEntry = Readonly<{
   at: number;
@@ -343,7 +354,21 @@ const load = async (
   const unanswered = [firstYahoo, ...yahooReads.values()].find(
     (read) => read.status !== "ok"
   );
-  if (unanswered !== undefined) throw quoteFailure(unanswered, ibkr);
+  if (unanswered !== undefined) {
+    const failure = quoteFailure(unanswered, ibkr);
+    // Yahoo does not know the symbol or the expiry: nothing else to ask.
+    if (
+      failure instanceof OptionsChainSourceError &&
+      failure.code === "NOT_FOUND"
+    )
+      throw failure;
+    throw new NoCurrentChain(failure, {
+      ibkr,
+      quantdata: forExpiry(quantdata, inputExpiry ?? null),
+      symbol,
+      yahoo: firstYahoo,
+    });
+  }
   // Every Yahoo read answered: the first one is served (the quote fields; NOT_FOUND for the chain).
   return {
     expiry: null,
@@ -425,9 +450,14 @@ const readNasdaqOpenInterest = (
   symbol: string,
   expiry: string,
   reads: OptionsPrimaryChainReads,
+  past: boolean,
   now: Date
 ): Promise<OptionsSourceRead<OptionsOpenInterestSnapshot>> => {
-  const skip = nasdaqSkipReason(reads, expiry);
+  const skip = nasdaqSkipReason(
+    reads,
+    expiry,
+    past && needsStoredQuotes(reads, expiry)
+  );
   if (skip !== null)
     return Promise.resolve({ message: skip, status: "off" } as const);
   const key = `${symbol}|${expiry}`;
@@ -551,30 +581,37 @@ const keep = <Value>(map: Map<string, Value>, key: string, value: Value) => {
   }
 };
 
+const mergedContracts = <Contract extends OptionsListedContract>(
+  ...lists: readonly (readonly Contract[] | undefined)[]
+): readonly Contract[] => [
+  ...new Map(
+    lists.flatMap((list) =>
+      (list ?? []).map(
+        (contract) =>
+          [`${contract.right}|${contract.strike}`, contract] as const
+      )
+    )
+  ).values(),
+];
+
 // The closing quotes read so far for this key, with those of `data`: they do not change during the night, so
 // an answer with fewer strikes takes nothing away. `data` null: the read failed. Quotes of this moment and
-// empty answers count only when no closing quotes are kept.
+// empty answers count only when no closing quotes are kept; the contracts they list always count.
 const withKeptClosingQuotes = <Data extends OptionsClosingSnapshot | null>(
   key: string,
   data: Data
 ): Data | OptionsClosingSnapshot => {
   const kept = closedQuotes.get(key);
-  if (
-    data === null ||
-    data.offHoursAt !== undefined ||
-    data.quotes.length === 0
-  )
-    return kept ?? data;
-  const quotes = new Map(
-    [...(kept?.quotes ?? []), ...data.quotes].map((quote) => [
-      `${quote.right}|${quote.strike}`,
-      quote,
-    ])
-  );
+  if (data === null) return kept ?? data;
+  const closed = data.offHoursAt === undefined && data.quotes.length > 0;
+  if (kept === undefined) {
+    if (closed) keep(closedQuotes, key, data);
+    return data;
+  }
   const all: OptionsClosingSnapshot = {
-    complete: data.complete,
-    expiry: data.expiry,
-    quotes: [...quotes.values()],
+    ...(closed ? data : kept),
+    listed: mergedContracts(kept.listed, data.listed),
+    quotes: closed ? mergedContracts(kept.quotes, data.quotes) : kept.quotes,
   };
   keep(closedQuotes, key, all);
   return all;
@@ -584,12 +621,12 @@ const withKeptClosingQuotes = <Data extends OptionsClosingSnapshot | null>(
 const askClosingQuotes = async (
   context: ApiContext,
   symbol: string,
-  expiry: string,
+  expiry: string | undefined,
   key: string
 ): Promise<ClosingQuotesRead> => {
   try {
     const data = await closingSource(context)?.read(symbol, expiry);
-    return data?.expiry === expiry
+    return data !== undefined && data.expiry === (expiry ?? data.expiry)
       ? { data: withKeptClosingQuotes(key, data), status: "ok" }
       : { message: "IBKR answered for another expiry", status: "failed" };
   } catch (error) {
@@ -607,18 +644,18 @@ const askClosingQuotes = async (
   }
 };
 
-// IBKR's closing quotes of one expiry. Requests for the same ones share one read; an answer without
-// quotes and a failure are not kept. The session is part of the key: a new one starts fresh.
+// IBKR's closing quotes of one expiry (undefined: the nearest). Requests for the same ones share one read;
+// an answer without contracts and a failure are not kept. The session is part of the key: a new one starts fresh.
 const readClosingQuotes = async (
   context: ApiContext,
   symbol: string,
-  expiry: string,
+  expiry: string | undefined,
   session: UsSession,
   now: Date
 ): Promise<ClosingQuotesRead> => {
   const key = [
     symbol,
-    expiry,
+    expiry ?? "nearest",
     session.day,
     context.marketHistory?.url ?? "",
   ].join("|");
@@ -637,8 +674,12 @@ const readClosingQuotes = async (
   const entry = { expiresAt: now.getTime() + CLOSING_CACHE_TTL_MS, value };
   keep(closingCache, key, entry);
   const read = await value;
-  if (read.status === "ok" && read.data.quotes.length > 0) {
-    if (!read.data.complete) entry.expiresAt = now.getTime() + CACHE_TTL_MS;
+  if (
+    read.status === "ok" &&
+    (read.data.quotes.length > 0 || read.data.listed?.length)
+  ) {
+    if (!read.data.complete || read.data.quotes.length === 0)
+      entry.expiresAt = now.getTime() + CACHE_TTL_MS;
   } else if (closingCache.get(key) === entry) closingCache.delete(key);
   return read;
 };
@@ -654,7 +695,7 @@ type Closing = Readonly<{
 const readClosing = async (
   context: ApiContext,
   input: Readonly<{ quoteFallback?: string | undefined; symbol: string }>,
-  expiry: string,
+  expiry: string | undefined,
   now: Date
 ): Promise<Closing | null> => {
   const session = closedSession(context, input.symbol, now);
@@ -672,6 +713,8 @@ const readClosing = async (
     quotes:
       read.status === "ok"
         ? {
+            expiries: read.data.expiries,
+            listed: read.data.listed,
             offHoursAt: read.data.offHoursAt,
             quotes: read.data.quotes,
             sessionDate: session.day,
@@ -680,6 +723,38 @@ const readClosing = async (
     read,
     session,
   };
+};
+
+// The closing read of a request without a current chain, and the chain it can belong to: the requested
+// expiry, or the one IBKR answered with. null: there is no expiry to show. "stored" waits for IBKR only
+// when no stored quote lists a contract.
+const readWithoutChain = async (
+  context: ApiContext,
+  input: Readonly<{
+    expiry?: string | undefined;
+    quoteFallback?: string | undefined;
+    symbol: string;
+  }>,
+  reads: OptionsPrimaryChainReads,
+  now: Date
+): Promise<Readonly<{ closing: Closing | null; read: ChainRead }> | null> => {
+  const { expiry: asked, quoteFallback, symbol } = input;
+  if (asked !== undefined && quoteFallback === "stored") {
+    const read = { expiry: asked, reads };
+    const stored = await readStoredQuotes(context, read, symbol, asked, now);
+    if (stored?.snapshot)
+      return { closing: await readClosing(context, input, asked, now), read };
+  }
+  const closing = await readClosing(
+    context,
+    { quoteFallback: "closing", symbol },
+    asked,
+    now
+  );
+  const answer = closing?.read;
+  const expiry =
+    asked ?? (answer?.status === "ok" ? answer.data.expiry : undefined);
+  return expiry === undefined ? null : { closing, read: { expiry, reads } };
 };
 
 // The model prices of past quotes, once per read and dividend yield.
@@ -744,13 +819,15 @@ type ChainErrors = Readonly<
   >
 >;
 
-const mapFailure = (error: unknown, errors: ChainErrors): Error =>
-  error instanceof OptionsChainSourceError
+const mapFailure = (thrown: unknown, errors: ChainErrors): Error => {
+  const error = thrown instanceof NoCurrentChain ? thrown.cause : thrown;
+  return error instanceof OptionsChainSourceError
     ? errors[error.code]({ message: error.message })
     : errors.UNAVAILABLE({
         message:
           "Options chain request failed inside the API (unexpected error); retry, and report it if it repeats",
       });
+};
 
 const expiries = api.optionsChain.expiries
   .use(requireOperator)
@@ -772,11 +849,22 @@ const chain = api.optionsChain.chain
   .use(requireOperator)
   .handler(async ({ context, input, errors }) => {
     const now = clock();
+    const past = input.quoteFallback !== undefined;
     let read: ChainRead;
+    // Set when no source has a current chain: the answer then needs contracts of the past sources.
+    let failure: NoCurrentChain | null = null;
+    let closingFirst: Closing | null = null;
     try {
       read = await readChain(context, input.symbol, input.expiry, now);
     } catch (error) {
-      throw mapFailure(error, errors);
+      const only =
+        past && error instanceof NoCurrentChain
+          ? await readWithoutChain(context, input, error.reads, now)
+          : null;
+      if (only === null) throw mapFailure(error, errors);
+      failure = error as NoCurrentChain;
+      closingFirst = only.closing;
+      read = only.read;
     }
     if (read.expiry === null)
       throw errors.NOT_FOUND({
@@ -785,13 +873,14 @@ const chain = api.optionsChain.chain
             ? `No listed options for ${input.symbol}`
             : `No ${input.symbol} options expire on ${input.expiry}`,
       });
-    const past = input.quoteFallback !== undefined;
     const [nasdaq, stored, closing] = await Promise.all([
-      readNasdaqOpenInterest(input.symbol, read.expiry, read.reads, now),
+      readNasdaqOpenInterest(input.symbol, read.expiry, read.reads, past, now),
       past
         ? readStoredQuotes(context, read, input.symbol, read.expiry, now)
         : null,
-      past ? readClosing(context, input, read.expiry, now) : null,
+      past && failure === null
+        ? readClosing(context, input, read.expiry, now)
+        : closingFirst,
     ]);
     const merged = mergeOptionsChain(
       {
@@ -803,6 +892,8 @@ const chain = api.optionsChain.chain
       read.expiry,
       now
     );
+    if (failure !== null && merged.rows.length === 0)
+      throw mapFailure(failure, errors);
     const { yahoo } = read.reads;
     const prices =
       modelPrices.get(read) ??

@@ -132,7 +132,7 @@ describe("formatLambdaSide", () => {
     ).toBe("0.00");
     expect(
       formatLambdaSide({ call: null, put: null, strike: 100 }, "call")
-    ).toBe("no contract");
+    ).toBe("not sent");
     expect(
       formatLambdaSide(
         { call: { ...baseContract, greeks: null }, put: null, strike: 100 },
@@ -292,7 +292,7 @@ describe("OptionsLambdaChart", () => {
     ).not.toBeNull();
     expect(putContainer.querySelector("[data-lambda-spot]")).toBeNull();
     expect(putContainer.textContent).toContain("-10.00");
-    expect(putContainer.textContent).toContain("no contract");
+    expect(putContainer.textContent).toContain("not sent");
   });
 
   it("suppresses colliding Y-axis labels near zero and falls back to ATM when selected strike leaves the window", async () => {

@@ -60,6 +60,12 @@ export type OptionsLiveQuote = Readonly<{
   ask: number;
 }>;
 
+/** One contract that a source has for an expiry, with or without a quote. */
+export type OptionsListedContract = Readonly<{
+  strike: number;
+  right: OptionRight;
+}>;
+
 export type OptionsQuoteSnapshot = Readonly<{
   // Expiry of `quotes`.
   expiry: string;
@@ -110,18 +116,23 @@ export type OptionsClosingSnapshot = Readonly<{
   offHoursAt?: string;
   // False: strikes are missing because the time of the request ended.
   complete: boolean;
+  // Every listed expiry, ascending.
+  expiries?: readonly string[];
   expiry: string;
+  // The contracts of `expiry` that the source has, also those without a usable quote. Not every one:
+  // the source answers for the strikes nearest the price.
+  listed?: readonly OptionsListedContract[];
   quotes: readonly OptionsClosingQuote[];
 }>;
 
 export interface OptionsClosingQuoteSource {
   /**
-   * Reads the closing quotes of one expiry. Throws OptionsChainSourceBusy when the source answers
+   * Reads the closing quotes of one expiry, or of the nearest one when omitted. Throws OptionsChainSourceBusy when the source answers
    * another request, OptionsChainSourceOff when it is switched off, OptionsChainSourceError on failure.
    */
   readonly read: (
     symbol: string,
-    expiry: string
+    expiry?: string
   ) => Promise<OptionsClosingSnapshot>;
 }
 

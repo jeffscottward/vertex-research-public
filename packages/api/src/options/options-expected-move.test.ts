@@ -243,6 +243,32 @@ describe("computeOptionsExpectedMove", () => {
     expect(band.expectedMove).toBeCloseTo(expected, 6);
   });
 
+  it("takes the IV, never the straddle, of a farther strike when the nearest has no value", () => {
+    const empty = makeContract({
+      ask: null,
+      bid: null,
+      iv: null,
+      last: null,
+      sources: { delta: null, iv: null, openInterest: null, quote: null },
+    });
+    const quoted = makeContract({ ask: 32, bid: 30, iv: 0.25 });
+    const rows = [
+      { call: empty, put: empty, strike: 500 },
+      { call: quoted, put: null, strike: 505 },
+      { call: quoted, put: quoted, strike: 530 },
+    ];
+    const { band } = computeOptionsExpectedMove(
+      makeChain({ rows, spot: 500 }),
+      NOW
+    );
+    expect(band).toMatchObject({
+      atmIv: 0.25,
+      atmStrike: 530,
+      basis: "atm_iv_model",
+      straddlePrice: null,
+    });
+  });
+
   it("clamps lower bands to zero on extreme volatility and deduplicates/caps notes to 10", () => {
     const manyNotes = Array.from({ length: 12 }, (_, idx) => `Note ${idx}`);
     const chain = makeChain({

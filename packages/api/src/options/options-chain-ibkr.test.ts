@@ -556,8 +556,12 @@ describe("createIbkrClosingQuoteSource", () => {
         })
       )
     );
-    await expect(source.read("demo", "2026-11-06")).resolves.toEqual({
+    const { listed, ...answer } = await source.read("demo", "2026-11-06");
+    // Each row is a contract, also without a usable quote.
+    expect(listed).toHaveLength(18);
+    expect(answer).toEqual({
       complete: true,
+      expiries: ["2026-11-06", "2026-11-13"],
       expiry: "2026-11-06",
       quotes: [
         { ask: 1.42, bid: 1.38, right: "call", strike: 90 },
@@ -573,6 +577,34 @@ describe("createIbkrClosingQuoteSource", () => {
     expect(doFetch.mock.calls.map(([url]) => url)).toEqual([
       "https://history.domain.test/option-chain?strikes=60&symbol=DEMO&expiry=20261106&dataType=frozen",
     ]);
+  });
+
+  it("lists the contracts of rows without a quote, but none that IBKR did not confirm", async () => {
+    const { doFetch, source } = closingFor(() =>
+      json(
+        document({
+          quotes: [
+            frozen({ ask: null, bid: null, error: "timeout", strike: 90 }),
+            frozen({ ask: null, bid: null, error: "ib_error", right: "P" }),
+            // No contract, and a row that IBKR did not answer: it can be a strike of another expiry.
+            frozen({ error: "no_security_definition", strike: 91 }),
+            frozen({ dataType: null, error: "timeout", strike: 92 }),
+          ],
+        })
+      )
+    );
+    // Without an expiry the service answers for the nearest one.
+    expect(await source.read("DEMO")).toMatchObject({
+      expiry: "2026-11-06",
+      listed: [
+        { right: "call", strike: 90 },
+        { right: "put", strike: 100 },
+      ],
+      quotes: [],
+    });
+    expect(doFetch.mock.calls[0]?.[0]).toBe(
+      "https://history.domain.test/option-chain?strikes=60&symbol=DEMO&dataType=frozen"
+    );
   });
 
   it("reads an answer without `complete` as not complete", async () => {

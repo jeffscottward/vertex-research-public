@@ -39,17 +39,11 @@ export const pastQuoteCount = (
 
 const okText = (
   sessionDate: string,
-  { offHoursAt, quotes }: OptionsClosingSnapshot,
+  { offHoursAt }: OptionsClosingSnapshot,
   quoteCount: number
 ): string => {
-  const name =
-    offHoursAt === undefined
-      ? `IBKR's closing quotes of the ${sessionDate} session`
-      : "IBKR's quotes from outside the regular stock session";
   if (quoteCount === 0)
-    return quotes.length === 0
-      ? `IBKR sent no closing quotes of the ${sessionDate} session for this expiry.`
-      : `${name} are for other strikes than those in this table.`;
+    return `IBKR sent no closing quotes of the ${sessionDate} session for this expiry.`;
   return offHoursAt === undefined
     ? `${quoteCount} contracts show IBKR's closing bid and ask of the ${sessionDate} session. They are not live quotes. IBKR sends no quote time: the date is the last US session.`
     : `IBKR sends no closing quotes now: it has none before the open and in the first minutes after the close. ${quoteCount} contracts show the bid and ask that IBKR gave at ${at(new Date(offHoursAt))}, outside the regular stock session. They are not closing quotes.`;
