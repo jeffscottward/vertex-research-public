@@ -38,6 +38,25 @@ describe("order market prices", () => {
     });
   });
 
+  // docs/vertex-rebuild/designs/vertex-ticket-option-step-exchange/plan.md, "Combo".
+  it.each([
+    [0.01, 0.05, [0.5, 0.55, 0.65]],
+    [0.05, 0.1, [0.5, 0.7]],
+  ])("prices a call spread on a %s/%s class", (low, high, prices) => {
+    const bands = [
+      { from: 0, increment: low },
+      { from: 3, increment: high },
+    ];
+    const suggested = suggestLimits([
+      { instrument: quoted(3.1, 3.2, { bands }), ratio: 1, side: "BUY" },
+      { instrument: quoted(2.55, 2.6, { bands }), ratio: 1, side: "SELL" },
+    ]);
+    expect(suggested).toMatchObject({ ask: 0.65, bid: 0.5, step: high });
+    expect(
+      suggested.state === "ready" && suggested.prices.map(({ price }) => price)
+    ).toEqual(prices);
+  });
+
   it("suggests nothing below the first band and has no step there", () => {
     const bands = [{ from: 3, increment: 0.05 }];
     expect(priceStepAt(bands, 2.95)).toBeNull();

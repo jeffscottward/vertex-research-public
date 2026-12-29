@@ -99,11 +99,13 @@ bridge. It works in simulated mode too, because it reads market data only.
 - **Halt.** A red warning when IBKR reports that the stock is halted. "Not halted" is shown only from live data that is
   at most 30 s old; anything else is "Halt status unknown" with the reason and the age.
 - **Price step.** For a single order, a note when the limit in the field does not fit the price step of the contract
-  (IBKR market rule, for example $0.01 below $3.00 and $0.05 from $3.00), with the two nearest prices that fit. A combo
-  gets no note: IBKR reports no step for it, and exchanges take finer net prices.
+  (IBKR market rule, for example $0.01 below $3.00 and $0.05 from $3.00), with the two nearest prices that fit. For an
+  option it is the largest step that any of its exchanges reports, because IBKR's `SMART` rule can say $0.01 for a class
+  with $0.05 or $0.10 steps (from the release of `vertex-history` 1.14.0). A combo gets no note: IBKR reports no step for
+  it, and exchanges take finer net prices.
 - **Suggested limits.** Wait, middle and fill sooner, from a live bid and ask of every leg, rounded to the price step
-  (for a combo, the largest step of its legs). None during a halt, outside the regular session, or from a missing, old,
-  one-sided or crossed quote. No middle in a wide market.
+  (for a combo, the largest step of its legs). None during a halt, outside the regular session, without a price step,
+  or from a missing, old, one-sided or crossed quote. No middle in a wide market.
 - **Advice only.** No order rule, cap, gate, confirm token or button depends on it. It never changes a price: a press on
   a price does what typing does, and an existing review is cleared.
 - **Reads.** When the contract is complete, on "Check again", and when a review opens on data older than 10 s. No polling,

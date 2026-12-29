@@ -125,7 +125,7 @@ State on 2026-10-03:
 
 ## Read-only IBKR history service (2026-10-04)
 
-Sources: `infra/quant-vps/history/` (`vertex_history.py` 1.12.0, `test_vertex_history.py` 258 tests incl. a static scan that fails on any order, account or position API name and an AST allow-list of IB client calls, `vertex-history.service`, `resolve-gateway.sh`, `install-history.sh`, `python-history.test.ts`, which runs the test file in pre-push and the full CI lane). Rig deployer: `VERTEX_INFRA_DIR=<clean checkout of the merged commit>/infra/quant-vps node ~/.local/state/vertex-vps-status/deploy-history-from-dir.mjs` (the older `deploy-history.mjs` there reads a retired checkout with service version 1.0.0; do not use it).
+Sources: `infra/quant-vps/history/` (`vertex_history.py` 1.14.0, `test_vertex_history.py` 262 tests incl. a static scan that fails on any order, account or position API name and an AST allow-list of IB client calls, `vertex-history.service`, `resolve-gateway.sh`, `install-history.sh`, `python-history.test.ts`, which runs the test file in pre-push and the full CI lane). Rig deployer: `VERTEX_INFRA_DIR=<clean checkout of the merged commit>/infra/quant-vps node ~/.local/state/vertex-vps-status/deploy-history-from-dir.mjs` (the older `deploy-history.mjs` there reads a retired checkout with service version 1.0.0; do not use it).
 
 | Item | Value |
 | --- | --- |
@@ -287,8 +287,9 @@ Design: [vertex-order-ticket-market-checks](designs/vertex-order-ticket-market-c
 `vertex-history-order-market-v1`: `underlying {bid, ask, dataType, error, increments, halted}`, `legs[] {expiry, right,
 strike, bid, ask, dataType, error, increments}`, `liveError`, `fetchedAt` (the time just before the snapshots).
 
-- Price steps first, without the option chain lock: `reqContractDetails` per leg (for a share order, the stock), the rule
-  of `SMART`, then `reqMarketRule`. `increments` is `[{lowEdge, increment}]` or `null`; `minTick` is never used
+- Price steps first, without the option chain lock: `reqContractDetails` per leg (for a share order, the stock), then
+  `reqMarketRule`: the rule of `SMART` for a share order, the rules of all venues for an option leg (1.14.0; see "Price
+  step of options"). `increments` is `[{lowEdge, increment}]` or `null`; `minTick` is never used
   instead. Kept 24 h. Row errors: `no_security_definition`, `ambiguous_contract`.
 - With `live=1`, one snapshot wave (the stock and each leg, at most 7 requests, at most 4 s) under the option chain lock
   and message limit, so the number of open market data lines does not grow. Waves start at least 2 s apart.
@@ -304,10 +305,15 @@ strike, bid, ask, dataType, error, increments}`, `liveError`, `fetchedAt` (the t
 `halted` 0 for 10 liquid stocks and 1 for 7 stocks that Nasdaq listed as halted, so no fallback source is needed. The
 quotes of a halted stock time out (`error` `timeout`); `halted` is still set. The regular session was not probed yet.
 
-**Price step of options:** the rule of `SMART` was $0.01 at every price for all 11 option classes read (SPY, AAPL, NVDA,
-TSLA, F, KO, CASY, WING, DECK, POOL, CHE). For classes with $0.05 or $0.10 steps IBKR documents a price in between as a
+**Price step of options (1.14.0, not deployed yet):** `increments` of an option leg is the largest step that any venue
+of the contract reports at that price. `SMART` alone is wrong: a read-only probe on 2026-12-28 showed $0.01 at every price
+for `SMART`, `NASDAQOM` and `IBUSOPT` in all 16 classes read. The other venues report $0.01 for SPY, QQQ and IWM (rule
+32); $0.01 below $3 and $0.05 from $3 for AAPL, NVDA, TSLA, F, KO and SOFI (rule 109); $0.05 below $3 and $0.10 from $3
+for CASY, WING, DECK, POOL, CHE, MUSA and AZO (rule 110). IBKR documents a price in between as a
 [discretionary order](https://www.interactivebrokers.com/support/faq/content/submit-penny-increment-price-option-40363789).
-So `increments` of an option leg can be finer than the step of the exchanges.
+Versions 1.11.0 to 1.13.x send the `SMART` step. `increments` is `null` when a venue has no usable rule or the steps do not
+divide each other. All cases:
+[vertex-ticket-option-step-exchange](designs/vertex-ticket-option-step-exchange/plan.md).
 
 ## Read-only IBKR portfolio service (2026-10-10)
 

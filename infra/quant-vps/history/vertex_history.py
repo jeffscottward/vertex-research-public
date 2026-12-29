@@ -70,6 +70,8 @@ moment no longer share one temporary cache file, and /tape answers after a contr
 at prices that volumeByPrice leaves out (more than 200), and names the first second of the window and of the covered
 trade stream. Prints get their side and their count per second and price on arrival, so the limit of 50,000 prints
 per answer is gone.
+1.14.0 (card vertex-ticket-option-step-exchange): increments of an option leg in /order-market come from the rules of
+all its exchanges, not from the SMART rule, which says $0.01 at every price also for classes quoted in $0.05 or $0.10.
 
 Tests: python3 infra/quant-vps/history/test_vertex_history.py
 """
@@ -89,7 +91,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo
 
-VERSION = "1.12.0"
+VERSION = "1.14.0"
 SCHEMA = "vertex-history-bars-v2"
 MIN_CLIENT_VER = 163  # lowest ibapi.server_versions.MAX_CLIENT_VER accepted (10.30.1 has 187); older clients get wrong sizes
 # The client's UNSET_DECIMAL is Decimal(2**127 - 1); any size at or above this bound is "not set".
@@ -292,6 +294,8 @@ DURATION_RE = re.compile(r"^([1-9]\d{0,2}) ([DWMY])$")
 ACCOUNT_RE = re.compile(r"\b(?:D?U|F|I)\d{5,}\b")
 INT_RE = re.compile(r"^\d{1,4}$")
 MARKET_RULE_RE = re.compile(r"[0-9]{1,9}")  # fullmatch, ASCII
+IB_OWN_VENUES = {"SMART", "IBUSOPT"}  # IBKR's router and its own price improvement venue: no exchange lists there
+PRICE_UNITS = 1_000_000  # price steps are compared as whole millionths of a dollar
 SINCE_RE = re.compile(r"^\d{1,10}$")
 VENUE_RE = re.compile(r"^[A-Z][A-Z0-9.]{0,15}$")
 
@@ -709,16 +713,36 @@ def halted_value(value):
     return int(number) if number in HALTED_VALUES else None
 
 
-def smart_market_rule(details):
-    """The market rule id of SMART in ContractDetails (marketRuleIds has the order of validExchanges), else None."""
-    exchanges = str(getattr(details, "validExchanges", "") or "").split(",")
-    rules = str(getattr(details, "marketRuleIds", "") or "").split(",")
-    if len(exchanges) != len(rules):
+def order_market_rules(details, option):
+    """The market rule ids that decide the price step of an order sent to SMART, else None (unknown). marketRuleIds of
+    ContractDetails has the order of validExchanges. A stock: the rule of SMART. An option: the rules of all its venues,
+    because SMART reports $0.01 at every price also for a class that its exchanges quote in $0.05 or $0.10. One venue
+    without a rule id or without a name, a venue that is there twice, or no exchange at all is unknown."""
+    venues = [venue.strip() for venue in str(getattr(details, "validExchanges", "") or "").split(",")]
+    rules = [rule.strip() for rule in str(getattr(details, "marketRuleIds", "") or "").split(",")]
+    if len(venues) != len(rules) or "SMART" not in venues:
         return None
-    for exchange, rule in zip(exchanges, rules):
-        if exchange.strip() == "SMART":
-            return int(rule) if MARKET_RULE_RE.fullmatch(rule.strip()) else None
-    return None
+    if not option:
+        rules = [rules[venues.index("SMART")]]
+    elif "" in venues or len(set(venues)) != len(venues) or not set(venues) - IB_OWN_VENUES:
+        return None
+    if not all(MARKET_RULE_RE.fullmatch(rule) for rule in rules):
+        return None
+    return sorted({int(rule) for rule in rules})
+
+
+def coarsest_increments(rules):
+    """One price rule from the price bands of several venues: at each price the largest step, so a price that fits it
+    fits every venue. None when a smaller step does not divide the largest one: then no step is right for all."""
+    merged = []
+    for low in sorted({band["lowEdge"] for bands in rules for band in bands}):
+        steps = [[band["increment"] for band in bands if band["lowEdge"] <= low][-1] for bands in rules]
+        units = [round(step * PRICE_UNITS) for step in steps]
+        if min(units) < 1 or any(max(units) % unit for unit in units):
+            return None
+        if not merged or merged[-1]["increment"] != max(steps):
+            merged.append({"lowEdge": low, "increment": max(steps)})
+    return merged
 
 
 def to_increments(rows):
@@ -3120,9 +3144,9 @@ class IbGateway:
         return increments
 
     def _price_increments(self, spec, remaining):
-        """(price bands or None, error label or None) of one contract on SMART, kept for CONTRACT_TTL. minTick is not a
-        substitute: it is the smallest step at any price. A contract IB does not know is the label
-        no_security_definition; every other failure leaves the bands unknown."""
+        """(price bands or None, error label or None) of one contract, kept for CONTRACT_TTL: order_market_rules, and of
+        several rules the coarsest step. minTick is not a substitute: it is the smallest step at any price. A contract
+        IB does not know is the label no_security_definition; every other failure leaves the bands unknown."""
         key = (spec.symbol, spec.secType, spec.lastTradeDateOrContractMonth, getattr(spec, "strike", None),
                getattr(spec, "right", None), getattr(spec, "tradingClass", None))
         cached = self.increments.get(key)
@@ -3134,12 +3158,16 @@ class IbGateway:
                 return None, "no_security_definition"
             if len(rows) > 1:  # for example an adjusted contract: never guess
                 return None, "ambiguous_contract"
-            rule = smart_market_rule(rows[0])
-            increments = None if rule is None else self._market_rule(rule, remaining)
+            rules = order_market_rules(rows[0], spec.secType == "OPT") or []
+            bands = [self._market_rule(rule, remaining) for rule in rules]
+            increments = coarsest_increments(bands) if bands and None not in bands else None
+            if increments is None:
+                self.log("ib_increment_unknown", symbol=spec.symbol, venues=getattr(rows[0], "validExchanges", None),
+                         rules=getattr(rows[0], "marketRuleIds", None))
         except IbError as e:
             if e.kind == "unavailable":
                 raise
-            self.log("ib_increment_failed", kind=e.kind, code=e.code)
+            self.log("ib_increment_failed", symbol=spec.symbol, kind=e.kind, code=e.code)
             return None, "no_security_definition" if e.kind == "no_contract" else None
         if increments is not None:
             self.increments[key] = (self.clock(), increments)
