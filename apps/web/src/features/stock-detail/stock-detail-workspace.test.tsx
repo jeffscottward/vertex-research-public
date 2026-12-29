@@ -336,6 +336,28 @@ describe("StockDetailWorkspace", () => {
       });
     });
 
+    it("names quotes from before the open, which are not closing quotes", async () => {
+      const gateways = spies();
+      const answer = gateways.chain.chain.getMockImplementation()!;
+      gateways.chain.chain.mockImplementation(async (input) => {
+        const data = await answer(input);
+        return input.quoteFallback === "closing"
+          ? (JSON.parse(
+              JSON.stringify(data).replaceAll(
+                '"quote":"closing"',
+                '"quote":"offHours"'
+              )
+            ) as typeof data)
+          : data;
+      });
+      const host = await open(gateways, `?expiry=${EXPIRY}`);
+      expect(quoteOf(host, "offHours")).toBeGreaterThan(0);
+      expect(quoteOf(host, "closing")).toBe(0);
+      expect(host.querySelector("[data-past-asks=offHours]")?.textContent).toBe(
+        "Includes off-hours asks, not live."
+      );
+    });
+
     it("keeps the expected move of the first table when only closing quotes are past", async () => {
       const base = await createFakeOptionsChainGateway().chain({
         symbol: "NVDA",

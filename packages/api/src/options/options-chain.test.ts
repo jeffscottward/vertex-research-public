@@ -1222,6 +1222,50 @@ describe("optionsChain source fallback", () => {
       expect(closing.read).toHaveBeenCalledTimes(1);
     });
 
+    it("shows quotes from before the open with their time, and asks again after a minute", async () => {
+      // Wednesday 16:03 New York time, after the close, then Thursday 09:00 and 09:02.
+      let now = new Date("2026-11-04T21:03:00.000Z");
+      const closing = closingFake(async () =>
+        closingData({
+          complete: false,
+          offHoursAt: now.toISOString(),
+          quotes: [86, 90, 94, 98, 100, 102, 106, 110].flatMap((strike) =>
+            (["call", "put"] as const).map((right) => {
+              const price = Math.max(
+                0.5,
+                right === "call" ? 100 - strike : strike - 100
+              );
+              return { ask: price + 0.02, bid: price - 0.02, right, strike };
+            })
+          ),
+        })
+      );
+      setOptionsChainForTesting({
+        closing,
+        nasdaq: nasdaqOff(),
+        now: () => now,
+        yahoo: yahoo(),
+      });
+      const api = withStore(storeFake(async () => ibkrRead(SNAPSHOT_AT)));
+      for (const [time, text, reads] of [
+        ["2026-11-04T21:03:00.000Z", "2026-11-04 16:03", 1],
+        ["2026-11-05T14:00:00.000Z", "2026-11-05 09:00", 2],
+        ["2026-11-05T14:00:30.000Z", "2026-11-05 09:00", 2],
+        ["2026-11-05T14:02:00.000Z", "2026-11-05 09:02", 3],
+      ] as const) {
+        now = new Date(time);
+        const chain = await api.optionsChain.chain(closingInput);
+        expect(atmCall(chain)?.sources.quote, time).toBe("offHours");
+        expect(chain.closingQuotes?.message, time).toContain(
+          `${text} New York time`
+        );
+        expect(chain.closingQuotes?.pending).toBe(false);
+        expect(closing.read, time).toHaveBeenCalledTimes(reads);
+      }
+      const move = await api.optionsChain.expectedMove({ symbol: "DEMO" });
+      expect(JSON.stringify(move)).not.toContain("offHours");
+    });
+
     it("reads them once for simultaneous requests and keeps a complete answer 15 minutes", async () => {
       let now = EVENING;
       let complete = true;

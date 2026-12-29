@@ -13,7 +13,8 @@ import { useState } from "react";
 // Options chain for one expiry. Desktop: calls left, strike in the middle, puts right.
 // Narrow screens: a Calls/Puts switch and one table that scrolls sideways. The at-the-money
 // row is highlighted; in-the-money cells are shaded. A bid or ask from IBKR has a dotted
-// underline, a closing one (IBKR, last session) has a dashed one, a stored (past) one is in italics,
+// underline, a closing one (IBKR, last session) has a dashed one, one from outside the regular session
+// (IBKR, no closing quote yet) has a wavy one, a stored (past) one is in italics,
 // both with their model price and gap; all have screen-reader text naming the source and a visible
 // legend under the table.
 // Read-only: no order controls.
@@ -201,6 +202,10 @@ const NO_CLOSING_BID: MissingCell = {
   text: "no bid",
   title: "IBKR had no bid for this contract at the close",
 };
+const NO_OFF_HOURS_BID: MissingCell = {
+  text: "no bid",
+  title: "IBKR had no bid for this contract when its quotes were read",
+};
 const NO_GREEKS: MissingCell = {
   text: "no greeks",
   title: "Greeks not sent by the source",
@@ -211,7 +216,7 @@ const NO_LAMBDA_PRICE: MissingCell = {
 };
 const PAST_LAMBDA_PRICE: MissingCell = {
   text: "no live price",
-  title: "Lambda (Λ) is not computed from a closing or stored quote",
+  title: "Lambda (Λ) is not computed from a closing, off-hours or stored quote",
 };
 
 // The reason shown in place of a null value (status language rule 2), by column.
@@ -256,6 +261,8 @@ const missingCell = (
       : NO_LAMBDA_PRICE;
   if (key === "bid" && contract.sources.quote === "closing")
     return NO_CLOSING_BID;
+  if (key === "bid" && contract.sources.quote === "offHours")
+    return NO_OFF_HOURS_BID;
   return MISSING_CELLS[key] ?? NO_GREEKS;
 };
 
@@ -380,7 +387,7 @@ type QuoteMark = Readonly<{
 }>;
 const LIVE_QUOTE_LABEL = `${OPTIONS_CHAIN_SOURCE_LABELS.ibkr} live quote`;
 // The quote sources that are marked; an unmarked quote is the delayed Yahoo one.
-const MARKED_SOURCES = ["ibkr", "closing", "stored"] as const;
+const MARKED_SOURCES = ["ibkr", "closing", "offHours", "stored"] as const;
 const QUOTE_MARKS: Readonly<
   Record<(typeof MARKED_SOURCES)[number], QuoteMark>
 > = {
@@ -397,6 +404,13 @@ const QUOTE_MARKS: Readonly<
     columns: ["bid", "ask"],
     label: LIVE_QUOTE_LABEL,
     legend: () => ` A dotted underline marks an ${LIVE_QUOTE_LABEL}.`,
+  },
+  offHours: {
+    className: "underline decoration-wavy underline-offset-4",
+    columns: ["bid", "ask", "model", "gap"],
+    label: `${OPTIONS_CHAIN_SOURCE_LABELS.ibkr} off-hours quote`,
+    legend: () =>
+      ` A wavy underline marks an ${OPTIONS_CHAIN_SOURCE_LABELS.ibkr} quote from outside the regular session (not a closing quote), and its model price and gap.`,
   },
   stored: {
     className: "text-muted-foreground italic",

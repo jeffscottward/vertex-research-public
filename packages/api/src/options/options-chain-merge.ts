@@ -58,10 +58,11 @@ export const OPTIONS_CHAIN_PRIORITY = {
   // Bid and ask together. Quant Data has no live chain bid and ask: its order-flow prints
   // carry the bid and ask at the time of a past trade, and that is never shown as a quote.
   // closing: IBKR's last quote of the last session, only when the page asked for it and the session is
-  // over; a live quote can then still be in the cache of the reads. stored: a past chain snapshot, only when the page asked for it and Yahoo has no quotes.
-  quote: ["closing", "ibkr", "yahoo", "stored"],
+  // over; a live quote can then still be in the cache of the reads. offHours: IBKR's quote outside the
+  // session, in place of a closing one. stored: a past chain snapshot, only when the page asked for it and Yahoo has no quotes.
+  quote: ["closing", "offHours", "ibkr", "yahoo", "stored"],
   // The same while the market is closed and the stored quotes are IBKR's of the last session.
-  quoteClosed: ["closing", "ibkr", "stored", "yahoo"],
+  quoteClosed: ["closing", "offHours", "ibkr", "stored", "yahoo"],
   spot: ["quantdata", "ibkr", "yahoo"],
 } as const satisfies Readonly<
   {
@@ -96,8 +97,9 @@ export type OptionsChainReads = OptionsPrimaryChainReads &
   Readonly<{
     nasdaq: OptionsSourceRead<OptionsOpenInterestSnapshot>;
     // IBKR's closing quotes of the expiry and their session (YYYY-MM-DD); absent when they were not
-    // asked for or did not arrive.
+    // asked for or did not arrive. With `offHoursAt` they are quotes of that time, not closing quotes.
     closing?: Readonly<{
+      offHoursAt?: string | undefined;
       quotes: readonly OptionsClosingQuote[];
       sessionDate: string;
     }> | null;
@@ -113,12 +115,16 @@ const EMPTY_MESSAGES: Readonly<Record<OptionsChainSourceId, string>> = {
   yahoo: "Yahoo Finance has no option rows for this expiry",
 };
 const NOTE_NAMES: Readonly<
-  Record<OptionsChainSourceId | "closing" | "model" | "stored", string>
+  Record<
+    OptionsChainSourceId | "closing" | "model" | "offHours" | "stored",
+    string
+  >
 > = {
   ...OPTIONS_CHAIN_SOURCE_LABELS,
   closing: `${OPTIONS_CHAIN_SOURCE_LABELS.ibkr} closing quotes`,
   ibkr: `${OPTIONS_CHAIN_SOURCE_LABELS.ibkr} live quotes`,
   model: "Black-Scholes",
+  offHours: `${OPTIONS_CHAIN_SOURCE_LABELS.ibkr} off-hours quotes`,
   stored: "stored snapshot",
 };
 
@@ -200,6 +206,8 @@ const occContractSymbol = (
 // The contracts of one expiry per source, by right and strike.
 type ContractIndex = Readonly<{
   closing: ReadonlyMap<string, OptionsClosingQuote>;
+  // The quotes of `closing` are off-hours quotes.
+  offHours: boolean;
   live: ReadonlyMap<string, OptionsLiveQuote>;
   analytics: ReadonlyMap<string, OptionsAnalyticsRow>;
   snapshot: ReadonlyMap<string, OptionQuote>;
@@ -269,6 +277,7 @@ const indexContracts = (
     ),
     live,
     nasdaqOpenInterest,
+    offHours: closing?.offHoursAt !== undefined,
     snapshot,
     stored,
     storedFirst: storedQuotes?.beforeYahoo ?? false,
@@ -359,7 +368,8 @@ const mergeContract = (
   const analyticsRow = index.analytics.get(key);
   const yahooRow = index.snapshot.get(key);
   const storedRow = index.stored.get(key);
-  // A closing or stored quote only fills a contract that a current source lists: an old strike without IV
+  const closingRow = index.closing.get(key);
+  // A closing, off-hours or stored quote only fills a contract that a current source lists: an old strike without IV
   // would become the at-the-money strike of the page and hide the IV and expected move beside it.
   if (
     quoteRow === undefined &&
@@ -368,8 +378,9 @@ const mergeContract = (
   )
     return null;
   const quote = pick(OPTIONS_CHAIN_PRIORITY[quoteOrder(index)], {
-    closing: index.closing.get(key),
+    closing: index.offHours ? null : closingRow,
     ibkr: quoteRow,
+    offHours: index.offHours ? closingRow : null,
     stored: storedRow,
     yahoo: yahooPair(yahooRow, storedRow),
   });
@@ -505,7 +516,7 @@ const chainNotes = (facts: NoteFacts): string[] => {
   const { contracts } = facts;
   const count = (
     field: keyof ContractSources,
-    source: OptionsChainSourceId | "closing" | "model" | "stored"
+    source: keyof typeof NOTE_NAMES
   ): number =>
     contracts.filter((item) => item.sources[field] === source).length;
   // "IBKR live quotes for 12, Yahoo Finance for 28", in priority order.
@@ -622,6 +633,18 @@ type Merged = Readonly<{
   notes: string[];
 }>;
 
+// The IBKR status when the answer shows its quotes from outside the session, else null.
+const closedQuotesMessage = (
+  used: ReadonlySet<unknown>,
+  closing: OptionsChainReads["closing"]
+): string | null => {
+  if (used.has("closing"))
+    return `Closing quotes of the ${closing?.sessionDate} session, not live`;
+  return used.has("offHours")
+    ? "Quotes outside the regular session, not closing quotes"
+    : null;
+};
+
 const merge = (
   reads: OptionsChainReads,
   expiry: string | null,
@@ -708,7 +731,7 @@ const merge = (
     ...contracts.flatMap((item) => Object.values(item.sources)),
   ]);
   if (contracts.some((item) => item.flow !== null)) used.add("quantdata");
-  const closingDate = used.has("closing") ? reads.closing?.sessionDate : null;
+  const closedQuotes = closedQuotesMessage(used, reads.closing);
   // Delayed Yahoo market values in the response (the currency alone is not one).
   const yahooValues = index.snapshot.size > 0 || spot.source === "yahoo";
   const currency = yahoo?.currency ?? null;
@@ -730,14 +753,14 @@ const merge = (
       receivedAt: now.toISOString(),
       sources: [
         sourceStatus("quantdata", reads.quantdata, used, quantData?.warning),
-        // The live read is off while the market is closed, but the answer shows IBKR's closing quotes.
-        closingDate
-          ? {
-              message: `Closing quotes of the ${closingDate} session, not live`,
+        // The live read is off while the market is closed, but the answer shows quotes of IBKR.
+        closedQuotes === null
+          ? sourceStatus("ibkr", reads.ibkr, used, dataOf(reads.ibkr)?.warning)
+          : {
+              message: closedQuotes,
               source: "ibkr",
               status: "used",
-            }
-          : sourceStatus("ibkr", reads.ibkr, used, dataOf(reads.ibkr)?.warning),
+            },
         sourceStatus("yahoo", reads.yahoo, used, null),
         sourceStatus("nasdaq", reads.nasdaq, used, null),
       ],

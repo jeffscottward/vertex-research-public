@@ -79,7 +79,14 @@ export type ChainState =
     }>
   | Readonly<{ type: "error"; failure: MarketDataFailure }>;
 
-/** True when the chain shows a closing or a stored quote. */
+/** The past quotes in the side panel, by source. */
+const PAST_ASK_NAMES = {
+  closing: "closing",
+  offHours: "off-hours",
+  stored: "stored",
+} as const;
+
+/** True when the chain shows a closing, an off-hours or a stored quote. */
 const showsPastQuotes = ({
   closingQuotes,
   storedQuotes,
@@ -362,7 +369,7 @@ const StockInspector = ({
         <h3 className="font-medium text-muted-foreground text-xs">
           Near-ATM strikes
         </h3>
-        {(["closing", "stored"] as const).map((source) =>
+        {(["closing", "offHours", "stored"] as const).map((source) =>
           nearAtm.some((row) =>
             [row.call, row.put].some((item) => item?.sources.quote === source)
           ) ? (
@@ -371,7 +378,7 @@ const StockInspector = ({
               data-past-asks={source}
               key={source}
             >
-              Includes {source} asks
+              Includes {PAST_ASK_NAMES[source]} asks
               {source === "closing" && chain.closingQuotes !== undefined
                 ? ` of ${chain.closingQuotes.sessionDate}`
                 : ""}

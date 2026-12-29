@@ -68,7 +68,9 @@ const legOf = (
   // The handler never asks for stored or closing quotes: a spread is not priced from past quotes.
   const { quote } = contract.sources;
   if (isPastQuote(quote))
-    return missing(`Only a ${quote} bid and ask for the ${strike} ${right}`);
+    return missing(
+      `Only ${quote === "offHours" ? "an off-hours" : `a ${quote}`} bid and ask for the ${strike} ${right}`
+    );
   return { reason: null, value: { contract, quoteSource: quote } };
 };
 

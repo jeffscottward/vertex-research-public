@@ -450,6 +450,55 @@ describe("mergeOptionsChain with closing quotes", () => {
     });
   });
 
+  it("tags quotes from outside the session as such, never as closing quotes", () => {
+    const quotes = [
+      { ask: 1.9, bid: 1.8, right: "call", strike: 100 } as const,
+    ];
+    const offHoursAt = "2026-11-05T14:00:00Z";
+    const chain = closed({
+      closing: { ...closing(quotes), offHoursAt },
+      stored: { ...snapshotOf([CALL]), beforeYahoo: true },
+    });
+    const call = chain.rows.find(({ strike }) => strike === 100)?.call;
+    expect(call).toMatchObject({
+      ask: 1.9,
+      bid: 1.8,
+      sources: { quote: "offHours" },
+    });
+    expect(call?.greeks?.lambda ?? null).toBeNull();
+    expect(chain.sources[1]).toEqual({
+      message: "Quotes outside the regular session, not closing quotes",
+      source: "ibkr",
+      status: "used",
+    });
+    expect(chain.notes[0]).toContain("IBKR off-hours quotes for 1");
+    const info = closingQuotesInfo(
+      DAY,
+      {
+        data: { complete: false, expiry: EXPIRY, offHoursAt, quotes },
+        status: "ok",
+      },
+      chain
+    );
+    expect(info).toMatchObject({ pending: false, quoteCount: 1 });
+    expect(info.message).toContain(
+      "1 contracts show IBKR's bid and ask of 2026-11-05 09:00 New York time, outside the regular session. They are not closing quotes."
+    );
+    // The same quotes for strikes that no source lists.
+    expect(
+      closingQuotesInfo(
+        DAY,
+        {
+          data: { complete: false, expiry: EXPIRY, offHoursAt, quotes },
+          status: "ok",
+        },
+        closed()
+      ).message
+    ).toContain(
+      "IBKR's quotes outside the regular session are for other strikes"
+    );
+  });
+
   it("keeps the IBKR status of the live read when no closing quote is shown", () => {
     for (const quotes of [
       [],
@@ -630,7 +679,7 @@ describe("mergeOptionsChain with stored quotes", () => {
   });
 });
 
-describe.each(["closing", "stored"] as const)(
+describe.each(["closing", "offHours", "stored"] as const)(
   "readers that need a current price, with %s quotes",
   (source) => {
     // The past strike 104 is nearer the spot (104) than the only listed one (100).
@@ -645,7 +694,14 @@ describe.each(["closing", "stored"] as const)(
         ...reads(),
         ...(source === "stored"
           ? { stored: past }
-          : { closing: { quotes: past.quotes, sessionDate: "2026-11-04" } }),
+          : {
+              closing: {
+                offHoursAt:
+                  source === "offHours" ? "2026-11-05T14:00:00Z" : undefined,
+                quotes: past.quotes,
+                sessionDate: "2026-11-04",
+              },
+            }),
       },
       EXPIRY,
       NOW
@@ -677,7 +733,7 @@ describe.each(["closing", "stored"] as const)(
       );
       expect(spread).toMatchObject({
         quotes: null,
-        quotesUnavailable: `Only a ${source} bid and ask for the 100 call`,
+        quotesUnavailable: `Only ${source === "offHours" ? "an off-hours" : `a ${source}`} bid and ask for the 100 call`,
       });
     });
   }

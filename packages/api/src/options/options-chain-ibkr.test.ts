@@ -586,13 +586,41 @@ describe("createIbkrClosingQuoteSource", () => {
     expect((await source.read("DEMO", "2026-11-06")).quotes).toHaveLength(1);
   });
 
-  it("is busy while the options still trade, and empty when nobody quoted them", async () => {
+  it("gives live rows with the time of the read, never as closing quotes", async () => {
+    // Before the open and for minutes after the close IBKR marks every row live.
     const live = closingFor(() =>
-      json(document({ quotes: [quote(), frozen({ error: "timeout" })] }))
+      json(
+        document({
+          complete: false,
+          quotes: [
+            quote(),
+            quote({ ask: 0.05, bid: null, right: "P", strike: 50 }),
+            quote({ ask: null, strike: 60 }),
+            quote({ dataType: "delayed", strike: 70 }),
+            frozen({ error: "timeout", strike: 80 }),
+          ],
+        })
+      )
     );
-    expect(
-      await failure(live.source.read("DEMO", "2026-11-06"))
-    ).toBeInstanceOf(OptionsChainSourceBusy);
+    const read = await live.source.read("DEMO", "2026-11-06");
+    expect(read).toMatchObject({
+      complete: false,
+      offHoursAt: document().fetchedAt,
+    });
+    // Without a strike quoted on both sides a missing bid stays unknown.
+    expect(read.quotes).toEqual([
+      { ask: 1.42, bid: 1.38, right: "call", strike: 100 },
+    ]);
+    // One frozen row: IBKR has started to send the closing quotes, the live rows wait.
+    const mixed = closingFor(() =>
+      json(document({ quotes: [quote(), frozen({ strike: 90 })] }))
+    );
+    const closed = await mixed.source.read("DEMO", "2026-11-06");
+    expect(closed).not.toHaveProperty("offHoursAt");
+    expect(closed.quotes.map(({ strike }) => strike)).toEqual([90]);
+  });
+
+  it("is empty when nobody quoted the contracts", async () => {
     const none = closingFor(() =>
       json(document({ quotes: [frozen({ error: "timeout" })] }))
     );

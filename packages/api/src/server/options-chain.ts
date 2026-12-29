@@ -75,7 +75,7 @@ import { buildOptionsSpread, type StoredCloses } from "./options-spread.ts";
 // another has a chain: Quant Data alone can serve it (without bid and ask). optionsChain.chain can take
 // bid and ask from the stored chain snapshots, only when the caller asks for it: IBKR's of the last
 // session while the market is closed, or any when Yahoo has none. With quoteFallback "closing" it also
-// reads IBKR's closing quotes while the market is closed, and shows them first. Operator-only. Nothing here can
+// reads IBKR's closing quotes (or its quotes of that moment) while the market is closed, and shows them first. Operator-only. Nothing here can
 // place, change or cancel orders.
 
 const CACHE_TTL_MS = 60_000;
@@ -617,7 +617,11 @@ const readClosing = async (
   return {
     quotes:
       read.status === "ok"
-        ? { quotes: read.data.quotes, sessionDate: session.day }
+        ? {
+            offHoursAt: read.data.offHoursAt,
+            quotes: read.data.quotes,
+            sessionDate: session.day,
+          }
         : null,
     read,
     session,
@@ -651,7 +655,10 @@ const withPastQuotes = (
       closing?.read?.status === "ok"
         ? pastPricesOf(merged, closing.read, {
             quotes: closing.read.data.quotes,
-            snapshotAt: closing.session.close,
+            snapshotAt:
+              closing.read.data.offHoursAt === undefined
+                ? closing.session.close
+                : new Date(closing.read.data.offHoursAt),
             // IBKR's underlying price of that answer is from after hours.
             spot: null,
           })
