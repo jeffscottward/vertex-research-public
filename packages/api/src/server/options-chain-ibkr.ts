@@ -13,7 +13,10 @@
 
 import { z } from "zod";
 
-import { expiryCloseMs } from "../options/options-chain-greeks.ts";
+import {
+  expiryCloseMs,
+  type OptionRight,
+} from "../options/options-chain-greeks.ts";
 import {
   isNyseHoliday,
   parseDay,
@@ -180,7 +183,7 @@ const readOptionChain = async (
   options: FetchMarketBarsOptions,
   { dataType: kind, expiry, strikes, symbol }: ChainQuery,
   failures: ReadonlyMap<number | null, Error> = new Map()
-): Promise<z.infer<typeof OptionChainUpstreamSchema>> => {
+): Promise<UpstreamDocument> => {
   const doFetch = options.fetch ?? ((url, init) => globalThis.fetch(url, init));
   let status: number | null = null;
   const ask = async ([
@@ -222,6 +225,11 @@ const readOptionChain = async (
     );
   return parsed.data;
 };
+
+type UpstreamDocument = z.infer<typeof OptionChainUpstreamSchema>;
+
+const sideOf = (right: "C" | "P"): OptionRight =>
+  right === "C" ? "call" : "put";
 
 /** True for the symbols whose options the service quotes: plain US stock and ETF tickers. */
 export const hasIbkrOptionQuotes = (symbol: string): boolean =>
@@ -294,9 +302,9 @@ export const createIbkrOptionsQuoteSource = (
                   {
                     ask: quote.ask,
                     bid: quote.bid,
-                    right: quote.right === "C" ? "call" : "put",
+                    right: sideOf(quote.right),
                     strike: quote.strike,
-                  } as const,
+                  },
                 ]
               : []
           ),
@@ -312,9 +320,7 @@ export const createIbkrOptionsQuoteSource = (
   },
 });
 
-type UpstreamQuote = z.infer<
-  typeof OptionChainUpstreamSchema
->["quotes"][number];
+type UpstreamQuote = UpstreamDocument["quotes"][number];
 
 const midOf = (quote: UpstreamQuote | undefined): number | null =>
   quote === undefined || quote.bid === null || quote.ask === null
@@ -391,7 +397,16 @@ export const createIbkrClosingQuoteSource = (
     return {
       ...(offHours ? { offHoursAt: document.fetchedAt } : {}),
       complete: document.complete ?? false,
+      expiries: [...new Set(document.expirations)].sort(),
       expiry: document.expiry,
+      // A row without a quote (a timeout) is still a contract when IBKR gave its data type.
+      listed: document.quotes.flatMap(
+        ({ dataType: type, error, right, strike }) =>
+          error === null ||
+          (type !== null && error !== "no_security_definition")
+            ? [{ right: sideOf(right), strike }]
+            : []
+      ),
       quotes: rows.flatMap((quote) =>
         (
           quote.bid === null
@@ -405,9 +420,9 @@ export const createIbkrClosingQuoteSource = (
               {
                 ask: quote.ask,
                 bid: quote.bid,
-                right: quote.right === "C" ? "call" : "put",
+                right: sideOf(quote.right),
                 strike: quote.strike,
-              } as const,
+              },
             ]
           : []
       ),

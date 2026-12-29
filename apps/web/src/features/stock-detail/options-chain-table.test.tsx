@@ -111,7 +111,7 @@ describe("formatCell", () => {
       "no greeks"
     );
     expect(formatCell({ ...contract, greeks: null }, "vega")).toBe("no greeks");
-    expect(formatCell(null, "ask")).toBe("no contract");
+    expect(formatCell(null, "ask")).toBe("not sent");
     expect(formatCell({ ...contract, ask: null, bid: null }, "bid")).toBe(
       "no quote"
     );
@@ -196,8 +196,12 @@ describe("model price and gap", () => {
 
 describe("cellTitle", () => {
   it("names the full cause for a cell without a value, and nothing for a value", () => {
-    expect(cellTitle(null, "bid")).toBe("No contract listed at this strike");
-    expect(cellTitle(null, "delta")).toBe("No contract listed at this strike");
+    expect(cellTitle(null, "bid")).toBe(
+      "No source sent this contract. It can still be listed."
+    );
+    expect(cellTitle(null, "delta")).toBe(
+      "No source sent this contract. It can still be listed."
+    );
     expect(cellTitle({ ...contract, openInterest: null }, "openInterest")).toBe(
       "Open interest not sent by the source"
     );

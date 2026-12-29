@@ -230,6 +230,7 @@ describe("computeOptionsExpectedMove", () => {
     expect(OptionsExpectedMoveOutputSchema.parse(output)).toEqual(output);
     const band = output.band!;
     expect(band.basis).toBe("atm_iv_model");
+    expect(output.notes[0]).toContain("spot × ATM IV × √T");
     expect(band.atmIv).toBe(0.3);
     expect(band.straddlePrice).toBeNull();
     expect(band.straddlePct).toBeNull();
@@ -241,6 +242,35 @@ describe("computeOptionsExpectedMove", () => {
     expect(band.putQuoteSource).toBeNull();
     const expected = 500 * 0.3 * Math.sqrt(yearsToExpiry("2026-11-20", NOW));
     expect(band.expectedMove).toBeCloseTo(expected, 6);
+  });
+
+  it("takes the IV, never the straddle, of a farther strike when the nearest has no value", () => {
+    const empty = makeContract({
+      ask: null,
+      bid: null,
+      iv: null,
+      last: null,
+      sources: { delta: null, iv: null, openInterest: null, quote: null },
+    });
+    const quoted = makeContract({ ask: 32, bid: 30, iv: 0.25 });
+    const rows = [
+      { call: empty, put: empty, strike: 500 },
+      { call: quoted, put: null, strike: 505 },
+      { call: quoted, put: quoted, strike: 530 },
+    ];
+    const { band, notes } = computeOptionsExpectedMove(
+      makeChain({ rows, spot: 500 }),
+      NOW
+    );
+    expect(notes[0]).toContain(
+      "spot × IV of strike 530 (the nearest with one) × √T"
+    );
+    expect(band).toMatchObject({
+      atmIv: 0.25,
+      atmStrike: 530,
+      basis: "atm_iv_model",
+      straddlePrice: null,
+    });
   });
 
   it("clamps lower bands to zero on extreme volatility and deduplicates/caps notes to 10", () => {

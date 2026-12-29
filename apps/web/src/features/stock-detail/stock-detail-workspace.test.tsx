@@ -506,6 +506,23 @@ describe("StockDetailWorkspace", () => {
       }
     });
 
+    it("asks for the shown expiry when IBKR's nearest one is another", async () => {
+      const gateways = spies();
+      const answer = gateways.chain.chain.getMockImplementation()!;
+      gateways.chain.chain.mockImplementation(async (input) => {
+        const data = await answer({ ...input, expiry: EXPIRY });
+        return input.quoteFallback === "closing" && input.expiry === undefined
+          ? { ...data, expiry: "2030-01-18" }
+          : data;
+      });
+      const host = await open(gateways, "");
+      expect(closingCalls(gateways)).toEqual([
+        [{ quoteFallback: "closing", symbol: "CLOSED" }],
+        [{ expiry: EXPIRY, quoteFallback: "closing", symbol: "CLOSED" }],
+      ]);
+      expect(quoteOf(host, "closing")).toBeGreaterThan(0);
+    });
+
     it("stops with the page and does not ask on a tab without the chain", async () => {
       const analytics = spies();
       const host = await open(analytics, `?expiry=${EXPIRY}&tab=analytics`);
@@ -1397,6 +1414,12 @@ describe("expected move on stock chart tab", () => {
     expect(
       emptyHost.querySelector('[data-stock-inspector="NVDA"]')?.textContent
     ).toContain("No strikes in this expiry snapshot.");
+    const noSpot = spies();
+    noSpot.chain.chain.mockResolvedValue({ ...baseChain, spot: null });
+    const noSpotHost = await mount(workspace("NVDA", noSpot));
+    expect(
+      noSpotHost.querySelector('[data-stock-inspector="NVDA"]')?.textContent
+    ).toContain("so no near-ATM strikes.");
 
     const flowGateways = spies();
     flowGateways.chain.chain.mockResolvedValue({
@@ -1451,6 +1474,7 @@ describe("chainSummary", () => {
       atmIv: null,
       atmStrike: null,
       calls: none,
+      ivStrike: null,
       putCallOi: null,
       puts: none,
     });
@@ -1464,8 +1488,35 @@ describe("chainSummary", () => {
       atmIv: null,
       atmStrike: 250,
       calls: none,
+      ivStrike: null,
       putCallOi: null,
       puts: none,
+    });
+  });
+
+  it("shows the nearest strike with an IV when nearer ones are listed without", async () => {
+    const chain = await createFakeOptionsChainGateway().chain({
+      symbol: "NVDA",
+    });
+    const legs = chain.rows.find((row) => typeof row.call?.iv === "number");
+    const call = legs?.call ?? null;
+    if (call === null) throw new Error("the fake chain has no IV");
+    const thin = {
+      ...chain,
+      rows: [
+        { call: { ...call, iv: 0.3 }, put: null, strike: 240 },
+        { call: { ...call, iv: null }, put: null, strike: 250 },
+        { call: null, put: { ...call, iv: 0.5 }, strike: 270 },
+      ],
+      spot: 250,
+    };
+    expect(chainKpis({ chain: thin, type: "ready" }).strike).toBe(
+      "Strike 240.00, the nearest with an IV"
+    );
+    expect(chainSummary(thin)).toMatchObject({
+      atmIv: 0.3,
+      atmStrike: 250,
+      ivStrike: 240,
     });
   });
 

@@ -21,6 +21,7 @@ import type {
   OptionsAnalyticsSnapshot,
   OptionsChainSnapshot,
   OptionsClosingQuote,
+  OptionsListedContract,
   OptionsLiveQuote,
   OptionsOpenInterestSnapshot,
   OptionsQuoteSnapshot,
@@ -98,7 +99,10 @@ export type OptionsChainReads = OptionsPrimaryChainReads &
     nasdaq: OptionsSourceRead<OptionsOpenInterestSnapshot>;
     // IBKR's closing quotes of the expiry and their session (YYYY-MM-DD); absent when they were not
     // asked for or did not arrive. With `offHoursAt` they are quotes of that time, not closing quotes.
+    // `listed` and `expiries`: what IBKR lists, also without a quote.
     closing?: Readonly<{
+      expiries?: readonly string[] | undefined;
+      listed?: readonly OptionsListedContract[] | undefined;
       offHoursAt?: string | undefined;
       quotes: readonly OptionsClosingQuote[];
       sessionDate: string;
@@ -209,6 +213,8 @@ type ContractIndex = Readonly<{
   // The quotes of `closing` are off-hours quotes.
   offHours: boolean;
   live: ReadonlyMap<string, OptionsLiveQuote>;
+  // The contracts that IBKR has and, without Yahoo's list, those of the stored chain.
+  listed: ReadonlyMap<string, OptionsListedContract>;
   analytics: ReadonlyMap<string, OptionsAnalyticsRow>;
   snapshot: ReadonlyMap<string, OptionQuote>;
   nasdaqOpenInterest: ReadonlyMap<string, number>;
@@ -232,6 +238,25 @@ const positiveOpenInterest = (
 };
 
 type PastReads = Pick<OptionsChainReads, "closing" | "stored">;
+
+// The contracts of IBKR and of the stored chain. `stored` null: Yahoo sent its list, which has every
+// contract. Else the stored contracts count: a contract stays listed until its expiry.
+const listedContracts = (
+  live: ReadonlyMap<string, OptionsLiveQuote>,
+  closing: OptionsChainReads["closing"],
+  stored: ReadonlyMap<string, OptionsLiveQuote> | null
+): ReadonlyMap<string, OptionsListedContract> => {
+  const listed = new Map<string, OptionsListedContract>([
+    ...(stored ?? []),
+    ...live,
+  ]);
+  for (const contract of [
+    ...(closing?.quotes ?? []),
+    ...(closing?.listed ?? []),
+  ])
+    listed.set(contractKey(contract.right, contract.strike), contract);
+  return listed;
+};
 
 const indexContracts = (
   expiry: string | null,
@@ -275,6 +300,7 @@ const indexContracts = (
         quote,
       ])
     ),
+    listed: listedContracts(live, closing, snapshot.size > 0 ? null : stored),
     live,
     nasdaqOpenInterest,
     offHours: closing?.offHoursAt !== undefined,
@@ -287,12 +313,15 @@ const indexContracts = (
 /**
  * Reason Nasdaq open-interest fallback is skipped for `expiry`, or `null` when Nasdaq should
  * be queried because at least one contract of `expiry` lacks a positive Quant Data open interest.
+ * `moreContracts`: past quotes, read at the same time, can add contracts to these reads.
  */
 export const nasdaqSkipReason = (
   reads: OptionsPrimaryChainReads,
-  expiry: string | null
+  expiry: string | null,
+  moreContracts = false
 ): string | null => {
   if (expiry === null) return "Not asked: no option contracts for this expiry";
+  if (moreContracts) return null;
   const index = indexContracts(
     expiry,
     liveQuotes(reads.ibkr),
@@ -301,7 +330,7 @@ export const nasdaqSkipReason = (
     null
   );
   const keys = new Set<string>([
-    ...index.live.keys(),
+    ...index.listed.keys(),
     ...index.analytics.keys(),
     ...index.snapshot.keys(),
   ]);
@@ -369,10 +398,9 @@ const mergeContract = (
   const yahooRow = index.snapshot.get(key);
   const storedRow = index.stored.get(key);
   const closingRow = index.closing.get(key);
-  // A closing, off-hours or stored quote only fills a contract that a current source lists: an old strike without IV
-  // would become the at-the-money strike of the page and hide the IV and expected move beside it.
+  // Every contract that a source lists is one, also without a quote or an IV.
   if (
-    quoteRow === undefined &&
+    !index.listed.has(key) &&
     analyticsRow === undefined &&
     yahooRow === undefined
   )
@@ -633,15 +661,17 @@ type Merged = Readonly<{
   notes: string[];
 }>;
 
-// The IBKR status when the answer shows its quotes from outside the session, else null.
+// The IBKR status when the answer has its quotes or contracts from outside the session, else null.
 const closedQuotesMessage = (
   used: ReadonlySet<unknown>,
   closing: OptionsChainReads["closing"]
 ): string | null => {
   if (used.has("closing"))
     return `Closing quotes of the ${closing?.sessionDate} session, not live`;
-  return used.has("offHours")
-    ? "Quotes from outside the regular stock session, not closing quotes"
+  if (used.has("offHours"))
+    return "Quotes from outside the regular stock session, not closing quotes";
+  return closing?.listed?.length
+    ? "Listed contracts only: no closing or off-hours quotes from IBKR"
     : null;
 };
 
@@ -667,7 +697,7 @@ const merge = (
   const listed: Readonly<
     Record<OptionsChainPrimarySourceId, readonly string[]>
   > = {
-    ibkr: ibkr?.expiries ?? [],
+    ibkr: ibkr?.expiries ?? reads.closing?.expiries ?? [],
     quantdata: quantData?.expiries ?? [],
     yahoo: yahoo?.expiries ?? [],
   };
@@ -695,7 +725,7 @@ const merge = (
     [
       ...new Set(
         [
-          ...index.live.values(),
+          ...index.listed.values(),
           ...index.analytics.values(),
           ...index.snapshot.values(),
         ].map((row) => row.strike)

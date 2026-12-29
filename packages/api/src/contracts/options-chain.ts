@@ -89,6 +89,7 @@ export const OptionsExpectedMoveInputSchema = z
 // first, tagged `sources.quote: "closing"`. While IBKR has not marked the quotes as closing quotes (before
 // the open, and minutes after the close) its quotes of that moment take their place, tagged "offHours".
 // That answer can take 15 s; the answer to "stored" does not wait and says in `closingQuotes.pending` that closing quotes can be asked for.
+// Only when no other source has a contract for the request, "stored" waits for IBKR too.
 export const OptionsChainInputSchema = OptionsExpectedMoveInputSchema.extend({
   quoteFallback: z.enum(["stored", "closing"]).optional(),
 }).strict();

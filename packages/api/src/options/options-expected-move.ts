@@ -118,12 +118,19 @@ const buildNotes = (
   return result;
 };
 
-const basisDescription = (basis: ExpectedMoveBasis): string => {
+const basisDescription = (
+  basis: ExpectedMoveBasis,
+  ivStrike: number | null
+): string => {
   if (basis === "atm_straddle_mid")
     return "1σ expected move = ATM straddle midpoint × √(π/2) (~1.253×); breakeven = ±1× straddle.";
   if (basis === "atm_straddle_last")
     return "1σ expected move = ATM straddle (using last trade where two-sided quotes are absent) × √(π/2) (~1.253×).";
-  return "Estimated from spot × ATM IV × √T (ACT/365 to the NYSE close); no two-sided ATM straddle quotes available.";
+  const iv =
+    ivStrike === null
+      ? "ATM IV"
+      : `IV of strike ${ivStrike} (the nearest with one)`;
+  return `Estimated from spot × ${iv} × √T (ACT/365 to the NYSE close); no two-sided ATM straddle quotes available.`;
 };
 
 const quoteEnvelope = (chain: OptionsChainOutput) => ({
@@ -158,70 +165,70 @@ const resolveReferenceTime = (
   return Number.isNaN(candidate.getTime()) ? null : candidate;
 };
 
-const buildBand = (
+const straddleBand = (
+  chain: OptionsChainOutput,
+  spot: number,
+  pair: AtmPairRow
+): OptionsExpectedMoveBand | null => {
+  const callLeg = legQuoteOrLast(pair.call);
+  const putLeg = legQuoteOrLast(pair.put);
+  if (callLeg === null || putLeg === null) return null;
+  const closeMs = expiryCloseMs(chain.expiry);
+  const straddlePrice = callLeg.price + putLeg.price;
+  const expectedMove = straddlePrice * STRADDLE_TO_ONE_SIGMA;
+  return {
+    atmIv: atmImpliedVol(pair.call, pair.put),
+    atmStrike: pair.strike,
+    basis:
+      callLeg.kind === "mid" && putLeg.kind === "mid"
+        ? "atm_straddle_mid"
+        : "atm_straddle_last",
+    callPrice: callLeg.price,
+    callQuoteSource: callLeg.source,
+    expectedMove,
+    expectedMovePct: expectedMove / spot,
+    expiryCloseAt: new Date(closeMs).toISOString(),
+    expiryCloseMs: closeMs,
+    lowerBand: Math.max(0, spot - expectedMove),
+    putPrice: putLeg.price,
+    putQuoteSource: putLeg.source,
+    straddleLower: Math.max(0, spot - straddlePrice),
+    straddlePct: straddlePrice / spot,
+    straddlePrice,
+    straddleUpper: spot + straddlePrice,
+    upperBand: spot + expectedMove,
+  };
+};
+
+const ivBand = (
   chain: OptionsChainOutput,
   spot: number,
   years: number,
-  pair: AtmPairRow
+  pair: AtmPairRow | null
 ): OptionsExpectedMoveBand | null => {
+  const atmIv = pair && atmImpliedVol(pair.call, pair.put);
+  if (pair === null || atmIv === null) return null;
   const closeMs = expiryCloseMs(chain.expiry);
-  const closeAt = new Date(closeMs).toISOString();
-  const atmIv = atmImpliedVol(pair.call, pair.put);
-
-  const callLeg = legQuoteOrLast(pair.call);
-  const putLeg = legQuoteOrLast(pair.put);
-  if (callLeg !== null && putLeg !== null) {
-    const straddlePrice = callLeg.price + putLeg.price;
-    const expectedMove = straddlePrice * STRADDLE_TO_ONE_SIGMA;
-    const basis: ExpectedMoveBasis =
-      callLeg.kind === "mid" && putLeg.kind === "mid"
-        ? "atm_straddle_mid"
-        : "atm_straddle_last";
-    return {
-      atmIv,
-      atmStrike: pair.strike,
-      basis,
-      callPrice: callLeg.price,
-      callQuoteSource: callLeg.source,
-      expectedMove,
-      expectedMovePct: expectedMove / spot,
-      expiryCloseAt: closeAt,
-      expiryCloseMs: closeMs,
-      lowerBand: Math.max(0, spot - expectedMove),
-      putPrice: putLeg.price,
-      putQuoteSource: putLeg.source,
-      straddleLower: Math.max(0, spot - straddlePrice),
-      straddlePct: straddlePrice / spot,
-      straddlePrice,
-      straddleUpper: spot + straddlePrice,
-      upperBand: spot + expectedMove,
-    };
-  }
-
-  if (atmIv !== null) {
-    const expectedMove = spot * atmIv * Math.sqrt(years);
-    return {
-      atmIv,
-      atmStrike: pair.strike,
-      basis: "atm_iv_model",
-      callPrice: null,
-      callQuoteSource: null,
-      expectedMove,
-      expectedMovePct: expectedMove / spot,
-      expiryCloseAt: closeAt,
-      expiryCloseMs: closeMs,
-      lowerBand: Math.max(0, spot - expectedMove),
-      putPrice: null,
-      putQuoteSource: null,
-      straddleLower: null,
-      straddlePct: null,
-      straddlePrice: null,
-      straddleUpper: null,
-      upperBand: spot + expectedMove,
-    };
-  }
-
-  return null;
+  const expectedMove = spot * atmIv * Math.sqrt(years);
+  return {
+    atmIv,
+    atmStrike: pair.strike,
+    basis: "atm_iv_model",
+    callPrice: null,
+    callQuoteSource: null,
+    expectedMove,
+    expectedMovePct: expectedMove / spot,
+    expiryCloseAt: new Date(closeMs).toISOString(),
+    expiryCloseMs: closeMs,
+    lowerBand: Math.max(0, spot - expectedMove),
+    putPrice: null,
+    putQuoteSource: null,
+    straddleLower: null,
+    straddlePct: null,
+    straddlePrice: null,
+    straddleUpper: null,
+    upperBand: spot + expectedMove,
+  };
 };
 
 /**
@@ -255,7 +262,18 @@ export const computeOptionsExpectedMove = (
       chain,
       `No strike in ${chain.expiry} carries both a call and a put contract.`
     );
-  const band = buildBand(chain, chain.spot, years, pair);
+  // A straddle counts only at the money: farther away it holds intrinsic value. The IV can come from the
+  // nearest strike that has one, so a strike listed without any value does not hide it.
+  const ivPair = findAtmPairRow(
+    chain.rows.filter(
+      ({ call, put }) =>
+        call !== null && put !== null && atmImpliedVol(call, put) !== null
+    ),
+    chain.spot
+  );
+  const band =
+    straddleBand(chain, chain.spot, pair) ??
+    ivBand(chain, chain.spot, years, ivPair);
   if (band === null)
     return unavailable(
       chain,
@@ -264,7 +282,13 @@ export const computeOptionsExpectedMove = (
   return {
     ...quoteEnvelope(chain),
     band,
-    notes: buildNotes(basisDescription(band.basis), chain.notes),
+    notes: buildNotes(
+      basisDescription(
+        band.basis,
+        band.atmStrike === pair.strike ? null : band.atmStrike
+      ),
+      chain.notes
+    ),
     unavailableReason: null,
   };
 };

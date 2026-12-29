@@ -55,7 +55,7 @@ export const formatLambdaSide = (
   side: "call" | "put"
 ): string => {
   const contract = row[side];
-  if (contract === null) return "no contract";
+  if (contract === null) return "not sent";
   if (contract.greeks === null) return "no greeks";
   if (contract.greeks.lambda === null)
     return isPastQuote(contract.sources.quote) ? "no live price" : "no price";

@@ -193,9 +193,9 @@ const cellValue = (contract: OptionContract, key: ColumnKey): number | null => {
 
 type MissingCell = Readonly<{ text: string; title?: string }>;
 
-const NO_CONTRACT: MissingCell = {
-  text: "no contract",
-  title: "No contract listed at this strike",
+const NOT_SENT: MissingCell = {
+  text: "not sent",
+  title: "No source sent this contract. It can still be listed.",
 };
 const NO_QUOTE: MissingCell = { text: "no quote" };
 const NO_CLOSING_BID: MissingCell = {
@@ -249,7 +249,7 @@ const missingCell = (
   contract: OptionContract | null,
   key: ColumnKey
 ): MissingCell | null => {
-  if (contract === null) return NO_CONTRACT;
+  if (contract === null) return NOT_SENT;
   if (cellValue(contract, key) !== null) return null;
   if (key === "lambda" && contract.greeks !== null)
     return isPastQuote(contract.sources.quote)
