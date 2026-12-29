@@ -571,7 +571,7 @@ const withKeptClosingQuotes = <Data extends OptionsClosingSnapshot | null>(
     ])
   );
   const all: OptionsClosingSnapshot = {
-    complete: data.complete || kept?.complete === true,
+    complete: data.complete,
     expiry: data.expiry,
     quotes: [...quotes.values()],
   };
@@ -608,9 +608,11 @@ const readClosingQuotes = async (
         ? { data: withKeptClosingQuotes(key, data), status: "ok" }
         : { message: "IBKR answered for another expiry", status: "failed" };
     } catch (error) {
-      if (error instanceof OptionsChainSourceBusy) return { status: "busy" };
       const kept = withKeptClosingQuotes(key, null);
-      if (kept !== null) return { data: kept, status: "ok" };
+      // After the open the page asks again and gets the live chain.
+      if (kept !== null && !lastUsSession(clock()).running)
+        return { data: kept, status: "ok" };
+      if (error instanceof OptionsChainSourceBusy) return { status: "busy" };
       return {
         message:
           error instanceof OptionsChainSourceError ||

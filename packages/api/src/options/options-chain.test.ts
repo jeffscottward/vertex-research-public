@@ -1268,10 +1268,9 @@ describe("optionsChain source fallback", () => {
 
     it("keeps the closing quotes of the evening for the time before the open", async () => {
       let now = EVENING;
-      let answer: Partial<OptionsClosingSnapshot> | null = {};
+      let answer: Partial<OptionsClosingSnapshot> | Error = {};
       const closing = closingFake(async () => {
-        if (answer === null)
-          throw new OptionsChainSourceError("UNAVAILABLE", "IBKR is down");
+        if (answer instanceof Error) throw answer;
         return closingData({ complete: false, ...answer });
       });
       setOptionsChainForTesting({
@@ -1293,7 +1292,11 @@ describe("optionsChain source fallback", () => {
       for (const [time, next] of [
         ["2026-11-05T09:00:00.000Z", { quotes: [other] }],
         ["2026-11-05T09:02:00.000Z", { quotes: [] }],
-        ["2026-11-05T09:04:00.000Z", null],
+        [
+          "2026-11-05T09:04:00.000Z",
+          new OptionsChainSourceError("UNAVAILABLE", "IBKR is down"),
+        ],
+        ["2026-11-05T09:06:00.000Z", new OptionsChainSourceBusy("busy")],
         [
           "2026-11-05T14:00:00.000Z",
           { offHoursAt: "2026-11-05T14:00:00.000Z" },
@@ -1303,7 +1306,15 @@ describe("optionsChain source fallback", () => {
       // The evening after: another session, nothing kept for it yet.
       const offHoursAt = "2026-11-05T21:03:00.000Z";
       expect(await at(offHoursAt, { offHoursAt })).toEqual(["offHours", 1.8]);
-      expect(closing.read).toHaveBeenCalledTimes(6);
+      expect(closing.read).toHaveBeenCalledTimes(7);
+      // A read that ends after the next open is busy: the page asks again for the live chain.
+      closing.read.mockImplementation(async () => {
+        now = new Date("2026-11-06T14:30:05.000Z");
+        throw new OptionsChainSourceBusy("open");
+      });
+      now = new Date("2026-11-06T14:29:55.000Z");
+      const crossing = await api.optionsChain.chain(closingInput);
+      expect(crossing.closingQuotes?.pending).toBe(true);
     });
 
     it("reads them once for simultaneous requests and keeps a complete answer 15 minutes", async () => {
@@ -1463,14 +1474,22 @@ describe("optionsChain source fallback", () => {
         await vi.advanceTimersByTimeAsync(17_100);
         for (const chain of await Promise.all(waiting))
           expect(chain.closingQuotes?.pending).toBe(true);
-        closing.read.mockImplementation(async () => closingData());
+        let answer = (_data: OptionsClosingSnapshot): void => undefined;
+        closing.read.mockImplementation(
+          () =>
+            new Promise((resolve) => {
+              answer = resolve;
+            })
+        );
         const fresh = api.optionsChain.chain(closingInput);
         await vi.advanceTimersByTimeAsync(10);
-        expect((await fresh).closingQuotes?.quoteCount).toBe(1);
-        // The late failure of the first read does not drop the new answer.
-        fail(new OptionsChainSourceBusy("late"));
+        // The late failure of the first read does not drop the new one.
+        fail(new Error("late"));
         await vi.advanceTimersByTimeAsync(10);
         await started;
+        answer(closingData());
+        await vi.advanceTimersByTimeAsync(10);
+        expect((await fresh).closingQuotes?.quoteCount).toBe(1);
         const again = api.optionsChain.chain(closingInput);
         await vi.advanceTimersByTimeAsync(10);
         expect((await again).closingQuotes?.quoteCount).toBe(1);

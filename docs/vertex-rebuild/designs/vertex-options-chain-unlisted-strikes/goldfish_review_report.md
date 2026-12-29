@@ -24,6 +24,10 @@ code found one blocker (finding 1 below), which the design reviewer also found.
 A second code review of commit `734aa4990` had no blocker. Its three findings are fixed: kept closing quotes are merged by
 contract, they also stand in for an empty or failed read, and a request that crosses midnight keeps its strike list.
 
+A third code review of commit `c1bfb8140` had no blocker. Fixed: kept closing quotes also stand in while IBKR is busy, and
+the page asks again after 60 s when the newest read was not complete. Not changed: a few kept closing quotes hide a fuller
+set of quotes from before the open. A true closing quote goes first; the other strikes show the stored or Yahoo quote.
+
 ## Contested
 
 | Finding | Reviewer | Reason |
