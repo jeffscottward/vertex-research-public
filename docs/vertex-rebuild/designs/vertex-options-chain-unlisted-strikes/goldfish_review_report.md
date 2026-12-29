@@ -32,6 +32,9 @@ A fourth code review of commit `3e6841e48` had no blocker. Fixed: every read tha
 ask again, with a test that fails without this check. Not changed: a request that waits 17 s for the read of another
 request answers "loading"; the page then asks again.
 
+A fifth code review of commit `4664f4a69` had no blocker. Fixed: the chain that the API read just before the open is no longer
+served after it, so the page really gets the live quotes when it asks again.
+
 ## Contested
 
 | Finding | Reviewer | Reason |

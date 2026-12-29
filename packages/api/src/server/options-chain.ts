@@ -380,10 +380,11 @@ const readChain = (
   now: Date
 ): Promise<ChainRead> => {
   // The configured sources are part of the key: an answer built without a source is never
-  // served to a request that has it.
+  // served to a request that has it. So is the session: IBKR sends live quotes only while it runs.
   const key = [
     symbol,
     expiry ?? "nearest",
+    lastUsSession(now).running ? "open" : "closed",
     context.marketHistory?.url ?? "",
     context.quantData?.baseUrl ?? "",
   ].join("|");

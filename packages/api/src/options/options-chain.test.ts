@@ -1275,6 +1275,11 @@ describe("optionsChain source fallback", () => {
       });
       setOptionsChainForTesting({
         closing,
+        ibkr: ibkrFake(async () => {
+          if (now.toISOString() < "2026-11-06T14:30")
+            throw new OptionsChainSourceOff("closed");
+          return ibkrSnapshot;
+        }),
         nasdaq: nasdaqOff(),
         now: () => now,
         yahoo: yahoo(),
@@ -1322,6 +1327,10 @@ describe("optionsChain source fallback", () => {
         const crossing = await api.optionsChain.chain(closingInput);
         expect(crossing.closingQuotes?.pending).toBe(true);
       }
+      now = new Date("2026-11-06T14:30:10.000Z");
+      const live = await api.optionsChain.chain(closingInput);
+      expect(live).not.toHaveProperty("closingQuotes");
+      expect(atmCall(live)?.sources.quote).toBe("ibkr");
     });
 
     it("reads them once for simultaneous requests and keeps a complete answer 15 minutes", async () => {
