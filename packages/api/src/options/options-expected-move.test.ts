@@ -230,6 +230,7 @@ describe("computeOptionsExpectedMove", () => {
     expect(OptionsExpectedMoveOutputSchema.parse(output)).toEqual(output);
     const band = output.band!;
     expect(band.basis).toBe("atm_iv_model");
+    expect(output.notes[0]).toContain("spot × ATM IV × √T");
     expect(band.atmIv).toBe(0.3);
     expect(band.straddlePrice).toBeNull();
     expect(band.straddlePct).toBeNull();
@@ -262,7 +263,7 @@ describe("computeOptionsExpectedMove", () => {
       NOW
     );
     expect(notes[0]).toContain(
-      "The IV is of strike 530, the nearest with one."
+      "spot × IV of strike 530 (the nearest with one) × √T"
     );
     expect(band).toMatchObject({
       atmIv: 0.25,

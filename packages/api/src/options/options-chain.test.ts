@@ -1561,6 +1561,94 @@ describe("optionsChain source fallback", () => {
       await expect(shown(2)).rejects.toMatchObject({ code: "UNAVAILABLE" });
     });
 
+    it("goes on to the next open expiry of IBKR, or else of the stored chain", async () => {
+      // 13:30 on an early-close day: IBKR's nearest expiry is still that day.
+      const now = new Date("2026-11-27T18:30:00.000Z");
+      let busy = false;
+      const closing = closingFake(async (_symbol, expiry) => {
+        if (busy) throw new OptionsChainSourceBusy("busy");
+        return closingData({
+          expiries: ["2026-11-27", "2026-12-04"],
+          expiry: expiry ?? "2026-11-27",
+          listed,
+          quotes: [],
+        });
+      });
+      const start = () =>
+        setOptionsChainForTesting({
+          closing,
+          nasdaq: nasdaqOff(),
+          now: () => now,
+          quantData: noQuantData(),
+          yahoo: yahooDown(),
+        });
+      start();
+      const [first, asked] = [
+        await withStore().optionsChain.chain(closingInput),
+        await withStore().optionsChain.chain({
+          ...closingInput,
+          expiry: "2026-11-27",
+        }),
+      ];
+      expect(first.expiry).toBe("2026-12-04");
+      expect(first.rows).toHaveLength(3);
+      // The closed one is still shown when the user asks for it.
+      expect(asked.expiry).toBe("2026-11-27");
+      busy = true;
+      start();
+      const store = storeFake(async () => ({
+        ...storedRead,
+        availableSnapshots: [
+          {
+            expiries: ["2026-11-27", "2026-12-11"],
+            quoteCount: 1,
+            snapshotAt: now,
+            source: "yahoo",
+            spot: 100,
+            tradingDay: "2026-11-27",
+          },
+        ],
+        expiries: storedRead.expiries.map((item) => ({
+          ...item,
+          expiry: "2026-12-11",
+        })),
+        snapshotAt: now,
+      }));
+      const chain = await withStore(store).optionsChain.chain(input);
+      expect(chain.expiry).toBe("2026-12-11");
+      expect(atmCall(chain)?.sources.quote).toBe("stored");
+      expect(chain.closingQuotes?.pending).toBe(true);
+      const broken = storeFake(async () => {
+        throw new Error("database down");
+      });
+      await expect(
+        withStore(broken).optionsChain.chain(input)
+      ).rejects.toMatchObject({ code: "UNAVAILABLE" });
+    });
+
+    it("asks a complete evening answer again only after 15 minutes, whatever came later", async () => {
+      let now = EVENING;
+      let answer: Partial<OptionsClosingSnapshot> = {};
+      const closing = closingFake(async () => closingData(answer));
+      setOptionsChainForTesting({
+        closing,
+        nasdaq: nasdaqOff(),
+        now: () => now,
+        yahoo: yahoo(),
+      });
+      const reads = async (minutes: number) => {
+        now = new Date(EVENING.getTime() + minutes * 60_000);
+        await withStore().optionsChain.chain(closingInput);
+        return closing.read.mock.calls.length;
+      };
+      expect(await reads(0)).toBe(1);
+      // Before the open: a part of the rows, off-hours.
+      answer = { complete: false, offHoursAt: "2026-11-05T14:00:00.000Z" };
+      expect(await reads(960)).toBe(2);
+      expect(await reads(970)).toBe(2);
+      expect(await reads(976)).toBe(3);
+    });
+
     it("does not ask Nasdaq when Yahoo lists the chain and Quant Data has each open interest", async () => {
       const nasdaq = nasdaqOff();
       setOptionsChainForTesting({

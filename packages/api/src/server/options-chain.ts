@@ -744,9 +744,25 @@ const readClosing = async (
   };
 };
 
+// The expiries of the newest stored chain, ascending; none when it cannot be read.
+const storedExpiries = async (
+  context: ApiContext,
+  symbol: string
+): Promise<readonly string[]> => {
+  try {
+    const stored =
+      await context.repositories.optionChainSnapshots?.readSnapshot({
+        underlying: symbol,
+      });
+    return stored?.availableSnapshots[0]?.expiries ?? [];
+  } catch {
+    return [];
+  }
+};
+
 // The closing read of a request without a current chain, and the chain it can belong to: the requested
-// expiry, or the one IBKR answered with. null: there is no expiry to show. "stored" waits for IBKR only
-// when no stored quote lists a contract.
+// expiry, or the nearest open one of IBKR, or else of the stored chain. null: there is no expiry to show.
+// "stored" waits for IBKR only when no stored quote lists a contract.
 const readWithoutChain = async (
   context: ApiContext,
   input: Readonly<{
@@ -770,12 +786,19 @@ const readWithoutChain = async (
     asked,
     now
   );
-  const expiry = asked ?? closing?.expiry ?? null;
-  // IBKR ends an expiry at 16:00, also on a day on which the session closes at 13:00.
-  return expiry === null ||
-    (asked === undefined && expiryCloseMs(expiry) <= now.getTime())
+  const open = (date: string): boolean => expiryCloseMs(date) > now.getTime();
+  const answered = closing?.expiry ?? null;
+  const expiry =
+    asked ?? (answered !== null && open(answered) ? answered : undefined);
+  if (expiry !== undefined) return { closing, read: { expiry, reads } };
+  // IBKR gave no expiry, or one that has closed: it ends an expiry at 16:00, also on a day on which the
+  // session closes at 13:00.
+  const next =
+    closing?.quotes?.expiries?.find(open) ??
+    (await storedExpiries(context, symbol)).find(open);
+  return next === undefined
     ? null
-    : { closing, read: { expiry, reads } };
+    : readWithoutChain(context, { ...input, expiry: next }, reads, now);
 };
 
 // The model prices of past quotes, once per read and dividend yield.

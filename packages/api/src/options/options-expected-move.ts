@@ -118,12 +118,19 @@ const buildNotes = (
   return result;
 };
 
-const basisDescription = (basis: ExpectedMoveBasis): string => {
+const basisDescription = (
+  basis: ExpectedMoveBasis,
+  ivStrike: number | null
+): string => {
   if (basis === "atm_straddle_mid")
     return "1σ expected move = ATM straddle midpoint × √(π/2) (~1.253×); breakeven = ±1× straddle.";
   if (basis === "atm_straddle_last")
     return "1σ expected move = ATM straddle (using last trade where two-sided quotes are absent) × √(π/2) (~1.253×).";
-  return "Estimated from spot × ATM IV × √T (ACT/365 to the NYSE close); no two-sided ATM straddle quotes available.";
+  const iv =
+    ivStrike === null
+      ? "ATM IV"
+      : `IV of strike ${ivStrike} (the nearest with one)`;
+  return `Estimated from spot × ${iv} × √T (ACT/365 to the NYSE close); no two-sided ATM straddle quotes available.`;
 };
 
 const quoteEnvelope = (chain: OptionsChainOutput) => ({
@@ -276,11 +283,10 @@ export const computeOptionsExpectedMove = (
     ...quoteEnvelope(chain),
     band,
     notes: buildNotes(
-      `${basisDescription(band.basis)}${
-        band.atmStrike === pair.strike
-          ? ""
-          : ` The IV is of strike ${band.atmStrike}, the nearest with one.`
-      }`,
+      basisDescription(
+        band.basis,
+        band.atmStrike === pair.strike ? null : band.atmStrike
+      ),
       chain.notes
     ),
     unavailableReason: null,

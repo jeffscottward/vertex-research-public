@@ -671,7 +671,7 @@ const closedQuotesMessage = (
   if (used.has("offHours"))
     return "Quotes from outside the regular stock session, not closing quotes";
   return closing?.listed?.length
-    ? "Listed contracts only: IBKR sent no quotes for them"
+    ? "Listed contracts only: no IBKR quotes in this answer"
     : null;
 };
 

@@ -468,7 +468,7 @@ describe("mergeOptionsChain with closing quotes", () => {
     ]);
     expect(chain.expiriesSources).toEqual(["quantdata", "ibkr"]);
     expect(chain.sources[1]).toEqual({
-      message: "Listed contracts only: IBKR sent no quotes for them",
+      message: "Listed contracts only: no IBKR quotes in this answer",
       source: "ibkr",
       status: "used",
     });
