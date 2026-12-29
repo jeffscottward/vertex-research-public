@@ -2897,7 +2897,7 @@ class OrderMarketTest(unittest.TestCase):
                    {"rules": {32: CENT, 109: [(-1.0, 0.01), (0.0, 0.05)]}}, {"rules": {32: [(0.0, 0.02)], 109: PENNY}},
                    {"exchanges": "AMEX,CBOE", "rule_ids": "109,109"}, {"exchanges": "SMART", "rule_ids": "32"},
                    {"exchanges": "SMART,IBUSOPT", "rule_ids": "32,32"}, {"rule_ids": "32"},
-                   {"rule_ids": "32,109,109"}, {"exchanges": "SMART,CBOE,CBOE", "rule_ids": "32,x,109"},
+                   {"rule_ids": "32,109,109"}, {"exchanges": "SMART,CBOE,CBOE", "rule_ids": "32,109,109"},
                    {"exchanges": "SMART,", "rule_ids": "32,32"}, {"rule_ids": "x,109,109,32,32"}, {"rule_ids": "32,109,,32,32"},
                    {"exchanges": None, "rule_ids": None}):
             svc, gw, _c = order_market_service(slow={"reqMarketRule": (0, False)}, **kw)

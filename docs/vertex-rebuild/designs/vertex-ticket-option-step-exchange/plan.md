@@ -59,16 +59,18 @@ Only the lookup in the service changes. The response schema, the API and the tic
    - a smaller step does not divide the largest one in any band, for example $0.02 and $0.05.
 4. A share order keeps the rule of `SMART`, as today.
 
-An unknown step writes a log line with the symbol, and with the venue and rule lists when IBKR answered. For a single order
-the panel then says "Price step unknown". For a single order and for a combo with such a leg it says "No suggested prices".
-Both give the reason "IBKR sent no value", also when the steps do not divide. No such class was found, so the text stays.
+An unknown step writes a log line with the symbol, and with the venue and rule lists or, after a failed request, the error
+kind. For a single order the panel then says "Price step unknown". For a single order and for a combo with such a leg it
+suggests no prices. The reason it gives for the step is "IBKR sent no value", also when the steps do not divide. No such
+class was found, so the text stays.
 
 ### Effects in the ticket
 
 - **Single option.** $4.15 on a $0.10 step shows "$4.15 does not fit the $0.10 price step. IBKR can refuse it. Nearest
   prices that fit: $4.10 and $4.20." The suggested prices are multiples of the step.
-- **More notes at the start.** The Close, Buy and Sell dialogs fill in the mark ± 5%, rounded to one cent. That price often
-  does not fit a $0.05 or $0.10 step, so the note often shows when a dialog opens. The dialog does not change the price.
+- **More notes at the start.** The Close dialog fills in the mark ± 5%, and the Buy and Sell dialogs fill in the mark, each
+  rounded to one cent. That price often does not fit a $0.05 or $0.10 step, so the note often shows when a dialog opens.
+  The dialog does not change the price.
 - **Combo.** The suggestions use the largest leg step, each at the ask of that leg. The market checks design chose this
   rule ("Price rules", "Combos"). Until now it had no effect, because each step was $0.01. Example, a call spread with
   legs at 3.10/3.20 and 2.55/2.60 (net 0.50 to 0.65):
@@ -113,8 +115,6 @@ release. The choices:
 |IBKR adds a venue without a rule id, or changes a step|Unknown until IBKR sends it (log line), or the old step for at most 48 hours (a 24 h cache of the rule, then one of the contract; both exist today)|
 
 ## Files
-
-Items 1 and 2 are one commit.
 
 1. `infra/quant-vps/history/vertex_history.py` (modify):
    - `order_market_rules(details, option)` gives the list of rule ids to read, or `None`. It replaces `smart_market_rule`.
