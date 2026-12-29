@@ -579,6 +579,33 @@ const withKeptClosingQuotes = <Data extends OptionsClosingSnapshot | null>(
   return all;
 };
 
+// One read of the source; never rejects. Kept closing quotes stand in for a failed or busy one.
+const askClosingQuotes = async (
+  context: ApiContext,
+  symbol: string,
+  expiry: string,
+  key: string
+): Promise<ClosingQuotesRead> => {
+  try {
+    const data = await closingSource(context)?.read(symbol, expiry);
+    return data?.expiry === expiry
+      ? { data: withKeptClosingQuotes(key, data), status: "ok" }
+      : { message: "IBKR answered for another expiry", status: "failed" };
+  } catch (error) {
+    const kept = withKeptClosingQuotes(key, null);
+    if (kept !== null) return { data: kept, status: "ok" };
+    if (error instanceof OptionsChainSourceBusy) return { status: "busy" };
+    return {
+      message:
+        error instanceof OptionsChainSourceError ||
+        error instanceof OptionsChainSourceOff
+          ? error.message
+          : "IBKR request failed",
+      status: "failed",
+    };
+  }
+};
+
 // IBKR's closing quotes of one expiry. Requests for the same ones share one read; an answer without
 // quotes and a failure are not kept. The session is part of the key: a new one starts fresh.
 const readClosingQuotes = async (
@@ -601,28 +628,11 @@ const readClosingQuotes = async (
     if (closingCache.get(key) === hit) closingCache.delete(key);
     return { status: "busy" };
   }
-  const value = (async (): Promise<ClosingQuotesRead> => {
-    try {
-      const data = await closingSource(context)?.read(symbol, expiry);
-      return data?.expiry === expiry
-        ? { data: withKeptClosingQuotes(key, data), status: "ok" }
-        : { message: "IBKR answered for another expiry", status: "failed" };
-    } catch (error) {
-      const kept = withKeptClosingQuotes(key, null);
-      // After the open the page asks again and gets the live chain.
-      if (kept !== null && !lastUsSession(clock()).running)
-        return { data: kept, status: "ok" };
-      if (error instanceof OptionsChainSourceBusy) return { status: "busy" };
-      return {
-        message:
-          error instanceof OptionsChainSourceError ||
-          error instanceof OptionsChainSourceOff
-            ? error.message
-            : "IBKR request failed",
-        status: "failed",
-      };
-    }
-  })();
+  // When the next session opened during the read, the page asks again and gets the live chain.
+  const value = askClosingQuotes(context, symbol, expiry, key).then(
+    (answer): ClosingQuotesRead =>
+      lastUsSession(clock()).running ? { status: "busy" } : answer
+  );
   const entry = { expiresAt: now.getTime() + CLOSING_CACHE_TTL_MS, value };
   keep(closingCache, key, entry);
   const read = await value;

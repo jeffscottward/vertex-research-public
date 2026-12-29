@@ -1307,14 +1307,21 @@ describe("optionsChain source fallback", () => {
       const offHoursAt = "2026-11-05T21:03:00.000Z";
       expect(await at(offHoursAt, { offHoursAt })).toEqual(["offHours", 1.8]);
       expect(closing.read).toHaveBeenCalledTimes(7);
-      // A read that ends after the next open is busy: the page asks again for the live chain.
-      closing.read.mockImplementation(async () => {
-        now = new Date("2026-11-06T14:30:05.000Z");
-        throw new OptionsChainSourceBusy("open");
-      });
-      now = new Date("2026-11-06T14:29:55.000Z");
-      const crossing = await api.optionsChain.chain(closingInput);
-      expect(crossing.closingQuotes?.pending).toBe(true);
+      expect(await at("2026-11-05T22:00:00.000Z", {})).toEqual([
+        "closing",
+        1.8,
+      ]);
+      // A read that ends after the next open: the page asks again for the live chain, whatever IBKR sent.
+      for (const next of [closingData(), new Error("down")]) {
+        closing.read.mockImplementation(async () => {
+          now = new Date("2026-11-06T14:30:05.000Z");
+          if (next instanceof Error) throw next;
+          return next;
+        });
+        now = new Date("2026-11-06T14:29:55.000Z");
+        const crossing = await api.optionsChain.chain(closingInput);
+        expect(crossing.closingQuotes?.pending).toBe(true);
+      }
     });
 
     it("reads them once for simultaneous requests and keeps a complete answer 15 minutes", async () => {

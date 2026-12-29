@@ -28,6 +28,10 @@ A third code review of commit `c1bfb8140` had no blocker. Fixed: kept closing qu
 the page asks again after 60 s when the newest read was not complete. Not changed: a few kept closing quotes hide a fuller
 set of quotes from before the open. A true closing quote goes first; the other strikes show the stored or Yahoo quote.
 
+A fourth code review of commit `3e6841e48` had no blocker. Fixed: every read that ends after the next open makes the page
+ask again, with a test that fails without this check. Not changed: a request that waits 17 s for the read of another
+request answers "loading"; the page then asks again.
+
 ## Contested
 
 | Finding | Reviewer | Reason |
