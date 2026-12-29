@@ -804,10 +804,14 @@ const readWithoutChain = async (
     return readWithoutChain(context, { ...input, expiry: next }, reads, now);
   const stored = (await storedExpiries(context, symbol, now)).find(open);
   if (stored === undefined) return null;
-  // IBKR did not answer just now: the page asks it again.
+  // IBKR is busy, or the page did not ask for its quotes yet: the page asks (again). A failed read keeps
+  // its reason.
   const later = { quoteFallback: "stored", symbol };
   return {
-    closing: await readClosing(context, later, stored, now),
+    closing:
+      quoteFallback === "closing" && closing?.read?.status === "failed"
+        ? closing
+        : await readClosing(context, later, stored, now),
     read: { expiry: stored, reads },
   };
 };

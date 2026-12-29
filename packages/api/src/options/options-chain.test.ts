@@ -1564,9 +1564,9 @@ describe("optionsChain source fallback", () => {
     it("goes on to the next open expiry of IBKR, or else of the stored chain", async () => {
       // 13:30 on an early-close day: IBKR's nearest expiry is still that day.
       const now = new Date("2026-11-27T18:30:00.000Z");
-      let busy = false;
+      let error: Error | null = null;
       const closing = closingFake(async (_symbol, expiry) => {
-        if (busy) throw new OptionsChainSourceBusy("busy");
+        if (error !== null) throw error;
         return closingData({
           expiries: ["2026-11-27", "2026-12-04"],
           expiry: expiry ?? "2026-11-27",
@@ -1594,7 +1594,7 @@ describe("optionsChain source fallback", () => {
       expect(first.rows).toHaveLength(3);
       // The closed one is still shown when the user asks for it.
       expect(asked.expiry).toBe("2026-11-27");
-      busy = true;
+      error = new OptionsChainSourceBusy("busy");
       start();
       const store = storeFake(async () => ({
         ...storedRead,
@@ -1623,6 +1623,13 @@ describe("optionsChain source fallback", () => {
       }
       // One wait for IBKR per request.
       expect(closing.read).toHaveBeenCalledTimes(2);
+      // A failure is not asked again and says why.
+      error = new OptionsChainSourceError("UNAVAILABLE", "IBKR is down");
+      const { closingQuotes, expiry } =
+        await withStore(store).optionsChain.chain(closingInput);
+      expect(expiry).toBe("2026-12-11");
+      expect(closingQuotes?.pending).toBe(false);
+      expect(closingQuotes?.message).toContain("IBKR is down");
       const old = storeFake(async () => {
         const read = await store.readSnapshot({ underlying: "DEMO" });
         return {
