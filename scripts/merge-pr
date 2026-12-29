@@ -5,7 +5,7 @@
 # When two jobs merge on their own, the slower one loses the race, must update and
 # rerun CI, and can lose again. GitHub's merge queue is not offered for this
 # user-owned repository (a merge_queue ruleset is refused with HTTP 422), so this
-# script serializes merges through the firstmate claim
+# script serializes merges through the Chief claim
 # branch:<repo>:<base> (card vertex-base-merge-serialization, 2026-11-12).
 #
 # Usage: scripts/merge-pr <pr> --card <card> --head <reviewed-sha>
@@ -53,7 +53,7 @@ usage() {
 }
 
 pr=""
-card="${FM_CARD:-}"
+card="${MC_CARD:-${FM_CARD:-}}"
 repo_arg=""
 expected_head=""
 wait_minutes=0
@@ -216,42 +216,42 @@ base_path=${base//\//%2F}
 resource="branch:$repo_name:$base"
 deadline=$(($(date +%s) + wait_minutes * 60))
 
-# Same-host runs (including two from the same card, which fm treats as a renewal)
+# Same-host runs (including two from the same card, which mc treats as a renewal)
 # serialize on a local lock first; the kernel drops it if the process dies.
 if command -v flock >/dev/null; then
   lock_file="${XDG_RUNTIME_DIR:-/tmp}/merge-pr-$repo_name-${base//\//_}.lock"
   exec 9>"$lock_file"
   flock -w "$((wait_minutes * 60))" 9 || die "another merge-pr run holds $lock_file" 4
 else
-  log "flock not found; relying on the fm claim alone"
+  log "flock not found; relying on the mc claim alone"
 fi
 
-# fm matches resources by lowercase prefix; only this exact manual claim counts.
-held_before=$(fm claims "$resource" --json |
+# mc matches resources by lowercase prefix; only this exact manual claim counts.
+held_before=$(mc claims "$resource" --json |
   jq -r --arg card "$card" --arg resource "${resource,,}" \
     'any(.[]; .card == $card and (.resource | ascii_downcase) == $resource and ((.auto // false) | not))') \
-  || die "fm claims failed"
+  || die "mc claims failed"
 claimed=false
 release() {
   if [[ -n "$pause_pid" ]]; then kill "$pause_pid" 2>/dev/null || true; fi
   if [[ "$claimed" == true && "$held_before" == false ]]; then
-    fm release "$card" "$resource" >/dev/null || log "fm release failed; run: fm release $card $resource"
+    mc release "$card" "$resource" >/dev/null || log "mc release failed; run: mc release $card $resource"
   fi
 }
 trap release EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-# Takes or renews the claim. Exit code 4 from fm means another live card holds it.
+# Takes or renews the claim. Exit code 4 from mc means another live card holds it.
 claim() {
   set +e
-  claim_out=$(fm claim "$card" "$resource" 2>&1)
+  claim_out=$(mc claim "$card" "$resource" 2>&1)
   claim_rc=$?
   set -e
 }
 claim_errors=0
 while true; do
-  # Set first, so a signal or an fm crash during the claim still releases whatever
+  # Set first, so a signal or an mc crash during the claim still releases whatever
   # it took; releasing a claim the card does not hold does nothing.
   claimed=true
   claim
@@ -260,7 +260,7 @@ while true; do
     claim_errors=$((claim_errors + 1))
     if ((claim_errors >= 3)); then
       echo "$claim_out" >&2
-      die "fm claim failed (exit $claim_rc)"
+      die "mc claim failed (exit $claim_rc)"
     fi
     pause "$retry_seconds"
     continue
@@ -281,12 +281,12 @@ beat() {
   local now attempt
   now=$(date +%s)
   if [[ "${2:-}" == force ]] || ((now - last_beat >= beat_seconds)); then
-    fm beat "$card" "merge-pr #$pr: $1" >/dev/null || log "fm beat failed"
+    mc beat "$card" "merge-pr #$pr: $1" >/dev/null || log "mc beat failed"
     for attempt in 1 2 3; do
       claim
       ((claim_rc != 0)) || break
       ((claim_rc != 4)) || die "lost $resource: $claim_out" 6
-      ((attempt < 3)) || die "fm claim keeps failing (exit $claim_rc): $claim_out"
+      ((attempt < 3)) || die "mc claim keeps failing (exit $claim_rc): $claim_out"
       pause "$retry_seconds"
     done
     last_beat=$now
