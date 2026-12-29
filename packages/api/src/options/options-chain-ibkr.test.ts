@@ -512,6 +512,7 @@ describe("createIbkrOptionsQuoteSource", () => {
 });
 
 describe("createIbkrClosingQuoteSource", () => {
+  const BEFORE_OPEN = "2026-11-05T14:00:00Z";
   const closingFor = (respond: () => Response) => {
     const doFetch = vi.fn<DeployStatusFetch>(async () => respond());
     return {
@@ -586,13 +587,66 @@ describe("createIbkrClosingQuoteSource", () => {
     expect((await source.read("DEMO", "2026-11-06")).quotes).toHaveLength(1);
   });
 
-  it("is busy while the options still trade, and empty when nobody quoted them", async () => {
+  it("gives live rows with the time of the read, never as closing quotes", async () => {
+    // Before the open and for minutes after the close IBKR marks every row live.
     const live = closingFor(() =>
-      json(document({ quotes: [quote(), frozen({ error: "timeout" })] }))
+      json(
+        document({
+          complete: false,
+          fetchedAt: BEFORE_OPEN,
+          quotes: [
+            quote(),
+            quote({ ask: 0.05, bid: null, right: "P", strike: 50 }),
+            quote({ ask: null, strike: 60 }),
+            quote({ dataType: "delayed", strike: 70 }),
+            frozen({ error: "timeout", strike: 80 }),
+          ],
+        })
+      )
     );
-    expect(
-      await failure(live.source.read("DEMO", "2026-11-06"))
-    ).toBeInstanceOf(OptionsChainSourceBusy);
+    const read = await live.source.read("DEMO", "2026-11-06");
+    expect(read).toMatchObject({
+      complete: false,
+      offHoursAt: BEFORE_OPEN,
+    });
+    // Without a strike quoted on both sides a missing bid stays unknown.
+    expect(read.quotes).toEqual([
+      { ask: 1.42, bid: 1.38, right: "call", strike: 100 },
+    ]);
+    // IBKR changes the rows from live to frozen one by one: the larger group counts.
+    const mixed = async (live: number, closed: number) => {
+      const row = (_: unknown, index: number) => ({ strike: 90 + index });
+      const { source } = closingFor(() =>
+        json(
+          document({
+            fetchedAt: BEFORE_OPEN,
+            quotes: [
+              ...Array.from({ length: live }, row).map((item) => quote(item)),
+              ...Array.from({ length: closed }, row).map((item) =>
+                frozen(item)
+              ),
+            ],
+          })
+        )
+      );
+      const data = await source.read("DEMO", "2026-11-06");
+      return [data.offHoursAt === undefined, data.quotes.length];
+    };
+    expect(await mixed(3, 1)).toEqual([false, 3]);
+    expect(await mixed(2, 2)).toEqual([true, 2]);
+    expect(await mixed(1, 3)).toEqual([true, 3]);
+  });
+
+  it("is busy when live rows are from inside the session", async () => {
+    const { source } = closingFor(() =>
+      json(document({ fetchedAt: "2026-11-04T14:30:04Z", quotes: [quote()] }))
+    );
+    expect(await failure(source.read("DEMO", "2026-11-06"))).toBeInstanceOf(
+      OptionsChainSourceBusy
+    );
+  });
+
+  it("is empty when nobody quoted the contracts", async () => {
     const none = closingFor(() =>
       json(document({ quotes: [frozen({ error: "timeout" })] }))
     );

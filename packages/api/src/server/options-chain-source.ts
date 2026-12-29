@@ -105,6 +105,9 @@ export type OptionsClosingQuote = Readonly<{
 }>;
 
 export type OptionsClosingSnapshot = Readonly<{
+  // Set when the source marks the quotes as current instead of closing: the time they were read
+  // (ISO-8601 UTC). They are quotes outside the regular session, never closing quotes.
+  offHoursAt?: string;
   // False: strikes are missing because the time of the request ended.
   complete: boolean;
   expiry: string;

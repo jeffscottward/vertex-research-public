@@ -60,6 +60,7 @@ import {
   type OptionsChainSourceErrorCode,
   OptionsChainSourceOff,
   type OptionsClosingQuoteSource,
+  type OptionsClosingSnapshot,
   type OptionsOpenInterestSnapshot,
   type OptionsOpenInterestSource,
   type OptionsQuoteSource,
@@ -75,7 +76,7 @@ import { buildOptionsSpread, type StoredCloses } from "./options-spread.ts";
 // another has a chain: Quant Data alone can serve it (without bid and ask). optionsChain.chain can take
 // bid and ask from the stored chain snapshots, only when the caller asks for it: IBKR's of the last
 // session while the market is closed, or any when Yahoo has none. With quoteFallback "closing" it also
-// reads IBKR's closing quotes while the market is closed, and shows them first. Operator-only. Nothing here can
+// reads IBKR's closing quotes (or its quotes of that moment) while the market is closed, and shows them first. Operator-only. Nothing here can
 // place, change or cancel orders.
 
 const CACHE_TTL_MS = 60_000;
@@ -143,6 +144,9 @@ let clock = systemClock;
 const cache = new Map<string, CacheEntry>();
 const nasdaqCache = new Map<string, NasdaqCacheEntry>();
 const closingCache = new Map<string, ClosingCacheEntry>();
+// The last closing quotes by the same key, until the next session starts: before the open IBKR no longer
+// sends them.
+const closedQuotes = new Map<string, OptionsClosingSnapshot>();
 // The model prices of a cached read: the math blocks the server for a fraction of a second on the
 // largest chains, so it runs once per read and not once per view.
 const modelPrices = new WeakMap<ChainRead, ChainModelPrices>();
@@ -169,6 +173,7 @@ export const setOptionsChainForTesting = (options: Injected = {}): void => {
   cache.clear();
   nasdaqCache.clear();
   closingCache.clear();
+  closedQuotes.clear();
 };
 
 const outcome = async <Data>(
@@ -375,10 +380,11 @@ const readChain = (
   now: Date
 ): Promise<ChainRead> => {
   // The configured sources are part of the key: an answer built without a source is never
-  // served to a request that has it.
+  // served to a request that has it. So is the session: IBKR sends live quotes only while it runs.
   const key = [
     symbol,
     expiry ?? "nearest",
+    lastUsSession(now).running ? "open" : "closed",
     context.marketHistory?.url ?? "",
     context.quantData?.baseUrl ?? "",
   ].join("|");
@@ -535,6 +541,72 @@ const closedSession = (
     : session;
 };
 
+// The oldest entries leave a map that is over the limit; a set entry counts as new.
+const keep = <Value>(map: Map<string, Value>, key: string, value: Value) => {
+  map.delete(key);
+  map.set(key, value);
+  for (const oldest of map.keys()) {
+    if (map.size <= CACHE_MAX_ENTRIES) break;
+    map.delete(oldest);
+  }
+};
+
+// The closing quotes read so far for this key, with those of `data`: they do not change during the night, so
+// an answer with fewer strikes takes nothing away. `data` null: the read failed. Quotes of this moment and
+// empty answers count only when no closing quotes are kept.
+const withKeptClosingQuotes = <Data extends OptionsClosingSnapshot | null>(
+  key: string,
+  data: Data
+): Data | OptionsClosingSnapshot => {
+  const kept = closedQuotes.get(key);
+  if (
+    data === null ||
+    data.offHoursAt !== undefined ||
+    data.quotes.length === 0
+  )
+    return kept ?? data;
+  const quotes = new Map(
+    [...(kept?.quotes ?? []), ...data.quotes].map((quote) => [
+      `${quote.right}|${quote.strike}`,
+      quote,
+    ])
+  );
+  const all: OptionsClosingSnapshot = {
+    complete: data.complete,
+    expiry: data.expiry,
+    quotes: [...quotes.values()],
+  };
+  keep(closedQuotes, key, all);
+  return all;
+};
+
+// One read of the source; never rejects. Kept closing quotes stand in for a failed or busy one.
+const askClosingQuotes = async (
+  context: ApiContext,
+  symbol: string,
+  expiry: string,
+  key: string
+): Promise<ClosingQuotesRead> => {
+  try {
+    const data = await closingSource(context)?.read(symbol, expiry);
+    return data?.expiry === expiry
+      ? { data: withKeptClosingQuotes(key, data), status: "ok" }
+      : { message: "IBKR answered for another expiry", status: "failed" };
+  } catch (error) {
+    const kept = withKeptClosingQuotes(key, null);
+    if (kept !== null) return { data: kept, status: "ok" };
+    if (error instanceof OptionsChainSourceBusy) return { status: "busy" };
+    return {
+      message:
+        error instanceof OptionsChainSourceError ||
+        error instanceof OptionsChainSourceOff
+          ? error.message
+          : "IBKR request failed",
+      status: "failed",
+    };
+  }
+};
+
 // IBKR's closing quotes of one expiry. Requests for the same ones share one read; an answer without
 // quotes and a failure are not kept. The session is part of the key: a new one starts fresh.
 const readClosingQuotes = async (
@@ -557,31 +629,13 @@ const readClosingQuotes = async (
     if (closingCache.get(key) === hit) closingCache.delete(key);
     return { status: "busy" };
   }
-  const value = (async (): Promise<ClosingQuotesRead> => {
-    try {
-      const data = await closingSource(context)?.read(symbol, expiry);
-      return data?.expiry === expiry
-        ? { data, status: "ok" }
-        : { message: "IBKR answered for another expiry", status: "failed" };
-    } catch (error) {
-      if (error instanceof OptionsChainSourceBusy) return { status: "busy" };
-      return {
-        message:
-          error instanceof OptionsChainSourceError ||
-          error instanceof OptionsChainSourceOff
-            ? error.message
-            : "IBKR request failed",
-        status: "failed",
-      };
-    }
-  })();
+  // When the next session opened during the read, the page asks again and gets the live chain.
+  const value = askClosingQuotes(context, symbol, expiry, key).then(
+    (answer): ClosingQuotesRead =>
+      lastUsSession(clock()).running ? { status: "busy" } : answer
+  );
   const entry = { expiresAt: now.getTime() + CLOSING_CACHE_TTL_MS, value };
-  closingCache.delete(key);
-  closingCache.set(key, entry);
-  for (const oldest of closingCache.keys()) {
-    if (closingCache.size <= CACHE_MAX_ENTRIES) break;
-    closingCache.delete(oldest);
-  }
+  keep(closingCache, key, entry);
   const read = await value;
   if (read.status === "ok" && read.data.quotes.length > 0) {
     if (!read.data.complete) entry.expiresAt = now.getTime() + CACHE_TTL_MS;
@@ -617,7 +671,11 @@ const readClosing = async (
   return {
     quotes:
       read.status === "ok"
-        ? { quotes: read.data.quotes, sessionDate: session.day }
+        ? {
+            offHoursAt: read.data.offHoursAt,
+            quotes: read.data.quotes,
+            sessionDate: session.day,
+          }
         : null,
     read,
     session,
@@ -651,7 +709,10 @@ const withPastQuotes = (
       closing?.read?.status === "ok"
         ? pastPricesOf(merged, closing.read, {
             quotes: closing.read.data.quotes,
-            snapshotAt: closing.session.close,
+            snapshotAt:
+              closing.read.data.offHoursAt === undefined
+                ? closing.session.close
+                : new Date(closing.read.data.offHoursAt),
             // IBKR's underlying price of that answer is from after hours.
             spot: null,
           })

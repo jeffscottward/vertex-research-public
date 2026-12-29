@@ -70,6 +70,10 @@ moment no longer share one temporary cache file, and /tape answers after a contr
 at prices that volumeByPrice leaves out (more than 200), and names the first second of the window and of the covered
 trade stream. Prints get their side and their count per second and price on arrival, so the limit of 50,000 prints
 per answer is gone.
+1.13.0 (card vertex-options-chain-unlisted-strikes): /option-chain asks only for strikes that IB lists for the asked
+expiry (reqContractDetails without a strike, kept for the New York day per expiry and IB session). Before, it took the
+strikes nearest the price from the list of all expiries together, and most of them did not exist for a far expiry (IB
+code 200). Released together with 1.14.0.
 1.14.0 (card vertex-ticket-option-step-exchange): increments of an option leg in /order-market come from the rules of
 all its exchanges, not from the SMART rule, which says $0.01 at every price also for classes quoted in $0.05 or $0.10.
 
@@ -247,6 +251,11 @@ OPTION_FIRST_WAVE_SECONDS, OPTION_NEXT_WAVE_SECONDS = 5.0, 3.0
 OPTION_UNDERLYING_SECONDS = 4.0
 # One budget per /option-chain request: lock, spacing, lookups, both snapshot waves. The consumer waits 15 s.
 OPTION_DEADLINE = 14.0
+# The strikes of one expiry (1.13.0): the chain definition has the strikes of all expiries together, and most of them do
+# not exist for a far expiry (SPY 2027-02-19: 12 of the 60 nearest, 2026-12-28). IB sends the list of one expiry in 0.1 to
+# 2.1 s, and lists that follow each other only one per 5 s. The first wave waits STRIKE_LIST_WAIT_SECONDS for it:
+# a request of one wave has no later one in which a late list could count. A list that did not arrive is asked for again after STRIKE_LIST_RETRY_SECONDS.
+STRIKE_LIST_WAIT_SECONDS, STRIKE_LIST_MARGIN_SECONDS, STRIKE_LIST_RETRY_SECONDS = 2.0, 0.25, 30
 OPTION_CLOSE_ZONE, OPTION_CLOSE_HOUR = "America/New_York", 16  # an expiry counts until its 16:00 New York close
 OPTION_SUBSCRIPTION_CODES = {354, 10089, 10090, 10091, 10167, 10168}  # market data not subscribed (for the API)
 # Warnings IB addresses to one snapshot request and may still follow with prices: they are recorded, they do not end
@@ -1667,6 +1676,27 @@ class _Holder:
         self.error = None
 
 
+class StrikeList(_Holder):
+    """The strikes of one expiry, from the ContractDetails rows of its calls. `strikes` stays None until IB has sent
+    all rows; an empty or refused list also leaves it None."""
+
+    def __init__(self, at, req_id):
+        super().__init__()
+        self.at, self.req_id, self.strikes = at, req_id, None
+
+    def settle(self, trading_class, expiry):
+        if self.strikes is not None or not self.done.is_set() or self.error is not None:
+            return self.strikes
+        strikes = set()
+        for contract in (row.contract for row in self.rows):
+            if contract.tradingClass == trading_class and (contract.lastTradeDateOrContractMonth or "")[:8] == expiry:
+                strike = option_price(contract.strike)
+                if strike:
+                    strikes.add(strike)
+        self.rows, self.strikes = [], sorted(strikes) or None
+        return self.strikes
+
+
 class DepthBook(_Holder):
     """Order book of one reqMktDepth subscription. Per side, levels by position (0 = best)."""
 
@@ -2436,6 +2466,7 @@ class IbGateway:
         self.providers = None  # (fetched at, [{code, name}])
         self.providers_rid = None
         self.option_defs = {}  # (symbol, conId) -> (fetched at, option chain definition)
+        self.strike_lists = {}  # (symbol, conId, trading class, expiry, New York day) -> StrikeList
         self.increments = {}  # contract key -> (fetched at, price increments)
         self.market_rules = {}  # market rule id -> (fetched at, price increments)
         self.market_rule_pending = None  # (rule id, request id) of the one rule request that waits
@@ -2978,10 +3009,38 @@ class IbGateway:
         self.option_defs[dkey] = (self.clock(), definition)
         return definition
 
+    def _listed_strikes(self, inst, info, definition, expiry, wait=0.0):
+        """The strikes IB lists for one expiry, ascending, kept for the New York day (exchanges add strikes overnight);
+        None while they are not known. The
+        first call asks IB and returns None; a later one waits at most `wait` seconds for the answer, which also counts
+        when it comes after the request that asked has ended. One caller at a time (HistoryService.option_lock)."""
+        trading_class, now = definition["tradingClass"], self.clock()
+        day = datetime.fromtimestamp(now, tz=option_zone()).strftime("%Y%m%d")
+        key = (inst["symbol"], info["conId"], trading_class, expiry, day)
+        held = self.strike_lists.get(key)
+        if held is not None:
+            if held.done.is_set() or (wait > 0 and held.done.wait(wait)):
+                with self.holders_lock:
+                    self.holders.pop(held.req_id, None)
+            strikes = held.settle(trading_class, expiry)
+            if 0 <= now - held.at < (CONTRACT_TTL if strikes else STRIKE_LIST_RETRY_SECONDS):
+                return strikes
+        with self.holders_lock:
+            for old in [k for k, v in self.strike_lists.items() if k == key or now - v.at >= CONTRACT_TTL]:
+                self.holders.pop(self.strike_lists.pop(old).req_id, None)
+            self.next_id += 1
+            req_id = self.next_id
+            self.holders[req_id] = self.strike_lists[key] = StrikeList(now, req_id)
+        # Every listed strike has a call and a put: the calls are enough, and half the rows.
+        self._client.reqContractDetails(req_id, self._option_spec(inst, definition, expiry, None, "C"))
+        return None
+
     def _option_spec(self, inst, definition, expiry, strike, right):
         spec = self._spec(dict(inst, secType="OPT", exchange="SMART", contractMonth=expiry))
         spec.lastTradeDateOrContractMonth = expiry
-        spec.strike, spec.right = strike, right
+        spec.right = right
+        if strike is not None:  # without one IB lists every strike
+            spec.strike = strike
         spec.multiplier, spec.tradingClass = definition["multiplier"] or "", definition["tradingClass"] or ""
         return spec
 
@@ -3063,6 +3122,7 @@ class IbGateway:
         if expiry is None:
             raise IbError("expiry_not_listed", "expiry %s is not listed for this symbol" % req["expiry"]
                           if req["expiry"] else "no listed expiry is still open")
+        self._listed_strikes(inst, info, definition, expiry)  # asked now, used below: it arrives meanwhile
         under = self._snapshots([self._resolved_spec(inst, info)], remaining, underlying_complete,
                                 self.underlying_wait)[0]
         price = underlying_price(under.prices)
@@ -3075,16 +3135,25 @@ class IbGateway:
             if under.timed_out:
                 raise IbError("timeout", "the underlying snapshot did not answer in time")
             raise IbError("ibkr_error", "no usable underlying price in the snapshot")
-        strikes = nearest_strikes(definition["strikes"], price, min(req["strikes"], OPTION_STRIKES_MAX))
-        if not strikes:
-            raise IbError("no_option_chain", "the option chain lists no strikes")
-        near = sorted(strikes, key=lambda strike: (abs(strike - price), strike))
-        waves = [sorted(near[start:start + OPTION_WAVE_STRIKES]) for start in range(0, len(near), OPTION_WAVE_STRIKES)]
-        quotes = []
-        for index, wave in enumerate(waves):
-            if index and remaining is not None and remaining() < OPTION_MIN_WINDOW:
+        count = min(req["strikes"], OPTION_STRIKES_MAX)
+        # The wait for the strike list never takes the time of the first wave: that one needs OPTION_MIN_WINDOW, and a
+        # wait ends a little late.
+        list_wait = min(STRIKE_LIST_WAIT_SECONDS, STRIKE_LIST_WAIT_SECONDS if remaining is None
+                        else remaining() - OPTION_MIN_WINDOW - STRIKE_LIST_MARGIN_SECONDS)
+        asked, listed = {}, None  # asked: strike -> its rows
+        while True:
+            # The list of this expiry can arrive between two waves: from then on only its strikes count, also when the
+            # New York day ends before the next wave.
+            listed = listed or self._listed_strikes(inst, info, definition, expiry, 0.0 if asked else list_wait)
+            strikes = nearest_strikes(listed or definition["strikes"], price, count)
+            if not strikes:
+                raise IbError("no_option_chain", "the option chain lists no strikes")
+            near = sorted(strikes, key=lambda strike: (abs(strike - price), strike))
+            wave = sorted([strike for strike in near if strike not in asked][:OPTION_WAVE_STRIKES])
+            if not wave or (asked and remaining is not None and remaining() < OPTION_MIN_WINDOW):
                 break
-            window = None if len(waves) == 1 else OPTION_NEXT_WAVE_SECONDS if index else OPTION_FIRST_WAVE_SECONDS
+            window = (None if len(near) <= OPTION_WAVE_STRIKES else
+                      OPTION_NEXT_WAVE_SECONDS if asked else OPTION_FIRST_WAVE_SECONDS)
             legs = [(strike, right) for strike in wave for right in ("C", "P")]
             try:
                 holders = self._snapshots([self._option_spec(inst, definition, expiry, strike, right)
@@ -3095,19 +3164,24 @@ class IbGateway:
                 if lost is not None:
                     raise lost  # the gateway went away: not a per-contract problem
             except Exception as e:
-                if not quotes:
+                if not asked:
                     raise
-                self.log("ib_option_wave_failed", symbol=req["symbol"], wave=index, kind=type(e).__name__)
+                self.log("ib_option_wave_failed", symbol=req["symbol"], asked=len(asked), kind=type(e).__name__)
                 break  # the rows of the waves before are good
             rows = [option_quote_row(strike, right, holder) for (strike, right), holder in zip(legs, holders)]
-            quotes += rows
+            for row in rows:
+                asked.setdefault(row["strike"], []).append(row)
             if all(row["error"] == "not_subscribed" for row in rows):
                 break
-        quotes.sort(key=lambda row: (row["strike"], row["right"]))
-        self.log("ib_option_chain", symbol=req["symbol"], expiry=expiry, strikes=len(strikes), snapshots=len(quotes) + 1)
+        quotes = [row for strike in strikes for row in asked.get(strike, [])]
+        self.log("ib_option_chain", symbol=req["symbol"], expiry=expiry, strikes=len(strikes),
+                 listed=None if listed is None else len(listed), snapshots=2 * len(asked) + 1)
+        # Unlisted strikes among the asked ones took the place of listed ones further from the price.
+        gaps = listed is None and len(strikes) == count and any(
+            row["error"] == "no_security_definition" for row in quotes)
         # A row that says "frozen" and has no price is an answer too: nobody quoted that contract at the close. A row
         # that is still live has no closing quote yet.
-        complete = len(quotes) == 2 * len(strikes) and all(
+        complete = not gaps and len(quotes) == 2 * len(strikes) and all(
             row["error"] == "no_security_definition"
             or (row["dataType"] == "frozen" and row["error"] in (None, "timeout")) for row in quotes)
         return {"expirations": definition["expirations"], "expiry": expiry,

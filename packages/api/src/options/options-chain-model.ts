@@ -57,7 +57,7 @@ export type PastQuotes = Readonly<{
   spot: number | null;
 }>;
 
-/** Model prices from past quotes alone (stored or closing), with their spot and time to expiry. */
+/** Model prices from past quotes alone (stored, closing or off-hours), with their spot and time to expiry. */
 export const pastModelPrices = (
   chain: OptionsChainOutput,
   { quotes, snapshotAt, spot }: PastQuotes
@@ -122,6 +122,8 @@ export const withModelPrices = (
   const bySource = {
     closing: past.closing ?? none,
     ibkr: prices.live,
+    // One read has closing or off-hours quotes, never both.
+    offHours: past.closing ?? none,
     stored: past.stored ?? none,
     yahoo: prices.delayed,
   } as const;

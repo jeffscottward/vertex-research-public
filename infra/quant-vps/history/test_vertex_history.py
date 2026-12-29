@@ -832,10 +832,12 @@ class FakeIbClient:
 
     def __init__(self, gw, md_mult=100, depth_script=None, ticks=None, depth_raises=None, min_tick=0.01,
                  slow=None, bars=None, providers=None, news=None, sec_def=None, quotes=None, tape_raises=None,
-                 tape_cancel_raises=False, exchanges="AMEX,SMART,CBOE", rule_ids="1,32,2", rules=None, details=None):
+                 tape_cancel_raises=False, exchanges="AMEX,SMART,CBOE", rule_ids="1,32,2", rules=None, details=None, listed=None):
         self.exchanges, self.rule_ids = exchanges, rule_ids  # ContractDetails.validExchanges and marketRuleIds
         self.rules = rules if rules is not None else {}  # market rule id -> [(lowEdge, increment)]; absent: silent
         self.details = details or {}  # "STK" or (strike, right) -> (code, message) | "silent" | "empty" | "twice"
+        # The strikes of one expiry: None = those of sec_def | a list | (code, message) | "silent"
+        self.listed = listed
         self.gw, self.md_mult, self.min_tick = gw, md_mult, min_tick
         self.tape_raises, self.tape_cancel_raises = tape_raises, tape_cancel_raises  # tick-by-tick sends that fail
         self.slow = slow or {}  # call name -> (fake seconds it takes, answers at all)
@@ -906,7 +908,21 @@ class FakeIbClient:
         if self.tape_cancel_raises:
             raise OSError("socket closed")
 
+    def _list_strikes(self, rid, spec):
+        """Contract details of an option without a strike: one row per listed strike."""
+        self.calls.append(("strikeList", rid, spec.symbol, spec.lastTradeDateOrContractMonth, spec.right,
+                           spec.tradingClass, spec.multiplier, spec.exchange))
+        if self.listed == "silent":
+            return
+        if isinstance(self.listed, tuple):
+            return self.gw.on_error(rid, *self.listed)
+        answer_list(self.gw, rid, spec, self.listed if self.listed is not None else sorted(
+            {strike for row in self.sec_def if row[1] == spec.tradingClass for strike in row[4]
+             if isinstance(strike, (int, float))}))
+
     def reqContractDetails(self, rid, spec):
+        if spec.secType == "OPT" and getattr(spec, "strike", None) is None:
+            return self._list_strikes(rid, spec)
         self.calls.append(("reqContractDetails", rid))
         if self._slow("reqContractDetails"):
             return
@@ -991,6 +1007,14 @@ class FakeIbClient:
         for bar in self.bars:
             self.gw.add_row(rid, bar)
         self.gw.finish(rid)
+
+
+def answer_list(gw, rid, spec, strikes):
+    for strike in strikes:
+        gw.add_row(rid, types.SimpleNamespace(contract=types.SimpleNamespace(
+            strike=strike, right=spec.right, tradingClass=spec.tradingClass,
+            lastTradeDateOrContractMonth=spec.lastTradeDateOrContractMonth)))
+    gw.finish(rid)
 
 
 def fake_gateway(**kw):
@@ -2153,9 +2177,10 @@ class OptionChainTest(unittest.TestCase):
         self.assertEqual((body["count"], body["fetchedAt"]), (6, vh.now_iso(c.t)))
         self.assertEqual(body["cache"], {"hit": False, "ageSeconds": 0, "ttlSeconds": 30, "stale": False})
         json.dumps(body, allow_nan=False)
-        # the IB flow: contract lookup, definition by conId, the underlying snapshot, then one wave of options
+        # the IB flow: contract lookup, definition by conId, the strikes of the expiry, the underlying snapshot, then
+        # one wave of options
         names = [call[0] for call in gw._client.calls]
-        self.assertEqual(names, ["reqContractDetails", "reqSecDefOptParams"] + ["reqMktData"] * 7)
+        self.assertEqual(names, ["reqContractDetails", "reqSecDefOptParams", "strikeList"] + ["reqMktData"] * 7)
         self.assertEqual(gw._client.calls[1][2:], ("SPY", "", "STK", 4242))
         under, first = snapshot_calls(gw)[0], snapshot_calls(gw)[1]
         self.assertEqual(under[6:], ("STK", "STK", "", None, None, "SMART", "USD", 4242))
@@ -2333,7 +2358,7 @@ class OptionChainTest(unittest.TestCase):
         svc, gw, _c = chain_service(quotes={"STK": (354, "Requested market data is not subscribed for U1234567")})
         status, body = svc.option_chain(q(symbol="SPY"))
         self.assertEqual((status, body["error"], body["ibkr_code"]), (502, "entitlement", 354))
-        self.assertEqual([call[0] for call in gw._client.calls][-2:], ["reqSecDefOptParams", "reqMktData"])  # no cancel
+        self.assertEqual([call[0] for call in gw._client.calls][-2:], ["strikeList", "reqMktData"])  # no cancel
         self.assertIn("[account]", body["message"])
         self.assertNotIn("U1234567", json.dumps(body))
         svc, gw, _c = chain_service(sec_def=(10197, "No market data during competing live session"))
@@ -2557,7 +2582,8 @@ class OptionChainTest(unittest.TestCase):
         def recorded(specs, *args, **kw):
             waves.append(sorted({getattr(spec, "strike", None) for spec in specs}))
             windows.append(kw.get("window"))
-            self.assertEqual(gw.holders, {})  # the wave before is closed: never more than 24 lines open
+            # the wave before is closed: never more than 24 lines open
+            self.assertFalse(any(isinstance(holder, vh.QuoteSnapshot) for holder in gw.holders.values()))
             return send(specs, *args, **kw)
 
         gw._snapshots = recorded
@@ -2621,7 +2647,7 @@ class OptionChainTest(unittest.TestCase):
             self.assertIs(regulatory, False)
             self.assertEqual(options, [])
         self.assertLessEqual({call[0] for call in gw._client.calls},
-                             {"reqContractDetails", "reqSecDefOptParams", "reqMktData", "cancelMktData"})
+                             {"reqContractDetails", "reqSecDefOptParams", "strikeList", "reqMktData", "cancelMktData"})
         self.assertFalse(hasattr(gw._client, "reqMarketDataType"))
 
     def test_cache_spacing_and_budget(self):
@@ -3134,28 +3160,28 @@ class OptionChainLoadTest(unittest.TestCase):
         svc, gw, _c = chain_service(sec_def=many)
         gw._client.default_quote = NOT_SUBSCRIBED
         self.assertEqual(svc.option_chain(q(symbol="SPY", strikes="12"))[0], 502)
-        self.assertEqual(counts(gw), (27, 25, 0))
+        self.assertEqual(counts(gw), (28, 25, 0))
         # the usual form of that case: the underlying is done on its prices, so it alone is cancelled
         svc, gw, _c = chain_service(sec_def=many, quotes={"STK": {4: 600.0, "md": 1, "end": False}})
         gw._client.default_quote = NOT_SUBSCRIBED
         self.assertEqual(svc.option_chain(q(symbol="SPY", strikes="12"))[0], 502)
-        self.assertEqual(counts(gw), (28, 25, 1))
+        self.assertEqual(counts(gw), (29, 25, 1))
         # every option request ended by IB with tickSnapshotEnd: no cancel
         svc, gw, _c = chain_service(sec_def=many)
         self.assertEqual(svc.option_chain(q(symbol="SPY", strikes="12"))[0], 200)
-        self.assertEqual(counts(gw), (27, 25, 0))
-        # the most one call can send: 2 lookups, 25 requests and 25 cancels, when the underlying gave a price but
+        self.assertEqual(counts(gw), (28, 25, 0))
+        # the most one wave can send: 3 lookups, 25 requests and 25 cancels, when the underlying gave a price but
         # no tickSnapshotEnd in its window and no option request was answered
         svc, gw, _c = chain_service(sec_def=many, quotes={"STK": {4: 600.0, "md": 1, "end": False}})
         gw._client.default_quote = "silent"
         status, body = svc.option_chain(q(symbol="SPY", strikes="12"))
         self.assertEqual((status, {row["error"] for row in body["quotes"]}), (200, {"timeout"}))
-        self.assertEqual(counts(gw), (52, 25, 25))
+        self.assertEqual(counts(gw), (53, 25, 25))
         cancelled = [call[1] for call in gw._client.calls if call[0] == "cancelMktData"]
         self.assertEqual(sorted(cancelled), sorted(call[1] for call in snapshot_calls(gw)))  # each id once
         # the underlying is closed (here: cancelled) before the first option request goes out
         names = [call[0] for call in gw._client.calls]
-        self.assertEqual(names[2:5], ["reqMktData", "cancelMktData", "reqMktData"])
+        self.assertEqual(names[3:6], ["reqMktData", "cancelMktData", "reqMktData"])
         # a gateway loss reported for all requests does not close them at IB: the open ones are cancelled
         svc, gw, _c = chain_service(quotes={"STK": SPY_QUOTE, (600.0, "C"): "silent", (602.5, "P"): "silent"})
         send = gw._client.reqMktData
@@ -3204,6 +3230,146 @@ class OptionChainLoadTest(unittest.TestCase):
              "error": "not_subscribed"}])
 
 
+class StrikeListTest(unittest.TestCase):
+    """1.13.0: only the strikes IB lists for the asked expiry (card vertex-options-chain-unlisted-strikes)."""
+
+    ALL = [("SMART", "SPY", "100", {"20270115", "20270219"}, {float(k) for k in range(300, 900)})]
+    LISTED = [float(k) for k in range(300, 900, 5)]
+    REFUSED = (200, "No security definition has been found for the request")
+
+    def gateway(self, listed=None, **kw):
+        """A gateway whose expiry lists a strike every 5 dollars; the contracts between them do not exist."""
+        quotes = {"STK": {4: 601.0, "md": 1}}
+        quotes.update({(strike, right): self.REFUSED for strike in self.ALL[0][4] if strike % 5 for right in "CP"})
+        frozen = {1: 1.0, 2: 1.2, "md": 2, "end": False}
+        gw = fake_gateway(sec_def=self.ALL, quotes=quotes, listed=self.LISTED if listed is None else listed, **kw)
+        gw._client.default_quote = frozen
+        return gw
+
+    def fetch(self, gw, strikes=60, expiry="20270219", remaining=None):
+        chain = gw.fetch_option_chain({"symbol": "SPY", "expiry": expiry, "strikes": strikes}, remaining)
+        return chain, sorted({row["strike"] for row in chain["quotes"]}), {row["error"] for row in chain["quotes"]}
+
+    def lists(self, gw):
+        return [call[2:] for call in gw._client.calls if call[0] == "strikeList"]
+
+    def test_only_listed_strikes_are_asked(self):
+        gw = self.gateway()
+        chain, strikes, errors = self.fetch(gw)
+        self.assertEqual((strikes, errors, chain["complete"]), (vh.nearest_strikes(self.LISTED, 601.0, 60), {None}, True))
+        self.assertEqual((len(chain["quotes"]), len(snapshot_calls(gw))), (120, 121))
+        self.assertEqual(self.lists(gw), [("SPY", "20270219", "C", "SPY", "100", "SMART")])
+        self.assertEqual(gw.holders, {})
+
+    def test_the_list_is_kept_per_expiry_for_the_new_york_day(self):
+        gw = self.gateway()  # the fake clock starts at 03:00 New York time
+        for expiry in ("20270219", "20270219", "20270115", "20270219"):
+            self.fetch(gw, 2, expiry)
+        self.assertEqual([call[1] for call in self.lists(gw)], ["20270219", "20270115"])
+        gw.clock.t = vh.expiry_close_ts("20270115") + 8 * 3600 - 1  # 23:59:59 that day
+        self.fetch(gw, 2)
+        self.assertEqual(len(self.lists(gw)), 2)
+        gw.clock.sleep(1)
+        self.fetch(gw, 2)
+        self.assertEqual([call[1] for call in self.lists(gw)], ["20270219", "20270115", "20270219"])
+        gw.clock.sleep(vh.CONTRACT_TTL)
+        self.fetch(gw, 2)
+        self.assertEqual(list(gw.strike_lists), [("SPY", 4242, "SPY", "20270219", "20270117")])  # the old ones are gone
+
+    def test_a_list_that_comes_during_the_first_wave_counts_from_the_second_one(self):
+        gw = self.gateway("silent")
+        sent, answered = gw._snapshots, []
+
+        def snapshots(specs, *args, **kw):
+            holders = sent(specs, *args, **kw)
+            if specs[0].secType == "OPT" and not answered:
+                rid = next(call[1] for call in gw._client.calls if call[0] == "strikeList")
+                answered.append(answer_list(gw, rid, specs[0], self.LISTED))
+            return holders
+
+        gw._snapshots = snapshots
+        with mock.patch.object(vh, "STRIKE_LIST_WAIT_SECONDS", 0.01):
+            chain, strikes, errors = self.fetch(gw, 30)
+        self.assertEqual((strikes, errors, chain["complete"]), (vh.nearest_strikes(self.LISTED, 601.0, 30), {None}, True))
+        # the first wave asked 12 neighbours, three of them listed; those are not asked again
+        self.assertEqual(len(snapshot_calls(gw)), 1 + 2 * (12 + 30 - 3))
+        self.assertEqual((len(self.lists(gw)), gw.holders), (1, {}))
+
+    def test_the_list_holds_for_a_request_that_crosses_midnight(self):
+        gw = self.gateway()
+        gw.clock.t = vh.expiry_close_ts("20270115") + 8 * 3600 - 1
+        sent = gw._snapshots
+
+        def snapshots(specs, *args, **kw):
+            if len(snapshot_calls(gw)) > 1:
+                gw.clock.sleep(1)
+                gw._client.listed = "silent"
+            return sent(specs, *args, **kw)
+
+        gw._snapshots = snapshots
+        chain, strikes, errors = self.fetch(gw, 30)
+        self.assertEqual((strikes, errors, chain["complete"]), (vh.nearest_strikes(self.LISTED, 601.0, 30), {None}, True))
+
+    def test_without_a_list_the_answer_has_the_gaps_of_before_and_says_so(self):
+        for listed in ("silent", self.REFUSED, (100, "Max rate of messages per second has been exceeded"), []):
+            gw = self.gateway(listed)
+            with mock.patch.object(vh, "STRIKE_LIST_WAIT_SECONDS", 0.01):
+                chain, strikes, errors = self.fetch(gw, 12)
+                self.assertEqual((len(strikes), errors, chain["complete"]), (12, {None, "no_security_definition"}, False))
+                self.fetch(gw, 11)
+                self.assertEqual(len(self.lists(gw)), 1, listed)  # not asked again at once
+                gw.clock.sleep(vh.STRIKE_LIST_RETRY_SECONDS)
+                self.fetch(gw, 10)
+            self.assertEqual(len(self.lists(gw)), 2, listed)
+            self.assertLessEqual(len(gw.holders), 1)  # the open one; the first request was dropped
+        # every asked strike exists: nothing is missing, with or without the list
+        gw = self.gateway("silent")
+        gw._client.quotes = {"STK": {4: 601.0, "md": 1}}
+        with mock.patch.object(vh, "STRIKE_LIST_WAIT_SECONDS", 0.01):
+            self.assertTrue(self.fetch(gw, 12)[0]["complete"])
+
+    def test_a_list_that_comes_after_its_request_counts_for_the_next_one(self):
+        gw = self.gateway("silent")
+        with mock.patch.object(vh, "STRIKE_LIST_WAIT_SECONDS", 0.01):
+            self.fetch(gw, 12)
+            rid = next(call[1] for call in gw._client.calls if call[0] == "strikeList")
+            answer_list(gw, rid, types.SimpleNamespace(right="C", tradingClass="SPY",
+                                                       lastTradeDateOrContractMonth="20270219"), self.LISTED)
+            chain, strikes, errors = self.fetch(gw, 12)
+        self.assertEqual((errors, len(strikes), len(self.lists(gw)), gw.holders), ({None}, 12, 1, {}))
+
+    def test_a_lost_connection_ends_the_wait_and_the_list_is_asked_again_later(self):
+        gw = self.gateway("silent")
+        self.assertIsNone(gw._listed_strikes(dict(vh.OPTION_UNDERLYING, symbol="SPY"), {"conId": 1},
+                                             {"tradingClass": "SPY", "multiplier": "100"}, "20270219"))
+        gw.fail_all(vh.IbError("unavailable", "gateway connection closed"))
+        gw._client.listed = self.LISTED
+        ask = lambda: gw._listed_strikes(dict(vh.OPTION_UNDERLYING, symbol="SPY"), {"conId": 1},
+                                         {"tradingClass": "SPY", "multiplier": "100"}, "20270219", 1.0)
+        self.assertEqual((ask(), len(self.lists(gw))), (None, 1))
+        gw.clock.sleep(vh.STRIKE_LIST_RETRY_SECONDS)
+        self.assertEqual((ask(), ask(), len(self.lists(gw))), (None, self.LISTED, 2))
+
+    def test_rows_of_another_class_or_expiry_and_broken_strikes_do_not_count(self):
+        row = lambda strike, name="SPY", expiry="20270219": types.SimpleNamespace(contract=types.SimpleNamespace(
+            strike=strike, tradingClass=name, lastTradeDateOrContractMonth=expiry))
+        held = vh.StrikeList(0.0, 1)
+        held.rows = [row(605.0), row(600.0), row(600.0), row(610.0, "2SPY"), row(615.0, expiry="20270220"),
+                     row(620.0, expiry=None), row(0.0), row(float("nan")), row(sys.float_info.max), row(None)]
+        self.assertIsNone(held.settle("SPY", "20270219"))  # IB has not finished
+        held.done.set()
+        self.assertEqual((held.settle("SPY", "20270219"), held.rows), ([600.0, 605.0], []))
+
+    def test_the_wait_leaves_the_time_of_the_first_wave(self):
+        self.assertLessEqual(vh.STRIKE_LIST_WAIT_SECONDS, 2.0)
+        # A list that never comes, and a budget that runs down in real time: the first wave still goes out.
+        for budget in (3.05, 3.3, 3.8):
+            gw = self.gateway("silent")
+            end = time.monotonic() + budget
+            chain, _strikes, _errors = self.fetch(gw, 1, remaining=lambda end=end: end - time.monotonic())
+            self.assertEqual(len(chain["quotes"]), 2, budget)
+
+
 class OptionSubscriptionMemoTest(unittest.TestCase):
     """A wave whose option rows are all not_subscribed stops the IB calls of /option-chain for 900 s."""
 
@@ -3222,7 +3388,7 @@ class OptionSubscriptionMemoTest(unittest.TestCase):
         # the wave that finds it out gets the same answer as the requests after it
         self.assertEqual(svc.option_chain(q(symbol="SPY", strikes="3")), self.refused(900))
         self.assertEqual([call[0] for call in gw._client.calls],
-                         ["reqContractDetails", "reqSecDefOptParams"] + ["reqMktData"] * 7)
+                         ["reqContractDetails", "reqSecDefOptParams", "strikeList"] + ["reqMktData"] * 7)
         self.assertEqual(svc.option_unsubscribed, {"live": c.t})
         key = vh.cache_key({"symbol": "SPY", "expiry": None, "strikes": 3, "endpoint": "option-chain"})
         self.assertIsNone(svc.cache.get(key, 10 ** 6))  # the refusal is not cached
@@ -3370,7 +3536,7 @@ class OptionRowCompletionTest(unittest.TestCase):
                           (602.5, "C", 2.0, 2.1, None, "delayed", None), (602.5, "P", 1.0, 1.2, 1.1, "live", None)])
         # a request that completed on its prices is still open at IB: it is cancelled as soon as its wave ends
         ids = [call[1] for call in snapshot_calls(gw)]
-        self.assertEqual([call[:2] for call in gw._client.calls[2:]],
+        self.assertEqual([call[:2] for call in gw._client.calls[3:]],
                          [("reqMktData", ids[0]), ("cancelMktData", ids[0])] + [("reqMktData", rid) for rid in ids[1:]]
                          + [("cancelMktData", rid) for rid in ids[1:4]])
         self.assertEqual((svc.logs[-1][1]["quoted"], gw.holders), (4, {}))
@@ -3391,7 +3557,7 @@ class OptionRowCompletionTest(unittest.TestCase):
         svc, gw, _c = chain_service(quotes={"STK": {9: 598.0, "md": 2, "end": False}})
         status, body = svc.option_chain(q(symbol="SPY", strikes="1"))
         self.assertEqual((status, body["underlying"]["price"], body["underlying"]["last"]), (200, 598.0, None))
-        self.assertEqual([call[0] for call in gw._client.calls[2:4]], ["reqMktData", "cancelMktData"])
+        self.assertEqual([call[0] for call in gw._client.calls[3:5]], ["reqMktData", "cancelMktData"])
         holder = gw._snapshots([types.SimpleNamespace(secType="STK", lastTradeDateOrContractMonth="", exchange="SMART",
                                                       currency="USD", conId=1)], None, vh.underlying_complete)[0]
         self.assertEqual((holder.done.is_set(), holder.timed_out, holder.prices["close"]), (False, True, 598.0))
@@ -3543,7 +3709,7 @@ class MessageLimiterTest(unittest.TestCase):
         svc, gw, c = chain_service(sec_def=many, quotes={"STK": {4: 600.0, "md": 1, "end": False}})
         gw._client.default_quote = {1: 1.0, 2: 1.2, "md": 1, "end": False}
         self.assertEqual(svc.option_chain(q(symbol="SPY", strikes="9"))[0], 200)
-        self.assertEqual((len(gw._client.calls), gw.limiter_sleeps), (2 + 2 + 18 + 18, []))
+        self.assertEqual((len(gw._client.calls), gw.limiter_sleeps), (3 + 2 + 18 + 18, []))
 
     def test_the_wait_of_the_limiter_uses_the_request_budget(self):
         svc, gw, c = chain_service(slow={"reqContractDetails": (3, True), "reqSecDefOptParams": (3, True)})
@@ -3594,7 +3760,7 @@ class OptionFinalReviewTest(unittest.TestCase):
                 status, body = svc.option_chain(q(symbol="SPY", strikes="1"))
             self.assertEqual((status, body["underlying"]["price"], body["underlying"]["last"]), (200, 598.0, None), worst)
             self.assertEqual([row["error"] for row in body["quotes"]], [None, None])  # the option wave was sent
-            self.assertEqual([call[0] for call in gw._client.calls[2:]],
+            self.assertEqual([call[0] for call in gw._client.calls[3:]],
                              ["reqMktData", "cancelMktData", "reqMktData", "reqMktData"])
             # the underlying waited its 4 s window; the option wave got what was left of the 14 s
             left = 3.0 if worst else 10.0

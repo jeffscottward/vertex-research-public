@@ -86,8 +86,9 @@ export const OptionsExpectedMoveInputSchema = z
 // age. Without it no past quote is sent: the snapshot collector reads this procedure too, and must
 // never store an old quote again as a new one.
 // "closing": the same, and while the market is closed IBKR's closing bid and ask of the last session go
-// first, tagged `sources.quote: "closing"`. That answer can take 15 s; the answer to "stored" does not
-// wait and says in `closingQuotes.pending` that closing quotes can be asked for.
+// first, tagged `sources.quote: "closing"`. While IBKR has not marked the quotes as closing quotes (before
+// the open, and minutes after the close) its quotes of that moment take their place, tagged "offHours".
+// That answer can take 15 s; the answer to "stored" does not wait and says in `closingQuotes.pending` that closing quotes can be asked for.
 export const OptionsChainInputSchema = OptionsExpectedMoveInputSchema.extend({
   quoteFallback: z.enum(["stored", "closing"]).optional(),
 }).strict();
@@ -131,17 +132,23 @@ export const OptionContractSourcesSchema = z
     iv: z.enum(["quantdata", "yahoo"]).nullable(),
     openInterest: z.enum(["quantdata", "nasdaq", "yahoo"]).nullable(),
     // Bid and ask come from one source together. ibkr: live. closing: IBKR's last quote of the last
-    // session, only with `quoteFallback: "closing"`; its date is in `closingQuotes`. stored: a past
+    // session, only with `quoteFallback: "closing"`; its date is in `closingQuotes`. offHours: IBKR's
+    // quote outside the regular session, in place of a closing quote; `closingQuotes` has its time. stored: a past
     // chain snapshot, only with `quoteFallback`; its time is in `storedQuotes`.
-    quote: z.enum(["closing", "ibkr", "yahoo", "stored"]).nullable(),
+    quote: z
+      .enum(["closing", "offHours", "ibkr", "yahoo", "stored"])
+      .nullable(),
   })
   .strict();
 
-/** True for a bid and ask of the past: IBKR's closing quote or a stored one. Not for today's prices. */
+/**
+ * True for a bid and ask from outside the running session: IBKR's closing or off-hours quote, or a stored
+ * one. They do not fit the spot shown, so no spread, expected move or lambda is computed from them.
+ */
 export const isPastQuote = (
   source: string | null | undefined
-): source is "closing" | "stored" =>
-  source === "closing" || source === "stored";
+): source is "closing" | "offHours" | "stored" =>
+  source === "closing" || source === "offHours" || source === "stored";
 
 // Quant Data order-flow prints of one contract in the flow window.
 export const OptionContractFlowSchema = z
@@ -269,11 +276,12 @@ export const OptionsStoredQuotesSchema = z
 // IBKR's closing bid and ask in a chain answer, or why there are none.
 export const OptionsClosingQuotesSchema = z
   .object({
-    // Says the session of the closing quotes, or the reason why there are none. Safe to show.
+    // Says the session of the closing quotes or the time of the off-hours quotes, or the reason why
+    // there are none. Safe to show.
     message: z.string().max(600),
     // True: not in this answer; ask with `quoteFallback: "closing"` (again).
     pending: z.boolean(),
-    // Contracts of this answer that show a closing quote.
+    // Contracts of this answer that show a closing or an off-hours quote.
     quoteCount: z.number().int().nonnegative(),
     // The last US regular session. IBKR sends no time with a closing quote.
     sessionDate: isoDate,

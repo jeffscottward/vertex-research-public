@@ -6,7 +6,8 @@
 // parsed with Zod and only live values leave createIbkrOptionsQuoteSource. It asks IBKR only while the
 // US regular session is open: outside it a snapshot wave waits about 11 s and returns nothing live.
 // createIbkrClosingQuoteSource reads the closing quotes (dataType=frozen, service 1.10.0) for the hours
-// in which the market is closed; only rows that IBKR marks "frozen" leave it.
+// in which the market is closed: the rows that IBKR marks "frozen", or else its quotes of that moment
+// with the time of the read.
 // Messages are fixed texts: no URL, no token and nothing from the upstream body.
 // Read-only market data; nothing here touches orders, arming or the live engine.
 
@@ -346,8 +347,10 @@ const strikeAtTheMoney = (quotes: readonly UpstreamQuote[]): number | null => {
  * IBKR closing option quotes of the last session (market data type "frozen"): the caller asks only while
  * no regular session is running. A row counts when IBKR marks it frozen and it has an ask above 0. A
  * missing bid of an out-of-the-money contract says that there was none at the close; an in-the-money
- * contract has a value, so its missing bid says nothing and the row is not used. IBKR still marks the
- * rows of an ETF option "live" while it trades until 16:15: without a frozen row the read is busy.
+ * contract has a value, so its missing bid says nothing and the row is not used. Before the open and for
+ * some minutes after the close (an ETF option trades until 16:15) IBKR marks the rows "live": when more
+ * rows are live than frozen, the live ones are returned with `offHoursAt`. They are not closing quotes, and
+ * a missing bid says nothing there. Quotes from inside the session are for the live source: ask again.
  */
 export const createIbkrClosingQuoteSource = (
   config: DeployStatusConfig,
@@ -369,24 +372,35 @@ export const createIbkrClosingQuoteSource = (
         [429, new OptionsChainSourceBusy(FAILURES.PACED[1])],
       ])
     );
-    const rows = document.quotes.filter(({ error }) => error === null);
-    const frozen = rows.filter(({ dataType: type }) => type === "frozen");
-    if (
-      frozen.length === 0 &&
-      rows.some(({ dataType: type }) => type === "live")
-    )
-      throw new OptionsChainSourceBusy("These options still trade");
-    const price = strikeAtTheMoney(frozen);
+    const rowsOf = (type: "frozen" | "live") =>
+      document.quotes.flatMap(({ ask, ...quote }) =>
+        quote.error === null &&
+        quote.dataType === type &&
+        ask !== null &&
+        ask > 0
+          ? [{ ...quote, ask }]
+          : []
+      );
+    const frozen = rowsOf("frozen");
+    const live = rowsOf("live").filter(({ bid }) => bid !== null);
+    const offHours = live.length > frozen.length;
+    if (offHours && lastUsSession(new Date(document.fetchedAt)).running)
+      throw new OptionsChainSourceBusy("These quotes are of the open session");
+    const rows = offHours ? live : frozen;
+    const price = strikeAtTheMoney(rows);
     return {
+      ...(offHours ? { offHoursAt: document.fetchedAt } : {}),
       complete: document.complete ?? false,
       expiry: document.expiry,
-      quotes: frozen.flatMap((quote) =>
-        quote.ask !== null &&
-        quote.ask > 0 &&
-        (quote.bid === null
-          ? price !== null &&
-            (quote.right === "C" ? quote.strike > price : quote.strike < price)
-          : quote.bid >= 0 && quote.ask >= quote.bid)
+      quotes: rows.flatMap((quote) =>
+        (
+          quote.bid === null
+            ? price !== null &&
+              (quote.right === "C"
+                ? quote.strike > price
+                : quote.strike < price)
+            : quote.bid >= 0 && quote.ask >= quote.bid
+        )
           ? [
               {
                 ask: quote.ask,

@@ -123,9 +123,9 @@ describe("OPTIONS_CHAIN_PRIORITY", () => {
       // Quant Data print value, then Nasdaq, Yahoo last (positive values only).
       openInterest: ["quantdata", "nasdaq", "yahoo"],
       // Quant Data has no live bid and ask.
-      quote: ["closing", "ibkr", "yahoo", "stored"],
+      quote: ["closing", "offHours", "ibkr", "yahoo", "stored"],
       // Stored IBKR quotes of the last session, while the market is closed.
-      quoteClosed: ["closing", "ibkr", "stored", "yahoo"],
+      quoteClosed: ["closing", "offHours", "ibkr", "stored", "yahoo"],
       spot: ["quantdata", "ibkr", "yahoo"],
     });
     // Quant Data first wherever it has the value.

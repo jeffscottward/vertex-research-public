@@ -230,7 +230,7 @@ describe("cellTitle", () => {
     };
     expect(formatCell(stored, "lambda")).toBe("no live price");
     expect(cellTitle(stored, "lambda")).toBe(
-      "Lambda (Λ) is not computed from a closing or stored quote"
+      "Lambda (Λ) is not computed from a closing, off-hours or stored quote"
     );
     // The short reason says it all for a quote, a trade and a volume.
     expect(cellTitle({ ...contract, bid: null }, "bid")).toBeUndefined();
@@ -479,6 +479,36 @@ describe("OptionsChainTable", () => {
       (await render(undated, 10)).querySelector("[data-quote-legend=split]")
         ?.textContent
     ).toContain("an IBKR closing quote, not live");
+  });
+
+  it("marks a quote from outside the session as such, not as a closing quote", async () => {
+    const data = await chain();
+    const offHours = {
+      ...contract,
+      sources: { ...contract.sources, quote: "offHours" as const },
+    };
+    const container = await render(
+      {
+        ...data,
+        rows: [{ call: offHours, put: offHours, strike: 100 }],
+      },
+      10
+    );
+    const cells = [
+      ...container.querySelectorAll(
+        "[data-chain-layout=split] td[data-quote-source=offHours]"
+      ),
+    ];
+    expect(cells.length).toBeGreaterThan(0);
+    for (const cell of cells) {
+      expect(cell.className).toContain("decoration-wavy");
+      expect(cell.textContent).toContain("(IBKR off-hours quote)");
+    }
+    expect(
+      container.querySelector("[data-quote-legend=split]")?.textContent
+    ).toBe(
+      " A wavy underline marks an IBKR quote from outside the regular stock session (not a closing quote), and its model price and gap."
+    );
   });
 
   it("shows the legend only when a cell of the current view has an IBKR quote", async () => {

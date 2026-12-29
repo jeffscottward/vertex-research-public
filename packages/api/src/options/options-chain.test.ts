@@ -1222,6 +1222,117 @@ describe("optionsChain source fallback", () => {
       expect(closing.read).toHaveBeenCalledTimes(1);
     });
 
+    it("shows quotes from before the open with their time, and asks again after a minute", async () => {
+      // Wednesday 16:03 New York time, after the close, then Thursday 09:00 and 09:02.
+      let now = new Date("2026-11-04T21:03:00.000Z");
+      const closing = closingFake(async () =>
+        closingData({
+          complete: false,
+          offHoursAt: now.toISOString(),
+          quotes: [86, 90, 94, 98, 100, 102, 106, 110].flatMap((strike) =>
+            (["call", "put"] as const).map((right) => {
+              const price = Math.max(
+                0.5,
+                right === "call" ? 100 - strike : strike - 100
+              );
+              return { ask: price + 0.02, bid: price - 0.02, right, strike };
+            })
+          ),
+        })
+      );
+      setOptionsChainForTesting({
+        closing,
+        nasdaq: nasdaqOff(),
+        now: () => now,
+        yahoo: yahoo(),
+      });
+      const api = withStore(storeFake(async () => ibkrRead(SNAPSHOT_AT)));
+      for (const [time, text, reads] of [
+        ["2026-11-04T21:03:00.000Z", "2026-11-04 16:03", 1],
+        ["2026-11-05T14:00:00.000Z", "2026-11-05 09:00", 2],
+        ["2026-11-05T14:00:30.000Z", "2026-11-05 09:00", 2],
+        ["2026-11-05T14:02:00.000Z", "2026-11-05 09:02", 3],
+      ] as const) {
+        now = new Date(time);
+        const chain = await api.optionsChain.chain(closingInput);
+        expect(atmCall(chain)?.sources.quote, time).toBe("offHours");
+        expect(chain.closingQuotes?.message, time).toContain(
+          `${text} New York time`
+        );
+        expect(chain.closingQuotes?.pending).toBe(false);
+        expect(closing.read, time).toHaveBeenCalledTimes(reads);
+      }
+      const move = await api.optionsChain.expectedMove({ symbol: "DEMO" });
+      expect(JSON.stringify(move)).not.toContain("offHours");
+    });
+
+    it("keeps the closing quotes of the evening for the time before the open", async () => {
+      let now = EVENING;
+      let answer: Partial<OptionsClosingSnapshot> | Error = {};
+      const closing = closingFake(async () => {
+        if (answer instanceof Error) throw answer;
+        return closingData({ complete: false, ...answer });
+      });
+      setOptionsChainForTesting({
+        closing,
+        ibkr: ibkrFake(async () => {
+          if (now.toISOString() < "2026-11-06T14:30")
+            throw new OptionsChainSourceOff("closed");
+          return ibkrSnapshot;
+        }),
+        nasdaq: nasdaqOff(),
+        now: () => now,
+        yahoo: yahoo(),
+      });
+      const api = withStore();
+      const at = async (time: string, next: typeof answer) => {
+        now = new Date(time);
+        answer = next;
+        const contract = atmCall(await api.optionsChain.chain(closingInput));
+        return [contract?.sources.quote, contract?.bid];
+      };
+      expect(await at(EVENING.toISOString(), {})).toEqual(["closing", 1.8]);
+      // A later answer adds strikes and takes none away, also an empty and a failed one.
+      const other = { ask: 9, bid: 8, right: "put", strike: 100 } as const;
+      for (const [time, next] of [
+        ["2026-11-05T09:00:00.000Z", { quotes: [other] }],
+        ["2026-11-05T09:02:00.000Z", { quotes: [] }],
+        [
+          "2026-11-05T09:04:00.000Z",
+          new OptionsChainSourceError("UNAVAILABLE", "IBKR is down"),
+        ],
+        ["2026-11-05T09:06:00.000Z", new OptionsChainSourceBusy("busy")],
+        [
+          "2026-11-05T14:00:00.000Z",
+          { offHoursAt: "2026-11-05T14:00:00.000Z" },
+        ],
+      ] as const)
+        expect(await at(time, next), time).toEqual(["closing", 1.8]);
+      // The evening after: another session, nothing kept for it yet.
+      const offHoursAt = "2026-11-05T21:03:00.000Z";
+      expect(await at(offHoursAt, { offHoursAt })).toEqual(["offHours", 1.8]);
+      expect(closing.read).toHaveBeenCalledTimes(7);
+      expect(await at("2026-11-05T22:00:00.000Z", {})).toEqual([
+        "closing",
+        1.8,
+      ]);
+      // A read that ends after the next open: the page asks again for the live chain, whatever IBKR sent.
+      for (const next of [closingData(), new Error("down")]) {
+        closing.read.mockImplementation(async () => {
+          now = new Date("2026-11-06T14:30:05.000Z");
+          if (next instanceof Error) throw next;
+          return next;
+        });
+        now = new Date("2026-11-06T14:29:55.000Z");
+        const crossing = await api.optionsChain.chain(closingInput);
+        expect(crossing.closingQuotes?.pending).toBe(true);
+      }
+      now = new Date("2026-11-06T14:30:10.000Z");
+      const live = await api.optionsChain.chain(closingInput);
+      expect(live).not.toHaveProperty("closingQuotes");
+      expect(atmCall(live)?.sources.quote).toBe("ibkr");
+    });
+
     it("reads them once for simultaneous requests and keeps a complete answer 15 minutes", async () => {
       let now = EVENING;
       let complete = true;
@@ -1379,14 +1490,22 @@ describe("optionsChain source fallback", () => {
         await vi.advanceTimersByTimeAsync(17_100);
         for (const chain of await Promise.all(waiting))
           expect(chain.closingQuotes?.pending).toBe(true);
-        closing.read.mockImplementation(async () => closingData());
+        let answer = (_data: OptionsClosingSnapshot): void => undefined;
+        closing.read.mockImplementation(
+          () =>
+            new Promise((resolve) => {
+              answer = resolve;
+            })
+        );
         const fresh = api.optionsChain.chain(closingInput);
         await vi.advanceTimersByTimeAsync(10);
-        expect((await fresh).closingQuotes?.quoteCount).toBe(1);
-        // The late failure of the first read does not drop the new answer.
+        // The late failure of the first read does not drop the new one.
         fail(new Error("late"));
         await vi.advanceTimersByTimeAsync(10);
         await started;
+        answer(closingData());
+        await vi.advanceTimersByTimeAsync(10);
+        expect((await fresh).closingQuotes?.quoteCount).toBe(1);
         const again = api.optionsChain.chain(closingInput);
         await vi.advanceTimersByTimeAsync(10);
         expect((await again).closingQuotes?.quoteCount).toBe(1);

@@ -15,7 +15,7 @@ import type {
   OptionsLiveQuote,
   OptionsStoredQuoteSnapshot,
 } from "../server/options-chain-source.ts";
-import { pastQuoteCount } from "./options-chain-closing.ts";
+import { at, pastQuoteCount } from "./options-chain-closing.ts";
 import { expiryCloseMs } from "./options-chain-greeks.ts";
 import type { OptionsPrimaryChainReads } from "./options-chain-merge.ts";
 
@@ -32,13 +32,6 @@ export type StoredQuotesRead = Readonly<{
 }>;
 
 const REASON = "Yahoo Finance gave no bid and ask for this expiry.";
-
-const newYorkTime = new Intl.DateTimeFormat("sv-SE", {
-  dateStyle: "short",
-  timeStyle: "short",
-  timeZone: "America/New_York",
-});
-const at = (date: Date): string => `${newYorkTime.format(date)} New York time`;
 
 /** "35 min", "20 h" or "3 days". */
 const ageText = (ageMs: number): string => {
