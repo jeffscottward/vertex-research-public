@@ -3208,15 +3208,20 @@ class StrikeListTest(unittest.TestCase):
         self.assertEqual(self.lists(gw), [("SPY", "20270219", "C", "SPY", "100", "SMART")])
         self.assertEqual(gw.holders, {})
 
-    def test_the_list_is_kept_per_expiry_for_a_day(self):
-        gw = self.gateway()
+    def test_the_list_is_kept_per_expiry_for_the_new_york_day(self):
+        gw = self.gateway()  # the fake clock starts at 03:00 New York time
         for expiry in ("20270219", "20270219", "20270115", "20270219"):
             self.fetch(gw, 2, expiry)
         self.assertEqual([call[1] for call in self.lists(gw)], ["20270219", "20270115"])
-        gw.clock.sleep(vh.CONTRACT_TTL)
+        gw.clock.t = vh.expiry_close_ts("20270115") + 8 * 3600 - 1  # 23:59:59 that day
+        self.fetch(gw, 2)
+        self.assertEqual(len(self.lists(gw)), 2)
+        gw.clock.sleep(1)
         self.fetch(gw, 2)
         self.assertEqual([call[1] for call in self.lists(gw)], ["20270219", "20270115", "20270219"])
-        self.assertEqual(list(gw.strike_lists), [("SPY", 4242, "SPY", "20270219")])  # the old ones are gone
+        gw.clock.sleep(vh.CONTRACT_TTL)
+        self.fetch(gw, 2)
+        self.assertEqual(list(gw.strike_lists), [("SPY", 4242, "SPY", "20270219", "20270117")])  # the old ones are gone
 
     def test_a_list_that_comes_during_the_first_wave_counts_from_the_second_one(self):
         gw = self.gateway("silent")
@@ -3289,10 +3294,12 @@ class StrikeListTest(unittest.TestCase):
 
     def test_the_wait_leaves_the_time_of_the_first_wave(self):
         self.assertLessEqual(vh.STRIKE_LIST_WAIT_SECONDS, 2.0)
-        gw = self.gateway("silent")
-        began = time.monotonic()
-        self.assertEqual(len(self.fetch(gw, 1, remaining=lambda: vh.OPTION_MIN_WINDOW)[0]["quotes"]), 2)
-        self.assertLess(time.monotonic() - began, 1.0)
+        # A list that never comes, and a budget that runs down in real time: the first wave still goes out.
+        for budget in (3.05, 3.3, 3.8):
+            gw = self.gateway("silent")
+            end = time.monotonic() + budget
+            chain, _strikes, _errors = self.fetch(gw, 1, remaining=lambda end=end: end - time.monotonic())
+            self.assertEqual(len(chain["quotes"]), 2, budget)
 
 
 class OptionSubscriptionMemoTest(unittest.TestCase):

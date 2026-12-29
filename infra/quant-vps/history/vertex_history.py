@@ -71,7 +71,7 @@ at prices that volumeByPrice leaves out (more than 200), and names the first sec
 trade stream. Prints get their side and their count per second and price on arrival, so the limit of 50,000 prints
 per answer is gone.
 1.13.0 (card vertex-options-chain-unlisted-strikes): /option-chain asks only for strikes that IB lists for the asked
-expiry (reqContractDetails without a strike, kept for a day per expiry). Before, it took the strikes nearest the price
+expiry (reqContractDetails without a strike, kept for the New York day per expiry and IB session). Before, it took the strikes nearest the price
 from the list of all expiries together, and most of them did not exist for a far expiry (IB code 200).
 
 Tests: python3 infra/quant-vps/history/test_vertex_history.py
@@ -250,9 +250,9 @@ OPTION_UNDERLYING_SECONDS = 4.0
 OPTION_DEADLINE = 14.0
 # The strikes of one expiry (1.13.0): the chain definition has the strikes of all expiries together, and most of them do
 # not exist for a far expiry (SPY 2027-02-19: 12 of the 60 nearest, 2026-12-28). IB sends the list of one expiry in 0.1 to
-# 1.6 s, and lists that follow each other only one per 5 s. The first wave waits STRIKE_LIST_WAIT_SECONDS for it, less
-# than a wave of unlisted strikes costs. A list that did not arrive is asked for again after STRIKE_LIST_RETRY_SECONDS.
-STRIKE_LIST_WAIT_SECONDS, STRIKE_LIST_RETRY_SECONDS = 2.0, 30
+# 2.1 s, and lists that follow each other only one per 5 s. The first wave waits STRIKE_LIST_WAIT_SECONDS for it:
+# a request of one wave has no later one in which a late list could count. A list that did not arrive is asked for again after STRIKE_LIST_RETRY_SECONDS.
+STRIKE_LIST_WAIT_SECONDS, STRIKE_LIST_MARGIN_SECONDS, STRIKE_LIST_RETRY_SECONDS = 2.0, 0.25, 30
 OPTION_CLOSE_ZONE, OPTION_CLOSE_HOUR = "America/New_York", 16  # an expiry counts until its 16:00 New York close
 OPTION_SUBSCRIPTION_CODES = {354, 10089, 10090, 10091, 10167, 10168}  # market data not subscribed (for the API)
 # Warnings IB addresses to one snapshot request and may still follow with prices: they are recorded, they do not end
@@ -2441,7 +2441,7 @@ class IbGateway:
         self.providers = None  # (fetched at, [{code, name}])
         self.providers_rid = None
         self.option_defs = {}  # (symbol, conId) -> (fetched at, option chain definition)
-        self.strike_lists = {}  # (symbol, conId, trading class, expiry) -> StrikeList
+        self.strike_lists = {}  # (symbol, conId, trading class, expiry, New York day) -> StrikeList
         self.increments = {}  # contract key -> (fetched at, price increments)
         self.market_rules = {}  # market rule id -> (fetched at, price increments)
         self.market_rule_pending = None  # (rule id, request id) of the one rule request that waits
@@ -2985,11 +2985,13 @@ class IbGateway:
         return definition
 
     def _listed_strikes(self, inst, info, definition, expiry, wait=0.0):
-        """The strikes IB lists for one expiry, ascending, kept for CONTRACT_TTL; None while they are not known. The
+        """The strikes IB lists for one expiry, ascending, kept for the New York day (exchanges add strikes overnight);
+        None while they are not known. The
         first call asks IB and returns None; a later one waits at most `wait` seconds for the answer, which also counts
         when it comes after the request that asked has ended. One caller at a time (HistoryService.option_lock)."""
         trading_class, now = definition["tradingClass"], self.clock()
-        key = (inst["symbol"], info["conId"], trading_class, expiry)
+        day = datetime.fromtimestamp(now, tz=option_zone()).strftime("%Y%m%d")
+        key = (inst["symbol"], info["conId"], trading_class, expiry, day)
         held = self.strike_lists.get(key)
         if held is not None:
             if held.done.is_set() or (wait > 0 and held.done.wait(wait)):
@@ -3109,9 +3111,10 @@ class IbGateway:
                 raise IbError("timeout", "the underlying snapshot did not answer in time")
             raise IbError("ibkr_error", "no usable underlying price in the snapshot")
         count = min(req["strikes"], OPTION_STRIKES_MAX)
-        # The wait for the strike list never takes the time of the first wave.
+        # The wait for the strike list never takes the time of the first wave: that one needs OPTION_MIN_WINDOW, and a
+        # wait ends a little late.
         list_wait = min(STRIKE_LIST_WAIT_SECONDS, STRIKE_LIST_WAIT_SECONDS if remaining is None
-                        else remaining() - OPTION_MIN_WINDOW)
+                        else remaining() - OPTION_MIN_WINDOW - STRIKE_LIST_MARGIN_SECONDS)
         asked = {}  # strike -> its rows
         while True:
             # The list of this expiry can arrive between two waves: from then on only its strikes count.
