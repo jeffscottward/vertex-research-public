@@ -75,10 +75,10 @@ const fakeGh = [
   "",
 ].join("\n");
 
-// Stands in for the firstmate CLI: claim and claims answer from $STATE.
-const fakeFm = [
+// Stands in for the mc (Chief tracker) CLI: claim and claims answer from $STATE.
+const fakeMc = [
   "#!/usr/bin/env bash",
-  'echo "fm $*" >>"$CALL_LOG"',
+  'echo "mc $*" >>"$CALL_LOG"',
   responder,
   'case "$1" in',
   "  claim) respond claim ;;",
@@ -171,7 +171,7 @@ const setup = (responses: Responses, layout: Layout = {}) => {
     }
   }
   writeFileSync(join(directory, "gh"), fakeGh, { mode: 0o755 });
-  writeFileSync(join(directory, "fm"), fakeFm, { mode: 0o755 });
+  writeFileSync(join(directory, "mc"), fakeMc, { mode: 0o755 });
   writeFileSync(log, "");
   for (const [key, lines] of Object.entries({ ...CLEAN, ...responses })) {
     writeFileSync(join(directory, key), `${lines.join("\n")}\n`);
@@ -216,8 +216,8 @@ const run = (
   }
 };
 
-const claimCall = `fm claim job-a ${RESOURCE}`;
-const releaseCall = `fm release job-a ${RESOURCE}`;
+const claimCall = `mc claim job-a ${RESOURCE}`;
+const releaseCall = `mc release job-a ${RESOURCE}`;
 const mergeCall = (head: string) =>
   `gh pr merge 9 --repo ${REPO} --merge --match-head-commit ${head}`;
 const updateCall = `gh pr update-branch 9 --repo ${REPO}`;
@@ -311,7 +311,24 @@ describe("scripts/merge-pr", () => {
     ]);
     expect(status).toBe(1);
     expect(stderr).toContain(`not the reviewed --head ${H2}`);
-    expect(calls.some((call) => call.startsWith("fm claim"))).toBe(false);
+    expect(calls.some((call) => call.startsWith("mc claim"))).toBe(false);
+  });
+
+  it.each([
+    [{ MC_CARD: "job-a" }],
+    [{ FM_CARD: "job-a" }],
+    [{ FM_CARD: "job-old", MC_CARD: "job-a" }],
+  ])("takes the card from the environment without --card: %o", (extraEnv) => {
+    const { calls, status } = run({}, ["9", "--head", H1], {}, extraEnv);
+    expect(status).toBe(0);
+    expect(calls).toContain(claimCall);
+    expect(calls).toContain(releaseCall);
+  });
+
+  it("lets --card win over the environment", () => {
+    const { calls, status } = run({}, ARGS, {}, { MC_CARD: "job-b" });
+    expect(status).toBe(0);
+    expect(calls).toContain(claimCall);
   });
 
   it("refuses with exit 4 while another card holds the base, touching nothing", () => {
@@ -337,7 +354,7 @@ describe("scripts/merge-pr", () => {
     expect(merges(calls)).toHaveLength(1);
   });
 
-  it("stops after repeated fm claim errors and releases anything it took", () => {
+  it("stops after repeated mc claim errors and releases anything it took", () => {
     const { calls, status } = run({ claim: ["!1 coord.json unreadable"] });
     expect(status).toBe(1);
     expect(calls.filter((call) => call === claimCall)).toHaveLength(3);
@@ -345,7 +362,7 @@ describe("scripts/merge-pr", () => {
     expect(merges(calls)).toEqual([]);
   });
 
-  it("retries a transient fm claim error on the first claim", () => {
+  it("retries a transient mc claim error on the first claim", () => {
     const { calls, status } = run({ claim: ["!1 coord.json busy", "claimed"] });
     expect(status).toBe(0);
     expect(merges(calls)).toHaveLength(1);
@@ -376,7 +393,7 @@ describe("scripts/merge-pr", () => {
     expect(merges(calls)).toEqual([]);
   });
 
-  it("retries a transient fm claim error during a renewal", () => {
+  it("retries a transient mc claim error during a renewal", () => {
     const { calls, status } = run({
       claim: ["claimed", "!1 coord.json busy", "claimed"],
     });
@@ -731,7 +748,7 @@ describe("scripts/merge-pr", () => {
     ]) {
       const { calls, status } = run({ view: [row] });
       expect(status).toBe(1);
-      expect(calls.some((call) => call.startsWith("fm claim"))).toBe(false);
+      expect(calls.some((call) => call.startsWith("mc claim"))).toBe(false);
     }
     // The hint names the repository, as every gh call must.
     expect(run({ view: [view(H1, "DRAFT", "true")] }).stderr).toContain(
@@ -843,7 +860,7 @@ describe("scripts/merge-pr", () => {
         });
         expect(result.status).toBe(4);
         expect(result.stderr).toContain("another merge-pr run holds");
-        expect(calls().some((call) => call.startsWith("fm claim"))).toBe(false);
+        expect(calls().some((call) => call.startsWith("mc claim"))).toBe(false);
       } finally {
         holder.kill();
       }
@@ -857,7 +874,7 @@ describe("scripts/merge-pr", () => {
   const pullReads = (calls: string[]): string[] =>
     calls.filter((call) => call.endsWith("/pulls/9"));
   const fmCalls = (calls: string[]): string[] =>
-    calls.filter((call) => call.startsWith("fm "));
+    calls.filter((call) => call.startsWith("mc "));
   // GitHub's answers to "api repos/<repository>/pulls/9".
   const pull = (head: string) => JSON.stringify({ head: { sha: head } });
   const NO_PULL = '!1 {"message":"Not Found","status":"404"}';
@@ -888,12 +905,12 @@ describe("scripts/merge-pr", () => {
       `merge-pr ${REPO}#9: works on ${REPO} (the only repository of the Git remotes)`
     );
     // The first card note names the repository; all keep the short prefix.
-    const beats = calls.filter((call) => call.startsWith("fm beat"));
+    const beats = calls.filter((call) => call.startsWith("mc beat"));
     expect(beats[0]).toBe(
-      `fm beat job-a merge-pr #9: holds ${BASE} of ${REPO}, checking PR ${H1.slice(0, 8)}`
+      `mc beat job-a merge-pr #9: holds ${BASE} of ${REPO}, checking PR ${H1.slice(0, 8)}`
     );
     expect(
-      beats.every((call) => call.startsWith("fm beat job-a merge-pr #9: "))
+      beats.every((call) => call.startsWith("mc beat job-a merge-pr #9: "))
     ).toBe(true);
   });
 

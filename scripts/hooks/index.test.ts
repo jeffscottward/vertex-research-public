@@ -336,7 +336,7 @@ describe("post-checkout dependency refresh", () => {
       const older = runHook(directory, printingBun);
       expect(older.status).toBe(0);
       expect(older.stdout).toBe("");
-      // fm-spawn treats a non-zero `git worktree add` as a failed spawn.
+      // mc-spawn treats a non-zero `git worktree add` as a failed spawn.
       const missing = runHook(process.cwd(), withoutBun);
       expect(missing.status).toBe(0);
       expect(missing.stderr).toContain("bun not found");
