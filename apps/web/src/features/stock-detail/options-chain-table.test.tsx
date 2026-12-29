@@ -483,15 +483,14 @@ describe("OptionsChainTable", () => {
 
   it("marks a quote from outside the session as such, not as a closing quote", async () => {
     const data = await chain();
-    const offHours = (bid: number | null) => ({
+    const offHours = {
       ...contract,
-      bid,
       sources: { ...contract.sources, quote: "offHours" as const },
-    });
+    };
     const container = await render(
       {
         ...data,
-        rows: [{ call: offHours(1.3), put: offHours(null), strike: 100 }],
+        rows: [{ call: offHours, put: offHours, strike: 100 }],
       },
       10
     );
@@ -505,14 +504,10 @@ describe("OptionsChainTable", () => {
       expect(cell.className).toContain("decoration-wavy");
       expect(cell.textContent).toContain("(IBKR off-hours quote)");
     }
-    expect(formatCell(offHours(null), "bid")).toBe("no bid");
-    expect(cellTitle(offHours(null), "bid")).toBe(
-      "IBKR had no bid for this contract when its quotes were read"
-    );
     expect(
       container.querySelector("[data-quote-legend=split]")?.textContent
     ).toBe(
-      " A wavy underline marks an IBKR quote from outside the regular session (not a closing quote), and its model price and gap."
+      " A wavy underline marks an IBKR quote from outside the regular stock session (not a closing quote), and its model price and gap."
     );
   });
 

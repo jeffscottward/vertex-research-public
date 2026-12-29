@@ -348,8 +348,9 @@ const strikeAtTheMoney = (quotes: readonly UpstreamQuote[]): number | null => {
  * no regular session is running. A row counts when IBKR marks it frozen and it has an ask above 0. A
  * missing bid of an out-of-the-money contract says that there was none at the close; an in-the-money
  * contract has a value, so its missing bid says nothing and the row is not used. Before the open and for
- * some minutes after the close (an ETF option trades until 16:15) IBKR marks every row "live": without a
- * frozen row these quotes are returned with `offHoursAt`. They are not closing quotes.
+ * some minutes after the close (an ETF option trades until 16:15) IBKR marks the rows "live": when more
+ * rows are live than frozen, the live ones are returned with `offHoursAt`. They are not closing quotes, and
+ * a missing bid says nothing there. Quotes from inside the session are for the live source: ask again.
  */
 export const createIbkrClosingQuoteSource = (
   config: DeployStatusConfig,
@@ -372,25 +373,34 @@ export const createIbkrClosingQuoteSource = (
       ])
     );
     const rowsOf = (type: "frozen" | "live") =>
-      document.quotes.filter(
-        (quote) => quote.error === null && quote.dataType === type
+      document.quotes.flatMap(({ ask, ...quote }) =>
+        quote.error === null &&
+        quote.dataType === type &&
+        ask !== null &&
+        ask > 0
+          ? [{ ...quote, ask }]
+          : []
       );
     const frozen = rowsOf("frozen");
-    const rows = frozen.length > 0 ? frozen : rowsOf("live");
+    const live = rowsOf("live").filter(({ bid }) => bid !== null);
+    const offHours = live.length > frozen.length;
+    if (offHours && lastUsSession(new Date(document.fetchedAt)).running)
+      throw new OptionsChainSourceBusy("These quotes are of the open session");
+    const rows = offHours ? live : frozen;
     const price = strikeAtTheMoney(rows);
     return {
-      ...(rows.length > 0 && rows !== frozen
-        ? { offHoursAt: document.fetchedAt }
-        : {}),
+      ...(offHours ? { offHoursAt: document.fetchedAt } : {}),
       complete: document.complete ?? false,
       expiry: document.expiry,
       quotes: rows.flatMap((quote) =>
-        quote.ask !== null &&
-        quote.ask > 0 &&
-        (quote.bid === null
-          ? price !== null &&
-            (quote.right === "C" ? quote.strike > price : quote.strike < price)
-          : quote.bid >= 0 && quote.ask >= quote.bid)
+        (
+          quote.bid === null
+            ? price !== null &&
+              (quote.right === "C"
+                ? quote.strike > price
+                : quote.strike < price)
+            : quote.bid >= 0 && quote.ask >= quote.bid
+        )
           ? [
               {
                 ask: quote.ask,

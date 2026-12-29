@@ -641,7 +641,7 @@ const closedQuotesMessage = (
   if (used.has("closing"))
     return `Closing quotes of the ${closing?.sessionDate} session, not live`;
   return used.has("offHours")
-    ? "Quotes outside the regular session, not closing quotes"
+    ? "Quotes from outside the regular stock session, not closing quotes"
     : null;
 };
 

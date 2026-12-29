@@ -202,10 +202,6 @@ const NO_CLOSING_BID: MissingCell = {
   text: "no bid",
   title: "IBKR had no bid for this contract at the close",
 };
-const NO_OFF_HOURS_BID: MissingCell = {
-  text: "no bid",
-  title: "IBKR had no bid for this contract when its quotes were read",
-};
 const NO_GREEKS: MissingCell = {
   text: "no greeks",
   title: "Greeks not sent by the source",
@@ -261,8 +257,6 @@ const missingCell = (
       : NO_LAMBDA_PRICE;
   if (key === "bid" && contract.sources.quote === "closing")
     return NO_CLOSING_BID;
-  if (key === "bid" && contract.sources.quote === "offHours")
-    return NO_OFF_HOURS_BID;
   return MISSING_CELLS[key] ?? NO_GREEKS;
 };
 
@@ -410,7 +404,7 @@ const QUOTE_MARKS: Readonly<
     columns: ["bid", "ask", "model", "gap"],
     label: `${OPTIONS_CHAIN_SOURCE_LABELS.ibkr} off-hours quote`,
     legend: () =>
-      ` A wavy underline marks an ${OPTIONS_CHAIN_SOURCE_LABELS.ibkr} quote from outside the regular session (not a closing quote), and its model price and gap.`,
+      ` A wavy underline marks an ${OPTIONS_CHAIN_SOURCE_LABELS.ibkr} quote from outside the regular stock session (not a closing quote), and its model price and gap.`,
   },
   stored: {
     className: "text-muted-foreground italic",

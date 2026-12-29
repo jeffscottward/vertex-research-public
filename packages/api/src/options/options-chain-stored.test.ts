@@ -467,7 +467,8 @@ describe("mergeOptionsChain with closing quotes", () => {
     });
     expect(call?.greeks?.lambda ?? null).toBeNull();
     expect(chain.sources[1]).toEqual({
-      message: "Quotes outside the regular session, not closing quotes",
+      message:
+        "Quotes from outside the regular stock session, not closing quotes",
       source: "ibkr",
       status: "used",
     });
@@ -482,7 +483,7 @@ describe("mergeOptionsChain with closing quotes", () => {
     );
     expect(info).toMatchObject({ pending: false, quoteCount: 1 });
     expect(info.message).toContain(
-      "1 contracts show IBKR's bid and ask of 2026-11-05 09:00 New York time, outside the regular session. They are not closing quotes."
+      "1 contracts show the bid and ask that IBKR gave at 2026-11-05 09:00 New York time, outside the regular stock session. They are not closing quotes."
     );
     // The same quotes for strikes that no source lists.
     expect(
@@ -495,7 +496,7 @@ describe("mergeOptionsChain with closing quotes", () => {
         closed()
       ).message
     ).toContain(
-      "IBKR's quotes outside the regular session are for other strikes"
+      "IBKR's quotes from outside the regular stock session are for other strikes"
     );
   });
 

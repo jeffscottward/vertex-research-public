@@ -1266,6 +1266,34 @@ describe("optionsChain source fallback", () => {
       expect(JSON.stringify(move)).not.toContain("offHours");
     });
 
+    it("keeps the closing quotes of the evening for the time before the open", async () => {
+      let now = EVENING;
+      let offHoursAt: string | undefined;
+      const closing = closingFake(async () =>
+        closingData({
+          complete: false,
+          ...(offHoursAt === undefined ? {} : { offHoursAt }),
+        })
+      );
+      setOptionsChainForTesting({
+        closing,
+        nasdaq: nasdaqOff(),
+        now: () => now,
+        yahoo: yahoo(),
+      });
+      const api = withStore();
+      const source = async () =>
+        atmCall(await api.optionsChain.chain(closingInput))?.sources.quote;
+      expect(await source()).toBe("closing");
+      now = new Date("2026-11-05T14:00:00.000Z");
+      offHoursAt = now.toISOString();
+      expect(await source()).toBe("closing");
+      // The evening after: another session, nothing kept for it yet.
+      now = new Date("2026-11-05T21:03:00.000Z");
+      expect(await source()).toBe("offHours");
+      expect(closing.read).toHaveBeenCalledTimes(3);
+    });
+
     it("reads them once for simultaneous requests and keeps a complete answer 15 minutes", async () => {
       let now = EVENING;
       let complete = true;
