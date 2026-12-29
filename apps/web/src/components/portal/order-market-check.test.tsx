@@ -261,6 +261,28 @@ describe("price step and suggestions", () => {
     expect(text()).not.toContain("does not fit");
   });
 
+  it.each([
+    ["2.02", "$2.02 does not fit the $0.05 price step", "$2.00 and $2.05"],
+    ["4.15", "$4.15 does not fit the $0.10 price step", "$4.10 and $4.20"],
+  ])(
+    "names an in-between price of a $0.05/$0.10 class: %s",
+    async (typed, note, nearest) => {
+      // The exchange step of CASY options (IBKR market rule 110). SMART alone says $0.01.
+      const nickel = {
+        ...quoted(4.1, 4.3),
+        bands: [
+          { from: 0, increment: 0.05 },
+          { from: 3, increment: 0.1 },
+        ],
+      };
+      await show(check({ legs: [nickel] }), { initial: typed });
+      expect(text()).toContain(
+        `${note}. IBKR can refuse it. Nearest prices that fit: ${nearest}.`
+      );
+      expect(limit()).toBe(typed);
+    }
+  );
+
   it("says nothing about a price that fits or a field without a price", async () => {
     await show(check(), { initial: "2.99" });
     expect(text()).not.toContain("does not fit");

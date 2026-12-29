@@ -63,7 +63,7 @@ before 09:30 (planned for 2026-12-29).
 
 ## Design
 
-### 1. `vertex-history` 1.13.0
+### 1. `vertex-history` 1.13.0 (released as part of 1.14.0)
 
 - The service asks IBKR for the calls of one expiry (`reqContractDetails` without a strike) and keeps the strikes for the
   New York day, per symbol, trading class, expiry and IBKR connection. The request goes out just before the snapshot of the
