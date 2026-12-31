@@ -469,8 +469,11 @@ describe("backtestRuns.validations", () => {
       clearInstantBacktestCacheForTesting();
       return rows.get(id)?.error;
     };
-    const corrected = columns(1600, true);
-    corrected.c = Float64Array.from(corrected.c, (price) => price + 1);
+    const plain = columns(1600, true);
+    const corrected = {
+      ...plain,
+      c: Float64Array.from(plain.c, (price) => price + 1),
+    };
     for (const store of [
       barsOf(1600, { loadColumns: async () => corrected }),
       barsOf(1600, { getSeries: async () => null }),
