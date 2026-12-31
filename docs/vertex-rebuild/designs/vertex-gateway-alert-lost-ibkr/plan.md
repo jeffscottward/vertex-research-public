@@ -33,7 +33,7 @@ gateway answers the handshake also when its IBKR connection is broken.
 
 ## Goals and non-goals
 
-- Goal: one alert about 6 minutes after a lost IBKR connection, with the owner step, and one recovery message.
+- Goal: one alert 6 to 7 minutes after a lost IBKR connection, with the owner step, and one recovery message.
 - Goal: no message for the night reset and the daily gateway restart.
 - Non-goals: automatic recovery; changes to or restarts of the watchdog, the gateway, the portfolio monitor or a trading
   program.
@@ -65,18 +65,19 @@ of the portfolio monitor. The first matching row decides:
 | 1 | The service is not `active`, `activating` or `reloading` | cannot verify |
 | 2 | The state file is not readable, or its outage time is not valid | cannot verify |
 | 3 | The account type is wrong (`mismatch` record) | cannot verify |
-| 4 | Outage recorded, less than 180 s after the later of its start and the last failed handshake | waiting |
-| 5 | Outage recorded, 180 s or more after that time | IBKR connection lost |
+| 4 | Outage recorded, less than 240 s after the later of its start and the last failed handshake | waiting |
+| 5 | Outage recorded, 240 s or more after that time | IBKR connection lost |
 | 6 | No outage recorded, service `active` | good |
 | 7 | No outage recorded, service `activating` or `reloading` | cannot verify |
 
 - **Alert for a lost connection**: 3 checks in a row with this result for the same outage. Other failures do not
-  count toward the 3. The alert comes about 5 to 6 minutes after the loss.
+  count toward the 3. The alert comes about 6 to 7 minutes after the loss.
 - **Other alerts**: a failed handshake and "cannot verify" keep the threshold of 5 failed checks. Waiting
   checks between them do not reset the count, so the text says "since the last good check".
 - **Waiting** changes no counter and sends nothing. The later of the two times is used, because the monitor needs time to
-  reconnect after a gateway restart. The code allows 200 s for this (120 s wait and 80 s session start). 180 s plus 3 new
-  failed checks is at least 300 s after the last failed handshake, so a slow reconnect sends nothing.
+  reconnect after a gateway restart: up to 200 s (120 s wait and 80 s session start), and 260 s when the first new session
+  fails. The last failed handshake check can be 60 s older than the restart. 240 s plus 3 new failed checks is at least
+  360 s after that check, so a slow reconnect sends nothing.
 - **One incident**: the lost connection uses the incident state of the existing gateway check. If the owner's recovery
   restarts the gateway during an open incident, no second alert is sent.
 - **"Cannot verify" must not hide a failure**: an incident that opened as "cannot verify" gets one more message when the
@@ -132,10 +133,10 @@ One phase. All files exist.
    - The log line has `gateway_ok: null` while waiting. When the monitor is checked, the detail of a good
      result ends with `portfolio_monitor_live`.
 2. Modify `infra/quant-vps/exec-node/test_nautilus_health_alert.py`.
-   - Replay of 2026-12-30 at 12 check offsets: one alert after 300 to 359 s, one recovery.
-   - Night reset (112 s), daily restart, and a 4-minute restart with a 200 s reconnect: no message at 15 check offsets.
+   - Replay of 2026-12-30 at 12 check offsets: one alert after 360 to 419 s, one recovery.
+   - Night reset (112 s), daily restart, and a 4-minute restart with a 260 s reconnect: no message at 15 check offsets.
    - `main` with the 2026-12-30 state: fails on the old script, which sends no alert.
-   - Boundary at 180 s, each row of the table, a stopped monitor followed by a gateway failure, a
+   - Boundary at 240 s, each row of the table, a stopped monitor followed by a gateway failure, a
      second outage between two checks, an open alert of the old script, a failed post.
    - The tests write the state file with the code of the portfolio monitor, so a change of its records fails the tests.
 3. Modify `infra/quant-vps/exec-node/test_exec_node.py`: the expected SHA-256 of the script in `status_text_fix`.
@@ -149,7 +150,8 @@ Install on QuantVPS, outside the [deploy blackout](../../../../infra/quant-vps/w
 
 1. Check that `synthetic_stops.enabled` is `false` in `/opt/vertex-exec-node/data/nautilus/health.json`. The installed
    script is older than the synthetic-stop alert of 2026-11-30, so this install also adds that alert. It is silent while
-   synthetic stops are disabled.
+   synthetic stops are disabled. Check also that no gateway alert is open in the state file: an open alert of the old
+   script would hide a lost connection until the next good check.
 2. Copy `/opt/vertex-exec-node/scripts/nautilus_health_alert.py` to the same name with `.bak-<UTC time>`.
 3. Write the merged file to a temporary name in the same folder (root:root, mode 775), compare its SHA-256 with the
    merged commit, run it with `--dry-run`, then rename it over the installed script. The timer

@@ -301,8 +301,10 @@ class Host:
     def run(self, argv, **kwargs):
         code, out = 0, "abc\n"
         if argv[0] == alert.SYSTEMCTL:
+            assert argv[1:] == ["is-active", "vertex-portfolio"], argv  # the script never changes a unit
             code, out = (0 if self.service == "active" else 3), self.service + "\n"
-        elif argv[1] == "exec":
+        elif argv[1] != "ps":
+            assert argv[1] == "exec", argv
             ok = not self._in(self.api_down)
             detail = "socket_open; ibapi_connected" if ok else "RuntimeError: ibapi handshake timeout"
             out = json.dumps({"ok": ok, "required": True, "checked_at": self.now.isoformat(), "detail": detail})
@@ -367,7 +369,7 @@ class LostIbkrTests(unittest.TestCase):
             state = host.replay(6000, offset)
             self.assertEqual(2, len(host.posts), host.posts)
             (at, lost), (_, back) = host.posts
-            self.assertTrue(300 <= at < 360, at)
+            self.assertTrue(360 <= at < 420, at)
             self.assertIn("lost its connection to IBKR: no account data since 2026-11-15T12:00:00Z", lost)
             self.assertIn("3 failed checks in a row", lost)
             self.assertIn("Send IBKR 2FA request", lost)
@@ -385,7 +387,7 @@ class LostIbkrTests(unittest.TestCase):
         cases = {
             "night reset": {"data_down": [(0, 112)]},
             "daily gateway restart": {"data_down": [(0, 32)], "api_down": [(0, 20)]},
-            "4 minute restart, slowest reconnect": {"data_down": [(0, 440)], "api_down": [(0, 240)]},
+            "4 minute restart, first new session fails": {"data_down": [(0, 500)], "api_down": [(0, 240)]},
         }
         for name, outages in cases.items():
             for offset in range(0, 60, 4):
@@ -397,11 +399,13 @@ class LostIbkrTests(unittest.TestCase):
         host = self.host()
         host.tracker.set_live(False)
         state = {"consecutive_failures": 2, "kind_failures": 2, "failure_kind": alert.API}
-        waiting = alert.gateway_result(NOW + timedelta(seconds=179), state, host.run, host.db)
+        host.now = NOW + timedelta(seconds=239)
+        waiting = alert.gateway_result(host.now, state, host.run, host.db)
         self.assertEqual(alert.WAITING, waiting.kind)
         after = alert.gateway_step(state, waiting, NOW, lambda t: self.fail(t))
         self.assertEqual((2, 2), (after["consecutive_failures"], after["kind_failures"]))
-        lost = alert.gateway_result(NOW + timedelta(seconds=180), state, host.run, host.db)
+        host.now = NOW + timedelta(seconds=240)
+        lost = alert.gateway_result(host.now, state, host.run, host.db)
         self.assertEqual(alert.LINK, lost.kind)
 
     def test_monitor_states(self):
@@ -426,12 +430,21 @@ class LostIbkrTests(unittest.TestCase):
             self.assertEqual(alert.UNVERIFIED, got.kind, text)
             self.assertIn(text, got.detail)
         self.assertFalse(Path(self.folder, "missing.sqlite").exists())  # the check never creates the file
+        host = self.host()
+        with mock.patch.object(alert.sqlite3, "connect", side_effect=alert.sqlite3.Error) as connect:
+            alert.ibkr_link_check(NOW, None, host.run, host.db)
+        self.assertTrue(connect.call_args.args[0].endswith("?mode=ro"))
 
     def test_a_second_outage_between_two_checks_starts_a_new_count(self):
-        # The monitor is live again from 250 to 290 s, between two checks. Each outage has 2 failed checks.
-        host = self.host(data_down=[(0, 250), (290, 570)])
+        # The monitor is live again from 310 to 350 s, between two checks. Each outage has 2 failed checks.
+        host = self.host(data_down=[(0, 310), (350, 690)])
         host.replay(900)
         self.assertEqual([], host.posts)
+        host = self.host(data_down=[(0, 310), (350, 1200)])  # the second outage lasts: it has its own start
+        host.replay(1500)
+        self.assertEqual(2, len(host.posts))
+        for _, text in host.posts:
+            self.assertIn("since 2026-11-15T12:05:50Z", text)
 
     def test_open_alert_of_the_old_script_gets_one_recovery(self):
         old = {"alert_open": True, "consecutive_failures": 9, "incident_started_at": "2026-11-15T11:00:00Z"}

@@ -371,8 +371,9 @@ PORTFOLIO_SERVICE = "vertex-portfolio"
 PORTFOLIO_STATE_DB = "/var/lib/vertex-portfolio/account-mode.sqlite"
 LINK_FAILURE_THRESHOLD = 3  # checks in a row that find the IBKR connection lost
 # A lost connection counts only after this time. It covers the IBKR night reset (112 s at most in
-# December 2026) and, with the 3 checks, the monitor's reconnect after a gateway restart (200 s at most).
-LINK_GRACE_SECONDS = 180
+# December 2026) and, with the 3 checks, the monitor's reconnect after a gateway restart (320 s after the
+# last failed handshake check when its first new session fails).
+LINK_GRACE_SECONDS = 240
 
 # Kinds of a gateway result.
 OK = "ok"
@@ -607,6 +608,8 @@ def gateway_step(
         else failures >= GATEWAY_FAILURE_THRESHOLD
     )
     if due and post(gateway_alert_text(result, state)):
+        if result.kind == LINK and not state.get("alert_open"):
+            state["incident_started_at"] = result.since  # earlier failures were another outage
         state["alert_open"] = True
         state["alert_kind"] = result.kind
     return state

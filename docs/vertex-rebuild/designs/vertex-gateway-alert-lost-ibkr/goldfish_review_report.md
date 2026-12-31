@@ -10,7 +10,7 @@ Counts: PROPOSE FIX 15 (applied), CONTEST 3, ESCALATE 0, DECLINE 1.
 |#|Severity|Finding|Reviewers|Result|
 |---|---|---|---|---|
 |1|Blocker|One shared failure counter: handshake failures count toward the 3 lost-connection checks, so a 4-minute restart can send a false alert.|catalyst, design, readiness, codebase, structural, style, comprehension|PROPOSE FIX: a counter per kind; test at several check offsets|
-|2|Blocker|The reconnect limit is 200 s, not 150 s, and more than the 180 s grace period.|codebase, catalyst, design, structural, style, readiness, zoom-out|PROPOSE FIX: figure corrected. 180 s stays, because 3 new failed checks make it at least 300 s; tested with 200 s|
+|2|Blocker|The reconnect limit is 200 s, not 150 s, and more than the 180 s grace period.|codebase, catalyst, design, structural, style, readiness, zoom-out|PROPOSE FIX: figure corrected; the grace period is 240 s after the code review; tested with 260 s|
 |3|Major|A "cannot verify" incident (monitor stopped) hides a later gateway failure that alerts today.|catalyst, design|PROPOSE FIX: one more message when the cause becomes definite; tested|
 |4|Major|Rows of the result table overlap, and `activating` has two meanings.|all except zoom-out (Nit there)|PROPOSE FIX: ordered table|
 |5|Major|`gateway_step` cannot tell a watchdog failure from a link failure; a link failure would restart the grace period.|readiness, codebase, catalyst|PROPOSE FIX: explicit result kind|
