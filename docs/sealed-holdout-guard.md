@@ -55,7 +55,7 @@ All guards are enforced inside PostgreSQL trigger functions pinned to `SET searc
 The guard enforces holdout integrity per sealed `strategy_id` (and per `task_id` for task-scoped holdouts):
 
 - **Enforced:** Every `backtest_results` write linked to a sealed `strategy_id` or `task_id` (`agentOps.backtests.record`, `agentOps.sealedHoldout.recordResult`, or direct SQL) and every `backtest_runs` write linked to a sealed `strategy_id` (`backtestRuns.submit` or direct SQL).
-- **Out of scope for the scope lock:** Unscoped ad-hoc runs that omit `strategyId` (inline rules on `backtestRuns.submit`, `backtestRuns.sweep`, `instantBacktest.run`) or `agentOps.backtests.record` writes with `strategyId: null` under a separate unsealed `taskId` are not tied to the sealed strategy's identity and therefore do not trigger its strategy-scope lock. Research workflows must link runs to their canonical `strategyId` (or seal the active `taskId`) to stay inside the guard.
+- **Out of scope for the scope lock:** Unscoped ad-hoc runs that omit `strategyId` (inline rules on `backtestRuns.submit`, `backtestRuns.sweep`, `backtestRuns.validations.submit`, `instantBacktest.run`) or `agentOps.backtests.record` writes with `strategyId: null` under a separate unsealed `taskId` are not tied to the sealed strategy's identity and therefore do not trigger its strategy-scope lock. Research workflows must link runs to their canonical `strategyId` (or seal the active `taskId`) to stay inside the guard.
 
 ## oRPC procedures (`agentOps.sealedHoldout.*`)
 

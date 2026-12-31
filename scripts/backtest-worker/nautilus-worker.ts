@@ -13,6 +13,8 @@
 // after an empty claim it waits VERTEX_WORKER_IDLE_MS (default 3000), then twice as long after
 // each further empty claim up to VERTEX_WORKER_IDLE_MAX_MS (default 45000). `--once` runs one
 // claim cycle.
+// Validations: when no backtest waits, the worker also claims one sealed strategy validation and runs
+// it beside the backtest batches (validation-job.ts). VERTEX_WORKER_VALIDATIONS=off turns this off.
 // Request budget: the agent key limiter (better-auth api-key plugin) allows 600 accepted requests
 // per key and resets the count only after more than 60 s with no accepted request on that key;
 // requests that come 60 s apart or closer never reset it. The worker therefore sends at most
@@ -50,6 +52,7 @@ import {
   BacktestRunEngineCompleteManyOutputSchema,
 } from "../../packages/api/src/contracts/backtest-runs.ts";
 import { NAUTILUS_GPU_NOTE } from "../../packages/api/src/contracts/engine-comparison.ts";
+import { createValidationJob, type ValidationJob } from "./validation-job.ts";
 
 /** Engine process limit. Below the API stale limit (10 min), so the worker reports its own timeout. */
 export const NAUTILUS_RUN_TIMEOUT_MS = 9 * 60 * 1000;
@@ -181,6 +184,8 @@ type Config = Readonly<{
   quietPauseMs: number;
   pauseFile: string;
   restartLock: string;
+  /** Whether the worker also runs sealed strategy validations. */
+  validations: boolean;
   /** API requests sent since the last quiet pause. */
   budget: { requests: number };
 }>;
@@ -457,6 +462,7 @@ const readConfig = (env: NautilusWorkerIo["env"]): Config => {
       "VERTEX_WORKER_RESTART_LOCK",
       "vertex-web-restart.lock"
     ),
+    validations: env["VERTEX_WORKER_VALIDATIONS"]?.trim() !== "off",
   };
 };
 
@@ -963,6 +969,16 @@ const workOnce = async (
   return { failure, found: true };
 };
 
+/** Delivers a finished validation, and claims the next one when no backtest waits. */
+const workValidations = async (
+  config: Config,
+  job: ValidationJob,
+  cycle: Cycle
+): Promise<void> => {
+  await job.deliver();
+  if (config.validations && !cycle.found) await job.claim();
+};
+
 /** Class of a thrown cycle error for the alert line: the HTTP status, missing python or error name. */
 const errorClass = (error: unknown): string =>
   error instanceof ApiError
@@ -1174,6 +1190,18 @@ export const runNautilusWorker = async (
     paused: false,
     staleLogged: false,
   };
+  const validations = createValidationJob({
+    call: (path, input) => call(config, io, path, input),
+    now: Date.now,
+    python: config.python,
+    researchDir: io.researchDir,
+    runCommand: io.runCommand,
+    signal: io.signal,
+    statusOf: (error) => (error instanceof ApiError ? error.status : null),
+    stderr: io.stderr,
+    stdout: io.stdout,
+    workers: config.processes,
+  });
   let idleMs = config.idleMs;
   // --once never waits: while paused it claims nothing and stops.
   if (once && (await pausedNow(config, io, pause))) return 0;
@@ -1183,6 +1211,7 @@ export const runNautilusWorker = async (
     let cycle: Cycle;
     try {
       cycle = await workOnce(config, io);
+      await workValidations(config, validations, cycle);
     } catch (error) {
       io.stderr.write(`nautilus worker: ${messageOf(error)}\n`);
       if (once) return 1;
@@ -1194,9 +1223,10 @@ export const runNautilusWorker = async (
           : {}),
       };
     }
-    if (once) return 0;
+    if (once) break;
     await noteCycle(io, alerts, cycle.failure);
     idleMs = await waitAfter(config, io, cycle, idleMs);
   }
+  await validations.finish();
   return 0;
 };

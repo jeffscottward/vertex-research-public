@@ -42,6 +42,9 @@ vi.mock("../../components/portal/connectivity-health-panel.tsx", () => ({
 vi.mock("../../components/portal/deployments-view.tsx", () => ({
   DeploymentsView: stub("deployments"),
 }));
+vi.mock("../../components/portal/strategy-validations.tsx", () => ({
+  StrategyValidations: stub("strategy-validations"),
+}));
 vi.mock("../../components/portal/optimizations-workspace.tsx", () => ({
   OptimizationsWorkspace: stub("optimizations"),
 }));
@@ -107,7 +110,7 @@ describe("portal route wrappers", () => {
       OptimizationsPage,
       optimizationsMetadata,
       "Optimizations",
-      ["optimizations"],
+      ["optimizations", "strategy-validations"],
     ],
   ] as const)(
     "renders %o with its title as heading and its workspaces in order",

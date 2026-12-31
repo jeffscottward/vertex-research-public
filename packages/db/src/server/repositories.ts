@@ -142,6 +142,10 @@ import {
   type StrategyDefinitionsRepository,
 } from "./strategy-definitions.ts";
 import {
+  createStrategyValidationRunsRepository,
+  type StrategyValidationRunsRepository,
+} from "./strategy-validation-runs.ts";
+import {
   type AutopilotRepository,
   createAutopilotRepository,
 } from "./autopilot.ts";
@@ -778,6 +782,7 @@ export type Repositories = Readonly<{
   openbb?: OpenbbRepository;
   openbbFreshness?: OpenbbFreshnessRepository;
   backtestRuns?: BacktestRunsRepository;
+  strategyValidationRuns?: StrategyValidationRunsRepository;
   forwardDrift?: ForwardDriftRepository;
   agentModelRuns?: AgentModelRunsRepository;
   academyAudit?: AcademyAuditRepository;
@@ -851,6 +856,10 @@ export const createRepositories = (
   openbb: createOpenbbRepository(database, dependencies.now),
   openbbFreshness: createOpenbbFreshnessRepository(database),
   backtestRuns: createBacktestRunsRepository(
+    database,
+    resolveDependencies(dependencies)
+  ),
+  strategyValidationRuns: createStrategyValidationRunsRepository(
     database,
     resolveDependencies(dependencies)
   ),

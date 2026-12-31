@@ -39,6 +39,7 @@ WATCHED=(
   packages/api/src/contracts/market-edge.ts
   packages/api/src/contracts/sector-rotation.ts
   packages/api/src/contracts/strategy-definitions.ts
+  packages/api/src/contracts/strategy-validations.ts
   packages/api/src/contracts/watchlist.ts
   packages/api/src/options-engine
   packages/api/src/strategy-dsl.ts
@@ -177,6 +178,7 @@ web_restart_active() {
 unit_state() { systemctl --user show "$UNIT" -p ActiveState --value 2>/dev/null; }
 # Whether the current worker process says that it is paused. It logs that line only between two
 # batches, after the results of the last batch are delivered (scripts/backtest-worker, pausedNow).
+# A sealed validation can still run then; the stop puts it back in the queue (validation-job.ts).
 worker_paused() {
   local id line
   id="$(systemctl --user show "$UNIT" -p InvocationID --value 2>/dev/null)"

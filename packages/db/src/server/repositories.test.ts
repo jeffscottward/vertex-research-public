@@ -1112,6 +1112,7 @@ describe("feature item mutation repository", () => {
       "openbb",
       "openbbFreshness",
       "backtestRuns",
+      "strategyValidationRuns",
       "forwardDrift",
       "agentModelRuns",
       "academyAudit",

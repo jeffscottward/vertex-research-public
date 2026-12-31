@@ -62,6 +62,8 @@ const env = {
   VERTEX_ORIGIN: "https://vertex.example.test/portal",
   VERTEX_WORKER_PAUSE_FILE: PAUSE_FILE,
   VERTEX_WORKER_RESTART_LOCK: RESTART_LOCK,
+  // validation-job.test.ts covers the validations; here every request is a backtest request.
+  VERTEX_WORKER_VALIDATIONS: "off",
 };
 const SHA = "b".repeat(64);
 

@@ -148,6 +148,7 @@ export * from "./contracts/autopilot.ts";
 export * from "./contracts/backtest-cost-profiles.ts";
 export * from "./contracts/backtest-runs.ts";
 export * from "./contracts/backtest-sweep.ts";
+export * from "./contracts/strategy-validations.ts";
 export * from "./contracts/baskets.ts";
 export * from "./contracts/breadth-90.ts";
 export * from "./contracts/click-log.ts";

@@ -65,6 +65,23 @@ The request fields and the statistics are in the [design](designs/backtester-no-
 
 Exit status: 0 with a complete report (any gate result), 2 for a bad request, a file error or a seal error, 3 without NautilusTrader, 4 when a worker process was killed (often because memory ran out), 64 for wrong arguments. The statistics grow with the number of cases: with more than about 100 cases they alone take several minutes.
 
+## Validation from the portal
+
+The section "Sealed validation" of the Optimizations page (`/optimizations`) starts the same command on stored daily bars and shows its report. `?validation=<id>` opens one run.
+
+| Step | Where |
+| --- | --- |
+| Start: `backtestRuns.validations.submit` checks the rules and the number of bars, then stores a queued run | `packages/api/src/server/strategy-validations.ts` |
+| Store: table `strategy_validation_runs` (request, state, report) | `packages/db/src/server/strategy-validation-runs.ts` |
+| Run: the research worker claims one run when no backtest waits, and runs it beside the backtests | `scripts/backtest-worker/validation-job.ts` |
+| Report: `backtestRuns.validations.complete` accepts only a report of the same request on unchanged bars | `packages/api/src/server/strategy-validations.ts` |
+
+* **Rules:** a moving-average cross or a breakout with a list of values for each parameter, or saved definitions. At most 64 cases. Python source, options, daily series and percent stops are not accepted.
+* **Time:** about 15 minutes. The worker stops a run after 60 minutes. The API fails a run that is still running after 75 minutes, because its worker is gone.
+* **Worker stop:** a run goes back to the queue, at most 5 claims for one run. A queued run waits until a worker is there.
+* **API keys:** a read key can list and read runs. Start and the worker procedures need a write key.
+* **Sealed holdout:** a run has no strategy id, so the [sealed holdout guard](../sealed-holdout-guard.md) does not check its dates. Do not use the holdout window of a strategy here.
+
 ## Tests
 
 `services/research/tests/test_sealed_backtest.py` holds the cheating strategies and the comparison with the existing path. `services/research/tests/test_backtest_validation.py` holds the published statistics, the walk-forward and the complete command. Both run in the base lane and the Nautilus lane of `scripts/ci/research-python.sh`.
