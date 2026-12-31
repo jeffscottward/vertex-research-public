@@ -170,7 +170,7 @@ Why the test windows are clean: a return at bar N depends only on bars up to N, 
 | --- | --- | --- |
 | `name`, `family` | text | the title and one of `macro-regime`, `trend-following`, `swing-mean-reversion`. The other families of the gate need option trades or intraday bars and are refused |
 | `bars` | object of lists | `t` (ms), `o`, `h`, `l`, `c`, optional `v`; daily bars, at most 20,000 |
-| `cases` | list of `{id, spec}` | 1 to 388 run specs; they may differ in their decisions only, not in percent stops, sizing, side or cost. `costBps` is 1 to 250; a cost profile (`costs`) is refused |
+| `cases` | list of `{id, spec}` | 1 to 388 run specs. They always run sealed; they may differ in their decisions only, not in percent stops, sizing, side or cost. `costBps` is 1 to 250; a cost profile (`costs`) is refused |
 | `priorTrials` | `{count, sharpeVariance}` | earlier trials of the same idea and the variance of their Sharpe ratios per bar (null only when the count is 0) |
 | `settings` | object | `trainBars` 1008, `testBars` 252, `paths` 500, `horizonBars` 252, `warmupBars` 500, `blockBars` 21, `seed` 20261230, `workers` 8. The bars must cover one train window and two test windows |
 
@@ -182,7 +182,7 @@ Why the test windows are clean: a return at bar N depends only on bars up to N, 
 | --- | --- |
 | Trades | the last picked case over all bars, and the joined out-of-sample run |
 | Regimes covered | regimes with at least one out-of-sample trade |
-| Returns, drawdown, Sharpe ratio, Calmar ratio, profit factor, average win to loss | the joined out-of-sample run. Without a losing trade the profit factor is 1,000,000 |
+| Returns, drawdown, Sharpe ratio, Calmar ratio, profit factor, average win to loss | the joined out-of-sample run. Without a losing trade the profit factor and the win to loss ratio are 1,000,000 |
 | Profitable folds | how many thirds of the out-of-sample period earned money |
 | Cost stress | the Sharpe ratio of the joined run at double cost |
 | DSR, PBO, q-value | the overfitting step |

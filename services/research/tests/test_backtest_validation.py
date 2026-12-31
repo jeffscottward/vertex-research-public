@@ -283,6 +283,15 @@ def test_the_gate_gets_the_numbers_of_the_report(monkeypatch):
     assert sent["trades_total"] == next(
         case["trades"] for case in report["cases"] if case["id"] == report["folds"][-1]["case"])
     assert sent["equity_cost_stress"].stressed_oos_sharpe == report["stress"]["doubleCost"]["sharpe"]
+    assert sent["equity_cost_stress"].cost_bps == 5
+    assert (sent["bars_count"], sent["years_covered"]) == (500, pytest.approx(500 / 252, rel=0.01))
+    assert sent["regime_split_validated"] == (sent["regimes_covered"] > 1)
+    assert sent["calmar"] == pytest.approx(period["annualReturn"] / -period["maxDrawdown"])
+    gains, losses = ([abs(value) for value in sent["oos_returns"] if value * sign > 0] for sign in (1, -1))
+    assert sent["avg_win_to_loss_ratio"] == pytest.approx(statistics.fmean(gains) / statistics.fmean(losses))
+    assert sent["profit_factor"] == period["profitFactor"]
+    marks = [report["curve"]["strategy"][at] for at in (0, 100, 199, 299)]
+    assert sent["profitable_folds"] == sum(after > before for before, after in zip(marks, marks[1:]))
     assert sent["regimes_covered"] == sum(row["trades"] > 0 for row in report["regimes"])
     assert math.prod(1 + value for value in sent["oos_returns"]) - 1 == pytest.approx(period["totalReturn"], abs=1e-6)
     # Three runs over the test windows: as decided, at double cost, one bar late.
@@ -291,6 +300,30 @@ def test_the_gate_gets_the_numbers_of_the_report(monkeypatch):
     assert runs[2][1].signals[1:] == runs[0][1].signals[:-1]
     # The play-forward uses the pick of the last window.
     assert paths[0][1] == next(case["spec"] for case in request["cases"] if case["id"] == report["folds"][-1]["case"])
+
+
+def _numbers(**changes) -> dict:
+    period = {"maxDrawdown": -0.05, "annualReturn": 0.1, "sharpe": 1.0, "profitFactor": None}
+    overfitting = {"trials": 1, "deflatedSharpe": 0.99, "pbo": None, "qValue": 0.01}
+    return {"outOfSample": period, "overfitting": overfitting, "settings": {"seed": 1}, "costBps": 5,
+            "regimes": [{"trades": 2}, {"trades": 0}], "cases": [{}], "finalCase": {"trades": 9},
+            "otherCasesThatHold": None, "stress": {"doubleCost": {"sharpe": 0.5}}, **changes}
+
+
+@pytest.mark.parametrize(("family", "count", "missing"), [
+    ("swing-mean-reversion", 1, ["stage2OptionTwin", "pbo", "neighbours"]),
+    ("swing-mean-reversion", 2, ["stage2OptionTwin"]),
+    ("trend-following", 1, ["stage2OptionTwin", "pbo"]),
+    ("macro-regime", 2, ["stage2OptionTwin", "binomialBaseline"]),
+])
+def test_checks_without_an_input_are_listed_apart(family, count, missing):
+    # A rule without a losing trade: its ratios of wins to losses are not failures.
+    trades = tuple({"entryIndex": at, "pnl": 0.02} for at in (1, 2, 3))
+    gate = validation._gate({"family": family, "name": "x"}, RunResult((1.0, 1.02, 1.04, 1.06), trades, {}), BARS,
+                            _numbers(cases=[{}] * count))
+    assert gate["notTested"] == missing
+    assert not {"profitFactor", "avgWinToLoss", *missing} & set(gate["failed"])
+    assert "regimeSplit" in gate["failed"]  # trades in one regime only: a value, not a missing input
 
 
 @needs_nautilus
@@ -425,6 +458,7 @@ SMA = {"rule": {"kind": "smaCross", "fast": 5, "slow": 60}, "costBps": 5, "stopL
     ({"cases": [{"id": "a", "spec": _spec()}] * 2}, "unique"),
     ({"cases": [{"id": str(at), "spec": _spec()} for at in range(400)]}, "At most 388 cases"),
     ({"cases": [{"id": "a", "spec": _spec(costBps=0)}]}, "proves nothing"),
+    ({"cases": [{"id": "a", "spec": _spec(dataAccess="full")}]}, "every case runs sealed"),
     ({"cases": [{"id": "a", "spec": _spec(initialCapital=-5)}]}, "initialCapital must be above 0"),
     ({"cases": [{"id": "a", "spec": _spec(costs={"capital": 1})}]}, "cost profile"),
 ])
@@ -440,6 +474,12 @@ def test_input_errors(changes, message, monkeypatch):
         return
     with pytest.raises(InputError, match=message):
         validation.validate(_request(**changes))
+
+
+def test_too_many_bars(monkeypatch):
+    monkeypatch.setattr(validation, "MAX_BARS", 499)
+    with pytest.raises(InputError, match="At most 499 bars"):
+        validation.validate(_request())
 
 
 def test_too_many_windows_and_a_request_that_is_no_object():
@@ -460,7 +500,10 @@ def test_command_exit_status(tmp_path, monkeypatch, capsys):
     assert validation.main([str(broken), str(report)]) == 2
     assert validation.main([str(tmp_path / "missing.json"), str(report)]) == 2
     assert validation.main([str(request), str(tmp_path / "missing" / "report.json")]) == 2
-    assert "no folder" in capsys.readouterr().err
+    assert validation.main([str(request), str(tmp_path)]) == 2
+    assert capsys.readouterr().err.count("cannot be written") == 2
+    broken.write_bytes(b"\xff\xfe")
+    assert validation.main([str(broken), str(report)]) == 2
     assert validation.main([]) == 64
     monkeypatch.setattr(validation, "validate", lambda _request: {"ok": 1})
     assert validation.main([str(request), str(report)]) == 0

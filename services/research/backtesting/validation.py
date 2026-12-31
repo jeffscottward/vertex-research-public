@@ -187,7 +187,8 @@ def _run(bars: Bars, compiled: Compiled, options: RunOptions, capital: float | N
 
 def _end_with(parent: int) -> None:
     """Pool worker set-up: the kernel ends the worker when the command dies, so no run goes on without it."""
-    ctypes.CDLL(None).prctl(PR_SET_PDEATHSIG, signal.SIGKILL, 0, 0, 0)
+    if sys.platform == "linux":  # elsewhere the first sealed run ends with a clear error
+        ctypes.CDLL(None).prctl(PR_SET_PDEATHSIG, signal.SIGKILL, 0, 0, 0)
     if os.getppid() != parent:
         os._exit(1)
 
@@ -348,6 +349,8 @@ def _specs(cases: Any) -> dict[str, dict]:
     if len(cases) * math.comb(PBO_PARTITIONS, PBO_PARTITIONS // 2) > MAX_PBO_WORK:
         raise InputError(f"At most {MAX_PBO_WORK // math.comb(PBO_PARTITIONS, PBO_PARTITIONS // 2)} cases")
     for name, spec in specs.items():
+        if spec.get("dataAccess", "sealed") != "sealed":
+            raise InputError(f'Case {name}: every case runs sealed; dataAccess must be "sealed" or left out')
         cost = spec.get("costBps")
         if not is_finite_number(cost) or not 1 <= cost <= MAX_COST_BPS:
             raise InputError(f"Case {name}: costBps must be from 1 to {MAX_COST_BPS}; a run without costs proves nothing")
@@ -502,7 +505,8 @@ def _gate(request: Mapping[str, Any], run: RunResult, bars: Bars, numbers: Mappi
         calmar=period["annualReturn"] / fall if fall > 0 else None,
         zero_drawdown_positive_cagr=fall == 0 and period["annualReturn"] > 0,
         profit_factor=period["profitFactor"] if losses or not wins else NO_LOSS_PROFIT_FACTOR,
-        avg_win_to_loss_ratio=statistics.fmean(wins) / statistics.fmean(losses) if wins and losses else None,
+        avg_win_to_loss_ratio=(statistics.fmean(wins) / statistics.fmean(losses) if wins and losses
+                               else NO_LOSS_PROFIT_FACTOR if wins else None),
         deflated_sharpe_probability=overfitting["deflatedSharpe"], pbo=overfitting["pbo"],
         fdr_q_value=overfitting["qValue"], neighbour_pass_share=numbers["otherCasesThatHold"],
         profitable_folds=sum(after > before for before, after in zip(marks, marks[1:], strict=False)),
@@ -603,25 +607,33 @@ def validate(request: Any) -> dict:
     return {**numbers, "gate": gate}
 
 
+def _check_target(path: Path) -> None:
+    """The report can be written: checked before the long runs."""
+    folder = path.absolute().parent
+    if path.is_dir() or not os.access(path if path.exists() else folder, os.W_OK):
+        raise InputError(f"The report {path} cannot be written")
+
+
 def main(argv: list[str]) -> int:
     if len(argv) != 2:
         print(__doc__, file=sys.stderr)
         return 64
+    source, target = argv
     try:
-        if argv[1] != "-" and not Path(argv[1]).absolute().parent.is_dir():
-            raise InputError(f"There is no folder for the report {argv[1]}")
-        request = json.loads(sys.stdin.read() if argv[0] == "-" else Path(argv[0]).read_text())
+        if target != "-":
+            _check_target(Path(target))
+        request = json.loads(sys.stdin.read() if source == "-" else Path(source).read_text())
         text = json.dumps(validate(request), allow_nan=False)
-    except (InputError, OSError, json.JSONDecodeError) as error:
+        if target == "-":
+            print(text)
+        else:
+            Path(target).write_text(text)
+    except (InputError, OSError, json.JSONDecodeError, UnicodeDecodeError) as error:
         print(f"{type(error).__name__}: {error}", file=sys.stderr)
         return 2
     except NautilusUnavailable as error:
         print(str(error), file=sys.stderr)
         return 3
-    if argv[1] == "-":
-        print(text)
-    else:
-        Path(argv[1]).write_text(text)
     return 0
 
 
