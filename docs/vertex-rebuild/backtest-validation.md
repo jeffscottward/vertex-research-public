@@ -59,11 +59,28 @@ The request fields and the statistics are in the [design](designs/backtester-no-
 
 `priorTrials` is required. Count every variant of the idea that somebody tried before, also in other studies. A count that is too low makes the Deflated Sharpe Ratio too good. A count above 0 needs the variance of the Sharpe ratios of those trials.
 
-`gate.status` is `pass`, `pilot-only` or `fail`. It never allows trading. Read `gate.failed` first. `gate.notTested` lists checks whose input this command does not have; with one case, also the checks that compare cases. A rule that trades the underlying always has `stage2OptionTwin` there, because the gate also needs the same idea tested with options. So its status cannot be `pass` now.
+`gate.status` is `pass`, `pilot-only` or `fail`. It never allows trading. Read `gate.failed` first. `gate.notTested` lists checks whose input this command does not have; with one case, also the checks that compare cases. A rule that trades the underlying always has `stage2OptionTwin` there, because the gate also needs the same idea tested with options. So its status is always `fail` now. The portal shows "Incomplete" when no tested check failed.
 
 `family` is one of `macro-regime`, `trend-following` and `swing-mean-reversion`; the other families need option trades or intraday bars. The bars must be daily.
 
 Exit status: 0 with a complete report (any gate result), 2 for a bad request, a file error or a seal error, 3 without NautilusTrader, 4 when a worker process was killed (often because memory ran out), 64 for wrong arguments. The statistics grow with the number of cases: with more than about 100 cases they alone take several minutes.
+
+## Validation from the portal
+
+The section "Sealed validation" of the Optimizations page (`/optimizations`) starts the same command on stored daily bars and shows its report. `?validation=<id>` opens one run.
+
+| Step | Where |
+| --- | --- |
+| Start: `backtestRuns.validations.submit` checks the rules and the number of bars, then stores a queued run | `packages/api/src/server/strategy-validations.ts` |
+| Store: table `strategy_validation_runs` (request, state, report) | `packages/db/src/server/strategy-validation-runs.ts` |
+| Run: the research worker claims one run when no backtest waits, and runs it beside the backtests | `scripts/backtest-worker/validation-job.ts` |
+| Report: `backtestRuns.validations.complete` accepts only a report of the same request on unchanged bars | `packages/api/src/server/strategy-validations.ts` |
+
+* **Rules:** a moving-average cross or a breakout with a list of values for each parameter, or saved definitions. At most 64 cases. A moving-average cross or a breakout runs without stops. A saved definition keeps its own stops and size, and these must be equal in all cases. Python source, options, daily series and sector filters are not accepted.
+* **Time:** about 15 minutes. The worker stops a run after 60 minutes. The API fails a run that is still running after 75 minutes, because its worker is gone.
+* **Worker stop:** a run goes back to the queue, at most 5 claims for one run. When the worker cannot reach the API at that moment, the run fails after the 75 minutes; start it again. A queued run waits until a worker is there.
+* **API keys:** a read key can list and read runs. Start and the worker procedures need a write key.
+* **Sealed holdout:** a run has no strategy id, so the [sealed holdout guard](../sealed-holdout-guard.md) does not check its dates. Do not use the holdout window of a strategy here.
 
 ## Tests
 

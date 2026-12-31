@@ -58,6 +58,8 @@ export const AGENT_API_KEY_READ_PROCEDURES: ReadonlySet<string> = new Set([
   "backtestRuns.definitions.validate",
   "backtestRuns.definitions.list",
   "backtestRuns.definitions.get",
+  "backtestRuns.validations.list",
+  "backtestRuns.validations.get",
   "todos.list",
   "priceAlerts.list",
   "priceAlerts.signals.list",

@@ -33,6 +33,7 @@ import {
 } from "./market-edge.ts";
 import { SECTOR_ROTATION_QUADRANTS } from "./sector-rotation.ts";
 import { strategyDefinitionsContract } from "./strategy-definitions.ts";
+import { strategyValidationsContract } from "./strategy-validations.ts";
 
 // Backtest runs: a queued job that runs a backtest engine over a date range of stored bars and
 // stores an account-currency report tied to an immutable strategy revision (a SHA-256 of the
@@ -1064,6 +1065,7 @@ export const backtestRunsContract = {
   list,
   submit,
   sweep: backtestSweepProcedure,
+  validations: strategyValidationsContract,
 };
 
 export type BacktestRunSubmitInput = z.input<

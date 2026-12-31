@@ -298,6 +298,17 @@ export {
   createBacktestRunsRepository,
 } from "./backtest-runs.ts";
 export type {
+  StrategyValidationRunRecord,
+  StrategyValidationRunSummaryRecord,
+  StrategyValidationRunsRepository,
+} from "./strategy-validation-runs.ts";
+export {
+  createStrategyValidationRunsRepository,
+  STRATEGY_VALIDATION_ATTEMPTS_MAX,
+  STRATEGY_VALIDATION_ERROR_MAX,
+  STRATEGY_VALIDATION_LIST_MAX,
+} from "./strategy-validation-runs.ts";
+export type {
   BasketMemberInput,
   BasketRepository,
   BasketWithMembers,

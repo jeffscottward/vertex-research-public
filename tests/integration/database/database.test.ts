@@ -205,6 +205,7 @@ const VERTEX_PRIMARY_KEYS: Readonly<Record<string, string>> = {
   strategy_definition_revisions: "id",
   strategy_presets: "id",
   strategy_specs: "id",
+  strategy_validation_runs: "id",
   todos: "id",
   ui_click_events: "id",
   valuation_scan_rows: "as_of,symbol",

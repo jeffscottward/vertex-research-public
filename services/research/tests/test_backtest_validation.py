@@ -125,6 +125,15 @@ def test_joined_decisions_come_from_the_case_of_each_window():
     assert validation._late(joined).signals[0] == 0
 
 
+def test_definitions_with_other_stops_are_refused_before_the_runs(monkeypatch):
+    monkeypatch.setattr(validation, "ProcessPoolExecutor", None)  # a run would fail
+    rule = {"kind": "smaCross", "fast": 5, "slow": 20}
+    cases = [{"id": str(stop), "spec": {"rule": rule, "costBps": 5, "stopLossPct": stop, "takeProfitPct": 0}}
+             for stop in (0, 8)]
+    with pytest.raises(InputError, match="percent stops"):
+        validation.validate(_request(cases=cases))
+
+
 def test_cases_with_other_constants_cannot_be_joined():
     trail = {"breakevenR": 1, "trail": {"activateR": 1, "multiple": 3, "atr": (1.0, 2.0)}}
     first = _case([0.0, 0.0], management=trail)

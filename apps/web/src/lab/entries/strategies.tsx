@@ -33,6 +33,10 @@ import {
 } from "../../components/portal/filter-studies-section.tsx";
 import { OptimizationsWorkspace } from "../../components/portal/optimizations-workspace.tsx";
 import {
+  StrategyValidations,
+  type StrategyValidationsGateway,
+} from "../../components/portal/strategy-validations.tsx";
+import {
   type QuantLabGateway,
   QuantLabPanel,
 } from "../../components/portal/quant-lab-panel.tsx";
@@ -62,6 +66,10 @@ import {
   labStrategyArtifacts,
   labStrategyDetail,
 } from "../fixtures/strategies.ts";
+import {
+  LAB_VALIDATION_ROWS,
+  LAB_VALIDATION_RUN,
+} from "../fixtures/strategy-validation.ts"; // json-data-ignore: TS lab fixture for the dev lab gallery (fake gateway), not app data
 import type { LabEntry } from "../registry.ts";
 
 const GROUP = "Strategies & Backtests";
@@ -91,6 +99,15 @@ const labResearchStudyGateway: ResearchStudyGateway = {
 const labOptimizationsGateway: OptimizationsGateway = {
   get: (id) => Promise.resolve(labOptimizationDetail(id)),
   list: () => Promise.resolve([...LAB_OPTIMIZATION_ROWS]),
+};
+
+const labValidationsGateway: StrategyValidationsGateway = {
+  definition: labReadOnly,
+  definitions: () => Promise.resolve([]),
+  get: () => Promise.resolve(LAB_VALIDATION_RUN),
+  list: () => Promise.resolve(LAB_VALIDATION_ROWS),
+  series: () => Promise.resolve([]),
+  submit: labReadOnly,
 };
 
 export const labAcademyGateway: AcademyGateway = {
@@ -248,6 +265,7 @@ export const STRATEGIES_LAB_ENTRIES: readonly LabEntry[] = [
       <div className="space-y-8">
         <PageHeader title="Optimizations" />
         <OptimizationsWorkspace gateway={labOptimizationsGateway} />
+        <StrategyValidations gateway={labValidationsGateway} />
       </div>
     ),
     route: "/optimizations",

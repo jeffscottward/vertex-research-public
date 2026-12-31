@@ -270,6 +270,8 @@ const REVIEWED_READS: readonly string[] = [
   "backtestRuns.drift.list",
   "backtestRuns.get",
   "backtestRuns.list",
+  "backtestRuns.validations.get",
+  "backtestRuns.validations.list",
   "baskets.list",
   "baskets.valuation",
   "breadth90.get",

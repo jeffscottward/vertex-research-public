@@ -135,6 +135,7 @@ import {
 import { setupReplayRouter } from "./setup-replay.ts";
 import { smartMoneyRouter } from "./smart-money.ts";
 import { strategyDefinitionsRouter } from "./strategy-definitions.ts";
+import { strategyValidationsRouter } from "./strategy-validations.ts";
 import { strategyLibraryRouter } from "./strategy-library.ts";
 import { stressAuditRouter } from "./stress-audit.ts";
 import { researchRigorRouter } from "./research-rigor.ts";
@@ -1801,6 +1802,7 @@ export const appRouter = api.router({
     definitions: strategyDefinitionsRouter,
     drift: forwardDriftRouter,
     engine: backtestRunEngineRouter,
+    validations: strategyValidationsRouter,
   },
   baskets: basketsRouter,
   breadth90: breadth90Router,

@@ -50,6 +50,10 @@ A claim moves the run to `running` before the response reaches the worker. When 
 
 When `completeMany` fails with a network error or a 5xx answer, the worker tries again 3 times (waits of 1, 2 and 4 seconds) and then fails the run with "Could not deliver the Nautilus result". A 429 answer is tried again once, after the limiter wait (see below). On SIGTERM during a retry wait, the remaining tries run at once (without waits) before the run fails.
 
+## Sealed validations
+
+When no backtest waits, the worker also claims one sealed strategy validation of the Optimizations page and runs `python -m backtesting.validation` for it (`scripts/backtest-worker/validation-job.ts`). It takes about 15 minutes, at most 60, and uses `VERTEX_WORKER_PROCESSES` processes. The worker keeps claiming backtests during this time, and asks for a new validation at most once a minute. A pause does not stop a running validation; a stop of the worker does, and the run goes back to the queue. `VERTEX_WORKER_VALIDATIONS=off` turns validations off. More: [backtest-validation.md](../../docs/vertex-rebuild/backtest-validation.md#validation-from-the-portal).
+
 ## Request budget
 
 The agent key limiter (better-auth api-key plugin, `rate_limit_max` 600 and `rate_limit_time_window` 60000 on the key row) counts accepted requests per key. It resets the count only when more than 60 s passed since the last accepted request on that key; a gap of exactly 60 s does not reset it. It is not 600 per minute: clients that call the key at least once every 60 s never reset it, so the key refuses every request after 600 accepted ones until more than 60 s pass without an accepted request. On 2026-11-05 the worker (3 s polling) and the QuantVPS Autopilot tick (1/min) shared one key: after 600 requests (30 min) the next 19 requests of the worker and the tick got HTTP 429. A unit test of the plugin with these settings shows the same numbers (`packages/auth/src/agent-key-rate-limit.test.ts`).
