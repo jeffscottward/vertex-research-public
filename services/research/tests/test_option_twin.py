@@ -6,6 +6,7 @@ import json
 import os
 import random
 import sys
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -26,7 +27,9 @@ DAYS = [validation._day(time) for time in BARS.t]
 CALL = {"structure": "callDebitVertical", "dte": {"target": 30, "min": 21}, "longDelta": 0.5, "widthSigma": 1.0,
         "maxLossPct": 2}
 PUT = {**CALL, "structure": "putDebitVertical"}
-LIQUID = {"passed": True, "source": "liquidity gate v2, SPY, test"}
+# Other values on each bar, so that a value of another day gives another price.
+IV = [16 + 9 * (index * 7 % 11) / 10 for index in range(len(BARS))]
+RATE = [0.01 + 0.03 * (index * 5 % 13) / 12 for index in range(len(BARS))]
 pytestmark = pytest.mark.filterwarnings("ignore:The 'generic' unit for NumPy timedelta:DeprecationWarning")
 
 
@@ -49,8 +52,8 @@ def _block(size: int = len(BARS), **changes) -> dict:
     return {"symbol": "SPY", "options": CALL, "ivIndex": [20.0] * size, "rate": [0.03] * size, **changes}
 
 
-def _plan(short: bool = False, **changes) -> option_twin.TwinPlan:
-    return option_twin.parse_twin(_block(**changes), BARS, DAYS, 200, short)
+def _plan(short: bool = False, capital: float = 100_000, **changes) -> option_twin.TwinPlan:
+    return option_twin.replace(option_twin.parse_twin(_block(**changes), BARS, DAYS, 200, short), capital=capital)
 
 
 def _position(entry: int, leave: int) -> dict:
@@ -67,22 +70,26 @@ def test_a_stance_is_one_bar_before_the_trade():
 
 @needs_nautilus
 def test_spreads_trade_on_the_days_of_the_rule_at_model_prices():
-    twin = option_twin.run_twin(_plan(), 200, 500, [_position(5, 9), _position(20, 20), _position(30, 41)])
+    twin = option_twin.run_twin(_plan(ivIndex=IV, rate=RATE), 200, 500, [_position(5, 9), _position(20, 20), _position(30, 41)])
     first, second = twin.result.trades
     assert [(item["entryDate"], item["exitDate"]) for item in (first, second)] == [
         (DAYS[205], DAYS[209]), (DAYS[230], DAYS[241])]
     assert twin.positions == {"total": 3, "withSpread": 2, "endedOnFirstDay": 1}
     assert twin.not_opened == {}
-    # The price of the first spread again, from the model functions.
-    spot = BARS.c[205]
-    years = (option_twin.forms.date.fromisoformat(first["expiry"]) - option_twin.forms.date.fromisoformat(DAYS[205])).days / 365
-    atm = om.atm_iv("VIX", 20.0)
-    mids = [om.bs_price("call", spot, strike, years, 0.03, om.DIVIDEND_YIELD["SPY"],
-                        om.smile_iv(atm, spot, strike, years, om.SKEW["SPY"]))
-            for strike in (first["longStrike"], first["shortStrike"])]
     assert first["longStrike"] < first["shortStrike"]
-    assert first["entryPrice"] == pytest.approx(100 * (mids[0] - mids[1]), abs=0.006)
-    fees = sum(om.leg_cost("SPY", mid) + 0.0253 for mid in mids)
+
+    def mids(bar: int) -> list[float]:
+        """Both legs of the first spread at the close of `bar`, from the model functions and the values of that bar."""
+        years = (date.fromisoformat(first["expiry"]) - date.fromisoformat(DAYS[bar])).days / 365
+        atm = om.atm_iv("VIX", IV[bar])
+        return [om.bs_price("call", BARS.c[bar], strike, years, RATE[bar], om.DIVIDEND_YIELD["SPY"],
+                            om.smile_iv(atm, BARS.c[bar], strike, years, om.SKEW["SPY"]))
+                for strike in (first["longStrike"], first["shortStrike"])]
+
+    for price, bar in (("entryPrice", 205), ("exitPrice", 209)):
+        long_leg, short_leg = mids(bar)
+        assert first[price] == pytest.approx(100 * (long_leg - short_leg), abs=0.006)
+    fees = sum(om.leg_cost("SPY", mid) + 0.0253 for mid in mids(205))
     assert first["entryFee"] == pytest.approx(first["contracts"] * fees, abs=0.006 * first["contracts"])
 
 
@@ -123,6 +130,15 @@ def test_a_split_does_not_change_the_result():
 
 
 @needs_nautilus
+@pytest.mark.parametrize(("entry", "scale"), [(29, 10), (30, 1)])
+def test_a_split_counts_from_its_own_day(entry, scale):
+    # The last spread before the split has the strikes of the old price, and the spread of the split day the new ones.
+    twin = option_twin.run_twin(_plan(splits={DAYS[230]: 10}, capital=10_000_000), 200, 500, [_position(entry, entry + 5)])
+    assert twin.trades[1].entry_date == DAYS[200 + entry]
+    assert twin.trades[1].long_strike == pytest.approx(scale * BARS.c[200 + entry], rel=0.05)
+
+
+@needs_nautilus
 def test_a_short_rule_holds_put_spreads():
     twin = option_twin.run_twin(_plan(short=True, options=PUT), 200, 500, [_position(5, 10)])
     (trade,) = twin.result.trades
@@ -132,7 +148,7 @@ def test_a_short_rule_holds_put_spreads():
 
 @needs_nautilus
 def test_an_account_that_is_too_small_opens_nothing_and_fails_the_check():
-    plan = _plan(capital=5_000, liquidityGateV2=LIQUID)
+    plan = _plan(capital=5_000)
     twin = option_twin.run_twin(plan, 200, 500, [_position(5, 25)])
     assert twin.result.trades == ()
     assert twin.not_opened["size"] >= 1
@@ -184,7 +200,8 @@ def test_a_complete_loss_stays_inside_the_two_percent_limit():
     credit = {"structure": "putCreditVertical", "dte": {"target": 30, "min": 21}, "widthSigma": 0.5, "maxLossPct": 2}
 
     def run(capital: float):
-        plan = option_twin.parse_twin(_block(options=credit, capital=capital, rate=[0.0] * 500), bars, DAYS, 200, False)
+        plan = option_twin.replace(
+            option_twin.parse_twin(_block(options=credit, rate=[0.0] * 500), bars, DAYS, 200, False), capital=capital)
         twin = option_twin.run_twin(plan, 200, 500, [_position(5, 9)])
         return twin, require_option_twin_cost_pass("trend-following", option_twin.cost_input(plan, twin))
 
@@ -208,10 +225,10 @@ def _numbers() -> dict:
             "otherCasesThatHold": 1.0, "stress": {"doubleCost": {"sharpe": 0.5}}}
 
 
-def _gate(family: str, gross: float, liquid: bool | None, complete: bool = True) -> dict:
+def _gate(family: str, gross: float, liquid: bool | None, complete: bool = True, spreads: int = 30) -> dict:
     model = option_twin.OptionComboCostModel(2.0)
     combo = option_twin.OptionComboTrade(legs=2, gross_pnl_dollars=gross, max_risk_dollars=1_000, model=model)
-    twin = option_twin.OptionTwinCostInput([combo], account_nlv_dollars=100_000, liquidity_gate_v2_passed=liquid)
+    twin = option_twin.OptionTwinCostInput([combo] * spreads, account_nlv_dollars=100_000, liquidity_gate_v2_passed=liquid)
     run = RunResult((1.0, 1.02, 1.04), ({"entryIndex": 1, "pnl": 0.02}, {"entryIndex": 2, "pnl": 0.02}), {})
     return validation._gate({"family": family, "name": "x"}, run, BARS, _numbers(), twin, complete)
 
@@ -221,7 +238,6 @@ def _gate(family: str, gross: float, liquid: bool | None, complete: bool = True)
     ("trend-following", -1.0, None, "failed"),
     ("swing-mean-reversion", 100.0, True, None),
     ("swing-mean-reversion", 100.0, None, "notTested"),  # the liquidity result is the only open point
-    ("swing-mean-reversion", 100.0, False, "failed"),
     ("swing-mean-reversion", -1.0, None, "failed"),
     ("swing-mean-reversion", -1.0, True, "failed"),
 ])
@@ -233,19 +249,24 @@ def test_the_option_check_is_passed_failed_or_open(family, gross, liquid, place)
 
 
 @pytest.mark.parametrize("liquid", [True, None])
-def test_a_position_without_a_spread_fails_the_option_check(liquid, monkeypatch):
-    evaluate = validation.evaluate_strategy_family_gate
-    monkeypatch.setattr(validation, "evaluate_strategy_family_gate",
-                        lambda **values: validation.replace(evaluate(**values), status="pilot-only",
-                                                            warnings=("low_power_pilot", "other")))
-    whole = _gate("swing-mean-reversion", 100.0, True)
-    assert (whole["status"], whole["warnings"]) == ("pilot-only", ["low_power_pilot", "other"])
-    gate = _gate("swing-mean-reversion", 100.0, liquid, complete=False)
-    assert (gate["status"], gate["warnings"]) == ("fail", ["other"])
+@pytest.mark.parametrize(("complete", "spreads", "reasons"), [
+    (False, 30, ["positions_without_spread"]),
+    (True, 24, ["too_few_spreads"]),  # the family asks for 25 out-of-sample trades
+    (False, 1, ["positions_without_spread", "too_few_spreads"]),
+])
+def test_a_twin_with_gaps_fails_the_option_check(liquid, complete, spreads, reasons):
+    gate = _gate("swing-mean-reversion", 100.0, liquid, complete, spreads)
+    assert gate["status"] == "fail"
     assert "stage2OptionTwin" in gate["failed"]
     assert "stage2OptionTwin" not in gate["notTested"]
     assert gate["optionTwin"]["passed"] is False
-    assert "positions_without_spread" in gate["optionTwin"]["failureReasons"]
+    assert [name for name in gate["optionTwin"]["failureReasons"] if name != "liquidity_gate_v2_required"] == reasons
+    (check,) = (check for check in gate["checks"] if check["id"] == "stage2OptionTwin")
+    assert (check["passed"], check["detail"]) == (False, f"Option twin: {', '.join(reasons)}.")
+
+
+def test_as_many_spreads_as_the_family_asks_for_are_enough():
+    assert "stage2OptionTwin" not in _gate("swing-mean-reversion", 100.0, True, spreads=25)["failed"]
 
 
 @pytest.mark.parametrize(("skipped", "spreads", "complete"), [
@@ -274,6 +295,21 @@ def test_the_report_has_the_option_twin_and_the_rest_does_not_change():
     report = validation.validate(_request())
     json.dumps(report, allow_nan=False)
     twin = report["optionTwin"]
+    # The spreads are those of the out-of-sample run: the rule is in for one block of days and out for the next.
+    first = report["folds"][0]["test"][0]
+    spans = [int(fold["case"].removeprefix("span-")) for fold in report["folds"]]
+    picked = [span for fold, span in zip(report["folds"], spans, strict=True) for _ in range(*fold["test"])]
+    # A position of bar `at` was decided at the close of the bar before, by the case of that bar.
+    inside = [False, *((first + at) // span % 2 == 1 for at, span in enumerate(picked[:-1], start=1))]
+    changes = {DAYS[first + at] for at in range(1, len(inside)) if inside[at] != inside[at - 1]}
+    changes.add(DAYS[-1])  # the run closes the last position at its last bar
+    ends = [spread["exitDate"] for spread in twin["spreads"] if spread["exitReason"] == "signal"]
+    # A spread after an expiry or a loser cut opens inside a position, so it does not count.
+    starts = [spread["entryDate"] for before, spread in zip(twin["spreads"], twin["spreads"][1:])
+              if before["exitReason"] == "signal"]
+    signal_days = {*starts, *ends}
+    assert len(signal_days) > 10
+    assert signal_days <= changes
     assert twin["priceBasis"] == "model"
     assert twin["positions"]["total"] == report["outOfSample"]["trades"]
     assert twin["positions"]["withSpread"] > 0
@@ -289,7 +325,15 @@ def test_the_report_has_the_option_twin_and_the_rest_does_not_change():
         assert plain[part] == report[part]
 
 
-def _bars_with_long_moves(size: int = 2200) -> dict:
+@needs_nautilus
+def test_a_spread_that_the_strikes_do_not_allow_fails_the_check_of_the_command():
+    report = validation.validate(_request(optionTwin=_block(options={**CALL, "widthSigma": 0.1})))
+    assert report["optionTwin"]["notOpened"]["degenerate"] >= 1
+    assert "stage2OptionTwin" in report["gate"]["failed"]
+    assert "positions_without_spread" in report["gate"]["optionTwin"]["failureReasons"]
+
+
+def _bars_with_long_moves(size: int = 2700) -> dict:
     """Daily bars that rise for three weeks after a hard fall and drift sideways after that: an edge that lasts long
     enough for an option spread that opens one close later."""
     rng = random.Random(11)
@@ -302,13 +346,14 @@ def _bars_with_long_moves(size: int = 2200) -> dict:
             change, left = (rng.gauss(0.0042, 0.003), left - 1) if left else (rng.gauss(-0.0012, 0.003), 0)
         close *= 1 + change
         closes.append(close)
-    return {"t": [86_400_000 * (15_000 + index) for index in range(size)], "o": opens, "c": closes,
+    weekdays = [day for day in range(11_000, 11_000 + 2 * size) if (day + 3) % 7 < 5]  # day 0 was a Thursday
+    return {"t": [86_400_000 * day for day in weekdays[:size]], "o": opens, "c": closes,
             "h": [max(pair) for pair in zip(opens, closes)], "l": [min(pair) for pair in zip(opens, closes)]}
 
 
 @needs_nautilus
 def test_a_rule_with_a_real_edge_passes_the_complete_gate():
-    # Positive control: with the option twin and a liquidity result nothing stays open, and the status can be pass.
+    # Positive control: with the option twin nothing stays open, and the status can be pass.
     source = ("days = 0\ndef decide(h):\n    global days\n    if len(h) < 2: return None\n"
               "    if h.c[-1] / h.c[-2] < {limit}:\n        days = {hold}\n        return 'enter'\n"
               "    days -= 1\n    return None if days > 0 else 'exit'\n")
@@ -317,8 +362,8 @@ def test_a_rule_with_a_real_edge_passes_the_complete_gate():
     cases.append({"id": "never", "spec": {"rule": {"kind": "python", "source": "def decide(h): return None"}, "costBps": 1}})
     bars = _bars_with_long_moves()
     report = validation.validate(_request(
-        name="fall", family="swing-mean-reversion", bars=bars, cases=cases,
-        optionTwin=_block(len(bars["t"]), liquidityGateV2=LIQUID),
+        name="fall", family="trend-following", bars=bars, cases=cases,
+        optionTwin=_block(len(bars["t"])),
         settings={"paths": 2, "horizonBars": 60, "warmupBars": 40, "workers": 2, "trainBars": 500, "testBars": 200}))
     assert (report["gate"]["failed"], report["gate"]["notTested"]) == ([], [])
     assert report["gate"]["status"] == "pass"
@@ -347,19 +392,17 @@ SHORT = {"rule": {"kind": "dsl", "definition": {**triple_rsi.cases()[0]["spec"][
     ({"ivIndex": [0.2] * 500}, "ivIndex at bar 0 must be from 1 to"),
     ({"ivIndex": [None] * 201 + [20.0] * 299}, r"ivIndex at bar 200 .*null only before bar 200"),
     ({"ivIndex": [None] * 200 + [20.0] * 300}, None),
+    ({"capital": 1_000_000}, "optionTwin needs"),
+    ({"liquidityGateV2": {"passed": True, "source": "a file"}}, "optionTwin needs"),
     ({"rate": [4.5] * 500}, "rate at bar 0 must be from 0 to 0.25"),
     ({"rate": [-0.001] * 500}, "rate at bar 0 must be from 0 to 0.25"),
     ({"rate": [True] * 500}, "rate at bar 0"),
     ({"ivIndex": [5000.0] * 500}, "ivIndex at bar 0 must be from 1 to 400"),
-    ({"capital": 0.001}, "capital must be from 1,000 to 1,000,000,000"),
-    ({"capital": 1e15}, "capital must be from 1,000 to 1,000,000,000"),
     ({"splits": [1]}, "splits must be an object"),
     ({"splits": {"2020": 2}}, "splits: '2020' needs a day"),
     ({"splits": {f"20{year}-01-02": 100 for year in range(20, 30)}}, "all ratios together must be from"),
     ({"splits": {"2020-04-29": 0}}, "splits: '2020-04-29' needs a day"),
     ({"splits": {"2020-04-29": None}}, "splits: '2020-04-29' needs a day"),
-    ({"liquidityGateV2": True}, "liquidityGateV2 needs passed"),
-    ({"liquidityGateV2": {"passed": True, "source": " "}}, "liquidityGateV2 needs passed"),
 ])
 def test_input_errors(changes, message, monkeypatch):
     # No case may start before the whole request is checked.
@@ -374,6 +417,16 @@ def test_input_errors(changes, message, monkeypatch):
         return
     with pytest.raises(InputError, match=message):
         validation.validate(request)
+
+
+def test_the_first_test_bar_is_known_when_the_oldest_bars_fill_no_window(monkeypatch):
+    # 500 bars, 200 to train and windows of 90: the first 30 bars are left out, so bar 230 is the first test bar.
+    monkeypatch.setattr(validation, "ProcessPoolExecutor", lambda *_a, **_k: pytest.fail("started"))
+    settings = {"trainBars": 200, "testBars": 90, "horizonBars": 30, "warmupBars": 40}
+    with pytest.raises(InputError, match="ivIndex at bar 230 .*null only before bar 230"):
+        validation.validate(_request(optionTwin=_block(ivIndex=[None] * 231 + [20.0] * 269), settings=settings))
+    with pytest.raises(pytest.fail.Exception, match="started"):
+        validation.validate(_request(optionTwin=_block(ivIndex=[None] * 230 + [20.0] * 270), settings=settings))
 
 
 def test_the_side_of_the_rule_decides_the_structure(monkeypatch):
@@ -396,3 +449,6 @@ def test_triple_rsi_request_with_the_option_twin(tmp_path):
     assert (twin["symbol"], twin["ivIndex"], twin["rate"]) == ("SPY", [61.7, 64], [0.0002, 0.0])
     assert twin["options"]["structure"] == "callDebitVertical"
     assert "optionTwin" not in triple_rsi.request(tmp_path / "SPY.csv")
+    (tmp_path / "SPY.csv").rename(tmp_path / "USO.csv")
+    with pytest.raises(ValueError, match="for SPY.csv, got USO.csv"):
+        triple_rsi.request(tmp_path / "USO.csv", tmp_path)

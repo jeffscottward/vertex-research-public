@@ -6,8 +6,8 @@
 The CSV has the columns date, open, high, low, close (a split-adjusted ETF such as SPY). 36 parameter sets
 around the stated rule. The earlier study (docs/specs/strategies/triple-rsi.md) tried 360 variants on the same
 idea; its count and its variance of the Sharpe ratios are part of the request, so luck is not undercounted.
-With the folder, the request also asks for the option twin: the call spread that decided the earlier study. The file
-name of the daily CSV is then the symbol, and the folder has its IV index (VIX for SPY) and the T-bill rate (IRX).
+With the folder, the request also asks for the option twin: the call spread that decided the earlier study. The daily
+CSV must then be SPY.csv, the ETF of that study (it never had a split), and the folder has VIX.csv and IRX.csv (T-bill).
 """
 from __future__ import annotations
 
@@ -27,6 +27,7 @@ from .rules import STATED
 
 __all__ = ["cases", "request"]
 
+TWIN_SYMBOL = "SPY"
 COST_BPS = 5  # per side, the base cost of the earlier study
 # study.py "trials" of the 2026-11-12 run: number of strategy runs and variance of their Sharpe ratios per bar.
 PRIOR_TRIALS = {"count": 360, "sharpeVariance": 0.0001824070872174028}
@@ -43,6 +44,8 @@ def cases() -> list[dict]:
 
 
 def option_twin(symbol: str, dates: list[str], folder: Path) -> dict:
+    if symbol != TWIN_SYMBOL:
+        raise ValueError(f"The option twin of this example is for {TWIN_SYMBOL}.csv, got {symbol}.csv")
     rates = align(load_series("IRX", folder), dates)
     return {"symbol": symbol, "options": dict(CALL_30), "ivIndex": align(load_series(IV_INDEX[symbol], folder), dates),
             # The T-bill yield was a little below 0 on some days of 2020; the option model takes 0 or more.

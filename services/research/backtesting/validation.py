@@ -53,6 +53,8 @@ from strategies.gate_profiles import (
     OptionTwinCostInput,
     OptionTwinCostReport,
     evaluate_strategy_family_gate,
+    get_gate_profile,
+    require_option_twin_cost_pass,
 )
 from strategies.qc_ports.ledger import LedgerResult
 
@@ -81,13 +83,13 @@ CONFIDENCE_Z = 1.6448536269514722  # 95%, one-sided
 TREND_BARS, VOLATILITY_BARS = 200, 21
 # Families of the gate that judge daily trades in the underlying. The others need option trades or intraday bars.
 FAMILIES = ("macro-regime", "trend-following", "swing-mean-reversion")
-# Checks of these families whose input can be missing. The option twin is there when the request has none, or when the
-# liquidity result is the only open point of it; with one case also those that compare cases.
+# Checks of these families whose input this command never has, and with one case also those that compare cases. The
+# option twin is one of them when the request has none, or when the liquidity result is the only open point of it.
+NOT_SUPPLIED = ("binomialBaseline",)
 OPTION_TWIN = "stage2OptionTwin"
-NOT_SUPPLIED = (OPTION_TWIN, "binomialBaseline")
 LIQUIDITY_MISSING = "liquidity_gate_v2_required"
 TWIN_INCOMPLETE = "positions_without_spread"
-PILOT_WARNING = "low_power_pilot"
+TWIN_TOO_FEW = "too_few_spreads"  # fewer than the out-of-sample trades that the family asks for
 COMPARE_CASES = ("pbo", "neighbours")
 DAILY_GAP_MS = 1.5 * 24 * 60 * 60 * 1000
 PR_SET_PDEATHSIG = 1
@@ -525,18 +527,23 @@ def _option_period(run: LedgerResult, per_year: float) -> dict:
 def _option_numbers(block: Mapping[str, Any], plan: option_twin.TwinPlan, twin: option_twin.TwinRun,
                     per_year: float) -> dict:
     return {"symbol": plan.market.symbol, "options": plan.options, "capital": plan.capital, "inputSha256": _hash(block),
-            "engine": twin.result.engine, "priceBasis": "model", "liquidityGateV2": plan.liquidity,
+            "engine": twin.result.engine, "priceBasis": "model",
             "positions": twin.positions, "notOpened": twin.not_opened,
             "outOfSample": _option_period(twin.result, per_year),
             "spreads": list(twin.result.trades), "limits": list(option_twin.LIMITS)}
 
 
-def _option_verdict(report: OptionTwinCostReport, complete: bool) -> dict:
+def _option_gaps(family: str, twin: OptionTwinCostInput, complete: bool) -> tuple[str, ...]:
+    """What the cost check of the gate cannot see: it looks at the spreads that it gets, also when it is only one."""
+    enough = len(twin.trades) >= get_gate_profile(family).sample.min_trades_oos
+    return (*(() if complete else (TWIN_INCOMPLETE,)), *(() if enough else (TWIN_TOO_FEW,)))
+
+
+def _option_verdict(report: OptionTwinCostReport, gaps: tuple[str, ...]) -> dict:
     """What the gate found on the option twin, with the result at each multiple of the bid/ask spread."""
     tiers = report.combo_stress_report.tiers
     levels = [] if tiers is None else [getattr(tiers, item.name) for item in fields(tiers)]
-    return {"passed": report.passed and complete,
-            "failureReasons": [*report.failure_reasons, *(() if complete else (TWIN_INCOMPLETE,))],
+    return {"passed": report.passed and not gaps, "failureReasons": [*report.failure_reasons, *gaps],
             "layer1Violations": list(report.layer1_violations), "spreadDragShare": report.spread_drag_share,
             "costLevels": [{"spreadMultiple": level.multiplier, "netPnl": level.total_net_pnl_dollars,
                             "meanReturnOnRisk": level.mean_net_romr, "cost": level.total_cost_dollars}
@@ -546,8 +553,9 @@ def _option_verdict(report: OptionTwinCostReport, complete: bool) -> dict:
 def _gate(request: Mapping[str, Any], run: RunResult, bars: Bars, numbers: Mapping[str, Any],
           twin: OptionTwinCostInput | None = None, twin_complete: bool = True) -> dict:
     """The numbers in the inputs of the existing strategy-family gate. Checks whose input is missing are listed
-    under notTested, apart from the checks that failed. The gate cannot see a position without a spread, so a twin
-    that is not complete fails its check here."""
+    under notTested, apart from the checks that failed. A twin with gaps does not go to the gate, so its check fails."""
+    gaps = () if twin is None else _option_gaps(request["family"], twin, twin_complete)
+    verdict = None if twin is None else require_option_twin_cost_pass(request["family"], twin)
     returns = [trade["pnl"] / (run.equity[trade["entryIndex"] - 1] if trade["entryIndex"] else 1.0)
                for trade in run.trades]
     wins, losses = [value for value in returns if value > 0], [-value for value in returns if value < 0]
@@ -571,24 +579,19 @@ def _gate(request: Mapping[str, Any], run: RunResult, bars: Bars, numbers: Mappi
         fdr_q_value=overfitting["qValue"], neighbour_pass_share=numbers["otherCasesThatHold"],
         profitable_folds=sum(after > before for before, after in zip(marks, marks[1:], strict=False)),
         equity_cost_stress=EquityCostStressInput(numbers["costBps"], numbers["stress"]["doubleCost"]["sharpe"]),
-        option_twin=twin,
+        option_twin=None if gaps else twin,
     )
-    verdict, checks, status, warnings = report.option_twin_report, report.checks, report.status, list(report.warnings)
-    if not twin_complete:
-        status = "fail"
-        warnings = [name for name in warnings if name != PILOT_WARNING]  # it belongs to the status pilot-only
-        checks = tuple(replace(check, passed=False, detail="Positions of the rule had no option spread.")
-                       if check.id == OPTION_TWIN and check.passed else check for check in checks)
+    checks = [replace(check, detail=f"Option twin: {', '.join(gaps)}.") if gaps and check.id == OPTION_TWIN else check
+              for check in report.checks]
     not_supplied = NOT_SUPPLIED if len(numbers["cases"]) > 1 else (*NOT_SUPPLIED, *COMPARE_CASES)
-    if verdict is not None and (not twin_complete or twin.liquidity_gate_v2_passed is not None or verdict.layer1_violations
-                                or verdict.failure_reasons != (LIQUIDITY_MISSING,)):
-        not_supplied = tuple(name for name in not_supplied if name != OPTION_TWIN)
+    if verdict is None or (not gaps and not verdict.layer1_violations and verdict.failure_reasons == (LIQUIDITY_MISSING,)):
+        not_supplied = (*not_supplied, OPTION_TWIN)
     open_checks = [check.id for check in checks if not check.passed]
-    return {"family": report.family, "profileVersion": report.profile_version, "status": status,
-            "executionAuthority": report.execution_authority, "warnings": warnings,
+    return {"family": report.family, "profileVersion": report.profile_version, "status": report.status,
+            "executionAuthority": report.execution_authority, "warnings": list(report.warnings),
             "failed": [name for name in open_checks if name not in not_supplied],
             "notTested": [name for name in open_checks if name in not_supplied],
-            **({} if verdict is None else {"optionTwin": _option_verdict(verdict, twin_complete)}),
+            **({} if verdict is None else {"optionTwin": _option_verdict(verdict, gaps)}),
             "checks": [asdict(check) for check in checks]}
 
 

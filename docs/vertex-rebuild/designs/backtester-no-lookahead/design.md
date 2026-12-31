@@ -188,7 +188,7 @@ Why the test windows are clean: a return at bar N depends only on bars up to N, 
 | DSR, PBO, q-value | the overfitting step |
 | Neighbours | share of the other cases that keep at least half the Sharpe ratio of the last pick in the out-of-sample period (`otherCasesThatHold`) |
 
-The report lists failed checks under `failed`. Checks whose input this command never has are under `notTested`: the test of the same idea with options ("option twin") and the binomial test of `macro-regime`. With one case, PBO and neighbours are there too, because there is nothing to compare. All families need the option twin, so `status` cannot be `pass` today.
+The report lists failed checks under `failed`. Checks whose input is missing are under `notTested`: the test of the same idea with options ("option twin") when the request has no `optionTwin`, and always the binomial test of `macro-regime`. With one case, PBO and neighbours are there too, because there is nothing to compare. All families need the option twin, so `status` cannot be `pass` without it.
 
 **What informs.** The minimum track record, the delayed run, the year table, buy and hold, and the play-forward change no check.
 
@@ -278,7 +278,7 @@ The report lists failed checks under `failed`. Checks whose input this command n
 
 * **Web switch**: let a web run choose sealed mode and show the validation result on the optimizations page.
 * **Other inputs**: send daily series rows one day at a time, with a "known since" date for late or revised data.
-* **Option twin**: done, see [the option twin](../../backtest-validation.md#option-twin). The statements above about a missing option test hold for a request without `optionTwin`.
+* **Option twin**: done, see [the option twin](../../backtest-validation.md#option-twin).
 
 ---
 

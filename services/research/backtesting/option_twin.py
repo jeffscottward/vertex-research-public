@@ -6,19 +6,18 @@
                                              a vertical (qc_ports.book.parse_options) that earns in the rule's direction
    "ivIndex": [...], "rate": [...],          one value per bar: the symbol's IV index in percent, the T-bill rate as a
                                              fraction; null only before the first test window
-   "splits": {"2020-04-29": 0.125},          optional: day of each split and its ratio (4 for 4-for-1, 0.125 for
+   "splits": {"2020-04-29": 0.125}}          optional: day of each split and its ratio (4 for 4-for-1, 0.125 for
                                              1-for-8), so that strikes and fees are those of the price of the day
-   "capital": 100000,                        optional, dollars
-   "liquidityGateV2": {"passed": true, "source": "..."}}   optional: the result of the liquidity gate v2 for the symbol
 
 What it does:
 - The positions come from the out-of-sample run on the underlying, so both are the same sealed decisions. That run fills
-  at an open; the spread opens and closes at the close of the same day. A position that opens and ends on one day has no
-  spread: at that close the rule is out again.
+  entries and signal exits at the open, and stops and targets during the day; the spread opens and closes at the close
+  of the same day. A position that opens and ends on one day has no spread: at that close the rule is out again.
 - `qc_ports.forms.form_book` prices the spreads and applies the owner exit rule (a loser closes 3 days before expiry,
   a winner is closed on expiry day). While the position lasts, the next spread opens one bar after the last one closed.
 - `qc_ports.nautilus_runner.run_nautilus` sizes and books them: the maximum loss of a spread is at most 2% of equity.
-- `cost_input` gives every spread with its own bid/ask cost to the family gate (gate_profiles.OptionTwinCostInput).
+- `cost_input` gives every spread with its own bid/ask cost to the family gate (gate_profiles.OptionTwinCostInput). It
+  gives no liquidity result: the liquidity gate v2 measures leveraged and inverse funds, and none of these symbols is one.
 
 There is no history of option quotes in this repository. Prices are Black-Scholes values on the IV index of the day, and
 the bid/ask spreads are medians measured on 20 days in 2026 (qc_ports/options.py). Nothing here creates an order.
@@ -38,26 +37,29 @@ from strategies.qc_ports.allocation import TIME_EXIT_KEYS
 from strategies.qc_ports.book import OptionsSpec, PricedTrade, parse_options
 from strategies.qc_ports.ledger import DEFAULT_CAPITAL, LedgerResult
 from strategies.qc_ports.nautilus_runner import run_nautilus
-from strategies.qc_ports.options import COMMISSION, HALF_SPREAD_PCT
+from strategies.qc_ports.options import COMMISSION
 
 __all__ = ["LIMITS", "TwinPlan", "TwinRun", "cost_input", "parse_twin", "run_twin"]
 
 REQUIRED = {"symbol", "options", "ivIndex", "rate"}
-OPTIONAL = {"splits", "capital", "liquidityGateV2"}
-LEGS = 2
+OPTIONAL = {"splits"}
+LEGS = forms.LEGS
 # Per contract and side, on top of the commission: the exchange and clearing fee of the gate's cost model.
 EXCHANGE_FEE = OptionComboCostModel(nbbo_half_spread_cents_per_leg=1.0).exchange_and_occ_fee_per_contract
 LEG_FEES = LEGS * (COMMISSION + EXCHANGE_FEE)
-IV_LEVEL_MIN = 1  # below it the level is a fraction, not a percentage
-IV_LEVEL_MAX = 400  # the highest close of these indexes is about 325 (book.py)
-CAPITAL_MIN, CAPITAL_MAX = 1_000, 1_000_000_000
+IV_INDEX_MIN = 1  # below it the level is a fraction, not a percentage
+IV_INDEX_MAX = 400  # the highest close of these indexes is about 325 (book.py)
 SPLIT_RATIO_MAX, FACTOR_MAX = 100, 1_000_000
 RATE_MAX = 0.25  # above it the rate is a percentage, not a fraction
 LONG, SHORT = 1, -1
 LIMITS = (
-    "A spread trades at the close of the day on which the rule trades at the open. A gain between that open and that "
-    "close is not in the option result.",
-    "Option prices are Black-Scholes values on the implied-volatility index of the day, not historical quotes.",
+    "A spread trades at the close of the day on which the rule trades. A move between the price of the rule and that "
+    "close is not in the option result. A position that opens and ends on one day has no spread.",
+    "Option prices are Black-Scholes values on the implied-volatility index of the day, not historical quotes. The step "
+    "from the index to the volatility of a strike is an assumption, and the result depends on it.",
+    "Days before the first listed option of the symbol have model spreads too (SPY options: since January 2005).",
+    "The command checks the range of the volatility index and the rate, not their source. A series that is one day early "
+    "would be look-ahead.",
     "Bid/ask spreads are medians measured from 2026-11-11 to 2026-12-09, used for all years. Older and stressed "
     "markets were wider.",
     "A spread closes as one package, so its closing cost is capped. Closing the legs one by one can cost more.",
@@ -76,8 +78,7 @@ class TwinPlan:
     factors: tuple[float, ...]
     options: dict
     side: int
-    capital: float
-    liquidity: dict | None
+    capital: float = DEFAULT_CAPITAL
 
 
 @dataclass(frozen=True)
@@ -93,7 +94,8 @@ class TwinRun:
     @property
     def complete(self) -> bool:
         """No position, and no day inside one, stayed without a spread that the rule wanted. The spreads that an account
-        cannot pay for are the expensive ones of wild markets: a result without them says nothing about the rule."""
+        cannot pay for are the expensive ones: a result without them says nothing about the rule. A position that ended
+        on its first day is no gap: who buys at the close sees that the rule is out."""
         return (not self.not_opened
                 and self.positions["withSpread"] + self.positions["endedOnFirstDay"] == self.positions["total"])
 
@@ -109,15 +111,6 @@ def _column(name: str, values: Any, size: int, first: int, low: float, high: flo
             raise InputError(f"optionTwin.{name} at bar {index} must be from {low:g} to {high:g} "
                              f"(null only before bar {first}, the first test bar)")
     return tuple(values)
-
-
-def _liquidity(value: Any) -> dict | None:
-    if value is None:
-        return None
-    if (not isinstance(value, Mapping) or set(value) != {"passed", "source"} or type(value["passed"]) is not bool
-            or not isinstance(value["source"], str) or not value["source"].strip()):
-        raise InputError("optionTwin.liquidityGateV2 needs passed (true or false) and source (where the result is from)")
-    return dict(value)
 
 
 def _factors(value: Any, days: Sequence[str]) -> tuple[float, ...]:
@@ -154,25 +147,21 @@ def _spec(options: Any) -> OptionsSpec:
 def parse_twin(value: Any, bars: Bars, days: Sequence[str], first: int, short: bool) -> TwinPlan:
     """Checks the block before any run starts. `days`: the date of each bar. `short`: the rule sells the underlying."""
     if not isinstance(value, Mapping) or not REQUIRED <= set(value) <= REQUIRED | OPTIONAL:
-        raise InputError(f"optionTwin needs {', '.join(sorted(REQUIRED))} and optionally {', '.join(sorted(OPTIONAL))}")
+        raise InputError(f"optionTwin needs {', '.join(sorted(REQUIRED))} and optionally {', '.join(OPTIONAL)}")
     symbol = value["symbol"]
-    if not isinstance(symbol, str) or symbol not in market_data.IV_INDEX or symbol not in HALF_SPREAD_PCT:
+    if not isinstance(symbol, str) or symbol not in market_data.IV_INDEX:
         raise InputError(f"optionTwin.symbol must be one of {', '.join(market_data.IV_INDEX)}")
     spec = _spec(value["options"])
     rising = (spec.right == "call") == (spec.kind == "debit")
     if rising == short:
         raise InputError(f"optionTwin.options: {spec.structure} earns when the price {'rises' if rising else 'falls'}, "
                          f"but the rule is {'short' if short else 'long'}")
-    capital = value.get("capital", DEFAULT_CAPITAL)
-    if not is_finite_number(capital) or not CAPITAL_MIN <= capital <= CAPITAL_MAX:
-        raise InputError(f"optionTwin.capital must be from {CAPITAL_MIN:,} to {CAPITAL_MAX:,}")
     if any(later <= earlier for earlier, later in zip(days, days[1:], strict=False)):
         raise InputError("optionTwin needs one bar per date")
     market = market_data.Market(
-        symbol, tuple(days), bars.c, _column("ivIndex", value["ivIndex"], len(bars), first, IV_LEVEL_MIN, IV_LEVEL_MAX),
+        symbol, tuple(days), bars.c, _column("ivIndex", value["ivIndex"], len(bars), first, IV_INDEX_MIN, IV_INDEX_MAX),
         _column("rate", value["rate"], len(bars), first, 0, RATE_MAX))
-    return TwinPlan(market, _factors(value.get("splits"), days), dict(value["options"]), SHORT if short else LONG,
-                    float(capital), _liquidity(value.get("liquidityGateV2")))
+    return TwinPlan(market, _factors(value.get("splits"), days), dict(value["options"]), SHORT if short else LONG)
 
 
 def _stance(trades: Sequence[Mapping[str, Any]], size: int, side: int) -> list[int]:
@@ -240,5 +229,4 @@ def cost_input(plan: TwinPlan, run: TwinRun) -> OptionTwinCostInput:
             max_risk_dollars=contracts * record["entryPrice"],
             # The equity that sized the spread: before its entry cost.
             nlv_dollars=equity[record["entryDate"]] + record["entryFee"], model=_cost_model(trade)))
-    return OptionTwinCostInput(trades=combos, account_nlv_dollars=plan.capital,
-                               liquidity_gate_v2_passed=None if plan.liquidity is None else plan.liquidity["passed"])
+    return OptionTwinCostInput(trades=combos, account_nlv_dollars=plan.capital)
