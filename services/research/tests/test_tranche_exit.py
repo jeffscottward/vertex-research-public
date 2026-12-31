@@ -1,6 +1,7 @@
 """Tests of the three-part profit-taking exit study (card vertex-three-tranche-exit-backtest). Synthetic data only."""
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date, timedelta
 import math
 from pathlib import Path as FilePath
@@ -296,9 +297,50 @@ def test_close_values_at_expiry() -> None:
     # Doubled spread moves the bid of the bought leg to 0. That is a real bid of 0, not a missing quote worth $10.
     assert single.wide.net[-1] == -1.0 and spread.wide.net[-1] == -1.0
     # The sensitivity run settles at intrinsic value less commission when the quote pays less.
-    assert single.settled.net[-1] == pytest.approx((10.0 - 0.0065) / single.path.debit - 1)
-    assert spread.settled.net[-1] == pytest.approx((5.0 - 0.013) / spread.path.debit - 1)
-    assert spread.settled.net[:-1] == spread.path.net[:-1]
+    assert single.settled.settle == pytest.approx((10.0 - 0.0065) / single.path.debit - 1)
+    assert spread.settled.settle == pytest.approx((5.0 - 0.013) / spread.path.debit - 1)
+    assert spread.wide_settled.settle == pytest.approx((5.0 - 0.013) / spread.wide.debit - 1)
+    assert spread.settled.net == spread.path.net and spread.wide_settled.net == spread.wide.net
+
+
+def test_doubled_spread_of_a_spread_position_at_expiry() -> None:
+    q = {100.0: (9.90, 10.10, 0.5), 105.0: (4.95, 5.05, 0.3)}
+    s = series([100.0] * 30 + [110.0] * 30)
+    b = QuoteBook("SPY")
+    for d in s.dates:
+        if d > EXPIRY:
+            break
+        for strike, (bid, ask, delta) in (q if d == EXPIRY else CALLS).items():
+            x, _ = validate_quote(d, EXPIRY, strike, "call", bid, ask, delta=delta)
+            assert x is not None
+            b.add(x)
+    t = study.build_trade(RealUnderlying(s), b.finalize(), s.index()[ENTRY], "bullish", "spread")
+    assert isinstance(t, study.Trade)
+    assert t.path.net[-1] == pytest.approx((9.90 - 5.05 - 0.013) / t.path.debit - 1)
+    assert t.wide.net[-1] == pytest.approx((9.80 - 5.10 - 0.013) / t.wide.debit - 1)
+
+
+def test_wide_quotes_never_drop_a_trade() -> None:
+    s = series([100.0] * 30 + [110.0] * 30)
+    b = QuoteBook("SPY")
+    missing = s.dates[8:14]  # 6 of 34 sessions
+    for d in s.dates:
+        if d > EXPIRY:
+            break
+        if d not in missing:
+            x, _ = validate_quote(d, EXPIRY, 100.0, "call", *((1.0, 11.0) if d == EXPIRY else (3.0, 3.1)), delta=0.5)
+            assert x is not None
+            b.add(x)
+    t = study.build_trade(RealUnderlying(s), b.finalize(), s.index()[ENTRY], "bullish", "long")
+    assert isinstance(t, study.Trade) and t.wide.net[-1] == -1.0
+
+
+def test_settlement_pays_open_parts_only_and_is_no_target() -> None:
+    p = replace(path([0, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.30]), settle=1.20)
+    assert events(p, "a_three_part") == [(7, 0.10, "target"), (7, 1.20, "end"), (7, 1.20, "end")]
+    assert events(p, "e_current_rule") == [(7, 1.20, "end")]
+    stopped = replace(path([0, 0.05, 0.05, 0.05, 0.05, 0.05, 0.12, -0.5]), settle=0.4)
+    assert events(stopped, "d_half_then_runner")[1] == (7, 0.4, "breakeven")
 
 
 def test_saturday_expiry_of_a_good_friday_month_is_monthly() -> None:
@@ -411,7 +453,8 @@ def make_trades(seed: int, years: range) -> list[study.Trade]:
             for _ in range(2):
                 p = random_path(rng)
                 p = rules.Path("SPY", days(len(p.net), date(y, m, 1)), p.net, p.quoted, p.cut, p.debit)
-                out.append(study.Trade("bullish", "long", p, p, p))
+                wide = rules.Path(p.symbol, p.dates, tuple(max(-1.0, x - 0.04) for x in p.net), p.quoted, p.cut, p.debit)
+                out.append(study.Trade("bullish", "long", p, wide, replace(p, settle=p.net[-1] + 0.3), replace(wide, settle=wide.net[-1] + 0.2)))
     return out
 
 
@@ -429,6 +472,60 @@ def test_cell_sets_targets_on_the_early_period_only() -> None:
     assert row["gainPoints"] == pytest.approx(stats.RISK_PCT * row["mean"] * len(late))
 
 
+def test_each_sensitivity_run_does_what_its_name_says() -> None:
+    late = make_trades(2, range(2017, 2024))
+    got = study.cell_results(make_trades(1, range(2008, 2016)) + late, days(4300, date(2008, 1, 1)), reps=20)
+    t = got["targets"]
+    levels = (t["modest"], t["medium"], t["large"])
+
+    def mean(kind: str, name: str, k: float = 1.0, **fill: str) -> float:
+        rule = rules.exit_rules(*(k * x for x in levels))[name]
+        return sum(rules.net_return(rules.simulate(getattr(x, kind), rule, **fill)) for x in late) / len(late)  # type: ignore[arg-type]
+
+    want = {"targetAtCloseBid": mean("path", "a_three_part", target_fill="close"),
+            "targetNextClose": mean("path", "a_three_part", target_fill="next"),
+            "expiryAtIntrinsic": mean("settled", "a_three_part"),
+            "targetsTimes0.75": mean("path", "a_three_part", 0.75), "targetsTimes1.25": mean("path", "a_three_part", 1.25)}
+    main = got["exits"]["a_three_part"]["mean"]
+    assert main == pytest.approx(mean("path", "a_three_part"))
+    for run, value in want.items():
+        assert got["sensitivity"][run]["exits"]["a_three_part"]["mean"] == pytest.approx(value), run
+        assert abs(value - main) > 1e-6, run
+    d = got["sensitivity"]["stopNextClose"]["exits"]["d_half_then_runner"]["mean"]
+    assert d == pytest.approx(mean("path", "d_half_then_runner", stop_fill="next")) != got["exits"]["d_half_then_runner"]["mean"]
+    assert got["exits"]["a_three_part"]["meanDoubleSpread"] == pytest.approx(mean("wide", "a_three_part"))
+    assert got["sensitivity"]["expiryAtIntrinsic"]["exits"]["e_current_rule"]["meanDoubleSpread"] == pytest.approx(mean("wide_settled", "e_current_rule"))
+
+
+def test_halves_and_open_trades_of_a_cell() -> None:
+    """(c) sells at T2 = +50% on day 1 in the first half and never sells early in the second half."""
+    def trade(d: date, net: list[float]) -> study.Trade:
+        p = path(net, start=d)
+        return study.Trade("bullish", "long", p, p, p, p)
+
+    def month(y: int, m: int) -> date:
+        return date(y, m, 1)
+    early = [trade(month(y, m), [0, x, 0, 0, 0, 0, 0, 0.0]) for y in range(2009, 2013) for m, x in
+             zip(range(1, 11), [1.0] * 3 + [0.5] * 2 + [0.2] * 3 + [0.0] * 2, strict=True)]
+    first = [trade(date(2021, 6, 28 + k), [0, 0.6, 0, 0, 0, 0, 0, 0.1]) for k in range(3)]
+    second = [trade(month(2022, m), [0, 0, 0, 0, 0, 0, 0, 0.2]) for m in range(1, 5)]
+    got = study.cell_results(early + first + second, days(4300, date(2008, 1, 1)), reps=10)
+    assert got["targets"]["medium"] == 0.5
+    row = got["exits"]["c_all_at_medium"]
+    assert row["vsCurrent"]["halves"] == pytest.approx([0.4, 0.0])
+    (gain, _), (base, _) = row["vsCurrent"]["accountHalves"][0]
+    assert (gain, base) == pytest.approx((2 * 0.5 * 3, 2 * 0.1 * 3))
+    assert row["peakOpenTrades"] == 2 and got["exits"]["e_current_rule"]["peakOpenTrades"] == 3
+
+
+def test_build_trades_counts_drops_by_year_and_reason() -> None:
+    s = series([100.0] * 25 + [102.0] + [100.0] * 34)
+    empty = QuoteBook("SPY").finalize()
+    trades, counts = study.build_trades({"SPY": s}, lambda _symbol, _right, wanted: [(wanted, empty)])
+    assert not any(trades.values())
+    assert counts["attempted"] == counts["noQuotesOnEntryDay"] == counts["droppedByYear"]["2020"]["noQuotesOnEntryDay"] > 0
+
+
 def test_a_cell_without_test_trades_has_not_enough_data() -> None:
     cal = days(3000, date(2008, 1, 1))
     assert set(study.cell_results(make_trades(1, range(2008, 2016)), cal, reps=5)["verdicts"].values()) == {"not enough data"}
@@ -438,6 +535,6 @@ def test_a_cell_without_test_trades_has_not_enough_data() -> None:
 def test_trades_over_the_period_change_are_in_neither_period() -> None:
     def at(d: date) -> study.Trade:
         p = path([0.0] * 30, start=d)
-        return study.Trade("bullish", "long", p, p, p)
+        return study.Trade("bullish", "long", p, p, p, p)
     before, across, after = at(date(2016, 10, 3)), at(date(2016, 12, 20)), at(date(2017, 1, 2))
     assert study.split([before, across, after]) == ([before], [after])

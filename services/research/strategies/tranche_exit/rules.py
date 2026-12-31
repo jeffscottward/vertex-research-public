@@ -36,6 +36,7 @@ class Path:
     quoted: tuple[bool, ...]   # every leg had a real quote that day
     cut: int                   # index of T-3
     debit: float               # per share, commission included
+    settle: float | None = None  # net return paid to parts that are still open after the expiry close; None = net[-1]
 
     def __post_init__(self) -> None:
         if not (len(self.dates) == len(self.net) == len(self.quoted)) or len(self.net) < 2:
@@ -46,6 +47,10 @@ class Path:
     @property
     def last(self) -> int:
         return len(self.net) - 1
+
+    def value(self, k: int) -> float:
+        """What a sale at the market pays at session k."""
+        return self.settle if k == self.last and self.settle is not None else self.net[k]
 
     @cached_property
     def end(self) -> int:
@@ -97,7 +102,7 @@ def _simulate_part(p: Path, part: Part, target_fill: TargetFill, stop_fill: Stop
         x = p.net[k]
         if p.quoted[k]:
             if stop_pending:
-                return Fill(k, part.share, x, "breakeven")
+                return Fill(k, part.share, p.value(k), "breakeven")
             if target_pending:
                 return Fill(k, part.share, x, "target")
             if part.target is not None and x >= part.target - EPS:
@@ -108,13 +113,13 @@ def _simulate_part(p: Path, part: Part, target_fill: TargetFill, stop_fill: Stop
                 target_pending = True
             if armed and x <= 0:
                 if stop_fill == "close":
-                    return Fill(k, part.share, x, "breakeven")
+                    return Fill(k, part.share, p.value(k), "breakeven")
                 stop_pending = True
             # The level that arms the stop counts from the next session on.
             if part.breakeven_after is not None and x >= part.breakeven_after - EPS:
                 armed = True
         if k == p.end:
-            return Fill(k, part.share, x, "end")
+            return Fill(k, part.share, p.value(k), "end")
     raise AssertionError("a path always ends")
 
 
@@ -135,7 +140,7 @@ def hit_rate(paths: Sequence[Path], level: float) -> float:
 
 def single_exit_mean(paths: Sequence[Path], level: float) -> float:
     """Mean net return when the whole position has one target at `level`."""
-    return sum(level if p.best >= level - EPS else p.net[p.end] for p in paths) / len(paths)
+    return sum(level if p.best >= level - EPS else p.value(p.end) for p in paths) / len(paths)
 
 
 @dataclass(frozen=True)

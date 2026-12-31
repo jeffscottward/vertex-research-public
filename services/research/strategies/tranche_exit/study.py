@@ -45,7 +45,8 @@ class Trade:
     form: Form
     path: Path
     wide: Path     # the same trade with every bid/ask spread doubled around its mid
-    settled: Path  # the same trade, worth at least intrinsic value less commission at expiry
+    settled: Path  # the same trade; parts still open at expiry get at least intrinsic value less commission
+    wide_settled: Path  # both changes
 
     @property
     def entry(self) -> str:
@@ -150,22 +151,27 @@ def build_trade(u: RealUnderlying, book: QuoteBook, i: int, side: Side, form: Fo
     days = u.s.dates[i: u.session_on_or_before(date.fromisoformat(exp)) + 1]
     if exp > u.s.dates[-1] or book.last_date is None or days[-1] > book.last_date:
         return "expiresAfterData"
-    paths = []
-    for wide in (False, True):
-        own = _leg_book(book, days, exp, legs, wide=wide)
-        t = open_real_trade(u, own, legs, i, exp)
-        if t is None:
-            return "quotesMissing"
-        paths.append(_path(t, own, days, exp))
-    main, double = paths
+    own = _leg_book(book, days, exp, legs, wide=False)
+    t = open_real_trade(u, own, legs, i, exp)
+    if t is None:
+        return "quotesMissing"
+    main = _path(t, own, days, exp)
+    # The limit on missing quotes was applied above. The widened quotes must never drop a trade.
+    own_wide = _leg_book(book, days, exp, legs, wide=True)
+    t_wide = open_real_trade(u, own_wide, legs, i, exp, max_missing_frac=1.0)
+    assert t_wide is not None
+    double = _path(t_wide, own_wide, days, exp)
     spot = u.close[t.expiry_i]
     worth = sum(leg.qty * intrinsic(leg.right, spot, leg.strike) for leg in legs)
     if main.quoted[-1] and worth > 0:
-        value = _wide_expiry_value(_leg_book(book, days[-1:], exp, legs, wide=False), days[-1], exp, legs, spot)
+        value = _wide_expiry_value(own, days[-1], exp, legs, spot)
         double = replace(double, net=(*double.net[:-1], value / double.debit - 1), quoted=main.quoted)
-    floor = (worth - len(legs) * LEG_COMMISSION) / main.debit - 1 if worth > 0 else -1.0
-    settled = replace(main, net=(*main.net[:-1], max(main.net[-1], floor)))
-    return Trade(side, form, main, double, settled)
+
+    def at_intrinsic(p: Path) -> Path:
+        floor = (worth - len(legs) * LEG_COMMISSION) / p.debit - 1 if worth > 0 else -1.0
+        return replace(p, settle=max(p.net[-1], floor))
+
+    return Trade(side, form, main, double, at_intrinsic(main), at_intrinsic(double))
 
 
 def build_trades(bars: dict[str, Series], quotes: QuoteSource) -> tuple[dict[tuple[str, Side, Form], list[Trade]], dict]:
@@ -191,7 +197,8 @@ def build_trades(bars: dict[str, Series], quotes: QuoteSource) -> tuple[dict[tup
                         t = build_trade(u, book, i, side, form) if day in book.expiries_by_day else "noQuotesOnEntryDay"
                         if isinstance(t, str):
                             counts[t] += 1
-                            counts["droppedByYear"][day[:4]] = counts["droppedByYear"].get(day[:4], 0) + 1
+                            year = counts["droppedByYear"].setdefault(day[:4], dict.fromkeys(reasons, 0))
+                            year[t] += 1
                             continue
                         counts["built"] += 1
                         for e in sets[i]:
@@ -301,16 +308,15 @@ def cell_results(trades: Sequence[Trade], calendar: Sequence[str], *, reps: int 
         "targetAtCloseBid": _evaluate(paths, wide, main, w, target_fill="close"),
         "targetNextClose": _evaluate(paths, wide, main, w, target_fill="next"),
         "stopNextClose": _evaluate(paths, wide, main, w, stop_fill="next"),
-        "expiryAtIntrinsic": _evaluate(settled, wide, main, w),
+        "expiryAtIntrinsic": _evaluate(settled, [t.wide_settled for t in test], main, w),
         "targetsTimes0.75": _evaluate(paths, wide, exit_rules(*(0.75 * x for x in levels)), w),
         "targetsTimes1.25": _evaluate(paths, wide, exit_rules(*(1.25 * x for x in levels)), w),
     }
     ideal = calibrate([t.path for t in calibration], "ideal")
     if ideal is not None:
         runs["idealMedium"] = _evaluate(paths, wide, exit_rules(ideal.modest, ideal.medium, ideal.large), w)
-    keep = ("mean", "maxDrawdownPoints", "gainPoints", "meanDoubleSpread")
-    out["sensitivity"] = {k: {"exits": {n: {x: row[x] for x in keep} for n, row in exits.items()}, "verdicts": verdicts}
-                          for k, (exits, verdicts, _checks) in runs.items()}
+    out["sensitivity"] = {k: {"exits": {n: {x: v for x, v in row.items() if x != "returnsSeries"} for n, row in exits.items()},
+                              "verdicts": verdicts, "checks": checks} for k, (exits, verdicts, checks) in runs.items()}
     if ideal is not None:
         out["sensitivity"]["idealMedium"]["medium"] = ideal.medium
     return out
