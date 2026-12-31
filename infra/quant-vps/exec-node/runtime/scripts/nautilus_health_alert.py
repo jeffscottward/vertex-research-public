@@ -372,7 +372,7 @@ PORTFOLIO_STATE_DB = "/var/lib/vertex-portfolio/account-mode.sqlite"
 LINK_FAILURE_THRESHOLD = 3  # checks in a row that find the IBKR connection lost
 # A lost connection counts only after this time. It covers the IBKR night reset (112 s at most in
 # December 2026) and, with the 3 checks, the monitor's reconnect after a gateway restart (320 s after the
-# last failed handshake check when its first new session fails).
+# last failed handshake check when its first new session fails quickly).
 LINK_GRACE_SECONDS = 240
 
 # Kinds of a gateway result.

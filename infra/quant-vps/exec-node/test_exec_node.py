@@ -270,7 +270,7 @@ class OwnedRuntimeTests(unittest.TestCase):
     # 2FA login) and once on recovery; read-only. Card vertex-gateway-alert-lost-ibkr (2026-12-31): it also
     # alerts when the gateway has lost IBKR (from the portfolio monitor). Test: test_nautilus_health_alert.py.
     status_text_fix = {
-        "scripts/nautilus_health_alert.py": "7774691f89f2a624963772b7455a8bae892c7dec988729b044acd6a50ef89ccd",
+        "scripts/nautilus_health_alert.py": "50370e37254ca44ab97611277dbe5e01a4689e8e0b09bfb791cf1517d17eff5a",
     }
     # The live tree paired the new snapshot script with an old reader (TypeError on
     # market_values_timeout_seconds), so the 2FA readiness check always failed. The owned reader is

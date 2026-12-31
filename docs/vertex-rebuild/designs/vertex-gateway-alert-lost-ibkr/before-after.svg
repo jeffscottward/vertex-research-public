@@ -5,6 +5,10 @@
   viewBox="0 0 1200 640"
   font-family="Public Sans, DejaVu Sans, sans-serif"
 >
+  <title>
+    Before: the health alert stays green while IBKR is lost. After: one alert,
+    then one recovery.
+  </title>
   <rect width="1200" height="640" fill="#0d1117" />
   <g fill="#e6edf3">
     <text x="40" y="46" font-size="26" font-weight="700">

@@ -76,8 +76,8 @@ of the portfolio monitor. The first matching row decides:
   checks between them do not reset the count, so the text says "since the last good check".
 - **Waiting** changes no counter and sends nothing. The later of the two times is used, because the monitor needs time to
   reconnect after a gateway restart: up to 200 s (120 s wait and 80 s session start), and 260 s when the first new session
-  fails. The last failed handshake check can be 60 s older than the restart. 240 s plus 3 new failed checks is at least
-  360 s after that check, so a slow reconnect sends nothing.
+  fails quickly. The last failed handshake check can be 60 s older than the restart. 240 s plus 3 new failed checks is at least
+  360 s after that check, so such a reconnect sends nothing.
 - **One incident**: the lost connection uses the incident state of the existing gateway check. If the owner's recovery
   restarts the gateway during an open incident, no second alert is sent.
 - **"Cannot verify" must not hide a failure**: an incident that opened as "cannot verify" gets one more message when the
@@ -111,6 +111,9 @@ of the portfolio monitor. The first matching row decides:
 - The monitor ignores a failed write to its state file. A failed write at the start of an outage makes the check report
   good. A failed delete at its end makes the check report a lost connection while the monitor is live. This is accepted:
   the file has one writer, and no such case is known.
+- A first new session can also use its full time limits (up to 80 s) before it fails. After a gateway restart of more than
+  about 75 s, the health alert can then report a lost connection for a short time, followed by a recovery message. This
+  was not seen in December 2026. The daily restart is too short for it.
 - When the gateway container is recreated with a new address, the monitor uses the old address until 6 sessions fail. The
   health alert can then report a lost connection for about 2 minutes. This happens only on a planned change of the
   container, not in the daily or weekly restart.
