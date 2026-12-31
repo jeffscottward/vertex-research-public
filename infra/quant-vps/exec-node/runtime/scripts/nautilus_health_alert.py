@@ -542,12 +542,12 @@ def gateway_alert_text(result: GatewayResult, state: dict[str, Any]) -> str:
     if result.kind == UNVERIFIED:
         return (
             f"⚠️ IBKR gateway API (QuantVPS) cannot be verified since {since}: {result.detail}; "
-            f"{failures} checks in a row; last good check {last_ok}. Check: {result.check}"
+            f"{failures} failed checks since the last good check ({last_ok}). Check: {result.check}"
         )
     return (
         f"⚠️ IBKR gateway API (QuantVPS) not reachable since {since}: "
-        f"{result.detail}; {failures} failed checks in a row; last good check {last_ok}. "
-        "Likely cause: the IBC auto-restart (23:45 UTC) needs a full login; "
+        f"{result.detail}; {failures} failed checks since the last good check ({last_ok}). "
+        "Likely cause: an IBC restart (Sunday 17:00 UTC, daily 23:45 UTC) needs a full login; "
         f"IBKR requires one each week. {GATEWAY_OWNER_STEP}"
     )
 
@@ -560,8 +560,8 @@ def gateway_step(
 ) -> dict[str, Any]:
     """Pure state transition for the gateway alert: one alert per incident, one recovery.
 
-    A lost IBKR connection needs LINK_FAILURE_THRESHOLD checks of its own kind; the other kinds need
-    GATEWAY_FAILURE_THRESHOLD failed checks of any kind. An incident that opened as "cannot be
+    A lost IBKR connection needs LINK_FAILURE_THRESHOLD checks of the same outage; the other kinds need
+    GATEWAY_FAILURE_THRESHOLD failed checks of any kind since the last good check. An incident that opened as "cannot be
     verified" gets one more message when the cause becomes definite.
     """
     state = dict(previous)
@@ -588,9 +588,11 @@ def gateway_step(
         state["api_failed_at"] = stamp
     failures = int(state.get("consecutive_failures") or 0) + 1
     state["consecutive_failures"] = failures
-    same_kind = state.get("failure_kind") == result.kind
-    kind_failures = (int(state.get("kind_failures") or 0) if same_kind else 0) + 1
+    # A second outage that starts between two checks has a new start time and a new count.
+    same = (state.get("failure_kind"), state.get("failure_since")) == (result.kind, result.since)
+    kind_failures = (int(state.get("kind_failures") or 0) if same else 0) + 1
     state["failure_kind"] = result.kind
+    state["failure_since"] = result.since
     state["kind_failures"] = kind_failures
     if failures == 1 and not state.get("alert_open"):
         state["incident_started_at"] = result.since or stamp

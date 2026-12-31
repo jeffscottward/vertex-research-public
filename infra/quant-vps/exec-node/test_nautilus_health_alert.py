@@ -425,6 +425,21 @@ class LostIbkrTests(unittest.TestCase):
         for got, text in cases:
             self.assertEqual(alert.UNVERIFIED, got.kind, text)
             self.assertIn(text, got.detail)
+        self.assertFalse(Path(self.folder, "missing.sqlite").exists())  # the check never creates the file
+
+    def test_a_second_outage_between_two_checks_starts_a_new_count(self):
+        # The monitor is live again from 250 to 290 s, between two checks. Each outage has 2 failed checks.
+        host = self.host(data_down=[(0, 250), (290, 570)])
+        host.replay(900)
+        self.assertEqual([], host.posts)
+
+    def test_open_alert_of_the_old_script_gets_one_recovery(self):
+        old = {"alert_open": True, "consecutive_failures": 9, "incident_started_at": "2026-11-15T11:00:00Z"}
+        host = self.host()
+        state = host.replay(180, state=old)
+        self.assertEqual(1, len(host.posts))
+        self.assertIn("Failing since 2026-11-15T11:00:00Z", host.posts[0][1])
+        self.assertFalse(state["alert_open"])
 
     def test_bad_outage_time_and_missing_systemctl_cannot_verify(self):
         host = self.host()
