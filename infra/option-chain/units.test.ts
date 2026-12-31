@@ -70,10 +70,10 @@ const runWrapper = (
 };
 
 describe("vertex-option-chain units", () => {
-  it("the timer runs at 12:30 and 15:30 on weekdays in New York time", () => {
+  it("the timer runs at 10:20, 12:30 and 15:30 on weekdays in New York time", () => {
     const timer = read("vertex-option-chain.timer");
     expect(values(timer, "OnCalendar")).toEqual(
-      ["12:30", "15:30"].map(
+      ["10:20", "12:30", "15:30"].map(
         (time) => `Mon..Fri *-*-* ${time}:00 America/New_York`
       )
     );

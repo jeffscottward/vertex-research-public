@@ -1,11 +1,15 @@
-# Option-chain snapshots on weekdays, New York time: 12:30 and 15:30. The calibration counts the latest
-# run of a day, so 15:30 is the normal sample; 12:30 covers the half days (13:00 close) and a failed
-# 15:30 run. The snapshot itself skips a closed market (holiday, catch-up run after a missed time): it
+# Option-chain snapshots on weekdays, New York time: 10:20, 12:30 and 15:30. The calibration counts the
+# latest run of a day, so 15:30 is the normal sample; 12:30 covers the half days (13:00 close) and a failed
+# 15:30 run. 10:20 is the second read that the liquidity rule needs (research/backtests/option-chain/
+# liquidity.py): it counts runs from 10:15 to 15:30:00, and the 15:30 run starts some seconds later. No slot
+# may be between 13:00 and 14:00: on a half day such a run would store the quotes after the close.
+# The snapshot itself skips a closed market (holiday, catch-up run after a missed time): it
 # needs a recent SPY option trade and otherwise writes nothing.
 [Unit]
 Description=Vertex option-chain snapshot timer (research only)
 
 [Timer]
+OnCalendar=Mon..Fri *-*-* 10:20:00 America/New_York
 OnCalendar=Mon..Fri *-*-* 12:30:00 America/New_York
 OnCalendar=Mon..Fri *-*-* 15:30:00 America/New_York
 AccuracySec=30s

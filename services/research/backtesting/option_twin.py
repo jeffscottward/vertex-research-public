@@ -16,8 +16,8 @@ What it does:
 - `qc_ports.forms.form_book` prices the spreads and applies the owner exit rule (a loser closes 3 days before expiry,
   a winner is closed on expiry day). While the position lasts, the next spread opens one bar after the last one closed.
 - `qc_ports.nautilus_runner.run_nautilus` sizes and books them: the maximum loss of a spread is at most 2% of equity.
-- `cost_input` gives every spread with its own bid/ask cost to the family gate (gate_profiles.OptionTwinCostInput). It
-  gives no liquidity result: the liquidity gate v2 measures leveraged and inverse funds, and none of these symbols is one.
+- `cost_input` gives every spread with its own bid/ask cost to the family gate (gate_profiles.OptionTwinCostInput), and
+  the measured liquidity of the symbol (strategies/option_liquidity.py). The request cannot set that result.
 
 There is no history of option quotes in this repository. Prices are Black-Scholes values on the IV index of the day, and
 the bid/ask spreads are medians measured on 20 days in 2026 (qc_ports/options.py). Nothing here creates an order.
@@ -30,6 +30,7 @@ from datetime import date
 from typing import Any
 
 from nautilus_backtest.bars import Bars, InputError, is_finite_number
+from strategies import option_liquidity
 from strategies.gate_profiles import OptionComboCostModel, OptionComboTrade, OptionTwinCostInput
 from strategies.qc_ports import data as market_data
 from strategies.qc_ports import forms
@@ -39,7 +40,7 @@ from strategies.qc_ports.ledger import DEFAULT_CAPITAL, LedgerResult
 from strategies.qc_ports.nautilus_runner import run_nautilus
 from strategies.qc_ports.options import COMMISSION
 
-__all__ = ["LIMITS", "TwinPlan", "TwinRun", "cost_input", "parse_twin", "run_twin"]
+__all__ = ["LIMITS", "TwinPlan", "TwinRun", "cost_input", "liquidity", "parse_twin", "run_twin"]
 
 REQUIRED = {"symbol", "options", "ivIndex", "rate"}
 OPTIONAL = {"splits"}
@@ -64,6 +65,8 @@ LIMITS = (
     "markets were wider.",
     "A spread closes as one package, so its closing cost is capped. Closing the legs one by one can cost more.",
     "The option expiries are monthly only. Early assignment is not modelled.",
+    "The liquidity result is a measurement of a few days, at the strikes nearest to the price. It says nothing about "
+    "earlier years or about strikes far from the price.",
     "The bar closes must be adjusted for splits only, and the request must name the splits. Closes adjusted for "
     "dividends, or a split that is not named, give wrong strikes and fees.",
 )
@@ -218,6 +221,13 @@ def _cost_model(trade: PricedTrade) -> OptionComboCostModel:
             else OptionComboCostModel((entry + leave) / 2))
 
 
+def liquidity(plan: TwinPlan, run: TwinRun) -> option_liquidity.LiquidityResult:
+    """The measured liquidity of the symbol, when it was measured at the expiries that the spreads used."""
+    spreads = [run.trades[record["id"]] for record in run.result.trades]
+    return option_liquidity.result_for(plan.market.symbol, {
+        (date.fromisoformat(trade.expiry) - date.fromisoformat(trade.entry_date)).days for trade in spreads})
+
+
 def cost_input(plan: TwinPlan, run: TwinRun) -> OptionTwinCostInput:
     """The spreads for the Stage-2 check of the family gate."""
     equity = dict(zip(run.result.dates, run.result.equity, strict=True))
@@ -229,4 +239,5 @@ def cost_input(plan: TwinPlan, run: TwinRun) -> OptionTwinCostInput:
             max_risk_dollars=contracts * record["entryPrice"],
             # The equity that sized the spread: before its entry cost.
             nlv_dollars=equity[record["entryDate"]] + record["entryFee"], model=_cost_model(trade)))
-    return OptionTwinCostInput(trades=combos, account_nlv_dollars=plan.capital)
+    return OptionTwinCostInput(trades=combos, account_nlv_dollars=plan.capital,
+                               liquidity_gate_v2_passed=liquidity(plan, run).passed)

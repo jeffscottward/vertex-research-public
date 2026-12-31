@@ -84,7 +84,8 @@ TREND_BARS, VOLATILITY_BARS = 200, 21
 # Families of the gate that judge daily trades in the underlying. The others need option trades or intraday bars.
 FAMILIES = ("macro-regime", "trend-following", "swing-mean-reversion")
 # Checks of these families whose input this command never has, and with one case also those that compare cases. The
-# option twin is one of them when the request has none, or when the liquidity result is the only open point of it.
+# option twin is one of them when the request has none, or when a liquidity result that nobody measured is its only open
+# point. A measured liquidity that fails is a failed check.
 NOT_SUPPLIED = ("binomialBaseline",)
 OPTION_TWIN = "stage2OptionTwin"
 LIQUIDITY_MISSING = "liquidity_gate_v2_required"
@@ -529,6 +530,7 @@ def _option_numbers(block: Mapping[str, Any], plan: option_twin.TwinPlan, twin: 
     return {"symbol": plan.market.symbol, "options": plan.options, "capital": plan.capital, "inputSha256": _hash(block),
             "engine": twin.result.engine, "priceBasis": "model",
             "positions": twin.positions, "notOpened": twin.not_opened,
+            "liquidity": asdict(option_twin.liquidity(plan, twin)),
             "outOfSample": _option_period(twin.result, per_year),
             "spreads": list(twin.result.trades), "limits": list(option_twin.LIMITS)}
 
@@ -584,7 +586,8 @@ def _gate(request: Mapping[str, Any], run: RunResult, bars: Bars, numbers: Mappi
     checks = [replace(check, detail=f"Option twin: {', '.join(gaps)}.") if gaps and check.id == OPTION_TWIN else check
               for check in report.checks]
     not_supplied = NOT_SUPPLIED if len(numbers["cases"]) > 1 else (*NOT_SUPPLIED, *COMPARE_CASES)
-    if verdict is None or (not gaps and not verdict.layer1_violations and verdict.failure_reasons == (LIQUIDITY_MISSING,)):
+    if twin is None or (twin.liquidity_gate_v2_passed is None and not gaps and not verdict.layer1_violations
+                        and verdict.failure_reasons == (LIQUIDITY_MISSING,)):
         not_supplied = (*not_supplied, OPTION_TWIN)
     open_checks = [check.id for check in checks if not check.passed]
     return {"family": report.family, "profileVersion": report.profile_version, "status": report.status,

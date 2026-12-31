@@ -15,6 +15,7 @@ from backtesting import option_twin, validation
 from nautilus_backtest import engine
 from nautilus_backtest.bars import Bars, InputError
 from nautilus_backtest.engine import RunResult
+from strategies import option_liquidity
 from strategies.gate_profiles import combo_spread_cost_dollars, require_option_twin_cost_pass
 from strategies.qc_ports import options as om
 from strategies.qc_ports.ledger import run_ledger
@@ -244,6 +245,7 @@ def _gate(family: str, gross: float, liquid: bool | None, complete: bool = True,
     ("trend-following", -1.0, None, "failed"),
     ("swing-mean-reversion", 100.0, True, None),
     ("swing-mean-reversion", 100.0, None, "notTested"),  # the liquidity result is the only open point
+    ("swing-mean-reversion", 100.0, False, "failed"),  # measured, and too wide
     ("swing-mean-reversion", -1.0, None, "failed"),
     ("swing-mean-reversion", -1.0, True, "failed"),
 ])
@@ -336,6 +338,7 @@ def test_the_report_has_the_option_twin_and_the_rest_does_not_change():
     assert len(signal_days) > 10
     assert signal_days <= changes
     assert twin["priceBasis"] == "model"
+    assert twin["liquidity"]["label"] in ("pass", "fail", "spread-not-measured")
     assert twin["positions"]["total"] == report["outOfSample"]["trades"]
     assert twin["positions"]["withSpread"] > 0
     assert twin["outOfSample"]["trades"] == len(twin["spreads"])
@@ -348,6 +351,22 @@ def test_the_report_has_the_option_twin_and_the_rest_does_not_change():
     assert plain["gate"]["notTested"] == ["stage2OptionTwin"]
     for part in ("outOfSample", "folds", "overfitting", "stress", "playForward", "cases"):
         assert plain[part] == report[part]
+
+
+@needs_nautilus
+@pytest.mark.parametrize(("label", "changes", "place"), [
+    ("pass", {}, None), ("fail", {}, "failed"), (None, {}, "notTested"),
+    ("pass", {"dte": {"target": 180, "min": 150}}, "notTested")])  # measured at other expiries
+def test_the_measured_liquidity_reaches_the_gate(monkeypatch, label, changes, place):
+    results = {} if label is None else {"SPY": option_liquidity.LiquidityResult(label, () if label == "pass" else ("x",))}
+    monkeypatch.setattr(option_liquidity, "RESULTS", results)
+    plan = _plan(options={**CALL, **changes})
+    twin = option_twin.run_twin(plan, 200, 500, [_position(1, 60)])
+    sent = option_twin.replace(option_twin.cost_input(plan, twin), trades=[option_twin.OptionComboTrade(
+        legs=2, gross_pnl_dollars=100.0, max_risk_dollars=1_000, model=option_twin.OptionComboCostModel(2.0))] * 30)
+    run = RunResult((1.0, 1.02, 1.04), ({"entryIndex": 1, "pnl": 0.02}, {"entryIndex": 2, "pnl": 0.02}), {})
+    gate = validation._gate({"family": "swing-mean-reversion", "name": "x"}, run, BARS, _numbers(), sent, True)
+    assert [name for name in ("failed", "notTested") if "stage2OptionTwin" in gate[name]] == ([place] if place else [])
 
 
 @needs_nautilus

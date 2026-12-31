@@ -121,8 +121,26 @@ What a request can reach with an option twin:
 | Family | Option check | Best `gate.status` |
 | --- | --- | --- |
 | `trend-following` | passes or fails | `pass` |
-| `swing-mean-reversion` | fails, or stays under `notTested` | `fail`: the check also needs a result of the liquidity gate v2. The [gate v2](../specs/research/leveraged-etf-option-gate-v2.md) measures leveraged and inverse funds only, so none of the seven symbols has a result |
+| `swing-mean-reversion` | passes, fails, or stays under `notTested` | `pass`, when the [option liquidity](#option-liquidity) of the symbol is measured and passes. No symbol has a result yet, so the check stays under `notTested` |
 | `macro-regime` | passes or fails | `fail`: the command has no binomial test (`binomialBaseline`) |
+
+### Option liquidity
+
+`swing-mean-reversion` needs a measured liquidity result for the options of the symbol. A request cannot set it. The command reads it from `RESULTS` in `services/research/strategies/option_liquidity.py` and shows it as `optionTwin.liquidity`:
+
+| `label` | Option check |
+| --- | --- |
+| `pass` | The cost check decides |
+| `fail` | Fails |
+| `spread-not-measured` | Stays under `notTested` when the cost check holds. `no-result`: nobody measured the symbol. `expiry-not-measured`: a spread opened with less than 21 or more than 56 days to expiry |
+
+To measure, on the computer that has the stored chains:
+
+```bash
+python3 research/backtests/option-chain/liquidity.py --store ~/.local/share/vertex/option-chain --out <folder>
+```
+
+Copy the printed entries into `RESULTS`. A symbol needs 2 sessions with 2 counted reads each. The rule, its limits and its open points are in the [design](designs/option-twin-liquidity/design.md).
 
 **Prices are model values.** The repository has no history of option quotes. The runner uses Black-Scholes values on the volatility index of the day, and bid/ask spreads that were measured in November and December 2026. A pass says that the idea survives those costs. It does not say that a past quote had that price. The report prints these limits under `optionTwin.limits`.
 
