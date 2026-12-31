@@ -42,6 +42,8 @@ cd services/research && python -m nautilus_backtest academy request.json
 bun run research:academy-golden   # scripts/research-academy-golden.ts
 ```
 
+Sealed mode: with `"dataAccess": "sealed"` in the `spec`, the strategy gets one daily bar at a time in its own process and cannot read a later price. The result then has a `seal` block. See [Sealed backtests and strategy validation](backtest-validation.md).
+
 The `spec` has the fields of a backtest run spec: `rule` (`smaCross`, `breakout`, `rsiReversion` or `{"kind": "dsl", "definition": ...}`), `stopLossPct`, `takeProfitPct`, `costBps`, `costs` (`{"profile": <CostProfile>, "capital": n}` or null), optional `sectorQuadrants` and `initialCapital`. The result has the shape of the TypeScript `InstantRunResult`: `equity` (unit equity per bar), `trades` and `stats`. So `buildBacktestRunReport` and the analytics (deflated Sharpe, Monte Carlo, walk-forward, gs-quant analytics) read Nautilus results without a change.
 
 ## Backtest runs on Nautilus
