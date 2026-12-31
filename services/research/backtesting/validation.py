@@ -3,7 +3,7 @@
   python -m backtesting.validation <request.json|-> <report.json|->
 
 request.json:
-  {"name": "...", "family": "swing-mean-reversion",          a family of strategies.gate_profiles
+  {"name": "...", "family": "swing-mean-reversion",          see FAMILIES
    "bars": {"t": [...], "o": ..., "h": ..., "l": ..., "c": ..., "v": optional},   daily bars of one instrument
    "cases": [{"id": "...", "spec": {"rule": ..., "costBps": 5}}, ...],            the parameter sets
    "priorTrials": {"count": 360, "sharpeVariance": 0.00018},   variants tried before on this idea, and the variance
@@ -17,16 +17,19 @@ statistics, a run at twice the cost, a run one bar late, results by market regim
 paths. The existing strategy-family gate (strategies.gate_profiles) judges the numbers; this module sets no
 limit of its own and never authorizes a trade.
 
-Exit status: 0 with a complete report, 2 for an input or seal error (no report), 3 without nautilus-trader.
+Exit status: 0 with a complete report, 2 for an input, file or seal error (no report), 3 without nautilus-trader.
 The method and its limits: docs/vertex-rebuild/backtest-validation.md.
 """
 from __future__ import annotations
 
+import ctypes
 import hashlib
 import json
 import math
 import multiprocessing
+import os
 import random
+import signal
 import statistics
 import sys
 from collections.abc import Mapping, Sequence
@@ -38,10 +41,10 @@ from typing import Any
 
 from nautilus_backtest.bars import Bars, InputError, assert_columns, is_finite_number
 from nautilus_backtest.engine import ENGINE_ID, MODEL_VERSION, NautilusUnavailable, RunResult, run_signal_backtest
-from nautilus_backtest.sealed import sealed_plan
+from nautilus_backtest.sealed import MAX_BARS, sealed_plan
 from nautilus_backtest.signals import Compiled, RunOptions, plan_run, realized_volatility, rolling_mean
 from strategies.gann_bar_extremes.metrics import benjamini_hochberg
-from strategies.gate_profiles import STRATEGY_FAMILY_IDS, EquityCostStressInput, evaluate_strategy_family_gate
+from strategies.gate_profiles import EquityCostStressInput, evaluate_strategy_family_gate
 
 from .optimizer import (
     MAX_FOLDS,
@@ -65,6 +68,13 @@ PBO_PARTITIONS = 16
 MAX_COST_BPS = 250  # the engine's limit is 500, and the stress run doubles the cost
 CONFIDENCE_Z = 1.6448536269514722  # 95%, one-sided
 TREND_BARS, VOLATILITY_BARS = 200, 21
+# Families of the gate that judge daily trades in the underlying. The others need option trades or intraday bars.
+FAMILIES = ("macro-regime", "trend-following", "swing-mean-reversion")
+# Checks of these families whose input this command does not have; with one case also those that compare cases.
+NOT_SUPPLIED = ("stage2OptionTwin", "binomialBaseline")
+COMPARE_CASES = ("pbo", "neighbours")
+DAILY_GAP_MS = 1.5 * 24 * 60 * 60 * 1000
+PR_SET_PDEATHSIG = 1
 GATE_FOLDS = 3  # the gate counts profitable thirds of the out-of-sample period
 NEIGHBOUR_SHARPE_SHARE = 0.5  # as AUTOPILOT_GATE.neighbourSharpeRatio
 NO_LOSS_PROFIT_FACTOR = 1e6
@@ -175,6 +185,13 @@ def _run(bars: Bars, compiled: Compiled, options: RunOptions, capital: float | N
     return run_signal_backtest(bars, compiled, options, capital=capital)
 
 
+def _end_with(parent: int) -> None:
+    """Pool worker set-up: the kernel ends the worker when the command dies, so no run goes on without it."""
+    ctypes.CDLL(None).prctl(PR_SET_PDEATHSIG, signal.SIGKILL, 0, 0, 0)
+    if os.getppid() != parent:
+        os._exit(1)
+
+
 def _sealed_case(job: tuple[Bars, dict]) -> _Case:
     bars, spec = job
     compiled, options, seal = sealed_plan(bars, spec)
@@ -280,6 +297,8 @@ def _bars(columns: Any) -> Bars:
             raise InputError(f"Bar {index} has a price outside its low and high")
         if not math.isfinite(bars.t[index]) or (index and bars.t[index] <= bars.t[index - 1]):
             raise InputError("Bar times must be strictly increasing")
+    if statistics.median(after - before for before, after in zip(bars.t, bars.t[1:], strict=False)) > DAILY_GAP_MS:
+        raise InputError("Validation needs daily bars: the play-forward paths have one bar per weekday")
     return bars
 
 
@@ -293,6 +312,8 @@ def _settings(values: Any, size: int) -> Settings:
     for name, low in (("trainBars", 50), ("testBars", 5), ("paths", 1), ("horizonBars", 2), ("warmupBars", 2),
                       ("blockBars", 1), ("seed", 0), ("workers", 1)):
         _whole(name, getattr(settings, name), low)
+    if max(size, settings.warmupBars + settings.horizonBars) > MAX_BARS:
+        raise InputError(f"At most {MAX_BARS} bars, also for warmupBars and horizonBars together")
     if settings.warmupBars > size:
         raise InputError(f"warmupBars must be at most the {size} bars")
     if settings.trainBars + 2 * settings.testBars > size:
@@ -462,8 +483,8 @@ def _play_forward(pool: ProcessPoolExecutor, bars: Bars, spec: dict, settings: S
 
 
 def _gate(request: Mapping[str, Any], run: RunResult, bars: Bars, numbers: Mapping[str, Any]) -> dict:
-    """The numbers in the inputs of the existing strategy-family gate. A check whose input this command does not
-    have is listed under notTested, apart from the checks that failed on a value."""
+    """The numbers in the inputs of the existing strategy-family gate. Checks whose input this command does not
+    have are listed under notTested, apart from the checks that failed."""
     returns = [trade["pnl"] / (run.equity[trade["entryIndex"] - 1] if trade["entryIndex"] else 1.0)
                for trade in run.trades]
     wins, losses = [value for value in returns if value > 0], [-value for value in returns if value < 0]
@@ -487,11 +508,12 @@ def _gate(request: Mapping[str, Any], run: RunResult, bars: Bars, numbers: Mappi
         profitable_folds=sum(after > before for before, after in zip(marks, marks[1:], strict=False)),
         equity_cost_stress=EquityCostStressInput(numbers["costBps"], numbers["stress"]["doubleCost"]["sharpe"]),
     )
-    open_checks = [check for check in report.checks if not check.passed]
+    not_supplied = NOT_SUPPLIED if len(numbers["cases"]) > 1 else (*NOT_SUPPLIED, *COMPARE_CASES)
+    open_checks = [check.id for check in report.checks if not check.passed]
     return {"family": report.family, "profileVersion": report.profile_version, "status": report.status,
             "executionAuthority": report.execution_authority, "warnings": list(report.warnings),
-            "failed": [check.id for check in open_checks if check.value is not None],
-            "notTested": [check.id for check in open_checks if check.value is None],
+            "failed": [name for name in open_checks if name not in not_supplied],
+            "notTested": [name for name in open_checks if name in not_supplied],
             "checks": [asdict(check) for check in report.checks]}
 
 
@@ -511,8 +533,8 @@ def validate(request: Any) -> dict:
         raise InputError(f"Unknown request fields: {', '.join(sorted(unknown))}")
     if not isinstance(request.get("name"), str) or not request["name"]:
         raise InputError("The request needs a name")
-    if request.get("family") not in STRATEGY_FAMILY_IDS:
-        raise InputError(f"Unknown strategy family: {request.get('family')!r}")
+    if request.get("family") not in FAMILIES:
+        raise InputError(f"family must be one of {', '.join(FAMILIES)}, got {request.get('family')!r}")
     bars = _bars(request.get("bars"))
     size = len(bars)
     settings = _settings(request.get("settings") or {}, size)
@@ -522,7 +544,8 @@ def validate(request: Any) -> dict:
     per_year = (size - 1) / ((bars.t[-1] - bars.t[0]) / YEAR_MS)
 
     # Fresh interpreters: Nautilus is not safe after a fork.
-    with ProcessPoolExecutor(settings.workers, mp_context=multiprocessing.get_context("spawn")) as pool:
+    with ProcessPoolExecutor(settings.workers, mp_context=multiprocessing.get_context("spawn"),
+                             initializer=_end_with, initargs=(os.getpid(),)) as pool:
         cases = _with_all_distances(
             dict(zip(specs, pool.map(_sealed_case, [(bars, spec) for spec in specs.values()]), strict=True)))
         first_case = next(iter(cases.values()))
@@ -585,9 +608,11 @@ def main(argv: list[str]) -> int:
         print(__doc__, file=sys.stderr)
         return 64
     try:
+        if argv[1] != "-" and not Path(argv[1]).absolute().parent.is_dir():
+            raise InputError(f"There is no folder for the report {argv[1]}")
         request = json.loads(sys.stdin.read() if argv[0] == "-" else Path(argv[0]).read_text())
         text = json.dumps(validate(request), allow_nan=False)
-    except (InputError, json.JSONDecodeError) as error:
+    except (InputError, OSError, json.JSONDecodeError) as error:
         print(f"{type(error).__name__}: {error}", file=sys.stderr)
         return 2
     except NautilusUnavailable as error:

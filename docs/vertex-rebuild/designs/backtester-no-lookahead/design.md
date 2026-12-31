@@ -122,7 +122,7 @@ Why a later bar cannot be read:
 * **Everything else:** a Linux seccomp filter allows 18 system calls: read, write, memory, random numbers and exit. The kernel refuses all others. So files, links, sockets, shared memory, new processes and the memory of other processes are out of reach, also for native code. A filter cannot be removed.
 * **Earlier runs:** each run gets a new process, and the filter leaves no place to store a note.
 
-The process also ends when its parent dies.
+The process also ends when its parent dies, and so do the pool workers of the validation command.
 
 If a proof step fails, or the computer is not Linux on x86_64 or aarch64, the run stops with an error.
 
@@ -131,7 +131,7 @@ If a proof step fails, or the computer is not Linux on x86_64 or aarch64, the ru
 | Field | Meaning | Field in `Compiled` |
 | --- | --- | --- |
 | `signal` | 1 enter, -1 exit, 0 nothing | `signals` |
-| `exit` | 1 when an exit condition holds on a bar that also gives an entry | `exits` |
+| `exit` | 1 when an exit condition holds, also on a bar that gives an entry | `exits` |
 | `stop`, `target` | distance from the entry price in price units, or null | `stop_distance`, `target_distance` |
 | `leverage` | position size as a multiple of the cash, or null | `leverage` |
 | `trailAtr` | the average true range for the trailing stop, or null | `management["trail"]["atr"]` |
@@ -168,8 +168,8 @@ Why the test windows are clean: a return at bar N depends only on bars up to N, 
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `name`, `family` | text | the title and a family of `gate_profiles` |
-| `bars` | object of lists | `t` (ms), `o`, `h`, `l`, `c`, optional `v`; daily or longer |
+| `name`, `family` | text | the title and one of `macro-regime`, `trend-following`, `swing-mean-reversion`. The other families of the gate need option trades or intraday bars and are refused |
+| `bars` | object of lists | `t` (ms), `o`, `h`, `l`, `c`, optional `v`; daily bars, at most 20,000 |
 | `cases` | list of `{id, spec}` | 1 to 388 run specs; they may differ in their decisions only, not in percent stops, sizing, side or cost. `costBps` is 1 to 250; a cost profile (`costs`) is refused |
 | `priorTrials` | `{count, sharpeVariance}` | earlier trials of the same idea and the variance of their Sharpe ratios per bar (null only when the count is 0) |
 | `settings` | object | `trainBars` 1008, `testBars` 252, `paths` 500, `horizonBars` 252, `warmupBars` 500, `blockBars` 21, `seed` 20261230, `workers` 8. The bars must cover one train window and two test windows |
@@ -188,13 +188,13 @@ Why the test windows are clean: a return at bar N depends only on bars up to N, 
 | DSR, PBO, q-value | the overfitting step |
 | Neighbours | share of the other cases that keep at least half the Sharpe ratio of the last pick in the out-of-sample period (`otherCasesThatHold`) |
 
-The report lists checks that failed on a value under `failed`, and checks whose input this command does not have under `notTested`. The families that trade the underlying need a test of the same idea with options ("option twin"). This command does not run it, so `status` cannot be `pass` today. Options families need option trades and are not useful here.
+The report lists failed checks under `failed`. Checks whose input this command never has are under `notTested`: the test of the same idea with options ("option twin") and the binomial test of `macro-regime`. With one case, PBO and neighbours are there too, because there is nothing to compare. All families need the option twin, so `status` cannot be `pass` today.
 
 **What informs.** The minimum track record, the delayed run, the year table, buy and hold, and the play-forward change no check.
 
 **Questions that the play-forward answers:** if the next year is built from blocks of past days, how often does the strategy lose money, and how deep is the fall? Does it still earn when the market does not rise on average? It uses the same history that picked the case. It is a stress test and not a forecast.
 
-**Exit status.** 0: complete report, any gate result. 2: input or seal error, no report. 3: no NautilusTrader. 64: wrong arguments.
+**Exit status.** 0: complete report, any gate result. 2: input, file or seal error, no report. 3: no NautilusTrader. 64: wrong arguments.
 
 ### 3. Boundaries
 
@@ -347,12 +347,14 @@ The report lists checks that failed on a value under `failed`, and checks whose 
 | A compiler that peeks one bar ahead (simulated) | sealed decisions stay honest, `changedByLaterBars` above 0 |
 | `batch` with an honest and a cheating case | result and error side by side |
 | Published statistics: 0.379 and 0.329 (2025 formula), 59.895 months (2012 formula) | equal |
-| Later returns changed | earlier walk-forward picks unchanged |
+| Later returns changed, and one extreme return on the first test bar | walk-forward picks unchanged |
+| The numbers that go to the gate, the double-cost run, the late run and the start of the paths | equal to the report |
+| The command is killed | all its processes end |
 | A random rule | complete report; `oosSharpe` and `deflatedSharpe` failed; equal report on a second run |
 | A rule with a real edge on made-up prices | no failed check; only the option test is not tested |
 | A strategy that does not read its input, or answers in advance | stopped with a named error |
 | The parent is killed during a decision | the strategy process ends |
-| Mutations: no filter, two bars sent at once, picks from the test window | tests fail each time |
+| Mutations: no filter, two bars sent at once, a train window one bar too long, a regime label of the same day | tests fail each time |
 
 * **Commands**: the two lanes of `scripts/ci/research-python.sh`; `bun run verify:prepush`.
 * **Real run**: Triple RSI on SPY, 1993 to 2026.

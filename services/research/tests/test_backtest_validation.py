@@ -6,8 +6,11 @@ import json
 import math
 import os
 import random
+import signal
 import statistics
+import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -103,6 +106,12 @@ def test_walk_forward_picks_do_not_change_with_later_returns():
         again = validation._walk_forward(changed, settings, 600, 252)
         assert [item["case"] for item in again if item["test"][0] <= first] == [
             item["case"] for item in folds if item["test"][0] <= first]
+        # One extreme return on the first test bar: a window that is one bar too long would pick another case.
+        for name in streams:
+            peek = {key: _case([*values[:first], 10.0 if key == name else -0.5, *values[first + 1:]])
+                    for key, values in streams.items()}
+            picked = next(item for item in validation._walk_forward(peek, settings, 600, 252) if item["test"][0] == first)
+            assert picked["case"] == fold["case"]
         best = max(streams, key=lambda name: validation._annual_sharpe(streams[name][first - 200:first], 252))
         assert fold["case"] == best
 
@@ -242,6 +251,100 @@ def test_a_random_rule_gets_a_complete_report_and_does_not_pass():
     assert validation.validate(_request()) == report  # the same request gives the same report
 
 
+@needs_nautilus
+def test_the_gate_gets_the_numbers_of_the_report(monkeypatch):
+    calls, paths, runs = [], [], []
+    gate, run = validation.evaluate_strategy_family_gate, validation._run
+
+    def capture_gate(**arguments):
+        calls.append(arguments)
+        return gate(**arguments)
+
+    def capture_run(bars, compiled, options, capital):
+        runs.append((bars, compiled, options))
+        return run(bars, compiled, options, capital)
+
+    def capture_paths(_pool, bars, spec, settings):
+        paths.append((bars, spec, settings))
+        return []
+
+    monkeypatch.setattr(validation, "evaluate_strategy_family_gate", capture_gate)
+    monkeypatch.setattr(validation, "_run", capture_run)
+    monkeypatch.setattr(validation, "_play_forward", capture_paths)
+    request = _request(priorTrials={"count": 7, "sharpeVariance": 0.001})
+    report = validation.validate(request)
+    period, overfitting = report["outOfSample"], report["overfitting"]
+    (sent,) = calls
+    assert (sent["trials_total"], sent["trades_oos"]) == (10, period["trades"])
+    assert (sent["pbo"], sent["fdr_q_value"]) == (overfitting["pbo"], overfitting["qValue"])
+    assert (sent["oos_sharpe"], sent["oos_max_drawdown"]) == (period["sharpe"], period["maxDrawdown"])
+    assert sent["deflated_sharpe_probability"] == overfitting["deflatedSharpe"]
+    assert sent["neighbour_pass_share"] == report["otherCasesThatHold"]
+    assert sent["trades_total"] == next(
+        case["trades"] for case in report["cases"] if case["id"] == report["folds"][-1]["case"])
+    assert sent["equity_cost_stress"].stressed_oos_sharpe == report["stress"]["doubleCost"]["sharpe"]
+    assert sent["regimes_covered"] == sum(row["trades"] > 0 for row in report["regimes"])
+    assert math.prod(1 + value for value in sent["oos_returns"]) - 1 == pytest.approx(period["totalReturn"], abs=1e-6)
+    # Three runs over the test windows: as decided, at double cost, one bar late.
+    assert [options.cost_bps for _, _, options in runs] == [5, 10, 5]
+    assert all(bars.t == BARS.t[200:] for bars, _, _ in runs)
+    assert runs[2][1].signals[1:] == runs[0][1].signals[:-1]
+    # The play-forward uses the pick of the last window.
+    assert paths[0][1] == next(case["spec"] for case in request["cases"] if case["id"] == report["folds"][-1]["case"])
+
+
+@needs_nautilus
+def test_play_forward_paths_start_at_the_last_real_bar(monkeypatch):
+    class Direct:
+        @staticmethod
+        def map(function, jobs, chunksize):
+            assert chunksize
+            return map(function, jobs)
+
+    seen = []
+    run = validation._run
+    monkeypatch.setattr(validation, "_run", lambda bars, *rest: seen.append(bars) or run(bars, *rest))
+    settings = validation.Settings(paths=3, horizonBars=30, warmupBars=40)
+    spec = {"rule": {"kind": "python", "source": "def decide(h): return 'enter'"}, "costBps": 5}
+    rising, level = validation._play_forward(Direct, BARS, spec, settings)
+    assert all((len(bars), bars.c[0]) == (31, BARS.c[-1]) for bars in seen)
+    rise = play_forward.average_log_return(BARS)
+    for number in range(3):  # the same drawn bars, once with and once without the average rise
+        assert math.log(seen[number].c[-1] / seen[number + 3].c[-1]) == pytest.approx(30 * rise)
+    assert rising["buyHold"]["returnP50"] > level["buyHold"]["returnP50"]
+
+
+def _descendants(pid: int) -> set[int]:
+    found = set()
+    for path in Path(f"/proc/{pid}/task").glob("*/children"):
+        for child in map(int, path.read_text().split()):
+            found |= {child} | _descendants(child)
+    return found
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="needs /proc")
+def test_no_run_goes_on_after_the_command_is_killed(tmp_path):
+    loop = {"rule": {"kind": "python", "source": "def decide(h):\n    while True: pass"}, "costBps": 5}
+    path = tmp_path / "request.json"
+    path.write_text(json.dumps(_request(cases=[{"id": str(at), "spec": loop} for at in range(2)])))
+    command = subprocess.Popen([sys.executable, "-B", "-m", "backtesting.validation", str(path), str(tmp_path / "out.json")],
+                               cwd=RESEARCH, env={**os.environ, "PYTHONPATH": str(RESEARCH)})
+    deadline = time.monotonic() + 60
+    children: set[int] = set()
+    while sum(b"sealed_child" in Path(f"/proc/{pid}/cmdline").read_bytes() for pid in children) < 2:
+        assert time.monotonic() < deadline
+        time.sleep(0.2)
+        children = {pid for pid in _descendants(command.pid) if Path(f"/proc/{pid}").exists()}
+    command.kill()
+    command.wait()
+    end = time.monotonic() + 10
+    while (left := [pid for pid in children if Path(f"/proc/{pid}").exists()]) and time.monotonic() < end:
+        time.sleep(0.1)
+    for pid in left:
+        os.kill(pid, signal.SIGKILL)
+    assert left == []
+
+
 def _bars_with_an_edge(size: int = 2200) -> dict:
     """Daily bars where about one day in eight falls hard and the next day rises: a real edge for a dip buyer."""
     rng = random.Random(11)
@@ -292,8 +395,9 @@ SMA = {"rule": {"kind": "smaCross", "fast": 5, "slow": 60}, "costBps": 5, "stopL
 @pytest.mark.parametrize(("changes", "message"), [
     ({"extra": 1}, "Unknown request fields: extra"),
     ({"name": ""}, "needs a name"),
-    ({"family": "none"}, "Unknown strategy family"),
-    ({"family": ["swing-mean-reversion"]}, "Unknown strategy family"),
+    ({"family": "none"}, "family must be one of"),
+    ({"family": "leaps-options"}, "family must be one of"),
+    ({"family": ["swing-mean-reversion"]}, "family must be one of"),
     ({"priorTrials": None}, "priorTrials needs count"),
     ({"priorTrials": {"count": -1, "sharpeVariance": None}}, "priorTrials.count"),
     ({"priorTrials": {"count": 1, "sharpeVariance": 0}}, "sharpeVariance must be a number above 0"),
@@ -305,7 +409,9 @@ SMA = {"rule": {"kind": "smaCross", "fast": 5, "slow": 60}, "costBps": 5, "stopL
     ({"bars": _changed_bars(h=1)}, "Bar 0 has a price outside"),
     ({"bars": _changed_bars(t=SPY["t"][5])}, "strictly increasing"),
     ({"bars": {**SPY, "v": [1]}}, "equal length"),
+    ({"bars": {**SPY, "t": [7 * 86_400_000 * index for index in range(1, 501)]}}, "needs daily bars"),
     ({"settings": [1]}, "settings must be an object"),
+    ({"settings": {"trainBars": 200, "testBars": 100, "warmupBars": 40, "horizonBars": 19_990}}, "At most 20000 bars"),
     ({"settings": {"folds": 3}}, "Unknown settings: folds"),
     ({"settings": {"trainBars": 450}}, "too few"),
     ({"settings": {"trainBars": 50, "testBars": 5, "warmupBars": 9}}, None),
@@ -352,6 +458,9 @@ def test_command_exit_status(tmp_path, monkeypatch, capsys):
     broken = tmp_path / "broken.json"
     broken.write_text("{")
     assert validation.main([str(broken), str(report)]) == 2
+    assert validation.main([str(tmp_path / "missing.json"), str(report)]) == 2
+    assert validation.main([str(request), str(tmp_path / "missing" / "report.json")]) == 2
+    assert "no folder" in capsys.readouterr().err
     assert validation.main([]) == 64
     monkeypatch.setattr(validation, "validate", lambda _request: {"ok": 1})
     assert validation.main([str(request), str(report)]) == 0

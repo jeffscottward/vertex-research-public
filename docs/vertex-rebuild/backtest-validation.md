@@ -59,9 +59,11 @@ The request fields and the statistics are in the [design](designs/backtester-no-
 
 `priorTrials` is required. Count every variant of the idea that somebody tried before, also in other studies. A count that is too low makes the Deflated Sharpe Ratio too good. A count above 0 needs the variance of the Sharpe ratios of those trials.
 
-`gate.status` is `pass`, `pilot-only` or `fail`. It never allows trading. Read `gate.failed` first: these checks have a value outside the limit. `gate.notTested` lists checks whose input this command does not have. A rule that trades the underlying always has `stage2OptionTwin` there, because the gate also needs the same idea tested with options. So its status cannot be `pass` now.
+`gate.status` is `pass`, `pilot-only` or `fail`. It never allows trading. Read `gate.failed` first. `gate.notTested` lists checks whose input this command does not have; with one case, also the checks that compare cases. A rule that trades the underlying always has `stage2OptionTwin` there, because the gate also needs the same idea tested with options. So its status cannot be `pass` now.
 
-Exit status: 0 with a complete report (any gate result), 2 for a bad request or a seal error, 3 without NautilusTrader.
+`family` is one of `macro-regime`, `trend-following` and `swing-mean-reversion`; the other families need option trades or intraday bars. The bars must be daily.
+
+Exit status: 0 with a complete report (any gate result), 2 for a bad request, a file error or a seal error, 3 without NautilusTrader, 64 for wrong arguments.
 
 ## Tests
 
