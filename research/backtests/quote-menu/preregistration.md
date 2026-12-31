@@ -202,7 +202,7 @@ Four fresh-context reviewers (EGM) read the first draft before any code ran. The
 
 ### 2026-12-31, amendment 1: bugs found by code review
 
-Two fresh-context reviewers read the code at commit `e5870e32d` while the first run was in progress. They did not open its results. The author made these changes before reading any result. `results.md` compares the first run with the final run.
+Two fresh-context reviewers read the code at commit `217abfae8` while the first run was in progress. They did not open its results. The author made these changes before reading any result. `results.md` compares the first run with the final run.
 
 Corrections of the code to this text:
 

@@ -1,6 +1,6 @@
 # Results: 10 option backtests on real quotes
 
-Card `vertex-backtest-menu-1230`, run 2026-12-31 at commit `37a88fb94`. Research only: no result gives permission to trade. Rules and pass marks: [preregistration.md](preregistration.md).
+Card `vertex-backtest-menu-1230`, run 2026-12-31 at commit `eee3473a8`. Research only: no result gives permission to trade. Rules and pass marks: [preregistration.md](preregistration.md).
 
 **No test passes.** Six fail (1, 2, 4, 5, 7, 8). Four are inconclusive (3, 6, 9, 10). Within test 10, nine arms fail and three are inconclusive.
 
@@ -140,7 +140,9 @@ The p-value and q-value of test 6 have no meaning: with 3 wins the bootstrap has
 
 ## First run and final run
 
-The first run (`e5870e32d`) had the bugs that amendment 1 lists. The fixes came before the author read a result.
+The first run (`217abfae8`) had the bugs that amendment 1 lists. The fixes came before the author read a result.
+
+Both runs used these commits before a rebase onto a newer base branch (`217abfae8` was `e5870e32d`, `eee3473a8` was `37a88fb94`). The study files are identical.
 
 | Rule | First run, held back | Final run, held back | First run, all years | Final run, all years | Verdict |
 | --- | --- | --- | --- | --- | --- |
