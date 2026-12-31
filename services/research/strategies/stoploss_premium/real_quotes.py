@@ -173,8 +173,9 @@ class QuoteBook:
                 continue
             if monthly_only:
                 std = monthly_expiration(e.year, e.month)
-                # Standard 3rd Friday (or Good Friday Thursday) plus pre-Feb-2015 Saturday OCC date
-                if e != std and (e - timedelta(days=1)) != std:
+                # Standard 3rd Friday (or Good Friday Thursday) plus pre-Feb-2015 Saturday OCC date. In a Good Friday
+                # month `std` is the Thursday, so that Saturday is two days later.
+                if e != std and not (e.weekday() == 5 and e - std <= timedelta(days=2) and e > std):
                     continue
             cands.append((dte, exp))
         if not cands:
