@@ -9,7 +9,8 @@ Final run 2026-12-31 with the code of commit `9086dc00e`. Research only; no live
 - Bullish calls: three parts earned +6.0 per $100 at risk; the current rule earned +19.6.
 - Bearish puts and put spreads: every exit lost money.
 - Splitting did not help: one exit at the medium target had a higher average and a smaller largest fall than three parts in all four cells.
-- The three-part exit did lower the largest fall by 41% to 56% against the current rule. It gave up more return than that is worth under the fixed test.
+- The three-part exit lowered the largest fall by 41% to 56% against the current rule. In the bullish cells it gave up more return than that is worth under the fixed test.
+  In the bearish cells it lost less than the current rule on average, but it still lost money.
 
 The bullish result depends on the fill method. When a position is checked once a day at the close and sold at the bid, three parts on breakout calls earned +16.0 against
 +19.6 for the current rule, with a third of its largest fall, and would pass. On call spreads only the version with the break-even stop would pass. The scheduled control entries do not pass with this fill. One exit at the medium target was again at least as good on average.
@@ -58,6 +59,21 @@ This was seen after the fact, so it is an idea to test, not a pass.
 | (e) current rule, no target | −36.8 (−62.3 to −11.3) | 23% | – | −84 / 89 |
 
 "Points" are points of starting account value with 2% at risk per trade, without compounding.
+
+The numbers behind the "less risk" and "both halves" checks (halves split at entries from 2021-07-01):
+
+| Cell | Exit | Largest fall / that of (e) (90% interval) | Against (e), first half | Against (e), second half | Most trades open at once |
+| --- | --- | --- | --- | --- | --- |
+| Bullish, call | (a) | 0.44 (0.31 to 0.66) | −27.8 | +6.2 | 9 (current rule 10) |
+| Bullish, call | (b) | 0.43 (0.28 to 0.63) | −28.8 | +6.9 | 9 (current rule 10) |
+| Bullish, call spread | (a) | 0.59 (0.46 to 0.78) | −11.3 | +4.1 | 8 (current rule 10) |
+| Bullish, call spread | (b) | 0.56 (0.42 to 0.77) | −11.2 | +3.5 | 8 (current rule 10) |
+| Bearish, put | (a) | 0.46 (0.31 to 0.75) | +3.6 | +3.3 | 6 (current rule 9) |
+| Bearish, put | (b) | 0.39 (0.26 to 0.69) | +8.1 | +4.9 | 6 (current rule 9) |
+| Bearish, put spread | (a) | 0.56 (0.38 to 0.82) | +35.9 | −1.7 | 6 (current rule 9) |
+| Bearish, put spread | (b) | 0.48 (0.30 to 0.77) | +42.1 | −0.9 | 6 (current rule 9) |
+
+Each open trade had 2% of the starting account at risk, so up to 20% was at risk at one time.
 
 ## Control entries (every 10th session, no signal), average per $100 at risk
 
@@ -118,4 +134,4 @@ Median maximum loss of three contracts or spreads → account that the 2% cap ne
 - Only bullish call spreads had a level with an 80% hit rate in calibration. The other cells use +10%, the lowest level, as the first target. It was hit 62% to 78% of the time in calibration.
 - End-of-day quotes only. Targets that are touched only inside the day are missed.
 - Three index funds. No single stocks.
-- The current rule sells at the closing bid on expiry day, which is often far below fair value. With fair value at expiry it does better, and three parts fall further behind.
+- The current rule sells at the closing bid on expiry day, which is often far below fair value. With at least intrinsic value at expiry it does better: in the bullish cells three parts fall further behind, in the bearish cells their lead shrinks.

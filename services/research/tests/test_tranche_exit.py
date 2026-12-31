@@ -78,6 +78,11 @@ def test_stop_waits_one_session_and_needs_a_loss_of_the_whole_gain() -> None:
     assert events(path([0, 0.05, -0.2, 0.05, 0.05, 0.05, 0.05, 0.04]), "d_half_then_runner")[1] == (7, 0.04, "end")
 
 
+def test_settlement_is_not_paid_to_a_position_sold_at_t3() -> None:
+    p = replace(path([0, -0.1, -0.2, -0.3, -0.4, -0.5, -0.5, -0.6]), settle=2.0)
+    assert events(p, "e_current_rule") == [(4, -0.4, "end")]
+
+
 def test_stop_of_the_last_part_waits_for_the_second_target_and_the_runner_has_no_target() -> None:
     p = path([0, 0.12, -0.10, 0.60, 1.50, 1.40, 1.30, 1.20])
     assert events(p, "b_three_part_be") == [(1, 0.10, "target"), (3, 0.50, "target"), (4, 1.00, "target")]
@@ -142,6 +147,19 @@ def ladder(peaks: list[float]) -> list[rules.Path]:
     return [path([0, x, 0, 0, 0, 0, 0, 0]) for x in peaks]
 
 
+def test_hit_rate_limits_are_exact() -> None:
+    """Of 40 trades, 32 reach T1 (80%), 20 reach T2 (50%) and 11 reach T3 (27.5%). One trade less moves each target."""
+    assert (rules.MODEST_HIT, rules.MEDIUM_HIT, rules.LARGE_HIT) == (0.80, 0.50, 0.275)
+    t = rules.calibrate(ladder([1.20] * 11 + [0.60] * 9 + [0.20] * 12 + [0.0] * 8))
+    assert t is not None and (t.modest, t.medium, t.large) == (0.20, 0.60, 1.20)
+    low = rules.calibrate(ladder([1.20] * 11 + [0.60] * 9 + [0.20] * 11 + [0.0] * 9))
+    assert low is not None and low.modest == 0.10 and not low.modest_reached
+    mid = rules.calibrate(ladder([1.20] * 11 + [0.60] * 8 + [0.40] * 13 + [0.0] * 8))
+    assert mid is None  # T2 falls to 0.40, the same level as T1
+    top = rules.calibrate(ladder([1.20] * 10 + [0.90] * 1 + [0.60] * 9 + [0.20] * 12 + [0.0] * 8))
+    assert top is not None and top.large == 0.90
+
+
 def test_targets_follow_the_hit_rates() -> None:
     # 20 trades: 16 reach 0.20, 10 reach 0.60, 6 reach 1.20.
     t = rules.calibrate(ladder([1.20] * 6 + [0.60] * 4 + [0.20] * 6 + [0.0] * 4))
@@ -182,6 +200,9 @@ def test_breakout_entries_are_mirror_images_one_session_after_the_signal() -> No
     # Two crosses closer than the spacing give one entry; a signal on the last session has no entry session.
     near = [100.0] * 25 + [102.0, 100.0, 100.0, 104.0] + [100.0] * 5
     assert study.breakout_entries(series(near), "bullish") == [26]
+    for gap, want in ((9, [26]), (10, [26, 36])):
+        closes = [100.0] * 25 + [102.0] + [100.0] * (gap - 1) + [104.0] + [100.0] * 5
+        assert study.breakout_entries(series(closes), "bullish") == want
     assert study.breakout_entries(series([100.0] * 25 + [102.0]), "bullish") == []
     # A long run above the level is one breakout, not a new one after each spacing.
     assert study.breakout_entries(series([100.0] * 25 + [102.0 + 2 * k for k in range(30)]), "bullish") == [26]
@@ -246,6 +267,36 @@ def test_debit_and_close_value_match_a_hand_calculation(side: study.Side, quotes
     assert spread.wide.net[1] == pytest.approx((2.95 - 0.0065 - 1.12 - 0.0065) / spread.wide.debit - 1)
     assert spread.path.dates[0] == ENTRY and spread.path.dates[-1] == EXPIRY
     assert spread.path.dates[spread.path.cut] == "2020-02-18"
+
+
+def test_worthless_sold_leg_costs_nothing_at_expiry_and_a_better_quote_wins() -> None:
+    """Fund at 103: the 100 call is worth 3, the sold 105 call expires worthless with a bid of 0."""
+    s = series([100.0] * 30 + [103.0] * 30)
+    b = QuoteBook("SPY")
+    for d in s.dates:
+        if d > EXPIRY:
+            break
+        for strike, (bid, ask, delta) in ({100.0: (3.20, 3.30, 0.9), 105.0: (0.0, 0.05, 0.01)} if d == EXPIRY else CALLS).items():
+            x, _ = validate_quote(d, EXPIRY, strike, "call", bid, ask, delta=delta)
+            assert x is not None
+            b.add(x)
+    t = study.build_trade(RealUnderlying(s), b.finalize(), s.index()[ENTRY], "bullish", "spread")
+    assert isinstance(t, study.Trade)
+    assert t.path.net[-1] == pytest.approx((3.20 - 0.0065) / t.path.debit - 1)
+    assert t.wide.net[-1] == pytest.approx((3.15 - 0.0065) / t.wide.debit - 1)
+    assert t.settled.settle == t.path.net[-1]  # the quote pays more than intrinsic value less commission
+
+
+def test_expiry_nearest_45_days_is_chosen() -> None:
+    b = QuoteBook("SPY")
+    for exp in ("2020-02-21", "2020-03-20"):
+        q, _ = validate_quote("2020-01-21", exp, 100.0, "call", 3.0, 3.1, delta=0.5)
+        assert q is not None
+        b.add(q)
+    b.finalize()
+    picked = study.pick_legs(b, "2020-01-21", "bullish", "long")
+    assert not isinstance(picked, str) and picked[0] == "2020-02-21"  # 31 and 59 days: both 14 away, the first wins
+    assert study.DTE == (30, 60, 45)
 
 
 def test_put_spread_sells_the_lower_strike() -> None:
@@ -364,6 +415,20 @@ def test_account_steps_and_drawdown() -> None:
     assert stats.max_drawdown([1, -3, 1, -2, 5]) == 4
     assert stats.max_drawdown([-1, -1, 3]) == 2
     assert stats.max_drawdown([1, 1]) == 0
+
+
+def test_statistics_constants() -> None:
+    assert (stats.LEVEL, stats.BLOCK_MONTHS, stats.REPS, stats.RISK_PCT) == (0.90, 3, 2000, 2.0)
+    assert stats.interval(list(range(1, 101))) == (5, 95)
+    assert stats.trade_summary([x / 100 for x in range(1, 101)])["p05"] == 0.05
+    draw = stats.draw_blocks(9, 1, 1)[0]
+    assert all((draw[i + 1] - draw[i]) % 9 == 1 and (draw[i + 2] - draw[i]) % 9 == 2 for i in (0, 3, 6))
+
+
+def test_a_fall_inside_one_month_counts() -> None:
+    cal = days(20, date(2020, 1, 1))
+    steps, base = [0.0, 5.0, -4.0, 4.0] + [0.0] * 16, [0.0, 5.0, -2.0, 2.0] + [0.0] * 16
+    assert stats.drawdown_ratio_interval(steps, base, cal, [[0]], ["2020-01"]) == (2.0, 2.0)
 
 
 def test_drawdown_of_drawn_months_equals_the_direct_calculation() -> None:
@@ -491,6 +556,11 @@ def test_each_sensitivity_run_does_what_its_name_says() -> None:
     for run, value in want.items():
         assert got["sensitivity"][run]["exits"]["a_three_part"]["mean"] == pytest.approx(value), run
         assert abs(value - main) > 1e-6, run
+    early = [x.path for x in make_trades(1, range(2008, 2016))]
+    ideal = rules.calibrate(early, "ideal")
+    assert ideal is not None and ideal.medium != t["medium"]
+    ideal_mean = sum(rules.net_return(rules.simulate(x.path, rules.exit_rules(ideal.modest, ideal.medium, ideal.large)["c_all_at_medium"])) for x in late) / len(late)
+    assert got["sensitivity"]["idealMedium"]["exits"]["c_all_at_medium"]["mean"] == pytest.approx(ideal_mean)
     d = got["sensitivity"]["stopNextClose"]["exits"]["d_half_then_runner"]["mean"]
     assert d == pytest.approx(mean("path", "d_half_then_runner", stop_fill="next")) != got["exits"]["d_half_then_runner"]["mean"]
     assert got["exits"]["a_three_part"]["meanDoubleSpread"] == pytest.approx(mean("wide", "a_three_part"))
@@ -516,6 +586,15 @@ def test_halves_and_open_trades_of_a_cell() -> None:
     (gain, _), (base, _) = row["vsCurrent"]["accountHalves"][0]
     assert (gain, base) == pytest.approx((2 * 0.5 * 3, 2 * 0.1 * 3))
     assert row["peakOpenTrades"] == 2 and got["exits"]["e_current_rule"]["peakOpenTrades"] == 3
+
+
+def test_account_size_for_three_contracts() -> None:
+    def trade(d: date, debit: float) -> study.Trade:
+        p = replace(path([0.0] * 8, start=d), debit=debit)
+        return study.Trade("bullish", "long", p, p, p, p)
+    old, new = trade(date(2023, 1, 2), 50.0), [trade(date(2025, m, 3), x) for m, x in ((2, 4.0), (3, 5.0), (4, 9.0))]
+    (row,) = study.sizing({("schedule", "bullish", "long"): [old, *new], ("breakout", "bullish", "long"): [old]})
+    assert (row["entries"], row["maxLossOne"], row["maxLossThree"], row["accountForThree"]) == (3, 500.0, 1500.0, 75000.0)
 
 
 def test_build_trades_counts_drops_by_year_and_reason() -> None:

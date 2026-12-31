@@ -24,8 +24,8 @@ result.
   cross zero. The loss close stays in this study because it is the live rule.
 - No earlier study has more than one profit target, a break-even stop on the last part, a bearish side with graded profits, or
   graded profits on real quotes.
-- The owner's trading rule collection (private, outside this repository): 7 sources sell part at a first target, move the stop to break-even and keep a runner; 1
-  source sells everything at one target. Rule (d) below is that common rule. See `review/kb-decision-record.md`.
+- The owner's trading rule collection (private, outside this repository): 13 sources sell part at a first target, move the stop to break-even and keep a runner. In a listed conflict, 7 sources
+  scale out and 1 source sells everything at one target. Rule (d) below is that common rule. See `review/kb-decision-record.md`.
 
 ## Goals and non-goals
 
@@ -214,7 +214,7 @@ The knowledge bases that we asked do not cover this comparison (`review/kb-decis
 | `services/research/strategies/tranche_exit/stats.py` | trade summary, month blocks, account steps, drawdown, `verdict` |
 | `services/research/strategies/tranche_exit/study.py` | entries, trade builder on real quotes, results per cell, sizing |
 | `research/backtests/three-tranche-exit/run.py` | command line: fetch, load, hash inputs, write `results.json` outside the repository |
-| `services/research/tests/test_tranche_exit.py` | unit tests; one new line in `tests/ci-suites.txt` |
+| `services/research/tests/test_tranche_exit.py` | unit tests; one new line in `services/research/tests/ci-suites.txt` |
 
 The quote loader gets the fill dates of both entry sets, not the signal dates, because it keeps only contracts that qualify on the dates it gets.
 
@@ -223,7 +223,7 @@ later prices never change an earlier fill; test-period trades never change the t
 an empty 0/0 record never triggers an exit; shares add up to 1 on random paths; each verdict line; deliberate faults must make a test fail.
 
 Run order: tests, trade counts without returns (`--counts-only`), full run, report page, code review, pull request. The change adds new files and one line in
-`ci-suites.txt`; to undo it, revert the pull request.
+`services/research/tests/ci-suites.txt`; to undo it, revert the pull request.
 
 ## Changes after the first run
 
