@@ -74,29 +74,32 @@ One rule in `fetch_option_chain`:
   contract. So second requests and new strikes share a wave.
 - Only the silent contract of a strike is asked again. A call that has a quote keeps it.
 - Each contract is asked at most two times per request.
-- **A second silence costs no time in a wave with new contracts.** Only the new ones hold the wave open. The repeated ones
-  are sent first, so they have at least as much time as the new ones. A wave with only repeated contracts waits up to 3 s.
+- **A few contracts do not hold up the others.** When fewer contracts are asked again than new ones, and more strikes wait
+  for a wave, only the new contracts hold the wave open. The repeated ones are sent first, so they have at least as much time
+  as the new ones. In every other wave the service waits for all contracts, up to 3 s.
 - **Without any quote in the request nothing is asked again.** This is the KO case: the budget goes to new strikes, as today.
 - **A `frozen` contract without a price is an answer**, as in the service today: nobody quoted it at the close. It is not
-  asked again. Exception: its whole wave had no quote. Then the wave failed, not the contract. The exception is there because
-  the data type of the silent AAPL contracts is not known.
-- When the second request is silent too, the first row stays, unless it had no data type.
+  asked again once IBKR has quoted another contract of the request. Before the first quote the whole wave can have failed, so
+  such a contract is asked again later. This exception is there because the data type of the silent AAPL contracts is not
+  known.
+- When the second request brings no quote, the first row stays. The second one counts when the first had no data type, or
+  when the second is `frozen` (an answer).
 - The log line `ib_option_chain` gets two counts: `repeated` (contracts asked two times) and `recovered` (of these, with a
-  quote after the second request). `snapshots` counts all requests, the second ones too.
+  quote after the second request). `snapshots` counts the requests of all waves that ended, the second ones too.
 
 In the case of 2026-12-31 the order is then: wave 1 (12 nearest, silent), wave 2 (next 12, quoted), wave 3 (the 12 nearest
 again). The answer has 24 strikes in place of 36, and they include the 12 nearest.
 
-The limits do not change: 14 s per request, 24 open quote requests, 40 messages per second, one request at a time. A request
-for 12 strikes or fewer works as today: its only wave leaves at most 2 s, too little for a second one.
+The limits do not change: 14 s per request, 24 open quote requests, 40 messages per second, one request at a time. An expiry
+with 12 strikes or fewer works as today: its only wave leaves at most 2 s, too little for a second one.
 
 ### What it costs
 
 - **Far strikes, only when the budget ends early.** Each strike that is asked again takes one of the 12 places of a wave. A
   60-strike request with one contract that stays silent has 59 strikes in place of 60 (2 s of lookups, 1.2 s per quoted
   wave). With 12 silent strikes it has 12 fewer, and up to 36 fewer if they stay silent.
-- **Up to 3 s more per answer**, when a wave has only repeated contracts: 12 silent strikes, or silent contracts that are left
-  after the last new strike. The answer never takes more than the 14 s of today, and the web app waits 15 s.
+- **Time, inside the same budget.** A wave that waits for silent contracts again can take up to 3 s. The budget stays 14 s,
+  and the web app waits 15 s.
 
 ## Alternatives considered
 
@@ -116,7 +119,7 @@ for 12 strikes or fewer works as today: its only wave leaves at most 2 s, too li
 | --- | --- |
 | Far strikes are missing more often | See "What it costs". The page still lists such a strike when another source knows it, without a quote (205 to 275 in the case of 2026-12-31, from Nasdaq's open interest) |
 | IBKR is silent again on the second request | The row stays `timeout`, as today |
-| The order ticket's market check waits for the same lock and can answer "busy" more often | The check is advice in the ticket; no order depends on it. The lock is held up to 3 s longer in some answers, never longer than the 14 s of today |
+| The order ticket's market check waits for the same lock and can answer "busy" more often | The check is advice in the ticket; no order depends on it. The lock is held longer in some answers, inside the same 14 s budget |
 | The restart at install stops the ES and NQ trade and depth streams for some seconds | Install while the futures market is closed (from 2026-12-31 17:00 over the holiday and the weekend), not before 19:00 because of the [deploy blackout](../../../../infra/quant-vps/web/README.md#deploy-blackout) |
 
 Rollback: `/opt/vertex-history/rollback-history.sh <timestamp>` puts the previous version back. The install prints the
@@ -126,11 +129,12 @@ timestamp (`rollback=...`).
 
 1. Test with the case of 2026-12-31 (first wave silent, later waves quoted, budget for three waves), once for each possible
    data type of the silent contracts: the 12 nearest strikes have quotes. The same test fails on the baseline.
-2. Test: a silent contract is asked at most two times, a contract with a quote is never asked again, and a contract that
-   stays silent costs one place and no time in a wave with new contracts. A wave with only repeated contracts waits.
+2. Test: a silent contract is asked at most two times, and a contract with a quote is never asked again. One contract that
+   stays silent costs one place and no time while more strikes wait. The last wave, and a wave with mostly repeated
+   contracts, wait for all.
 3. Test: without any quote in the request, no contract is asked again, and the number of strikes is the same as today.
-4. Test: a second silence does not remove the data type of the first row. A `frozen` contract without a price is not asked
-   again in a wave with quotes.
+4. Test: a second row without a quote does not remove what IBKR said before. `frozen` contracts without a price are not asked
+   again after a quote, also not a whole wave of them, and the answer stays `complete`.
 5. Test: never more than 24 open quote requests, and no wave with less than 3 s left.
 6. All service tests, and the full CI lane, pass on the reviewed head.
 7. After the install: the file hash on QuantVPS equals the merged commit, `/health` shows version 1.14.1 and `connected`
@@ -151,30 +155,37 @@ timestamp (`rollback=...`).
 
 ### Phase 1: the wave loop
 
-1. `next_option_wave(near, rows, missed)` returns the contracts of the next wave in two lists: asked again, and new.
-   `rows` maps `(strike, right)` to its row. `missed` is the set of contracts that may be asked once more. They count only
-   when more than 12 strikes are asked and a row of the request has an ask. The function takes the first 12 strikes, nearest
-   first, that have a contract without a row or a contract that counts.
+1. `next_option_wave(near, rows, missed)` returns the contracts of the next wave in two lists, asked again and new, and
+   `spare`. `rows` maps `(strike, right)` to its row. `missed` is the set of contracts that may be asked once more. They count
+   only when a row of the request has an ask. The function takes the first 12 strikes, nearest first, that have a contract
+   without a row or a contract that counts. `spare` is the number of repeated contracts when it is below the number of new
+   ones and more strikes wait, else 0.
 2. `_snapshots(..., spare=0)`: the wave does not wait for the first `spare` requests. The loop sends the repeated contracts
-   first and sets `spare` to their number, or to 0 when the wave has no new contract.
+   first.
 3. After a wave: remove its repeated contracts from `missed` and add them to the set `repeated`. Add a first-time contract to
-   `missed` when its row says `timeout`, except a `frozen` one in a wave in which another row has an ask.
-4. A second row replaces the first, unless it says `timeout` and the first has a data type.
-5. Unchanged: the windows (5 s, 3 s), and the stop conditions (no strike needs a request, less than 3 s left, a later wave
-   that raises an error, a wave in which every row says `not_subscribed`).
+   `missed` when its row says `timeout`, except a `frozen` one when a row of the request has an ask, and except in the only
+   wave of a small expiry (window `None`).
+4. A second row replaces the first when it has an ask or is `frozen`, or when the first has no data type.
+5. Windows: 5 s for the first wave and 3 s for a later one; the whole budget for a wave with new contracts when there are 12
+   strikes or fewer. Stop conditions: no strike needs a request, less than 3 s left, a later wave that raises an error, a wave
+   in which every new contract says `not_subscribed`.
 6. Log: `snapshots = 1 + len(rows) + len(repeated)`. `ib_option_wave_failed` still counts strikes in `asked`.
 
 ### Phase 2: tests
 
-In `OptionChainTest`, with a helper that answers each contract from a list of scripts (one per request) and takes the time of
-each wave from the budget, so no test waits:
+New class `SecondRequestTest`. Its helper answers each contract from a list of scripts (one per request) and takes the time
+of each wave from the budget, so no test waits:
 
 - `test_a_silent_first_wave_is_asked_again_before_strikes_further_away` (checks 1 and 5, and the log counts)
-- `test_only_a_silent_contract_is_asked_again_and_only_once` (check 2)
+- `test_only_a_silent_contract_is_asked_again_and_only_once`,
+  `test_a_wave_waits_for_repeated_contracts_when_no_other_strikes_need_the_time` and
+  `test_spare_requests_get_no_waiting_time_of_their_own` (check 2)
 - `test_nothing_is_asked_again_while_ib_quotes_nothing` (check 3)
-- `test_a_frozen_row_without_a_price_is_an_answer_in_a_wave_with_quotes` and
-  `test_a_second_silence_keeps_what_ib_said_before` (check 4)
-- `test_spare_requests_get_no_waiting_time_of_their_own` (check 2)
+- `test_a_frozen_row_without_a_price_is_an_answer_once_ib_quotes_the_chain` and
+  `test_a_second_row_without_a_quote_keeps_what_ib_said_before` (check 4)
+- `test_a_refused_wave_stops_the_request_also_with_a_silent_repeated_contract`,
+  `test_a_strike_list_that_arrives_after_the_first_wave` and `test_an_expiry_that_fits_into_one_wave_is_asked_once`
+  (step 5, and strikes that leave the answer)
 
 Run `python3 infra/quant-vps/history/test_vertex_history.py`. For the baseline, copy the new test file and the old
 `vertex_history.py` into one folder and run the first test there: it must fail.

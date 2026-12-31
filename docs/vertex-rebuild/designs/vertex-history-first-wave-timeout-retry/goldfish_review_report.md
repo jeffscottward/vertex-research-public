@@ -22,14 +22,14 @@ All "fix" items are in the plan and the code.
 
 | # | Severity | Finding | Raised by | Resolution |
 | --- | --- | --- | --- | --- |
-| 1 | Blocker | A contract that stays silent holds its second wave open for 3 s. That costs 13 to 25 far strikes, not one | design, catalyst, zoom-out, codebase, comprehension, style | Fix: repeated contracts get no waiting time of their own next to new ones (`spare`). Costs written again |
-| 2 | Blocker | The rule also fires for requests of 12 strikes or fewer and breaks an existing test | readiness | Fix: only when more than 12 strikes are asked |
+| 1 | Blocker | A contract that stays silent holds its second wave open for 3 s. That costs 13 to 25 far strikes, not one | design, catalyst, zoom-out, codebase, comprehension, style | Fix: a few repeated contracts get no waiting time of their own while more strikes wait (`spare`). Costs written again |
+| 2 | Blocker | The rule also fires for requests of 12 strikes or fewer and breaks an existing test | readiness | Fix: the only wave of a small expiry marks nothing for a second request |
 | 3 | Blocker | `error` null does not prove a quote: IBKR can end a request without prices | codebase, design, catalyst, zoom-out | Fix: a quote is a row with an ask |
-| 4 | Major | `frozen` without a price is an answer in the service today, and the rule asked it again | design, catalyst, zoom-out, codebase | Fix: not asked again in a wave with quotes. Asked again when its whole wave had no quote, because the data type of the silent AAPL contracts is not known |
+| 4 | Major | `frozen` without a price is an answer in the service today, and the rule asked it again | design, catalyst, zoom-out, codebase | Fix: not asked again once IBKR has quoted another contract of the request. Asked again when it was silent before the first quote, because the data type of the silent AAPL contracts is not known |
 | 5 | Major | No measurement shows that a second request within seconds works | zoom-out, design, style | Fix: measured, 45 of 45 contracts. Check 8 has limits and a rollback condition |
 | 6 | Major | "Ask again at the end" was rejected with a reversed statistic | design, style | Fix: rejected because the case had no time left at the end |
 | 7 | Major | "Shorter first wave" was rejected for a reason that the rule removes | catalyst | Fix: reason changed. It stays outside this change |
-| 8 | Major | A second `timeout` row can remove the data type of the first | readiness | Fix: the first row stays when it has a data type |
+| 8 | Major | A second `timeout` row can remove the data type of the first | readiness | Fix: the first row stays when it has a data type, unless the second is `frozen` |
 | 9 | Major | Log fields, test helper, changed assertions and the request limit per call were not defined | readiness, codebase, zoom-out | Fix: defined in the implementation plan and in the endpoint document |
 | 10 | Major | "The page fills missing strikes from other sources" had no evidence | design | Fix: replaced by what the saved page of 2026-12-31 shows |
 | 11 | Major | The order ticket waits for the same lock | comprehension, design | Fix: risk explained. The check is advice only |
@@ -54,3 +54,9 @@ one, nothing is speculative, and the costs are correct.
 | 17 | Major | The measurement used a second complete request, not the next wave of the same request | Fix: listed as not known; check 8 measures it |
 | 18 | Nit | "Costs no time" is not true for a wave with only repeated contracts | Fix |
 | 19 | Nit | Two start times for the install | Fix: 19:00 |
+
+## After the code: drift check and code review
+
+`egm-codebase-details` compared the plan with commit `8302aa3b8`: 2 major and 6 nits, all but one in documents. The plan and the
+endpoint document are corrected. A fresh-context code review of the same commit found 2 major and 4 minor points. All six are
+fixed, and rows 1, 2, 4 and 8 above show the rule as it is now.
