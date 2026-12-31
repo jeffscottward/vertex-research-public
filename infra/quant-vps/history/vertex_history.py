@@ -3178,6 +3178,7 @@ class IbGateway:
             if not strikes:
                 raise IbError("no_option_chain", "the option chain lists no strikes")
             near = sorted(strikes, key=lambda strike: (abs(strike - price), strike))
+            missed = {leg for leg in missed if leg[0] in near}  # without strikes that a late list took away
             again, new, spare = next_option_wave(near, rows, missed)
             legs = again + new
             if not legs or (rows and remaining is not None and remaining() < OPTION_MIN_WINDOW):

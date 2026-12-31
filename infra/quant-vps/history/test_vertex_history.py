@@ -3408,6 +3408,9 @@ class SecondRequestTest(unittest.TestCase):
         chain, waves, log = self.chain(scripts, listed=[590.0] + [float(k) for k in range(597, 605)])
         self.assertEqual(([len(legs) for _seconds, legs in waves], self.windows), ([24, 2, 17], [5.0, 3.0, 3.0]))
         self.assertEqual(self.without_quote(chain), [(590.0, "C", "timeout", None)])
+        # a silent contract that is not on the list waits for nothing: the new strike has the whole budget
+        self.chain({(606.0, "C"): ["silent"]}, listed=[590.0] + [float(k) for k in range(597, 605)])
+        self.assertEqual(self.windows, [5.0, None])
 
     def test_an_expiry_that_fits_into_one_wave_is_asked_once(self):
         """Its wave waits until the budget ends, so in production no time is left; the budget here is longer."""
