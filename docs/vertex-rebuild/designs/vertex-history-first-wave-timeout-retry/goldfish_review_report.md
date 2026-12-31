@@ -57,9 +57,16 @@ one, nothing is speculative, and the costs are correct.
 
 ## After the code: drift check and code review
 
-`egm-codebase-details` compared the plan with commit `8302aa3b8`: 2 major and 6 nits, all but one in documents. The plan and the
-endpoint document are corrected. A fresh-context code review of the same commit found 2 major and 4 minor points. A second one
-of commit `d2f7df48f` found 4 minor points; it compared 22,000 random cases with the baseline, and all cases without a silent
-contract were identical. A third one of commit `20eb1eec7` found 2 minor points; one came from a special stop rule that the
-first review had asked for. That special rule is removed: the stop rule is the one of the baseline again. A fourth one of commit
-`a8dbd1daa` found 1 minor point. All other points are fixed, and rows 1, 2, 4 and 8 above show the rule as it is now.
+`egm-codebase-details` compared the plan with the first version of the code: 2 major and 6 nits, all but one in documents. The
+plan and the endpoint document are corrected.
+
+Four fresh-context code reviews followed, each of the version that the one before had caused:
+
+| Review | Findings | Note |
+| --- | --- | --- |
+| 1 | 2 major, 4 minor | It also asked for a special stop rule for refused waves |
+| 2 | 4 minor | 22,000 random cases against the baseline: all cases without a silent contract were identical |
+| 3 | 2 minor | One came from the special stop rule. The rule is removed; the stop is the one of the baseline again |
+| 4 | 1 minor, then 1 minor in its fix, then none | 32,000 random cases, same result as in review 2 |
+
+All points are fixed, and rows 1, 2, 4 and 8 above show the rule as it is now.
