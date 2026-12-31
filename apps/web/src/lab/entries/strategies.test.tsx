@@ -10,6 +10,7 @@ import {
   StrategyGetOutputSchema,
   StrategyListOutputSchema,
 } from "@darkfactory/api";
+import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 // Test-only deep import (as in backtests-workspace.test.tsx): checks the precomputed JSON.
 import { computeBacktestAnalytics } from "../../../../../packages/api/src/backtest-analytics.ts";
@@ -175,5 +176,15 @@ describe("strategies lab entries", () => {
     const host = await mountEntry("optimizations", "id=opt-demo-reversion");
     expect(host.querySelector("h1")?.textContent).toBe("Optimizations");
     expect(host.textContent).toContain("Demo mean reversion v2");
+  });
+
+  it("renders the sealed validation report and its start form", async () => {
+    const host = await mountEntry("optimizations", "validation=sv-demo");
+    expect(host.textContent).toContain("Gate: Fail");
+    const start = [...host.querySelectorAll("button")].find(
+      (node) => node.textContent === "New validation"
+    );
+    await act(async () => start?.click());
+    expect(host.textContent).toContain("No stored daily bars");
   });
 });
