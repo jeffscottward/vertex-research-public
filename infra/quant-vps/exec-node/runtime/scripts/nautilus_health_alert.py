@@ -10,7 +10,8 @@ Run once per minute by ``vertex-nautilus-health-alert.timer`` on QuantVPS.
 * If a post fails, the next run tries it again. Nothing else is retried.
 
 The script only reads Docker state (``docker inspect``/``docker ps``), the
-health file and the watchdog's ``/status`` (through ``docker exec``). It never
+health file, the watchdog's ``/status`` (through ``docker exec``) and the state of
+``vertex-portfolio.service`` (``systemctl is-active`` and its SQLite file). It never
 starts, stops or arms the node or the gateway. Standard library only.
 
 It also alerts when synthetic stops are enabled but the node is disarmed (the
@@ -21,6 +22,11 @@ It also alerts when the IB Gateway API stays unreachable for 5 checks in a row
 (card ibkr-drop-1845). Each Sunday the 23:45 UTC IBC auto-restart
 needs a full login with 2FA, and the gateway then waits at the login dialog
 until the owner asks for a 2FA push. Before this alert, nobody was told.
+
+It also alerts when the gateway answers its API handshake but has lost IBKR (card
+vertex-gateway-alert-lost-ibkr, incident of 2026-12-30). The gateway answers the
+handshake locally, so the watchdog cannot see this. The portfolio monitor can: it is
+live only while IBKR sends account data, and it records the start of each outage.
 """
 
 from __future__ import annotations
@@ -28,6 +34,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -40,6 +47,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 DOCKER = "/usr/bin/docker"
+SYSTEMCTL = "/usr/bin/systemctl"
 COMPOSE_PROJECT = "ibkr-nautilus-exec-node"
 SERVICE = "nautilus-trader"
 DEFAULT_HEALTH_FILE = "/opt/vertex-exec-node/data/nautilus/health.json"
@@ -357,10 +365,42 @@ WATCHDOG_STATUS_PROBE = (
     "d=json.load(urllib.request.urlopen(f'http://127.0.0.1:{p}/status',timeout=10));"
     "print(json.dumps(d.get('checks',{}).get('ib_gateway')))"
 )
+PORTFOLIO_SERVICE = "vertex-portfolio"
+# Written by ../../../portfolio/vertex_portfolio.py (SqliteModeStore, MODE_KEYS). ``downSince`` is the
+# start of the current outage in epoch seconds; the row is absent while the monitor is live.
+PORTFOLIO_STATE_DB = "/var/lib/vertex-portfolio/account-mode.sqlite"
+LINK_FAILURE_THRESHOLD = 3  # checks in a row that find the IBKR connection lost
+# A lost connection counts only after this time. It covers the IBKR night reset (112 s at most in
+# December 2026) and, with the 3 checks, the monitor's reconnect after a gateway restart (200 s at most).
+LINK_GRACE_SECONDS = 180
+
+# Kinds of a gateway result.
+OK = "ok"
+WAITING = "waiting"  # the monitor is down, but not long enough to decide: no counter changes
+API = "api"  # the watchdog's socket or API handshake check failed
+LINK = "link"  # the handshake passes, but IBKR sends no account data
+UNVERIFIED = "unverified"  # the watchdog or the portfolio monitor cannot be read
+
+NOT_REQUIRED = "not required by the watchdog"
 GATEWAY_OWNER_STEP = (
     "Owner step: on Vertex Mission control, account card, use the IBKR 2FA request button, "
     "then approve the IBKR push on your phone."
 )
+LINK_OWNER_STEP = (
+    'Owner step: on Vertex Mission control, account card, use "Send IBKR 2FA request" (it restarts the '
+    "gateway), then approve the IBKR push on your phone."
+)
+WATCHDOG_CHECK = "ssh quantvps docker ps --filter label=com.docker.compose.service=watchdog"
+PORTFOLIO_CHECK = "ssh quantvps journalctl -u vertex-portfolio -n 20"
+
+
+@dataclass(frozen=True)
+class GatewayResult:
+    kind: str
+    detail: str
+    # LINK: start of the outage, from the portfolio monitor. UNVERIFIED: the command that shows why.
+    since: str | None = None
+    check: str = WATCHDOG_CHECK
 
 
 def gateway_check(
@@ -409,62 +449,164 @@ def gateway_check(
         return unreadable
     detail = str(check.get("detail") or "no detail")
     if not check.get("required"):
-        return True, f"not required by the watchdog ({detail})"
+        return True, f"{NOT_REQUIRED} ({detail})"
     checked = _parse_time(check.get("checked_at"))
     if checked is None or (now - checked).total_seconds() > GATEWAY_CHECK_MAX_AGE_SECONDS:
         return False, f"cannot verify: watchdog gateway check stale ({check.get('checked_at')})"
     return bool(check.get("ok")), detail
 
 
+def _stamp(moment: datetime) -> str:
+    return moment.isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def ibkr_link_check(
+    now: datetime,
+    api_failed_at: datetime | None,
+    run: Callable[..., Any] = subprocess.run,
+    db_path: str | None = None,
+) -> GatewayResult:
+    """Does IBKR send account data through the gateway? Read from the portfolio monitor.
+
+    The first rule that matches decides: monitor not running, state not readable, account type
+    mismatch (the monitor is then down for another reason), outage, live.
+    """
+
+    def unverified(cause: str) -> GatewayResult:
+        return GatewayResult(UNVERIFIED, f"cannot verify the IBKR connection: {cause}", check=PORTFOLIO_CHECK)
+
+    try:
+        # Exit code 3 also means "activating", so only the printed word counts.
+        answered = run(
+            [SYSTEMCTL, "is-active", PORTFOLIO_SERVICE],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return unverified("systemctl not readable")
+    service = (answered.stdout or "").strip() or "not readable"
+    # The monitor restarts itself in a long outage, so "activating" is normal while it is down.
+    if service not in ("active", "activating", "reloading"):
+        return unverified(f"{PORTFOLIO_SERVICE} is {service}")
+    try:
+        db = sqlite3.connect(f"file:{db_path or PORTFOLIO_STATE_DB}?mode=ro", uri=True, timeout=2)
+        try:
+            rows = dict(db.execute("SELECT k, v FROM account_mode").fetchall())
+        finally:
+            db.close()
+        down = datetime.fromtimestamp(float(rows["downSince"]), UTC) if "downSince" in rows else None
+    except (sqlite3.Error, ValueError, OverflowError, OSError):
+        return unverified(f"{PORTFOLIO_SERVICE} state not readable")
+    if "mismatch" in rows:
+        return unverified(f"{PORTFOLIO_SERVICE} reports the wrong account type")
+    if down is None:
+        if service != "active":
+            return unverified(f"{PORTFOLIO_SERVICE} is {service}")
+        return GatewayResult(OK, "portfolio_monitor_live")
+    since = _stamp(down)
+    # After a gateway restart the monitor needs time to reconnect.
+    start = max(down, api_failed_at) if api_failed_at else down
+    if (now - start).total_seconds() < LINK_GRACE_SECONDS:
+        return GatewayResult(WAITING, f"no IBKR account data since {since}; waiting", since)
+    return GatewayResult(LINK, f"no IBKR account data since {since}", since)
+
+
+def gateway_result(
+    now: datetime,
+    previous: dict[str, Any],
+    run: Callable[..., Any] = subprocess.run,
+    db_path: str | None = None,
+) -> GatewayResult:
+    """The watchdog's gateway check and, when it passes, the IBKR connection behind the gateway."""
+    ok, detail = gateway_check(now, run)
+    if not ok:
+        return GatewayResult(UNVERIFIED if detail.startswith("cannot verify") else API, detail)
+    if detail.startswith(NOT_REQUIRED):
+        return GatewayResult(OK, detail)
+    link = ibkr_link_check(now, _parse_time(previous.get("api_failed_at")), run, db_path)
+    return GatewayResult(link.kind, f"{detail}; {link.detail}", link.since, link.check)
+
+
+def gateway_alert_text(result: GatewayResult, state: dict[str, Any]) -> str:
+    failures = state["consecutive_failures"]
+    since = state.get("incident_started_at")
+    last_ok = state.get("last_ok_at") or "none recorded"
+    if result.kind == LINK:
+        return (
+            f"⚠️ IBKR gateway (QuantVPS) lost its connection to IBKR: no account data since {result.since}, "
+            f"although the gateway API still answers; {state['kind_failures']} failed checks in a row. "
+            f"Source: the portfolio monitor ({PORTFOLIO_CHECK}). {LINK_OWNER_STEP}"
+        )
+    if result.kind == UNVERIFIED:
+        return (
+            f"⚠️ IBKR gateway API (QuantVPS) cannot be verified since {since}: {result.detail}; "
+            f"{failures} checks in a row; last good check {last_ok}. Check: {result.check}"
+        )
+    return (
+        f"⚠️ IBKR gateway API (QuantVPS) not reachable since {since}: "
+        f"{result.detail}; {failures} failed checks in a row; last good check {last_ok}. "
+        "Likely cause: the IBC auto-restart (23:45 UTC) needs a full login; "
+        f"IBKR requires one each week. {GATEWAY_OWNER_STEP}"
+    )
+
+
 def gateway_step(
     previous: dict[str, Any],
-    ok: bool,
-    detail: str,
+    result: GatewayResult,
     now: datetime,
     post: Callable[[str], bool],
-    threshold: int = GATEWAY_FAILURE_THRESHOLD,
 ) -> dict[str, Any]:
-    """Pure state transition for the IB Gateway API alert: one alert per incident, one recovery."""
+    """Pure state transition for the gateway alert: one alert per incident, one recovery.
+
+    A lost IBKR connection needs LINK_FAILURE_THRESHOLD checks of its own kind; the other kinds need
+    GATEWAY_FAILURE_THRESHOLD failed checks of any kind. An incident that opened as "cannot be
+    verified" gets one more message when the cause becomes definite.
+    """
     state = dict(previous)
     stamp = now.isoformat().replace("+00:00", "Z")
     state["last_checked_at"] = stamp
-    state["last_detail"] = detail
-    if ok:
+    state["last_detail"] = result.detail
+    if result.kind == WAITING:
+        return state
+    if result.kind == OK:
         state["consecutive_failures"] = 0
+        state["kind_failures"] = 0
         state["last_ok_at"] = stamp
         if state.get("alert_open"):
             text = (
-                f"✅ IBKR gateway API (QuantVPS) check passes again: {detail}. "
+                f"✅ IBKR gateway API (QuantVPS) check passes again: {result.detail}. "
                 f"Failing since {state.get('incident_started_at')}."
             )
             if post(text):
                 state["alert_open"] = False
                 state.pop("incident_started_at", None)
+                state.pop("alert_kind", None)
         return state
+    if result.kind == API:
+        state["api_failed_at"] = stamp
     failures = int(state.get("consecutive_failures") or 0) + 1
     state["consecutive_failures"] = failures
-    if failures == 1:
-        state["incident_started_at"] = stamp
-    if failures >= threshold and not state.get("alert_open"):
-        last_ok = state.get("last_ok_at") or "none recorded"
-        if detail.startswith("cannot verify"):
-            text = (
-                "⚠️ IBKR gateway API (QuantVPS) cannot be verified since "
-                f"{state.get('incident_started_at')}: {detail}; {failures} checks in a row; "
-                f"last good check {last_ok}. Check: ssh quantvps docker ps --filter "
-                "label=com.docker.compose.service=watchdog"
-            )
-            if post(text):
-                state["alert_open"] = True
+    same_kind = state.get("failure_kind") == result.kind
+    kind_failures = (int(state.get("kind_failures") or 0) if same_kind else 0) + 1
+    state["failure_kind"] = result.kind
+    state["kind_failures"] = kind_failures
+    if failures == 1 and not state.get("alert_open"):
+        state["incident_started_at"] = result.since or stamp
+    if state.get("alert_open"):
+        # Only an open "cannot be verified" alert can get a second, definite message.
+        if state.get("alert_kind") != UNVERIFIED or result.kind == UNVERIFIED:
             return state
-        text = (
-            f"⚠️ IBKR gateway API (QuantVPS) not reachable since {state.get('incident_started_at')}: "
-            f"{detail}; {failures} failed checks in a row; last good check {last_ok}. "
-            "Likely cause: the IBC auto-restart (23:45 UTC) needs a full login; "
-            f"IBKR requires one each week. {GATEWAY_OWNER_STEP}"
-        )
-        if post(text):
-            state["alert_open"] = True
+        failures = kind_failures
+    due = (
+        kind_failures >= LINK_FAILURE_THRESHOLD
+        if result.kind == LINK
+        else failures >= GATEWAY_FAILURE_THRESHOLD
+    )
+    if due and post(gateway_alert_text(result, state)):
+        state["alert_open"] = True
+        state["alert_kind"] = result.kind
     return state
 
 
@@ -495,13 +637,12 @@ def main(argv: list[str] | None = None) -> int:
     if not args.dry_run:
         # Saved first, so a slow gateway probe cannot cost the Nautilus alert its state.
         save_state(state_path, state)
+    previous = state.get("gateway") or {}
     try:
-        gateway_ok, gateway_detail = gateway_check(now)
+        gateway = gateway_result(now, previous, subprocess.run)
     except Exception as exc:  # noqa: BLE001 - never let the gateway check stop the run
-        gateway_ok, gateway_detail = False, f"cannot verify: gateway check error {type(exc).__name__}"
-    state["gateway"] = gateway_step(
-        state.get("gateway") or {}, gateway_ok, gateway_detail, now, post
-    )
+        gateway = GatewayResult(UNVERIFIED, f"cannot verify: gateway check error {type(exc).__name__}")
+    state["gateway"] = gateway_step(previous, gateway, now, post)
     if not args.dry_run:
         save_state(state_path, state)
     print(
@@ -512,8 +653,9 @@ def main(argv: list[str] | None = None) -> int:
                 "arm": check.arm,
                 "consecutive_failures": state["consecutive_failures"],
                 "alert_open": bool(state.get("alert_open")),
-                "gateway_ok": gateway_ok,
-                "gateway_detail": gateway_detail,
+                # null while the result waits (see LINK_GRACE_SECONDS)
+                "gateway_ok": None if gateway.kind == WAITING else gateway.kind == OK,
+                "gateway_detail": gateway.detail,
                 "gateway_alert_open": bool(state["gateway"].get("alert_open")),
                 "protection_ok": None if protection is None else protection[0],
                 "protection_alert_open": bool((state.get("protection") or {}).get("alert_open")),

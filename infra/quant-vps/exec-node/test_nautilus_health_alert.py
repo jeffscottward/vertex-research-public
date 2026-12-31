@@ -9,10 +9,13 @@ last healthy check from its state file. Standard library only; no Docker, no net
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
+import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE / "runtime" / "scripts" / "nautilus_health_alert.py"
@@ -21,6 +24,15 @@ assert _spec is not None and _spec.loader is not None
 alert = importlib.util.module_from_spec(_spec)
 sys.modules[_spec.name] = alert  # dataclasses look the module up by name
 _spec.loader.exec_module(alert)
+
+# The portfolio monitor's own code writes the state file in these tests, so a change of its rows fails here.
+_portfolio_spec = importlib.util.spec_from_file_location(
+    "vertex_portfolio", HERE.parent / "portfolio" / "vertex_portfolio.py"
+)
+assert _portfolio_spec is not None and _portfolio_spec.loader is not None
+portfolio = importlib.util.module_from_spec(_portfolio_spec)
+sys.modules[_portfolio_spec.name] = portfolio
+_portfolio_spec.loader.exec_module(portfolio)
 
 NOW = datetime(2026, 11, 15, 12, 0, tzinfo=timezone.utc)
 RUNNING = {"Running": True, "Status": "running", "Health": {"Status": "healthy"}}
@@ -179,6 +191,10 @@ class LastKnownTests(unittest.TestCase):
         )
 
 
+def api(detail: str):
+    return alert.GatewayResult(alert.API, detail)
+
+
 class GatewayCheckTests(unittest.TestCase):
     """Card ibkr-drop-1845: the Sunday IBC auto-restart left the gateway logged out for hours and
     nobody was told. The watchdog saw it; this alert reads the watchdog's ib_gateway check."""
@@ -228,12 +244,12 @@ class GatewayCheckTests(unittest.TestCase):
         state: dict = {"last_ok_at": "2026-11-15T11:50:00Z"}
         for minute in range(8):
             now = NOW + timedelta(minutes=minute)
-            state = alert.gateway_step(state, False, "ibapi handshake timeout", now, accept)
+            state = alert.gateway_step(state, api("ibapi handshake timeout"), now, accept)
         self.assertEqual(1, len(posts))
         self.assertIn("not reachable since 2026-11-15T12:00:00Z", posts[0])
         self.assertIn("5 failed checks", posts[0])
         self.assertIn("IBKR 2FA request button", posts[0])
-        state = alert.gateway_step(state, True, "ok", NOW + timedelta(minutes=9), accept)
+        state = alert.gateway_step(state, alert.GatewayResult(alert.OK, "ok"), NOW + timedelta(minutes=9), accept)
         self.assertEqual(2, len(posts))
         self.assertIn("passes again: ok. Failing since 2026-11-15T12:00:00Z", posts[1])
         self.assertFalse(state["alert_open"])
@@ -246,13 +262,14 @@ class GatewayCheckTests(unittest.TestCase):
             return True
 
         detail = "cannot verify: watchdog status not readable"
-        state = alert.gateway_step({"consecutive_failures": 4}, False, detail, NOW, accept)
+        result = alert.GatewayResult(alert.UNVERIFIED, detail)
+        state = alert.gateway_step({"consecutive_failures": 4}, result, NOW, accept)
         self.assertTrue(state["alert_open"])
         self.assertIn("cannot be verified", posts[0])
         self.assertNotIn("2FA", posts[0])
 
     def test_failed_post_is_retried(self):
-        state = alert.gateway_step({"consecutive_failures": 4}, False, "x", NOW, lambda t: False)
+        state = alert.gateway_step({"consecutive_failures": 4}, api("x"), NOW, lambda t: False)
         self.assertFalse(state.get("alert_open"))
         sent: list[str] = []
 
@@ -260,9 +277,190 @@ class GatewayCheckTests(unittest.TestCase):
             sent.append(text)
             return True
 
-        state = alert.gateway_step(state, False, "x", NOW, post)
+        state = alert.gateway_step(state, api("x"), NOW, post)
         self.assertTrue(state["alert_open"])
         self.assertEqual(1, len(sent))
+
+
+class Host:
+    """QuantVPS for the gateway check: the watchdog, the portfolio monitor's unit and its state file.
+
+    ``api_down`` and ``data_down`` are (start, end) outages in seconds from ``base``.
+    """
+
+    def __init__(self, folder: str, base: datetime, api_down=(), data_down=()):
+        self.base, self.api_down, self.data_down = base, api_down, data_down
+        self.db = str(Path(folder) / "account-mode.sqlite")
+        self.service = "active"
+        self.now = base
+        store = portfolio.SqliteModeStore(self.db)
+        self.tracker = portfolio.ModeTracker(configured="live", store=store, clock=lambda: self.now.timestamp())
+        self.tracker.set_live(True)
+        self.posts: list[tuple[int, str]] = []
+
+    def run(self, argv, **kwargs):
+        code, out = 0, "abc\n"
+        if argv[0] == alert.SYSTEMCTL:
+            code, out = (0 if self.service == "active" else 3), self.service + "\n"
+        elif argv[1] == "exec":
+            ok = not self._in(self.api_down)
+            detail = "socket_open; ibapi_connected" if ok else "RuntimeError: ibapi handshake timeout"
+            out = json.dumps({"ok": ok, "required": True, "checked_at": self.now.isoformat(), "detail": detail})
+        return type("Done", (), {"returncode": code, "stdout": out})()
+
+    def _in(self, spans) -> bool:
+        at = (self.now - self.base).total_seconds()
+        return any(start <= at < end for start, end in spans)
+
+    def replay(self, seconds: int, offset: int = 0, state: dict | None = None) -> dict:
+        """One check per minute, the first ``offset`` seconds after ``base``. The monitor sees every second."""
+        state = state or {}
+        for at in range(seconds):
+            self.now = self.base + timedelta(seconds=at)
+            down = self._in(self.data_down)
+            if down != (self.tracker.live_since is None):
+                self.tracker.set_live(not down)
+            if at % 60 == offset:
+                result = alert.gateway_result(self.now, state, self.run, self.db)
+                state = alert.gateway_step(state, result, self.now, lambda t, at=at: self.posts.append((at, t)) or True)
+        return state
+
+
+class LostIbkrTests(unittest.TestCase):
+    """Card vertex-gateway-alert-lost-ibkr: the gateway answers the handshake without IBKR."""
+
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = folder.name
+
+    def host(self, **outages) -> Host:
+        return Host(tempfile.mkdtemp(dir=self.folder), NOW, **outages)
+
+    def test_main_alerts_when_the_handshake_passes_without_ibkr(self):
+        # 2026-12-30: socket open, handshake passes, IBKR connection lost. The old script stayed green.
+        now = datetime.now(timezone.utc)
+        host = Host(self.folder, now)
+        host.now = now - timedelta(minutes=10)
+        host.tracker.set_live(False)
+        posts: list[str] = []
+        out: list[str] = []
+        with (
+            mock.patch.object(alert, "docker_state", return_value=RUNNING),
+            mock.patch.object(alert, "read_health", return_value=health("disarmed", beat=now)),
+            mock.patch.object(alert, "gateway_check", return_value=(True, "socket_open; ibapi_connected")),
+            mock.patch.object(alert, "PORTFOLIO_STATE_DB", host.db, create=True),
+            mock.patch.object(alert.subprocess, "run", host.run),
+            mock.patch.object(alert, "post_message", side_effect=lambda u, c, text: posts.append(text) or True),
+            mock.patch("builtins.print", side_effect=out.append),
+        ):
+            for _ in range(4):
+                alert.main(["--state-file", str(Path(self.folder) / "state.json"), "--health-file", "x"])
+        self.assertEqual(1, len(posts))
+        self.assertIn("lost its connection to IBKR", posts[0])
+        self.assertIs(False, json.loads(out[-1])["gateway_ok"])
+
+    def test_replay_of_2026_12_30(self):
+        # Seconds after 13:15:38 UTC: the 2FA restart broke the API from 14:32:28 to 14:46:00.
+        for offset in range(0, 60, 5):
+            host = self.host(data_down=[(0, 5493)], api_down=[(4610, 5422)])
+            state = host.replay(6000, offset)
+            self.assertEqual(2, len(host.posts), host.posts)
+            (at, lost), (_, back) = host.posts
+            self.assertTrue(300 <= at < 360, at)
+            self.assertIn("lost its connection to IBKR: no account data since 2026-11-15T12:00:00Z", lost)
+            self.assertIn("3 failed checks in a row", lost)
+            self.assertIn("Send IBKR 2FA request", lost)
+            self.assertIn("vertex-portfolio", lost)
+            self.assertIn("passes again", back)
+            self.assertIn("Failing since 2026-11-15T12:00:00Z", back)
+            self.assertFalse(state["alert_open"])
+
+    def test_loss_that_ends_without_a_restart(self):
+        host = self.host(data_down=[(0, 1522)])  # 2026-12-30 23:19:53 to 23:45:15 UTC
+        host.replay(2400)
+        self.assertEqual(["⚠", "✅"], [text[0] for _, text in host.posts])
+
+    def test_short_outages_send_nothing(self):
+        cases = {
+            "night reset": {"data_down": [(0, 112)]},
+            "daily gateway restart": {"data_down": [(0, 32)], "api_down": [(0, 20)]},
+            "4 minute restart, slowest reconnect": {"data_down": [(0, 440)], "api_down": [(0, 240)]},
+        }
+        for name, outages in cases.items():
+            for offset in range(0, 60, 4):
+                host = self.host(**outages)
+                host.replay(900, offset)
+                self.assertEqual([], host.posts, (name, offset))
+
+    def test_grace_boundary_and_waiting_keeps_the_counters(self):
+        host = self.host()
+        host.tracker.set_live(False)
+        state = {"consecutive_failures": 2, "kind_failures": 2, "failure_kind": alert.API}
+        waiting = alert.gateway_result(NOW + timedelta(seconds=179), state, host.run, host.db)
+        self.assertEqual(alert.WAITING, waiting.kind)
+        after = alert.gateway_step(state, waiting, NOW, lambda t: self.fail(t))
+        self.assertEqual((2, 2), (after["consecutive_failures"], after["kind_failures"]))
+        lost = alert.gateway_result(NOW + timedelta(seconds=180), state, host.run, host.db)
+        self.assertEqual(alert.LINK, lost.kind)
+
+    def test_monitor_states(self):
+        def result(service="active", live=True, mode="live", db=None):
+            host = self.host()
+            host.service = service
+            host.tracker.observe(mode)
+            host.tracker.set_live(live and not host.tracker.mismatch)
+            now = NOW + timedelta(minutes=10)
+            return alert.ibkr_link_check(now, None, host.run, db or host.db)
+
+        self.assertEqual((alert.OK, "portfolio_monitor_live"), (result().kind, result().detail))
+        self.assertEqual(alert.LINK, result(live=False).kind)
+        self.assertEqual(alert.LINK, result("activating", live=False).kind)
+        cases = [
+            (result("activating"), "vertex-portfolio is activating"),
+            (result("inactive", live=False), "vertex-portfolio is inactive"),
+            (result(mode="paper"), "wrong account type"),
+            (result(db=self.folder + "/missing.sqlite"), "state not readable"),
+        ]
+        for got, text in cases:
+            self.assertEqual(alert.UNVERIFIED, got.kind, text)
+            self.assertIn(text, got.detail)
+
+    def test_bad_outage_time_and_missing_systemctl_cannot_verify(self):
+        host = self.host()
+        for value in ("soon", "nan", "1e99"):
+            portfolio.SqliteModeStore(host.db).save("downSince", value)
+            self.assertEqual(alert.UNVERIFIED, alert.ibkr_link_check(NOW, None, host.run, host.db).kind, value)
+        broken = mock.Mock(side_effect=OSError("no systemctl"))
+        self.assertEqual(alert.UNVERIFIED, alert.ibkr_link_check(NOW, None, broken, host.db).kind)
+
+    def test_not_required_gateway_skips_the_monitor(self):
+        run = FakeRun((0, "a"), (0, '{"ok": false, "required": false, "detail": "phase01"}'))
+        self.assertEqual(alert.OK, alert.gateway_result(NOW, {}, run, "/missing").kind)
+
+    def test_stopped_monitor_names_its_own_check_and_does_not_hide_a_gateway_failure(self):
+        host = self.host(api_down=[(1200, 2400)])
+        host.service = "inactive"
+        host.replay(2400)
+        self.assertEqual(2, len(host.posts), host.posts)
+        (first, unverified), (second, down) = host.posts
+        self.assertEqual(240, first)
+        self.assertIn("vertex-portfolio is inactive", unverified)
+        self.assertIn("journalctl -u vertex-portfolio", unverified)
+        self.assertNotIn("2FA", unverified)
+        self.assertEqual(1200 + 240, second)
+        self.assertIn("not reachable", down)
+
+    def test_failed_post_of_a_lost_connection_is_retried(self):
+        lost = alert.GatewayResult(alert.LINK, "x", "2026-11-15T12:00:00Z")
+        state: dict = {}
+        for _ in range(3):
+            state = alert.gateway_step(state, lost, NOW, lambda t: False)
+        self.assertFalse(state.get("alert_open"))
+        posts: list[str] = []
+        state = alert.gateway_step(state, lost, NOW, lambda t: posts.append(t) or True)
+        self.assertTrue(state["alert_open"])
+        self.assertEqual(1, len(posts))
 
 
 def stops_health(enabled: bool, arm: dict | None, detail: str = "armed") -> dict:
@@ -326,10 +524,6 @@ class ProtectionTests(unittest.TestCase):
         self.assertTrue(state["alert_open"])
 
     def test_main_alerts_for_enabled_and_disarmed(self):
-        import json
-        import tempfile
-        from unittest import mock
-
         posted: list[str] = []
         fresh = stops_health(True, DISARMED, "disarmed")
         fresh["last_heartbeat_at"] = datetime.now(timezone.utc).isoformat()
@@ -340,7 +534,7 @@ class ProtectionTests(unittest.TestCase):
                 with (
                     mock.patch.object(alert, "docker_state", return_value=RUNNING),
                     mock.patch.object(alert, "read_health", return_value=fresh),
-                    mock.patch.object(alert, "gateway_check", return_value=(True, "ok")),
+                    mock.patch.object(alert, "gateway_result", return_value=alert.GatewayResult(alert.OK, "ok")),
                     mock.patch.object(alert, "post_message", side_effect=lambda _u, _c, t: posted.append(t) or True),
                     mock.patch("builtins.print", side_effect=out.append),
                 ):
@@ -358,10 +552,6 @@ class ProtectionTests(unittest.TestCase):
 
 class MainTests(unittest.TestCase):
     def test_gateway_error_keeps_the_nautilus_state(self):
-        import json
-        import tempfile
-        from unittest import mock
-
         with tempfile.TemporaryDirectory() as tmp:
             state_file = Path(tmp) / "state.json"
             for fake in (mock.Mock(side_effect=RuntimeError("boom")), mock.Mock(return_value=(False, "cannot verify: x"))):
