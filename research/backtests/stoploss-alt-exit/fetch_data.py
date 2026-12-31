@@ -4,7 +4,7 @@ Writes strictly outside the repository (refuses `--out` inside the git checkout)
 
 Free public sources fetched:
   1. Point-in-time S&P 500 historical constituents (1996-2026):
-     `fja05680/sp500` (`S&P 500 Historical Components & Changes (Updated).csv`).
+     `fja05680/sp500` (`S&P 500 Historical Components.csv`; upstream renamed it in 2026).
   2. Real historical end-of-day US option quotes (SPY 2008-2025, QQQ 2011-2025, IWM 2008-2025):
      `anahatsingh-ui/options-dataset-hist` (MIT preservation mirror of Philipp D. Dubach's
      `options-dataset-hist`; real bid, ask, mark, IV, delta, volume, OI from 0 DTE through LEAPS).
@@ -34,7 +34,7 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[3]
 PIT_URL = (
     "https://raw.githubusercontent.com/fja05680/sp500/master/"
-    "S%26P%20500%20Historical%20Components%20%26%20Changes%20(Updated).csv"
+    "S%26P%20500%20Historical%20Components.csv"
 )
 OPTIONS_BASE_URL = "https://raw.githubusercontent.com/anahatsingh-ui/options-dataset-hist/main"
 OPTIONS_YEARS = {
