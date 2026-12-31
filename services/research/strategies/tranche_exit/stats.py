@@ -103,6 +103,25 @@ def max_drawdown(steps: Sequence[float]) -> float:
     return worst
 
 
+def peak_open(spans: Sequence[tuple[str, str]]) -> int:
+    """Largest number of trades open at once; a trade counts on its entry and on its last exit day."""
+    marks = sorted([(first, 0) for first, _ in spans] + [(last, 1) for _, last in spans])
+    n = most = 0
+    for _day, closing in marks:
+        n += -1 if closing else 1
+        most = max(most, n)
+    return most
+
+
+def better_for_drawdown(new: tuple[float, float], old: tuple[float, float]) -> bool:
+    """(gain, drawdown) of `new` against `old`. With two gains, gain per drawdown must be higher. When one of them loses
+    money the ratio has no meaning: `new` must then gain more, with no larger drawdown."""
+    (g1, d1), (g0, d0) = new, old
+    if g1 > 0 and g0 > 0:
+        return (math.inf if d1 == 0 else g1 / d1) > (math.inf if d0 == 0 else g0 / d0)
+    return g1 > g0 and d1 <= d0
+
+
 def _month_shapes(steps: Sequence[float], calendar: Sequence[str], months: Sequence[str]) -> list[tuple[float, float, float, float]]:
     """Per month: change, lowest and highest running value, and drawdown inside the month."""
     by: dict[str, list[float]] = {m: [] for m in months}
@@ -146,9 +165,9 @@ def verdict(row: dict) -> tuple[str, dict[str, bool]]:
     checks = {
         "positiveMean": row["mean"] > 0,
         "positiveWithDoubleSpread": row["meanDoubleSpread"] > 0,
-        "moreReturn": cur["interval"][0] > 0 and all(h >= 0 for h in cur["halves"]),
+        "moreReturn": cur["interval"][0] > 0 and all(h is not None and h >= 0 for h in cur["halves"]),
         "lessRisk": cur["drawdownRatio"] <= 1 - MIN_DD_CUT and cur["drawdownRatioInterval"][1] < 1
-        and all(new > old for new, old in cur["gainPerDrawdownHalves"]),
+        and all(h is not None and better_for_drawdown(*h) for h in cur["accountHalves"]),
         # A simpler exit that earns at least as much with no larger drawdown makes the extra orders pointless.
         "notDominated": not any(o["mean"] <= 0 and o["drawdownRatio"] >= 1 for o in row["vsSimpler"].values()),
     }

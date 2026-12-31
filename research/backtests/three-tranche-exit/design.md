@@ -55,7 +55,7 @@ Non-goals:
 - **NLV**: net liquidation value of the account. **2% cap**: the owner rule that one position may lose at most 2% of NLV.
 - **Calibration period**: entries from 2008 whose option expires on or before 2016-12-31.
 - **Test period**: entries on or after 2017-01-01. The last expiry is inside the quote data (December 2025). Trades that are open at the change of
-  period belong to neither. The first half ends with entries on 2021-06-30.
+  period belong to neither. Halves are split by entry date: the first half ends with entries on 2021-06-30.
 
 ## Data
 
@@ -154,7 +154,8 @@ The headline is the main entry set in the test period. For (a) and (b) in each o
 4. Neither "more return" nor "less risk" holds: **do not adopt**.
    - More return: the 90% interval of the paired difference to (e) is above 0, and the difference is at least 0 in both halves of the test period.
    - Less risk: the maximum drawdown is at least 10% smaller than with (e) (ratio at most 0.90), the 90% interval of the ratio is below 1, and total
-     gain divided by maximum drawdown is higher than with (e) in both halves.
+     gain divided by maximum drawdown is higher than with (e) in both halves. When one of the two accounts loses money in a half, the ratio has no meaning; the
+     exit must then gain more, with no larger drawdown.
 5. (c) or (d) has a mean at least as high and a drawdown at least as small: **simpler exit preferred**. By the identity above, the mean of (a) can never beat the best single target.
 6. Otherwise: **adopt for a paper test**.
 
@@ -165,11 +166,14 @@ There are eight headline tests (two exits, four cells). At a 90% interval a luck
 
 ## Sensitivity runs (they never change the verdict)
 
+Each run repeats all numbers and shows which verdict it would give.
+
 - Target filled at the close bid instead of the limit price.
 - Target filled at the next quoted close.
 - Break-even stop filled at the next quoted close.
 - All three targets 25% lower and 25% higher.
 - T2 at the "ideal" level.
+- Expiry at the quote or at intrinsic value less commission, whichever pays more (added after the code review).
 
 ## Position size
 
@@ -194,6 +198,8 @@ least 3 × debit × 100 / 0.02. The report gives this for the scheduled entries 
 | Three index funds that rose for most of 2009-2025 | Bearish long-premium trades start with a disadvantage | Judge the paired difference between exits as well as the level |
 | 2017-2025 is later data, but not unseen: the earlier exit study used the same funds and years for the current rule | The verdict is weaker than a fresh sample | Targets use 2008-2016 only; a pass leads to a paper test |
 | End-of-day quotes | Touches of targets and stops inside the day are missed | Stated in the report; no intraday history exists here |
+| At the expiry close, quotes of in-the-money options are often very wide, and the main case sells at that bid | (e) holds to expiry most often, so it loses most. This favours the target exits | Sensitivity run at intrinsic value |
+| Deltas are unusable on many days of 2008-2010 | Fewer calibration trades | Drops are counted by reason and year |
 | The original vendor of the quotes is not documented | Quote errors | Empty records are dropped; input files are hashed; extreme returns are inspected by hand |
 | Early assignment of a sold call or put | A spread can end early | Not simulated |
 | Several trades open at once | More than 2% of NLV at risk at one time | The largest number of open trades is reported |
@@ -218,6 +224,15 @@ an empty 0/0 record never triggers an exit; shares add up to 1 on random paths; 
 
 Run order: tests, trade counts without returns (`--counts-only`), full run, report page, code review, pull request. The change adds new files and one line in
 `ci-suites.txt`; to undo it, revert the pull request.
+
+## Changes after the first run
+
+The first full run used commit `865e95db9`. All verdicts were "do not adopt". A fresh code review then found faults that did not change a verdict, and the study was run again with these corrections:
+
+- Doubled spreads at expiry: a bid that the widening moves to 0 was read as a missing quote and paid intrinsic value.
+- Saturday expiries of Good Friday months (March 2008, April 2014) were not accepted as monthly. The fix is in the shared `select_expiry`.
+- Split by entry date in both half-period checks, an empty half fails the check, and the rule for accounts that lose money.
+- New sensitivity run for the expiry close; drop reasons by year; open trades counted up to the last exit.
 
 ## How to run
 

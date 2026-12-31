@@ -77,6 +77,12 @@ def test_stop_waits_one_session_and_needs_a_loss_of_the_whole_gain() -> None:
     assert events(path([0, 0.05, -0.2, 0.05, 0.05, 0.05, 0.05, 0.04]), "d_half_then_runner")[1] == (7, 0.04, "end")
 
 
+def test_stop_of_the_last_part_waits_for_the_second_target_and_the_runner_has_no_target() -> None:
+    p = path([0, 0.12, -0.10, 0.60, 1.50, 1.40, 1.30, 1.20])
+    assert events(p, "b_three_part_be") == [(1, 0.10, "target"), (3, 0.50, "target"), (4, 1.00, "target")]
+    assert events(path([0, 0.12, 0.60, 1.50, 1.40, 1.40, 1.30, 1.20]), "d_half_then_runner")[1] == (7, 1.20, "end")
+
+
 def test_missing_quotes_trigger_and_fill_nothing() -> None:
     net = [0, 0.6, 0.6, 0.2, 0.2, 0.3, 0.3, 0.3]
     assert events(path(net, missing=(1, 2)), "c_all_at_medium") == [(7, 0.3, "end")]
@@ -176,6 +182,8 @@ def test_breakout_entries_are_mirror_images_one_session_after_the_signal() -> No
     near = [100.0] * 25 + [102.0, 100.0, 100.0, 104.0] + [100.0] * 5
     assert study.breakout_entries(series(near), "bullish") == [26]
     assert study.breakout_entries(series([100.0] * 25 + [102.0]), "bullish") == []
+    # A long run above the level is one breakout, not a new one after each spacing.
+    assert study.breakout_entries(series([100.0] * 25 + [102.0 + 2 * k for k in range(30)]), "bullish") == [26]
 
 
 def test_breakout_entry_uses_no_later_price() -> None:
@@ -262,7 +270,44 @@ def test_a_trade_that_cannot_be_built_gives_its_reason() -> None:
     u, b, i = book("call", CALLS, drop=days(60)[12:40])
     assert study.build_trade(u, b, i, "bullish", "long") == "quotesMissing"
     u, b, i = book("call", {100.0: (3.0, 3.1, 0.50)})
-    assert study.build_trade(u, b, i, "bullish", "spread") == "noContract"
+    assert study.build_trade(u, b, i, "bullish", "spread") == "noUsableDelta"
+    assert study.build_trade(u, b, i - 5, "bullish", "long") == "noMonthlyExpiry"
+
+
+def test_close_values_at_expiry() -> None:
+    """At expiry: strikes 100/105 with the fund at 110, quotes far from the $5.00 that the spread is worth."""
+    s = series([100.0] * 30 + [110.0] * 30)
+    b = QuoteBook("SPY")
+    u = RealUnderlying(s)
+    for d in s.dates:
+        if d > EXPIRY:
+            break
+        last = d == EXPIRY
+        for strike, bid, ask, delta in ((100.0, 1.0 if last else 3.0, 11.0 if last else 3.1, 0.5), (105.0, 0.5 if last else 1.0, 5.5 if last else 1.08, 0.3)):
+            q, _ = validate_quote(d, EXPIRY, strike, "call", bid, ask, delta=delta)
+            assert q is not None
+            b.add(q)
+    b.finalize()
+    i = s.index()[ENTRY]
+    single, spread = (study.build_trade(u, b, i, "bullish", f) for f in study.FORMS)
+    assert isinstance(single, study.Trade) and isinstance(spread, study.Trade)
+    assert single.path.net[-1] == pytest.approx((1.0 - 0.0065) / single.path.debit - 1)
+    assert spread.path.net[-1] == -1.0                                   # 1.00 - 5.50 is below 0
+    # Doubled spread moves the bid of the bought leg to 0. That is a real bid of 0, not a missing quote worth $10.
+    assert single.wide.net[-1] == -1.0 and spread.wide.net[-1] == -1.0
+    # The sensitivity run settles at intrinsic value less commission when the quote pays less.
+    assert single.settled.net[-1] == pytest.approx((10.0 - 0.0065) / single.path.debit - 1)
+    assert spread.settled.net[-1] == pytest.approx((5.0 - 0.013) / spread.path.debit - 1)
+    assert spread.settled.net[:-1] == spread.path.net[:-1]
+
+
+def test_saturday_expiry_of_a_good_friday_month_is_monthly() -> None:
+    b = QuoteBook("SPY")
+    for exp in ("2014-04-19", "2014-04-25"):  # Good Friday was 2014-04-18
+        q, _ = validate_quote("2014-03-10", exp, 100.0, "call", 3.0, 3.1, delta=0.5)
+        assert q is not None
+        b.add(q)
+    assert b.finalize().select_expiry("2014-03-10", min_dte=30, max_dte=60, target_dte=45, monthly_only=True) == "2014-04-19"
 
 
 # --- statistics -------------------------------------------------------------------------------------
@@ -304,9 +349,21 @@ def test_interval_is_reproducible_and_covers_the_mean() -> None:
     assert stats.mean_interval(dates, [0.25] * len(dates), months, draws) == pytest.approx((0.25, 0.25))
 
 
+def test_peak_open_counts_both_end_days() -> None:
+    assert stats.peak_open([("2020-01-01", "2020-01-05"), ("2020-01-05", "2020-01-09"), ("2020-01-06", "2020-01-07")]) == 2
+
+
+@pytest.mark.parametrize(("new", "old", "want"), [
+    ((5.0, 0.0), (1.0, 2.0), True), ((2.0, 1.0), (2.0, 1.0), False), ((3.0, 1.0), (4.0, 2.0), True),
+    ((-8.0, 20.0), (-5.0, 10.0), False), ((-5.0, 10.0), (-8.0, 20.0), True), ((1.0, 5.0), (-1.0, 4.0), False),
+])
+def test_gain_for_drawdown_of_winning_and_losing_accounts(new: tuple[float, float], old: tuple[float, float], want: bool) -> None:
+    assert stats.better_for_drawdown(new, old) is want
+
+
 def verdict_row(**change: object) -> dict:
     cur = {"mean": 0.05, "interval": (0.01, 0.09), "halves": [0.04, 0.06], "drawdownRatio": 1.0,
-           "drawdownRatioInterval": (0.8, 1.2), "gainPerDrawdownHalves": [(1.0, 2.0), (1.0, 2.0)]}
+           "drawdownRatioInterval": (0.8, 1.2), "accountHalves": [((1.0, 1.0), (2.0, 1.0))] * 2}
     row: dict = {"trades": 150, "mean": 0.1, "meanDoubleSpread": 0.05, "vsCurrent": cur,
                  "vsSimpler": {"c_all_at_medium": {"mean": 0.01, "drawdownRatio": 1.1}}}
     for key, value in change.items():
@@ -322,14 +379,15 @@ def verdict_row(**change: object) -> dict:
     ({"meanDoubleSpread": 0.0}, "do not adopt"),
     ({"interval": (0.0, 0.09)}, "do not adopt"),
     ({"halves": [-0.01, 0.1]}, "do not adopt"),
+    ({"halves": [0.04, None], "accountHalves": [((2.0, 1.0), (1.0, 1.0)), None]}, "do not adopt"),
     ({"interval": (-0.1, 0.1), "drawdownRatio": 0.90, "drawdownRatioInterval": (0.6, 0.99),
-      "gainPerDrawdownHalves": [(2.0, 1.0), (2.0, 1.0)]}, "adopt for a paper test"),
+      "accountHalves": [((2.0, 1.0), (1.0, 1.0))] * 2}, "adopt for a paper test"),
     ({"interval": (-0.1, 0.1), "drawdownRatio": 0.91, "drawdownRatioInterval": (0.6, 0.99),
-      "gainPerDrawdownHalves": [(2.0, 1.0), (2.0, 1.0)]}, "do not adopt"),
+      "accountHalves": [((2.0, 1.0), (1.0, 1.0))] * 2}, "do not adopt"),
     ({"interval": (-0.1, 0.1), "drawdownRatio": 0.80, "drawdownRatioInterval": (0.6, 1.0),
-      "gainPerDrawdownHalves": [(2.0, 1.0), (2.0, 1.0)]}, "do not adopt"),
+      "accountHalves": [((2.0, 1.0), (1.0, 1.0))] * 2}, "do not adopt"),
     ({"interval": (-0.1, 0.1), "drawdownRatio": 0.80, "drawdownRatioInterval": (0.6, 0.9),
-      "gainPerDrawdownHalves": [(2.0, 1.0), (1.0, 1.0)]}, "do not adopt"),
+      "accountHalves": [((2.0, 1.0), (1.0, 1.0)), ((1.0, 1.0), (1.0, 1.0))]}, "do not adopt"),
     ({"vsSimpler": {"c_all_at_medium": {"mean": 0.0, "drawdownRatio": 1.0}}}, "simpler exit preferred"),
     ({"vsSimpler": {"c_all_at_medium": {"mean": -0.1, "drawdownRatio": 0.9}}}, "adopt for a paper test"),
 ])
@@ -353,7 +411,7 @@ def make_trades(seed: int, years: range) -> list[study.Trade]:
             for _ in range(2):
                 p = random_path(rng)
                 p = rules.Path("SPY", days(len(p.net), date(y, m, 1)), p.net, p.quoted, p.cut, p.debit)
-                out.append(study.Trade("bullish", "long", p, p))
+                out.append(study.Trade("bullish", "long", p, p, p))
     return out
 
 
@@ -371,9 +429,15 @@ def test_cell_sets_targets_on_the_early_period_only() -> None:
     assert row["gainPoints"] == pytest.approx(stats.RISK_PCT * row["mean"] * len(late))
 
 
+def test_a_cell_without_test_trades_has_not_enough_data() -> None:
+    cal = days(3000, date(2008, 1, 1))
+    assert set(study.cell_results(make_trades(1, range(2008, 2016)), cal, reps=5)["verdicts"].values()) == {"not enough data"}
+    assert set(study.cell_results([], cal, reps=5)["verdicts"].values()) == {"no room for three targets"}
+
+
 def test_trades_over_the_period_change_are_in_neither_period() -> None:
     def at(d: date) -> study.Trade:
         p = path([0.0] * 30, start=d)
-        return study.Trade("bullish", "long", p, p)
+        return study.Trade("bullish", "long", p, p, p)
     before, across, after = at(date(2016, 10, 3)), at(date(2016, 12, 20)), at(date(2017, 1, 2))
     assert study.split([before, across, after]) == ([before], [after])

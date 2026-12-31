@@ -12,11 +12,11 @@ import statistics
 from typing import Literal
 
 from strategies.stoploss_premium.bars import Series, rolling_extreme
-from strategies.stoploss_premium.options import Leg
+from strategies.stoploss_premium.options import LEG_COMMISSION, Leg, intrinsic
 from strategies.stoploss_premium.real_quotes import OptionQuote, QuoteBook, RealTrade, RealUnderlying, open_real_trade
 
 from . import stats
-from .rules import ExitRule, Fill, Path, Targets, calibrate, exit_rules, net_return, simulate
+from .rules import ExitRule, Fill, Path, StopFill, TargetFill, calibrate, exit_rules, net_return, simulate
 
 Side = Literal["bullish", "bearish"]
 Form = Literal["long", "spread"]
@@ -24,6 +24,7 @@ SIDES: tuple[Side, ...] = ("bullish", "bearish")
 FORMS: tuple[Form, ...] = ("long", "spread")
 RIGHT: dict[Side, str] = {"bullish": "call", "bearish": "put"}
 ENTRY_SETS = ("breakout", "schedule")
+HEADLINE = ("a_three_part", "b_three_part_be")
 CHANNEL = 20
 SPACING = 10
 DTE = (30, 60, 45)
@@ -43,7 +44,8 @@ class Trade:
     side: Side
     form: Form
     path: Path
-    wide: Path  # the same trade with every bid/ask spread doubled around its mid
+    wide: Path     # the same trade with every bid/ask spread doubled around its mid
+    settled: Path  # the same trade, worth at least intrinsic value less commission at expiry
 
     @property
     def entry(self) -> str:
@@ -78,20 +80,21 @@ def schedule_entries(s: Series) -> list[int]:
     return list(range(CHANNEL + 2, len(s.close), SPACING))
 
 
-def pick_legs(book: QuoteBook, day: str, side: Side, form: Form) -> tuple[str, tuple[Leg, ...]] | None:
-    """Monthly expiry nearest 45 days and the legs by delta, all from the quotes of the entry session."""
+def pick_legs(book: QuoteBook, day: str, side: Side, form: Form) -> tuple[str, tuple[Leg, ...]] | str:
+    """Monthly expiry nearest 45 days and the legs by delta, all from the quotes of the entry session, or the reason why
+    there are none."""
     exp = book.select_expiry(day, min_dte=DTE[0], max_dte=DTE[1], target_dte=DTE[2], monthly_only=True)
     if exp is None:
-        return None
+        return "noMonthlyExpiry"
     right, sign = RIGHT[side], 1 if side == "bullish" else -1
     bought = book.select_by_delta(day, exp, right, sign * LONG_DELTA)
     if bought is None:
-        return None
+        return "noUsableDelta"
     if form == "long":
         return exp, (Leg(right, bought.strike, 1),)
     sold = book.select_by_delta(day, exp, right, sign * SHORT_DELTA)
     if sold is None or (sold.strike - bought.strike) * sign <= 0:
-        return None
+        return "noUsableDelta"
     return exp, (Leg(right, bought.strike, 1), Leg(right, sold.strike, -1))
 
 
@@ -122,11 +125,27 @@ def _path(t: RealTrade, book: QuoteBook, days: Sequence[str], exp: str) -> Path:
                 len(days) - 1 - CUT_SESSIONS, t.debit)
 
 
+def _wide_expiry_value(book: QuoteBook, day: str, exp: str, legs: Sequence[Leg], spot: float) -> float:
+    """Close value at expiry with doubled spreads, from quotes that are real before they are widened. The shared
+    builder reads a bid of 0 on an in-the-money leg as a missing quote, which is wrong for a bid that only the
+    widening moved to 0."""
+    value = 0.0
+    for leg in legs:
+        q = book.get(day, exp, leg.strike, leg.right)
+        assert q is not None
+        wide = _widen(q)
+        if leg.qty > 0:
+            value += max(0.0, wide.bid - LEG_COMMISSION)
+        elif intrinsic(leg.right, spot, leg.strike) > 0 or q.bid > 0:  # else it expires worthless, at no cost
+            value -= wide.ask + LEG_COMMISSION
+    return max(0.0, value)
+
+
 def build_trade(u: RealUnderlying, book: QuoteBook, i: int, side: Side, form: Form) -> Trade | str:
     """One trade on real quotes, or the reason why it cannot be built."""
     picked = pick_legs(book, u.s.dates[i], side, form)
-    if picked is None:
-        return "noContract"
+    if isinstance(picked, str):
+        return picked
     exp, legs = picked
     days = u.s.dates[i: u.session_on_or_before(date.fromisoformat(exp)) + 1]
     if exp > u.s.dates[-1] or book.last_date is None or days[-1] > book.last_date:
@@ -138,13 +157,22 @@ def build_trade(u: RealUnderlying, book: QuoteBook, i: int, side: Side, form: Fo
         if t is None:
             return "quotesMissing"
         paths.append(_path(t, own, days, exp))
-    return Trade(side, form, paths[0], paths[1])
+    main, double = paths
+    spot = u.close[t.expiry_i]
+    worth = sum(leg.qty * intrinsic(leg.right, spot, leg.strike) for leg in legs)
+    if main.quoted[-1] and worth > 0:
+        value = _wide_expiry_value(_leg_book(book, days[-1:], exp, legs, wide=False), days[-1], exp, legs, spot)
+        double = replace(double, net=(*double.net[:-1], value / double.debit - 1), quoted=main.quoted)
+    floor = (worth - len(legs) * LEG_COMMISSION) / main.debit - 1 if worth > 0 else -1.0
+    settled = replace(main, net=(*main.net[:-1], max(main.net[-1], floor)))
+    return Trade(side, form, main, double, settled)
 
 
 def build_trades(bars: dict[str, Series], quotes: QuoteSource) -> tuple[dict[tuple[str, Side, Form], list[Trade]], dict]:
     """All trades by (entry set, side, form), in date order, and the counts of attempts and drops."""
     out: dict[tuple[str, Side, Form], list[Trade]] = {(e, s, f): [] for e in ENTRY_SETS for s in SIDES for f in FORMS}
-    counts = {"attempted": 0, "built": 0, "noQuotesOnEntryDay": 0, "noContract": 0, "expiresAfterData": 0, "quotesMissing": 0}
+    reasons = ("noQuotesOnEntryDay", "noMonthlyExpiry", "noUsableDelta", "expiresAfterData", "quotesMissing")
+    counts: dict = {"attempted": 0, "built": 0, **dict.fromkeys(reasons, 0), "droppedByYear": {}}
     for symbol, s in bars.items():
         u = RealUnderlying(s)
         index = s.index()
@@ -163,6 +191,7 @@ def build_trades(bars: dict[str, Series], quotes: QuoteSource) -> tuple[dict[tup
                         t = build_trade(u, book, i, side, form) if day in book.expiries_by_day else "noQuotesOnEntryDay"
                         if isinstance(t, str):
                             counts[t] += 1
+                            counts["droppedByYear"][day[:4]] = counts["droppedByYear"].get(day[:4], 0) + 1
                             continue
                         counts["built"] += 1
                         for e in sets[i]:
@@ -177,91 +206,113 @@ def split(trades: Sequence[Trade]) -> tuple[list[Trade], list[Trade]]:
     return ([t for t in trades if t.expiry <= CALIBRATION_END], [t for t in trades if t.entry >= TEST_START])
 
 
-def _scaled(t: Targets, k: float) -> tuple[float, float, float]:
-    return t.modest * k, t.medium * k, t.large * k
+@dataclass(frozen=True)
+class _Window:
+    """Calendar and month draws of the test period of one cell."""
+
+    days: list[str]
+    months: list[str]
+    draws: list[list[int]]
+    entry_months: list[str]
+    entry_draws: list[list[int]]
 
 
-def _means(paths: Sequence[Path], rules: dict[str, ExitRule], **fill: str) -> dict[str, float]:
-    return {name: statistics.fmean(net_return(simulate(p, r, **fill)) for p in paths) for name, r in rules.items()}  # type: ignore[arg-type]
-
-
-def _gain_per_drawdown(steps: Sequence[float]) -> float:
-    dd = stats.max_drawdown(steps)
-    return sum(steps) / dd if dd > 0 else 0.0
-
-
-def cell_results(trades: Sequence[Trade], calendar: Sequence[str], *, reps: int = stats.REPS) -> dict:
-    """Targets from the calibration trades and every number of the test trades for one cell and entry set."""
-    calibration, test = split(trades)
-    paths = [t.path for t in test]
-    targets = calibrate([t.path for t in calibration])
-    out: dict = {"calibrationTrades": len(calibration), "testTrades": len(test), "targets": None, "exits": {}}
-    if targets is None or not test:
-        out["verdicts"] = {k: "no room for three targets" for k in ("a_three_part", "b_three_part_be")}
-        return out
-    out["targets"] = {"modest": targets.modest, "medium": targets.medium, "large": targets.large,
-                      "modestReached80": targets.modest_reached, "calibrationHit": list(targets.hit)}
-    rules = exit_rules(targets.modest, targets.medium, targets.large)
-    fills: dict[str, list[tuple[Fill, ...]]] = {n: [simulate(p, r) for p in paths] for n, r in rules.items()}
-    returns = {n: [net_return(f) for f in fs] for n, fs in fills.items()}
-    entry_dates = [t.entry for t in test]
+def _window(calendar: Sequence[str], test: Sequence[Trade], reps: int) -> _Window:
     days = [d for d in calendar if TEST_START <= d <= max(t.expiry for t in test)]
     months = stats.months_between(days[0], days[-1])
-    entry_months = stats.months_between(days[0], max(entry_dates))
-    entry_draws = stats.draw_blocks(len(entry_months), reps, stats.SEED)
-    draws = stats.draw_blocks(len(months), reps, stats.SEED)
-    steps = {n: stats.account_steps(paths, fs, days) for n, fs in fills.items()}
-    cut = next((i for i, d in enumerate(days) if d >= HALF_START), len(days))
-    double = _means([t.wide for t in test], rules)
+    entry_months = stats.months_between(days[0], max(t.entry for t in test))
+    return _Window(days, months, stats.draw_blocks(len(months), reps, stats.SEED),
+                   entry_months, stats.draw_blocks(len(entry_months), reps, stats.SEED))
+
+
+def _evaluate(paths: Sequence[Path], wide: Sequence[Path], rules: dict[str, ExitRule], w: _Window, *,
+              target_fill: TargetFill = "limit", stop_fill: StopFill = "close") -> tuple[dict, dict, dict]:
+    """Test-period numbers of every exit, and the verdict and its checks for (a) and (b)."""
+
+    def run_all(ps: Sequence[Path]) -> dict[str, list[tuple[Fill, ...]]]:
+        return {n: [simulate(p, r, target_fill=target_fill, stop_fill=stop_fill) for p in ps] for n, r in rules.items()}
+
+    fills = run_all(paths)
+    returns = {n: [net_return(f) for f in fs] for n, fs in fills.items()}
+    double = {n: statistics.fmean(net_return(f) for f in fs) for n, fs in run_all(wide).items()}
+    entries = [p.dates[0] for p in paths]
+    steps = {n: stats.account_steps(paths, fs, w.days) for n, fs in fills.items()}
+    halves = [[i for i, d in enumerate(entries) if d < HALF_START], [i for i, d in enumerate(entries) if d >= HALF_START]]
+
+    def half_account(name: str, idx: Sequence[int]) -> tuple[float, float]:
+        part = stats.account_steps([paths[i] for i in idx], [fills[name][i] for i in idx], w.days)
+        return sum(part), stats.max_drawdown(part)
 
     def compare(name: str, other: str, full: bool) -> dict:
         diff = [x - y for x, y in zip(returns[name], returns[other], strict=True)]
         dd = stats.max_drawdown(steps[other])
         res: dict = {"mean": statistics.fmean(diff),
-                     "interval": stats.mean_interval(entry_dates, diff, entry_months, entry_draws),
+                     "interval": stats.mean_interval(entries, diff, w.entry_months, w.entry_draws),
                      "drawdownRatio": stats.max_drawdown(steps[name]) / dd if dd > 0 else 1.0}
         if full:
-            early = [x for x, d in zip(diff, entry_dates, strict=True) if d < HALF_START]
-            late = [x for x, d in zip(diff, entry_dates, strict=True) if d >= HALF_START]
-            res["halves"] = [statistics.fmean(h) if h else 0.0 for h in (early, late)]
-            res["drawdownRatioInterval"] = stats.drawdown_ratio_interval(steps[name], steps[other], days, draws, months)
-            res["gainPerDrawdownHalves"] = [(_gain_per_drawdown(steps[name][a:b]), _gain_per_drawdown(steps[other][a:b]))
-                                            for a, b in ((0, cut), (cut, len(days)))]
+            res["halves"] = [statistics.fmean(diff[i] for i in h) if h else None for h in halves]
+            res["drawdownRatioInterval"] = stats.drawdown_ratio_interval(steps[name], steps[other], w.days, w.draws, w.months)
+            res["accountHalves"] = [(half_account(name, h), half_account(other, h)) if h else None for h in halves]
         return res
 
-    for name in rules:
+    exits: dict = {}
+    for name, rule in rules.items():
         row: dict = stats.trade_summary(returns[name])
-        row["interval"] = stats.mean_interval(entry_dates, returns[name], entry_months, entry_draws)
+        row["interval"] = stats.mean_interval(entries, returns[name], w.entry_months, w.entry_draws)
         row["gainPoints"] = sum(steps[name])
         row["maxDrawdownPoints"] = stats.max_drawdown(steps[name])
         row["meanDoubleSpread"] = double[name]
-        row["targetHitRates"] = [sum(f[i].reason == "target" for f in fills[name]) / len(paths) for i in range(len(rules[name]))]
+        row["targetHitRates"] = [sum(f[i].reason == "target" for f in fills[name]) / len(paths) for i in range(len(rule))]
         row["breakevenExitRate"] = sum(any(x.reason == "breakeven" for x in f) for f in fills[name]) / len(paths)
         row["meanSessionsHeld"] = statistics.fmean(sum(x.share * x.k for x in f) for f in fills[name])
-        row["returnsSeries"] = [[d, r] for d, r in zip(entry_dates, returns[name], strict=True)]
+        row["peakOpenTrades"] = stats.peak_open([(p.dates[0], p.dates[max(x.k for x in f)])
+                                                 for p, f in zip(paths, fills[name], strict=True)])
+        row["returnsSeries"] = [[d, r] for d, r in zip(entries, returns[name], strict=True)]
         if name != "e_current_rule":
             row["vsCurrent"] = compare(name, "e_current_rule", True)
-        if name in ("a_three_part", "b_three_part_be"):
+        if name in HEADLINE:
             row["vsSimpler"] = {o: compare(name, o, False) for o in ("c_all_at_medium", "d_half_then_runner")}
-        out["exits"][name] = row
-    out["verdicts"], out["checks"] = {}, {}
-    for name in ("a_three_part", "b_three_part_be"):
-        out["verdicts"][name], out["checks"][name] = stats.verdict(out["exits"][name])
+        exits[name] = row
+    verdicts, checks = {}, {}
+    for name in HEADLINE:
+        verdicts[name], checks[name] = stats.verdict(exits[name])
+    return exits, verdicts, checks
+
+
+def cell_results(trades: Sequence[Trade], calendar: Sequence[str], *, reps: int = stats.REPS) -> dict:
+    """Targets from the calibration trades and every number of the test trades for one cell and entry set."""
+    calibration, test = split(trades)
+    targets = calibrate([t.path for t in calibration])
+    out: dict = {"calibrationTrades": len(calibration), "testTrades": len(test), "targets": None, "exits": {}}
+    if targets is None or not test:
+        why = "no room for three targets" if targets is None else "not enough data"
+        return {**out, "verdicts": dict.fromkeys(HEADLINE, why)}
+    out["targets"] = {"modest": targets.modest, "medium": targets.medium, "large": targets.large,
+                      "modestReached80": targets.modest_reached, "calibrationHit": list(targets.hit)}
+    levels = (targets.modest, targets.medium, targets.large)
+    paths, wide, settled = [t.path for t in test], [t.wide for t in test], [t.settled for t in test]
+    w = _window(calendar, test, reps)
+    main = exit_rules(*levels)
+    out["exits"], out["verdicts"], out["checks"] = _evaluate(paths, wide, main, w)
     singles = [out["exits"][n]["mean"] for n in ("all_at_modest", "c_all_at_medium", "all_at_large")]
     out["identityGap"] = out["exits"]["a_three_part"]["mean"] - statistics.fmean(singles)
-    out["peakOpenTrades"] = max(sum(t.entry <= d <= t.expiry for t in test) for d in days)
 
-    ideal = calibrate([t.path for t in calibration], "ideal")
-    out["sensitivity"] = {
-        "targetAtCloseBid": _means(paths, rules, target_fill="close"),
-        "targetNextClose": _means(paths, rules, target_fill="next"),
-        "stopNextClose": _means(paths, rules, stop_fill="next"),
-        "targetsTimes0.75": _means(paths, exit_rules(*_scaled(targets, 0.75))),
-        "targetsTimes1.25": _means(paths, exit_rules(*_scaled(targets, 1.25))),
-        "idealMedium": None if ideal is None else {
-            "medium": ideal.medium, **_means(paths, exit_rules(ideal.modest, ideal.medium, ideal.large))},
-        "doubleSpread": double,
+    runs = {
+        "targetAtCloseBid": _evaluate(paths, wide, main, w, target_fill="close"),
+        "targetNextClose": _evaluate(paths, wide, main, w, target_fill="next"),
+        "stopNextClose": _evaluate(paths, wide, main, w, stop_fill="next"),
+        "expiryAtIntrinsic": _evaluate(settled, wide, main, w),
+        "targetsTimes0.75": _evaluate(paths, wide, exit_rules(*(0.75 * x for x in levels)), w),
+        "targetsTimes1.25": _evaluate(paths, wide, exit_rules(*(1.25 * x for x in levels)), w),
     }
+    ideal = calibrate([t.path for t in calibration], "ideal")
+    if ideal is not None:
+        runs["idealMedium"] = _evaluate(paths, wide, exit_rules(ideal.modest, ideal.medium, ideal.large), w)
+    keep = ("mean", "maxDrawdownPoints", "gainPoints", "meanDoubleSpread")
+    out["sensitivity"] = {k: {"exits": {n: {x: row[x] for x in keep} for n, row in exits.items()}, "verdicts": verdicts}
+                          for k, (exits, verdicts, _checks) in runs.items()}
+    if ideal is not None:
+        out["sensitivity"]["idealMedium"]["medium"] = ideal.medium
     return out
 
 

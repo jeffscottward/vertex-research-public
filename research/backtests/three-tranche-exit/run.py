@@ -1,7 +1,7 @@
 """Run the three-part profit-taking exit study (card vertex-three-tranche-exit-backtest). Research only: no order path.
 
-    uv run --no-project --python 3.12 --with yfinance --with duckdb python research/backtests/three-tranche-exit/run.py \
-        --fetch --data ~/.cache/vertex-exit-study --out ~/.cache/vertex-exit-study/results
+    uv run --no-project --python 3.12 --with yfinance --with duckdb --with pydantic==2.13.4 python \\
+        research/backtests/three-tranche-exit/run.py --fetch --data ~/.cache/vertex-exit-study --out ~/.cache/vertex-exit-study/results
 
 Both folders must be outside the repository: vendor data and results are never committed.
 """
