@@ -556,8 +556,10 @@ describe("StrategyValidations", () => {
           report: null,
           status: "failed",
         }),
+        list: async () => [{ ...row, ...NO_REPORT, status: "failed" }],
       })
     );
+    expect(text()).toContain("No report");
     await click("Open SMA cross demo");
     expect(text()).toContain("Failed: warmupBars is too small");
   });

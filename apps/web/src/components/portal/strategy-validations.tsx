@@ -351,6 +351,10 @@ const StartForm = ({
   );
 };
 
+/** The report cells of a run without a report. */
+const withoutReport = ({ status }: StrategyValidationSummary): string =>
+  status === "failed" ? "No report" : "Run not finished";
+
 const RunsTable = ({
   runs,
   onOpen,
@@ -378,12 +382,14 @@ const RunsTable = ({
         run.caseCount,
         labelFor(STATUS_LABELS, run.status),
         run.gateStatus === null
-          ? "–"
+          ? withoutReport(run)
           : gateLabel(run.gateStatus, run.gateFailed),
         run.outOfSampleReturn === null
-          ? "–"
+          ? withoutReport(run)
           : signedPercent(run.outOfSampleReturn),
-        run.outOfSampleSharpe === null ? "–" : run.outOfSampleSharpe.toFixed(2),
+        run.outOfSampleSharpe === null
+          ? withoutReport(run)
+          : run.outOfSampleSharpe.toFixed(2),
         formatTimestamp(run.createdAt),
         <Button
           aria-label={`Open ${run.name}`}

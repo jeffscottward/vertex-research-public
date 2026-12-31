@@ -69,7 +69,7 @@ import {
 import {
   LAB_VALIDATION_ROWS,
   LAB_VALIDATION_RUN,
-} from "../fixtures/strategy-validation.ts";
+} from "../fixtures/strategy-validation.ts"; // json-data-ignore: TS lab fixture for the dev lab gallery (fake gateway), not app data
 import type { LabEntry } from "../registry.ts";
 
 const GROUP = "Strategies & Backtests";
