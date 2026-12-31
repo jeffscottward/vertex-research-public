@@ -104,6 +104,7 @@ tests/test_nautilus_backtest_engine.py
 tests/test_nautilus_backtest_batch_crash.py
 tests/test_sealed_backtest.py
 tests/test_backtest_validation.py
+tests/test_option_twin.py
 tests/test_qc_ports_options.py
 tests/test_qc_ports_calendar.py
 tests/test_qc_ports_data.py
