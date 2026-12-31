@@ -57,6 +57,7 @@ from pathlib import Path
 
 from .bars import Bars, InputError
 from .engine import ENGINE_ID, NautilusUnavailable, run_spec
+from .sealed import data_access
 from .signals import normalize_definition, strategy_series_refs
 
 
@@ -72,7 +73,10 @@ def _dump(value) -> str:
 
 def _run_case(bars: Bars, spec: dict, rows: dict | None) -> dict:
     """One case: the options runner for an options definition, else run_spec (with the series context
-    when the definition reads series and rows are given)."""
+    when the definition reads series and rows are given). A sealed case goes to run_spec alone: it refuses
+    every rule that needs more than the bars."""
+    if data_access(spec) == "sealed":
+        return run_spec(bars, spec).to_json()
     rule = spec.get("rule") or {}
     if rule.get("kind") == "academy":
         return _run_academy_case(bars, spec, rule)

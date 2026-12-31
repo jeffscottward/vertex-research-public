@@ -54,12 +54,13 @@ from __future__ import annotations
 import importlib
 import itertools
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from quantlab.nautilus_engine import NAUTILUS_VERSION, NautilusUnavailable, require
 
 from .bars import Bars, InputError
 from .costs import affordable_units, average_true_range, fill_costs
+from .sealed import data_access, sealed_plan
 from .signals import Compiled, RunOptions, plan_run
 
 __all__ = ["ENGINE_ID", "NautilusUnavailable", "RunResult", "require", "run_signal_backtest", "run_spec", "summarize"]
@@ -113,10 +114,13 @@ class RunResult:
     stats: dict
     engine: str = ENGINE_ID
     capital: float = DEFAULT_CAPITAL
+    # Proof of a sealed run (sealed.sealed_plan); None when the strategy got all bars at once.
+    seal: dict | None = None
 
     def to_json(self) -> dict:
         return {"engine": self.engine, "modelVersion": MODEL_VERSION, "capital": self.capital,
-                "equity": list(self.equity), "trades": list(self.trades), "stats": self.stats}
+                "equity": list(self.equity), "trades": list(self.trades), "stats": self.stats,
+                **({} if self.seal is None else {"seal": self.seal})}
 
 
 def _nautilus() -> dict:
@@ -703,6 +707,10 @@ def run_signal_backtest(bars: Bars, compiled: Compiled, options: RunOptions, *,
 
 
 def run_spec(bars: Bars, spec: dict) -> RunResult:
-    """Compiles a run spec (signals.plan_run) and runs it. `initialCapital` sets the capital without a cost profile."""
+    """Compiles a run spec (signals.plan_run) and runs it. `initialCapital` sets the capital without a cost profile.
+    With "dataAccess": "sealed" the strategy decides bar by bar in its own process (sealed.py)."""
+    if data_access(spec) == "sealed":
+        compiled, options, proof = sealed_plan(bars, spec)
+        return replace(run_signal_backtest(bars, compiled, options, capital=spec.get("initialCapital")), seal=proof)
     compiled, options = plan_run(bars, spec)
     return run_signal_backtest(bars, compiled, options, capital=spec.get("initialCapital"))
