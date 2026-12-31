@@ -1692,7 +1692,7 @@ class Extend130Test(unittest.TestCase):
 
     def test_health_reports_the_version(self):
         svc, _gw, _c = make_service()
-        self.assertEqual(svc.health()[1]["version"], "1.14.0")
+        self.assertEqual(svc.health()[1]["version"], "1.14.1")
 
 
 class IbapiPinTest(unittest.TestCase):
@@ -2141,7 +2141,7 @@ class OptionChainTest(unittest.TestCase):
             self.assertIn("VERTEX_HISTORY_OPTION_QUOTES", body["message"])
         self.assertEqual((gw._client.calls, connects, svc.logs), ([], [], []))
         health = make_service()[0].health()[1]
-        self.assertEqual((health["optionQuotes"], health["version"]), (False, "1.14.0"))
+        self.assertEqual((health["optionQuotes"], health["version"]), (False, "1.14.1"))
         self.assertEqual(health["closing"], {"client_id": 79, "connected": False})
         self.assertEqual(make_service(option_quotes=True)[0].health()[1]["optionQuotes"], True)
 
@@ -2634,6 +2634,119 @@ class OptionChainTest(unittest.TestCase):
         self.assertEqual(svc.option_chain(q(symbol="SPY", strikes="60"))[0], 502)
         self.assertEqual(len(snapshot_calls(gw)), 25)
 
+    LISTED = [("SMART", "SPY", "100", {"20270115"}, {float(k) for k in range(500, 700)})]  # SPY_QUOTE: price 601
+    FROZEN_NO_PRICE = {"md": 2, "end": False}
+
+    def _timed_chain(self, scripts, strikes=60, start=11.9, quoted_wave=1.2, default=None, lose=None):
+        """fetch_option_chain with IB's answers per contract and the time each wave takes. scripts: (strike, right) ->
+        the answers to its requests in order, the last one repeats. start: budget left at the first wave. A wave takes
+        quoted_wave seconds, or its whole window when a contract it waits for stays silent. lose: this wave fails.
+        Returns (chain, waves, log), waves: per wave the budget left at its start and its contracts."""
+        gw = fake_gateway(sec_def=self.LISTED)
+        asked, waves, logs, left = {}, [], [], {"seconds": start}
+
+        class Quotes(dict):
+            def get(self, key, fallback=None):
+                asked[key] = asked.get(key, 0) + 1
+                if key == "STK":
+                    return SPY_QUOTE
+                script = scripts.get(key) or [default or fallback]
+                return script[min(asked[key], len(script)) - 1]
+
+        gw._client.quotes = Quotes()
+        gw.log = lambda event, **fields: logs.append((event, fields))
+        send = gw._snapshots
+
+        def timed(specs, remaining=None, complete=vh.option_quote_complete, window=None, holders=None, spare=0):
+            self.assertFalse(any(isinstance(holder, vh.QuoteSnapshot) for holder in gw.holders.values()))
+            if specs[0].secType == "STK":
+                return send(specs, remaining, complete, window)
+            waves.append((round(left["seconds"], 1), [(spec.strike, spec.right) for spec in specs]))
+            self.assertLess(spare, len(specs))  # a wave of repeated contracts only waits for them
+            if len(waves) == lose:
+                raise vh.IbError("unavailable", "gateway lost")
+            done = send(specs, remaining, complete, 0.01, holders, **({"spare": spare} if spare else {}))
+            silent = any(holder.timed_out for holder in done[spare:])
+            left["seconds"] -= min(window or gw.snapshot_wait, left["seconds"]) if silent else quoted_wave
+            return done
+
+        gw._snapshots = timed
+        chain = gw.fetch_option_chain({"symbol": "SPY", "expiry": None, "strikes": strikes}, lambda: left["seconds"])
+        for seconds, legs in waves:
+            self.assertTrue(seconds >= vh.OPTION_MIN_WINDOW and len(legs) < vh.OPTION_SNAPSHOT_MAX)
+        self.assertLessEqual(max(count for key, count in asked.items() if key != "STK"), 2)
+        self.assertEqual(sum(asked.values()), dict(logs)["ib_option_chain"]["snapshots"])
+        return chain, waves, dict(logs)["ib_option_chain"]
+
+    @staticmethod
+    def _legs(first, last):
+        return [(float(strike), right) for strike in range(first, last + 1) for right in ("C", "P")]
+
+    def test_a_silent_first_wave_is_asked_again_before_strikes_further_away(self):
+        """AAPL 2027-01-15 on 2026-12-31 08:31: the 12 nearest strikes got no answer, the budget had time for 3 waves."""
+        nearest = self._legs(595, 606)
+        # the type IB sent for these contracts is not known: nothing, live or frozen
+        for silent in ("silent", {"md": 1, "end": False}, self.FROZEN_NO_PRICE):
+            chain, waves, log = self._timed_chain({leg: [silent, {1: 1.0, 2: 1.2, "md": 1}] for leg in nearest},
+                                                  quoted_wave=2.0)
+            self.assertEqual([seconds for seconds, _legs in waves], [11.9, 6.9, 4.9])
+            self.assertEqual([legs for _seconds, legs in waves],
+                             [nearest, self._legs(589, 594) + self._legs(607, 612), nearest])
+            self.assertEqual({(row["strike"], row["right"]) for row in chain["quotes"] if row["ask"] is not None},
+                             set(self._legs(589, 612)))
+            self.assertEqual((log["repeated"], log["recovered"], len(chain["quotes"])), (24, 24, 48))
+
+    def test_only_a_silent_contract_is_asked_again_and_only_once(self):
+        """A contract that stays silent takes one place of a later wave, not the time of the strikes further away."""
+        chain, waves, log = self._timed_chain({(601.0, "P"): ["silent"], (580.0, "C"): ["silent"]})
+        self.assertEqual([seconds for seconds, _legs in waves], [11.9, 6.9, 5.7, 4.5])
+        self.assertEqual(waves[1][1][0], (601.0, "P"))  # sent first; its call has a quote and is not asked again
+        self.assertEqual([len(legs) for _seconds, legs in waves], [24, 23, 24, 24])
+        self.assertEqual((log["repeated"], log["recovered"], len(chain["quotes"])), (1, 0, 94))
+        self.assertEqual([(row["strike"], row["right"]) for row in chain["quotes"] if row["error"]],
+                         [(580.0, "C"), (601.0, "P")])  # the budget ended before the second request for 580
+        # with time left it is asked again after the last new strike
+        _chain, waves, log = self._timed_chain({(601.0, "P"): ["silent"], (585.0, "C"): ["silent", {1: 1.0, 2: 1.2}]},
+                                               strikes=34, start=13.0)
+        self.assertEqual([len(legs) for _seconds, legs in waves], [24, 23, 22, 1])
+        self.assertEqual((waves[-1], log["repeated"], log["recovered"]), ((3.8, [(585.0, "C")]), 2, 1))
+
+    def test_nothing_is_asked_again_while_ib_quotes_nothing(self):
+        """KO before the open on 2026-12-29: every contract without a price. The time goes to new strikes."""
+        for silent in ("silent", self.FROZEN_NO_PRICE):
+            chain, waves, log = self._timed_chain({}, default=silent)
+            self.assertEqual([seconds for seconds, _legs in waves], [11.9, 6.9, 3.9])
+            self.assertEqual((log["repeated"], len(chain["quotes"])), (0, 72))
+
+    def test_a_frozen_row_without_a_price_is_an_answer_in_a_wave_with_quotes(self):
+        chain, waves, log = self._timed_chain({(601.0, "P"): [self.FROZEN_NO_PRICE]}, strikes=24)
+        self.assertEqual(([len(legs) for _seconds, legs in waves], log["repeated"]), ([24, 24], 0))
+        self.assertEqual([row["dataType"] for row in chain["quotes"] if row["error"]], ["frozen"])
+
+    def test_a_second_silence_keeps_what_ib_said_before(self):
+        nearest = self._legs(595, 606)
+        frozen, live = self.FROZEN_NO_PRICE, {"md": 1, "end": False}
+        for first, second, kept in ((frozen, "silent", "frozen"), (frozen, live, "frozen"), ("silent", frozen, "frozen"),
+                                    ("silent", "silent", None)):
+            chain, waves, log = self._timed_chain({leg: [first, second] for leg in nearest}, strikes=24)
+            self.assertEqual((len(waves), log["repeated"], log["recovered"]), (3, 24, 0))
+            self.assertEqual({(row["error"], row["dataType"]) for row in chain["quotes"] if 595 <= row["strike"] <= 606},
+                             {("timeout", kept)})
+        # a repeated wave that fails keeps the rows of the waves before it
+        chain, waves, log = self._timed_chain({leg: ["silent"] for leg in nearest}, lose=3)
+        self.assertEqual((len(waves), log["repeated"], len(chain["quotes"])), (3, 0, 48))
+
+    def test_spare_requests_get_no_waiting_time_of_their_own(self):
+        gw = fake_gateway(sec_def=self.LISTED, quotes={(600.0, "C"): "silent"})
+        specs = [types.SimpleNamespace(secType="OPT", strike=600.0, right=right, exchange="SMART", currency="USD", conId=0,
+                                       lastTradeDateOrContractMonth="20270115") for right in ("C", "P")]
+        started = time.monotonic()
+        holders = gw._snapshots(specs, window=5.0, spare=1)
+        self.assertLess(time.monotonic() - started, 2)
+        self.assertEqual([holder.timed_out for holder in holders], [True, False])
+        sent = [call[1] for call in snapshot_calls(gw)]
+        self.assertEqual([call[1] for call in gw._client.calls if call[0] == "cancelMktData"], sent[:1])
+
     def test_every_snapshot_is_one_shot_non_regulatory_without_generic_ticks(self):
         svc, gw, _c = chain_service(quotes={"STK": SPY_QUOTE, (600.0, "C"): "silent", (600.0, "P"): (200, "none")})
         svc.option_chain(q(symbol="SPY", strikes="12"))
@@ -2767,7 +2880,7 @@ class OptionChainTest(unittest.TestCase):
                     self.assertEqual(gw.calls, [])
                 self.assertEqual(call("/option-chain?symbol=SPY", token=None)[0], 401)
                 self.assertEqual(call("/health")[1]["optionQuotes"], enabled)
-                self.assertEqual(call("/health")[1]["version"], "1.14.0")
+                self.assertEqual(call("/health")[1]["version"], "1.14.1")
             finally:
                 server.shutdown()
                 server.server_close()

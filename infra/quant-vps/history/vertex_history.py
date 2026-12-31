@@ -76,6 +76,8 @@ strikes nearest the price from the list of all expiries together, and most of th
 code 200). Released together with 1.14.0.
 1.14.0 (card vertex-ticket-option-step-exchange): increments of an option leg in /order-market come from the rules of
 all its exchanges, not from the SMART rule, which says $0.01 at every price also for classes quoted in $0.05 or $0.10.
+1.14.1 (card vertex-history-first-wave-timeout-retry): /option-chain asks a contract that timed out once more, before
+strikes further away. Before, the 12 strikes nearest the price could stay without a quote when IB missed the first wave.
 
 Tests: python3 infra/quant-vps/history/test_vertex_history.py
 """
@@ -95,7 +97,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo
 
-VERSION = "1.14.0"
+VERSION = "1.14.1"
 SCHEMA = "vertex-history-bars-v2"
 MIN_CLIENT_VER = 163  # lowest ibapi.server_versions.MAX_CLIENT_VER accepted (10.30.1 has 187); older clients get wrong sizes
 # The client's UNSET_DECIMAL is Decimal(2**127 - 1); any size at or above this bound is "not set".
@@ -669,6 +671,21 @@ def nearest_strikes(strikes, price, count):
     """The `count` listed strikes nearest to price (ties: the lower strike first), ascending."""
     near = sorted(set(strikes), key=lambda strike: (abs(strike - price), strike))[:max(0, count)]
     return sorted(near)
+
+
+def next_option_wave(near, rows, missed):
+    """The contracts of the next snapshot wave as (asked again, new), both ascending: those that still need a request
+    at the OPTION_WAVE_STRIKES nearest strikes that have one. near: strikes, nearest the price first. rows: (strike,
+    right) -> row, one per contract asked so far. missed: contracts that timed out and may be asked once more. They
+    come before strikes further away, but only when IB has quoted another contract of this request: without any quote
+    (a chain that nobody quotes yet) the time goes to new strikes. A request that fits into one wave asks nothing
+    again: that wave waits until the budget ends."""
+    retry = len(near) > OPTION_WAVE_STRIKES and any(row["ask"] is not None for row in rows.values())
+    due = [(strike, right) for strike in near for right in ("C", "P")
+           if (strike, right) not in rows or (retry and (strike, right) in missed)]
+    strikes = list(dict.fromkeys(strike for strike, _right in due))[:OPTION_WAVE_STRIKES]
+    legs = sorted(leg for leg in due if leg[0] in strikes)
+    return [leg for leg in legs if leg in rows], [leg for leg in legs if leg not in rows]
 
 
 def underlying_price(quote):
@@ -3044,13 +3061,14 @@ class IbGateway:
         spec.multiplier, spec.tradingClass = definition["multiplier"] or "", definition["tradingClass"] or ""
         return spec
 
-    def _snapshots(self, specs, remaining=None, complete=option_quote_complete, window=None, holders=None):
+    def _snapshots(self, specs, remaining=None, complete=option_quote_complete, window=None, holders=None, spare=0):
         """One wave of one-shot market data snapshots, one QuoteSnapshot per spec in the same order (the given holders,
-        else new ones with `complete`). Waits until
-        every request is done: tickSnapshotEnd, a terminal error, or finished(). The wait is at most
-        window (default snapshot_wait) and never goes past the caller's budget; with less than OPTION_MIN_WINDOW of budget left
-        nothing is sent. Every send goes through option_limiter. Then the holders are popped; a request that is not done at that moment is marked
-        timed_out. cancelMktData goes only to the sent requests that are still open at IB: no tickSnapshotEnd
+        else new ones with `complete`). Waits until every request is done: tickSnapshotEnd, a terminal error, or
+        finished(). The wait is at most window (default snapshot_wait) and never goes past the caller's budget; with
+        less than OPTION_MIN_WINDOW of budget left nothing is sent. Every send goes through option_limiter. The first
+        `spare` requests get no waiting time of their own: the wave ends when the others are done, so a request that
+        stays silent again costs no time. Then the holders are popped; a request that is not done at that moment is
+        marked timed_out. cancelMktData goes only to the sent requests that are still open at IB: no tickSnapshotEnd
         and no error that IB addressed to that request id. So a request that completed on its prices is
         cancelled at once; a warning code does not close a request, and neither does a gateway loss reported for
         all requests. Always snapshot=True, regulatorySnapshot=False (a regulatory snapshot costs money) and no
@@ -3075,7 +3093,7 @@ class IbGateway:
             wait = self.snapshot_wait if window is None else window
             wait = wait if remaining is None else min(wait, remaining())
             end = time.monotonic() + max(0.0, wait)
-            for _req_id, _spec, holder in pending:
+            for _req_id, _spec, holder in pending[spare:]:
                 holder.done.wait(max(0.0, end - time.monotonic()))
         finally:
             still_open = []
@@ -3106,7 +3124,8 @@ class IbGateway:
         per call and put of the req["strikes"] listed strikes nearest the underlying price, in waves of
         OPTION_WAVE_STRIKES strikes, nearest first and one after the other. The next wave starts only with
         OPTION_MIN_WINDOW of budget left and when IB did not refuse the whole wave before it for the subscription;
-        strikes without a wave have no row. A failed option contract is reported in its row, not raised."""
+        strikes without a wave have no row. IB can miss contracts, also a whole wave, and quote them when they are asked
+        again: see next_option_wave. A failed option contract is reported in its row, not raised."""
         if req["expiry"] is not None and expiry_close_ts(req["expiry"]) <= self.clock():  # before any IB call
             raise IbError("expiry_not_listed", "expiry %s has passed its 16:00 New York close" % req["expiry"])
         self._connect()
@@ -3140,42 +3159,53 @@ class IbGateway:
         # wait ends a little late.
         list_wait = min(STRIKE_LIST_WAIT_SECONDS, STRIKE_LIST_WAIT_SECONDS if remaining is None
                         else remaining() - OPTION_MIN_WINDOW - STRIKE_LIST_MARGIN_SECONDS)
-        asked, listed = {}, None  # asked: strike -> its rows
+        # rows: (strike, right) -> its row; missed: contracts to ask once more; repeated: contracts asked twice
+        rows, missed, repeated, listed = {}, set(), set(), None
         while True:
             # The list of this expiry can arrive between two waves: from then on only its strikes count, also when the
             # New York day ends before the next wave.
-            listed = listed or self._listed_strikes(inst, info, definition, expiry, 0.0 if asked else list_wait)
+            listed = listed or self._listed_strikes(inst, info, definition, expiry, 0.0 if rows else list_wait)
             strikes = nearest_strikes(listed or definition["strikes"], price, count)
             if not strikes:
                 raise IbError("no_option_chain", "the option chain lists no strikes")
             near = sorted(strikes, key=lambda strike: (abs(strike - price), strike))
-            wave = sorted([strike for strike in near if strike not in asked][:OPTION_WAVE_STRIKES])
-            if not wave or (asked and remaining is not None and remaining() < OPTION_MIN_WINDOW):
+            again, new = next_option_wave(near, rows, missed)
+            legs = again + new
+            if not legs or (rows and remaining is not None and remaining() < OPTION_MIN_WINDOW):
                 break
             window = (None if len(near) <= OPTION_WAVE_STRIKES else
-                      OPTION_NEXT_WAVE_SECONDS if asked else OPTION_FIRST_WAVE_SECONDS)
-            legs = [(strike, right) for strike in wave for right in ("C", "P")]
+                      OPTION_NEXT_WAVE_SECONDS if rows else OPTION_FIRST_WAVE_SECONDS)
             try:
                 holders = self._snapshots([self._option_spec(inst, definition, expiry, strike, right)
                                            for strike, right in legs], remaining, self.option_complete,
-                                          window=window)
+                                          window=window, spare=len(again) if new else 0)
                 lost = next((h.error for h in holders if isinstance(h.error, IbError) and h.error.kind == "unavailable"),
                             None)
                 if lost is not None:
                     raise lost  # the gateway went away: not a per-contract problem
             except Exception as e:
-                if not asked:
+                if not rows:
                     raise
-                self.log("ib_option_wave_failed", symbol=req["symbol"], asked=len(asked), kind=type(e).__name__)
+                self.log("ib_option_wave_failed", symbol=req["symbol"], asked=len({strike for strike, _right in rows}),
+                         kind=type(e).__name__)
                 break  # the rows of the waves before are good
-            rows = [option_quote_row(strike, right, holder) for (strike, right), holder in zip(legs, holders)]
-            for row in rows:
-                asked.setdefault(row["strike"], []).append(row)
-            if all(row["error"] == "not_subscribed" for row in rows):
+            answers = [option_quote_row(strike, right, holder) for (strike, right), holder in zip(legs, holders)]
+            wave_quoted = any(row["ask"] is not None for row in answers)
+            missed.difference_update(again)
+            repeated.update(again)
+            for leg, row in zip(legs, answers):
+                if leg not in rows or row["error"] != "timeout" or rows[leg]["dataType"] is None:
+                    rows[leg] = row  # a second timeout does not remove the type IB reported before
+                # "frozen" without a price is an answer (see `complete` below), but not when the whole wave has no quote.
+                final = row["dataType"] == "frozen" and wave_quoted
+                if row["error"] == "timeout" and not final and leg not in repeated:
+                    missed.add(leg)
+            if all(row["error"] == "not_subscribed" for row in answers):
                 break
-        quotes = [row for strike in strikes for row in asked.get(strike, [])]
+        quotes = [rows[strike, right] for strike in strikes for right in ("C", "P") if (strike, right) in rows]
         self.log("ib_option_chain", symbol=req["symbol"], expiry=expiry, strikes=len(strikes),
-                 listed=None if listed is None else len(listed), snapshots=2 * len(asked) + 1)
+                 listed=None if listed is None else len(listed), snapshots=1 + len(rows) + len(repeated),
+                 repeated=len(repeated), recovered=sum(rows[leg]["ask"] is not None for leg in repeated))
         # Unlisted strikes among the asked ones took the place of listed ones further from the price.
         gaps = listed is None and len(strikes) == count and any(
             row["error"] == "no_security_definition" for row in quotes)
