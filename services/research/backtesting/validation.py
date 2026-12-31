@@ -39,11 +39,12 @@ from typing import Any
 from nautilus_backtest.bars import Bars, InputError, assert_columns, is_finite_number
 from nautilus_backtest.engine import ENGINE_ID, MODEL_VERSION, NautilusUnavailable, RunResult, run_signal_backtest
 from nautilus_backtest.sealed import sealed_plan
-from nautilus_backtest.signals import Compiled, RunOptions, realized_volatility, rolling_mean
+from nautilus_backtest.signals import Compiled, RunOptions, plan_run, realized_volatility, rolling_mean
 from strategies.gann_bar_extremes.metrics import benjamini_hochberg
-from strategies.gate_profiles import EquityCostStressInput, evaluate_strategy_family_gate, get_gate_profile
+from strategies.gate_profiles import STRATEGY_FAMILY_IDS, EquityCostStressInput, evaluate_strategy_family_gate
 
 from .optimizer import (
+    MAX_FOLDS,
     MAX_PBO_WORK,
     ChoiceParam,
     Objective,
@@ -220,6 +221,20 @@ def _late(compiled: Compiled) -> Compiled:
                                     for name, values in _columns(compiled).items()})
 
 
+def _with_all_distances(cases: Mapping[str, _Case]) -> dict[str, _Case]:
+    """A python rule that never enters has no stop or target column. It gets an empty one when other cases have it,
+    so that it can still be joined with them."""
+    needed = {name for case in cases.values() for name in ("stop_distance", "target_distance")
+              if getattr(case.compiled, name) is not None}
+    filled = {}
+    for key, case in cases.items():
+        size = len(case.compiled.signals)
+        missing = {name: (math.nan,) * size for name in needed if getattr(case.compiled, name) is None}
+        joinable = missing and 1 not in case.compiled.signals
+        filled[key] = replace(case, compiled=replace(case.compiled, **missing)) if joinable else case
+    return filled
+
+
 def _constants(case: _Case) -> tuple:
     """What must be equal in all cases, so that their decisions can be joined into one run."""
     management = dict(case.compiled.management or {})
@@ -248,7 +263,29 @@ def _whole(name: str, value: Any, low: int) -> int:
     return value
 
 
-def _settings(values: Mapping[str, Any], size: int) -> Settings:
+def _bars(columns: Any) -> Bars:
+    """The bars of the request: whole columns of prices above 0 that belong together, times in order."""
+    try:
+        bars = Bars.from_columns(columns)
+    except (AttributeError, KeyError, TypeError, ValueError) as error:
+        raise InputError("bars needs the number lists t, o, h, l and c, and optionally v") from error
+    size = assert_columns(bars)
+    if bars.v is not None and len(bars.v) != size:
+        raise InputError("Bar columns must have equal length")
+    for index in range(size):
+        prices = (bars.o[index], bars.h[index], bars.l[index], bars.c[index])
+        if not all(math.isfinite(price) and price > 0 for price in prices):
+            raise InputError(f"Bar {index} needs four prices above 0")
+        if prices[1] < max(prices) or prices[2] > min(prices):
+            raise InputError(f"Bar {index} has a price outside its low and high")
+        if not math.isfinite(bars.t[index]) or (index and bars.t[index] <= bars.t[index - 1]):
+            raise InputError("Bar times must be strictly increasing")
+    return bars
+
+
+def _settings(values: Any, size: int) -> Settings:
+    if not isinstance(values, Mapping):
+        raise InputError("settings must be an object")
     unknown = set(values) - {item.name for item in fields(Settings)}
     if unknown:
         raise InputError(f"Unknown settings: {', '.join(sorted(unknown))}")
@@ -260,6 +297,8 @@ def _settings(values: Mapping[str, Any], size: int) -> Settings:
         raise InputError(f"warmupBars must be at most the {size} bars")
     if settings.trainBars + 2 * settings.testBars > size:
         raise InputError(f"{size} bars are too few: one train window and two test windows are needed")
+    if (size - settings.trainBars) // settings.testBars > MAX_FOLDS:
+        raise InputError(f"testBars is too small: at most {MAX_FOLDS} test windows")
     return settings
 
 
@@ -269,9 +308,9 @@ def _prior(value: Any) -> tuple[int, float]:
     count, variance = _whole("priorTrials.count", value["count"], 0), value["sharpeVariance"]
     if count == 0 and variance is None:
         return 0, 0.0
-    # Without the variance the earlier trials would not raise the luck level: a silent mistake.
-    if not is_finite_number(variance) or variance < 0:
-        raise InputError("priorTrials.sharpeVariance must be a number of at least 0 (null only when count is 0)")
+    # Without a variance the earlier trials would not raise the luck level: a silent mistake.
+    if not is_finite_number(variance) or variance <= 0:
+        raise InputError("priorTrials.sharpeVariance must be a number above 0 (null only when count is 0)")
     return count, float(variance)
 
 
@@ -279,8 +318,9 @@ def _specs(cases: Any) -> dict[str, dict]:
     if not isinstance(cases, list) or not cases:
         raise InputError("cases must be a list of at least one parameter set")
     if any(not isinstance(case, Mapping) or not isinstance(case.get("id"), str) or not case["id"]
-           or not isinstance(case.get("spec"), Mapping) for case in cases):
-        raise InputError("Each case needs a text id and a spec")
+           or not isinstance(case.get("spec"), Mapping) or not isinstance(case["spec"].get("rule"), Mapping)
+           for case in cases):
+        raise InputError("Each case needs a text id and a spec with a rule")
     specs = {case["id"]: dict(case["spec"]) for case in cases}
     if len(specs) != len(cases):
         raise InputError("Case ids must be unique")
@@ -290,9 +330,26 @@ def _specs(cases: Any) -> dict[str, dict]:
         cost = spec.get("costBps")
         if not is_finite_number(cost) or not 1 <= cost <= MAX_COST_BPS:
             raise InputError(f"Case {name}: costBps must be from 1 to {MAX_COST_BPS}; a run without costs proves nothing")
+        capital = spec.get("initialCapital")
+        if capital is not None and not (is_finite_number(capital) and capital > 0):
+            raise InputError(f"Case {name}: initialCapital must be above 0")
         if spec.get("costs") is not None:
             raise InputError(f"Case {name}: validation uses costBps; a cost profile is not supported yet")
     return specs
+
+
+def _check_warmup(bars: Bars, specs: Mapping[str, dict], settings: Settings) -> None:
+    """A play-forward path starts after `warmupBars` real bars: fewer than an indicator needs would hide trades.
+    A python rule does not say what it needs."""
+    warmup = bars.window(len(bars) - settings.warmupBars, len(bars))
+    for name, spec in specs.items():
+        if spec["rule"].get("kind") == "python":
+            continue
+        plan_run(bars, spec)  # an error here is a fault of the rule, not of the warm-up
+        try:
+            plan_run(warmup, spec)
+        except InputError as error:
+            raise InputError(f"warmupBars is too small for case {name}: {error}") from error
 
 
 # ---------------------------------------------------------------- report parts
@@ -412,12 +469,13 @@ def _gate(request: Mapping[str, Any], run: RunResult, bars: Bars, numbers: Mappi
     wins, losses = [value for value in returns if value > 0], [-value for value in returns if value < 0]
     size = len(run.equity)
     marks = [run.equity[round(part * (size - 1) / GATE_FOLDS)] for part in range(GATE_FOLDS + 1)]
-    period, overfitting, regimes = numbers["outOfSample"], numbers["overfitting"], numbers["regimes"]
+    period, overfitting = numbers["outOfSample"], numbers["overfitting"]
+    traded_regimes = sum(row["trades"] > 0 for row in numbers["regimes"])
     fall = -period["maxDrawdown"]
     report = evaluate_strategy_family_gate(
         family=request["family"], seed=f"{request['name']}:{numbers['settings']['seed']}",
         trades_total=numbers["finalCase"]["trades"], trades_oos=len(run.trades),
-        regimes_covered=sum(row["trades"] > 0 for row in regimes), regime_split_validated=len(regimes) > 1,
+        regimes_covered=traded_regimes, regime_split_validated=traded_regimes > 1,
         oos_returns=returns, oos_max_drawdown=period["maxDrawdown"], trials_total=overfitting["trials"],
         years_covered=(bars.t[-1] - bars.t[0]) / YEAR_MS, bars_count=len(bars), oos_sharpe=period["sharpe"],
         calmar=period["annualReturn"] / fall if fall > 0 else None,
@@ -444,30 +502,29 @@ def _hash(value: Any) -> str:
 # ---------------------------------------------------------------- the command
 
 
-def validate(request: Mapping[str, Any]) -> dict:
+def validate(request: Any) -> dict:
     """The complete report of one request. Raises InputError (SealError for the strategy process)."""
+    if not isinstance(request, Mapping):
+        raise InputError("The request must be an object")
     unknown = set(request) - {"name", "family", "bars", "cases", "priorTrials", "settings"}
     if unknown:
         raise InputError(f"Unknown request fields: {', '.join(sorted(unknown))}")
     if not isinstance(request.get("name"), str) or not request["name"]:
         raise InputError("The request needs a name")
-    try:
-        get_gate_profile(request.get("family"))
-    except (KeyError, ValueError) as error:
-        raise InputError(f"Unknown strategy family: {request.get('family')!r}") from error
-    try:
-        bars = Bars.from_columns(request["bars"])
-    except (AttributeError, KeyError, TypeError, ValueError) as error:
-        raise InputError("bars needs the number lists t, o, h, l and c, and optionally v") from error
-    size = assert_columns(bars)
+    if request.get("family") not in STRATEGY_FAMILY_IDS:
+        raise InputError(f"Unknown strategy family: {request.get('family')!r}")
+    bars = _bars(request.get("bars"))
+    size = len(bars)
     settings = _settings(request.get("settings") or {}, size)
     specs = _specs(request.get("cases"))
     prior = _prior(request.get("priorTrials"))
+    _check_warmup(bars, specs, settings)
     per_year = (size - 1) / ((bars.t[-1] - bars.t[0]) / YEAR_MS)
 
     # Fresh interpreters: Nautilus is not safe after a fork.
     with ProcessPoolExecutor(settings.workers, mp_context=multiprocessing.get_context("spawn")) as pool:
-        cases = dict(zip(specs, pool.map(_sealed_case, [(bars, spec) for spec in specs.values()]), strict=True))
+        cases = _with_all_distances(
+            dict(zip(specs, pool.map(_sealed_case, [(bars, spec) for spec in specs.values()]), strict=True)))
         first_case = next(iter(cases.values()))
         if any(_constants(case) != _constants(first_case) for case in cases.values()):
             raise InputError("Cases may differ in their decisions only: percent stops, sizing, costs, side and the "
@@ -511,7 +568,7 @@ def validate(request: Mapping[str, Any]) -> dict:
                                     "sharpe": _annual_sharpe(_returns(test_bars.c), per_year)}},
         "stress": {"doubleCost": _period(double, test_bars, per_year), "oneBarLate": _period(late, test_bars, per_year)},
         "overfitting": _overfitting(cases, prior, per_year),
-        "otherCasesThatHold": sum(value >= half for value in others) / len(others) if others and half > 0 else 0.0,
+        "otherCasesThatHold": (sum(value >= half for value in others) / len(others) if half > 0 else 0.0) if others else None,
         "regimes": _grouped(base, _regime_labels(bars)[first:end], per_year),
         "years": _grouped(base, [_day(time)[:4] for time in test_bars.t], per_year),
         "playForward": play,

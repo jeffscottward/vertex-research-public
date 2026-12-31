@@ -128,6 +128,15 @@ def test_cases_with_other_constants_cannot_be_joined():
     assert first.compiled.management["trail"]["atr"] == (1.0, 2.0)
 
 
+def test_a_case_without_entries_can_be_joined_with_a_case_that_has_stops():
+    stops = _case([0.0, 0.0], [1, 0])
+    stops = validation.replace(stops, compiled=validation.replace(stops.compiled, stop_distance=(1.0, 1.0)))
+    filled = validation._with_all_distances({"stops": stops, "never": _case([0.0, 0.0]), "no-stop": _case([0.0, 0.0], [1, 0])})
+    assert validation._constants(filled["never"]) == validation._constants(filled["stops"])
+    assert all(math.isnan(value) for value in filled["never"].compiled.stop_distance)
+    assert validation._constants(filled["no-stop"]) != validation._constants(filled["stops"])
+
+
 def test_regime_labels_use_earlier_bars_only():
     rng = random.Random(1)
     closes = [100.0]
@@ -269,30 +278,69 @@ def test_a_cheating_case_stops_the_command():
         validation.validate(_request(cases=[cheat]))
 
 
+def _spec(**fields) -> dict:
+    return {"rule": {"kind": "python", "source": "def decide(h): pass"}, "costBps": 5, **fields}
+
+
+def _changed_bars(**columns) -> dict:
+    return {**SPY, **{name: [value, *SPY[name][1:]] for name, value in columns.items()}}
+
+
+SMA = {"rule": {"kind": "smaCross", "fast": 5, "slow": 60}, "costBps": 5, "stopLossPct": 0, "takeProfitPct": 0}
+
+
 @pytest.mark.parametrize(("changes", "message"), [
     ({"extra": 1}, "Unknown request fields: extra"),
     ({"name": ""}, "needs a name"),
     ({"family": "none"}, "Unknown strategy family"),
+    ({"family": ["swing-mean-reversion"]}, "Unknown strategy family"),
     ({"priorTrials": None}, "priorTrials needs count"),
     ({"priorTrials": {"count": -1, "sharpeVariance": None}}, "priorTrials.count"),
-    ({"priorTrials": {"count": 1, "sharpeVariance": -1}}, "priorTrials.sharpeVariance"),
+    ({"priorTrials": {"count": 1, "sharpeVariance": 0}}, "sharpeVariance must be a number above 0"),
     ({"priorTrials": {"count": 1, "sharpeVariance": None}}, "null only when count is 0"),
     ({"bars": {"t": [1, 2]}}, "bars needs the number lists"),
     ({"bars": None}, "bars needs the number lists"),
+    ({"bars": _changed_bars(c=None)}, "Bar 0 needs four prices above 0"),
+    ({"bars": _changed_bars(o=-1)}, "Bar 0 needs four prices above 0"),
+    ({"bars": _changed_bars(h=1)}, "Bar 0 has a price outside"),
+    ({"bars": _changed_bars(t=SPY["t"][5])}, "strictly increasing"),
+    ({"bars": {**SPY, "v": [1]}}, "equal length"),
+    ({"settings": [1]}, "settings must be an object"),
     ({"settings": {"folds": 3}}, "Unknown settings: folds"),
     ({"settings": {"trainBars": 450}}, "too few"),
-    ({"settings": {"trainBars": 100, "testBars": 50, "warmupBars": 900}}, "warmupBars"),
+    ({"settings": {"trainBars": 50, "testBars": 5, "warmupBars": 9}}, None),
+    ({"settings": {"trainBars": 100, "testBars": 50, "warmupBars": 900}}, "warmupBars must be at most"),
     ({"settings": {"trainBars": 1.5}}, "trainBars must be a whole number"),
+    ({"settings": {"trainBars": 200, "testBars": 100, "warmupBars": 59}, "cases": [{"id": "a", "spec": SMA}]},
+     "warmupBars is too small for case a"),
     ({"cases": []}, "at least one parameter set"),
     ({"cases": [{"id": "a"}]}, "text id and a spec"),
-    ({"cases": [{"id": "a", "spec": {"costBps": 5}}] * 2}, "unique"),
-    ({"cases": [{"id": str(at), "spec": {"costBps": 5}} for at in range(400)]}, "At most 388 cases"),
-    ({"cases": [{"id": "a", "spec": {"costBps": 0}}]}, "proves nothing"),
-    ({"cases": [{"id": "a", "spec": {"costBps": 5, "costs": {"capital": 1}}}]}, "cost profile"),
+    ({"cases": [{"id": "a", "spec": _spec(rule="x")}]}, "a spec with a rule"),
+    ({"cases": [{"id": "a", "spec": _spec()}] * 2}, "unique"),
+    ({"cases": [{"id": str(at), "spec": _spec()} for at in range(400)]}, "At most 388 cases"),
+    ({"cases": [{"id": "a", "spec": _spec(costBps=0)}]}, "proves nothing"),
+    ({"cases": [{"id": "a", "spec": _spec(initialCapital=-5)}]}, "initialCapital must be above 0"),
+    ({"cases": [{"id": "a", "spec": _spec(costs={"capital": 1})}]}, "cost profile"),
 ])
-def test_input_errors(changes, message):
+def test_input_errors(changes, message, monkeypatch):
+    # No case may start before the whole request is checked.
+    def started(*_arguments, **_options):
+        raise AssertionError("started")
+
+    monkeypatch.setattr(validation, "ProcessPoolExecutor", started)
+    if message is None:  # 90 test windows are allowed
+        with pytest.raises(AssertionError, match="started"):
+            validation.validate(_request(**changes))
+        return
     with pytest.raises(InputError, match=message):
         validation.validate(_request(**changes))
+
+
+def test_too_many_windows_and_a_request_that_is_no_object():
+    with pytest.raises(InputError, match="at most 100 test windows"):
+        validation._settings({"trainBars": 50, "testBars": 5, "warmupBars": 9}, 556)
+    with pytest.raises(InputError, match="must be an object"):
+        validation.validate([1])
 
 
 def test_command_exit_status(tmp_path, monkeypatch, capsys):

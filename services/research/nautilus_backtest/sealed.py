@@ -30,7 +30,6 @@ from .bars import (
     StrategyUnsupportedError,
     assert_columns,
     assert_params,
-    is_finite_number,
 )
 from .signals import INTRADAY_GAP_MS, Compiled, RunOptions, plan_run
 
@@ -41,6 +40,7 @@ DATA_ACCESS = ("full", "sealed")
 CHILD = Path(__file__).with_name("sealed_child.py")
 MAX_BARS = 20_000
 MAX_SOURCE = 100_000
+MAX_DISTANCE = 100  # times the close; far larger numbers are outside the price range of Nautilus
 DECISION_TIMEOUT = 60.0
 START_TIMEOUT = 60.0
 READ_SIZE = 65_536
@@ -135,8 +135,10 @@ class _Strategy:
                 if left <= 0 or not self.bars.select(left):
                     raise SealError(f"The strategy did not take its input in time {where}")
                 data = data[os.write(self.process.stdin.fileno(), data):]
-        except BrokenPipeError as error:
-            raise SealError(f"The strategy process ended {where}") from error
+        except BrokenPipeError:
+            # The process has ended. Its last line says why (receive raises), or there is none ("ended").
+            self.receive(where)
+            raise SealError(f"The strategy process ended {where}") from None
 
     def receive(self, where: str, timeout: float | None = None) -> dict:
         """The next reply line. Every failure names the bar."""
@@ -154,7 +156,7 @@ class _Strategy:
         line, self.pending = self.pending.split(b"\n", 1)
         try:
             message = json.loads(line)
-        except ValueError as error:
+        except (ValueError, RecursionError) as error:
             raise SealError(f"The strategy wrote an unreadable answer {where}") from error
         if not isinstance(message, dict):
             raise SealError(f"The strategy wrote an unreadable answer {where}")
@@ -163,36 +165,52 @@ class _Strategy:
         return message
 
 
+def _number(value: Any) -> bool:
+    """None, or a number that fits a float (NaN is a value that a rule does not have yet)."""
+    if value is None:
+        return True
+    if type(value) not in (int, float):
+        return False
+    try:
+        float(value)
+    except OverflowError:
+        return False
+    return True
+
+
 def _checked(message: dict, index: int, where: str) -> dict:
     """The decision of bar `index`, or an error when the record is not exactly that."""
     decision = {name: message.get(name) for name in FIELDS}
-    numbers = (decision["stop"], decision["target"], decision["leverage"], decision["trailAtr"])
     if (set(message) != {"i", *FIELDS} or message["i"] != index
             or type(decision["signal"]) is not int or decision["signal"] not in (-1, 0, 1)
             or type(decision["exit"]) is not int or decision["exit"] not in (0, 1)
-            or any(value is not None and type(value) not in (int, float) for value in numbers)):
+            or not all(_number(decision[name]) for name in ("stop", "target", "leverage", "trailAtr"))):
         raise SealError(f"The strategy wrote a wrong decision record {where}")
     return decision
+
+
+def _check_distances(decision: dict, given: dict[str, bool], close: float, where: str) -> None:
+    """The stop and target of a python rule: a sensible distance, and on every entry or on none (`given`: what
+    the first entry did). The engine would skip an entry without a distance that other entries have."""
+    if decision["signal"] != 1:
+        return
+    for name in ("stop", "target"):
+        value = decision[name]
+        if value is not None and not 0 < value <= MAX_DISTANCE * close:
+            raise SealError(f"The {name} distance must be above 0 and at most {MAX_DISTANCE} times the close {where}")
+        if given.setdefault(name, value is not None) != (value is not None):
+            raise SealError(f"Every entry of a python rule gives a {name} distance, or none does: different {where}")
 
 
 def _series(decisions: list[dict], name: str) -> tuple[float, ...]:
     return tuple(math.nan if item[name] is None else float(item[name]) for item in decisions)
 
 
-def _python_compiled(decisions: list[dict]) -> Compiled:
-    """Decisions of a python rule. An entry without a distance that other entries give is an error: the
-    engine would skip it without a word."""
-    entries = [item for item in decisions if item["signal"] == 1]
-    distances = {}
-    for name in ("stop", "target"):
-        given = [is_finite_number(item[name]) and item[name] > 0 for item in entries]
-        if any(given) and not all(given):
-            raise SealError(f"Every entry of a python rule needs a {name} distance above 0, or none does")
-        if not any(given) and any(item[name] is not None for item in entries):
-            raise SealError(f"The {name} distance of a python rule must be a number above 0")
-        distances[name] = _series(decisions, name) if any(given) else None
+def _python_compiled(decisions: list[dict], given: Mapping[str, bool]) -> Compiled:
+    """Decisions of a python rule. Distances of other bars than entries mean nothing to the engine."""
     return Compiled(signals=tuple(item["signal"] for item in decisions), exits=None,
-                    stop_distance=distances["stop"], target_distance=distances["target"])
+                    stop_distance=_series(decisions, "stop") if given.get("stop") else None,
+                    target_distance=_series(decisions, "target") if given.get("target") else None)
 
 
 def _changed(full: Compiled, sealed: Compiled) -> int:
@@ -245,7 +263,8 @@ def sealed_plan(bars: Bars, spec: Mapping[str, Any],
             full, options = plan_run(bars, bars_only)
         except (SectorQuadrantDataError, StrategyUnsupportedError) as error:
             raise InputError(f"A sealed run gives the strategy bars only: {error}") from error
-    decisions = []
+    decisions: list[dict] = []
+    given: dict[str, bool] = {}
     digest = hashlib.sha256()
     strategy = _Strategy(timeout)
     try:
@@ -258,11 +277,13 @@ def sealed_plan(bars: Bars, spec: Mapping[str, Any],
                    None if bars.v is None else bars.v[index]]
             strategy.send({"i": index, "bar": bar}, where)
             decision = _checked(strategy.receive(where), index, where)
+            if python:
+                _check_distances(decision, given, bars.c[index], where)
             decisions.append(decision)
             digest.update(json.dumps(decision, sort_keys=True).encode())
     finally:
         strategy.close()
-    compiled = _python_compiled(decisions) if python else _rule_compiled(full, decisions)
+    compiled = _python_compiled(decisions, given) if python else _rule_compiled(full, decisions)
     proof = {"protocol": PROTOCOL, "decisions": size, "decisionsSha256": digest.hexdigest(),
              "changedByLaterBars": None if python else _changed(full, compiled)}
     return compiled, options, proof

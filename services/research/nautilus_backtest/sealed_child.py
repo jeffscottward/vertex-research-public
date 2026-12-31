@@ -3,8 +3,8 @@
 The process gets one bar per line on stdin and answers one decision per line on stdout. The parent
 writes bar N+1 only after it has stored the decision for bar N, so a later bar is not in this
 process and not in the pipe. Before the strategy code is loaded, the process gives up every system
-call except those for memory, time, random numbers and its two pipes (a Linux seccomp filter that
-nobody can remove), and proves it. So the strategy cannot open a file, a socket or shared memory,
+call except those for memory, random numbers and its two pipes (a Linux seccomp filter that nobody
+can remove), and proves it. So the strategy cannot open a file, a socket or shared memory,
 read another process, start a program, or leave a note for a later run.
 
   child  {"sealed": 1}                                  the seal is active
@@ -21,6 +21,7 @@ import io
 import json
 import os
 import platform
+import signal
 import socket
 import sys
 from pathlib import Path
@@ -37,17 +38,17 @@ FILL_MAX = 4096
 STRATEGY_MODULES = ("bisect", "collections", "datetime", "functools", "heapq", "itertools", "math", "operator",
                     "random", "statistics", "_strptime")
 
-PR_SET_NO_NEW_PRIVS, PR_SET_SECCOMP, SECCOMP_MODE_FILTER = 38, 22, 2
+PR_SET_PDEATHSIG, PR_SET_NO_NEW_PRIVS, PR_SET_SECCOMP, SECCOMP_MODE_FILTER = 1, 38, 22, 2
 LOAD, JUMP_EQUAL, RETURN = 0x20, 0x15, 0x06  # classic BPF: load a word, jump if equal, return
 KILL, DENY, ALLOW = 0x8000_0000, 0x0005_0000 | errno.EPERM, 0x7FFF_0000
 NUMBER_AT, ARCH_AT = 0, 4  # struct seccomp_data
 # machine -> (audit architecture, allowed system calls): read, write, mmap, mprotect, munmap, brk, mremap,
 # madvise, rt_sigaction, rt_sigprocmask, rt_sigreturn, sigaltstack, restart_syscall, futex, sched_yield,
-# clock_gettime, gettimeofday, getrandom, exit, exit_group.
+# getrandom, exit, exit_group. (time.time() works without a system call; the clocks of other processes do not.)
 SYSTEM_CALLS = {
-    "x86_64": (0xC000_003E, (0, 1, 9, 10, 11, 12, 25, 28, 13, 14, 15, 131, 219, 202, 24, 228, 96, 318, 60, 231)),
-    "aarch64": (0xC000_00B7, (63, 64, 222, 226, 215, 214, 216, 233, 134, 135, 139, 132, 128, 98, 124, 113, 169, 278,
-                              93, 94)),
+    "x86_64": (0xC000_003E, (0, 1, 9, 10, 11, 12, 25, 28, 13, 14, 15, 131, 219, 202, 24, 318, 60, 231)),
+    "aarch64": (0xC000_00B7, (63, 64, 222, 226, 215, 214, 216, 233, 134, 135, 139, 132, 128, 98, 124, 278, 93,
+                              94)),
 }
 
 
@@ -76,7 +77,9 @@ def _install_filter() -> None:
     instructions = (_Instruction * len(rows))(*(_Instruction(*row) for row in rows))
     program = _Program(len(rows), instructions)
     libc = ctypes.CDLL(None, use_errno=True)
-    if (libc.prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0
+    # The kernel ends this process when the parent dies, also in the middle of a decision.
+    if (libc.prctl(PR_SET_PDEATHSIG, signal.SIGKILL, 0, 0, 0) != 0
+            or libc.prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0
             or libc.prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, ctypes.byref(program), 0, 0) != 0):
         raise SealBroken(f"the kernel refused the system-call filter ({os.strerror(ctypes.get_errno())})")
 

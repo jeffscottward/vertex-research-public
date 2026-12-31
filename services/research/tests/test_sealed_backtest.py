@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from dataclasses import replace
 from pathlib import Path
 
@@ -74,6 +75,7 @@ CHEATS = {
                       " ctypes.get_errno()))\n", "ValueError: (-1, 1)"),
     "shared-memory": (NATIVE + "    raise ValueError((libc.shmget(77, 4096, 0o1600), ctypes.get_errno()))\n",
                       "ValueError: (-1, 1)"),
+    "clock-of-the-parent": ("import os, time\ndef decide(h):\n    time.clock_gettime(~os.getppid() << 3 | 2)\n", "PermissionError"),
     "undo-the-seal": (NATIVE + "    raise ValueError((libc.prctl(22, 0, 0, 0, 0), ctypes.get_errno()))\n",
                       "ValueError: (-1, 1)"),
 }
@@ -133,6 +135,7 @@ def decide(h):
     ("import os\ndef decide(h):\n    os.write(1, b'{\"i\":0,\"signal\":1,\"exit\":0,\"stop\":null,\"target\":null,"
      "\"leverage\":null,\"trailAtr\":null}\\n')\n", "(before it got the bar|wrong decision record at bar 1)"),
     ("import os\ndef decide(h):\n    os.write(1, b'?\\n')\n", "unreadable answer at bar 0"),
+    ("import os\ndef decide(h):\n    os.write(1, b'[' * 60000 + b'\\n')\n", "unreadable answer at bar 0"),
     ("import os\ndef decide(h):\n    os.write(1, b'x' * 70000)\n", "wrote too much at bar 0"),
     ("import os\ndef decide(h):\n    os._exit(0) if len(h) == 4 else None\n", "ended at bar 3"),
     ("def decide(h):\n    while len(h) == 3:\n        pass\n", "did not answer in time at bar 2"),
@@ -144,13 +147,41 @@ def decide(h):
     ("def decide(h):\n    return 'buy'\n", "decide must return"),
     ("def decide(h):\n    return {'signal': 'enter', 'size': 2}\n", "decide must return"),
     ("def decide(h):\n    return {'signal': 'enter', 'stop': 'x'}\n", "wrong decision record at bar 0"),
-    ("def decide(h):\n    return {'signal': 'enter', 'stop': 1.0 if len(h) < 3 else None}\n", "needs a stop distance"),
-    ("def decide(h):\n    return {'signal': 'enter', 'target': -1.0}\n", "target distance of a python rule"),
+    ("def decide(h):\n    return {'signal': 'enter', 'stop': 1.0 if len(h) < 3 else None}\n", "gives a stop distance, or none does: different at bar 2"),
+    ("def decide(h):\n    return {'signal': 'enter', 'target': -1.0}\n", "target distance must be above 0 and at most 100 times the close at bar 0"),
+    ("def decide(h):\n    return {'signal': 'enter', 'stop': 1e30}\n", "stop distance must be above 0"),
+    ("def decide(h):\n    return {'signal': 'enter', 'stop': float('nan')}\n", "stop distance must be above 0"),
+    ("def decide(h):\n    return {'signal': None, 'stop': 10**400}\n", "wrong decision record at bar 0"),
     ("answer = 1\n", "must define decide"),
 ])
 def test_a_broken_strategy_names_the_bar(source, message):
     with pytest.raises(SealError, match=message):
         sealed_plan(Bars.from_columns(_columns()), _python(source), timeout=1.0)
+
+
+def test_the_strategy_process_ends_with_its_parent():
+    program = f"""
+import sys
+sys.path.insert(0, {str(RESEARCH)!r})
+from nautilus_backtest.bars import Bars
+from nautilus_backtest.sealed import sealed_plan
+flat = (1.0, 1.0)
+rule = {{"kind": "python", "source": "def decide(h):\\n    while True: pass"}}
+sealed_plan(Bars((86400000.0, 172800000.0), flat, flat, flat, flat), {{"rule": rule, "costBps": 5}})
+"""
+    parent = subprocess.Popen([sys.executable, "-B", "-c", program])
+    children = Path(f"/proc/{parent.pid}/task/{parent.pid}/children")
+    deadline = time.monotonic() + 20
+    while not (child := children.read_text().split()):
+        assert time.monotonic() < deadline
+        time.sleep(0.05)
+    time.sleep(1)  # the strategy is in its endless loop
+    assert Path(f"/proc/{child[0]}").exists()
+    parent.kill()
+    parent.wait()
+    while Path(f"/proc/{child[0]}").exists():
+        assert time.monotonic() < deadline
+        time.sleep(0.05)
 
 
 def test_the_strategy_gets_the_bars_so_far_and_may_print():
@@ -194,6 +225,42 @@ def test_sealed_decisions_equal_the_existing_path(case):
     assert _key(compiled) == _key(full)
     assert sealed_options == options
     assert proof["changedByLaterBars"] == 0
+
+
+def _definition(left: dict, op: str, value: float, **blocks) -> dict:
+    return {"version": 1, "name": "case", "side": "long", "sizing": {"mode": "allIn"},
+            "entry": {"all": [{"left": left, "op": op, "right": {"type": "const", "value": value}}]},
+            "exit": {"any": [{"left": {"type": "price", "field": "close"}, "op": "<",
+                              "right": {"type": "indicator", "name": "sma", "length": 10}}]}, **blocks}
+
+
+def _indicator(name: str, length: int = 14) -> dict:
+    return {"type": "indicator", "name": name, "length": length}
+
+
+# Rule fields and indicators that no daily golden case has.
+MORE = {
+    "volTarget": _definition(_indicator("rsi"), ">", 50, sizing={"mode": "volTarget", "targetPct": 10, "length": 20,
+                                                                "maxLeverage": 2}),
+    "short": _definition(_indicator("rsi"), "<", 50, side="short", stopLoss={"kind": "atr", "length": 14, "multiple": 2}),
+    "adx": _definition(_indicator("adx"), ">", 20),
+    "rvol": _definition(_indicator("rvol", 20), ">", 1),
+    "zscore": _definition(_indicator("zscore", 20), "<", -1),
+    "realizedVol": _definition(_indicator("realizedVol", 20), "<", 15),
+    "math": _definition({"type": "math", "op": "sub", "left": _indicator("sma", 5), "right": _indicator("ema", 30)}, ">", 0),
+}
+
+
+@pytest.mark.parametrize("name", MORE)
+def test_more_rules_equal_the_existing_path(name):
+    spec = {"rule": {"kind": "dsl", "definition": MORE[name]}, "costBps": 5}
+    bars = BARS["SPY"].window(0, 200)
+    full, options = plan_run(bars, spec)
+    compiled, sealed_options, _ = sealed_plan(bars, spec)
+    assert 1 in full.signals
+    assert (full.leverage is not None) == (name == "volTarget")
+    assert (full.stop_distance is not None) == (name == "short")
+    assert (_key(compiled), sealed_options) == (_key(full), options)
 
 
 def test_look_ahead_in_the_existing_path_is_counted(monkeypatch):
@@ -243,6 +310,24 @@ def test_a_strategy_that_does_not_read_its_pipe_is_stopped(monkeypatch, tmp_path
         sealed_plan(Bars.from_columns(_columns()), _python(f"def decide(h): pass\n{long}"), timeout=0.5)
 
 
+def test_the_reason_of_an_early_end_is_not_lost(monkeypatch, tmp_path):
+    # The process fails before the parent writes bar 0: the write breaks, the reason is still in the reply pipe.
+    child = tmp_path / "child.py"
+    child.write_text("import os\nprint('{\"sealed\": 1}', flush=True)\ninput()\n"
+                     "print('{\"error\": \"SyntaxError: no\"}', flush=True)\nos._exit(0)\n")
+    monkeypatch.setattr(sealed, "CHILD", child)
+    send = sealed._Strategy.send
+
+    def later(self, message, where):
+        if "bar" in message:
+            self.process.wait()
+        send(self, message, where)
+
+    monkeypatch.setattr(sealed._Strategy, "send", later)
+    with pytest.raises(SealError, match="stopped at bar 0: SyntaxError: no"):
+        sealed_plan(Bars.from_columns(_columns()), _python("def decide(h): pass"))
+
+
 def test_too_many_bars(monkeypatch):
     monkeypatch.setattr(sealed, "MAX_BARS", 3)
     with pytest.raises(InputError, match="at most 3 bars"):
@@ -258,6 +343,13 @@ def test_a_process_without_a_seal_gets_no_bar(monkeypatch, tmp_path):
 
 
 # ---------------------------------------------------------------- the engine
+
+
+@needs_nautilus
+@pytest.mark.parametrize("distance", ["h.c[-1] * 100", "1e-9"])
+def test_the_engine_takes_every_distance_that_the_checks_allow(distance):
+    source = f"def decide(h):\n    return {{'signal': 'enter', 'stop': {distance}, 'target': {distance}}}\n"
+    assert engine.run_spec(BARS["SPY"].window(0, 30), _python(source)).stats["trades"] > 0
 
 
 @needs_nautilus
