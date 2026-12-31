@@ -12,12 +12,14 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from strategies.stoploss_premium.options import LEG_COMMISSION
+from strategies.stoploss_premium.real_quotes import OptionQuote
 
 from .store import Store, dte
-from .structures import Builder, Structure, payoff, payoff_range
+from .structures import MAX_SPREAD_RATIO, Builder, Structure, middle, payoff, payoff_range
 
 RISK_SHARE = 0.01
 OWNER_EXIT_SESSIONS = 3
+STUB_SPREAD = 0.50  # USD: a wider quote that is also wider than half its mid is no price
 
 
 @dataclass(frozen=True)
@@ -80,10 +82,17 @@ class Trade:
         return RISK_SHARE * self.net(cost) / self.max_loss
 
 
+def executable(quote: OptionQuote) -> bool:
+    """False for a stub quote such as 0.07 bid, 2.47 ask."""
+    spread = quote.ask - quote.bid
+    return quote.ask > 0 and (spread <= STUB_SPREAD or spread <= MAX_SPREAD_RATIO * middle(quote))
+
+
 def run_trade(store: Store, sessions: Sessions, symbol: str, signal: int, entry: int, structure: Structure,
               rule: ExitRule, exits: Collection[int] = (), label: str = "") -> Trade | None:
     """Follow one structure from session `entry` to its exit. `exits` holds the sessions on which a signal exit
-    trades. None when the data ends before the exit."""
+    trades. None when the data ends before the exit. An exit waits while a leg has no executable quote, or while the
+    price at bid and ask is worse than the lowest payoff (holding to expiry is then better)."""
     legs = structure.legs
     low, high = payoff_range(legs)
     entry_mid, entry_cross = structure.mid, structure.crossing
@@ -101,7 +110,7 @@ def run_trade(store: Store, sessions: Sessions, symbol: str, signal: int, entry:
     halves = [quote.half_spread for quote in structure.quotes]
     value = entry_mid
     marks: list[tuple[str, float]] = [(entry_day, -entry_cross - entry_fee)]
-    pending = ""  # an exit that waits for a session with quotes on every leg
+    pending = ""  # an exit that waits for an executable price
 
     def close(day: str, reason: str, exit_mid: float, cross: float, fee: float) -> Trade:
         return Trade(symbol, sessions.dates[signal], entry_day, day, structure.expiration, label, reason, entry_mid,
@@ -117,9 +126,9 @@ def run_trade(store: Store, sessions: Sessions, symbol: str, signal: int, entry:
                          LEG_COMMISSION * sum(abs(leg.qty) for leg, _ in live))
         found = quotes.get(day, {})
         rows = [found.get((leg.strike, leg.right)) for leg in legs]
-        quoted = all(row is not None and row.ask > 0 for row in rows)
+        quoted = all(row is not None and executable(row) for row in rows)
         if quoted:
-            value = min(high, max(low, sum(leg.qty * row.mid for leg, row in zip(legs, rows) if row is not None)))
+            value = sum(leg.qty * middle(row) for leg, row in zip(legs, rows) if row is not None)
             halves = [row.half_spread for row in rows if row is not None]
         profit = value - entry_mid
         cross = sum(abs(leg.qty) * half for leg, half in zip(legs, halves))
@@ -135,10 +144,10 @@ def run_trade(store: Store, sessions: Sessions, symbol: str, signal: int, entry:
             reason = "time"
         if not reason and rule.owner_rule and settle - index <= OWNER_EXIT_SESSIONS and if_closed < 0:
             reason = "owner"
-        if reason and quoted:
+        if reason and quoted and value - cross >= low:
             return close(day, reason, value, cross, entry_fee)
         pending = reason
-        marks.append((day, profit - entry_cross - entry_fee))
+        marks.append((day, min(high, max(low, value)) - entry_mid - entry_cross - entry_fee))
     return None
 
 
@@ -194,12 +203,13 @@ class Entry:
 
 @dataclass(frozen=True)
 class Plan:
-    """What one arm does on one symbol. `exits` applies to every trade. `baseline` maps a label to the builder
-    that the always-open comparison uses."""
+    """What one arm does on one symbol. `exits` applies to every trade. `baseline` maps a label to the builder that
+    the always-open comparison uses, `baseline_own` a signal session to the exits of the trade it would open."""
 
     entries: tuple[Entry, ...]
     exits: frozenset[int] = frozenset()
     baseline: Mapping[str, Builder] = field(default_factory=dict)
+    baseline_own: Mapping[int, frozenset[int]] = field(default_factory=dict)
 
 
 @dataclass

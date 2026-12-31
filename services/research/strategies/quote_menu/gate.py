@@ -195,8 +195,12 @@ def score(family: str, seed: str, trades: Sequence[Trade], context: Context, *,
     yearly = growth ** (YEAR / len(held_daily)) - 1 if growth > 0 else -1.0
     covered, split, table = regimes(held, context.cells or {})
     observed = list(observations) or (paired_control(held, control) if control else [])
-    gaps = [row.return_value - row.control_return_value for row in observed if row.control_return_value is not None]
-    pair = block_bootstrap_mean_ci(gaps, 1, BOOTSTRAP_DRAWS, f"{seed}:control") if len(gaps) >= 3 else None
+    by_day: dict[str, float] = defaultdict(float)
+    for row in observed:
+        if row.control_return_value is not None:
+            by_day[row.event_date] += row.return_value - row.control_return_value
+    gaps = [by_day[day] for day in sorted(by_day)]
+    pair = block_bootstrap_mean_ci(gaps, BOOTSTRAP_BLOCK, BOOTSTRAP_DRAWS, f"{seed}:control") if len(gaps) >= 3 else None
     pbo = None
     if family == DAILY and len(context.variant_returns) >= 2:
         found = probability_of_backtest_overfitting(context.variant_returns, 8)
@@ -216,7 +220,7 @@ def score(family: str, seed: str, trades: Sequence[Trade], context: Context, *,
         placebo_date_test_passed=context.placebo_passed,
         profitable_folds=folds(held, context.holdout, context.last_day), regime_split_validated=split,
         matched_control=None if pair is None else MatchedControlInput(
-            len(control) or len(gaps), pair.ci_lower, pair.ci_upper),
+            sum(trade.entry_day >= context.holdout for trade in control) or len(gaps), pair.ci_lower, pair.ci_upper),
         event_observations=observed if family == EVENT and observed else None,
         combo_trades=[combo(trade, 1.0 if family == DAILY else 0.0) for trade in held] if held else None,
         layer1_audit=Layer1AuditInput(options_only=True, defined_risk_only=True, worst_trade_loss_pct_nlv=worst,

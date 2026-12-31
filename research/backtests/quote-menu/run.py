@@ -74,8 +74,8 @@ def load_breadth(data: Path, dates: tuple[str, ...]) -> tuple[dict[str, float | 
             continue
         name = normalize_symbol(path.stem)
         total = 0.0
-        for index, close in enumerate(bars.close):
-            total += close - (bars.close[index - 20] if index >= 20 else 0.0)
+        for index, close in enumerate(bars.adj_close):
+            total += close - (bars.adj_close[index - 20] if index >= 20 else 0.0)
             if index >= 19 and bars.dates[index] in above:
                 above[bars.dates[index]][name] = close > total / 20
     shares: dict[str, float | None] = {}
@@ -126,7 +126,18 @@ def data_checks(store: DuckStore, market: Market) -> dict:
             pair = atm_straddle([q for q in quotes if q.expiration == nearest], spot)
             if pair is not None:
                 gaps.append((pair[0].strike + pair[0].mid - pair[1].mid) / spot - 1)
+        settled = store.query(
+            f"""SELECT d::VARCHAR, k, r, (bid + ask) / 2 FROM {name} WHERE d = e AND bid > 0 AND ask - bid <= 0.05 * (bid + ask)""")
+        errors = []
+        for day, strike, right, price in settled:
+            place = frame.sessions.last_on_or_before(day)
+            close = frame.bars.close[place]
+            value = close - strike if right == "c" else strike - close
+            if frame.bars.dates[place] == day and 0.01 * close <= value <= 0.05 * close:
+                errors.append((price - value) / close)
         out[symbol] = {
+            "settlementQuotes": len(errors), "settlementMedian": median(errors) if errors else None,
+            "settlementOver1pct": sum(abs(value) > 0.01 for value in errors),
             "rows": total, "crossed": int(crossed), "noBid": no_bid / total, "duplicates": copies,
             "sessions": len(sessions), "missingSessions": [day for day in sessions if day not in stored],
             "extraDays": sorted(stored - set(frame.bars.dates))[:5],
@@ -166,7 +177,8 @@ def run_arm(job: tuple[int, str]) -> tuple[int, str, list[Trade], dict]:
                             "inPosition": skips.in_position, "dataEnd": skips.data_end})
             continue
         for label, build in plan.baseline.items():
-            entries = limited([Entry(t, t + 1, build, label) for t in range(len(sessions.dates) - 1)], sessions, symbol)
+            entries = limited([Entry(t, t + 1, build, label, plan.baseline_own.get(t, frozenset()))
+                               for t in range(len(sessions.dates) - 1)], sessions, symbol)
             made, _ = run_entries(store, sessions, symbol, entries, arm.exits, plan.exits, roll=arm.roll)
             trades += made
     trades.sort(key=lambda trade: (trade.entry_day, trade.symbol))
@@ -191,7 +203,7 @@ def intraday_runs(data: Path, args: argparse.Namespace, market: Market) -> tuple
     for symbol in ("SPY", "QQQ"):
         bars = market.frames[symbol].bars
         index = {day: value for day, value in zip(bars.dates, market.frames[symbol].iv_index)}
-        closes, levels = {}, {}
+        closes, levels, known = {}, {}, dict(zip(bars.dates[1:], bars.dates))
         for i in range(1, len(bars)):
             day, last = bars.dates[i], bars.dates[i - 1]
             # The previous close without the dividend of today, so an ex-dividend day is not a gap.
@@ -199,15 +211,15 @@ def intraday_runs(data: Path, args: argparse.Namespace, market: Market) -> tuple
             if index[last] is not None:
                 levels[day] = index[last] / 100
         inputs[symbol] = (intraday.load_days(args.intraday / f"{symbol}.csv.gz", prereg.FIRST_DAY, prereg.LAST_DAY),
-                          closes, levels)
+                          closes, levels, known)
     out: dict = {}
     for name, _, rule in intraday.RULES:
         runs = [(variant, middle, width) for variant, width in intraday.WIDTHS.items()]
         runs += [("low volatility factor", low, 0.005), ("high volatility factor", high, 0.005)]
         for variant, model, width in runs:
             trades, controls = [], []
-            for symbol, (days, closes, levels) in inputs.items():
-                made, means = intraday.run_rule(symbol, days, closes, levels, model, rule, width)
+            for symbol, (days, closes, levels, known) in inputs.items():
+                made, means = intraday.run_rule(symbol, days, closes, levels, model, rule, width, known)
                 trades += made
                 controls += means
             order = sorted(range(len(trades)), key=lambda i: (trades[i].entry_day, trades[i].symbol))
@@ -308,7 +320,8 @@ def evaluate(arms, found, modelled, market: Market) -> dict:
     rates = []
     for run in counted:
         start = next(held_start[day] for day in dates if day >= run["holdout"])
-        rate = sharpe(run["daily"][start:])
+        held = [trade for trade in run["trades"] if trade.entry_day >= run["holdout"]]
+        rate = sharpe(account_returns(held, dates[start:]))
         if rate is not None:
             rates.append(rate)
     spread = variance(rates)
@@ -352,7 +365,7 @@ def evaluate(arms, found, modelled, market: Market) -> dict:
             market_returns=tuple(qqq.get(day, 0.0) for day in held_dates), cells=cells,
             placebo_passed=bool(placebo) and placebo_passed(held, placebo, run["holdout"]), q_value=run["q"])
         held_control = [trade for trade in control if trade.entry_day >= run["holdout"]]
-        score = gate.score(run["family"], run["name"], run["trades"], context, baseline=baseline, control=held_control,
+        score = gate.score(run["family"], run["name"], run["trades"], context, baseline=baseline, control=control,
                            observations=observations)
         needs = run["test"] in (1, 2, 3, 4, 5, 10)
         verdict = gate.verdict(run["family"], score, run["q"], needs_baseline=needs)

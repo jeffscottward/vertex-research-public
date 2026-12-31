@@ -24,7 +24,7 @@ The later years are "held back" for this menu only. Earlier Vertex studies alrea
 | Fed decision days | federalreserve.gov meeting calendars, scheduled meetings only | 2008 to 2025 |
 | CPI release days | bls.gov news release archive | 2008 to 2025 |
 
-Data checks that run first: crossed quotes, zero bids, duplicate rows, missing sessions, the median spread per year, a put-call parity test of the quotes against the stored close, and settlement against the close.
+Data checks that run first: crossed quotes, zero bids, duplicate rows, missing sessions, the median spread per year, a put-call parity test of the quotes against the stored close, and the value of expiring options against the close.
 
 ## Rules that all tests share
 
@@ -200,4 +200,25 @@ Four fresh-context reviewers (EGM) read the first draft before any code ran. The
 
 ## Amendments
 
-None yet.
+### 2026-12-31, amendment 1: bugs found by code review
+
+Two fresh-context reviewers read the code at commit `e5870e32d` while the first run was in progress. They did not open its results. The author made these changes before reading any result. `results.md` compares the first run with the final run.
+
+Corrections of the code to this text:
+
+- 10l: the baseline left on every session of a downtrend instead of on the cross only. It also had no trailing stop. 10k: the baseline had no stop and no target. It now uses a stop 5 basis points under the low of the 10 sessions before.
+- Test 3: breadth used price closes; now total-return closes.
+- Fills of a quote without a bid used the vendor's mark. Now every fill is at the bid or the ask.
+- The 5% credit filter also applied to 8a and 10g. It belongs to test 7 only.
+- Test 7: monthly expiries with a Saturday date were missed. They settle on the Friday.
+- Test 6: the signal re-armed on the price condition. It now re-arms on the volatility ratio only.
+- Tests 7 and 8: controls from before the held-back start now count for the first held-back trades. Test 9: the control gap of SPY and QQQ on one day is one observation, and the regime uses the previous session.
+- The Sharpe ratios for the variance across trials use held-back trades only.
+- Tests 8a and 8b try the next expiry when a leg has no usable quote.
+
+Rules that the text did not have:
+
+- An exit waits while a leg's quote is wider than USD 0.50 and wider than half its mid (a stub quote such as 0.07 to 2.47). It also waits while the price at bid and ask is worse than the lowest payoff, because holding to expiry is then better.
+- 8b uses expiries up to 35 days away. Early years have events without one.
+- 9b: no trade when the gap is already filled at the entry, because no target is left.
+- 8b: a CPI release that a government shutdown moved counts on its real day, although the plan at entry was another day. This concerns the releases of late 2013 and late 2025.

@@ -39,6 +39,10 @@ def weekdays(start: date, count: int) -> tuple[str, ...]:
     return tuple(out)
 
 
+def saturday(day: str) -> str:
+    return (date.fromisoformat(day) + timedelta(days=(5 - date.fromisoformat(day).weekday()))).isoformat()
+
+
 def model_chain(day: str, expiration: str, spot: float, *, volatility: float = 0.2, half: float = 0.02,
                 step: float = 1.0, span: int = 40) -> list[OptionQuote]:
     years = max(dte(day, expiration), 1) / 365
@@ -162,7 +166,7 @@ def test_sigma_vertical_width_and_condors():
     move = pair[0].mid + pair[1].mid
     built = move_condor(EXPIRY, 1.0, 0.02)(store, "SPY", DAYS[0], 100.0)
     assert built is not None and built.legs[1].strike <= 100 - move and built.legs[2].strike >= 100 + move
-    assert move_condor(EXPIRY, 3.5, 0.02)(store, "SPY", DAYS[0], 100.0) is None  # credit under 5% of the wing
+    assert move_condor(EXPIRY, 2.0, 0.02, 0.05)(store, "SPY", DAYS[0], 100.0) is None  # credit under 5% of the wing
     long = straddle(EXPIRY)(store, "SPY", DAYS[0], 100.0)
     assert long is not None and long.mid == pytest.approx(move)
 
@@ -209,6 +213,31 @@ def test_an_exit_without_quotes_waits_for_the_next_quoted_session():
     trade = run_trade(store, flat(), "SPY", 0, 0, open_spread(store), ExitRule(), exits={2})
     assert trade is not None and (trade.exit_day, trade.reason) == (DAYS[4], "signal")
     assert trade.exit_mid == pytest.approx(1.0)
+
+
+def test_fills_are_at_bid_and_ask_even_without_a_bid():
+    mark = OptionQuote(DAYS[1], EXPIRY, 105.0, "call", 0.0, 0.5, 0.01, 0.2, 0.25)
+    rows = [("SPY", quote(DAYS[0], EXPIRY, 100.0, "call", 2.95, 3.05, delta=0.5)),
+            ("SPY", quote(DAYS[0], EXPIRY, 105.0, "call", 0.95, 1.05, delta=0.25)),
+            ("SPY", quote(DAYS[1], EXPIRY, 100.0, "call", 1.9, 2.0)), ("SPY", mark)]
+    store = MemoryStore(rows)
+    trade = run_trade(store, flat(), "SPY", 0, 0, open_spread(store), ExitRule(max_sessions=1))
+    assert trade is not None
+    assert trade.net() == pytest.approx((1.9 - 0.5) - (3.05 - 0.95) - 4 * LEG_COMMISSION)
+
+
+def test_an_exit_refuses_stub_quotes_and_prices_under_the_lowest_payoff():
+    rows = [("SPY", quote(DAYS[0], EXPIRY, 100.0, "call", 2.95, 3.05, delta=0.5)),
+            ("SPY", quote(DAYS[0], EXPIRY, 105.0, "call", 0.95, 1.05, delta=0.25)),
+            ("SPY", quote(DAYS[1], EXPIRY, 100.0, "call", 1.0, 1.1)),
+            ("SPY", quote(DAYS[1], EXPIRY, 105.0, "call", 0.07, 2.47)),
+            ("SPY", quote(DAYS[2], EXPIRY, 100.0, "call", 0.2, 0.3)),
+            ("SPY", quote(DAYS[2], EXPIRY, 105.0, "call", 0.2, 0.3)),
+            ("SPY", quote(DAYS[3], EXPIRY, 100.0, "call", 0.4, 0.5)),
+            ("SPY", quote(DAYS[3], EXPIRY, 105.0, "call", 0.1, 0.2))]
+    store = MemoryStore(rows)
+    trade = run_trade(store, flat(), "SPY", 0, 0, open_spread(store), ExitRule(max_sessions=1))
+    assert trade is not None and trade.exit_day == DAYS[3] and trade.net() > -trade.max_loss
 
 
 def test_time_exits_and_data_end():
@@ -301,6 +330,27 @@ def test_price_rules_trade_one_session_after_the_signal():
     assert seen > 500
 
 
+def test_moving_average_exits_mark_the_cross_only_and_the_baseline_has_the_same_stop():
+    data = market(frame())
+    plan = prereg_rule("10l")(data, MemoryStore([]), "SPY")
+    assert plan.exits and not any(t + 1 in plan.exits for t in plan.exits)
+    assert all(e.exits == plan.baseline_own.get(e.signal, frozenset()) for e in plan.entries)
+    other = prereg_rule("10k")(data, MemoryStore([]), "SPY")
+    assert len(other.baseline_own) > len(other.entries) > 0
+
+
+def prereg_rule(name: str) -> signals.Rule:
+    return next(arm.rule for arm in prereg.arms() if arm.name == name and not arm.variant)
+
+
+def test_cheap_volatility_rearms_on_the_ratio():
+    closes = [100.0 + (n % 2) for n in range(260)] + [80.0 + 3 * (n % 2) for n in range(60)]
+    size = len(closes)
+    low = simple_frame(closes, [1.0] * size, [20.0] * size)
+    entries = signals.cheap_volatility(0.65, 0.10, prereg.LEAPS_CALL)(signals.Market({"SPY": low}), MemoryStore([]), "SPY").entries
+    assert len(entries) == 1
+
+
 def simple_frame(closes: list[float], vix: list[float], vix3m: list[float]) -> signals.Frame:
     dates = weekdays(date(2019, 1, 7), len(closes))
     values = tuple(closes)
@@ -369,10 +419,18 @@ def test_next_day_condor_uses_yesterdays_volatility():
         rich = 0.4 if number == 7 else 0.01
         week = (date.fromisoformat(day) + timedelta(days=7)).isoformat()
         rows += [("SPY", q) for q in model_chain(day, week, closes[number], volatility=rich, half=0.0, span=2)]
-        rows += [("SPY", q) for q in model_chain(day, dates[number + 1], closes[number], span=2)]
+        rows += [("SPY", q) for q in model_chain(day, dates[number + 1], closes[number], half=0.005, step=0.5)]
     data = signals.Market({"SPY": one}, quotes_from={"SPY": "2015-01-01"})
     found = signals.next_day_condor(1.5, 1.0, 0.01)(data, MemoryStore(rows), "SPY").entries
     assert [(e.signal, e.entry) for e in found] == [(7, 8)]
+    # The same expiry with the Saturday date of the years before 2015: 2015-02-12 is a Thursday.
+    assert date.fromisoformat(dates[8]).weekday() == 3
+    moved = [(s, OptionQuote(q.day, saturday(q.expiration), q.strike, q.right, q.bid, q.ask, q.mark, q.iv, q.delta))
+             if q.expiration == dates[9] and q.day == dates[8] else (s, q) for s, q in rows]
+    again = signals.next_day_condor(1.5, 1.0, 0.01)(data, MemoryStore(moved), "SPY").entries
+    assert [(e.signal, e.entry) for e in again] == [(7, 8)]
+    built = again[0].build(MemoryStore(moved), "SPY", dates[8], closes[8])
+    assert built is not None and built.expiration == "2015-02-14"
 
 
 # ------------------------------------------------------------------ intraday rules

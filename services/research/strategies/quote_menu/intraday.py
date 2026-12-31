@@ -196,8 +196,9 @@ def spread_value(side: int, spot: float, strikes: tuple[float, float], minute: i
 
 
 def model_trade(symbol: str, day: Day, move: Move, level: float, model: Model, width: float,
-                label: str = "base") -> Trade | None:
-    """One modelled trade. `level` is the previous close of the volatility index as a share (0.15 = 15%)."""
+                known: str = "") -> Trade | None:
+    """One modelled trade. `level` is the previous close of the volatility index as a share (0.15 = 15%), `known` the
+    previous session, whose data the rule knows."""
     start, end = minute_of(move.entry), minute_of(move.exit)
     spot, later = day.open[move.entry], day.open[move.exit]
     near = float(round(spot))
@@ -210,15 +211,16 @@ def model_trade(symbol: str, day: Day, move: Move, level: float, model: Model, w
     cross, fee = 2 * model.halves[bucket(start)], 2 * LEG_COMMISSION
     if entry_mid <= 0 or entry_mid + cross >= high:
         return None
-    return Trade(symbol, day.date, day.date, day.date, day.date, label, "time", entry_mid, exit_mid,
+    return Trade(symbol, known or day.date, day.date, day.date, day.date, "base", "time", entry_mid, exit_mid,
                  entry_mid - low + cross + 2 * fee, high - entry_mid, cross + 2 * model.halves[bucket(end)], 2 * fee,
                  2, 2, ())
 
 
 def run_rule(symbol: str, days: Sequence[Day], closes: Mapping[str, float], levels: Mapping[str, float], model: Model,
-             rule: Callable[[Day, float], Move | None], width: float) -> tuple[list[Trade], list[float | None]]:
+             rule: Callable[[Day, float], Move | None], width: float,
+             before: Mapping[str, str] | None = None) -> tuple[list[Trade], list[float | None]]:
     """(trades, mean control result of each trade). `closes` and `levels` map a session to the previous close of
-    the symbol and of its volatility index. The control repeats the side, the entry and the exit bar on the
+    the symbol and of its volatility index, `before` to the previous session. The control repeats the side, the entry and the exit bar on the
     10 stored sessions before and the 10 after."""
     trades, controls = [], []
     for number, day in enumerate(days):
@@ -226,7 +228,8 @@ def run_rule(symbol: str, days: Sequence[Day], closes: Mapping[str, float], leve
         if previous is None or level is None:
             continue
         move = rule(day, previous)
-        trade = None if move is None else model_trade(symbol, day, move, level, model, width)
+        trade = None if move is None else model_trade(symbol, day, move, level, model, width,
+                                                        (before or {}).get(day.date, ""))
         if move is None or trade is None:
             continue
         around = []

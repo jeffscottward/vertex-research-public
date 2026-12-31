@@ -13,7 +13,6 @@ from .store import Store, dte
 MAX_DELTA_GAP = 0.10
 MAX_SPREAD_RATIO = 0.50
 CHEAP_WING_MID = 0.25
-MIN_CREDIT_SHARE = 0.05
 
 
 @dataclass(frozen=True)
@@ -27,7 +26,7 @@ class Structure:
     @property
     def mid(self) -> float:
         """Entry value at mid: above 0 is a debit, below 0 a credit."""
-        return sum(leg.qty * quote.mid for leg, quote in zip(self.legs, self.quotes))
+        return sum(leg.qty * middle(quote) for leg, quote in zip(self.legs, self.quotes))
 
     @property
     def crossing(self) -> float:
@@ -53,17 +52,22 @@ def payoff_range(legs: Sequence[Leg]) -> tuple[float, float]:
     return min(values), top
 
 
+def middle(quote: OptionQuote) -> float:
+    """Halfway between bid and ask, also without a bid (`OptionQuote.mid` then gives the vendor's mark), so that
+    middle minus half the spread is the bid and middle plus half the spread is the ask."""
+    return 0.5 * (quote.bid + quote.ask)
+
+
 def usable(quote: OptionQuote, *, wing: bool = False) -> bool:
     """A leg we can trade: two-sided, and not wider than half its mid (a cheap protective wing may be wider)."""
-    if wing and quote.ask > 0 and quote.mid < CHEAP_WING_MID:
+    if wing and quote.ask > 0 and middle(quote) < CHEAP_WING_MID:
         return True
-    ratio = quote.spread_pct
-    return quote.bid > 0 and ratio is not None and ratio <= MAX_SPREAD_RATIO
+    return quote.bid > 0 and quote.ask - quote.bid <= MAX_SPREAD_RATIO * middle(quote)
 
 
-def by_delta(quotes: Sequence[OptionQuote], right: str, target: float) -> OptionQuote | None:
+def by_delta(quotes: Sequence[OptionQuote], right: str, target: float, *, wing: bool = False) -> OptionQuote | None:
     """The usable quote whose absolute delta is nearest `target` (at most MAX_DELTA_GAP away; tie: lower strike)."""
-    found = [q for q in quotes if q.right == right and q.delta is not None and usable(q)
+    found = [q for q in quotes if q.right == right and q.delta is not None and usable(q, wing=wing)
              and abs(abs(q.delta) - target) <= MAX_DELTA_GAP]
     return min(found, key=lambda q: (abs(abs(q.delta or 0.0) - target), q.strike), default=None)
 
@@ -108,7 +112,7 @@ def vertical(right: str, near: float, far: float, days: tuple[int, int, int], *,
 
     def build(store: Store, symbol: str, day: str, spot: float) -> Structure | None:
         def make(expiration: str, quotes: list[OptionQuote]) -> Structure | None:
-            a, b = by_delta(quotes, right, near), by_delta(quotes, right, far)
+            a, b = by_delta(quotes, right, near), by_delta(quotes, right, far, wing=credit)
             if a is None or b is None or not (b.strike > a.strike if right == "call" else b.strike < a.strike):
                 return None
             return _checked(expiration, ((a, side), (b, -side)), credit)
@@ -136,7 +140,7 @@ def sigma_vertical(right: str, near: float, width: float, days: tuple[int, int, 
 
 
 def _condor(expiration: str, quotes: Sequence[OptionQuote], put: OptionQuote | None, call: OptionQuote | None,
-            wing: float) -> Structure | None:
+            wing: float, least_credit: float = 0.0) -> Structure | None:
     if put is None or call is None or put.strike >= call.strike:
         return None
     low = by_strike(quotes, "put", put.strike - wing, below=put.strike, wing=True)
@@ -147,7 +151,7 @@ def _condor(expiration: str, quotes: Sequence[OptionQuote], put: OptionQuote | N
     if built is None:
         return None
     width = max(put.strike - low.strike, high.strike - call.strike)
-    return built if -built.mid - built.crossing >= MIN_CREDIT_SHARE * width else None
+    return built if -built.mid - built.crossing >= least_credit * width else None
 
 
 def delta_condor(short: float, wing_sigma: float, days: tuple[int, int, int]) -> Builder:
@@ -171,9 +175,9 @@ def atm_straddle(quotes: Sequence[OptionQuote], spot: float) -> tuple[OptionQuot
     return min(pairs, key=lambda pair: (abs(pair[0].strike - spot), pair[0].strike), default=None)
 
 
-def move_condor(expiration: str, multiple: float, wing_share: float) -> Builder:
+def move_condor(expiration: str, multiple: float, wing_share: float, least_credit: float = 0.0) -> Builder:
     """Iron condor on a fixed expiry: short strikes at or beyond `multiple` x the straddle price, wings
-    `wing_share` of the price further out."""
+    `wing_share` of the price further out. No trade under `least_credit` x the wing width at bid and ask."""
 
     def build(store: Store, symbol: str, day: str, spot: float) -> Structure | None:
         days = dte(day, expiration)
@@ -181,12 +185,12 @@ def move_condor(expiration: str, multiple: float, wing_share: float) -> Builder:
         pair = atm_straddle(quotes, spot)
         if pair is None:
             return None
-        move = multiple * (pair[0].mid + pair[1].mid)
+        move = multiple * (middle(pair[0]) + middle(pair[1]))
         puts = [q for q in quotes if q.right == "put" and q.strike <= spot - move and usable(q)]
         calls = [q for q in quotes if q.right == "call" and q.strike >= spot + move and usable(q)]
         put = max(puts, key=lambda q: q.strike, default=None)
         call = min(calls, key=lambda q: q.strike, default=None)
-        return _condor(expiration, quotes, put, call, wing_share * spot)
+        return _condor(expiration, quotes, put, call, wing_share * spot, least_credit)
     return build
 
 

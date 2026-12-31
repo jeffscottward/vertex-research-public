@@ -28,6 +28,7 @@ from .structures import (Builder, Structure, delta_condor, move_condor, sigma_ve
 
 Values = Sequence[float | None]
 YEAR = 252
+MIN_CREDIT = 0.05  # test 7: least credit as a share of the wing width
 
 
 @dataclass(frozen=True)
@@ -91,8 +92,9 @@ def month_ends(dates: Sequence[str]) -> list[int]:
 
 def _fixed(frame: Frame, signals: Sequence[int], build: Builder, exits: frozenset[int] = frozenset(),
            own: Mapping[int, frozenset[int]] | None = None) -> Plan:
+    """`own` maps a session to the exits of a trade that opens after it; the baseline uses it for every session."""
     own = own or {}
-    return Plan(tuple(Entry(t, t + 1, build, exits=own.get(t, frozenset())) for t in signals), exits, {"base": build})
+    return Plan(tuple(Entry(t, t + 1, build, exits=own.get(t, frozenset())) for t in signals), exits, {"base": build}, own)
 
 
 # ------------------------------------------------------------------ tests 1 to 6
@@ -221,15 +223,17 @@ def cheap_volatility(level: float, fall: float, build: Builder, *, cooldown: int
         closes = frame.bars.adj_close
         returns = log_returns(closes)
         signals: list[int] = []
-        below = False
+        armed = True
         for t in range(YEAR, len(closes)):
             vol, implied = realized(returns, t, 21), frame.iv_index[t]
             if not vol or implied is None:
                 continue
-            now = implied / 100 / vol < level and closes[t] <= (1 - fall) * max(closes[t - YEAR + 1:t + 1])
-            if now and not below and (not signals or t - signals[-1] >= cooldown):
+            if implied / 100 / vol >= level:
+                armed = True
+            elif armed and closes[t] <= (1 - fall) * max(closes[t - YEAR + 1:t + 1]) \
+                    and (not signals or t - signals[-1] >= cooldown):
                 signals.append(t)
-            below = now
+                armed = False
         return _fixed(frame, signals, build)
     return rule
 
@@ -259,16 +263,20 @@ def next_day_condor(level: float, multiple: float, wing: float, *, control: bool
         news = {event_session(frame.sessions, day) for day in event_days()}
         entries = []
         for t in range(6, len(dates) - 1):
+            if dates[t] < market.quotes_from.get(symbol, "") or t + 1 in news:
+                continue
+            # Until 2015 a monthly expiry carries the date of the Saturday after its last session.
             gap = dte(dates[t], dates[t + 1])
-            if dates[t] < market.quotes_from.get(symbol, "") or t + 1 in news \
-                    or dates[t + 1] not in store.expirations(symbol, dates[t], gap, gap):
+            listed = [day for day in store.expirations(symbol, dates[t], gap, gap + 2)
+                      if frame.sessions.last_on_or_before(day) == t + 1 and (t + 2 == len(dates) or day < dates[t + 2])]
+            if not listed:
                 continue
             implied = near_money_iv(store, symbol, dates[t - 1], closes[t - 1], (7, 5, 10))
             vol = realized(returns, t - 1, 5)
             if implied is None or not vol:
                 continue
             if (implied / vol >= level) != control:
-                entries.append(Entry(t - 1, t, move_condor(dates[t + 1], multiple, wing)))
+                entries.append(Entry(t - 1, t, move_condor(listed[0], multiple, wing, MIN_CREDIT)))
         return Plan(tuple(entries))
     return rule
 
@@ -279,12 +287,13 @@ def event_session(sessions: Sessions, day: str) -> int:
 
 
 def _after(event: str, extra: int, make: Callable[[str], Builder], longest: int) -> Builder:
-    """`make` for the first listed expiry at least `extra` weekdays after the event day."""
+    """`make` for the first listed expiry at least `extra` calendar days after the event day (the next one when a
+    leg has no usable quote), at most `longest` days away."""
 
     def build(store: Store, symbol: str, day: str, spot: float) -> Structure | None:
         first = max(dte(day, event) + extra, 1)
-        listed = store.expirations(symbol, day, first, longest)
-        return make(listed[0])(store, symbol, day, spot) if listed else None
+        built = (make(expiry)(store, symbol, day, spot) for expiry in store.expirations(symbol, day, first, longest))
+        return next((one for one in built if one is not None), None)
     return build
 
 
@@ -431,7 +440,8 @@ def turn_of_month(build: Builder) -> Rule:
 
 
 def extreme_bar(build: Builder) -> Rule:
-    """Long side only. The stop and the 3R target are checked on closes."""
+    """Long side only. The stop and the 3R target are checked on closes. A baseline trade uses the same stop, 5 basis
+    points under the lowest low of the 10 sessions before it."""
 
     def rule(market: Market, store: Store, symbol: str) -> Plan:
         frame = market.frames[symbol]
@@ -442,13 +452,14 @@ def extreme_bar(build: Builder) -> Rule:
         config = StrategyConfig(direction="long")
         mean20 = ind.sma(list(raw.adj_close), config.trend_sma)
         signals, own = [], {}
-        for t in range(len(bars)):
-            found = detect_signal_at_bar(bars, t, mean20, config)
-            if found is None:
-                continue
-            signals.append(t)
-            target = bars[t].close + 3 * (bars[t].close - found.stop_price)
-            hit = next((u for u in range(t + 1, len(bars)) if not found.stop_price < bars[u].close < target), None)
+        for t in range(config.swing_lookback, len(bars)):
+            stop = min(bar.low for bar in bars[t - config.swing_lookback:t]) * (1 - config.stop_buffer_bps / 10_000)
+            if detect_signal_at_bar(bars, t, mean20, config) is not None:
+                signals.append(t)
+            target = bars[t].close + 3 * (bars[t].close - stop)
+            if target <= bars[t].close:
+                continue  # the close is already under the stop: only the time exit is left
+            hit = next((u for u in range(t + 1, len(bars)) if not stop < bars[u].close < target), None)
             own[t] = frozenset() if hit is None else frozenset({hit + 1})
         return _fixed(frame, signals, build, own=own)
     return rule
@@ -466,13 +477,13 @@ def average_cross(build: Builder, *, trail: float = 0.04) -> Rule:
         for t in range(1, len(closes)):
             if above[t] and above[t - 1] is False:
                 signals.append(t)
-                peak = closes[t]
-                for u in range(t + 1, len(closes)):
-                    peak = max(peak, closes[u])
-                    if closes[u] <= (1 - trail) * peak:
-                        own[t] = frozenset({u + 1})
-                        break
-        down = frozenset(t + 1 for t in range(len(closes)) if above[t] is False)
+            peak = closes[t]
+            for u in range(t + 1, len(closes)):
+                peak = max(peak, closes[u])
+                if closes[u] <= (1 - trail) * peak:
+                    own[t] = frozenset({u + 1})
+                    break
+        down = frozenset(t + 1 for t in range(1, len(closes)) if above[t] is False and above[t - 1])
         return _fixed(frame, signals, build, down, own)
     return rule
 
