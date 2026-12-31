@@ -194,7 +194,7 @@ The report lists failed checks under `failed`. Checks whose input this command n
 
 **Questions that the play-forward answers:** if the next year is built from blocks of past days, how often does the strategy lose money, and how deep is the fall? Does it still earn when the market does not rise on average? It uses the same history that picked the case. It is a stress test and not a forecast.
 
-**Exit status.** 0: complete report, any gate result. 2: input, file or seal error, no report. 3: no NautilusTrader. 64: wrong arguments.
+**Exit status.** 0: complete report, any gate result. 2: input, file or seal error, no report. 3: no NautilusTrader. 4: a worker process was killed. 64: wrong arguments.
 
 ### 3. Boundaries
 

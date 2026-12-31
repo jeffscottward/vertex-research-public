@@ -17,7 +17,8 @@ statistics, a run at twice the cost, a run one bar late, results by market regim
 paths. The existing strategy-family gate (strategies.gate_profiles) judges the numbers; this module sets no
 limit of its own and never authorizes a trade.
 
-Exit status: 0 with a complete report, 2 for an input, file or seal error (no report), 3 without nautilus-trader.
+Exit status: 0 with a complete report, 2 for an input, file or seal error (no report), 3 without nautilus-trader,
+4 when a worker process was killed.
 The method and its limits: docs/vertex-rebuild/backtest-validation.md.
 """
 from __future__ import annotations
@@ -34,6 +35,7 @@ import statistics
 import sys
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
 from dataclasses import asdict, dataclass, fields, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -521,6 +523,16 @@ def _gate(request: Mapping[str, Any], run: RunResult, bars: Bars, numbers: Mappi
             "checks": [asdict(check) for check in report.checks]}
 
 
+def _share_that_holds(sharpes: Mapping[str, float], final: str) -> float | None:
+    """Share of the other cases that keep at least half the Sharpe ratio of the `final` one; None without others,
+    0 when the final one has no Sharpe ratio above 0 to keep."""
+    others = [value for name, value in sharpes.items() if name != final]
+    if not others:
+        return None
+    half = sharpes[final] * NEIGHBOUR_SHARPE_SHARE
+    return sum(value >= half for value in others) / len(others) if half > 0 else 0.0
+
+
 def _hash(value: Any) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
@@ -575,8 +587,6 @@ def validate(request: Any) -> dict:
                      "testReturn": _compound(part), "testSharpe": _annual_sharpe(part, per_year),
                      "testTrades": sum(start <= trade["entryIndex"] < stop for trade in base.trades)})
     window_sharpe = {name: _annual_sharpe(case.returns[first:end], per_year) for name, case in cases.items()}
-    others = [value for name, value in window_sharpe.items() if name != final]
-    half = window_sharpe[final] * NEIGHBOUR_SHARPE_SHARE
     hold = path_result(test_bars.c)
     needed = minimum_track_record(returns)
     numbers: dict[str, Any] = {
@@ -595,7 +605,7 @@ def validate(request: Any) -> dict:
                                     "sharpe": _annual_sharpe(_returns(test_bars.c), per_year)}},
         "stress": {"doubleCost": _period(double, test_bars, per_year), "oneBarLate": _period(late, test_bars, per_year)},
         "overfitting": _overfitting(cases, prior, per_year),
-        "otherCasesThatHold": (sum(value >= half for value in others) / len(others) if half > 0 else 0.0) if others else None,
+        "otherCasesThatHold": _share_that_holds(window_sharpe, final),
         "regimes": _grouped(base, _regime_labels(bars)[first:end], per_year),
         "years": _grouped(base, [_day(time)[:4] for time in test_bars.t], per_year),
         "playForward": play,
@@ -634,6 +644,9 @@ def main(argv: list[str]) -> int:
     except NautilusUnavailable as error:
         print(str(error), file=sys.stderr)
         return 3
+    except BrokenProcessPool:
+        print("A worker process was killed, often because memory ran out. Try fewer workers.", file=sys.stderr)
+        return 4
     return 0
 
 

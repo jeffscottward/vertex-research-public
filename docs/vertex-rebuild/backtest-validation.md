@@ -63,7 +63,7 @@ The request fields and the statistics are in the [design](designs/backtester-no-
 
 `family` is one of `macro-regime`, `trend-following` and `swing-mean-reversion`; the other families need option trades or intraday bars. The bars must be daily.
 
-Exit status: 0 with a complete report (any gate result), 2 for a bad request, a file error or a seal error, 3 without NautilusTrader, 64 for wrong arguments.
+Exit status: 0 with a complete report (any gate result), 2 for a bad request, a file error or a seal error, 3 without NautilusTrader, 4 when a worker process was killed (often because memory ran out), 64 for wrong arguments. The statistics grow with the number of cases: with more than about 100 cases they alone take several minutes.
 
 ## Tests
 

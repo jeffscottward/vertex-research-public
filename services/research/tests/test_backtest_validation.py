@@ -146,6 +146,13 @@ def test_a_case_without_entries_can_be_joined_with_a_case_that_has_stops():
     assert validation._constants(filled["no-stop"]) != validation._constants(filled["stops"])
 
 
+def test_share_of_the_other_cases_that_hold():
+    sharpes = {"picked": 1.0, "above": 0.5, "below": 0.49, "loss": -1.0}
+    assert validation._share_that_holds(sharpes, "picked") == pytest.approx(1 / 3)
+    assert validation._share_that_holds(sharpes, "loss") == 0
+    assert validation._share_that_holds({"picked": 1.0}, "picked") is None
+
+
 def test_regime_labels_use_earlier_bars_only():
     rng = random.Random(1)
     closes = [100.0]
@@ -169,7 +176,10 @@ def test_overfitting_counts_earlier_trials():
     assert counted["sharpeVariance"] >= 0.0002
     assert counted["luckSharpe"] > alone["luckSharpe"]
     assert counted["deflatedSharpe"] < alone["deflatedSharpe"]
-    assert counted["qValue"] >= alone["qValue"]
+    p_values = sorted(1 - validation.probabilistic_sharpe(case.returns[1:]) for case in cases.values())
+    assert alone["qValue"] == pytest.approx(min(value * 4 / rank for rank, value in enumerate(p_values, 1)))
+    assert counted["qValue"] == pytest.approx(min(1, *(value * 364 / rank for rank, value in enumerate(p_values, 1))))
+    assert counted["qValue"] > alone["qValue"]
     assert 0 <= counted["pbo"] <= 1
     single = validation._overfitting({"a": cases["a"]}, (0, 0.0), 252)
     assert single["pbo"] is None
@@ -280,6 +290,12 @@ def test_the_gate_gets_the_numbers_of_the_report(monkeypatch):
     assert (sent["oos_sharpe"], sent["oos_max_drawdown"]) == (period["sharpe"], period["maxDrawdown"])
     assert sent["deflated_sharpe_probability"] == overfitting["deflatedSharpe"]
     assert sent["neighbour_pass_share"] == report["otherCasesThatHold"]
+    returns = {case["id"]: validation._returns(run(BARS, *validation.sealed_plan(BARS, case["spec"])[:2], None).equity)
+               for case in request["cases"]}  # returns[i] belongs to bar i + 1; the first test bar is 200
+    shares = {name: statistics.fmean(values[199:]) / statistics.stdev(values[199:]) for name, values in returns.items()}
+    assert sent["neighbour_pass_share"] == validation._share_that_holds(shares, report["folds"][-1]["case"])
+    assert sent["seed"] == "random rule:20261230"
+    assert sent["zero_drawdown_positive_cagr"] is False
     assert sent["trades_total"] == next(
         case["trades"] for case in report["cases"] if case["id"] == report["folds"][-1]["case"])
     assert sent["equity_cost_stress"].stressed_oos_sharpe == report["stress"]["doubleCost"]["sharpe"]
@@ -324,6 +340,18 @@ def test_checks_without_an_input_are_listed_apart(family, count, missing):
     assert gate["notTested"] == missing
     assert not {"profitFactor", "avgWinToLoss", *missing} & set(gate["failed"])
     assert "regimeSplit" in gate["failed"]  # trades in one regime only: a value, not a missing input
+
+
+def test_a_run_without_a_fall_has_no_calmar_ratio_to_fail(monkeypatch):
+    calls = []
+    gate = validation.evaluate_strategy_family_gate
+    monkeypatch.setattr(validation, "evaluate_strategy_family_gate", lambda **sent: calls.append(sent) or gate(**sent))
+    period = {"maxDrawdown": 0.0, "annualReturn": 0.1, "sharpe": 1.0, "profitFactor": None}
+    trades = tuple({"entryIndex": at, "pnl": 0.02} for at in (1, 2, 3))
+    run = RunResult((1.0, 1.02, 1.04, 1.06), trades, {})
+    report = validation._gate({"family": "trend-following", "name": "x"}, run, BARS, _numbers(outOfSample=period))
+    assert (calls[0]["calmar"], calls[0]["zero_drawdown_positive_cagr"]) == (None, True)
+    assert "calmar" not in report["failed"]
 
 
 @needs_nautilus
@@ -512,6 +540,11 @@ def test_command_exit_status(tmp_path, monkeypatch, capsys):
     def missing(_request):
         raise engine.NautilusUnavailable("no engine")
 
+    def killed(_request):
+        raise validation.BrokenProcessPool("gone")
+
+    monkeypatch.setattr(validation, "validate", killed)
+    assert validation.main([str(request), str(report)]) == 4
     monkeypatch.setattr(validation, "validate", missing)
     assert validation.main([str(request), str(report)]) == 3
 
