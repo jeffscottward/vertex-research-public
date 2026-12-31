@@ -227,14 +227,14 @@ Run order: tests, trade counts without returns (`--counts-only`), full run, repo
 
 ## Changes after the first run
 
-The first full run used commit `865e95db9`. All verdicts were "do not adopt". A fresh code review then found faults that did not change a verdict, and the study was run again with these corrections:
+The first full run used commit `e9c466a92`. All verdicts were "do not adopt". A fresh code review then found faults that did not change a verdict, and the study was run again with these corrections:
 
 - Doubled spreads at expiry: a bid that the widening moves to 0 was read as a missing quote and paid intrinsic value.
 - Saturday expiries of Good Friday months (March 2008, April 2014) were not accepted as monthly. The fix is in the shared `select_expiry`.
 - Split by entry date in both half-period checks, an empty half fails the check, and the rule for accounts that lose money.
 - New sensitivity run for the expiry close; drop reasons by year; open trades counted up to the last exit.
 
-The second run used commit `70b220394`; again all verdicts were "do not adopt". A second fresh review led to these corrections before the final run:
+The second run used commit `ae5d6a06d`; again all verdicts were "do not adopt". A second fresh review led to these corrections before the final run:
 
 - The expiry run now also applies to doubled spreads, and a target never fills on intrinsic value.
 - Widened quotes can no longer drop a trade; drops are counted by year and reason; every sensitivity run keeps all its numbers.

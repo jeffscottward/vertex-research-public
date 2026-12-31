@@ -1,6 +1,6 @@
 # Results: three-part profit-taking exit
 
-Final run 2026-12-31, commit `3fa599567`. Research only; no live rule changes. Method: [design.md](design.md).
+Final run 2026-12-31 with the code of commit `9086dc00e`. Research only; no live rule changes. Method: [design.md](design.md).
 
 ## Verdict
 
