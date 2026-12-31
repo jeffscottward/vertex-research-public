@@ -107,15 +107,17 @@ def _check(right: str, spot: float, strike: float, sigma: float, t: float = 0.0,
 
 
 def bs_price(right: str, spot: float, strike: float, t: float, r: float, q: float, sigma: float) -> float:
-    """Black-Scholes-Merton price per share; intrinsic value at t = 0."""
+    """Black-Scholes-Merton price per share, never below 0; intrinsic value at t = 0."""
     _check(right, spot, strike, sigma, t, r, q)
     if t == 0:
         return max(0.0, spot - strike) if right == "call" else max(0.0, strike - spot)
     d1, d2 = _d1_d2(spot, strike, t, r, q, sigma)
     growth, discount = math.exp(-q * t), math.exp(-r * t)
     if right == "call":
-        return spot * growth * norm_cdf(d1) - strike * discount * norm_cdf(d2)
-    return strike * discount * norm_cdf(-d2) - spot * growth * norm_cdf(-d1)
+        price = spot * growth * norm_cdf(d1) - strike * discount * norm_cdf(d2)
+    else:
+        price = strike * discount * norm_cdf(-d2) - spot * growth * norm_cdf(-d1)
+    return max(0.0, price)  # far out of the money the rounding of the two terms can leave a tiny negative number
 
 
 def bs_delta(right: str, spot: float, strike: float, t: float, r: float, q: float, sigma: float) -> float:

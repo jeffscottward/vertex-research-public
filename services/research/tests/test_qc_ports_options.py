@@ -100,6 +100,13 @@ def test_delta_values():
     assert with_q == pytest.approx(math.exp(-0.02) * om.norm_cdf((0.05 - 0.02 + 0.02) / 0.2), abs=1e-12)
 
 
+def test_a_price_far_out_of_the_money_is_not_negative():
+    # The two terms are near 1e-320 here: without the floor their difference was -2e-322, and half_spread refused it.
+    price = om.bs_price("call", 307.4, 349.0, 1 / 365, 0.04, 0.015, 0.063)
+    assert price == 0
+    assert om.half_spread("SPY", price) == 0.01
+
+
 def test_expiry_values_are_intrinsic():
     assert om.bs_price("call", 105, 100, 0, 0.05, 0, 0.2) == 5
     assert om.bs_price("put", 105, 100, 0, 0.05, 0, 0.2) == 0
