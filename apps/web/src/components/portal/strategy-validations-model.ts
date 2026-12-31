@@ -19,13 +19,21 @@ export const VALIDATION_FAMILY_LABELS: Readonly<
   "trend-following": "Trend following",
 };
 
-export const GATE_LABELS: Readonly<
-  Record<StrategyValidationReport["gate"]["status"], string>
-> = {
-  fail: "Fail",
-  pass: "Pass",
-  "pilot-only": "Pilot only",
-};
+/**
+ * The gate in words. The gate also fails while a required check has no input (the option twin, always):
+ * that is "Incomplete", not a bad result.
+ */
+export const gateLabel = (
+  status: StrategyValidationReport["gate"]["status"],
+  failed: number | null
+): string =>
+  status === "fail"
+    ? failed === 0
+      ? "Incomplete"
+      : "Fail"
+    : status === "pass"
+      ? "Pass"
+      : "Pilot only";
 
 export type ValidationRuleKind = "smaCross" | "breakout" | "dsl";
 
@@ -111,13 +119,12 @@ export const withSeries = (
   to: isoDate(series.lastT),
 });
 
-const parseList = (text: string): number[] => [
+const listEntries = (text: string): string[] => [
   ...new Set(
     text
       .split(",")
       .map((part) => part.trim())
       .filter((part) => part !== "")
-      .map(Number)
   ),
 ];
 
@@ -133,9 +140,9 @@ const fixedRuleCases = (
   ];
   for (const { key, short } of RULE_LISTS[kind])
     combinations = combinations.flatMap(({ id, rule }) =>
-      parseList(lists[key]).map((value) => ({
+      listEntries(lists[key]).map((value) => ({
         id: `${id}${id === "" ? "" : ", "}${short} ${value}`,
-        rule: { ...rule, [key]: value },
+        rule: { ...rule, [key]: Number(value) },
       }))
     );
   return combinations
@@ -185,6 +192,15 @@ export const toValidationInput = (
     };
   if (form.symbol === "")
     return { error: "There are no stored daily bars to test on." };
+  // A wrong entry must not drop its cases without a word.
+  const wrong =
+    form.ruleKind === "dsl"
+      ? undefined
+      : RULE_LISTS[form.ruleKind]
+          .flatMap(({ key }) => listEntries(form.lists[key]))
+          .find((entry) => !/^\d+$/u.test(entry));
+  if (wrong !== undefined)
+    return { error: `“${wrong}” is not a whole number of bars.` };
   const count = caseCount(form);
   if (count === 0)
     return {

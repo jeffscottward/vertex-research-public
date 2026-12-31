@@ -600,6 +600,7 @@ export const LAB_VALIDATION_ROWS: readonly StrategyValidationSummary[] = [
     caseCount: LAB_VALIDATION_REPORT.cases.length,
     family: "trend-following",
     from: LAB_VALIDATION_REPORT.from,
+    gateFailed: LAB_VALIDATION_REPORT.gate.failed.length,
     gateStatus: LAB_VALIDATION_REPORT.gate.status,
     name: LAB_VALIDATION_REPORT.name,
     outOfSampleReturn: LAB_VALIDATION_REPORT.outOfSample.totalReturn,

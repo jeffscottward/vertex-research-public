@@ -1,6 +1,5 @@
 import type {
   MarketBarColumns,
-  MarketBarSeries,
   MarketBarsRepository,
   StrategyValidationRunRecord,
   StrategyValidationRunsRepository,
@@ -8,6 +7,7 @@ import type {
 import { implement } from "@orpc/server";
 
 import { sliceColumnsByDate } from "../bar-slice.ts";
+import { canonicalJson, sha256Hex } from "../canonical-json.ts";
 import { appContract } from "../contract.ts";
 import {
   STRATEGY_VALIDATION_BARS_MAX,
@@ -81,16 +81,11 @@ const toRun = (run: StrategyValidationRunRecord): StrategyValidationRun => ({
   status: run.status,
 });
 
-type LoadedBars = Readonly<{
-  columns: MarketBarColumns;
-  series: MarketBarSeries;
-}>;
-
 /** The stored daily bars of the run, or why the validation command would refuse them. */
 const loadBars = async (
   bars: MarketBarsRepository,
   spec: StrategyValidationSpec
-): Promise<LoadedBars | string> => {
+): Promise<MarketBarColumns | string> => {
   const series = await bars.getSeries(spec.symbol, "1d");
   if (series === null) return `No stored daily bars for ${spec.symbol}`;
   const columns = sliceColumnsByDate(
@@ -107,28 +102,45 @@ const loadBars = async (
     return `${size} daily bars are too many: the limit is ${STRATEGY_VALIDATION_BARS_MAX}`;
   if (Math.floor((size - trainBars) / testBars) > STRATEGY_VALIDATION_FOLDS_MAX)
     return `The test window is too short: at most ${STRATEGY_VALIDATION_FOLDS_MAX} test windows`;
-  return { columns, series };
+  return columns;
 };
 
 const jsonColumn = (values: Float64Array): (number | null)[] =>
   Array.from(values, (value) => (Number.isNaN(value) ? null : value));
 
+type CommandRequest = NonNullable<
+  StrategyValidationClaimOutput["run"]
+>["request"];
+
+const commandBars = ({
+  c,
+  h,
+  l,
+  o,
+  t,
+  v,
+}: MarketBarColumns): CommandRequest["bars"] => ({
+  c: jsonColumn(c),
+  h: jsonColumn(h),
+  l: jsonColumn(l),
+  o: jsonColumn(o),
+  t: jsonColumn(t),
+  ...(v === undefined ? {} : { v: jsonColumn(v) }),
+});
+
+/** Hash of the bars of one run. A bar that is stored later, outside its dates, does not change it. */
+const barsHash = (bars: CommandRequest["bars"]): Promise<string> =>
+  sha256Hex(canonicalJson(bars));
+
 /** The request of the validation command. */
 const commandRequest = (
   spec: StrategyValidationSpec,
-  { c, h, l, o, t, v }: MarketBarColumns
-): NonNullable<StrategyValidationClaimOutput["run"]>["request"] => ({
-  bars: {
-    c: jsonColumn(c),
-    h: jsonColumn(h),
-    l: jsonColumn(l),
-    o: jsonColumn(o),
-    t: jsonColumn(t),
-    ...(v === undefined ? {} : { v: jsonColumn(v) }),
-  },
+  bars: CommandRequest["bars"]
+): CommandRequest => ({
+  bars,
   cases: spec.cases.map((item) => ({
     id: item.id,
-    // The command compares decisions, so percent stops are the same (off) in every case.
+    // A fixed rule runs without stops. A definition has its own, and the command ignores these zeros.
     spec: {
       costBps: spec.costBps,
       rule: item.rule,
@@ -182,11 +194,13 @@ const submit = procedures.submit
     for (const { id, rule } of input.cases) {
       if (rule.kind !== "dsl") continue;
       // No support flags: a sealed strategy gets the daily bars of one instrument and nothing else.
-      const refusal = serverStrategyRefusal(rule.definition, "1d");
+      const refusal =
+        serverStrategyRefusal(rule.definition, "1d")?.message ??
+        (rule.definition.filters?.some(({ type }) => type === "sectorQuadrant")
+          ? "a sealed validation does not load sector data; remove the sectorQuadrant filter."
+          : undefined);
       if (refusal !== undefined)
-        throw failures.VALIDATION_ERROR({
-          message: `Case ${id}: ${refusal.message}`,
-        });
+        throw failures.VALIDATION_ERROR({ message: `Case ${id}: ${refusal}` });
     }
     const loaded = await loadBars(bars, input);
     if (typeof loaded === "string")
@@ -229,6 +243,7 @@ const list = procedures.list
           family: spec.family,
           finishedAt: run.finishedAt,
           from: spec.from,
+          gateFailed: run.gateFailed,
           gateStatus: run.gateStatus as StrategyValidationSummary["gateStatus"],
           id: run.id,
           name: spec.name,
@@ -251,20 +266,22 @@ const claim = procedures.claim
       const run = await runs.claimNext();
       if (run === null) break;
       const spec = specOf(run);
-      let loaded: LoadedBars | string;
+      let loaded: MarketBarColumns | string;
       try {
         loaded = await loadBars(bars, spec);
       } catch {
         loaded = "The stored daily bars could not be read; start the run again";
       }
-      if (typeof loaded !== "string")
+      if (typeof loaded !== "string") {
+        const columns = commandBars(loaded);
         return {
           run: {
+            barsSha256: await barsHash(columns),
             id: run.id,
-            request: commandRequest(spec, loaded.columns),
-            seriesSha256: loaded.series.sourceSha256,
+            request: commandRequest(spec, columns),
           },
         };
+      }
       await runs.fail(run.id, loaded);
     }
     return { run: null };
@@ -283,8 +300,11 @@ const complete = procedures.complete
       await runs.fail(run.id, message);
       return failures.BAD_REQUEST({ message });
     };
-    const series = await bars.getSeries(spec.symbol, "1d");
-    if (series?.sourceSha256 !== input.seriesSha256)
+    const loaded = await loadBars(bars, spec);
+    if (
+      typeof loaded === "string" ||
+      (await barsHash(commandBars(loaded))) !== input.barsSha256
+    )
       throw await reject(
         "The stored bars changed while the validation was running; start it again"
       );

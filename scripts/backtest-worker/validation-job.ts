@@ -88,7 +88,7 @@ const inputError = (stderr: string): string => {
 
 /** What the API gets for one outcome of the command (exit status: see validation.py). */
 export const validationDelivery = (
-  run: Pick<ClaimedRun, "id" | "seriesSha256">,
+  run: Pick<ClaimedRun, "barsSha256" | "id">,
   outcome: CommandOutcome
 ): Delivery => {
   const { id } = run;
@@ -113,7 +113,7 @@ export const validationDelivery = (
   return report === null
     ? fail(`The validation command failed (exit ${outcome.code})`)
     : {
-        body: { id, report, seriesSha256: run.seriesSha256 },
+        body: { barsSha256: run.barsSha256, id, report },
         id,
         procedure: "complete",
       };
@@ -165,10 +165,11 @@ export const createValidationJob = (
       const status = statusOf(error);
       // The network, the server or the key limit: the loop tries again after its wait.
       if (status === null || status >= 500 || status === 429) throw error;
-      // The API refused it for good. It already failed a run whose report does not fit (then this
-      // second answer is a conflict); a report that breaks the contract still needs its error.
-      result = `refused (HTTP ${status})`;
-      if (item.procedure === "complete")
+      // A conflict: the run is not running any more. For example, the answer of an earlier try was lost.
+      // Any other refusal is final. The API already failed a run whose report does not fit (then the
+      // second call is a conflict); a report that breaks the contract still needs its error.
+      result = status === 409 ? "already finished" : `refused (HTTP ${status})`;
+      if (item.procedure === "complete" && status !== 409)
         await send({
           body: {
             error: `The API refused the validation report (HTTP ${status})`,

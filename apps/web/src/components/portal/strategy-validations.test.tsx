@@ -36,6 +36,7 @@ import {
   caseCount,
   curveChart,
   DEFAULT_VALIDATION_FORM,
+  gateLabel,
   signedPercent,
   toValidationInput,
   type ValidationForm,
@@ -78,6 +79,7 @@ const QQQ = { ...SPY, firstT: 100 * DAY_MS, symbol: "QQQ" };
 const template = StrategyDefinitionSchema.parse(STRATEGY_TEMPLATES.smaCross);
 const row = LAB_VALIDATION_ROWS[0] as (typeof LAB_VALIDATION_ROWS)[number];
 const NO_REPORT = {
+  gateFailed: null,
   gateStatus: null,
   outOfSampleReturn: null,
   outOfSampleSharpe: null,
@@ -258,6 +260,9 @@ describe("validation form model", () => {
         },
       })
     ).toEqual({ error: "The value lists make 65 cases. The limit is 64." });
+    expect(errorOf({ lists: { ...lists, fast: "10, 2O, 50" } })).toEqual({
+      error: "“2O” is not a whole number of bars.",
+    });
     expect(errorOf({ name: " " })).toMatchObject({
       error: expect.stringMatching(/^Name: /u),
     });
@@ -270,6 +275,13 @@ describe("validation form model", () => {
         input: { priorTrials: { count: 3, sharpeVariance: 0.0002 } },
       }
     );
+  });
+
+  it("tells an incomplete gate from a failed one", () => {
+    expect(gateLabel("fail", 2)).toBe("Fail");
+    expect(gateLabel("fail", 0)).toBe("Incomplete");
+    expect(gateLabel("pass", 0)).toBe("Pass");
+    expect(gateLabel("pilot-only", 0)).toBe("Pilot only");
   });
 
   it("draws at most about 600 points and a flat line for equal values", () => {
@@ -462,7 +474,7 @@ describe("StrategyValidations", () => {
     const gate = document.querySelector("[data-validation-gate]");
     expect(gate?.getAttribute("data-validation-gate")).toBe("fail");
     expect(gate?.textContent).toContain("Minimum sample size");
-    expect(gate?.textContent).toContain("Not tested by this run");
+    expect(gate?.textContent).toContain("which this run cannot test");
     expect(
       document.querySelector('svg[role="img"]')?.getAttribute("aria-label")
     ).toContain("strategy +104.5%, buy and hold");
@@ -474,6 +486,24 @@ describe("StrategyValidations", () => {
       "What this report cannot show",
     ])
       expect(text()).toContain(part);
+  });
+
+  it("loads the open run again with Open, also after a failed load", async () => {
+    let offline = false;
+    const get = vi.fn(async () => {
+      if (offline) throw apiError("NOT_FOUND");
+      return LAB_VALIDATION_RUN;
+    });
+    await mount(gatewayOf({ get }));
+    await click("Open SMA cross demo");
+    offline = true;
+    await click("Open SMA cross demo");
+    expect(text()).toContain("Record no longer exists. Reload.");
+    offline = false;
+    await click("Open SMA cross demo");
+    expect(text()).toContain("Gate: Fail");
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+    expect(get).toHaveBeenCalledTimes(3);
   });
 
   it("names every value that a report can lack", async () => {
@@ -514,7 +544,7 @@ describe("StrategyValidations", () => {
       "None",
     ])
       expect(text()).toContain(part);
-    expect(text()).not.toContain("Not tested by this run");
+    expect(text()).not.toContain("which this run cannot test");
   });
 
   it("shows why a run failed", async () => {

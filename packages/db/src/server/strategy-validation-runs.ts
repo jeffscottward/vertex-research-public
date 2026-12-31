@@ -31,12 +31,13 @@ export type StrategyValidationRunRecord = Readonly<{
   finishedAt: Date | null;
 }>;
 
-/** A run of the list: without its report, with the three report values that the list shows. */
+/** A run of the list: without its report, with the report values that the list shows. */
 export type StrategyValidationRunSummaryRecord = Omit<
   StrategyValidationRunRecord,
   "report"
 > &
   Readonly<{
+    gateFailed: number | null;
     gateStatus: string | null;
     outOfSampleReturn: number | null;
     outOfSampleSharpe: number | null;
@@ -82,6 +83,9 @@ const summaryColumns = {
   createdAt: runs.createdAt,
   error: runs.error,
   finishedAt: runs.finishedAt,
+  gateFailed: sql<
+    number | null
+  >`jsonb_array_length(${runs.report}->'gate'->'failed')`,
   gateStatus: sql<string | null>`${runs.report}->'gate'->>'status'`,
   id: runs.id,
   outOfSampleReturn: sql<

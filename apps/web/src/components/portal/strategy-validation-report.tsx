@@ -5,7 +5,7 @@ import { CAUSE_NO_CLOSED_TRADES, notDefined } from "./metric-null-text.ts";
 import { ValidationTable } from "./strategy-validation-table.tsx";
 import {
   curveChart,
-  GATE_LABELS,
+  gateLabel,
   percent,
   signedPercent,
   VALIDATION_FAMILY_LABELS,
@@ -42,7 +42,9 @@ const GateSummary = ({ gate }: Readonly<{ gate: Report["gate"] }>) => {
     ];
   return (
     <div className="space-y-2" data-validation-gate={gate.status}>
-      <p className="font-semibold text-lg">Gate: {GATE_LABELS[gate.status]}</p>
+      <p className="font-semibold text-lg">
+        Gate: {gateLabel(gate.status, gate.failed.length)}
+      </p>
       <p className="text-muted-foreground text-sm">
         Limits of the family “{family}”. This is a research judgement; it never
         allows a trade.
@@ -61,7 +63,7 @@ const GateSummary = ({ gate }: Readonly<{ gate: Report["gate"] }>) => {
       )}
       {notTested.length === 0 ? null : (
         <p className="text-sm">
-          Not tested by this run:{" "}
+          The gate also needs these checks, which this run cannot test:{" "}
           {notTested.map((check) => check.label).join("; ")}.
         </p>
       )}

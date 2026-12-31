@@ -36,6 +36,7 @@ export const useStrategyValidations = (
 ) => {
   const [list, setList] = useState<ValidationListState>({ type: "loading" });
   const [openId, setOpenId] = useState<string | null>(null);
+  const [loads, setLoads] = useState(0);
   const [run, setRun] = useState<StrategyValidationRun | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -62,12 +63,15 @@ export const useStrategyValidations = (
   const openStatus = runs?.find((item) => item.id === openId)?.status;
   const listed = runs !== null;
   useEffect(() => {
-    // `openStatus` is a dependency: the run is loaded once with the list and again on each new state.
+    // `openStatus` and `loads` are dependencies: the run is loaded with the list, on each new state and
+    // on each click on Open.
     if (openId === null || !listed) return;
     let current = true;
     gateway.get(openId).then(
       (loaded) => {
-        if (current) setRun(loaded);
+        if (!current) return;
+        setProblem(null);
+        setRun(loaded);
       },
       (error: unknown) => {
         if (current) setProblem(describeAgentOpsFailure(error));
@@ -76,7 +80,7 @@ export const useStrategyValidations = (
     return () => {
       current = false;
     };
-  }, [gateway, openId, openStatus, listed]);
+  }, [gateway, openId, openStatus, listed, loads]);
 
   const active = runs?.some(
     ({ status }) => status === "queued" || status === "running"
@@ -92,6 +96,7 @@ export const useStrategyValidations = (
     setProblem(null);
     setRun(null);
     setOpenId(id);
+    setLoads((count) => count + 1);
     writeRunParam(id);
   };
 

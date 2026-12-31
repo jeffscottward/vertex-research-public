@@ -158,6 +158,7 @@ const memoryRuns = () => {
         const stored = report as unknown as StrategyValidationReport | null;
         return {
           ...row,
+          gateFailed: stored?.gate.failed.length ?? null,
           gateStatus: stored?.gate.status ?? null,
           outOfSampleReturn: stored?.outOfSample.totalReturn ?? null,
           outOfSampleSharpe: stored?.outOfSample.sharpe ?? null,
@@ -289,7 +290,8 @@ describe("backtestRuns.validations", () => {
     expect(rows.get(queued.id)?.requestedBy).toBe("operator");
 
     const { run } = await worker.claim({});
-    expect(run).toMatchObject({ id: queued.id, seriesSha256: SHA });
+    expect(run?.id).toBe(queued.id);
+    const barsSha256 = run?.barsSha256 as string;
     expect(run?.request.bars.t).toHaveLength(1600);
     // An unknown volume is NaN in the store and null in JSON.
     expect(run?.request.bars.v?.[0]).toBeNull();
@@ -304,11 +306,7 @@ describe("backtestRuns.validations", () => {
     });
     expect(run?.request).not.toHaveProperty("settings.workers");
 
-    const delivery = {
-      id: queued.id,
-      report: validationReport,
-      seriesSha256: SHA,
-    };
+    const delivery = { barsSha256, id: queued.id, report: validationReport };
     await expect(worker.complete(delivery)).resolves.toEqual({
       id: queued.id,
       status: "succeeded",
@@ -324,6 +322,7 @@ describe("backtestRuns.validations", () => {
     expect((await reader.list({})).runs).toEqual([
       expect.objectContaining({
         caseCount: 2,
+        gateFailed: 2,
         gateStatus: "fail",
         name: input.name,
         outOfSampleSharpe: validationReport.outOfSample.sharpe,
@@ -377,6 +376,21 @@ describe("backtestRuns.validations", () => {
         })
       )
     ).toContain("Case options: ");
+    const sector = {
+      ...(templates.find(
+        (template) => template.options === undefined
+      ) as object),
+      filters: [
+        { quadrants: ["leading"], sector: "XLK", type: "sectorQuadrant" },
+      ],
+    };
+    expect(
+      await refusal(
+        submit(1600, {
+          cases: [{ id: "sector", rule: { definition: sector, kind: "dsl" } }],
+        })
+      )
+    ).toContain("remove the sectorQuadrant filter");
     expect(rows.size).toBe(0);
 
     const plain = templates.find(
@@ -439,18 +453,31 @@ describe("backtestRuns.validations", () => {
     });
     const deliver = async (
       report: StrategyValidationReport,
-      seriesSha256 = SHA
+      store: MarketBarsRepository = barsOf(1600)
     ) => {
       const { id } = await worker.submit(input);
-      await worker.claim({});
+      const { run } = await worker.claim({});
+      const barsSha256 = run?.barsSha256 as string;
+      clearInstantBacktestCacheForTesting();
       await expect(
-        worker.complete({ id, report, seriesSha256 })
+        clientFor({ access: "write", bars: store, runs: repository }).complete({
+          barsSha256,
+          id,
+          report,
+        })
       ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      clearInstantBacktestCacheForTesting();
       return rows.get(id)?.error;
     };
-    expect(await deliver(validationReport, "c".repeat(64))).toContain(
-      "stored bars changed"
-    );
+    const corrected = columns(1600, true);
+    corrected.c = Float64Array.from(corrected.c, (price) => price + 1);
+    for (const store of [
+      barsOf(1600, { loadColumns: async () => corrected }),
+      barsOf(1600, { getSeries: async () => null }),
+    ])
+      expect(await deliver(validationReport, store)).toContain(
+        "stored bars changed"
+      );
     expect(await deliver({ ...validationReport, name: "Other" })).toContain(
       "different name"
     );
@@ -462,23 +489,42 @@ describe("backtestRuns.validations", () => {
     ).toContain("different setting seed");
     await expect(
       worker.complete({
+        barsSha256: SHA,
         id: "missing",
         report: validationReport,
-        seriesSha256: SHA,
       })
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
 
     // A stale check failed the run between the read and the update.
     const { id } = await worker.submit(input);
-    await worker.claim({});
+    const { run } = await worker.claim({});
+    const barsSha256 = run?.barsSha256 as string;
     const raced = clientFor({
       access: "write",
       bars: barsOf(1600),
       runs: { ...repository, complete: async () => null },
     });
     await expect(
-      raced.complete({ id, report: validationReport, seriesSha256: SHA })
+      raced.complete({ barsSha256, id, report: validationReport })
     ).rejects.toMatchObject({ code: "CONFLICT" });
+  });
+
+  it("takes a report when a newer day was stored during the run", async () => {
+    const { repository } = memoryRuns();
+    const access = "write" as const;
+    const worker = clientFor({ access, bars: barsOf(1600), runs: repository });
+    const { id } = await worker.submit({ ...input, to: "1974-05-19" });
+    const { run } = await worker.claim({});
+    expect(run?.request.bars.t).toHaveLength(1600);
+    clearInstantBacktestCacheForTesting();
+    const later = clientFor({ access, bars: barsOf(1601), runs: repository });
+    await expect(
+      later.complete({
+        barsSha256: run?.barsSha256 as string,
+        id,
+        report: validationReport,
+      })
+    ).resolves.toEqual({ id, status: "succeeded" });
   });
 
   it("puts a stopped run back in the queue, then fails it", async () => {

@@ -281,6 +281,8 @@ export const StrategyValidationSummarySchema = z.object({
   caseCount: z.number().int(),
   family: z.enum(STRATEGY_VALIDATION_FAMILIES),
   from: z.string(),
+  /** Tested gate checks that failed: 0 with the status "fail" means that only untested checks are open. */
+  gateFailed: z.number().int().nullable(),
   gateStatus: z.enum(["pass", "pilot-only", "fail"]).nullable(),
   name: z.string(),
   outOfSampleReturn: nullable,
@@ -298,6 +300,8 @@ const values = z.array(z.number().nullable());
 export const StrategyValidationClaimOutputSchema = z.object({
   run: z
     .object({
+      /** Hash of the bars of the request; `complete` sends it back. */
+      barsSha256: sha256,
       id: z.string(),
       request: z.object({
         bars: z.object({
@@ -327,14 +331,12 @@ export const StrategyValidationClaimOutputSchema = z.object({
         }),
         settings: StrategyValidationSettingsSchema,
       }),
-      /** Hash of the stored bar series; `complete` sends it back. */
-      seriesSha256: sha256,
     })
     .nullable(),
 });
 
 export const StrategyValidationCompleteInputSchema = z
-  .object({ id, report: StrategyValidationReportSchema, seriesSha256: sha256 })
+  .object({ barsSha256: sha256, id, report: StrategyValidationReportSchema })
   .strict();
 
 export const StrategyValidationFailInputSchema = z

@@ -31,7 +31,7 @@ const repository = () =>
 
 const spec = { name: "SMA cross", symbol: "SPY" };
 const report = {
-  gate: { status: "fail" },
+  gate: { failed: ["minTrades"], status: "fail" },
   outOfSample: { sharpe: 0.8, totalReturn: 0.21 },
 };
 
@@ -84,12 +84,14 @@ describe("strategy validation runs on real Postgres", {
     const listed = await runs.list(10);
     expect(listed.map((run) => run.id)).toEqual([second.id, first.id]);
     expect(listed[1]).toMatchObject({
+      gateFailed: 1,
       gateStatus: "fail",
       outOfSampleReturn: 0.21,
       outOfSampleSharpe: 0.8,
     });
     expect(listed[1]).not.toHaveProperty("report");
     expect(listed[0]).toMatchObject({
+      gateFailed: null,
       gateStatus: null,
       outOfSampleReturn: null,
     });

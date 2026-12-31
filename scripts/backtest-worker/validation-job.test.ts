@@ -44,7 +44,7 @@ const claimedRun = (id: string) => ({
       warmupBars: 500,
     },
   },
-  seriesSha256: SHA,
+  barsSha256: SHA,
 });
 
 const outcome = (overrides: Partial<CommandOutcome> = {}): CommandOutcome => ({
@@ -115,7 +115,7 @@ const paths = (sent: readonly Sent[]) =>
   sent.map(({ path }) => path.replace("backtestRuns/validations/", ""));
 
 describe("validationDelivery", () => {
-  const run = { id: "sv-1", seriesSha256: SHA };
+  const run = { id: "sv-1", barsSha256: SHA };
   const errorOf = (result: Partial<CommandOutcome>) =>
     validationDelivery(run, outcome(result)).body;
 
@@ -141,7 +141,7 @@ describe("validationDelivery", () => {
             t: long.curve.t,
           },
         },
-        seriesSha256: SHA,
+        barsSha256: SHA,
       },
       id: "sv-1",
       procedure: "complete",
@@ -273,6 +273,12 @@ describe("validation job", () => {
       stderr: "validation stderr: Traceback\n",
       stdout: "validation sv-1: started, 1 cases\nvalidation sv-1: failed\n",
     });
+
+    // The answer of an earlier try was lost: the report is there, so no error follows.
+    const repeated = await finished(outcome(), [new HttpError(409)]);
+    await repeated.job.deliver();
+    expect(paths(repeated.sent)).toEqual(["claim", "complete"]);
+    expect(repeated.log.stdout).toContain("validation sv-1: already finished");
 
     const refused = await finished(failed, [new HttpError(409)]);
     await refused.job.deliver();

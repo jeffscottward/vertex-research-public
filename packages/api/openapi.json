@@ -312423,6 +312423,18 @@
                           "from": {
                             "type": "string"
                           },
+                          "gateFailed": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": -9007199254740991,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "gateStatus": {
                             "anyOf": [
                               {
@@ -312502,6 +312514,7 @@
                           "caseCount",
                           "family",
                           "from",
+                          "gateFailed",
                           "gateStatus",
                           "name",
                           "outOfSampleReturn",
@@ -320205,6 +320218,10 @@
                       "anyOf": [
                         {
                           "properties": {
+                            "barsSha256": {
+                              "pattern": "^[0-9a-f]{64}$",
+                              "type": "string"
+                            },
                             "id": {
                               "type": "string"
                             },
@@ -320435,16 +320452,12 @@
                                 "settings"
                               ],
                               "type": "object"
-                            },
-                            "seriesSha256": {
-                              "pattern": "^[0-9a-f]{64}$",
-                              "type": "string"
                             }
                           },
                           "required": [
+                            "barsSha256",
                             "id",
-                            "request",
-                            "seriesSha256"
+                            "request"
                           ],
                           "type": "object"
                         },
@@ -320899,6 +320912,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "barsSha256": {
+                    "pattern": "^[0-9a-f]{64}$",
+                    "type": "string"
+                  },
                   "id": {
                     "maxLength": 128,
                     "minLength": 1,
@@ -321797,16 +321814,12 @@
                       "years"
                     ],
                     "type": "object"
-                  },
-                  "seriesSha256": {
-                    "pattern": "^[0-9a-f]{64}$",
-                    "type": "string"
                   }
                 },
                 "required": [
+                  "barsSha256",
                   "id",
-                  "report",
-                  "seriesSha256"
+                  "report"
                 ],
                 "type": "object"
               }

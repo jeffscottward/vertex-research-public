@@ -25,7 +25,7 @@ import { StrategyValidationReportView } from "./strategy-validation-report.tsx";
 import {
   caseCount,
   DEFAULT_VALIDATION_FORM,
-  GATE_LABELS,
+  gateLabel,
   RULE_KIND_OPTIONS,
   RULE_LISTS,
   signedPercent,
@@ -377,7 +377,9 @@ const RunsTable = ({
         run.symbol,
         run.caseCount,
         labelFor(STATUS_LABELS, run.status),
-        run.gateStatus === null ? "–" : GATE_LABELS[run.gateStatus],
+        run.gateStatus === null
+          ? "–"
+          : gateLabel(run.gateStatus, run.gateFailed),
         run.outOfSampleReturn === null
           ? "–"
           : signedPercent(run.outOfSampleReturn),

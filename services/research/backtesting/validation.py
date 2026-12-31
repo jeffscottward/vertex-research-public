@@ -83,6 +83,8 @@ NO_LOSS_PROFIT_FACTOR = 1e6
 YEAR_MS = 365.25 * 24 * 60 * 60 * 1000
 CASE = "case"
 ARRAYS = ("signals", "exits", "stop_distance", "target_distance", "leverage")
+OTHER_CONSTANTS = ("Cases may differ in their decisions only: percent stops, sizing, costs, side and the stop "
+                   "management must be equal in all cases")
 LIMITS = (
     "The seal stops the strategy from reading a later bar. It cannot see knowledge of the past that a person or "
     "a model wrote into the rule, its settings or the choice of the instrument.",
@@ -256,10 +258,14 @@ def _with_all_distances(cases: Mapping[str, _Case]) -> dict[str, _Case]:
 
 
 def _constants(case: _Case) -> tuple:
+    return _plan_constants(case.compiled, case.options)
+
+
+def _plan_constants(compiled: Compiled, options: RunOptions) -> tuple:
     """What must be equal in all cases, so that their decisions can be joined into one run."""
-    management = dict(case.compiled.management or {})
+    management = dict(compiled.management or {})
     trail = management.pop("trail", None)
-    return (case.options, sorted(_columns(case.compiled)), management,
+    return (options, sorted(_columns(compiled)), management,
             None if trail is None else {name: value for name, value in trail.items() if name != "atr"})
 
 
@@ -364,14 +370,18 @@ def _specs(cases: Any) -> dict[str, dict]:
     return specs
 
 
-def _check_warmup(bars: Bars, specs: Mapping[str, dict], settings: Settings) -> None:
-    """A play-forward path starts after `warmupBars` real bars: fewer than an indicator needs would hide trades.
+def _check_plans(bars: Bars, specs: Mapping[str, dict], settings: Settings) -> None:
+    """Rule definitions, before the long runs: the cases can be joined, and the warm-up is long enough. A
+    play-forward path starts after `warmupBars` real bars: fewer than an indicator needs would hide trades.
     A python rule does not say what it needs."""
     warmup = bars.window(len(bars) - settings.warmupBars, len(bars))
+    plans = []
     for name, spec in specs.items():
         if spec["rule"].get("kind") == "python":
             continue
-        plan_run(bars, spec)  # an error here is a fault of the rule, not of the warm-up
+        plans.append(_plan_constants(*plan_run(bars, spec)))  # an error here is a fault of the rule, not of the warm-up
+        if plans[-1] != plans[0]:
+            raise InputError(OTHER_CONSTANTS)
         try:
             plan_run(warmup, spec)
         except InputError as error:
@@ -556,7 +566,7 @@ def validate(request: Any) -> dict:
     settings = _settings(request.get("settings") or {}, size)
     specs = _specs(request.get("cases"))
     prior = _prior(request.get("priorTrials"))
-    _check_warmup(bars, specs, settings)
+    _check_plans(bars, specs, settings)
     per_year = (size - 1) / ((bars.t[-1] - bars.t[0]) / YEAR_MS)
 
     # Fresh interpreters: Nautilus is not safe after a fork.
@@ -566,8 +576,7 @@ def validate(request: Any) -> dict:
             dict(zip(specs, pool.map(_sealed_case, [(bars, spec) for spec in specs.values()]), strict=True)))
         first_case = next(iter(cases.values()))
         if any(_constants(case) != _constants(first_case) for case in cases.values()):
-            raise InputError("Cases may differ in their decisions only: percent stops, sizing, costs, side and the "
-                             "stop management must be equal in all cases")
+            raise InputError(OTHER_CONSTANTS)
         folds = _walk_forward(cases, settings, size, per_year)
         first, end = folds[0]["test"][0], folds[-1]["test"][1]
         joined, options = _join(cases, folds), first_case.options
