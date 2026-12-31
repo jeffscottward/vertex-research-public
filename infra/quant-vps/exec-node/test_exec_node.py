@@ -267,9 +267,10 @@ class OwnedRuntimeTests(unittest.TestCase):
     # last known arm state and the last healthy check, instead of "unknown". It also changed the root
     # path like nautilus-arm.sh. Card ibkr-drop-1845 (2026-11-15): it also alerts once when the
     # watchdog's IB Gateway API check fails 5 minutes in a row (the Sunday IBC auto-restart needs a
-    # 2FA login) and once on recovery; read-only. Test: test_nautilus_health_alert.py.
+    # 2FA login) and once on recovery; read-only. Card vertex-gateway-alert-lost-ibkr (2026-12-31): it also
+    # alerts when the gateway has lost IBKR (from the portfolio monitor). Test: test_nautilus_health_alert.py.
     status_text_fix = {
-        "scripts/nautilus_health_alert.py": "cac05267b97a03cd8accd8dc25577a09e5f6317f08a342e52e1bb4306750dda4",
+        "scripts/nautilus_health_alert.py": "50370e37254ca44ab97611277dbe5e01a4689e8e0b09bfb791cf1517d17eff5a",
     }
     # The live tree paired the new snapshot script with an old reader (TypeError on
     # market_values_timeout_seconds), so the 2FA readiness check always failed. The owned reader is

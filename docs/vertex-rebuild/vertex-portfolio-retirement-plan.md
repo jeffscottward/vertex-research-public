@@ -18,6 +18,7 @@ Two readers can show different NLV at the same moment (audit finding P1-2).
 | oRPC procedure | `portfolioMonitor.snapshot` (contract, router, `route.ts` config, `openapi.json`) | None after the steps below |
 | Config | `VERTEX_PORTFOLIO_URL` in `packages/config/src/server.ts` and the rig `.dev.vars` | None after the steps below |
 | QuantVPS unit | `vertex-portfolio.service` (rollback steps in `quantvps-status-endpoint.md`) | Frees IB client 78 |
+| Gateway health alert (added 2026-12-31) | `infra/quant-vps/exec-node/runtime/scripts/nautilus_health_alert.py` reads the unit state and `account-mode.sqlite` | The alert reports "cannot verify" and no longer detects a lost IBKR connection; give it a new source first |
 
 ## Steps (one small PR each, merge only on green CI)
 
