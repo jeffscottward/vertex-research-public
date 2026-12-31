@@ -3359,6 +3359,7 @@ class SecondRequestTest(unittest.TestCase):
         frozen, live, refused = self.FROZEN_NO_PRICE, self.LIVE_NO_PRICE, (10197, "competing live session")
         for first, second, kept in ((frozen, "silent", ("timeout", "frozen")), (frozen, live, ("timeout", "frozen")),
                                     (frozen, refused, ("timeout", "frozen")), (live, frozen, ("timeout", "frozen")),
+                                    (frozen, {"md": 2, "warn_late": refused}, ("timeout", "frozen")),
                                     ("silent", frozen, ("timeout", "frozen")), ("silent", refused, ("ib_error", None)),
                                     ("silent", "silent", ("timeout", None))):
             chain, waves, log = self.chain({leg: [first, second] for leg in nearest}, strikes=24, default=self.FROZEN)
@@ -3369,17 +3370,17 @@ class SecondRequestTest(unittest.TestCase):
         chain, waves, log = self.chain({leg: ["silent"] for leg in nearest}, lose=3)
         self.assertEqual((len(waves), log["repeated"], len(chain["quotes"])), (3, 0, 48))
 
-    def test_a_refused_wave_stops_the_request_also_with_a_silent_repeated_contract(self):
+    def test_only_a_wave_that_ib_refuses_as_a_whole_stops_the_request(self):
         refused = {leg: [NOT_SUBSCRIBED] for leg in self.legs(520, 680) if not 595 <= leg[0] <= 606}
-        refused[601.0, "P"] = ["silent"]
-        chain, waves, log = self.chain(refused)
-        self.assertEqual(([len(legs) for _seconds, legs in waves], log["snapshots"]), ([24, 23], 48))
-        # not when IB quotes the repeated contracts of that wave
-        scripts = {leg: ["silent", {1: 1.0, 2: 1.2}] for leg in self.legs(595, 605)}
-        scripts.update({leg: [NOT_SUBSCRIBED] for leg in self.legs(607, 607)})
-        chain, waves, log = self.chain(scripts)
-        self.assertEqual((waves[1][1][22:], log["recovered"]), (self.legs(607, 607), 22))
-        self.assertGreater(len(waves), 2)
+        self.assertEqual([len(legs) for _seconds, legs in self.chain(refused)[1]], [24, 24])
+        refused[601.0, "P"] = ["silent"]  # the wave with its second request is not refused as a whole; the next one is
+        self.assertEqual([len(legs) for _seconds, legs in self.chain(refused)[1]], [24, 23, 24])
+        # one refused strike next to contracts that are asked again, quoted or silent: the strikes further away follow
+        for second, waves in (({1: 1.0, 2: 1.2}, 5), ("silent", 4)):
+            scripts = {leg: ["silent", second] for leg in self.legs(595, 605)}
+            scripts.update({leg: [NOT_SUBSCRIBED] for leg in self.legs(607, 607)})
+            chain = self.chain(scripts, start=12.5)
+            self.assertEqual((chain[1][1][1][22:], len(chain[1])), (self.legs(607, 607), waves))
 
     def test_only_silence_is_asked_again_and_only_an_ask_is_a_quote(self):
         errors = {(600.0, "C"): [(200, "none")], (601.0, "C"): [NOT_SUBSCRIBED], (602.0, "C"): [(10197, "competing")]}

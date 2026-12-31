@@ -150,7 +150,7 @@ timestamp (`rollback=...`).
 
 | File | Change |
 | --- | --- |
-| `infra/quant-vps/history/vertex_history.py` | new function `next_option_wave`; wave loop and docstring of `fetch_option_chain`; `_snapshots` gets `spare`; log counts; `VERSION` 1.14.1 and its entry in the file header |
+| `infra/quant-vps/history/vertex_history.py` | new functions `next_option_wave` and `is_frozen_answer`; wave loop and docstring of `fetch_option_chain`; `_snapshots` gets `spare`; log counts; `VERSION` 1.14.1 and its entry in the file header |
 | `infra/quant-vps/history/test_vertex_history.py` | the tests below; the version in three existing assertions |
 | `docs/vertex-rebuild/quantvps-status-endpoint.md`, `CHANGELOG.md` | the rule, the version, the number of requests per call, the log counts |
 
@@ -166,10 +166,11 @@ timestamp (`rollback=...`).
 3. After a wave: remove its repeated contracts from `missed` and add them to the set `repeated`. Add a first-time contract to
    `missed` when its row says `timeout`, except a `frozen` one when a row of the request has an ask, and except in the only
    wave of a small expiry (window `None`).
-4. A second row replaces the first when it has an ask or is `frozen`, or when the first has no data type.
+4. A second row replaces the first when it has an ask, when it is `frozen` without an error other than `timeout`, or when the
+   first has no data type. The new function `is_frozen_answer(row)` holds the `frozen` test, also for `complete`.
 5. Windows: 5 s for the first wave and 3 s for a later one; the whole budget for a wave without repeated contracts when there
    are 12 strikes or fewer. Stop conditions: no strike needs a request, less than 3 s left, a later wave that raises an error, a wave
-   in which every new contract says `not_subscribed` and no contract has a quote.
+   in which every row says `not_subscribed` (unchanged).
 6. Log: `snapshots = 1 + len(rows) + len(repeated)`. `ib_option_wave_failed` still counts strikes in `asked`.
 
 ### Phase 2: tests
@@ -185,7 +186,7 @@ of each wave from the budget, so no test waits:
   (check 3)
 - `test_a_frozen_row_without_a_price_is_an_answer_once_ib_quotes_the_chain` and
   `test_a_second_row_without_a_quote_keeps_what_ib_said_before` (check 4)
-- `test_a_refused_wave_stops_the_request_also_with_a_silent_repeated_contract`,
+- `test_only_a_wave_that_ib_refuses_as_a_whole_stops_the_request`,
   `test_a_strike_list_that_arrives_after_the_first_wave` and `test_an_expiry_that_fits_into_one_wave_is_asked_once`
   (step 5, and strikes that leave the answer)
 

@@ -673,6 +673,12 @@ def nearest_strikes(strikes, price, count):
     return sorted(near)
 
 
+def is_frozen_answer(row):
+    """True for a closing quote and for a row that says "frozen" and has no price: nobody quoted that contract at the
+    close."""
+    return row["dataType"] == "frozen" and row["error"] in (None, "timeout")
+
+
 def next_option_wave(near, rows, missed):
     """The next snapshot wave: (contracts asked again, new contracts, spare). It takes the OPTION_WAVE_STRIKES nearest
     strikes with a contract that still needs a request. near: strikes, nearest the price first. rows: (strike, right) ->
@@ -3197,17 +3203,15 @@ class IbGateway:
             missed.difference_update(again)
             repeated.update(again)
             for leg, row in zip(legs, answers):
-                # "frozen" without a price is an answer (see `complete` below), but not while IB has quoted nothing: then
-                # the whole wave can have failed.
-                final = row["dataType"] == "frozen" and quoted
+                # While IB has quoted nothing, the whole wave can have failed: then "frozen" is not an answer yet.
+                final = quoted and is_frozen_answer(row)
                 if row["error"] == "timeout" and not final and leg not in repeated and window is not None:
                     missed.add(leg)
                 # a second row without a quote does not remove what IB said before
-                if (leg not in rows or row["ask"] is not None or row["dataType"] == "frozen"
+                if (leg not in rows or row["ask"] is not None or is_frozen_answer(row)
                         or rows[leg]["dataType"] is None):
                     rows[leg] = row
-            refused = all(row["error"] == "not_subscribed" for row in answers[len(again):] or answers)
-            if refused and not any(row["ask"] is not None for row in answers):
+            if all(row["error"] == "not_subscribed" for row in answers):
                 break
         quotes = [rows[strike, right] for strike in strikes for right in ("C", "P") if (strike, right) in rows]
         self.log("ib_option_chain", symbol=req["symbol"], expiry=expiry, strikes=len(strikes),
@@ -3216,11 +3220,9 @@ class IbGateway:
         # Unlisted strikes among the asked ones took the place of listed ones further from the price.
         gaps = listed is None and len(strikes) == count and any(
             row["error"] == "no_security_definition" for row in quotes)
-        # A row that says "frozen" and has no price is an answer too: nobody quoted that contract at the close. A row
-        # that is still live has no closing quote yet.
+        # A row that is still live has no closing quote yet.
         complete = not gaps and len(quotes) == 2 * len(strikes) and all(
-            row["error"] == "no_security_definition"
-            or (row["dataType"] == "frozen" and row["error"] in (None, "timeout")) for row in quotes)
+            row["error"] == "no_security_definition" or is_frozen_answer(row) for row in quotes)
         return {"expirations": definition["expirations"], "expiry": expiry,
                 "tradingClass": definition["tradingClass"], "multiplier": definition["multiplier"], "complete": complete,
                 "underlying": dict(under.prices, price=price, dataType=under.reported_type()), "quotes": quotes}
