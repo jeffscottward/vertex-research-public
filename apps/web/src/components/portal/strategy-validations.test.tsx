@@ -202,7 +202,7 @@ describe("validation form model", () => {
     const lists = { ...DEFAULT_VALIDATION_FORM.lists };
     expect(caseCount(form())).toBe(9);
     const crossed = toValidationInput(
-      form({ lists: { ...lists, fast: "10, 50,, 10", slow: "50" } }),
+      form({ lists: { ...lists, fast: "10, 50,, 10, 010", slow: "50" } }),
       none
     );
     expect(crossed).toMatchObject({
@@ -585,6 +585,8 @@ describe("StrategyValidations", () => {
     expect(text()).toContain("Record no longer exists. Reload.");
     await click("New validation");
     expect(text()).toContain("Session expired. Sign in again.");
+    await click("Open SMA cross demo");
+    expect(text()).not.toContain("Session expired. Sign in again.");
 
     document.body.replaceChildren();
     await mount(

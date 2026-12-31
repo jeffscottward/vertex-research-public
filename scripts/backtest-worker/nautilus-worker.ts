@@ -969,16 +969,6 @@ const workOnce = async (
   return { failure, found: true };
 };
 
-/** Delivers a finished validation, and claims the next one when no backtest waits. */
-const workValidations = async (
-  config: Config,
-  job: ValidationJob,
-  cycle: Cycle
-): Promise<void> => {
-  await job.deliver();
-  if (config.validations && !cycle.found) await job.claim();
-};
-
 /** Class of a thrown cycle error for the alert line: the HTTP status, missing python or error name. */
 const errorClass = (error: unknown): string =>
   error instanceof ApiError
@@ -988,6 +978,40 @@ const errorClass = (error: unknown): string =>
       : error instanceof Error
         ? error.name
         : "unknown error";
+
+/** The cycle after a thrown error: its class, and the wait that a 429 answer asks for. */
+const failedCycle = (config: Config, error: unknown): Cycle => ({
+  failure: errorClass(error),
+  found: false,
+  ...(error instanceof ApiError && error.status === 429
+    ? { rateLimitMs: rateLimitWait(config, error) }
+    : {}),
+});
+
+/**
+ * Delivers a finished validation, and claims the next one when no backtest waits. An API error keeps
+ * what the backtest cycle found, so waiting backtests are claimed again at once.
+ */
+const workValidations = async (
+  config: Config,
+  io: NautilusWorkerIo,
+  job: ValidationJob,
+  cycle: Cycle
+): Promise<Cycle> => {
+  try {
+    await job.deliver();
+    if (config.validations && !cycle.found) await job.claim();
+    return cycle;
+  } catch (error) {
+    io.stderr.write(`nautilus worker: ${messageOf(error)}\n`);
+    const failed = failedCycle(config, error);
+    return {
+      ...failed,
+      failure: cycle.failure ?? failed.failure,
+      found: cycle.found,
+    };
+  }
+};
 
 /** Posts one line to the optional chat endpoint ({channel, text}); never throws. */
 const postAlert = async (io: NautilusWorkerIo, text: string): Promise<void> => {
@@ -1210,18 +1234,16 @@ export const runNautilusWorker = async (
     if (io.signal.aborted) break;
     let cycle: Cycle;
     try {
-      cycle = await workOnce(config, io);
-      await workValidations(config, validations, cycle);
+      cycle = await workValidations(
+        config,
+        io,
+        validations,
+        await workOnce(config, io)
+      );
     } catch (error) {
       io.stderr.write(`nautilus worker: ${messageOf(error)}\n`);
       if (once) return 1;
-      cycle = {
-        failure: errorClass(error),
-        found: false,
-        ...(error instanceof ApiError && error.status === 429
-          ? { rateLimitMs: rateLimitWait(config, error) }
-          : {}),
-      };
+      cycle = failedCycle(config, error);
     }
     if (once) break;
     await noteCycle(io, alerts, cycle.failure);

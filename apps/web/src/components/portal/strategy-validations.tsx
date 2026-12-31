@@ -445,6 +445,11 @@ export const StrategyValidations = ({
   const [formOpen, setFormOpen] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
+  const show = (id: string | null) => {
+    setMessage(null);
+    open(id);
+  };
+
   const showForm = async () => {
     setMessage(null);
     try {
@@ -495,12 +500,12 @@ export const StrategyValidations = ({
           gateway={gateway}
           onStarted={(started) => {
             setFormOpen(false);
-            open(started.id);
+            show(started.id);
             void refresh();
           }}
         />
       ) : null}
-      {run === null ? null : <OpenRun onClose={() => open(null)} run={run} />}
+      {run === null ? null : <OpenRun onClose={() => show(null)} run={run} />}
       {list.type === "loading" ? (
         <p aria-busy="true" className="text-muted-foreground text-sm">
           Loading validations…
@@ -519,7 +524,7 @@ export const StrategyValidations = ({
       ) : list.runs.length === 0 ? (
         <p className="text-muted-foreground text-sm">No validations.</p>
       ) : (
-        <RunsTable onOpen={open} runs={list.runs} />
+        <RunsTable onOpen={show} runs={list.runs} />
       )}
     </section>
   );

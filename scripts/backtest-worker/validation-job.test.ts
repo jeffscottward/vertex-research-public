@@ -371,6 +371,59 @@ describe("nautilus worker with validations", () => {
     });
   });
 
+  it("claims the next backtest at once when a delivery fails", async () => {
+    const batch = {
+      bars: { c: [1, 2], h: [1, 2], l: [1, 2], o: [1, 2], t: [0, 86_400_000] },
+      runs: [
+        {
+          costs: null,
+          end: 2,
+          first: 0,
+          id: "run-1",
+          sectorQuadrants: null,
+          spec: {
+            costBps: 5,
+            from: "1970-01-01",
+            initialCapital: 10_000,
+            rule: { fast: 1, kind: "smaCross", slow: 2 },
+            stopLossPct: 0,
+            symbol: "SPY",
+            takeProfitPct: 0,
+            timeframe: "1d",
+            to: "1970-01-02",
+          },
+        },
+      ],
+      seriesSha256: SHA,
+    };
+    let claims = 0;
+    const { controller, io, sent } = worker([claimedRun("sv-1")], (path) => {
+      if (path.endsWith("validations/complete"))
+        return new Response("unavailable", { status: 503 });
+      if (path === "backtestRuns/engine/completeMany")
+        return Response.json({
+          json: { outcomes: [{ id: "run-1", status: "failed" }] },
+        });
+      claims += path === "backtestRuns/engine/claim" ? 1 : 0;
+      return path === "backtestRuns/engine/claim" && claims === 2
+        ? Response.json({ json: { batch, run: null } })
+        : null;
+    });
+    const waits: number[] = [];
+    await runNautilusWorker([], {
+      ...io,
+      sleep: async () => {
+        waits.push(claims);
+        if (waits.length === 2) controller.abort();
+      },
+    });
+    // It waits after the empty claims 1 and 3, not after claim 2 with its failed delivery.
+    expect(waits).toEqual([1, 3]);
+    expect(sent.map(({ path }) => path)).toContain(
+      "backtestRuns/validations/complete"
+    );
+  });
+
   it("treats a network error and an HTTP error of a delivery as not delivered", async () => {
     for (const answer of [
       () => new Response("unavailable", { status: 503 }),

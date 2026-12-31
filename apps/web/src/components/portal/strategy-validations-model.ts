@@ -119,14 +119,11 @@ export const withSeries = (
   to: isoDate(series.lastT),
 });
 
-const listEntries = (text: string): string[] => [
-  ...new Set(
-    text
-      .split(",")
-      .map((part) => part.trim())
-      .filter((part) => part !== "")
-  ),
-];
+const listEntries = (text: string): string[] =>
+  text
+    .split(",")
+    .map((part) => part.trim())
+    .filter((part) => part !== "");
 
 type Case = StrategyValidationSubmitInput["cases"][number];
 
@@ -140,9 +137,9 @@ const fixedRuleCases = (
   ];
   for (const { key, short } of RULE_LISTS[kind])
     combinations = combinations.flatMap(({ id, rule }) =>
-      listEntries(lists[key]).map((value) => ({
+      [...new Set(listEntries(lists[key]).map(Number))].map((value) => ({
         id: `${id}${id === "" ? "" : ", "}${short} ${value}`,
-        rule: { ...rule, [key]: Number(value) },
+        rule: { ...rule, [key]: value },
       }))
     );
   return combinations

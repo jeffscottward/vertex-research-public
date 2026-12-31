@@ -205,8 +205,13 @@ const submit = procedures.submit
     const loaded = await loadBars(bars, input);
     if (typeof loaded === "string")
       throw failures.BAD_REQUEST({ message: loaded });
+    // The run ends at the last stored day: a day that is stored during the run must not join it.
+    const last = new Date(loaded.t.at(-1) as number).toISOString().slice(0, 10);
     return toRun(
-      await runs.create({ requestedBy: context.principal.userId, spec: input })
+      await runs.create({
+        requestedBy: context.principal.userId,
+        spec: { ...input, to: last },
+      })
     );
   });
 

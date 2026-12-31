@@ -513,7 +513,8 @@ describe("backtestRuns.validations", () => {
     const { repository } = memoryRuns();
     const access = "write" as const;
     const worker = clientFor({ access, bars: barsOf(1600), runs: repository });
-    const { id } = await worker.submit({ ...input, to: "1974-05-19" });
+    const { id } = await worker.submit(input);
+    expect((await worker.get({ id })).spec.to).toBe("1974-05-19");
     const { run } = await worker.claim({});
     expect(run?.request.bars.t).toHaveLength(1600);
     clearInstantBacktestCacheForTesting();
