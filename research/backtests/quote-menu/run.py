@@ -3,9 +3,11 @@
 Usage, outside the repository for all data and output:
     python research/backtests/stoploss-alt-exit/fetch_data.py --out <data> --pit-start 2007-06-01
     uv run --no-project --python 3.12 --with duckdb --with pydantic python research/backtests/quote-menu/run.py \
-        --data <data> --out <out> [--checks-only]
+        --data <data> --out <out> --intraday <bars> --odte <quotes> [--checks-only]
 
-<data> also needs `golive/` with SPY, QQQ, IWM, VIX, VIX3M, VXN and RVX daily CSV files. The runner stops when the
+<data> also needs `golive/` with SPY, QQQ, IWM, VIX, VIX3M, VXN and RVX daily CSV files. <bars> holds
+SPY.csv.gz and QQQ.csv.gz, IBKR 5-minute trades (timestamp in UTC milliseconds, open, high, low, close, volume).
+<quotes> holds the stored SPY 0DTE quotes, one folder per session (infra/quant-vps/odte-quotes). The runner stops when the
 study package or this folder has uncommitted changes, so the report always names the rules that ran.
 """
 from __future__ import annotations

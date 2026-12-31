@@ -215,6 +215,8 @@ Corrections of the code to this text:
 - Tests 7 and 8: controls from before the held-back start now count for the first held-back trades. Test 9: the control gap of SPY and QQQ on one day is one observation, and the regime uses the previous session.
 - The Sharpe ratios for the variance across trials use held-back trades only.
 - Tests 8a and 8b try the next expiry when a leg has no usable quote.
+- The interval of the control gap uses blocks of 3 observations, as the other intervals do. It used 1 before.
+- The far leg of a credit spread by delta follows shared rule 4: a cheap wing needs only an ask.
 
 Rules that the text did not have:
 

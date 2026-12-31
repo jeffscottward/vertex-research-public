@@ -12,16 +12,16 @@ Results are shares of the account with 1% at risk per trade; they add up and do 
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Regime router | 848 / 368 | +2.1% | +0.8% | -5.9% | -19.7% | -10.6% | 0.91 | Fail | Costs eat it: +7.4% before costs, +0.8% after. |
 | 2 | VIX/VIX3M recovery | 188 / 70 | -2.5% | +3.9% | +1.5% | -9.3% | -8.4% | 0.91 | Fail | Positive after 2018, but the whole period loses at double cost. |
-| 3 | Breadth washout | 27 / 10 | +0.4% | +0.7% | +0.4% | -0.1% | -2.7% | 0.91 | Inconclusive: too few trades | 10 held-back days; the gate needs 20. Small gain, less than the always-open spread. |
+| 3 | Breadth washout | 27 / 10 | +0.4% | +0.7% | +0.4% | -0.1% | -2.7% | 0.91 | Inconclusive: too few trades | 27 entry days; the gate needs 60. Small gain, no proven difference from the always-open spread. |
 | 4 | Monthly strongest index | 163 / 66 | -3.0% | +3.5% | +1.0% | -8.2% | -6.9% | 0.91 | Fail | The strongest index was no better than any index. |
 | 5a | 3-day fall, call debit | 249 / 103 | +5.4% | +5.1% | +1.1% | -7.0% | -10.0% | 0.91 | Fail | Whole period loses at double cost. |
 | 5b | 3-day fall, put credit | 278 / 110 | +3.4% | -1.5% | -2.8% | -3.0% | -4.8% | 0.96 | Fail | 85% of its trades win, and it still loses. |
 | 6 | Cheap QQQ volatility after a fall | 3 / 3 | +0.0% | +1.7% | +1.1% | +1.1% | -0.3% | 0.002 | Inconclusive: too few trades | 3 trades in 18 years, 3 small wins. No proof possible. |
 | 7 | 1-day iron condor | 348 / 124 | -13.0% | -5.7% | -7.2% | -26.3% | -19.1% | 0.98 | Fail | The rich-volatility filter did worse than the days without it. |
-| 8a | Condor over Fed and CPI days | 309 / 131 | -11.7% | -2.2% | -5.0% | -32.3% | -15.9% | 0.96 | Fail | Losses on event days are larger than the credits. |
+| 8a | Condor over Fed and CPI days | 309 / 131 | -11.7% | -2.2% | -5.0% | -32.3% | -15.9% | 0.96 | Fail | Costs eat it: +0.6% before costs held back, -2.2% after. |
 | 8b | Straddle before Fed and CPI days | 282 / 121 | -8.5% | -6.6% | -8.6% | -22.7% | -14.2% | 0.98 | Fail | Loses before and after 2019. |
 | 10a | Relief bounce put debit | 86 / 39 | -11.1% | -8.5% | -10.3% | -24.9% | -21.6% | 0.98 | Fail | Loses after costs. |
-| 10b | Downtrend M6 put debit | 61 / 33 | -7.1% | -7.1% | -8.5% | -18.4% | -15.8% | 0.98 | Inconclusive: too few trades | 30 held-back days, clearly negative. |
+| 10b | Downtrend M6 put debit | 61 / 33 | -7.1% | -7.1% | -8.5% | -18.4% | -15.8% | 0.98 | Inconclusive: too few trades | 56 entry days; the gate needs 60. Negative held back, but the range includes zero. |
 | 10c | 20-day average rejection put debit | 267 / 103 | -51.4% | -26.4% | -31.2% | -103.2% | -56.1% | 0.98 | Fail | Worst real-quote rule. |
 | 10d | Triple RSI call debit | 146 / 60 | +6.9% | -0.4% | -1.8% | -0.3% | -6.3% | 0.91 | Fail | Good before 2019, nothing after. |
 | 10e | Calm-market put credit | 412 / 162 | +0.2% | -2.6% | -5.1% | -12.7% | -11.6% | 0.96 | Fail | Loses after costs. |
