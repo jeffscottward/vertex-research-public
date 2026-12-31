@@ -168,9 +168,9 @@ timestamp (`rollback=...`).
    wave of a small expiry (window `None`).
 4. A second row replaces the first when it has an ask, when it is `frozen` without an error other than `timeout`, or when the
    first has no data type. The new function `is_frozen_answer(row)` holds the `frozen` test, also for `complete`.
-5. Windows: 5 s for the first wave and 3 s for a later one; the whole budget for a wave without repeated contracts when there
-   are 12 strikes or fewer. Stop conditions: no strike needs a request, less than 3 s left, a later wave that raises an error, a wave
-   in which every row says `not_subscribed` (unchanged).
+5. Windows: 5 s for the first wave and 3 s for a later one; the whole budget when there are 12 strikes or fewer and no
+   contract waits for a second request. Stop conditions (unchanged): no strike needs a request, less than 3 s left, a later
+   wave that raises an error, a wave in which every row says `not_subscribed`.
 6. Log: `snapshots = 1 + len(rows) + len(repeated)`. `ib_option_wave_failed` still counts strikes in `asked`.
 
 ### Phase 2: tests

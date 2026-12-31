@@ -3182,7 +3182,7 @@ class IbGateway:
             legs = again + new
             if not legs or (rows and remaining is not None and remaining() < OPTION_MIN_WINDOW):
                 break
-            window = (None if not again and len(near) <= OPTION_WAVE_STRIKES else  # the only wave: the whole budget
+            window = (None if not missed and len(near) <= OPTION_WAVE_STRIKES else  # the last wave: the whole budget
                       OPTION_NEXT_WAVE_SECONDS if rows else OPTION_FIRST_WAVE_SECONDS)
             try:
                 holders = self._snapshots([self._option_spec(inst, definition, expiry, strike, right)
