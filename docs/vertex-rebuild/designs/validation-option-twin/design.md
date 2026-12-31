@@ -65,7 +65,7 @@ The check passes when the average profit and the average return on risk stay abo
 ## Verification
 
 * `services/research/tests/test_option_twin.py`: prices again from the model functions of the day, NautilusTrader against the reference ledger, splits, costs in the terms of the gate, gaps, input errors, and the complete command. A control rule with a real edge gets the status `pass`.
-* Ten wrong versions of the code were made on purpose (for example the volatility of the next day, or spreads one bar early). The tests found each one.
+* Thirteen wrong versions of the code were made on purpose (for example the volatility of the next day, or spreads one bar early). The tests found each one.
 
 ### Real run
 

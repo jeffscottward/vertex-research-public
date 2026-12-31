@@ -182,6 +182,11 @@ def test_the_gate_gets_the_costs_and_the_risk_of_the_run(options):
         assert combo.gross_pnl_dollars - cost.total_cost_dollars == pytest.approx(trade["pnl"], abs=0.02)
         assert trade["pnl"] >= -0.02 * combo.nlv_dollars
         assert combo.max_risk_dollars == pytest.approx(trade["contracts"] * trade["entryPrice"])
+    # The 2% limit counts from the equity before each entry: the start capital and all profits so far.
+    before = 100_000.0
+    for combo, trade in zip(sent.trades, twin.result.trades, strict=True):
+        assert combo.nlv_dollars == pytest.approx(before, abs=0.5)
+        before += trade["pnl"]
     assert min(trade["returnOnRisk"] for trade in twin.result.trades) < -0.5
     report = require_option_twin_cost_pass("trend-following", sent)
     assert report.layer1_violations == ()
@@ -225,9 +230,10 @@ def _numbers() -> dict:
             "otherCasesThatHold": 1.0, "stress": {"doubleCost": {"sharpe": 0.5}}}
 
 
-def _gate(family: str, gross: float, liquid: bool | None, complete: bool = True, spreads: int = 30) -> dict:
+def _gate(family: str, gross: float, liquid: bool | None, complete: bool = True, spreads: int = 30,
+          risk: float = 1_000) -> dict:
     model = option_twin.OptionComboCostModel(2.0)
-    combo = option_twin.OptionComboTrade(legs=2, gross_pnl_dollars=gross, max_risk_dollars=1_000, model=model)
+    combo = option_twin.OptionComboTrade(legs=2, gross_pnl_dollars=gross, max_risk_dollars=risk, model=model)
     twin = option_twin.OptionTwinCostInput([combo] * spreads, account_nlv_dollars=100_000, liquidity_gate_v2_passed=liquid)
     run = RunResult((1.0, 1.02, 1.04), ({"entryIndex": 1, "pnl": 0.02}, {"entryIndex": 2, "pnl": 0.02}), {})
     return validation._gate({"family": family, "name": "x"}, run, BARS, _numbers(), twin, complete)
@@ -263,6 +269,25 @@ def test_a_twin_with_gaps_fails_the_option_check(liquid, complete, spreads, reas
     assert [name for name in gate["optionTwin"]["failureReasons"] if name != "liquidity_gate_v2_required"] == reasons
     (check,) = (check for check in gate["checks"] if check["id"] == "stage2OptionTwin")
     assert (check["passed"], check["detail"]) == (False, f"Option twin: {', '.join(reasons)}.")
+
+
+def test_a_spread_above_the_two_percent_limit_fails_also_without_a_liquidity_result():
+    gate = _gate("swing-mean-reversion", 100.0, None, risk=2_500)
+    assert "stage2OptionTwin" in gate["failed"]
+    assert gate["optionTwin"]["layer1Violations"] == ["layer1_max_risk_exceeds_2pct_nlv"]
+
+
+def test_the_figures_of_the_spreads():
+    # Equity 100, 110, 99, 99: returns of 10%, -10% and 0, with a spread at the end of two of the four days.
+    result = option_twin.replace(run_ledger([]), equity=(100.0, 110.0, 99.0, 99.0), open_positions=(1, 1, 0, 0),
+                                 trades=({"pnl": 10.0}, {"pnl": -11.0}, {"pnl": 0.0}))
+    figures = validation._option_period(result, 252.0)
+    assert figures == {"trades": 3, "totalReturn": pytest.approx(-0.01), "annualReturn": pytest.approx(0.99**84 - 1),
+                       "maxDrawdown": pytest.approx(-0.1), "sharpe": pytest.approx(0, abs=1e-12), "exposure": 0.5,
+                       "winRate": pytest.approx(1 / 3)}
+    rising = option_twin.replace(result, equity=(100.0, 102.0, 102.0, 104.04))
+    # Returns of 2%, 0 and 2%: the average is 4/3%, the sample deviation is 2% / sqrt(3).
+    assert validation._option_period(rising, 252.0)["sharpe"] == pytest.approx(4 / 3 / (2 / 3**0.5) * 252**0.5)
 
 
 def test_as_many_spreads_as_the_family_asks_for_are_enough():
