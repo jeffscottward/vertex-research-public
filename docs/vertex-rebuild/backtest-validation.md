@@ -40,6 +40,7 @@ Sealed mode also accepts Python source. The web contract does not accept this ki
 ```sh
 cd services/research
 python -m strategies.triple_rsi.validation SPY.csv request.json      # example request: 36 cases
+python -m strategies.triple_rsi.validation SPY.csv request.json data # the same with an option twin (VIX.csv, IRX.csv)
 python -m backtesting.validation request.json report.json            # needs nautilus-trader
 ```
 
@@ -51,6 +52,7 @@ python -m backtesting.validation request.json report.json            # needs nau
 | `stress` | Does it survive double cost, and orders one bar late? |
 | `regimes`, `years` | Where did the result come from? |
 | `playForward` | How often would it lose money in possible next years, with and without the past average rise of the market? |
+| `optionTwin` (when requested) | Do the same positions still earn as defined-risk option spreads, after costs? |
 | `gate` | Does it meet the limits of its strategy family (`strategies/gate_profiles.py`)? |
 
 The request fields and the statistics are in the [design](designs/backtester-no-lookahead/design.md#2-the-validation-command). The reasons for each method choice are in the [method record](designs/backtester-no-lookahead/method.md).
@@ -59,11 +61,50 @@ The request fields and the statistics are in the [design](designs/backtester-no-
 
 `priorTrials` is required. Count every variant of the idea that somebody tried before, also in other studies. A count that is too low makes the Deflated Sharpe Ratio too good. A count above 0 needs the variance of the Sharpe ratios of those trials.
 
-`gate.status` is `pass`, `pilot-only` or `fail`. It never allows trading. Read `gate.failed` first. `gate.notTested` lists checks whose input this command does not have; with one case, also the checks that compare cases. A rule that trades the underlying always has `stage2OptionTwin` there, because the gate also needs the same idea tested with options. So its status is always `fail` now. The portal shows "Incomplete" when no tested check failed.
+`gate.status` is `pass`, `pilot-only` or `fail`. It never allows trading. Read `gate.failed` first. `gate.notTested` lists checks whose input is missing; with one case, also the checks that compare cases. Without an `optionTwin` block in the request, `stage2OptionTwin` is always there, so the status is always `fail`. The portal does not send this block yet. It shows "Incomplete" when no tested check failed.
 
 `family` is one of `macro-regime`, `trend-following` and `swing-mean-reversion`; the other families need option trades or intraday bars. The bars must be daily.
 
 Exit status: 0 with a complete report (any gate result), 2 for a bad request, a file error or a seal error, 3 without NautilusTrader, 4 when a worker process was killed (often because memory ran out), 64 for wrong arguments. The statistics grow with the number of cases: with more than about 100 cases they alone take several minutes.
+
+### Option twin
+
+Vertex trades options only, so the gate also asks for the same idea as option spreads (`stage2OptionTwin`). Add this block to the request:
+
+```json
+{"optionTwin": {
+  "symbol": "SPY",
+  "options": {"structure": "callDebitVertical", "dte": {"target": 30, "min": 21}, "longDelta": 0.5, "widthSigma": 1, "maxLossPct": 2},
+  "ivIndex": [17.2, 16.9], "rate": [0.043, 0.043],
+  "liquidityGateV2": {"passed": true, "source": "file or run that has the result"}
+}}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `symbol` | SPY, QQQ, DIA, IWM, GLD, SLV or USO: the funds with a volatility index and a measured bid/ask spread |
+| `options` | One vertical spread, as in a strategy definition. It must earn in the direction of the rule. `maxLossPct` is at most 2. `profitTakePct` and `exitDte` are refused, because the rule and the owner exit rule close a spread |
+| `ivIndex`, `rate` | One value per bar: the volatility index of the symbol in percent, and the T-bill rate as a fraction. `null` is allowed only before the first test window |
+| `splits` | Optional: `{"2020-04-29": 0.125}`, the day and the ratio of each split (4 for 4-for-1, 0.125 for 1-for-8). The closes must be adjusted for splits and not for dividends. Name every split, else strikes and fees are wrong. SPY, DIA and GLD had none |
+| `capital` | Optional, default 100,000 dollars, from 1,000 to 1,000,000,000 |
+| `liquidityGateV2` | Optional: the result of the [liquidity gate v2](../specs/research/leveraged-etf-option-gate-v2.md) for the symbol. You state it, the command cannot check it |
+
+What happens:
+
+1. The positions of the out-of-sample run become the positions of the twin. Nothing is decided again, so the decisions stay sealed.
+2. The spread opens and closes at the close of the day on which the rule trades at the open. While a position lasts longer than one spread, the next spread opens one bar after the last one closed. A losing spread closes 3 days before expiry, and a winner on expiry day.
+3. The existing options runner (`strategies/qc_ports`) prices the spreads. NautilusTrader books them. One spread can lose at most 2% of the equity.
+4. The gate gets each spread with its own bid/ask cost. The average result must stay above 0 at 1.5 times that cost. Twice the cost gives a warning only.
+
+Choose one structure before the run. Each structure that you try after you saw a result is one more trial, and the command does not count it.
+
+`optionTwin` in the report has the result, each spread, `positions` (how many positions of the rule got a spread) and `notOpened` (reasons, for example `size`: one spread is more than 2% of the equity). `gate.optionTwin` has the result at 1, 1.5 and 2 times the bid/ask cost; level 0 is before all costs, also commissions.
+
+The option check fails with `positions_without_spread` when `notOpened` has an entry or a position had no spread. Spreads that are too large for the account are the expensive ones of wild markets, so a result without them is too good. For `size`, use a higher `capital`. For `degenerate` (the strikes of the symbol are too far apart for the spread), use a wider spread. A position that opens and ends on one day does not count: at the close, when the spread would open, the rule is out again.
+
+`swing-mean-reversion` also needs `liquidityGateV2`. Without it, and with every other point of the option check met, the check stays under `notTested`.
+
+**Prices are model values.** The repository has no history of option quotes. The runner uses Black-Scholes values on the volatility index of the day, and bid/ask spreads that were measured in November and December 2026. A pass says that the idea survives those costs. It does not say that a past quote had that price. The report prints these limits under `optionTwin.limits`.
 
 ## Validation from the portal
 
@@ -84,4 +125,4 @@ The section "Sealed validation" of the Optimizations page (`/optimizations`) sta
 
 ## Tests
 
-`services/research/tests/test_sealed_backtest.py` holds the cheating strategies and the comparison with the existing path. `services/research/tests/test_backtest_validation.py` holds the published statistics, the walk-forward and the complete command. Both run in the base lane and the Nautilus lane of `scripts/ci/research-python.sh`.
+`services/research/tests/test_sealed_backtest.py` holds the cheating strategies and the comparison with the existing path. `services/research/tests/test_backtest_validation.py` holds the published statistics, the walk-forward and the complete command. `services/research/tests/test_option_twin.py` holds the option twin. All three run in the base lane and the Nautilus lane of `scripts/ci/research-python.sh`.

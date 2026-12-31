@@ -278,7 +278,7 @@ The report lists failed checks under `failed`. Checks whose input this command n
 
 * **Web switch**: let a web run choose sealed mode and show the validation result on the optimizations page.
 * **Other inputs**: send daily series rows one day at a time, with a "known since" date for late or revised data.
-* **Option twin**: run the same decisions with a defined-risk option structure, so the family gate can be complete.
+* **Option twin**: done, see [the option twin](../../backtest-validation.md#option-twin). The statements above about a missing option test hold for a request without `optionTwin`.
 
 ---
 

@@ -8,14 +8,16 @@ request.json:
    "cases": [{"id": "...", "spec": {"rule": ..., "costBps": 5}}, ...],            the parameter sets
    "priorTrials": {"count": 360, "sharpeVariance": 0.00018},   variants tried before on this idea, and the variance
                                                              of their Sharpe ratios per bar (null when count is 0)
-   "settings": {...}}                                        optional, see Settings
+   "settings": {...},                                        optional, see Settings
+   "optionTwin": {...}}                                      optional, see option_twin.py
 
 Steps: every case decides bar by bar in a sealed process (nautilus_backtest.sealed) and runs on Nautilus once
 over all bars. The optimizer's walk-forward picks the best past case for each following test window. The picked
 decisions are joined into one continuous run on Nautilus: the out-of-sample result. Then the overfitting
 statistics, a run at twice the cost, a run one bar late, results by market regime and year, and play-forward
-paths. The existing strategy-family gate (strategies.gate_profiles) judges the numbers; this module sets no
-limit of its own and never authorizes a trade.
+paths. With `optionTwin`, the out-of-sample positions also run as defined-risk option spreads. The existing
+strategy-family gate (strategies.gate_profiles) judges the numbers; this module sets no limit of its own and never
+authorizes a trade.
 
 Exit status: 0 with a complete report, 2 for an input, file or seal error (no report), 3 without nautilus-trader,
 4 when a worker process was killed.
@@ -46,8 +48,15 @@ from nautilus_backtest.engine import ENGINE_ID, MODEL_VERSION, NautilusUnavailab
 from nautilus_backtest.sealed import MAX_BARS, sealed_plan
 from nautilus_backtest.signals import Compiled, RunOptions, plan_run, realized_volatility, rolling_mean
 from strategies.gann_bar_extremes.metrics import benjamini_hochberg
-from strategies.gate_profiles import EquityCostStressInput, evaluate_strategy_family_gate
+from strategies.gate_profiles import (
+    EquityCostStressInput,
+    OptionTwinCostInput,
+    OptionTwinCostReport,
+    evaluate_strategy_family_gate,
+)
+from strategies.qc_ports.ledger import LedgerResult
 
+from . import option_twin
 from .optimizer import (
     MAX_FOLDS,
     MAX_PBO_WORK,
@@ -72,8 +81,13 @@ CONFIDENCE_Z = 1.6448536269514722  # 95%, one-sided
 TREND_BARS, VOLATILITY_BARS = 200, 21
 # Families of the gate that judge daily trades in the underlying. The others need option trades or intraday bars.
 FAMILIES = ("macro-regime", "trend-following", "swing-mean-reversion")
-# Checks of these families whose input this command does not have; with one case also those that compare cases.
-NOT_SUPPLIED = ("stage2OptionTwin", "binomialBaseline")
+# Checks of these families whose input can be missing. The option twin is there when the request has none, or when the
+# liquidity result is the only open point of it; with one case also those that compare cases.
+OPTION_TWIN = "stage2OptionTwin"
+NOT_SUPPLIED = (OPTION_TWIN, "binomialBaseline")
+LIQUIDITY_MISSING = "liquidity_gate_v2_required"
+TWIN_INCOMPLETE = "positions_without_spread"
+PILOT_WARNING = "low_power_pilot"
 COMPARE_CASES = ("pbo", "neighbours")
 DAILY_GAP_MS = 1.5 * 24 * 60 * 60 * 1000
 PR_SET_PDEATHSIG = 1
@@ -497,9 +511,43 @@ def _play_forward(pool: ProcessPoolExecutor, bars: Bars, spec: dict, settings: S
     return rows
 
 
-def _gate(request: Mapping[str, Any], run: RunResult, bars: Bars, numbers: Mapping[str, Any]) -> dict:
-    """The numbers in the inputs of the existing strategy-family gate. Checks whose input this command does not
-    have are listed under notTested, apart from the checks that failed."""
+def _option_period(run: LedgerResult, per_year: float) -> dict:
+    """The figures of the option spreads over the same days as the out-of-sample run."""
+    total, fall = path_result(run.equity)
+    wins = sum(trade["pnl"] > 0 for trade in run.trades)
+    return {"trades": len(run.trades), "totalReturn": total,
+            "annualReturn": (1 + total) ** (per_year / (len(run.equity) - 1)) - 1, "maxDrawdown": fall,
+            "sharpe": _annual_sharpe(_returns(run.equity), per_year),
+            "exposure": sum(count > 0 for count in run.open_positions) / len(run.open_positions),
+            "winRate": wins / len(run.trades) if run.trades else None}
+
+
+def _option_numbers(block: Mapping[str, Any], plan: option_twin.TwinPlan, twin: option_twin.TwinRun,
+                    per_year: float) -> dict:
+    return {"symbol": plan.market.symbol, "options": plan.options, "capital": plan.capital, "inputSha256": _hash(block),
+            "engine": twin.result.engine, "priceBasis": "model", "liquidityGateV2": plan.liquidity,
+            "positions": twin.positions, "notOpened": twin.not_opened,
+            "outOfSample": _option_period(twin.result, per_year),
+            "spreads": list(twin.result.trades), "limits": list(option_twin.LIMITS)}
+
+
+def _option_verdict(report: OptionTwinCostReport, complete: bool) -> dict:
+    """What the gate found on the option twin, with the result at each multiple of the bid/ask spread."""
+    tiers = report.combo_stress_report.tiers
+    levels = [] if tiers is None else [getattr(tiers, item.name) for item in fields(tiers)]
+    return {"passed": report.passed and complete,
+            "failureReasons": [*report.failure_reasons, *(() if complete else (TWIN_INCOMPLETE,))],
+            "layer1Violations": list(report.layer1_violations), "spreadDragShare": report.spread_drag_share,
+            "costLevels": [{"spreadMultiple": level.multiplier, "netPnl": level.total_net_pnl_dollars,
+                            "meanReturnOnRisk": level.mean_net_romr, "cost": level.total_cost_dollars}
+                           for level in levels if level is not None]}
+
+
+def _gate(request: Mapping[str, Any], run: RunResult, bars: Bars, numbers: Mapping[str, Any],
+          twin: OptionTwinCostInput | None = None, twin_complete: bool = True) -> dict:
+    """The numbers in the inputs of the existing strategy-family gate. Checks whose input is missing are listed
+    under notTested, apart from the checks that failed. The gate cannot see a position without a spread, so a twin
+    that is not complete fails its check here."""
     returns = [trade["pnl"] / (run.equity[trade["entryIndex"] - 1] if trade["entryIndex"] else 1.0)
                for trade in run.trades]
     wins, losses = [value for value in returns if value > 0], [-value for value in returns if value < 0]
@@ -523,14 +571,25 @@ def _gate(request: Mapping[str, Any], run: RunResult, bars: Bars, numbers: Mappi
         fdr_q_value=overfitting["qValue"], neighbour_pass_share=numbers["otherCasesThatHold"],
         profitable_folds=sum(after > before for before, after in zip(marks, marks[1:], strict=False)),
         equity_cost_stress=EquityCostStressInput(numbers["costBps"], numbers["stress"]["doubleCost"]["sharpe"]),
+        option_twin=twin,
     )
+    verdict, checks, status, warnings = report.option_twin_report, report.checks, report.status, list(report.warnings)
+    if not twin_complete:
+        status = "fail"
+        warnings = [name for name in warnings if name != PILOT_WARNING]  # it belongs to the status pilot-only
+        checks = tuple(replace(check, passed=False, detail="Positions of the rule had no option spread.")
+                       if check.id == OPTION_TWIN and check.passed else check for check in checks)
     not_supplied = NOT_SUPPLIED if len(numbers["cases"]) > 1 else (*NOT_SUPPLIED, *COMPARE_CASES)
-    open_checks = [check.id for check in report.checks if not check.passed]
-    return {"family": report.family, "profileVersion": report.profile_version, "status": report.status,
-            "executionAuthority": report.execution_authority, "warnings": list(report.warnings),
+    if verdict is not None and (not twin_complete or twin.liquidity_gate_v2_passed is not None or verdict.layer1_violations
+                                or verdict.failure_reasons != (LIQUIDITY_MISSING,)):
+        not_supplied = tuple(name for name in not_supplied if name != OPTION_TWIN)
+    open_checks = [check.id for check in checks if not check.passed]
+    return {"family": report.family, "profileVersion": report.profile_version, "status": status,
+            "executionAuthority": report.execution_authority, "warnings": warnings,
             "failed": [name for name in open_checks if name not in not_supplied],
             "notTested": [name for name in open_checks if name in not_supplied],
-            "checks": [asdict(check) for check in report.checks]}
+            **({} if verdict is None else {"optionTwin": _option_verdict(verdict, twin_complete)}),
+            "checks": [asdict(check) for check in checks]}
 
 
 def _share_that_holds(sharpes: Mapping[str, float], final: str) -> float | None:
@@ -550,11 +609,21 @@ def _hash(value: Any) -> str:
 # ---------------------------------------------------------------- the command
 
 
+def _option_plan(request: Mapping[str, Any], bars: Bars, settings: Settings,
+                 specs: Mapping[str, dict]) -> option_twin.TwinPlan | None:
+    if request.get("optionTwin") is None:
+        return None
+    spec = next(iter(specs.values()))  # all cases have the same side (_constants)
+    short = spec["rule"].get("kind") != "python" and plan_run(bars, spec)[1].side == "short"
+    first = settings.trainBars + (len(bars) - settings.trainBars) % settings.testBars
+    return option_twin.parse_twin(request["optionTwin"], bars, [_day(time) for time in bars.t], first, short)
+
+
 def validate(request: Any) -> dict:
     """The complete report of one request. Raises InputError (SealError for the strategy process)."""
     if not isinstance(request, Mapping):
         raise InputError("The request must be an object")
-    unknown = set(request) - {"name", "family", "bars", "cases", "priorTrials", "settings"}
+    unknown = set(request) - {"name", "family", "bars", "cases", "priorTrials", "settings", "optionTwin"}
     if unknown:
         raise InputError(f"Unknown request fields: {', '.join(sorted(unknown))}")
     if not isinstance(request.get("name"), str) or not request["name"]:
@@ -567,6 +636,7 @@ def validate(request: Any) -> dict:
     specs = _specs(request.get("cases"))
     prior = _prior(request.get("priorTrials"))
     _check_plans(bars, specs, settings)
+    plan = _option_plan(request, bars, settings, specs)
     per_year = (size - 1) / ((bars.t[-1] - bars.t[0]) / YEAR_MS)
 
     # Fresh interpreters: Nautilus is not safe after a fork.
@@ -587,6 +657,7 @@ def validate(request: Any) -> dict:
         late = _run(test_bars, _slice(_late(joined), first, end), options, capital)
         final = folds[-1][CASE]
         play = _play_forward(pool, bars, specs[final], settings)
+    twin = None if plan is None else option_twin.run_twin(plan, first, end, base.trades)
 
     returns = _returns(base.equity)
     for fold in folds:
@@ -622,7 +693,11 @@ def validate(request: Any) -> dict:
                   "buyHold": [close / test_bars.c[0] for close in test_bars.c]},
         "limits": list(LIMITS),
     }
-    gate = _gate(request, base, bars, numbers)
+    if twin is not None:
+        numbers["optionTwin"] = _option_numbers(request["optionTwin"], plan, twin, per_year)
+        numbers["curve"]["optionTwin"] = [value / plan.capital for value in twin.result.equity]
+    gate = (_gate(request, base, bars, numbers) if twin is None
+            else _gate(request, base, bars, numbers, option_twin.cost_input(plan, twin), twin.complete))
     return {**numbers, "gate": gate}
 
 
