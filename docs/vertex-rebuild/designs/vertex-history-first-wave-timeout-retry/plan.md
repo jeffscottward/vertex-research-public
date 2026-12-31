@@ -90,14 +90,15 @@ One rule in `fetch_option_chain`:
 In the case of 2026-12-31 the order is then: wave 1 (12 nearest, silent), wave 2 (next 12, quoted), wave 3 (the 12 nearest
 again). The answer has 24 strikes in place of 36, and they include the 12 nearest.
 
-The limits do not change: 14 s per request, 24 open quote requests, 40 messages per second, one request at a time. An expiry
-with 12 strikes or fewer works as today: its only wave leaves at most 2 s, too little for a second one.
+The limits do not change: 14 s per request, 24 open quote requests, 40 messages per second, one request at a time. A request
+that needs one wave (12 strikes or fewer) works as today: the wave leaves at most 2 s, too little for a second one.
 
 ### What it costs
 
 - **Far strikes, only when the budget ends early.** Each strike that is asked again takes one of the 12 places of a wave. A
   60-strike request with one contract that stays silent has 59 strikes in place of 60 (2 s of lookups, 1.2 s per quoted
-  wave). With 12 silent strikes it has 12 fewer, and up to 36 fewer if they stay silent.
+  wave). With 12 silent strikes it has 12 fewer, and up to 36 fewer if they stay silent. An answer to `dataType=frozen` that
+  misses strikes is not `complete`, so the web app keeps it for 60 s in place of 15 minutes.
 - **Time, inside the same budget.** A wave that waits for silent contracts again can take up to 3 s. The budget stays 14 s,
   and the web app waits 15 s.
 
@@ -166,9 +167,9 @@ timestamp (`rollback=...`).
    `missed` when its row says `timeout`, except a `frozen` one when a row of the request has an ask, and except in the only
    wave of a small expiry (window `None`).
 4. A second row replaces the first when it has an ask or is `frozen`, or when the first has no data type.
-5. Windows: 5 s for the first wave and 3 s for a later one; the whole budget for a wave with new contracts when there are 12
-   strikes or fewer. Stop conditions: no strike needs a request, less than 3 s left, a later wave that raises an error, a wave
-   in which every new contract says `not_subscribed`.
+5. Windows: 5 s for the first wave and 3 s for a later one; the whole budget for a wave without repeated contracts when there
+   are 12 strikes or fewer. Stop conditions: no strike needs a request, less than 3 s left, a later wave that raises an error, a wave
+   in which every new contract says `not_subscribed` and no contract has a quote.
 6. Log: `snapshots = 1 + len(rows) + len(repeated)`. `ib_option_wave_failed` still counts strikes in `asked`.
 
 ### Phase 2: tests
@@ -180,7 +181,8 @@ of each wave from the budget, so no test waits:
 - `test_only_a_silent_contract_is_asked_again_and_only_once`,
   `test_a_wave_waits_for_repeated_contracts_when_no_other_strikes_need_the_time` and
   `test_spare_requests_get_no_waiting_time_of_their_own` (check 2)
-- `test_nothing_is_asked_again_while_ib_quotes_nothing` (check 3)
+- `test_nothing_is_asked_again_while_ib_quotes_nothing` and `test_only_silence_is_asked_again_and_only_an_ask_is_a_quote`
+  (check 3)
 - `test_a_frozen_row_without_a_price_is_an_answer_once_ib_quotes_the_chain` and
   `test_a_second_row_without_a_quote_keeps_what_ib_said_before` (check 4)
 - `test_a_refused_wave_stops_the_request_also_with_a_silent_repeated_contract`,

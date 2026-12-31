@@ -3309,6 +3309,9 @@ class SecondRequestTest(unittest.TestCase):
                              [nearest, self.legs(589, 594) + self.legs(607, 612), nearest])
             self.assertEqual([(row["strike"], row["right"]) for row in chain["quotes"]], self.legs(589, 612))
             self.assertEqual((self.without_quote(chain), log["repeated"], log["recovered"]), ([], 24, 24))
+            # with time left the strikes further away follow
+            chain, waves, _log = self.chain({leg: [silent, "late"] for leg in nearest})
+            self.assertEqual(([len(legs) for _seconds, legs in waves], len(chain["quotes"])), ([24] * 5, 96))
 
     def test_only_a_silent_contract_is_asked_again_and_only_once(self):
         """A contract that stays silent takes one place of a later wave, not the time of the strikes further away."""
@@ -3332,6 +3335,8 @@ class SecondRequestTest(unittest.TestCase):
         # most of the wave is asked again: then it is not a detail, the wave waits
         _chain, waves, log = self.chain({leg: ["silent", "late"] for leg in self.legs(596, 606)})
         self.assertEqual((len(waves[1][1]), log["repeated"], log["recovered"]), (24, 22, 22))
+        _chain, _waves, log = self.chain({leg: ["silent", "late"] for leg in self.legs(599, 604)})  # half of the wave
+        self.assertEqual((log["repeated"], log["recovered"]), (12, 12))
 
     def test_nothing_is_asked_again_while_ib_quotes_nothing(self):
         """KO before the open on 2026-12-29: every contract without a price. The time goes to new strikes."""
@@ -3369,6 +3374,18 @@ class SecondRequestTest(unittest.TestCase):
         refused[601.0, "P"] = ["silent"]
         chain, waves, log = self.chain(refused)
         self.assertEqual(([len(legs) for _seconds, legs in waves], log["snapshots"]), ([24, 23], 48))
+        # not when IB quotes the repeated contracts of that wave
+        scripts = {leg: ["silent", {1: 1.0, 2: 1.2}] for leg in self.legs(595, 605)}
+        scripts.update({leg: [NOT_SUBSCRIBED] for leg in self.legs(607, 607)})
+        chain, waves, log = self.chain(scripts)
+        self.assertEqual((waves[1][1][22:], log["recovered"]), (self.legs(607, 607), 22))
+        self.assertGreater(len(waves), 2)
+
+    def test_only_silence_is_asked_again_and_only_an_ask_is_a_quote(self):
+        errors = {(600.0, "C"): [(200, "none")], (601.0, "C"): [NOT_SUBSCRIBED], (602.0, "C"): [(10197, "competing")]}
+        self.assertEqual(self.chain(errors)[2]["repeated"], 0)
+        # IB ends every other snapshot without a price: no error, and no quote either
+        self.assertEqual(self.chain({(601.0, "C"): ["silent"]}, default={"md": 1})[2]["repeated"], 0)
 
     def test_a_strike_list_that_arrives_after_the_first_wave(self):
         silent = {leg: ["silent", {1: 1.0, 2: 1.2}] for leg in ((601.0, "C"), (605.0, "P"))}
@@ -3381,6 +3398,9 @@ class SecondRequestTest(unittest.TestCase):
         # nothing new is left to ask: the second request gets 3 s, not the rest of the budget
         _chain, waves, _log = self.chain({(601.0, "C"): ["silent"]}, listed=[595.0, 600.0, 601.0])
         self.assertEqual((waves[1:], self.windows), ([(6.9, [(601.0, "C")])], [5.0, 3.0]))
+        # the same next to new strikes, so a contract that stays silent does not hold them for the rest of the budget
+        _chain, waves, log = self.chain({(601.0, "C"): ["silent"]}, listed=[590.0, 595.0, 600.0, 601.0])
+        self.assertEqual((waves[1], self.windows), ((6.9, [(601.0, "C")] + self.legs(590, 590)), [5.0, 3.0]))
 
     def test_an_expiry_that_fits_into_one_wave_is_asked_once(self):
         """Its wave waits until the budget ends, so in production no time is left; the budget here is longer."""

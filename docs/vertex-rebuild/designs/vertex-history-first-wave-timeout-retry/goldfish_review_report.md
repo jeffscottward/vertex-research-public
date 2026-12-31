@@ -58,5 +58,6 @@ one, nothing is speculative, and the costs are correct.
 ## After the code: drift check and code review
 
 `egm-codebase-details` compared the plan with commit `8302aa3b8`: 2 major and 6 nits, all but one in documents. The plan and the
-endpoint document are corrected. A fresh-context code review of the same commit found 2 major and 4 minor points. All six are
-fixed, and rows 1, 2, 4 and 8 above show the rule as it is now.
+endpoint document are corrected. A fresh-context code review of the same commit found 2 major and 4 minor points. A second one
+of commit `d2f7df48f` found 4 minor points; it compared 22,000 random cases with the baseline, and all cases without a silent
+contract were identical. All points are fixed, and rows 1, 2, 4 and 8 above show the rule as it is now.
