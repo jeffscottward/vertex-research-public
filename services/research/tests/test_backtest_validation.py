@@ -1,0 +1,329 @@
+"""The validation command: published values, walk-forward without later data, joined runs and play-forward paths.
+
+The end-to-end tests need nautilus-trader. Synthetic and committed fixture data only: no network or broker.
+"""
+import json
+import math
+import os
+import random
+import statistics
+import sys
+from pathlib import Path
+
+import pytest
+
+from backtesting import play_forward, validation
+from nautilus_backtest import engine
+from nautilus_backtest.bars import Bars, InputError
+from nautilus_backtest.engine import RunResult
+from nautilus_backtest.sealed import SealError
+from nautilus_backtest.signals import Compiled, RunOptions
+from strategies.triple_rsi import validation as triple_rsi
+
+RESEARCH = Path(__file__).resolve().parents[1]
+SPY = json.loads((RESEARCH / "tests/fixtures/nautilus_backtest/golden.json").read_text())["bars"]["SPY"]
+BARS = Bars.from_columns(SPY)
+pytestmark = pytest.mark.filterwarnings("ignore:The 'generic' unit for NumPy timedelta:DeprecationWarning")
+
+
+def _installed() -> bool:
+    if os.environ.get("VERTEX_REQUIRE_NAUTILUS") == "1":
+        engine.require()
+        return True
+    try:
+        engine.require()
+    except engine.NautilusUnavailable:
+        return False
+    return True
+
+
+needs_nautilus = pytest.mark.skipif(not (_installed() and sys.platform == "linux"),
+                                    reason="needs nautilus-trader on Linux")
+
+# ---------------------------------------------------------------- statistics
+
+
+def test_published_sharpe_spreads():
+    # Lopez de Prado, Lipton and Zoonekynd (2025): 24 months, mean 3.6%, deviation 7.9%.
+    values = (0.036 / 0.079, -2.448, 10.164)
+    assert math.sqrt(validation._sharpe_spread(*values, 0.2) / 24) == pytest.approx(0.379, abs=5e-4)
+    assert math.sqrt(validation._sharpe_spread(*values, 0.0) / 24) == pytest.approx(0.329, abs=5e-4)
+    # Bailey and Lopez de Prado (2012): 59.895 months for an annual Sharpe ratio of 2 to beat 1.
+    sharpe, benchmark = 2 / math.sqrt(12), 1 / math.sqrt(12)
+    spread = validation._sharpe_spread(sharpe, -0.72, 5.78, 0.0)
+    assert 1 + spread * (validation.CONFIDENCE_Z / (sharpe - benchmark)) ** 2 == pytest.approx(59.895, abs=1e-3)
+
+
+def test_track_record_length_is_where_the_probability_reaches_95_percent():
+    rng = random.Random(3)
+    returns = [rng.gauss(0.0006, 0.01) for _ in range(3000)]
+    needed = validation.minimum_track_record(returns)
+    assert (validation.probabilistic_sharpe(returns) >= 0.95) == (len(returns) >= needed)
+    assert validation.probabilistic_sharpe(returns, 1.0) < 1e-6
+    assert validation.minimum_track_record([-value for value in returns]) is None
+    assert validation.probabilistic_sharpe([0.0] * 50) == 0.5
+
+
+def test_serial_correlation_lowers_the_probability():
+    rng = random.Random(5)
+    noise = [rng.gauss(0.0004, 0.01) for _ in range(2000)]
+    smooth = [0.0004 + 0.6 * (left - 0.0004) + 0.8 * (right - 0.0004) for left, right in zip(noise, noise[1:])]
+    sharpe, skew, kurtosis, lagged = validation._moments(smooth)
+    simple = statistics.NormalDist().cdf(
+        sharpe * math.sqrt(len(smooth) - 1) / math.sqrt(validation._sharpe_spread(sharpe, skew, kurtosis, 0.0)))
+    assert lagged > 0.4
+    assert validation.probabilistic_sharpe(smooth) < simple
+
+
+# ---------------------------------------------------------------- walk-forward and joined runs
+
+
+def _case(returns, signals=None, **compiled) -> validation._Case:
+    size = len(returns)
+    return validation._Case(
+        Compiled(signals=tuple(signals or [0] * size), exits=None, stop_distance=None, target_distance=None, **compiled),
+        RunOptions(cost_bps=5, stop_loss_pct=0, take_profit_pct=0, costs=None), {}, RunResult((), (), {}), tuple(returns))
+
+
+def _random_returns(seed: int, size: int = 600) -> list[float]:
+    rng = random.Random(seed)
+    return [0.0, *(rng.gauss(0.0002, 0.01) for _ in range(size - 1))]
+
+
+def test_walk_forward_picks_do_not_change_with_later_returns():
+    settings = validation.Settings(trainBars=200, testBars=90)
+    streams = {name: _random_returns(seed) for seed, name in enumerate("abc")}
+    folds = validation._walk_forward({name: _case(values) for name, values in streams.items()}, settings, 600, 252)
+    assert [fold["test"] for fold in folds] == [[240, 330], [330, 420], [420, 510], [510, 600]]
+    assert all(fold["train"] == [fold["test"][0] - 200, fold["test"][0]] for fold in folds)
+    for fold in folds:
+        first = fold["test"][0]
+        changed = {name: _case([*values[:first], *_random_returns(90 + seed)[first:]])
+                   for seed, (name, values) in enumerate(streams.items())}
+        again = validation._walk_forward(changed, settings, 600, 252)
+        assert [item["case"] for item in again if item["test"][0] <= first] == [
+            item["case"] for item in folds if item["test"][0] <= first]
+        best = max(streams, key=lambda name: validation._annual_sharpe(streams[name][first - 200:first], 252))
+        assert fold["case"] == best
+
+
+def test_joined_decisions_come_from_the_case_of_each_window():
+    cases = {"a": _case([0.0] * 10, [1] * 10), "b": _case([0.0] * 10, [-1] * 10)}
+    folds = [{"case": "b", "test": [4, 6]}, {"case": "a", "test": [6, 8]}, {"case": "b", "test": [8, 10]}]
+    joined = validation._join(cases, folds)
+    assert joined.signals[4:] == (-1, -1, 1, 1, -1, -1)
+    assert validation._late(joined).signals[4:] == (-1, -1, -1, 1, 1, -1)
+    assert validation._late(joined).signals[0] == 0
+
+
+def test_cases_with_other_constants_cannot_be_joined():
+    trail = {"breakevenR": 1, "trail": {"activateR": 1, "multiple": 3, "atr": (1.0, 2.0)}}
+    first = _case([0.0, 0.0], management=trail)
+    same = _case([0.0, 0.0], management={**trail, "trail": {**trail["trail"], "atr": (5.0, 6.0)}})
+    other = _case([0.0, 0.0], management={**trail, "breakevenR": 2})
+    assert validation._constants(first) == validation._constants(same)
+    assert validation._constants(first) != validation._constants(other)
+    assert validation._constants(first) != validation._constants(_case([0.0, 0.0]))
+    assert validation._late(first.compiled).management["trail"]["atr"][1] == 1.0
+    assert first.compiled.management["trail"]["atr"] == (1.0, 2.0)
+
+
+def test_regime_labels_use_earlier_bars_only():
+    rng = random.Random(1)
+    closes = [100.0]
+    for _ in range(399):
+        closes.append(closes[-1] * (1 + rng.gauss(0, 0.01)))
+    times = tuple(86_400_000.0 * index for index in range(1, 401))
+    labels = validation._regime_labels(Bars(times, *(tuple(closes),) * 4))
+    changed = [*closes[:300], *(1.0 for _ in range(100))]
+    again = validation._regime_labels(Bars(times, *(tuple(changed),) * 4))
+    assert labels[:200] == [None] * 200
+    assert None not in labels[200:]
+    assert again[:301] == labels[:301]
+    assert again[302].startswith("falling")
+
+
+def test_overfitting_counts_earlier_trials():
+    cases = {name: _case(_random_returns(seed, 1700)) for seed, name in enumerate("abcd")}
+    alone = validation._overfitting(cases, (0, 0.0), 252)
+    counted = validation._overfitting(cases, (360, 0.0002), 252)
+    assert (alone["trials"], counted["trials"]) == (4, 364)
+    assert counted["sharpeVariance"] >= 0.0002
+    assert counted["luckSharpe"] > alone["luckSharpe"]
+    assert counted["deflatedSharpe"] < alone["deflatedSharpe"]
+    assert counted["qValue"] >= alone["qValue"]
+    assert 0 <= counted["pbo"] <= 1
+    single = validation._overfitting({"a": cases["a"]}, (0, 0.0), 252)
+    assert single["pbo"] is None
+    assert single["luckSharpe"] == 0
+    assert single["deflatedSharpeStrict"] == validation.probabilistic_sharpe(cases["a"].returns[1:])
+    assert single["deflatedSharpe"] >= single["deflatedSharpeStrict"]
+    assert validation._overfitting({"a": cases["a"]}, (360, 0.0002), 252)["deflatedSharpe"] < single["deflatedSharpe"]
+
+
+# ---------------------------------------------------------------- play-forward
+
+
+def test_stationary_indexes_are_blocks_of_the_wanted_length():
+    indexes = play_forward.stationary_indexes(random.Random(1), 1, 500, 40_000, 21)
+    assert min(indexes) == 1
+    assert max(indexes) == 499
+    follows = sum(right == left + 1 or (left, right) == (499, 1) for left, right in zip(indexes, indexes[1:]))
+    assert len(indexes) / (len(indexes) - follows) == pytest.approx(21, rel=0.05)
+    with pytest.raises(ValueError, match="stationary_indexes needs"):
+        play_forward.stationary_indexes(random.Random(1), 5, 5, 1, 21)
+
+
+def test_synthetic_bars_keep_the_shape_of_the_drawn_bars():
+    path = play_forward.synthetic_bars(BARS, [7, 8, 3], 50)
+    assert len(path) == 53
+    assert path.c[:50] == BARS.c[-50:]
+    for at, index in ((50, 7), (51, 8), (52, 3)):
+        for name in ("o", "h", "l", "c"):
+            assert getattr(path, name)[at] / path.c[at - 1] == pytest.approx(getattr(BARS, name)[index] / BARS.c[index - 1])
+        assert path.v[at] == BARS.v[index]
+    assert all(after > before for before, after in zip(path.t, path.t[1:]))
+    # All bars once, in order, without the average rise: the path ends where it started.
+    level = play_forward.synthetic_bars(BARS, list(range(1, len(BARS))), 2, play_forward.average_log_return(BARS))
+    assert level.c[-1] == pytest.approx(BARS.c[-1])
+
+
+def test_path_result_and_quantile():
+    assert play_forward.path_result([1.0, 2.0, 1.0, 1.5]) == (0.5, -0.5)
+    assert play_forward.quantile([3.0, 1.0, 2.0], 0.25) == 1.5
+
+
+# ---------------------------------------------------------------- the command
+
+RANDOM_RULE = """
+import random
+dice = random.Random({seed})
+def decide(h):
+    return dice.choice(["enter", "exit", None])
+"""
+
+
+def _request(**changes) -> dict:
+    cases = [{"id": f"random-{seed}", "spec": {"rule": {"kind": "python", "source": RANDOM_RULE.format(seed=seed)},
+                                              "dataAccess": "sealed", "costBps": 5}} for seed in range(3)]
+    return {"name": "random rule", "family": "swing-mean-reversion", "bars": SPY, "cases": cases,
+            "priorTrials": {"count": 0, "sharpeVariance": None},
+            "settings": {"trainBars": 200, "testBars": 100, "paths": 4, "horizonBars": 30, "warmupBars": 40, "workers": 2},
+            **changes}
+
+
+@needs_nautilus
+def test_a_random_rule_gets_a_complete_report_and_does_not_pass():
+    report = validation.validate(_request())
+    json.dumps(report, allow_nan=False)
+    assert report["gate"]["status"] == "fail"
+    assert {"oosSharpe", "deflatedSharpe"} <= set(report["gate"]["failed"])
+    assert report["gate"]["executionAuthority"] == "none"
+    assert [fold["test"] for fold in report["folds"]] == [[200, 300], [300, 400], [400, 500]]
+    period = report["outOfSample"]
+    assert period["trades"] == sum(fold["testTrades"] for fold in report["folds"]) == sum(
+        row["trades"] for row in report["years"])
+    compounded = math.prod(1 + fold["testReturn"] for fold in report["folds"]) - 1
+    assert compounded == pytest.approx(period["totalReturn"])
+    assert report["stress"]["doubleCost"]["totalReturn"] < period["totalReturn"]
+    assert report["curve"]["strategy"][-1] - 1 == pytest.approx(period["totalReturn"])
+    assert [row["market"] for row in report["playForward"]] == ["past average rise", "no average rise"]
+    assert all(len(row["totals"]) == 4 for row in report["playForward"])
+    assert len({case["decisionsSha256"] for case in report["cases"]}) == 3
+    assert validation.validate(_request()) == report  # the same request gives the same report
+
+
+def _bars_with_an_edge(size: int = 2200) -> dict:
+    """Daily bars where about one day in eight falls hard and the next day rises: a real edge for a dip buyer."""
+    rng = random.Random(11)
+    opens, closes, close, fell = [], [], 100.0, False
+    for _ in range(size):
+        opens.append(close)
+        rise = rng.gauss(0.009, 0.002) if fell else rng.gauss(0.0002, 0.003)
+        fell = not fell and rng.random() < 0.125
+        close *= 1 + (-0.012 if fell else rise)
+        closes.append(close)
+    return {"t": [86_400_000 * (15_000 + index) for index in range(size)], "o": opens, "c": closes,
+            "h": [max(pair) for pair in zip(opens, closes)], "l": [min(pair) for pair in zip(opens, closes)]}
+
+
+@needs_nautilus
+def test_a_rule_with_a_real_edge_fails_no_check():
+    # Positive control: the gate can say yes. Only the option test, which this command does not run, stays open.
+    dips = [("def decide(h):\n    if len(h) < 2: return None\n"
+             f"    return 'enter' if h.c[-1] / h.c[-2] < {limit} else 'exit'\n") for limit in (0.995, 0.993, 0.991, 0.9895)]
+    cases = [{"id": f"case-{at}", "spec": {"rule": {"kind": "python", "source": source}, "costBps": 1}}
+             for at, source in enumerate([*dips, RANDOM_RULE.format(seed=1)])]
+    report = validation.validate(_request(name="dip", bars=_bars_with_an_edge(), cases=cases, settings={
+        "paths": 4, "horizonBars": 60, "warmupBars": 40, "workers": 2, "trainBars": 500, "testBars": 200}))
+    assert report["gate"]["failed"] == []
+    assert report["gate"]["notTested"] == ["stage2OptionTwin"]
+    assert report["finalCase"]["id"] != "case-4"
+
+
+@needs_nautilus
+def test_a_cheating_case_stops_the_command():
+    cheat = {"id": "cheat", "spec": {"rule": {"kind": "python", "source": "def decide(h): return h.c[len(h)]"},
+                                     "costBps": 5}}
+    with pytest.raises(SealError, match="IndexError"):
+        validation.validate(_request(cases=[cheat]))
+
+
+@pytest.mark.parametrize(("changes", "message"), [
+    ({"extra": 1}, "Unknown request fields: extra"),
+    ({"name": ""}, "needs a name"),
+    ({"family": "none"}, "Unknown strategy family"),
+    ({"priorTrials": None}, "priorTrials needs count"),
+    ({"priorTrials": {"count": -1, "sharpeVariance": None}}, "priorTrials.count"),
+    ({"priorTrials": {"count": 1, "sharpeVariance": -1}}, "priorTrials.sharpeVariance"),
+    ({"priorTrials": {"count": 1, "sharpeVariance": None}}, "null only when count is 0"),
+    ({"bars": {"t": [1, 2]}}, "bars needs the number lists"),
+    ({"bars": None}, "bars needs the number lists"),
+    ({"settings": {"folds": 3}}, "Unknown settings: folds"),
+    ({"settings": {"trainBars": 450}}, "too few"),
+    ({"settings": {"trainBars": 100, "testBars": 50, "warmupBars": 900}}, "warmupBars"),
+    ({"settings": {"trainBars": 1.5}}, "trainBars must be a whole number"),
+    ({"cases": []}, "at least one parameter set"),
+    ({"cases": [{"id": "a"}]}, "text id and a spec"),
+    ({"cases": [{"id": "a", "spec": {"costBps": 5}}] * 2}, "unique"),
+    ({"cases": [{"id": str(at), "spec": {"costBps": 5}} for at in range(400)]}, "At most 388 cases"),
+    ({"cases": [{"id": "a", "spec": {"costBps": 0}}]}, "proves nothing"),
+    ({"cases": [{"id": "a", "spec": {"costBps": 5, "costs": {"capital": 1}}}]}, "cost profile"),
+])
+def test_input_errors(changes, message):
+    with pytest.raises(InputError, match=message):
+        validation.validate(_request(**changes))
+
+
+def test_command_exit_status(tmp_path, monkeypatch, capsys):
+    request, report = tmp_path / "request.json", tmp_path / "report.json"
+    request.write_text(json.dumps(_request(name="")))
+    assert validation.main([str(request), str(report)]) == 2
+    assert "needs a name" in capsys.readouterr().err
+    assert not report.exists()
+    broken = tmp_path / "broken.json"
+    broken.write_text("{")
+    assert validation.main([str(broken), str(report)]) == 2
+    assert validation.main([]) == 64
+    monkeypatch.setattr(validation, "validate", lambda _request: {"ok": 1})
+    assert validation.main([str(request), str(report)]) == 0
+    assert json.loads(report.read_text()) == {"ok": 1}
+
+    def missing(_request):
+        raise engine.NautilusUnavailable("no engine")
+
+    monkeypatch.setattr(validation, "validate", missing)
+    assert validation.main([str(request), str(report)]) == 3
+
+
+def test_triple_rsi_request(tmp_path):
+    path = tmp_path / "SPY.csv"
+    path.write_text("date,open,high,low,close,adj_close\n2024-01-02,1,3,0.5,2,2\n2024-01-03,2,2,2,2,2\n")
+    request = triple_rsi.request(path, paths=9)
+    assert request["bars"] == {"o": [1, 2], "h": [3, 2], "l": [0.5, 2], "c": [2, 2],
+                               "t": [1704153600000, 1704240000000]}
+    assert request["settings"] == {"paths": 9}
+    ids = [case["id"] for case in request["cases"]]
+    assert len(set(ids)) == 36
+    assert "wilder-rsi5-in30-out50-sma200" in ids
+    assert request["priorTrials"]["count"] == 360
