@@ -31,6 +31,7 @@ TICK = 10_000
 COST_BPS = 5
 TRADE_LIMIT = 1e-6  # largest allowed difference of one trade result; set before the first comparison
 TOTAL_LIMIT = 1e-5  # the same for yearly return, Sharpe ratio and largest loss
+FEE_LIMIT = 0.01  # dollars; the log rounds the cost of a trade to cents
 TOTALS = ("cagr", "sharpe", "maxDrawdown", "totalReturn")
 
 
@@ -65,6 +66,10 @@ def write_prices(path: Path, rows: list[dict[str, str]]) -> str:
         writer = csv.writer(handle, lineterminator="\n")
         writer.writerow(("date", *FIELDS))
         writer.writerows((row["date"], *(f"{float(row[field]):.4f}" for field in FIELDS)) for row in rows)
+    return sha256(path)
+
+
+def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
@@ -132,7 +137,8 @@ def run_vertex(work: Path, sealed: bool) -> None:
         bars = Bars.from_columns(columns)
         spec = {"rule": {"kind": "dsl", "definition": definition()}, "costBps": COST_BPS}
         result = run_spec(bars, spec).to_json()
-        out = {"trades": vertex_trades(result, days), "stats": result["stats"]}
+        out = {"trades": vertex_trades(result, days), "stats": result["stats"],
+               "pricesSha256": sha256(work / f"prices/{case.prices}.csv")}
         if sealed and name == "engine":
             checked = run_spec(bars, {**spec, "dataAccess": "sealed"}).to_json()
             out["sealedEqual"] = checked["trades"] == result["trades"] and checked["equity"] == result["equity"]
@@ -174,9 +180,10 @@ def launcher_config(work: Path, name: str, case: Case) -> dict[str, Any]:
 def run_lean(work: Path) -> None:
     (work / "algorithm").mkdir(parents=True, exist_ok=True)
     shutil.copy(HERE / "triple_rsi_algorithm.py", work / "algorithm")
+    for name in CASES:  # an old log must not pass as the result of a failed run
+        shutil.rmtree(work / "results" / name / "lean", ignore_errors=True)
     for name, case in CASES.items():
         out = work / "results" / name / "lean"
-        shutil.rmtree(out, ignore_errors=True)  # an old log must not pass as the result of a failed run
         out.mkdir(parents=True)
         config = out.parent / "launcher.json"
         config.write_text(json.dumps(launcher_config(work, name, case), indent=1))
@@ -186,7 +193,8 @@ def run_lean(work: Path) -> None:
         log = out / "TripleRsi-log.txt"
         if done.returncode != 0 or not log.exists():
             raise SystemExit(f"{name}: LEAN failed with exit code {done.returncode}; see {out / 'console.txt'}")
-        print(name, len(parse_lean_log(log.read_text())[0]), "trades")
+        (out / "prices.sha256").write_text(sha256(work / f"prices/{case.prices}.csv"))
+        print(name, len(parse_lean_log(log.read_text(), case.lean_cost)[0]), "trades")
 
 
 def parse_lean_log(text: str, cost_mode: str = "value") -> tuple[list[Trade], dict[str, str]]:
@@ -201,10 +209,13 @@ def parse_lean_log(text: str, cost_mode: str = "value") -> tuple[list[Trade], di
             totals[key] = value
             continue
         for item in match[2].split(";"):
-            bought, paid, sold, received, _quantity, _fees = item.split(",")
+            bought, paid, sold, received, quantity, fees = item.split(",")
             entry, leave = (datetime.strptime(day, "%y%m%d").date().isoformat() for day in (bought, sold))
             cost = COST_BPS / 10_000
             buy_rate = cost / (1 - cost) if cost_mode == "spend" else cost
+            expected = float(quantity) * (float(paid) * buy_rate + float(received) * cost)
+            if abs(float(fees) - expected) > FEE_LIMIT:
+                raise ValueError(f"LEAN charged {fees} dollars for the trade of {entry}, expected {expected:.2f}")
             result = float(received) * (1 - cost) / (float(paid) * (1 + buy_rate)) - 1
             trades.append(Trade(entry, float(paid), leave, float(received), result))
     if "trades" not in totals or int(totals["trades"]) != len(trades):
@@ -237,6 +248,9 @@ def compare(work: Path) -> bool:
     vertex: dict[str, list[Trade]] = {}
     for name, case in CASES.items():
         stored = json.loads((work / f"results/{name}/vertex.json").read_text())
+        prices = sha256(work / f"prices/{case.prices}.csv")
+        if {stored["pricesSha256"], (work / f"results/{name}/lean/prices.sha256").read_text()} != {prices}:
+            raise SystemExit(f"{name}: the results are from other prices; run vertex and lean again")
         vertex[name] = [Trade(*trade) for trade in stored["trades"]]
         lean, totals = parse_lean_log((work / f"results/{name}/lean/TripleRsi-log.txt").read_text(), case.lean_cost)
         trades = compare_trades(vertex[name], lean)

@@ -23,7 +23,7 @@ LEAN is the open-source backtest engine that QuantConnect runs on its website. I
 | Sell | RSI(5) crosses above 50 |
 | Decision and fill | Decide at the close, fill at the next open |
 | Cost | 5 basis points on each side. No other slippage |
-| Size | All cash, no borrowing. Cash earns nothing. LEAN starts with 1,000,000 dollars |
+| Size | All cash. Cash earns nothing. The usual LEAN order can borrow a little without interest, when the open is above the close before. LEAN starts with 1,000,000 dollars |
 | Frozen prices | Daily SPY, 1993-01-29 to 2026-11-10, 8,504 days, rounded to 0.0001 dollar, without dividends. Source: `SPY.csv` of the options-forms study |
 | Sample prices | The SPY file in the LEAN source repository, 1998-01-02 to 2021-03-31. LEAN pays its dividends in cash |
 
@@ -47,7 +47,7 @@ The LEAN algorithm uses LEAN's own RSI, average, order and portfolio code. It sh
 
 Trades are matched by entry date. The comparison lists trades without a partner, different exit dates and the largest gap in price and trade result. The totals are yearly return, Sharpe ratio, largest loss from a peak and total return. Both sides use the formulas of `nautilus_backtest/engine.py` for these totals.
 
-LEAN also prints its own Sharpe ratio. It subtracts a risk-free interest rate and Vertex does not. So the printed numbers differ also when the trades are equal.
+LEAN also prints its own Sharpe ratio. It subtracts a risk-free interest rate and Vertex does not. With the frozen price points it also counts weekends and holidays as days without return. So the printed numbers differ also when the trades are equal.
 
 The limits were set before the first comparison: each trade result within 0.000001, and yearly return, Sharpe ratio and largest loss within 0.00001. A larger difference must be explained, and a Vertex bug must be fixed.
 

@@ -17,10 +17,10 @@ Vertex (NautilusTrader) and LEAN (build 18387, QuantConnect's engine, run locall
 Every difference and its cause:
 
 - **`engine` is just outside one limit.** The Sharpe gap is 0.000012 and the limit was 0.00001. Vertex takes the 5 basis points of a buy from all the money spent, and the LEAN algorithm takes them from the value of the shares. `engine-same-cost` uses the Vertex formula in LEAN, and the gap falls below 0.000000001.
-- **`usual-order`:** LEAN buys whole shares and sizes them at the close before.
-- **`qc-sample`:** LEAN pays SPY dividends of 37,171 dollars in cash. Vertex does not count dividends.
-- **Prices:** Vertex on the frozen prices and Vertex on QuantConnect's sample prices share 53 entry dates. 6 trades are only on the frozen prices, 5 are only on the sample, and 2 have another exit date. Small price differences move the RSI across a limit. The price source changes the result more than the engine does.
-- **Printed Sharpe ratio:** LEAN prints -0.098 for `engine`, because it subtracts a risk-free interest rate. Vertex prints 0.550. The trades are the same.
+- **`usual-order`:** LEAN buys whole shares and sizes them at the close before. When the open is higher, LEAN lends the missing cash without interest. The largest loan was 1.4% of the position.
+- **`qc-sample`:** LEAN pays SPY dividends of 37,171 dollars in cash. Vertex does not count dividends. The order effect of `usual-order` is also in these numbers.
+- **Prices:** Vertex on the frozen prices and Vertex on QuantConnect's sample prices share 53 entry dates. 6 trades are only on the frozen prices, 5 are only on the sample, and 2 have another exit date. The median close differs by 2.5 basis points and the largest close by 2.8%. Some early opens differ much more (2000-12-18: 132.06 and 111.00). These differences move the RSI across a limit. The price source changes the result more than the engine does.
+- **Printed Sharpe ratio:** LEAN prints -0.098 for `engine`, because it subtracts a risk-free interest rate. In this case it also counts weekends and holidays as days without return, but scales with 252 days. Vertex prints 0.550. The trades are the same.
 
 The sealed Vertex run of `engine`, which hides later days from the strategy, gave the same trades and equity as the normal run.
 
@@ -44,6 +44,8 @@ python run.py compare --work "$WORK"
 
 - frozen: `3efe1854cf8228c095a9b69e5426f71ba6963dba4d677a167fba0cf7383b487a`
 - sample: `2e96bf23cc02d349b39e457b66be008086c10b04d7e7e3b34a5e8c8b70ec87e2`
+
+`compare` exits with 0 when `engine-same-cost` is within the limits. It reports `engine` but does not use it for the exit code.
 
 The live test of the older LEAN runner, in `services/research`:
 
