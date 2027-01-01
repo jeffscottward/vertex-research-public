@@ -118,6 +118,8 @@ Vertex Research software/brand does not establish a legal investment fund, regul
 
 **Consequence/gate:** parity results may be sealed as canonical immutable `backtesting.ports.Artifact` envelopes through an injected `PublicBoundary`. Base CI verifies the adapter, workspace export, process isolation, and parity checks against a deterministic external subprocess harness; live Lean execution is opt-in via `VERTEX_REQUIRE_LEAN=1`.
 
+**Update (2026-12-31):** `research/backtests/quantconnect-compare/` runs one daily stock strategy in a local LEAN container without network, on local price files that are not committed. The boundaries above stay: no QuantConnect Cloud, no licensed datasets, no execution.
+
 ## Canonical vocabulary
 
 | Term | Meaning |

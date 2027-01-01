@@ -47,6 +47,11 @@ QuantConnect Lean (Apache-2.0) is an established, open-source backtesting engine
 - **Clear error boundary:** request-content errors (`Nothing to run: no dates`, invalid `timeline` dates) raise `InputError` in exact parity with `nautilus_runner.py`; missing binaries or version mismatches raise `LeanUnavailable`; process crashes, timeouts, partial fills, unclosed trades, and malformed outputs raise `LeanExecutionError` (a `RuntimeError`), never masked as an input error.
 - **Limitation acknowledged:** because `lean_runner.py` replays Vertex's pre-priced spread marks (`PricedTrade`) rather than raw QuantConnect option chains, it verifies portfolio accounting, order-execution sequencing, fee booking, cash-account rounding, and sizing parity—not raw option-chain pricing from QuantConnect's proprietary dataset.
 
+## Update 2026-12-31: real LEAN run and a second local use
+
+- `research/backtests/quantconnect-compare/lean-offline` is a container wrapper for the two-flag protocol. It pins the official image by digest (build 18387) and runs it without network. The image prints an empty number for `--version`, so the wrapper reads the version from the engine library. The opt-in live tests passed on it.
+- `research/backtests/quantconnect-compare/` also runs one complete strategy (Triple RSI on daily SPY) in LEAN, not only finished trades. It reads local files only: a Vertex price file, and the SPY sample file and reference files of the LEAN source repository. No price file is committed. The QuantConnect website, its API and its paid datasets stay excluded.
+
 ## Rejected alternatives
 
 ### Commit a C# Lean harness project inside `services/`

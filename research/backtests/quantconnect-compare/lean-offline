@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Runs the real QuantConnect LEAN engine in a container with no network, no keys and no capabilities.
+# It answers the two-flag contract of services/research/strategies/qc_ports/lean_runner.py (ADR-0002):
+#   lean-offline --version            prints the version of the LEAN engine in the image
+#   lean-offline --config <file>      runs one offline backtest; $VERTEX_LEAN_WORKSPACE is the only host folder it sees
+# The image is pinned by digest (LEAN build 18387, Apache-2.0). Pull it once by hand; this script never pulls.
+set -euo pipefail
+
+readonly IMAGE="${VERTEX_LEAN_IMAGE:-docker.io/quantconnect/lean@sha256:e62eb4c78502b99cf2979b93067080abb7c8c6e95adae510089aaff70c342299}"
+# lean_runner.py hides the real home folder from its child; rootless podman needs it to find its image store.
+HOME="$(getent passwd "$(id -u)" | cut -d: -f6)"
+export HOME XDG_RUNTIME_DIR="/run/user/$(id -u)"
+
+# lean_runner.py limits the size of every file its child writes, and podman's own database is above that limit.
+# So podman starts as a user service outside that limit, and the container gets its own limits. lean_runner.py can
+# not kill a container after a timeout; --timeout does that.
+container=(systemd-run --user --quiet --collect --pipe --wait
+  podman run --rm --pull=never --network=none --cap-drop=all --security-opt=no-new-privileges
+  --memory=6g --pids-limit=1024 --ulimit=fsize=268435456 --timeout="${VERTEX_LEAN_TIMEOUT_S:-600}"
+  --env DOTNET_CLI_TELEMETRY_OPTOUT=1)
+
+case "${1:-}" in
+  --version)
+    # `Launcher --version` prints an empty number in the official image, so read it from the engine library.
+    exec "${container[@]}" --entrypoint python "$IMAGE" -c '
+data = open("/Lean/Launcher/bin/Debug/QuantConnect.Common.dll", "rb").read()
+key = "ProductVersion".encode("utf-16le") + b"\0\0"
+text = data[data.index(key) + len(key):][:64].decode("utf-16le", "ignore").lstrip("\0")
+print("QuantConnect Lean", text.split("\0")[0])'
+    ;;
+  --config)
+    workspace="$(realpath "${VERTEX_LEAN_WORKSPACE:?the folder of one run}")"
+    config="$(realpath "${2:?path of the launcher config}")"
+    [[ "$config" == "$workspace"/* ]] || { echo "the config must be inside the workspace" >&2; exit 64; }
+    exec "${container[@]}" --volume "$workspace:$workspace:rw" "$IMAGE" --config "$config" --close-automatically true
+    ;;
+  *)
+    sed -n '2,6s/^# //p' "$0" >&2
+    exit 64
+    ;;
+esac
