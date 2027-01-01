@@ -20,7 +20,7 @@ Every difference and its cause:
 - **`usual-order`:** LEAN buys whole shares and sizes them at the close before. When the open is higher, LEAN lends the missing cash without interest. The largest loan was 1.4% of the position.
 - **`qc-sample`:** LEAN pays SPY dividends of 37,171 dollars in cash. Vertex does not count dividends. The order effect of `usual-order` is also in these numbers.
 - **Prices:** Vertex on the frozen prices and Vertex on QuantConnect's sample prices share 53 entry dates. 6 trades are only on the frozen prices, 5 are only on the sample, and 2 have another exit date. The median close differs by 2.5 basis points and the largest close by 2.8%. Some early opens differ much more (2000-12-18: 132.06 and 111.00). These differences move the RSI across a limit. The price source changes the result more than the engine does.
-- **Printed Sharpe ratio:** LEAN prints -0.098 for `engine`, because it subtracts a risk-free interest rate. In this case it also counts weekends and holidays as days without return, but scales with 252 days. Vertex prints 0.550. The trades are the same.
+- **Printed Sharpe ratio:** LEAN prints -0.098 for `engine`, because it subtracts a risk-free interest rate. It also counts weekends and holidays as days without return, but scales with 252 days. Vertex prints 0.550. The trades are the same.
 
 The sealed Vertex run of `engine`, which hides later days from the strategy, gave the same trades and equity as the normal run.
 

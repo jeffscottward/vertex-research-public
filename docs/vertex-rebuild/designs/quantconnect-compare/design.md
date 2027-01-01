@@ -47,7 +47,7 @@ The LEAN algorithm uses LEAN's own RSI, average, order and portfolio code. It sh
 
 Trades are matched by entry date. The comparison lists trades without a partner, different exit dates and the largest gap in price and trade result. The totals are yearly return, Sharpe ratio, largest loss from a peak and total return. Both sides use the formulas of `nautilus_backtest/engine.py` for these totals.
 
-LEAN also prints its own Sharpe ratio. It subtracts a risk-free interest rate and Vertex does not. With the frozen price points it also counts weekends and holidays as days without return. So the printed numbers differ also when the trades are equal.
+LEAN also prints its own Sharpe ratio. It subtracts a risk-free interest rate and Vertex does not. It also counts weekends and holidays as days without return, but scales with 252 days. So the printed numbers differ also when the trades are equal.
 
 The limits were set before the first comparison: each trade result within 0.000001, and yearly return, Sharpe ratio and largest loss within 0.00001. A larger difference must be explained, and a Vertex bug must be fixed.
 
