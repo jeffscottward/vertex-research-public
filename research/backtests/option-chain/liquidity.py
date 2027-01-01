@@ -1,12 +1,15 @@
 """Option liquidity of the seven symbols of the option twin, from the stored chains (research only, no network).
 
 It applies the rule of the liquidity gate v2 (services/research/strategies/leveraged_etf/spread_gate.py) to the runs that
-snapshot.py stored. No limit changes. Two inputs differ from the gate for leveraged funds:
+snapshot.py stored. No limit changes. The inputs differ from the gate for leveraged funds (the design has the reasons,
+docs/vertex-rebuild/designs/option-twin-liquidity/design.md):
 
 - The expiry is the monthly one that the option twin trades (strategies/option_liquidity.py, measured_expiry). The Friday
   expiry of the leveraged funds is 3 to 10 days away, and snapshot.py stores no expiry below 21 days.
 - The store has no time of the fund price. The newest option trade of the symbol in the run takes its place: it must be
   at most 30 minutes older than the run, on the same day.
+- The time of a read is the start of the run. The store has no time of each symbol.
+- An open interest of 0 in a sum below the minimum is a gap in the data, and no fail.
 
 A read counts only when the run started from 10:15 to 15:30 New York time, and a session needs 2 counted reads. So the
 runs of 15:30 never count, and a day with runs at 12:30 and 15:30 only is not judged. That includes a run stored as
@@ -85,8 +88,8 @@ def read_symbol(folder: Path, run_id: str, day: date, fetched_at: datetime, symb
     band = liquidity.expiry_measure(contracts, spot, expiry).band_open_interest
     # Yahoo sends an open interest of 0 for contracts that have some. So a low sum with zeros in it is no fact.
     low = band < spread_gate.GATE_V2["minBandOpenInterest"]
-    known = not low or all(item.open_interest > 0 for item in contracts
-                           if abs(item.strike / spot - 1) * 100 <= spread_gate.GATE_V2["bandPct"])
+    known = not low or all(item.open_interest > 0 for item in contracts  # the band of expiry_measure
+                           if abs(item.strike / spot - 1) * 100 <= spread_gate.GATE_V2["bandPct"] + 1e-9)
     return {
         "observation": spread_gate.yahoo_observation(snapshot, run_id, symbol),
         "facts": spread_gate.FundFacts(

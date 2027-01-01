@@ -55,7 +55,7 @@ DIA can fail: the median of its reads is at the limit. The calibration of 2026-1
 
 - A result describes the days on which it was measured. The validation command uses it for all years and says so in `optionTwin.limits`. A result does not expire in the code; `buildDay` in the report shows its age.
 - The gate reads the strikes nearest to the price. The second leg of a spread is about one expected move away, where the percentage is often higher. The cost check of the option twin uses the measured spreads of `qc_ports/options.py` for it.
-- `fetchedAt` is the start of a run, not the time of each symbol. A trade that is more than 5 minutes newer than the start makes a read not count. That can delay a result; it cannot make a pass or a fail.
+- `fetchedAt` is the start of a run, not the time of each symbol. A trade that is more than 5 minutes newer than the start makes a read not count. That can delay a result; it cannot make a pass or a fail. A run that starts a few minutes before the end of the entry hours counts, and some of its quotes are from after the end. The three timer slots never do this; only a run by hand can.
 
 ## Alternatives considered
 

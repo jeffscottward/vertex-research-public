@@ -27,20 +27,23 @@ HEADER = "contractSymbol,lastTradeDate,strike,lastPrice,bid,ask,change,percentCh
 
 def write_run(store: Path, day: str, clock: str, half_pct: float = 1.0, *, symbols=measured.SYMBOLS, open_interest="500.0",
               one_contract: str | None = None, trade_age: int | None = 16) -> Path:
-    """One run of snapshot.py at `clock` New York time. Each quote has a mid near 5 and the half spread `half_pct`."""
+    """One run of snapshot.py at `clock` New York time. Each quote has a mid near 5 and the half spread `half_pct`. The
+    newest trade is `trade_age` minutes old; the other contracts last traded two days earlier."""
     now = datetime.combine(date.fromisoformat(day), time.fromisoformat(clock), tzinfo=spread_gate.NEW_YORK).astimezone(UTC)
     folder = store / day / f"{now:%H%M%S}Z"
     folder.mkdir(parents=True)
     expiry = measured.measured_expiry(date.fromisoformat(day))
-    traded = "" if trade_age is None else str(now - timedelta(minutes=trade_age))
+    newest = "" if trade_age is None else str(now - timedelta(minutes=trade_age))
+    older = "" if trade_age is None else str(now - timedelta(days=2, minutes=trade_age))
     for symbol in symbols:
         for side in ("calls", "puts"):
             lines = [HEADER]
             for strike in range(90, 111):
-                mid = 5 + now.minute / 100  # other quotes in each run
+                mid = 5 + (now.hour * 60 + now.minute) / 10_000  # other quotes in each run
                 bid, ask = mid * (1 - half_pct / 100), mid * (1 + half_pct / 100)
                 occ = f"{symbol}{expiry:%y%m%d}{side[0].upper()}{strike * 1000:08d}"
                 held = one_contract if one_contract and strike == 100 else open_interest
+                traded = newest if strike == 100 else older
                 lines.append(f"{occ},{traded},{strike}.0,5.0,{bid},{ask},0,0,,{held},0.2\n")
             (folder / f"{symbol}-{expiry}-{side}.csv").write_text("".join(lines))
     (folder / "summary.json").write_text(json.dumps(
@@ -165,6 +168,29 @@ def test_a_run_with_gaps_in_the_open_interest_does_not_hide_a_complete_one(tmp_p
     write_run(tmp_path, DAYS[1], "14:00:00", open_interest="0.0", one_contract="400.0")
     fund = funds(tmp_path)["USO"]
     assert (fund["label"], fund["bandOpenInterest"]) == ("pass", 21_000)
+
+
+def test_the_newest_open_interest_decides(tmp_path):
+    write_run(tmp_path, DAYS[0], "10:20:20", open_interest="20.0")
+    write_run(tmp_path, DAYS[0], "12:30:20", open_interest="20.0")
+    write_run(tmp_path, DAYS[1], "10:20:20")
+    write_run(tmp_path, DAYS[1], "12:30:20")
+    assert funds(tmp_path)["SPY"]["bandOpenInterest"] == 21_000
+
+
+def test_a_gap_at_the_edge_of_the_band_is_a_gap(tmp_path):
+    two_sessions(tmp_path, symbols=("SPY",), open_interest="20.0")
+    for path in tmp_path.glob("*/*/SPY-*.csv"):  # the strike 110 is 10% above the price of 100
+        path.write_text(re.sub(r"(,110\.0,.*),20\.0,", r"\1,0.0,", path.read_text()))
+    assert funds(tmp_path)["SPY"]["reasons"] == ["no-chain-in-store"]
+
+
+def test_a_run_in_the_folder_of_another_day_is_not_used(tmp_path):
+    two_sessions(tmp_path)
+    write_run(tmp_path, DAYS[0], "14:00:00").rename(tmp_path / DAYS[1] / "190000Z")
+    used, listed = script.read_store(tmp_path, BUILD_DAY)
+    assert len(used) == 4
+    assert [entry["problem"] for entry in listed if not entry["used"]] == [f"ValueError: the run is of {DAYS[0]}"]
 
 
 def test_a_symbol_without_a_price_is_not_measured(tmp_path):

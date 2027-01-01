@@ -18,6 +18,7 @@ from nautilus_backtest.engine import RunResult
 from strategies import option_liquidity
 from strategies.gate_profiles import combo_spread_cost_dollars, require_option_twin_cost_pass
 from strategies.qc_ports import options as om
+from strategies.qc_ports.book import choose_expiry
 from strategies.qc_ports.ledger import run_ledger
 from strategies.triple_rsi import validation as triple_rsi
 
@@ -362,6 +363,11 @@ def test_the_measured_liquidity_reaches_the_gate(monkeypatch, label, changes, pl
     monkeypatch.setattr(option_liquidity, "RESULTS", results)
     plan = _plan(options={**CALL, **changes})
     twin = option_twin.run_twin(plan, 200, 500, [_position(1, 60)])
+    entries = [date.fromisoformat(trade["entryDate"]) for trade in twin.result.trades]
+    days = {(choose_expiry(entry, plan.options["dte"]["target"], plan.options["dte"]["min"]) - entry).days for entry in entries}
+    with monkeypatch.context() as patch:
+        patch.setattr(option_liquidity, "MEASURED_DTE", (min(days), max(days)))  # no other number of days fits
+        assert option_twin.liquidity(plan, twin).label == (label or "spread-not-measured")
     sent = option_twin.replace(option_twin.cost_input(plan, twin), trades=[option_twin.OptionComboTrade(
         legs=2, gross_pnl_dollars=100.0, max_risk_dollars=1_000, model=option_twin.OptionComboCostModel(2.0))] * 30)
     run = RunResult((1.0, 1.02, 1.04), ({"entryIndex": 1, "pnl": 0.02}, {"entryIndex": 2, "pnl": 0.02}), {})

@@ -2,8 +2,8 @@
 
 The family `swing-mean-reversion` asks for a result of the liquidity gate v2. That gate measures leveraged and inverse
 funds, so research/backtests/option-chain/liquidity.py applies its rule and its limits to the stored chains of SPY, QQQ,
-DIA, IWM, GLD, SLV and USO. One thing differs: it reads the monthly expiry that a spread with DTE_TARGET and DTE_MIN
-trades, not the Friday of the 24 to 48 hour study.
+DIA, IWM, GLD, SLV and USO. It reads the monthly expiry that a spread with DTE_TARGET and DTE_MIN trades, not the Friday
+of the 24 to 48 hour study. The design has the other differences; no limit differs.
 
 RESULTS holds what that script printed; the hash names the result document. A symbol without an entry has no result. Never
 write an entry by hand. Design: docs/vertex-rebuild/designs/option-twin-liquidity/design.md.
