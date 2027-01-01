@@ -95,7 +95,7 @@ CBOE_BUDGET_SECONDS = 2100
 RUN_BUDGET_SECONDS = 2400
 # New York times of vertex-option-chain.timer (Core-7 Yahoo snapshots). Yahoo fallback runs stop
 # OPTION_CHAIN_BUFFER before the next slot so a degraded full scan never collides with Core-7 snapshots.
-OPTION_CHAIN_SLOTS = (time(12, 30), time(15, 30))
+OPTION_CHAIN_SLOTS = (time(10, 20), time(12, 30), time(15, 30))
 OPTION_CHAIN_BUFFER = timedelta(minutes=15)
 TIME_BUDGET = "time-budget"  # error of a fund that was not requested after the phase budget
 RETENTION_DAYS = 45
@@ -511,7 +511,7 @@ def counts_of(funds: dict, yahoo_rate_limited: bool, chain_source: str = "cboe")
 
 
 def _yahoo_fallback_cutoff(started: datetime, outside_session: bool) -> datetime | None:
-    """UTC cutoff 15 minutes before the next Core-7 option-chain slot (12:30 or 15:30 New York), or None."""
+    """UTC cutoff 15 minutes before the next Core-7 option-chain slot (OPTION_CHAIN_SLOTS, New York), or None."""
     if outside_session:
         return None
     local = started.astimezone(liquidity.NEW_YORK)

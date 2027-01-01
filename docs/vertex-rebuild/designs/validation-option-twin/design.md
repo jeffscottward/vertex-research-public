@@ -58,7 +58,7 @@ The code is in `services/research/backtesting/option_twin.py`. `validation.py` c
 | How large is the account? | 100,000 dollars, not a setting | A free account size could remove the refused spreads until the check passes |
 | Positions without a spread? | The check fails (`positions_without_spread`) | A result without the expensive spreads can be too good |
 | How many spreads? | At least the out-of-sample trades that the family asks for, else `too_few_spreads` | The cost check of the gate accepts one good spread |
-| The liquidity gate v2? | The command gives no result | The gate v2 has no result for any of the seven symbols. A typed "passed" is no proof. So the check of `swing-mean-reversion` stays under `notTested` |
+| The liquidity gate v2? | The command reads a [measured result](../option-twin-liquidity/design.md), the request cannot set it | A typed "passed" is no proof. Without a measured result, the check of `swing-mean-reversion` stays under `notTested` |
 
 The check passes when the average profit and the average return on risk stay above 0 at 1.5 times the bid/ask cost, no spread can lose more than 2% of the account, and there is no gap.
 

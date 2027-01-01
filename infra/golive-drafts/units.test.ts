@@ -145,7 +145,7 @@ const endOf = (root: string): string =>
   log(root, "uv-args.log").trim().split(" --end ")[1] ?? "";
 
 describe("vertex-golive-drafts units", () => {
-  it("the timer runs before the open and after each chain snapshot, on weekdays in New York time", () => {
+  it("the timer runs before the open and after the last two chain snapshots, on weekdays in New York time", () => {
     const timer = read("vertex-golive-drafts.timer");
     expect(values(timer, "OnCalendar")).toEqual(
       ["07:15", "12:40", "15:40"].map(
@@ -165,7 +165,7 @@ describe("vertex-golive-drafts units", () => {
       "OnCalendar"
     );
     expect(snapshots).toEqual(
-      ["12:30", "15:30"].map(
+      ["10:20", "12:30", "15:30"].map(
         (time) => `Mon..Fri *-*-* ${time}:00 America/New_York`
       )
     );

@@ -1,0 +1,52 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 960 400"
+  font-family="Public Sans, sans-serif"
+  fill="#e8e6e1"
+  role="img"
+  aria-label="Before: one counted read per session, so no result. After: two counted reads per session, so two sessions give a result."
+>
+  <rect width="960" height="400" fill="#15171a" />
+  <g font-size="20" font-weight="700">
+    <text x="40" y="44">Before</text>
+    <text x="40" y="224">After</text>
+  </g>
+  <g font-size="14" fill="#a9a69e">
+    <text x="130" y="44">one counted read in a session: no result</text>
+    <text x="130" y="224">
+      two counted reads in a session: a result after two sessions
+    </text>
+  </g>
+  <g id="hours">
+    <rect x="130" y="76" width="616" height="44" rx="6" fill="#2a2e33" />
+    <rect x="130" y="256" width="616" height="44" rx="6" fill="#2a2e33" />
+  </g>
+  <g font-size="13" fill="#a9a69e">
+    <text x="130" y="144">10:15</text>
+    <text x="746" y="144" text-anchor="end">15:30:00</text>
+    <text x="130" y="324">10:15</text>
+    <text x="746" y="324" text-anchor="end">15:30:00</text>
+    <text x="130" y="68">reads count here (New York time)</text>
+    <text x="130" y="248">reads count here (New York time)</text>
+  </g>
+  <g stroke="#15171a" stroke-width="2">
+    <circle cx="394" cy="98" r="14" fill="#d8b04a" />
+    <circle cx="764" cy="98" r="14" fill="#7a4a46" />
+    <circle cx="394" cy="278" r="14" fill="#d8b04a" />
+    <circle cx="148" cy="278" r="14" fill="#d8b04a" />
+    <circle cx="764" cy="278" r="14" fill="#7a4a46" />
+  </g>
+  <g font-size="14" text-anchor="middle">
+    <text x="394" y="164">12:30</text>
+    <text x="800" y="164">15:30 + some seconds</text>
+    <text x="394" y="344">12:30</text>
+    <text x="172" y="344">10:20 (new)</text>
+    <text x="800" y="344">15:30 + some seconds</text>
+  </g>
+  <g font-size="13" fill="#a9a69e">
+    <circle cx="138" cy="376" r="7" fill="#d8b04a" />
+    <text x="152" y="381">counts</text>
+    <circle cx="228" cy="376" r="7" fill="#7a4a46" />
+    <text x="242" y="381">too late, does not count</text>
+  </g>
+</svg>

@@ -12,7 +12,7 @@ Research only: nothing in this design places, changes, or cancels orders, arms t
 
 ## Facts & Context
 
-- **Current collector (`infra/option-chain/`, `research/backtests/option-chain/snapshot.py`):** runs weekdays at 12:30 and 15:30 America/New_York on the rig via `vertex-option-chain.timer` and `vertex-option-chain-run`, fetching Yahoo Finance (`yfinance==0.2.66`) quotes for the 7 Core ETFs (`SPY`, `QQQ`, `DIA`, `IWM`, `GLD`, `SLV`, `USO`).
+- **Current collector (`infra/option-chain/`, `research/backtests/option-chain/snapshot.py`):** runs weekdays at 10:20 (since card `vertex-option-twin-liquidity-result`), 12:30 and 15:30 America/New_York on the rig via `vertex-option-chain.timer` and `vertex-option-chain-run`, fetching Yahoo Finance (`yfinance==0.2.66`) quotes for the 7 Core ETFs (`SPY`, `QQQ`, `DIA`, `IWM`, `GLD`, `SLV`, `USO`).
 - **Current storage gap:** snapshots live only as local CSVs and `summary.json` under `~/.local/share/vertex/option-chain/<day>/<HHMMSS>Z/` (stored from 2026-11-11 onward). No table, API, or page reads them. Repo rule 13 forbids reading local JSON/data files from the app.
 - **Current expiry gap:** `DTE_RANGE = (30, 75)` drops the front monthly once it falls under 30 DTE (for example on 2026-11-19, `2026-12-18` is 29 DTE, leaving only `2027-01-15`) and never captures LEAPS (`>= 365` DTE).
 - **Phase-2 calibration compatibility:** `calibrate.py` reads `summary.json` (schema 2) from the local store and needs 20 days of 30–75 DTE monthly measurements. `services/research/golive/generator.py` imports `DTE_RANGE` from `snapshot.py` (expecting a stdlib-only import with `(30, 75)`) and reads `summary.json`.
