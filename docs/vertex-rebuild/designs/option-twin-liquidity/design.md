@@ -3,7 +3,7 @@
 ![Before: one counted read per session gives no result. After: a run at 10:20 gives two counted reads](before-after.svg)
 
 - **Author:** Claude Opus 5.6 (Claude Code), for Jeff Scott Ward
-- **Status:** Tool and reader implemented. No result yet: the measurement needs the chain store on `omarchy-rig` and two more sessions
+- **Status:** Tool and reader implemented, and run on the chain store of `omarchy-rig`. No result yet: the measurement needs two sessions with a run at 10:20
 - **Date:** 2026-12-31
 - **Card:** vertex-option-twin-liquidity-result
 - **Builds on:** [option twin](../validation-option-twin/design.md) (pull request 740) and the [liquidity gate v2](../../../specs/research/leveraged-etf-option-gate-v2.md)
@@ -26,6 +26,10 @@ The gate needs 2 counted reads in one session, from two sessions. The store does
 
 A test (`test_runs_at_1230_and_1530_never_give_a_result`) shows the first point. It holds for every price in the store. The rows with the reads are still useful: `observations` in the result shows the measured half spread of each run, marked as counted or not.
 
+`summary.json` has the start of a run in whole seconds. The run of 15:30 on 2026-12-11 is stored as `15:30:00`, but its quotes were written from 15:30:01 to 15:31:53. The tool does not count a run that is stored as the end of the entry hours (`started_in_hours`). Otherwise, one of two sessions could rest on the cut fraction of a second.
+
+The tool read all 123 runs of the store on 2026-12-31. No symbol had a judged session. The median half spread of all reads, which is no gate result, was: SPY 0.35%, QQQ 0.27%, DIA 4.02%, IWM 0.48%, GLD 1.12%, SLV 1.35%, USO 2.35%. The limit is 4%.
+
 ## Decision
 
 | Question | Choice | Reason |
@@ -42,11 +46,10 @@ A test (`test_runs_at_1230_and_1530_never_give_a_result`) shows the first point.
 ## What is left to do
 
 1. Merge, then install the timer on `omarchy-rig` (`infra/option-chain/vertex-option-chain.timer`, a research collector).
-2. Run the script on the store at once. It gives no label, but `medianOfAllReadsPct` shows which symbols are near the limit.
-3. After two full sessions with runs at 10:20 and 12:30, run it again and copy the printed entries into `RESULTS`. With the timer installed before Monday 2027-01-04 10:20, that is Tuesday 2027-01-05 after 12:40.
-4. Run the Triple RSI request of pull request 740 again.
+2. After two full sessions with runs at 10:20 and 12:30, run the script and copy the printed entries into `RESULTS`. With the timer installed before Monday 2027-01-04 10:20, that is Tuesday 2027-01-05 after 12:40.
+3. Run the Triple RSI request of pull request 740 again.
 
-DIA and USO can fail. The calibration of 2026-12-09 found median half spreads of 5.1% and 5.5% for them, above the limit of 4%. It read four legs, three of them away from the price, so its numbers are not the numbers of the gate.
+DIA can fail: the median of its reads is at the limit. The calibration of 2026-12-09 found median half spreads of 5.1% for DIA and 5.5% for USO. It read four legs, three of them away from the price, so its numbers are not the numbers of the gate.
 
 ## Limits
 

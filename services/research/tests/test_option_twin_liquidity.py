@@ -64,15 +64,26 @@ def test_the_measured_symbols_are_those_of_the_option_twin():
     assert set(measured.SYMBOLS) == set(IV_INDEX)
 
 
-def test_runs_at_1230_and_1530_never_give_a_result(tmp_path):
+@pytest.mark.parametrize("late", ["15:30:00", "15:30:20"])  # the store cuts the start to whole seconds
+def test_runs_at_1230_and_1530_never_give_a_result(tmp_path, late):
     for day in DAYS:
         write_run(tmp_path, day, "12:30:20")
-        write_run(tmp_path, day, "15:30:20")
+        write_run(tmp_path, day, late)
     fund = funds(tmp_path)["SPY"]
     assert (fund["label"], fund["reasons"]) == ("spread-not-measured", ["fewer-than-2-judged-sessions"])
     assert [(item["newYorkTime"], item["counted"]) for item in fund["observations"]] == [
-        ("15:30:20", False), ("12:30:20", True)] * 2
+        (late, False), ("12:30:20", True)] * 2
     assert fund["medianOfAllReadsPct"] == 1  # shown, but no result
+
+
+def test_the_last_second_before_the_end_counts_and_the_end_of_a_half_day_does_not(tmp_path):
+    write_run(tmp_path, "2026-11-27", "10:20:20")
+    write_run(tmp_path, "2026-11-27", "12:30:00")  # the close is at 13:00, so the entry hours end at 12:30
+    write_run(tmp_path, "2026-11-30", "10:20:20")
+    write_run(tmp_path, "2026-11-30", "15:29:59")
+    fund = funds(tmp_path, date(2026, 11, 30))["SPY"]
+    assert [item["counted"] for item in fund["observations"]] == [True, True, False, True]
+    assert [item["day"] for item in fund["judgedSessions"]] == ["2026-11-30"]
 
 
 def timer_slots() -> list[str]:

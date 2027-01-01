@@ -9,7 +9,8 @@ snapshot.py stored. No limit changes. Two inputs differ from the gate for levera
   at most 30 minutes older than the run, on the same day.
 
 A read counts only when the run started from 10:15 to 15:30 New York time, and a session needs 2 counted reads. So the
-runs of 15:30 never count, and a day with runs at 12:30 and 15:30 only is not judged. A symbol needs 2 judged sessions.
+runs of 15:30 never count, and a day with runs at 12:30 and 15:30 only is not judged. That includes a run stored as
+15:30:00: see started_in_hours. A symbol needs 2 judged sessions.
 
   python3 research/backtests/option-chain/liquidity.py --store ~/.local/share/vertex/option-chain --out <folder>
 
@@ -140,6 +141,13 @@ def read_store(store: Path, build_day: date) -> tuple[list[dict], list[dict]]:
     return used, listed
 
 
+def started_in_hours(run: dict) -> bool:
+    """Whether the run started before the end of the entry hours. summary.json has whole seconds, and a timer never fires
+    early. So a start stored as 15:30:00 was later than that, and its quotes are newer still."""
+    hours = spread_gate.entry_hours(run["day"])
+    return hours is not None and run["fetchedAt"].astimezone(spread_gate.NEW_YORK).time() < hours[1]
+
+
 def _observation(run: dict, item: spread_gate.YahooObservation, counted: bool) -> dict:
     age = (item.fetched_at - item.fund_price_time).total_seconds() / 60 if item.fund_price_time else None
     return {"runId": run["runId"], "newYorkTime": f"{run['fetchedAt'].astimezone(spread_gate.NEW_YORK):%H:%M:%S}",
@@ -155,7 +163,8 @@ def fund_entry(symbol: str, runs: list[dict], build_day: date) -> dict:
     for day in sorted({run["day"] for run in seen}, reverse=True):
         of_day = [(run, item) for run in seen
                   if run["day"] == day and (item := run["symbols"][symbol]["observation"]) is not None]
-        _, reads = spread_gate.counted_reads(day, [], [item for _, item in of_day], frozenset())
+        _, reads = spread_gate.counted_reads(
+            day, [], [item for run, item in of_day if started_in_hours(run)], frozenset())
         counted = {read.run_id for read in reads}
         sessions.append(spread_gate.session_result(day, option_liquidity.measured_expiry(day), [], reads))
         observations += [_observation(run, item, run["runId"] in counted) for run, item in reversed(of_day)]
