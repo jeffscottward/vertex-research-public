@@ -62,6 +62,7 @@ MAX_ATTEMPTS=3                    # then one attempt every RETRY_SECONDS
 RETRY_SECONDS=21600
 PAUSE_MAX_AGE_SECONDS=5400        # PAUSE_FILE_MAX_AGE_MS of the worker
 WAIT_ALERT_SECONDS=5400           # longest wait for a web release without an alert
+MAX_UNREACHABLE=3                 # passes in a row without an answer from QuantVPS before one fails
 
 STATE_HOME="${XDG_STATE_HOME:-$HOME/.local/state}"
 CHECKOUT="${VERTEX_FOLLOW_CHECKOUT:-$HOME/Github/trading/vertex-research-public-runner}"
@@ -352,11 +353,24 @@ same_code() { repo diff --quiet "$WORKER" "$LIVE" -- "${WATCHED[@]}"; }
 # Sets SERVED (the release that the web app serves) and HEALTHY (the last one that passed its
 # health check).
 read_live_commits() {
-  local out
-  if ! out="$(timeout 30 ssh -o BatchMode=yes -o ConnectTimeout=15 quantvps \
-    "cat '$WEB_ROOT/current/RELEASE_SHA' '$WEB_ROOT/DEPLOYED_SHA'")"; then
-    say "cannot read the live commit from QuantVPS"; exit 1
+  local out misses ssh_rc=0
+  out="$(timeout 30 ssh -o BatchMode=yes -o ConnectTimeout=15 quantvps \
+    "cat '$WEB_ROOT/current/RELEASE_SHA' '$WEB_ROOT/DEPLOYED_SHA'")" || ssh_rc=$?
+  # 255 (ssh failed) and 124 (time limit) mean no answer. Another code comes from the remote command.
+  if [ "$MODE" = pass ] && { [ "$ssh_rc" = 255 ] || [ "$ssh_rc" = 124 ]; }; then
+    say "cannot read the live commit from QuantVPS"
+    # A short network fault needs no alert: nothing changed, and the next pass comes in 10 minutes.
+    misses="$(state unreachable count)"
+    # An unreadable count must not hide an outage, so it counts as the last pass.
+    [[ "${misses:-0}" =~ ^[0-9]$ ]] || misses=$MAX_UNREACHABLE
+    [ "${misses:-0}" -ge "$MAX_UNREACHABLE" ] || misses=$((${misses:-0} + 1))
+    printf 'count %s\n' "$misses" >"$STATE_DIR/unreachable" || exit 1
+    [ "$misses" -lt "$MAX_UNREACHABLE" ] || exit 1
+    say "no answer $misses of $MAX_UNREACHABLE; the next pass tries again"
+    exit 0
   fi
+  [ "$MODE" = --check ] || [ "$ssh_rc" = 255 ] || [ "$ssh_rc" = 124 ] || rm -f "$STATE_DIR/unreachable"
+  if [ "$ssh_rc" != 0 ]; then say "cannot read the live commit from QuantVPS"; exit 1; fi
   { read -r SERVED; read -r HEALTHY; } <<<"$out"
   if ! is_commit "${SERVED:-}" || ! is_commit "${HEALTHY:-}"; then
     say "the live commit on QuantVPS is not readable"; exit 1

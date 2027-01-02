@@ -61,7 +61,8 @@ The list stands at the top of the script. The installed copy uses the list of th
 |In sync|No change|Closes an open alert|0|No|
 |Switched|New commit|Closes an open alert|0|No|
 |Not in sync, and a web release or web restart is in progress|No change|Only after 90 minutes of waiting|0, then 1|No|
-|QuantVPS or GitHub does not answer, or the answer is not a commit|No change|None from the script; the failed unit goes to the health check of the rig, which opens a task|1|No|
+|QuantVPS does not answer (1st and 2nd pass in a row)|No change|None; the next pass tries again|0|No|
+|QuantVPS does not answer (3rd pass in a row and later), its release files cannot be read, GitHub does not answer, or the answer is not a commit|No change|None from the script; the failed unit goes to the health check of the rig, which opens a task|1|No|
 |The live commit is not on the protected branch `vertex/rebuild-darkfactory-20260921`|No change|Yes|1|No|
 |Not in sync, and the worker checkout has local edits, or another `git` command uses it|No change; the edits stay|Yes|1|No|
 |Not in sync, and the installed Python packages are not the ones in the lock of the live commit|No change|Yes|1|No|

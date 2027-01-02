@@ -75,6 +75,7 @@ case "$1" in
   exec) echo "test $where" >>"$F/events"; [ ! -e "$F/tests-fail" ] ;;
 esac`,
   ssh: `[ ! -e "$F/no-ssh" ] || exit 255
+[ ! -e "$F/no-release-file" ] || exit 1
 cat "$F/served" "$F/healthy"`,
   systemctl: `shift; verb="$1"
 head="$(git -C "$VERTEX_FOLLOW_CHECKOUT" rev-parse HEAD)"
@@ -603,12 +604,65 @@ describe("follow-web-release.sh", () => {
     }
   });
 
-  it("fails without a change when QuantVPS does not answer or answers something else", () => {
+  it("fails without a change when QuantVPS does not answer three times in a row", () => {
     const s = scratch();
     s.live(s.release(priced(2)));
     s.set("no-ssh");
-    expect(s.run().status).toBe(1);
+    // A check by hand always reports the fault, and does not count as a pass.
+    expect(s.run(["--check"]).status).toBe(1);
+    expect(s.run(["--retry"]).status).toBe(1);
+    expect([1, 2, 3, 4].map(() => s.run().status)).toEqual([0, 0, 1, 1]);
+    expect(s.events()).toEqual([]);
+    expect(s.head()).toBe(s.first);
+  });
+
+  it("starts the count again after an answer from QuantVPS", () => {
+    const s = scratch();
+    s.live(s.first);
+    s.set("no-ssh");
+    expect([1, 2].map(() => s.run().status)).toEqual([0, 0]);
     s.unset("no-ssh");
+    expect(s.run().status).toBe(0);
+    expect(existsSync(s.state("unreachable"))).toBe(false);
+    s.set("no-ssh");
+    expect([1, 2, 3].map(() => s.run().status)).toEqual([0, 0, 1]);
+  });
+
+  it("fails at once when QuantVPS answers without the release files", () => {
+    const s = scratch();
+    s.live(s.first);
+    s.set("no-ssh");
+    expect(s.run().status).toBe(0);
+    s.set("no-release-file");
+    s.unset("no-ssh");
+    expect(s.run().status).toBe(1);
+    expect(existsSync(s.state("unreachable"))).toBe(false);
+  });
+
+  it.each(["count 1x\n", "count 08\n", "count 1\ncount 1\n"])(
+    "fails when the count is damaged: %j",
+    (count) => {
+      const s = scratch();
+      s.live(s.first);
+      write(s.state("unreachable"), count);
+      s.set("no-ssh");
+      expect([1, 2].map(() => s.run().status)).toEqual([1, 1]);
+      s.unset("no-ssh");
+      expect(s.run().status).toBe(0);
+    }
+  );
+
+  it("fails when it cannot save the count", () => {
+    const s = scratch();
+    s.live(s.first);
+    mkdirSync(s.state("unreachable"), { recursive: true });
+    s.set("no-ssh");
+    expect(s.run().status).toBe(1);
+  });
+
+  it("fails without a change when QuantVPS answers something else", () => {
+    const s = scratch();
+    s.live(s.release(priced(2)));
     s.set("served", "none\n");
     expect(s.run().status).toBe(1);
     expect(s.events()).toEqual([]);
