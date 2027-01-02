@@ -85,27 +85,39 @@ Run on the rig outside the [deploy blackout](#deploy-blackout):
    infra/quant-vps/web/stage-release.sh
    ```
 
-4. Wait for idle, atomically flip `/opt/vertex-web/current`, restart only `vertex-web`, and verify health + unchanged trading containers:
+4. Only when the build has a migration that QuantVPS does not have yet: back up `vertex-postgres`, apply
+   the migration by hand as its runbook says (never `db:migrate`), then give `vertex_web` the same
+   privileges on the new tables and record the migration in the ledger. Without the privileges step the
+   next step refuses the build (`vertex_web` differs from `vertex_research`).
+
+   ```sh
+   ssh quantvps 'docker exec -i vertex-postgres psql -U postgres -d vertex_research_development \
+     -v ON_ERROR_STOP=1 --single-transaction' < infra/quant-vps/web/web-db-role.sql
+   infra/quant-vps/web/backfill-migrations-ledger.sh --dry-run
+   infra/quant-vps/web/backfill-migrations-ledger.sh
+   ```
+
+5. Wait for idle, atomically flip `/opt/vertex-web/current`, restart only `vertex-web`, and verify health + unchanged trading containers:
 
    ```sh
    infra/quant-vps/web/restart-when-idle.sh --deploy "$(git rev-parse HEAD)"
    ```
 
-5. Reload the Caddyfile if changed:
+6. Reload the Caddyfile if changed:
 
    ```sh
    infra/quant-vps/web/recreate-tailnet-proxies.sh --caddyfile-only
    ```
 
-6. Verify live CSP header on `https://<VERTEX_TAILNET_HOST>:3451/` includes `script-src 'self' 'nonce-`.
+7. Verify live CSP header on `https://<VERTEX_TAILNET_HOST>:3451/` includes `script-src 'self' 'nonce-`.
 
-7. Prune old releases outside US trading hours and the [deploy blackout](#deploy-blackout):
+8. Prune old releases outside US trading hours and the [deploy blackout](#deploy-blackout):
 
    ```sh
    infra/quant-vps/web/prune-releases.sh --apply
    ```
 
-8. Release the deploy claim.
+9. Release the deploy claim.
 
 No step is needed for the rig backtest worker: a timer on the rig checks every 10 minutes and brings it to the live commit when shared code changed ([Follow the live web app](../../research-worker/README.md#follow-the-live-web-app)).
 

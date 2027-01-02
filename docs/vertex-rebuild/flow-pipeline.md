@@ -1607,6 +1607,9 @@ failure.
    `db:migrate`).
 3. Check that `flow_whale_contracts` exists, that `vertex_research` has SELECT, INSERT and UPDATE on
    it, and that `flow_samples_check` lists `whale_oi`.
+   Then run `web-db-role.sql` and `backfill-migrations-ledger.sh`
+   ([web deploy, step 4](../../infra/quant-vps/web/README.md#deploy-a-new-web-build)): the app logs in
+   as `vertex_web`, and the migration grants only `vertex_research`.
 4. Deploy the app with `infra/quant-vps/web/restart-when-idle.sh`.
 5. Run one dry-run tick. The line `SPY whale_oi` must report contracts that were found, asked and
    graded, and the counts of one contract: the history count of the trade day must equal the count of
