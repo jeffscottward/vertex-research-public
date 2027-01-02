@@ -31,7 +31,7 @@ HOLIDAYS = (
 )
 
 
-def load(prints: str, chain: str) -> duckdb.DuckDBPyConnection:
+def load(prints: str, chain: str, history: str | None = None) -> duckdb.DuckDBPyConnection:
     con = duckdb.connect()
     con.execute("set timezone = 'America/New_York'")
     con.execute(
@@ -67,6 +67,20 @@ def load(prints: str, chain: str) -> duckdb.DuckDBPyConnection:
         """,
         [chain],
     )
+    con.execute(
+        "create table history (ticker varchar, day date, expiry date, strike double, opt varchar,"
+        " base_oi double, next_oi double)"
+    )
+    if history is not None:
+        con.execute(
+            """
+            insert into history
+            select ticker, trade_day::date, expiry::date, strike::double, "right",
+              nullif(history_open_interest::double, 0), nullif(history_next_open_interest::double, 0)
+            from read_csv(?, header = true, all_varchar = true)
+            """,
+            [history],
+        )
     return con
 
 
@@ -146,13 +160,15 @@ def build_cases(con: duckdb.DuckDBPyConnection, days: list[dt.date]) -> None:
 
 
 def next_day(con: duckdb.DuckDBPyConnection) -> None:
-    """Next-day open interest: prints first, then the chain when it held the base on the trade day and moved."""
+    """Next-day open interest: prints, then the stored daily history when it held the base on the trade day,
+    then the chain when it held the base on the trade day and moved."""
     con.execute(
         f"""
         create table results as
         with own as (select {KEY}, max(oi) oi from prints group by {KEY}),
         joined as (
           select c.*, own.oi print_oi,
+            case when history.base_oi = c.base then history.next_oi end history_oi,
             case when before.oi = c.base and chain.oi <> c.base then chain.oi end chain_oi
           from cases c left join days d on d.n = c.n + 1
           left join own on own.ticker = c.ticker and own.day = d.day and own.expiry = c.expiry
@@ -161,15 +177,17 @@ def next_day(con: duckdb.DuckDBPyConnection) -> None:
             and chain.strike = c.strike and chain.opt = c.opt
           left join chain before on before.ticker = c.ticker and before.day = c.day and before.expiry = c.expiry
             and before.strike = c.strike and before.opt = c.opt
+          left join history on history.ticker = c.ticker and history.day = c.day and history.expiry = c.expiry
+            and history.strike = c.strike and history.opt = c.opt
           where c.kind = 'whale'
-        )
-        select *, coalesce(print_oi, chain_oi) next_oi, case
+        ), found as (select *, coalesce(print_oi, history_oi, chain_oi) next_oi from joined)
+        select *, case
           when n = (select max(n) from days) then 'waiting'
-          when coalesce(print_oi, chain_oi) is null then 'no data'
-          when coalesce(print_oi, chain_oi) >= base + sweep_size then 'still open'
-          when coalesce(print_oi, chain_oi) <= base then 'gone'
+          when next_oi is null then 'no data'
+          when next_oi >= base + sweep_size then 'still open'
+          when next_oi <= base then 'gone'
           else 'partly open' end state
-        from joined
+        from found
         """
     )
 
@@ -288,6 +306,22 @@ def data_checks(con: duckdb.DuckDBPyConnection) -> str:
     )
 
 
+def history_check(con: duckdb.DuckDBPyConnection) -> str:
+    """How often the stored history agrees with the prints where both have a count."""
+    both, same = con.execute(
+        "select count(*), count(*) filter (where print_oi = history_oi) from results"
+        " where print_oi is not null and history_oi is not null"
+    ).fetchone()
+    stored, other = con.execute(
+        "select count(*), count(*) filter (where history.base_oi <> c.base) from cases c"
+        " join history using (ticker, day, expiry, strike, opt) where c.kind = 'whale'"
+    ).fetchone()
+    return (
+        f"- Daily history: stored for {stored:,} whales; its trade-day count differs from the prints on {other:,}."
+        f" Where prints and history both have a next-day count, {same:,} of {both:,} are equal."
+    )
+
+
 def table(header: list[str], rows: list[list[str]]) -> str:
     lines = ["| " + " | ".join(header) + " |", "| " + " | ".join("---" for _ in header) + " |"]
     return "\n".join(lines + ["| " + " | ".join(row) + " |" for row in rows])
@@ -303,10 +337,13 @@ def report(con: duckdb.DuckDBPyConnection, days: list[dt.date]) -> str:
     states = con.execute("select ticker, state, count(*) from results group by all").fetchall()
     state = {(t, s): c for t, s, c in states}
     names = ("still open", "partly open", "gone", "no data", "waiting")
-    sources = con.execute(
+    from_prints, from_history, from_chain = con.execute(
         "select count(*) filter (where print_oi is not null),"
-        " count(*) filter (where print_oi is null and chain_oi is not null) from results"
+        " count(*) filter (where print_oi is null and history_oi is not null),"
+        " count(*) filter (where print_oi is null and history_oi is null and chain_oi is not null) from results"
     ).fetchone()
+    has_history = con.execute("select count(*) > 0 from history").fetchone()[0]
+    history_source = f"daily history {from_history}, " if has_history else ""
     parts = [
         f"Rules: `{RULES_VERSION}`. Sessions: {len(days)}, {days[0]} to {days[-1]}. Prints: "
         f"{con.execute('select count(*) from prints join days using (day)').fetchone()[0]:,}.",
@@ -322,7 +359,7 @@ def report(con: duckdb.DuckDBPyConnection, days: list[dt.date]) -> str:
             [[t, *(str(state.get((t, s), 0)) for s in names)] for t in TICKERS]
             + [["**All**", *(str(sum(state.get((t, s), 0) for t in TICKERS)) for s in names)]],
         ),
-        f"Source of the next-day open interest: option prints {sources[0]}, chain snapshots {sources[1]}.",
+        f"Source of the next-day open interest: option prints {from_prints}, {history_source}chain snapshots {from_chain}.",
         "## Move of the underlying in the trade direction, without the drift of the ticker",
     ]
     rows = []
@@ -349,7 +386,7 @@ def report(con: duckdb.DuckDBPyConnection, days: list[dt.date]) -> str:
         ["Result", "Horizon", "Cases", "Dates", "Mean move in trade direction"],
         [[s.capitalize(), f"{h} d", str(c), str(d), number(v)] for h in (1, 5) for s, c, d, v in after_result(con, h)]))
     parts.append("## Checks of the open interest data")
-    parts.append(data_checks(con))
+    parts.append(data_checks(con) + (f"\n{history_check(con)}" if has_history else ""))
     verdict = "too few cases" if not enough else "edge" if edge else "no edge found"
     parts.append(f"Verdict by the rule of the README: **{verdict}**.")
     return "\n\n".join(parts) + "\n"
@@ -359,9 +396,10 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--prints", required=True)
     parser.add_argument("--chain", required=True)
+    parser.add_argument("--history", help="CSV of the table flow_whale_contracts")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
-    con = load(args.prints, args.chain)
+    con = load(args.prints, args.chain, args.history)
     days = sessions(con)
     build_cases(con, days)
     next_day(con)

@@ -1,5 +1,6 @@
 // What: one flow.collect run orchestrator. Composes modular source collectors (ticks, tape, depth,
-// options, GEX, net drift, market premium) with Effect-TS step isolation and retention pruning.
+// options, GEX, net drift, market premium, whale open interest) with Effect-TS step isolation and
+// retention pruning.
 // Research only: nothing here places, changes or cancels orders. Doc: docs/vertex-rebuild/flow-pipeline.md.
 import type {
   FlowPruneTable,
@@ -41,6 +42,7 @@ import {
   FLOW_QUANTDATA_SOURCE_MAX,
   FLOW_RETENTION_DAYS,
   FLOW_TAPE_DUE_SECONDS,
+  FLOW_WHALE_OI_REQUESTS,
   type FlowCollectDeps,
   FlowStorageError,
   notDue,
@@ -54,10 +56,11 @@ import { collectTape } from "../flow-collect/tape.ts";
 import { collectTicks } from "../flow-collect/ticks.ts";
 import { collectMarketPremium } from "./flow-market-premium-collect.ts";
 import { flowSessionDate, flowSessionOpen } from "./flow-snapshot.ts";
+import { collectWhaleOpenInterest } from "./flow-whale-oi-collect.ts";
 
 /**
  * QuantData worst case of one run: the larger net drift group, the larger option-print parity turn
- * (even vs odd), one GEX estimate and one market premium request.
+ * (even vs odd), one GEX estimate, one market premium request and the whale contracts of one run.
  */
 export const flowQuantDataRunWorstCase = (
   instruments: Readonly<Record<FlowSymbol, FlowInstrument>>,
@@ -83,12 +86,14 @@ export const flowQuantDataRunWorstCase = (
     Math.max(0, ...netDriftPerGroup) * FLOW_NET_DRIFT_REQUESTS_PER_SYMBOL +
     Math.max(evenStreams, oddStreams) * FLOW_OPTION_RUN_PAGES_MAX +
     FLOW_GEX_REQUESTS_PER_RUN +
-    1
+    1 +
+    FLOW_WHALE_OI_REQUESTS
   );
 };
 
 // Net drift first (its cadence is per minute); depth before GEX, so the ES − SPX basis can use this
-// run's book. Market premium last: its gap fill uses the starts the other sources left free.
+// run's book. Market premium and the whale contracts last: they use the starts the other sources
+// left free.
 const SOURCE_ORDER: readonly FlowSource[] = [
   "net_drift",
   "depth",
@@ -96,6 +101,7 @@ const SOURCE_ORDER: readonly FlowSource[] = [
   "options",
   "gex",
   "market_premium",
+  "whale_oi",
 ];
 
 type NonOptionFlowSource = Exclude<FlowSource, "options">;
@@ -124,6 +130,14 @@ const COLLECTORS: Readonly<
     instrument.ticks === "stream"
       ? collectTape(state, instrument)
       : collectTicks(state, instrument),
+  whale_oi: (state) =>
+    collectWhaleOpenInterest({
+      client: state.deps.quantData,
+      dryRun: state.dryRun,
+      now: state.deps.now,
+      repository: state.deps.repository,
+      signal: state.deps.signal,
+    }),
 };
 
 /** Seconds after the last attempt before a source of an instrument is due again. */

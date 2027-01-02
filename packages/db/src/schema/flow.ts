@@ -16,8 +16,8 @@ import {
 // Flow pipeline (docs/vertex-rebuild/flow-pipeline.md): flow.collect writes, flow.snapshot reads.
 // The collector prunes each table with its own retention (FLOW_RETENTION_DAYS in
 // packages/api/src/server/flow-collect.ts): 730 days for flow_net_drift and flow_large_trades,
-// 14 days for the others. flow_market_premium, flow_tape_seconds and flow_tape_audits are never
-// pruned; the collector deletes flow_tape_gaps rows itself.
+// 14 days for the others. flow_whale_contracts, flow_market_premium, flow_tape_seconds and
+// flow_tape_audits are never pruned; the collector deletes flow_tape_gaps rows itself.
 
 export const FLOW_SYMBOL_VALUES = ["SPY", "ES", "QQQ", "NQ"] as const;
 export const FLOW_INDEX_OPTION_TICKER_VALUES = [
@@ -42,6 +42,7 @@ export const FLOW_SOURCE_VALUES = [
   "gex",
   "net_drift",
   "market_premium",
+  "whale_oi",
 ] as const;
 export type FlowSymbolValue = (typeof FLOW_SYMBOL_VALUES)[number];
 export type FlowSourceValue = (typeof FLOW_SOURCE_VALUES)[number];
@@ -119,7 +120,7 @@ export const flowSamples = pgTable(
     primaryKey({ columns: [table.symbol, table.source, table.at] }),
     check(
       "flow_samples_check",
-      sql`(${symbolCheck(table.symbol)} or (${table.symbol} in ('IWM', 'NVDA') and ${table.source} = 'options')) and ${table.source} in ('ticks', 'depth', 'options', 'gex', 'net_drift', 'market_premium') and ${table.status} in ('ok', 'empty', 'unavailable', 'skipped') and ${table.items} >= 0 and length(coalesce(${table.message}, '')) <= 300`
+      sql`(${symbolCheck(table.symbol)} or (${table.symbol} in ('IWM', 'NVDA') and ${table.source} = 'options')) and ${table.source} in ('ticks', 'depth', 'options', 'gex', 'net_drift', 'market_premium', 'whale_oi') and ${table.status} in ('ok', 'empty', 'unavailable', 'skipped') and ${table.items} >= 0 and length(coalesce(${table.message}, '')) <= 300`
     ),
   ]
 );
@@ -489,6 +490,79 @@ export const flowMarketPremiumSessions = pgTable(
     check(
       "flow_market_premium_sessions_check",
       sql`${table.status} in ('complete', 'partial', 'no_data', 'unavailable') and ${table.attempts} >= 1 and ${table.tickers} >= 0 and length(${table.lastMessage}) <= 300 and (${table.capturedAt} is not null) = (${table.status} in ('complete', 'partial'))`
+    ),
+  ]
+);
+
+/** The next-day states of a stored whale contract; `no_data` = given up, no count was reported. */
+export const FLOW_WHALE_STATE_VALUES = [
+  "waiting",
+  "still_open",
+  "partly_open",
+  "gone",
+  "no_data",
+] as const;
+export type FlowWhaleStateValue = (typeof FLOW_WHALE_STATE_VALUES)[number];
+export type FlowWhaleOpenInterestSourceValue = "prints" | "history";
+
+/**
+ * Whale contracts of the option tape (rules: packages/api/src/flow/flow-whale-rules.ts), one row per
+ * trade day and contract, with the open interest of the next trading day. flow.collect adds the rows
+ * of a day after it ends (`waiting`) and grades them from the daily open interest history of Quant
+ * Data. The sums are a copy: the prints they come from are pruned after 14 days. Never pruned (about
+ * 14 rows per trading day); an older day cannot be built again from the stored prints.
+ */
+export const flowWhaleContracts = pgTable(
+  "flow_whale_contracts",
+  {
+    attempts: integer("attempts").notNull(),
+    bearishPremium: num("bearish_premium").notNull(),
+    bullishPremium: num("bullish_premium").notNull(),
+    checkDay: date("check_day", { mode: "string" }).notNull(),
+    expiry: date("expiry", { mode: "string" }).notNull(),
+    foundAt: utc("found_at").notNull(),
+    gradedAt: utc("graded_at"),
+    // The counts of the daily history for the trade day and the check day. The trade-day count must
+    // equal `open_interest` (from the prints) before the check-day count is used.
+    historyNextOpenInterest: num("history_next_open_interest"),
+    historyOpenInterest: num("history_open_interest"),
+    lastAttemptAt: utc("last_attempt_at"),
+    lastMessage: text("last_message"),
+    nextOpenInterest: num("next_open_interest"),
+    nextSource: text("next_source").$type<FlowWhaleOpenInterestSourceValue>(),
+    openInterest: num("open_interest").notNull(),
+    otherPremium: num("other_premium").notNull(),
+    right: text("right").$type<"call" | "put">().notNull(),
+    rulesVersion: text("rules_version").notNull(),
+    state: text("state").$type<FlowWhaleStateValue>().notNull(),
+    strike: num("strike").notNull(),
+    sweepPremium: num("sweep_premium").notNull(),
+    sweepSize: num("sweep_size").notNull(),
+    sweeps: integer("sweeps").notNull(),
+    ticker: text("ticker").$type<FlowOptionTickerValue>().notNull(),
+    tradeDay: date("trade_day", { mode: "string" }).notNull(),
+  },
+  (table) => [
+    primaryKey({
+      columns: [
+        table.ticker,
+        table.tradeDay,
+        table.expiry,
+        table.strike,
+        table.right,
+      ],
+      name: "flow_whale_contracts_pk",
+    }),
+    index("flow_whale_contracts_waiting_idx")
+      .on(table.checkDay)
+      .where(sql`${table.state} = 'waiting'`),
+    check(
+      "flow_whale_contracts_check",
+      sql`${table.ticker} in ('SPY', 'SPX', 'QQQ', 'NDX', 'IWM', 'NVDA') and ${table.right} in ('call', 'put') and ${table.strike} > 0 and ${table.sweeps} > 0 and ${table.sweepPremium} > 0 and ${table.openInterest} > 0 and ${table.sweepSize} > ${table.openInterest} and ${table.bullishPremium} >= 0 and ${table.bearishPremium} >= 0 and ${table.otherPremium} >= 0 and ${table.checkDay} > ${table.tradeDay} and ${table.expiry} > ${table.checkDay} and ${table.attempts} >= 0 and length(${table.rulesVersion}) between 1 and 40 and length(coalesce(${table.lastMessage}, '')) <= 300 and coalesce(${table.historyOpenInterest}, 0) >= 0 and coalesce(${table.historyNextOpenInterest}, 0) >= 0`
+    ),
+    check(
+      "flow_whale_contracts_state_check",
+      sql`${table.state} in ('waiting', 'still_open', 'partly_open', 'gone', 'no_data') and (${table.state} = 'waiting') = (${table.gradedAt} is null) and (${table.state} in ('still_open', 'partly_open', 'gone')) = (${table.nextOpenInterest} is not null) and (${table.nextOpenInterest} is null) = (${table.nextSource} is null) and coalesce(${table.nextOpenInterest}, 1) > 0 and coalesce(${table.nextSource}, 'prints') in ('prints', 'history')`
     ),
   ]
 );

@@ -160,7 +160,20 @@ const fakeRepository = (overrides: Partial<FlowRepository> = {}) =>
     readOptionDayOpenInterest: vi.fn<
       FlowRepository["readOptionDayOpenInterest"]
     >(async () => []),
+    insertWhaleContracts: vi.fn(async () => 0),
     readWhaleCandidates: vi.fn<FlowRepository["readWhaleCandidates"]>(
+      async () => []
+    ),
+    readWhaleContracts: vi.fn<FlowRepository["readWhaleContracts"]>(
+      async () => []
+    ),
+    recordWhaleAttempt: vi.fn<FlowRepository["recordWhaleAttempt"]>(
+      async () => undefined
+    ),
+    waitingWhaleContracts: vi.fn<FlowRepository["waitingWhaleContracts"]>(
+      async () => []
+    ),
+    whaleContractDays: vi.fn<FlowRepository["whaleContractDays"]>(
       async () => []
     ),
     readUnusualOptionActivity: vi.fn<

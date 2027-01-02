@@ -17,6 +17,7 @@ side with the options side (section "Control document").
 | Options flow | QuantData `order-flow/consolidated` (SPY, QQQ, IWM, NVDA; SPX for ES, NDX for NQ) | `flow_option_prints` (aggressor side, sweep/block, moneyness, vol > OI, opening, premium) and option events | about every 2 minutes, paged from the newest stored print; capped ranges resume in `flow_option_gaps` |
 | Net drift | QuantData `net-drift` (SPY, SPX, QQQ, NDX; parts `total` and `zero_dte`) | `flow_net_drift` (per-minute signed net call and put premium and volume, price) | every 120 s per ticker: sp500 symbols on even minutes, nasdaq100 symbols on odd minutes |
 | Market premium (market-wide) | QuantData `gainers-losers` (trades >= $100,000 each) | `flow_market_premium` (session totals per ticker) and the ledger `flow_market_premium_sessions` | live about every 15 minutes while options trade on NYSE trading days; otherwise one gap-fill request per run (section "Market premium") |
+| Whale open interest (every option ticker) | the stored option prints, and QuantData `open-interest-over-time` (one option contract per request) | `flow_whale_contracts` (the whale contracts of each finished day and their open interest on the next trading day) | about every 5 minutes, at most 4 requests per run (section "Whale open interest") |
 | GEX | QuantData chain + open interest, same estimate as `/charts` | `flow_gex` (regime, flip, walls, max pain, king node, DEX, 0DTE share, IV regime, basis) | about every 14 minutes |
 | Deep trades (ES, NQ) | the streamed tape of the ticks row | `flow_large_trades` (single prints at or above the deep-trade limit: second, sequence, side, size, price, limit, signing method, capture mode) | with each tape read |
 | Tape speed counts (ES, NQ) | the streamed tape of the ticks row | `flow_tape_seconds` (per minute: the prints and the contracts of each of its 60 seconds, and which seconds were covered) | with each tape read |
@@ -928,6 +929,42 @@ the time), `never` before the first capture, `closed` outside that window. A com
 fewer than 50 tickers is a market holiday and takes no slot in the session window. The `/flow`
 freshness strip does not list this source.
 
+## Whale open interest
+
+Card `vertex-whale-oi-store`, design: [whale-oi-store/design.md](designs/whale-oi-store/design.md).
+The source `whale_oi` stores the whale contracts of each finished trading day and reads their open
+interest on the next trading day (the check day). It covers all six option tickers. Its attempts are
+recorded under SPY in `flow_samples`, like `market_premium`. Code:
+`packages/api/src/server/flow/flow-whale-oi-collect.ts`. Each run, about every 5 minutes at all hours:
+
+1. **Find.** For each NYSE trading day of the last 13 calendar days before today that holds no row,
+   it applies the whale rules (`flow-whale-rules.v1`) to the stored prints and adds the whale
+   contracts to `flow_whale_contracts` as `waiting`. A day with unread print ranges
+   (`flow_option_gaps`) waits for them at most 5 days. Contracts without a reported open interest on
+   the trade day are not stored.
+2. **Grade.** It takes up to 4 waiting contracts whose check day is here (from 09:30 New York on the
+   check day itself) and sends one `open-interest-over-time` request for each: ticker, expiration and
+   strike. The answer holds the count of every session, so a late run loses nothing. The result comes
+   from the prints of the check day, else from this history.
+
+|Case|What happens|
+|---|---|
+|The history count of the trade day differs from the open interest on the prints|The history is not used; the row keeps both numbers|
+|The check-day count equals the trade-day count|It counts only after the history holds a later session, because the vendor can still show the old number|
+|The check day is missing or 0|The contract is asked again after 3 hours; from 10 days after the check day the row ends as `no_data`, or with the count of the prints|
+|The request fails (timeout, HTTP 5xx, 401, 403, 429, unknown shape)|The sample is `unavailable`, and the contract goes to the end of the line. A failure never ends the wait|
+|The QuantData budget or a cooldown holds the request back|The run stops; nothing is counted as an attempt|
+
+`flow_whale_contracts` has one row per ticker, trade day, expiration, strike and right: the sweep sums,
+the open interest of the trade day, both counts of the history, the result (`state`,
+`next_open_interest`, `next_source`) and the attempts. `flow.optionWhales` uses the two history counts
+after the prints and before the chain snapshots. This query shows the coverage:
+
+```sql
+select trade_day, state, next_source, count(*) from flow_whale_contracts
+group by 1, 2, 3 order by 1 desc, 4 desc;
+```
+
 ## Confluence
 
 Three directional votes plus GEX as context:
@@ -1094,7 +1131,8 @@ close (`flowSessionOpen`). CME holidays are not modelled.
 
 The collector prunes each table with its own cutoff, at most once an hour (`FLOW_RETENTION_DAYS` in
 `packages/api/src/server/flow/flow-collect.ts`): 730 days for `flow_net_drift`, `flow_large_trades`, `flow_minutes` and `flow_gex`, 14 days for every other
-flow table except `flow_market_premium` and `flow_market_premium_sessions`, which are never pruned. `flow_gex` was kept 14 days
+flow table except `flow_whale_contracts`, `flow_market_premium` and `flow_market_premium_sessions`, which are never pruned
+(`flow_whale_contracts`: about 14 rows per trading day; its sums come from prints that are pruned after 14 days). `flow_gex` was kept 14 days
 until 2026-11-22. It is kept 730 days so that the gamma flip of every session stays available for the forward test of the
 bearish put-spread rule ([spec](../specs/strategies/bearish-put-spread.md)); a rollback to a 14-day build deletes the older rows. `flow_minutes` was kept 14 days before the streamed tape. It is kept 730 days so that
 the continuation study can replay the futures state of every streamed session; the value applies
@@ -1527,7 +1565,7 @@ so they add zero IBKR requests, zero GEX fetches, and zero net-drift fetches.
   Minute-parity staggering splits the 6 option streams into two groups of 3 (even minutes:
   `SPY, SPX, IWM`; odd minutes: `QQQ, NDX, NVDA`; `FLOW_DUE_SECONDS.options = 50`). Each stream
   caps at 8 order-flow pages per run (`FLOW_OPTION_RUN_PAGES_MAX`), so a collector run uses at most
-  32 QuantData requests (24 option pages + 3 GEX + 4 net drift + 1 market premium <= 48).
+  36 QuantData requests (24 option pages + 3 GEX + 4 net drift + 1 market premium + 4 whale contracts <= 48).
   Single-stock equity options (`NVDA`) close at 16:00 ET; index and broad-ETF options (`SPY`,
   `SPX`, `QQQ`, `NDX`, `IWM`) close at 16:15 ET.
 - **Read path:** `flow.optionPrints` (`flow-option-prints.v1`) returns full-window aggregates,
@@ -1536,7 +1574,7 @@ so they add zero IBKR requests, zero GEX fetches, and zero net-drift fetches.
   (deferred from the in-app assistant until semantic-layer evals are re-recorded).
 - **Whale view:** `flow.optionWhales` (`flow-option-whales.v1`) lists contracts with $1,000,000 or more of
   sweeps in one day, 30 to 365 days to expiration and a sweep size above open interest, with the open
-  interest result of the next trading day. Rules, limits and the history test:
+  interest result of the next trading day (section "Whale open interest"). Rules, limits and the history test:
   [whale-flow/design.md](designs/whale-flow/design.md).
 - **Deploy** (outside the [deploy blackout](../../infra/quant-vps/web/README.md#deploy-blackout)):
   1. Pause the flow timer on QuantVPS: `sudo systemctl stop vertex-flow.timer`.
@@ -1554,6 +1592,29 @@ so they add zero IBKR requests, zero GEX fetches, and zero net-drift fetches.
   from `flow_option_prints`, `flow_option_gaps`, `flow_samples`, and `flow_events`, apply
   `packages/db/rollback/0095_flow_option_tickers.down.sql` (which refuses while any `IWM`/`NVDA`
   row exists), and resume `vertex-flow.timer`.
+
+### Whale contracts (migration 0134)
+
+Deploy outside the [deploy blackout](../../infra/quant-vps/web/README.md#deploy-blackout). The tick
+script does not change. The migration must come before the app: `flow.optionWhales` reads the new
+table.
+
+1. Pause the timer: `systemctl stop vertex-flow.timer`.
+2. Apply `packages/db/migrations/0134_flow_whale_contracts.sql` alone with
+   `psql -v ON_ERROR_STOP=1 --single-transaction` in the `vertex-postgres` container (never
+   `db:migrate`).
+3. Check that `flow_whale_contracts` exists, that `vertex_research` has SELECT, INSERT and UPDATE on
+   it, and that `flow_samples_check` lists `whale_oi`.
+4. Deploy the app with `infra/quant-vps/web/restart-when-idle.sh`.
+5. Run one dry-run tick. The line `SPY whale_oi` must report contracts that were found, asked and
+   graded. This is the first live answer of `open-interest-over-time`; "unexpected shape" means that
+   the answer differs from the QuantData reference, and then nothing is stored.
+6. Start the timer: `systemctl start vertex-flow.timer`. The first runs store and grade the last 13
+   days (about 130 contracts, about 3 hours). Run the query of the section "Whale open interest".
+7. Rollback: deploy the previous app; it runs on the migrated database and leaves the table alone.
+   `packages/db/rollback/0134_flow_whale_contracts.down.sql` is not the rollback path: before it
+   runs, a person must delete the `whale_oi` rows of `flow_samples`, and it drops the stored
+   contracts, which cannot be built again after 14 days.
 
 ## Agent semantic layer
 

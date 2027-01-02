@@ -24,12 +24,14 @@ import type {
   flowTapeGaps,
   flowTapeSecondBubbles,
   flowTapeSeconds,
+  flowWhaleContracts,
 } from "../schema/index.ts";
 import type { DatabaseExecutor } from "./client.ts";
 import { FLOW_UPSERT_BATCH as FLOW_UPSERT_BATCH_VALUE } from "./flow/helpers.ts";
 import { createFlowOptionMethods } from "./flow/options.ts";
 import { createFlowSnapshotMethods } from "./flow/snapshots.ts";
 import { createFlowTapeAndBookMethods } from "./flow/tape-and-book.ts";
+import { createFlowWhaleMethods } from "./flow/whales.ts";
 
 // Flow pipeline storage (flow.*, docs/vertex-rebuild/flow-pipeline.md). flow.collect records one
 // sample row per source attempt and upserts the derived rows; flow.snapshot reads one symbol's
@@ -341,6 +343,32 @@ export type FlowOptionDayOpenInterestRecord = Readonly<{
   right: "call" | "put";
   openInterest: number;
 }>;
+export type FlowWhaleContractRecord = typeof flowWhaleContracts.$inferSelect;
+/** The key of one stored whale contract. */
+export type FlowWhaleContractKey = Pick<
+  FlowWhaleContractRecord,
+  "ticker" | "tradeDay" | "expiry" | "strike" | "right"
+>;
+/** What one look at the next-day open interest writes to a stored whale contract. */
+export type FlowWhaleAttemptRecord = FlowWhaleContractKey &
+  Pick<
+    FlowWhaleContractRecord,
+    | "gradedAt"
+    | "historyNextOpenInterest"
+    | "historyOpenInterest"
+    | "lastMessage"
+    | "nextOpenInterest"
+    | "nextSource"
+    | "state"
+  > &
+  Readonly<{ lastAttemptAt: Date }>;
+export type FlowWaitingWhalesQuery = Readonly<{
+  /** Newest check day (YYYY-MM-DD) that can have a count, inclusive. */
+  checkDayTo: string;
+  /** Contracts that were tried at or after this time are left out. */
+  triedBefore: Date;
+  limit: number;
+}>;
 export type FlowPruneTable =
   | "flow_samples"
   | "flow_minutes"
@@ -546,6 +574,25 @@ export type FlowRepository = Readonly<{
   readOptionDayOpenInterest: (
     query: FlowOptionDayOpenInterestQuery
   ) => Promise<FlowOptionDayOpenInterestRecord[]>;
+  /** Trade days from `from` (YYYY-MM-DD, inclusive) on that hold stored whale contracts, oldest first. */
+  whaleContractDays: (from: string) => Promise<string[]>;
+  /** Insert-once by (ticker, trade day, expiry, strike, right); returns how many rows were new. */
+  insertWhaleContracts: (
+    rows: readonly FlowWhaleContractRecord[]
+  ) => Promise<number>;
+  /**
+   * Waiting whale contracts whose check day is here: contracts that were never tried first, then
+   * the longest since the last try, then the newest trade day and the largest sweep premium.
+   */
+  waitingWhaleContracts: (
+    query: FlowWaitingWhalesQuery
+  ) => Promise<FlowWhaleContractRecord[]>;
+  /** Stores one look at a waiting contract and counts the attempt; a graded row never changes. */
+  recordWhaleAttempt: (attempt: FlowWhaleAttemptRecord) => Promise<void>;
+  /** Stored whale contracts of a ticker from a trade day (inclusive) on, newest trade day first. */
+  readWhaleContracts: (
+    query: Readonly<{ ticker: FlowOptionTickerValue; from: string }>
+  ) => Promise<FlowWhaleContractRecord[]>;
   /** Full-window aggregates plus up to `limit` newest option prints for a symbol in [from, to]. */
   readOptionTape: (
     query: FlowOptionTapeQuery
@@ -669,4 +716,5 @@ export const createFlowRepository = (
   ...createFlowOptionMethods(database),
   ...createFlowSnapshotMethods(database),
   ...createFlowTapeAndBookMethods(database),
+  ...createFlowWhaleMethods(database),
 });

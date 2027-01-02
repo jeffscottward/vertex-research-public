@@ -31,6 +31,7 @@ const QUANTDATA_FLOW_SOURCES: Readonly<Record<string, true>> = {
   market_premium: true,
   net_drift: true,
   options: true,
+  whale_oi: true,
 };
 
 export type ConnectivityMessageClassification = Readonly<{

@@ -381,8 +381,8 @@ describe("narrow reads of the connectivity and OpenBB probes", () => {
       /^\(values \(\$1::int, \$2::text, \$3::text\), /u
     );
     expect(pairs.sql).toContain('as "pair"("ord", "symbol", "source")');
-    // 4 symbols x 6 sources, in symbol then source order.
-    expect(pairs.params).toHaveLength(72);
+    // 4 symbols x 7 sources, in symbol then source order.
+    expect(pairs.params).toHaveLength(84);
     expect(pairs.params.slice(0, 6)).toEqual([
       0,
       "SPY",

@@ -144795,7 +144795,8 @@
                               "options",
                               "gex",
                               "net_drift",
-                              "market_premium"
+                              "market_premium",
+                              "whale_oi"
                             ],
                             "type": "string"
                           },
@@ -145552,7 +145553,8 @@
                               "options",
                               "gex",
                               "net_drift",
-                              "market_premium"
+                              "market_premium",
+                              "whale_oi"
                             ],
                             "type": "string"
                           },
@@ -154143,6 +154145,7 @@
                                   {
                                     "enum": [
                                       "prints",
+                                      "history",
                                       "chain"
                                     ],
                                     "type": "string"

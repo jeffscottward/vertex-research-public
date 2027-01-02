@@ -24,7 +24,6 @@ import {
   type FlowInstrument,
 } from "../../flow/flow-features.ts";
 import { netDriftRequest as netDriftRequestFor } from "../../flow/flow-net-drift.ts";
-import { flowQuantDataRunWorstCase, runFlowCollect } from "./flow-collect.ts";
 import { netDriftTurn } from "../flow-collect/analytics.ts";
 import {
   FLOW_DUE_SECONDS,
@@ -49,6 +48,7 @@ import {
   type QuantDataClient,
   type QuantDataResult,
 } from "../quantdata-client.ts";
+import { flowQuantDataRunWorstCase, runFlowCollect } from "./flow-collect.ts";
 
 // The collector reads the registry of instruments at run time. This module copy of the registry
 // lets a test set ES and NQ back to sampled ticks (their tick mode before the streamed tape), so
@@ -382,6 +382,7 @@ const fakeRepository = (
         trades: trades.length,
       })
     ),
+    insertWhaleContracts: vi.fn(count),
     latestSamples: vi.fn<FlowRepository["latestSamples"]>(
       async (symbol, sources) => ({
         latest: latest.filter(
@@ -417,6 +418,9 @@ const fakeRepository = (
     readMinuteStarts: vi.fn(async () => []),
     readMinutes: vi.fn(async () => []),
     readNetDrift: vi.fn(async () => []),
+    readOptionDayOpenInterest: vi.fn<
+      FlowRepository["readOptionDayOpenInterest"]
+    >(async () => []),
     readOptionPrintDays: vi.fn(async () => []),
     readOptionPrintMinutes: vi.fn(async () => []),
     readOptionPrintSlotPrices: vi.fn(async () => []),
@@ -439,18 +443,21 @@ const fakeRepository = (
     readTapeAudits: vi.fn<FlowRepository["readTapeAudits"]>(async () => []),
     readTapeSecondBubbles: vi.fn(async () => []),
     readTapeSeconds: vi.fn(async () => []),
-    readOptionDayOpenInterest: vi.fn<
-      FlowRepository["readOptionDayOpenInterest"]
-    >(async () => []),
-    readWhaleCandidates: vi.fn<FlowRepository["readWhaleCandidates"]>(
-      async () => []
-    ),
     readUnusualOptionActivity: vi.fn<
       FlowRepository["readUnusualOptionActivity"]
     >(async () => ({ rows: [], windowEnd: null, windowStart: null })),
+    readWhaleCandidates: vi.fn<FlowRepository["readWhaleCandidates"]>(
+      async () => []
+    ),
+    readWhaleContracts: vi.fn<FlowRepository["readWhaleContracts"]>(
+      async () => []
+    ),
     readWindow: vi.fn(),
     recentSamples: vi.fn<FlowRepository["recentSamples"]>(async () => []),
     recordSample: vi.fn<FlowRepository["recordSample"]>(async () => undefined),
+    recordWhaleAttempt: vi.fn<FlowRepository["recordWhaleAttempt"]>(
+      async () => undefined
+    ),
     storeMarketPremium: vi.fn<FlowRepository["storeMarketPremium"]>(
       async ({ rows }) => rows.length
     ),
@@ -470,6 +477,12 @@ const fakeRepository = (
     ),
     upsertTapeSeconds: vi.fn<FlowRepository["upsertTapeSeconds"]>(
       async (rows) => rows.length
+    ),
+    waitingWhaleContracts: vi.fn<FlowRepository["waitingWhaleContracts"]>(
+      async () => []
+    ),
+    whaleContractDays: vi.fn<FlowRepository["whaleContractDays"]>(
+      async () => []
     ),
   } satisfies FlowRepository;
 };
@@ -584,7 +597,7 @@ describe("runFlowCollect market hours (New York)", () => {
     };
   };
 
-  it("skips every source on Saturday and stores only the market premium gap fill", async () => {
+  it("skips every source on Saturday except the two with their own windows", async () => {
     const { deps, es, spy } = await closed("2026-11-07T15:00:00.000Z");
     for (const source of ["depth", "ticks", "options", "gex"] as const) {
       expect(es(source)).toBe(true);
@@ -594,7 +607,7 @@ describe("runFlowCollect market hours (New York)", () => {
       deps.repository.recordSample.mock.calls.map(
         ([sample]) => `${sample.symbol}:${sample.source}:${sample.status}`
       )
-    ).toEqual(["SPY:market_premium:ok"]);
+    ).toEqual(["SPY:market_premium:ok", "SPY:whale_oi:empty"]);
     expect(deps.depth).not.toHaveBeenCalled();
   });
 
@@ -2029,7 +2042,7 @@ describe("runFlowCollect storage", () => {
   it("stores one sample per recorded attempt", async () => {
     const deps = depsWith();
     const { output } = await collect(deps);
-    expect(output.runs).toHaveLength(22);
+    expect(output.runs).toHaveLength(23);
     expect(recorded(deps)).toEqual([
       "SPY:net_drift:empty",
       "ES:net_drift:empty",
@@ -2045,6 +2058,7 @@ describe("runFlowCollect storage", () => {
       "IWM:options:empty",
       "SPY:gex:ok",
       "SPY:market_premium:ok",
+      "SPY:whale_oi:empty",
     ]);
     expect(output.at).toBe(OPEN.toISOString());
   });
@@ -2158,6 +2172,7 @@ describe("runFlowCollect storage errors and the run budget", () => {
       "options",
       "gex",
       "market_premium",
+      "whale_oi",
     ]);
   });
 
@@ -2487,8 +2502,8 @@ describe("runFlowCollect net drift", () => {
   });
 
   it("keeps the worst case of one run inside the client window minus the caller reserve", () => {
-    expect(flowQuantDataRunWorstCase(FLOW_INSTRUMENTS, FLOW_GROUPS)).toBe(32);
-    expect(32).toBeLessThanOrEqual(
+    expect(flowQuantDataRunWorstCase(FLOW_INSTRUMENTS, FLOW_GROUPS)).toBe(36);
+    expect(36).toBeLessThanOrEqual(
       DEFAULT_MAX_PER_MINUTE - FLOW_QUANTDATA_CALLER_RESERVE
     );
   });

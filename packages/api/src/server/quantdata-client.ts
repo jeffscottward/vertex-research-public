@@ -65,6 +65,7 @@ export const QUANTDATA_ENDPOINTS = {
   heatMap: "/v1/options/tool/heat-map",
   netDrift: "/v1/options/tool/net-drift",
   openInterest: "/v1/options/tool/open-interest-by-strike",
+  openInterestOverTime: "/v1/options/tool/open-interest-over-time",
   orderFlow: "/v1/options/tool/order-flow/consolidated",
   termStructure: "/v1/options/tool/term-structure",
 } as const;

@@ -73,5 +73,15 @@ uv run --no-project --python 3.12 --with duckdb==1.4.1 --with numpy==2.3.4 --wit
 `test_run.py` checks the drift step, the direction and the session checks with made-up prices. It needs
 no data: run it with the same `uv` line and `research/backtests/whale-flow/test_run.py`.
 
+Add `--history <folder>/whales.csv` when the stored daily open interest of the whale contracts is
+available (`flow_whale_contracts`, card `vertex-whale-oi-store`). It fills the next-day result after
+the prints and before the chain, with the same rule as the page: its trade-day count must equal the
+base. The report then also says how often the history agrees with the prints. The committed
+`results.md` is a run without it. Export it with:
+
+```sql
+\copy (select ticker, trade_day, expiry, strike, "right", history_open_interest, history_next_open_interest from flow_whale_contracts) to 'whales.csv' csv header
+```
+
 `--prints` files have the column names of `flow_option_prints`. `chain.csv.gz` has the columns
 `underlying, trading_day, snapshot_at, expiry, strike, right, open_interest`.

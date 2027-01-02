@@ -18,11 +18,11 @@ import type {
 import {
   diffOverdueIncident,
   evaluateOpenbbSources,
-  NON_PREMIUM_FLOW_SOURCES,
   OPENBB_OVERDUE_MONITOR,
   type OpenbbOverdueDiff,
   type OpenbbOverduePlannedAlert,
   type OpenbbSourcesEvaluation,
+  SESSION_FLOW_SOURCES,
 } from "../openbb-overdue.ts";
 import type { ApiContext } from "./context.ts";
 import { requireOperator } from "./operator-access.ts";
@@ -98,7 +98,7 @@ export const loadOpenbbSourceEvaluation = async (
         : input.flow.marketPremiumLedger({ from: from7d, to: today }),
       input.flow === undefined || !input.includeFlowSamples
         ? Promise.resolve(undefined)
-        : input.flow.latestSamples("SPY", NON_PREMIUM_FLOW_SOURCES),
+        : input.flow.latestSamples("SPY", SESSION_FLOW_SOURCES),
     ]);
   const shortVolumeNewestDate =
     tableStats.find((entry) => entry.table === SHORT_VOLUME_TABLE)

@@ -17,7 +17,9 @@ The option tape on `/flow` lists stored prints, one row per print. It cannot ans
 
 - The tape gets a **Whale** choice. It lists the contract days that pass the rules below.
 - Each row shows the next-day open interest result **where that open interest is known**. In the saved
-  history it was known for 83 of 316 finished cases (see Limits).
+  history it was known for 83 of 316 finished cases (see Limits). Since card `vertex-whale-oi-store`
+  the flow collector also stores the daily open interest of each whale contract
+  ([design](../whale-oi-store/design.md)).
 - The normal tape filters get `$1M+` and `30–365D`. They test single prints among the newest 200 that
   the tape loads, not day totals.
 
@@ -94,7 +96,9 @@ From 180 days to expiration (6 months) the row says that the position can lose b
 These names describe total open interest. They do not prove what the original buyer or seller did.
 
 `N` comes from the contract's own prints of the next day (the largest value above 0). If they report
-none, it comes from the newest chain snapshot of that day with a value above 0, under one condition:
+none, it comes from the stored daily history of the contract (`flow_whale_contracts`, card
+`vertex-whale-oi-store`), if the history shows `B` on the trade day. Otherwise it comes from the newest
+chain snapshot of that day with a value above 0, under one condition:
 the chain value of the trade day equals `B`, and the next-day value differs from `B`. Otherwise `N` is
 not known.
 
@@ -122,7 +126,7 @@ evidence. [kb-answers.md](kb-answers.md) has the question and the answers.
 |Option|Why not|
 |---|---|
 |Filter the loaded tape in the browser|The tape loads the newest 200 prints, so day totals and the next day are missing|
-|Store graded whale rows in a table|It needs a migration and a daily job. Reading on demand is enough for 14 days; storage is part of the follow-up card|
+|Store graded whale rows in a table|It needs a migration and a daily job. Reading on demand is enough for 14 days. The follow-up card added it: [whale-oi-store](../whale-oi-store/design.md)|
 |Use prints only for the next day|Loses 13 of 83 known results. The task asks to reuse the chain snapshots. Look at this again when the follow-up card lands|
 |Ask a vendor for open interest on each page view|Limited to saved data by the task|
 |A premium limit per ticker instead of $1,000,000|The guide gives a fixed limit; a second limit has no source|
@@ -143,7 +147,7 @@ Input: `ticker`, one of SPY, SPX, QQQ, NDX, IWM, NVDA (default SPY). `FlowOption
 |`withinOpenInterest`|Number of contract days that only failed the open interest rule|
 |`truncated`|More than 200 rows matched, or the read reached 5,000 candidates|
 |`whales[].openInterest`|`B`, or null when it is not reported|
-|`whales[].nextDay`|`day`, `state`, `openInterest` (`N`), `source` (`prints` or `chain`) and `keptShare`, null without `B` or `N`|
+|`whales[].nextDay`|`day`, `state`, `openInterest` (`N`), `source` (`prints`, `history` or `chain`) and `keptShare`, null without `B` or `N`|
 
 Rows are sorted by trade day (newest first), then by sweep premium. A failed read returns the usual
 error of the flow procedures. Without a chain repository the result uses prints only.
@@ -158,7 +162,8 @@ error of the flow procedures. Without a chain repository the result uses prints 
 |Page|`apps/web/src/components/portal/flow/flow-option-whales.tsx`, `apps/web/src/components/portal/flow/flow-option-tape-panel.tsx`, `apps/web/src/features/flow/option-whales-view-model.ts`, `apps/web/src/features/flow/use-option-whales.ts`, `apps/web/src/features/flow/option-tape-view-model.ts`|
 |History test|`research/backtests/whale-flow/run.py`. It repeats the rules in SQL and prints the rules version|
 
-There is no migration and no new vendor request.
+This card has no migration and no new vendor request. Both came with
+[whale-oi-store](../whale-oi-store/design.md).
 
 ## Limits
 
@@ -167,8 +172,8 @@ There is no migration and no new vendor request.
   their shares are no rates for all whales. The cause: a whale contract often does not print again the
   next day, and the chain collector stores a few monthly expirations only, no weekly ones, and no SPX
   or NDX. The GEX read cannot help, because it has open interest per strike, summed over all
-  expirations. Card `vertex-whale-oi-store` is the next step: let the chain collector also read the
-  expirations of the last day's whales, and keep the raw prints that the history test needs.
+  expirations. Card `vertex-whale-oi-store` closes this gap for new days: the flow collector reads the
+  daily open interest history of each whale contract ([design](../whale-oi-store/design.md)).
 - **Small prints.** The collector stores prints of $10,000 or more. Smaller fills of a sweep are not in
   the totals.
 - **No SPX whales in the stored data.** None of the 278,020 SPX prints from 2026-11-06 to 2026-12-31 is a sweep, because SPX

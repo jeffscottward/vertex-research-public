@@ -1,7 +1,8 @@
 import {
+  FLOW_LEDGER_SOURCES,
   FLOW_SOURCE_METADATA,
   FLOW_SOURCES,
-  type FlowSource,
+  type FlowSessionSource,
 } from "./contracts/flow.ts";
 import {
   OPENBB_JOB_METADATA,
@@ -36,14 +37,16 @@ const OPENBB_OVERDUE_IN_FLIGHT_LEASE_MS = 60_000 as const;
 const OPENBB_OVERDUE_MAX_LISTED_ITEMS = 8 as const;
 const OPENBB_OVERDUE_REASON_MAX = 300;
 
-/** QuantVPS flow sources read from flow_samples (market_premium comes from flow_market_premium_sessions). */
-export const NON_PREMIUM_FLOW_SOURCES: readonly Exclude<
-  FlowSource,
-  "market_premium"
->[] = FLOW_SOURCES.filter(
-  (source): source is Exclude<FlowSource, "market_premium"> =>
-    source !== "market_premium"
-);
+/**
+ * QuantVPS flow sources read from flow_samples against the SPY session. The sources with their own
+ * ledger are left out: market_premium comes from flow_market_premium_sessions, and whale_oi has work
+ * on the morning after a whale only.
+ */
+export const SESSION_FLOW_SOURCES: readonly FlowSessionSource[] =
+  FLOW_SOURCES.filter(
+    (source): source is FlowSessionSource =>
+      !(FLOW_LEDGER_SOURCES as readonly string[]).includes(source)
+  );
 
 /** Monitored source keys for the QuantVPS overdue pager (22 OpenBB jobs + market_premium). */
 export const OPENBB_MONITORED_OVERDUE_KEYS: readonly string[] = [
@@ -166,7 +169,7 @@ export const isMarketPremiumSessionOpen = (now: Date): boolean => {
 
 /** The overdue window of a SPY flow source: NYSE trading day, 09:30 to its close (early-close aware). */
 const isFlowSourceSessionOpen = (
-  source: Exclude<FlowSource, "market_premium">,
+  source: FlowSessionSource,
   now: Date
 ): boolean => {
   const parts = nyParts(now);
@@ -548,7 +551,7 @@ const evaluateMarketPremiumSource = (
 };
 
 const evaluateFlowSampleSource = (
-  source: Exclude<FlowSource, "market_premium">,
+  source: FlowSessionSource,
   samples: Readonly<{
     latest: readonly OverdueFlowSampleInput[];
     latestOk: readonly OverdueFlowSampleInput[];
@@ -613,7 +616,7 @@ const appendFlowSources = (
   if (mp.entry.overdue) overdueMonitored.push(mp.entry);
   else if (mp.clearable) clearableKeys.push(mpKey);
   if (flow.samples === undefined) return;
-  for (const source of NON_PREMIUM_FLOW_SOURCES) {
+  for (const source of SESSION_FLOW_SOURCES) {
     sources.push(evaluateFlowSampleSource(source, flow.samples, now));
   }
 };
