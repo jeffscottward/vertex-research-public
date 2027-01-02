@@ -5,6 +5,7 @@
 # removed. Suites that also need an optional backend are listed again in
 # ci-suites-numeric.txt, ci-suites-nautilus.txt, ci-suites-gsquant.txt,
 # ci-suites-prediction.txt or ci-suites-hftbacktest.txt.
+tests/test_em_condor_0dte.py
 tests/test_external_research.py
 tests/test_framework_bench.py
 tests/test_vibe_trading_framework.py
