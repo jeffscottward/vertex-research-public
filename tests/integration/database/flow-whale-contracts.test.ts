@@ -298,7 +298,7 @@ describe("flow whale contracts on real Postgres", { concurrent: false }, () => {
     ).rejects.toThrow();
   });
 
-  it("the guarded rollback drops the table and restores the sample check", async () => {
+  it("the guarded rollback restores the sample check, and the view works without the table", async () => {
     const rollback = readFileSync(
       new URL(
         "../../../packages/db/rollback/0134_flow_whale_contracts.down.sql",
@@ -308,9 +308,15 @@ describe("flow whale contracts on real Postgres", { concurrent: false }, () => {
     );
     await databaseResource.db.execute(rollback);
     const repository = createFlowRepository(databaseResource.db);
-    await expect(
-      repository.readWhaleContracts({ from: "2026-12-10", ticker: "SPY" })
-    ).rejects.toThrow();
+    const { whales } = await readFlowOptionWhales(
+      { chain: undefined, flow: repository },
+      { ticker: "SPY" },
+      FRIDAY
+    );
+    // The history graded this contract; without the table it waits for a print again.
+    expect(whales.find((whale) => whale.strike === 700)?.nextDay.state).toBe(
+      "waiting"
+    );
     await expect(
       repository.recordSample({
         at: MONDAY,

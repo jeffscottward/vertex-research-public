@@ -1597,8 +1597,9 @@ so they add zero IBKR requests, zero GEX fetches, and zero net-drift fetches.
 ### Whale contracts (migration 0134)
 
 Deploy outside the [deploy blackout](../../infra/quant-vps/web/README.md#deploy-blackout). The tick
-script does not change. The migration must come before the app: `flow.optionWhales` reads the new
-table.
+script does not change. Apply the migration before the app. Without the table the page still works
+from the prints and chain snapshots, but `whale_oi` stores nothing and each run reports a storage
+failure.
 
 1. Pause the timer: `systemctl stop vertex-flow.timer`.
 2. Apply `packages/db/migrations/0134_flow_whale_contracts.sql` alone with

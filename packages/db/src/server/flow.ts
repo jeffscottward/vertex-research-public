@@ -589,7 +589,10 @@ export type FlowRepository = Readonly<{
   ) => Promise<FlowWhaleContractRecord[]>;
   /** Stores one look at a waiting contract and counts the attempt; a graded row never changes. */
   recordWhaleAttempt: (attempt: FlowWhaleAttemptRecord) => Promise<void>;
-  /** Stored whale contracts of a ticker from a trade day (inclusive) on, newest trade day first. */
+  /**
+   * Stored whale contracts of a ticker from a trade day (inclusive) on, newest trade day first.
+   * Returns an empty array if migration 0134 has not yet been applied (SQLSTATE 42P01).
+   */
   readWhaleContracts: (
     query: Readonly<{ ticker: FlowOptionTickerValue; from: string }>
   ) => Promise<FlowWhaleContractRecord[]>;

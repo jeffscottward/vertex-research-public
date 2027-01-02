@@ -2373,6 +2373,20 @@ describe("createFlowRepository stored whale contracts", () => {
     expect(double.operations[1]?.limit).toBe(4);
   });
 
+  it("reads no stored rows before migration 0134, and rethrows other errors", async () => {
+    const read = (error: unknown) =>
+      createFlowRepository(
+        createDouble([
+          () => {
+            throw error;
+          },
+        ]).database
+      ).readWhaleContracts({ from: "2026-12-01", ticker: "SPY" });
+    await expect(read({ cause: { code: "42P01" } })).resolves.toEqual([]);
+    const lost = new Error("connection lost");
+    await expect(read(lost)).rejects.toBe(lost);
+  });
+
   it("writes an attempt to the waiting row only and counts it", async () => {
     const double = createDouble([[]]);
     const values = {
