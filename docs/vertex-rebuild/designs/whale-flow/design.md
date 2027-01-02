@@ -134,8 +134,9 @@ evidence. [kb-answers.md](kb-answers.md) has the question and the answers.
 ## Interface
 
 `flow.optionWhales` (`GET /flow/option-whales`, schema `flow-option-whales.v1`). Signed-in operators, the
-read-only viewer account and active guest accounts can call it, like `flow.optionBubbles`. Guests
-already read the prints that it is made of (`flow.optionPrints`). API keys cannot call it.
+read-only viewer account and active guest accounts can call it, like `flow.optionBubbles`. The
+owner opened the flow reads to guests on 2026-12-20; this read adds sweep totals of 13 days, which the
+other guest reads do not show. API keys cannot call it.
 
 Input: `ticker`, one of SPY, SPX, QQQ, NDX, IWM, NVDA (default SPY). `FlowOptionWhalesSchema` in
 `packages/api/src/contracts/flow.ts` is the full output contract. The fields that need an explanation:
@@ -203,10 +204,10 @@ rules; the page uses the whole day.
 
 |Horizon|Control|Whale cases|Dates|Difference|95% interval|
 |---|---|---|---|---|---|
-|1 day|All other large prints|304|23|-0.15%|-0.60% to +0.30%|
-|1 day|Size within open interest|302|23|-0.11%|-0.60% to +0.41%|
-|5 days|All other large prints|275|19|-0.60%|-1.55% to +0.30%|
-|5 days|Size within open interest|273|19|-0.40%|-1.55% to +0.65%|
+|1 day|All other large prints|304|23|-0.15%|-0.60% to +0.27%|
+|1 day|Size within open interest|302|23|-0.11%|-0.63% to +0.40%|
+|5 days|All other large prints|275|19|-0.60%|-1.60% to +0.34%|
+|5 days|Size within open interest|273|19|-0.40%|-1.58% to +0.69%|
 |20 days|All other large prints|40|4|-1.45%|-2.54% to -0.58%|
 |20 days|Size within open interest|38|4|-1.11%|-2.07% to -0.28%|
 
@@ -223,7 +224,7 @@ dates, and the rule needs 100. The view shows no proven signal, and the page say
 |Several sweeps that add up, blocks left out, New York day limits, open interest 0|`tests/integration/database/flow-option-whales.test.ts` on real Postgres|
 |Assembly, unread ranges, truncation, no chain repository|`packages/api/src/server/flow/flow-option-whales.test.ts`|
 |Page states and texts|`apps/web/src/components/portal/flow/flow-option-whales.test.tsx`, `apps/web/src/features/flow/option-whales-view-model.test.ts`|
-|Dark screenshots with saved data, desktop width and 375 px|Pull request|
+|Dark screenshots with saved data, desktop width and 375 px|Job report outside the repository, because the rows are vendor data|
 |History report with the number of cases|`research/backtests/whale-flow/results.md`|
 
 The pull request is merged with green CI. This card deploys nothing.

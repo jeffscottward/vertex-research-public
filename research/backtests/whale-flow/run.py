@@ -85,7 +85,7 @@ def load(prints: str, chain: str, history: str | None = None) -> duckdb.DuckDBPy
 
 
 def sessions(con: duckdb.DuckDBPyConnection) -> list[dt.date]:
-    """Days with prints of at least five tickers: no holidays, and no early days that hold SPY and SPX only."""
+    """Complete sessions. Holidays and early days that hold SPY and SPX only are left out; a gap stops the run."""
     days = [
         row[0]
         for row in con.execute(
@@ -98,6 +98,10 @@ def sessions(con: duckdb.DuckDBPyConnection) -> list[dt.date]:
     last = con.execute(
         "select ticker, day, strftime(max(ts), '%H:%M') from prints where day >= ? group by ticker, day order by day", [days[0]]
     ).fetchall()
+    stored = {(ticker, day) for ticker, day, _ in last}
+    for ticker, day in ((ticker, day) for day in days for ticker in TICKERS):
+        if (ticker, day) not in stored:
+            raise SystemExit(f"{ticker} has no prints on {day}; the session is not complete")
     for ticker, day, time in last:
         if day in days and time < ("12:30" if str(day) in EARLY_CLOSES else "15:30"):
             raise SystemExit(f"{ticker} prints of {day} end at {time}; the session is not complete")
@@ -247,7 +251,8 @@ def compare(grouped: dict, control: str) -> dict:
         others.append(float(np.mean(pool)))
         control_cases += len(pool)
         by_date.setdefault(n, []).append(float(np.mean(values) - np.mean(pool)))
-    dates = [float(np.mean(v)) for v in by_date.values()]
+    # Sorted, so the bootstrap draws the same dates on every run.
+    dates = [float(np.mean(by_date[n])) for n in sorted(by_date)]
     if not dates:
         return {"cases": 0, "dates": 0}
     low, high = interval(dates)
