@@ -5,7 +5,7 @@ import { and, asc, desc, eq, gte, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { flowWhaleContracts } from "../../schema/index.ts";
 import type { DatabaseExecutor } from "../client.ts";
 import type { FlowRepository } from "../flow.ts";
-import { insertOnce } from "./helpers.ts";
+import { insertOnce, isUndefinedTableError } from "./helpers.ts";
 
 export const createFlowWhaleMethods = (
   database: DatabaseExecutor
@@ -25,20 +25,26 @@ export const createFlowWhaleMethods = (
         .onConflictDoNothing()
         .returning({ tradeDay: flowWhaleContracts.tradeDay })
     ),
-  readWhaleContracts: ({ ticker, from }) =>
-    database
-      .select()
-      .from(flowWhaleContracts)
-      .where(
-        and(
-          eq(flowWhaleContracts.ticker, ticker),
-          gte(flowWhaleContracts.tradeDay, from)
+  readWhaleContracts: async ({ ticker, from }) => {
+    try {
+      return await database
+        .select()
+        .from(flowWhaleContracts)
+        .where(
+          and(
+            eq(flowWhaleContracts.ticker, ticker),
+            gte(flowWhaleContracts.tradeDay, from)
+          )
         )
-      )
-      .orderBy(
-        desc(flowWhaleContracts.tradeDay),
-        desc(flowWhaleContracts.sweepPremium)
-      ),
+        .orderBy(
+          desc(flowWhaleContracts.tradeDay),
+          desc(flowWhaleContracts.sweepPremium)
+        );
+    } catch (error) {
+      if (isUndefinedTableError(error)) return [];
+      throw error;
+    }
+  },
   recordWhaleAttempt: async ({
     ticker,
     tradeDay,
