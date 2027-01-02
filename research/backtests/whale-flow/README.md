@@ -39,7 +39,7 @@ sweeps more than after the other large option prints of the same day?
   control 1 above zero; otherwise it is "no edge found", which does not prove that there is none. With
   fewer dates the verdict is "too few cases", whatever the numbers say.
 - **Sessions:** the run stops when an NYSE session is missing between the first and the last day, or
-  when the prints of a ticker end long before the close.
+  when a ticker has no prints on a day or its prints end long before the close.
 
 ### Changes after the first run
 

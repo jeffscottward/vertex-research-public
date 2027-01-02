@@ -18,14 +18,17 @@ def weekdays() -> list[dt.date]:
     return [day for day in days if day.weekday() < 5]
 
 
-def study(folder: Path, daily: float, skip: dt.date | None = None, cut: dt.date | None = None):
+def study(folder: Path, daily: float, skip: dt.date | None = None, cut: dt.date | None = None,
+          missing: dt.date | None = None):
     """Prices move by `daily` per session. Each ticker has 5 bullish whales and 20 mixed blocks a day."""
     rows: list[list] = []
     for n, day in enumerate(weekdays()):
         if day == skip:
             continue
         price = 100 * (1 + daily) ** n
-        for ticker in ("SPY", "QQQ", "IWM", "NVDA", "NDX"):
+        for ticker in run.TICKERS:
+            if ticker == "NVDA" and day == missing:
+                continue
             def add(strike, premium, size, kind, sentiment, time, expiry="2027-03-19"):
                 rows.append([len(rows), ticker, expiry, strike, "call", premium, size, 100, kind, "f", sentiment,
                              price, f"{day} {time}:00-05"])
@@ -67,6 +70,8 @@ def main() -> None:
             assert result["cases"] > 0 and abs(result["diff"]) < 1e-9, result
         assert stops(folder, skip=dt.date(2026, 12, 9))
         assert stops(folder, cut=dt.date(2026, 12, 9))
+        assert stops(folder, missing=dt.date(2026, 12, 9))
+        assert not stops(folder)
     print("whale flow checks passed")
 
 
