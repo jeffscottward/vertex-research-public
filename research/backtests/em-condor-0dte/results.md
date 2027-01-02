@@ -2,7 +2,7 @@
 
 **Verdict: does not work.** All 128 variants lost money after costs, over both years and in the check year 2026 alone.
 
-Research only. Rules, fixed before the run: [design](../../../docs/vertex-rebuild/designs/vertex-backtest-0dte-em-condor/design.md). Amounts are dollars for one condor.
+Research only. The rules were fixed before the run, except for the dated amendments: [design](../../../docs/vertex-rebuild/designs/vertex-backtest-0dte-em-condor/design.md). Amounts are dollars for one condor.
 
 ## Main numbers
 
@@ -24,7 +24,7 @@ Research only. Rules, fixed before the run: [design](../../../docs/vertex-rebuil
 
 - 521 weekdays from 2025-01-02 to 2026-12-31: 495 tested, 20 market holidays, and 6 left out: 2025-07-03 (13:00 close), 2025-11-28 (13:00 close), 2025-12-24 (13:00 close), 2026-03-17 (incomplete data: no SPX bars after 15:55), 2026-11-27 (13:00 close), 2026-12-24 (13:00 close). On 2026-03-17 the SPX price feed of the vendor ends at 15:28.
 - Days without a trade because a leg had no quote at the entry: 1 for the primary variant, and at most 7 for any variant.
-- Entries left out because the SPX feed was more than 10 points wrong: 2025-01-27 10:00, 2026-02-13 10:00, 2025-03-13 09:45, 2025-04-23 09:45, 2025-04-04 12:00.
+- Entries left out because the SPX feed was more than 10 points wrong: 2025-01-27 10:00, 2026-02-13 10:00, 2025-03-13 09:45, 2025-04-23 09:45, 2025-04-04 12:00. This filter came after the first run (amendment 3). Before it, the 2026 average of the primary variant was -$164.
 - 96.6% of the five-minute marks had a usable price.
 - 8 primary trades had no price at 15:45 and went to the cash settlement.
 
