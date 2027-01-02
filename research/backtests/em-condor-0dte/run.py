@@ -19,7 +19,7 @@ from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from datetime import date, timedelta
 from pathlib import Path
-from statistics import fmean, pvariance, stdev
+from statistics import fmean, median, pvariance, stdev
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "services" / "research"))
@@ -35,10 +35,12 @@ from strategies.em_condor_0dte import (  # noqa: E402
     STOPS,
     WIDTHS,
     Book,
+    Quotes,
     Session,
     Spec,
     Trade,
     Variant,
+    choose,
     condor_price,
     reality_check,
     short_strikes,
@@ -59,6 +61,7 @@ from strategies.imom.data import is_closed, is_early_close  # noqa: E402
 FIRST, LAST = date(2025, 1, 2), date(2026, 12, 31)
 ACCOUNT = 100_000
 BLOCK, DRAWS = 5, 5_000
+MAX_FEED_ERROR = 10  # points
 HAND_CHECK_DAYS = ("2025-01-15", "2025-04-08", "2025-09-17", "2026-03-18", "2026-10-14")
 VIX_GROUPS = (("VIX below 15", 0, 15), ("VIX 15 to 25", 15, 25), ("VIX above 25", 25, 1_000))
 Result = Trade | str
@@ -68,6 +71,13 @@ def label(variant: Variant) -> str:
     target = "no target" if variant.target is None else f"{variant.target:.0%} target"
     stop = "no loss exit" if variant.stop is None else f"{variant.stop:g}x loss exit"
     return f"{variant.width} wide, {target}, {stop}"
+
+
+def feed_error(quotes: Quotes, spot: float) -> float:
+    """Points between the SPX feed and the SPX price that the options near the money imply (amendment 3)."""
+    strikes = {float(name[:-1]) for name in quotes if f"{name[:-1]}C" in quotes and f"{name[:-1]}P" in quotes}
+    near = sorted(strikes, key=lambda k: abs(k - spot))[:5]
+    return abs(median(k + sum(quotes[f"{k:g}C"][:2]) / 2 - sum(quotes[f"{k:g}P"][:2]) / 2 for k in near) - spot)
 
 
 def load(folder: Path) -> tuple[dict[Spec, list[Session]], dict[str, str], dict[Spec, dict[str, str]]]:
@@ -92,6 +102,9 @@ def load(folder: Path) -> tuple[dict[Spec, list[Session]], dict[str, str], dict[
             entry = doc["entries"][str(spec.entry)]
             if entry.get("reason"):
                 no_entry[spec][name] = entry["reason"]
+                continue
+            if feed_error(entry["quotes"], entry["spot"]) > MAX_FEED_ERROR:
+                no_entry[spec][name] = "the SPX feed was wrong at the entry"
                 continue
             sessions[spec].append(Session(name, entry["spot"], entry["straddle"], entry["quotes"], path,
                                           spot[max(m for m in spot if m <= 960)][3]))
@@ -201,7 +214,7 @@ def study(folder: Path) -> dict:
     main_names = [label(v) for v in MAIN_GRID]
     corrected = reality_check({n: daily(base[v], days) for n, v in zip(main_names, MAIN_GRID)}, block=BLOCK, draws=DRAWS)
     corrected_all = reality_check(series, block=BLOCK, draws=DRAWS)
-    winner = max(MAIN_GRID, key=lambda v: (fmean(t.pnl for t in trades(base[v], in_year("2025"))), -v.width))
+    winner = choose({v: fmean(t.pnl for t in trades(base[v], in_year("2025"))) for v in MAIN_GRID})
     extra = {
         "mid prices": play(sessions, MAIN_GRID, stress=0.0),
         "1.5x costs": play(sessions, MAIN_GRID, stress=1.5),
@@ -220,7 +233,7 @@ def study(folder: Path) -> dict:
         return {"name": label(v), "mean": fmean(values), "ci_lower": low, "ci_upper": high, "p": corrected[label(v)],
                 "stressed": fmean(t.pnl for t in trades(extra["1.5x costs"][v], in_year("2026"))),
                 "max_loss": max(t.max_loss for t in trades(base[v])),
-                "detectable": 2.8 * stdev(values) / math.sqrt(len(values))}
+                "detectable": 3.08 * stdev(values) / math.sqrt(len(values))}
 
     decision = [judge(v) for v in dict.fromkeys((PRIMARY, winner))]
     previous = {day: vix.get(max((d for d in vix if d < day), default="")) for day in days}
@@ -289,6 +302,11 @@ def tables(result: Mapping) -> str:
         cells = [next((money(x["all"]["mean"]) for x in t if x["name"] == r["name"]), "-") for t in result["extra"].values()]
         lines.append(f"| {r['width']} | {r['target']:.0%} | {'2x' if r['stop'] else 'none'} | {money(r['all']['mean'])} | "
                      + " | ".join(cells) + " |")
+    lines += ["", "## Without a profit target: held to 15:45", "", "| Wings | Loss exit | Trades | Win rate | Average | 2025 | 2026 | "
+              "Average at mid prices |", "|" + " --- |" * 8]
+    for r, mid in zip(result["held"], result["held_mid"]):
+        lines.append(f"| {r['width']} | {'2x' if r['stop'] else 'none'} | {r['all']['n']} | {r['all']['win_rate']:.0%} | "
+                     f"{money(r['all']['mean'])} | {money(r['2025']['mean'])} | {money(r['2026']['mean'])} | {money(mid['all']['mean'])} |")
     lines += ["", "## 0DTE profile, primary variant (information)", "", "| Item | Value | Limit | Passed |", "| --- | --- | --- | --- |"]
     lines += [f"| {r['item']} | {r['value']} | {r['limit']} | {'yes' if r['passed'] else 'no'} |" for r in result["profile"]]
     return "\n".join(lines) + "\n"

@@ -9,11 +9,13 @@ from strategies.em_condor_0dte import (
     MAIN_GRID,
     PRIMARY,
     PRIMARY_SPEC,
+    SPECS,
     Book,
     Session,
     Spec,
     Trade,
     Variant,
+    choose,
     condor_price,
     nearest_strike,
     reality_check,
@@ -93,7 +95,7 @@ class MissingQuotes(unittest.TestCase):
     def test_an_old_long_leg_counts_as_worthless(self) -> None:
         stale = {k: v for k, v in quotes(3.0, 1.0).items() if k != "6060C"}
         book = Book(session({605: stale, 610: stale, 615: stale}), 600)
-        self.assertEqual(book.leg(6060, "C", 615, is_long=True), (0.0, 0.05))
+        self.assertEqual(book.leg(6060, "C", 615, is_long=True), (0.0, 0.0))
 
     def test_an_in_the_money_leg_comes_from_the_other_option(self) -> None:
         now = {"6040P": [0.9, 1.1, 6050.0, 1]}
@@ -197,6 +199,12 @@ class Registration(unittest.TestCase):
     def test_the_grids_have_the_registered_size(self) -> None:
         self.assertEqual((len(set(MAIN_GRID)), len(set(CHECK_GRID))), (32, 96))
         self.assertIn(PRIMARY, MAIN_GRID)
+        self.assertEqual([(s.entry, s.multiple) for s in SPECS], [(600, 1.0), (600, 1.25), (585, 1.0), (720, 1.0)])
+
+    def test_the_best_average_wins_and_a_tie_goes_to_the_smaller_width(self) -> None:
+        wide, narrow, other = (Variant(PRIMARY_SPEC, w, 0.25, None) for w in (50, 20, 30))
+        self.assertEqual(choose({wide: 5.0, narrow: 5.0, other: 1.0}), narrow)
+        self.assertEqual(choose({wide: 6.0, narrow: 5.0, other: 1.0}), wide)
 
     def test_all_conditions_must_hold_for_the_same_variant(self) -> None:
         good = {"mean": 20.0, "ci_lower": 2.0, "p": 0.01, "stressed": 5.0, "max_loss": 1900.0}

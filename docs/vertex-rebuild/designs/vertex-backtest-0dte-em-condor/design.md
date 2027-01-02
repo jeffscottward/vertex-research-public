@@ -144,10 +144,10 @@ The report also gives: results by year; results by the VIX close of the day befo
 | --- | --- | --- |
 | `research/backtests/em-condor-0dte/fetch.py` | Create | Downloads quotes, SPX minute bars and daily VIX closes. It continues after a stop. All worker threads share one request budget, which the older QuantData scripts do not support. |
 | `services/research/strategies/em_condor_0dte.py` | Create | Pure rules: grids, strikes, fills, exits, summary, corrected p-values, verdict |
-| `services/research/tests/test_em_condor_0dte.py` | Create | One test for each rule in sections 2, 4, 5 and 6 |
+| `services/research/tests/test_em_condor_0dte.py` | Create | Tests of the strikes, fills, exits, missing-quote rules, grids, choice of the 2025 winner, corrected p-value and verdict |
 | `services/research/tests/ci-suites.txt` | Modify | One line for the new test file |
 | `research/backtests/em-condor-0dte/run.py` | Create | `--data <folder> --out <folder>`. Writes `results.json` and `tables.md`. It stops when a weekday file is missing. |
-| `research/backtests/em-condor-0dte/results.md` | Create | Verdict and tables, copied from `tables.md` |
+| `research/backtests/em-condor-0dte/results.md` | Create | Verdict, a summary written from `results.json`, and the tables from `tables.md` |
 
 Reused functions: `block_bootstrap_drawdown`, `cvar95` and `create_random` (`gate_profiles.py`), `deflated_sharpe_ratio` and `probability_of_backtest_overfitting` (`backtesting/optimizer.py`), `max_drawdown_usd` (`noise_band_futures_run.py`), `is_fomc_day` (`flow_control/fomc.py`), `is_closed` and `is_early_close` (`imom/data.py`).
 
@@ -161,3 +161,16 @@ After the first run, no rule in sections 2 to 6 changes. A correction is added b
 
 - **2027-01-02, before the run.** Step 4 (the price check of fixed days) found a wrong price on 2025-04-08. At 15:45 both puts were about 200 points in the money. One quote was 116 seconds old, and SPX had moved since. The condor looked worth 8.5 points instead of its full 20. New rule: a quote of an in-the-money leg counts only when SPX has moved at most 1 point since that quote. Otherwise put-call parity comes first, and both legs then use the same SPX price, so the error cancels. Without a parity price, the old quote moves one for one with SPX, because that is how a deep in-the-money option moves. The rule was fixed after the single trades of the check days were seen and before any total was calculated.
 - **2027-01-02, after the run, information only.** The registered profit exit fills at its limit, never better. The results showed that this costs more than expected: the price often passes the limit between two marks. A second version closes at the quoted price of the mark, which is the limit or better. A trader who looks every five minutes gets this price. It favors the strategy. The registered verdict stays as it is, and the results show both versions.
+- **2027-01-02, after the run, from the code review.** At a few entries the SPX price feed was late or stood still, so the strikes were wrong. On 2026-02-13 at 10:00 the feed showed 6839, and the options implied 6817. An entry is now left out when the feed differs by more than 10 points from the SPX price that the at-the-money options imply. This removes two days from the main grid (2025-01-27 and 2026-02-13) and three from the checks. The 2026 average of the primary variant was -$164 before this change. The verdict did not change.
+- **2027-01-02, after the run, exact wording.** The comparison of design and code found details that the text above leaves out. The code did not change for them, except the first one:
+  - A long leg without a quote is now worth exactly $0 at mid prices too. Before, it was worth $0.025 there. Only the mid-price information changes.
+  - "At most 10 minutes" means at most two marks. The quote itself can be 45 seconds older, or up to 5 minutes older after the entry.
+  - At 15:45, a quote of up to 5 minutes counts as a price from this mark.
+  - The first block for rare strikes is 09:50 to 10:00, and the last one is shorter than two hours. Only the out-of-the-money option of a strike is counted.
+  - The straddle strike is at most 10 points from the listed strike nearest to SPX.
+  - A profit limit is rounded down to a full tick. A credit of $0.05 or less opens no trade.
+  - A loss exit that triggers at 15:45 fills at once, also in the version with a late exit.
+  - The cash settlement uses the 16:00 minute bar. A day is also left out when its SPX bars end before 15:55.
+  - Drawdown, tail loss, chance of profit and the comparison group of the profile use 2026 only.
+  - The comparison without a target is also shown at mid prices.
+  - The smallest visible profit is 3.08 standard errors: 80% power with a 97.5% interval.

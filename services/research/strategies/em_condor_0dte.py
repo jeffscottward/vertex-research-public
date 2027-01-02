@@ -173,7 +173,7 @@ class Book:
                 deep = spot is not None and _in_the_money(strike, right, spot)
                 return _moved(old, right, spot) if deep else (old[0], old[1])
         # Nobody trades this far long leg, so selling it brings nothing.
-        return (0.0, TICK) if is_long and spot is not None and not _in_the_money(strike, right, spot) else None
+        return (0.0, 0.0) if is_long and spot is not None and not _in_the_money(strike, right, spot) else None
 
 
 def _stressed(quote: tuple[float, float], stress: float) -> tuple[float, float]:
@@ -194,7 +194,7 @@ def condor_price(book: Book, strikes: tuple[int, int], width: int, minute: int, 
     for strike, right, is_long in legs:
         quote = book.current(strike, right, minute) if strict else book.leg(strike, right, minute, is_long=is_long)
         if strict and quote is None and is_long:
-            quote = (0.0, TICK)
+            quote = (0.0, 0.0)
         if quote is None:
             return None
         bid, ask = _stressed(quote, stress)
@@ -273,6 +273,11 @@ def summarize(trades: Sequence[Trade]) -> dict:
         "max_loss": max(t.max_loss for t in trades),
         "reasons": {r: sum(t.reason == r for t in trades) for r in ("target", "stop", "time", "settled")},
     }
+
+
+def choose(averages: Mapping[Variant, float]) -> Variant:
+    """The variant with the best average of 2025; a tie goes to the smaller width."""
+    return max(averages, key=lambda v: (averages[v], -v.width))
 
 
 def verdict(decision: Sequence[Mapping]) -> str:
