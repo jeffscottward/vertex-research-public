@@ -101,9 +101,21 @@ class MissingQuotes(unittest.TestCase):
         self.assertAlmostEqual((bid + ask) / 2, 11.0)
         self.assertAlmostEqual(ask - bid, 0.2)
 
+    def test_an_old_in_the_money_quote_does_not_break_a_spread(self) -> None:
+        """Both puts are 200 points in the money after a fast fall, so the condor costs its full width."""
+        now = {"5960P": [185.0, 187.0, 5774.0, 110], "5960C": [0.0, 0.1, 5760.0, 2], "5940C": [0.0, 0.1, 5760.0, 1],
+               "6040C": [0.0, 0.1, 5760.0, 3], "6060C": [0.0, 0.1, 5760.0, 3]}
+        book = Book(session({605: now}), 600)
+        self.assertEqual(condor_price(book, (5960, 6040), 20, 605, opening=False), 20)
+        del now["5960C"]  # nobody trades the worthless call: the old quote moves with SPX
+        bid, ask = book.leg(5960, "P", 605, is_long=False) or (0, 0)
+        self.assertEqual((bid, ask), (199.0, 201.0))
+        now["5960P"] = [199.5, 200.5, 5760.5, 4]
+        self.assertEqual(book.leg(5960, "P", 605, is_long=False), (199.5, 200.5))
+
     def test_an_in_the_money_leg_without_its_partner_keeps_the_last_quote(self) -> None:
         book = Book(session({605: {"5960P": [1.0, 1.1, 6050.0, 1]}}), 600)
-        self.assertEqual(book.leg(6040, "C", 605, is_long=False), (4.0, 4.2))
+        self.assertEqual(book.leg(6040, "C", 605, is_long=False), (54.0, 54.2))  # SPX rose 50 points
 
     def test_a_missing_wing_at_the_entry_is_never_bought_at_an_invented_price(self) -> None:
         entry = {k: v for k, v in ENTRY.items() if k != "5940P"}

@@ -43,7 +43,7 @@ The raw data are licensed. They stay on the rig, outside the repository. The rep
 - **Straddle:** the strike nearest to the SPX price. If one of its two options has no quote, the next nearest strike, at most 10 points away.
 - **During the day:** the last quote in the 8 seconds before each mark, up to 15:45. Strikes that trade rarely get the last 45 seconds. At 15:45 a leg without a quote may use the last 5 minutes.
 - **A leg without a quote at a mark**, in this order:
-  1. An in-the-money leg takes its price from the other option at the same strike (put-call parity). Its half spread is the larger of the other option's half spread and 0.5% of the price.
+  1. (Amended, see the end.) An in-the-money leg takes its price from the other option at the same strike (put-call parity). Its half spread is the larger of the other option's half spread and 0.5% of the price.
   2. The leg keeps its last quote for at most 10 minutes.
   3. An out-of-the-money long leg counts as worth $0, which is against us.
   4. Otherwise the mark is unusable and no exit happens there.
@@ -159,4 +159,4 @@ After the first run, no rule in sections 2 to 6 changes. A correction is added b
 
 ## Amendments
 
-None.
+- **2027-01-02, before the run.** Step 4 (the price check of fixed days) found a wrong price on 2025-04-08. At 15:45 both puts were about 200 points in the money. One quote was 116 seconds old, and SPX had moved since. The condor looked worth 8.5 points instead of its full 20. New rule: a quote of an in-the-money leg counts only when SPX has moved at most 1 point since that quote. Otherwise put-call parity comes first, and both legs then use the same SPX price, so the error cancels. Without a parity price, the old quote moves one for one with SPX, because that is how a deep in-the-money option moves. The rule was fixed after the single trades of the check days were seen and before any total was calculated.

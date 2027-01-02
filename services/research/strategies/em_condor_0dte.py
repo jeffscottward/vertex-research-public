@@ -29,9 +29,10 @@ FEE_PER_CONTRACT = 1.60  # commission and exchange fees of one SPX contract
 LEGS = 4
 MULTIPLIER = 100
 MAX_LOSS_LIMIT = 2_000  # 2% of the $100,000 reference account
+ITM_DRIFT = 1.0  # points that SPX may move after the quote of an in-the-money leg
 CARRY_MARKS = 2  # a leg without a trade keeps its last quote for at most ten minutes
 
-Quote = Sequence[float]  # bid, ask, and optionally the SPX price and the age in seconds
+Quote = Sequence[float]  # bid, ask, the SPX price at that moment, and the age in seconds
 Quotes = Mapping[str, Quote]  # "5600P" -> quote
 
 
@@ -122,11 +123,18 @@ def _parity(quotes: Quotes, strike: int, right: str, spot: float) -> tuple[float
     return max(0.0, mid - half), mid + half
 
 
+def _moved(quote: Quote, right: str, spot: float) -> tuple[float, float]:
+    """An older in-the-money quote, moved one for one with SPX since then."""
+    shift = spot - quote[2] if right == "C" else quote[2] - spot
+    return max(0.0, quote[0] + shift), max(0.0, quote[1] + shift)
+
+
 class Book:
     """Quotes of one session, with the rules for a leg that did not trade just before a mark.
 
-    Order of the rules: the quote of this mark; put-call parity for an in-the-money leg; the last quote, at most ten
-    minutes old; $0 for an out-of-the-money long leg. A leg that passes none of them has no price.
+    Order of the rules: the quote of this mark (an in-the-money quote only if SPX moved at most one point since);
+    put-call parity for an in-the-money leg; the last quote, at most ten minutes old and, when it is in the money, moved
+    one for one with SPX; $0 for an out-of-the-money long leg. A leg that passes none of them has no price.
     """
 
     def __init__(self, session: Session, entry_minute: int) -> None:
@@ -134,30 +142,36 @@ class Book:
         self._entry = entry_minute
 
     def spot(self, minute: int) -> float | None:
-        fresh = [(q[3], q[2]) for q in self._marks.get(minute, {}).values() if len(q) > 3 and q[2]]
+        fresh = [(q[3], q[2]) for q in self._marks.get(minute, {}).values()]
         return min(fresh)[1] if fresh else None
 
     def current(self, strike: int, right: str, minute: int) -> tuple[float, float] | None:
-        """Price of a leg from this mark alone. At the entry only a real quote counts."""
-        now = self._marks.get(minute, {})
+        """Price of a leg from this mark alone. At the entry only a real quote counts.
+
+        An in-the-money option moves one for one with SPX and trades rarely, so its quote is used only when SPX has
+        hardly moved since. Parity prices of both legs of a spread use the same SPX price, so an error cancels.
+        """
+        now, spot = self._marks.get(minute, {}), self.spot(minute)
         quote = now.get(f"{strike}{right}")
-        if quote is not None:
-            return quote[0], quote[1]
-        spot = self.spot(minute)
-        if minute == self._entry or spot is None or not _in_the_money(strike, right, spot):
-            return None
-        return _parity(now, strike, right, spot)
+        if minute != self._entry and spot is not None and _in_the_money(strike, right, spot) and (
+                quote is None or abs(quote[2] - spot) > ITM_DRIFT):
+            other = _parity(now, strike, right, spot)
+            if other is not None or quote is None:
+                return other
+            return _moved(quote, right, spot)
+        return None if quote is None else (quote[0], quote[1])
 
     def leg(self, strike: int, right: str, minute: int, *, is_long: bool) -> tuple[float, float] | None:
         quote = self.current(strike, right, minute)
         if quote is not None or minute == self._entry:
             return quote
+        spot = self.spot(minute)
         for back in range(1, CARRY_MARKS + 1):
             earlier = minute - back * GRID_MINUTES
             old = self._marks.get(earlier, {}).get(f"{strike}{right}") if earlier >= self._entry else None
             if old is not None:
-                return old[0], old[1]
-        spot = self.spot(minute)
+                deep = spot is not None and _in_the_money(strike, right, spot)
+                return _moved(old, right, spot) if deep else (old[0], old[1])
         # Nobody trades this far long leg, so selling it brings nothing.
         return (0.0, TICK) if is_long and spot is not None and not _in_the_money(strike, right, spot) else None
 
