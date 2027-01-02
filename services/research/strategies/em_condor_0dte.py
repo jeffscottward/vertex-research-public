@@ -207,12 +207,13 @@ def condor_price(book: Book, strikes: tuple[int, int], width: int, minute: int, 
 
 
 def simulate(session: Session, variant: Variant, *, stress: float = 1.0, settle: bool = False,
-             stop_delay: int = 0) -> Trade | str:
+             stop_delay: int = 0, at_mark: bool = False) -> Trade | str:
     """One condor on one day, or the reason why no condor was opened.
 
     A profit exit is a resting order, so it fills at its limit and never better. The loss exit is checked at each
     mark and fills at the price of that mark, or `stop_delay` marks later. A position without a price at 15:45 goes
     to the cash settlement, so every opened condor has a result. `settle` sends all remaining positions there.
+    `at_mark` closes a profit at the quoted price of the mark, which is the limit or better.
     """
     entry = variant.spec.entry
     book = Book(session, entry)
@@ -236,7 +237,7 @@ def simulate(session: Session, variant: Variant, *, stress: float = 1.0, settle:
         if stop_from is None and limit is not None:
             strict = condor_price(book, strikes, width, minute, opening=False, stress=stress, strict=True)
             if strict is not None and strict <= limit + 1e-9:
-                return closed(limit, "target", minute)
+                return closed(strict if at_mark else limit, "target", minute)
         if cost is None:
             continue
         if stop_from is None and variant.stop is not None and cost >= variant.stop * credit - 1e-9:

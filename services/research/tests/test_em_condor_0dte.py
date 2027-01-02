@@ -147,6 +147,10 @@ class Exits(unittest.TestCase):
         self.assertAlmostEqual(trade.pnl, (5.55 - 4.15) * 100 - 12.80)
         self.assertAlmostEqual(trade.max_loss, (20 - 5.55) * 100 + 12.80)
 
+    def test_a_profit_at_the_price_of_the_mark_can_be_better_than_the_limit(self) -> None:
+        trade = done(simulate(session({605: quotes(1.0, 0.5)}), variant(), at_mark=True))
+        self.assertAlmostEqual(trade.debit, 2 * 1.1 - 2 * 0.4 + 0.05)
+
     def test_the_loss_exit_fills_at_the_price_of_the_mark(self) -> None:
         path = {605: quotes(6.0, 1.0), 610: quotes(9.0, 1.0), LAST_EXIT: quotes(2.0, 1.0)}
         trade = done(simulate(session(path), variant(stop=2.0)))

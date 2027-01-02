@@ -208,8 +208,11 @@ def study(folder: Path) -> dict:
         "2x costs": play(sessions, MAIN_GRID, stress=2.0),
         "loss exit five minutes late": play(sessions, [v for v in MAIN_GRID if v.stop], stop_delay=1),
         "no 15:45 exit, cash settlement": play(sessions, MAIN_GRID, settle=True),
+        "profit closed at the quoted price": play(sessions, MAIN_GRID, at_mark=True),  # amendment 2
     }
-    held = play(sessions, [Variant(PRIMARY.spec, w, None, s) for w in WIDTHS for s in STOPS])
+    no_target = [Variant(PRIMARY.spec, w, None, s) for w in WIDTHS for s in STOPS]
+    held = play(sessions, no_target)
+    held_mid = play(sessions, no_target, stress=0.0)
 
     def judge(v: Variant) -> dict:
         values = [t.pnl for t in trades(base[v], in_year("2026"))]
@@ -241,6 +244,7 @@ def study(folder: Path) -> dict:
         "checks": [describe(v, base[v]) | {"p_all": corrected_all[name(v)]} for v in CHECK_GRID],
         "extra": {text: [describe(v, r) for v, r in table.items()] for text, table in extra.items()},
         "held": [describe(v, r) for v, r in held.items()],
+        "held_mid": [describe(v, r) for v, r in held_mid.items()],
         "groups": {label(v): {text: summarize(trades(base[v], keep)) for text, keep in groups.items()} for v in shown},
         "profile": profile_table(base[PRIMARY], held[Variant(PRIMARY.spec, PRIMARY.width, None, None)], series, main_names,
                                  decision[0]["stressed"]),
