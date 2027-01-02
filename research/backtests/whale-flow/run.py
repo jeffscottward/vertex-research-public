@@ -21,6 +21,8 @@ SEED = 20270101
 RULES_VERSION = "flow-whale-rules.v1"
 MIN_DATES_FOR_VERDICT = 100
 TICKERS = ("SPY", "SPX", "QQQ", "NDX", "IWM", "NVDA")
+# Days on which NYSE closes at 13:00.
+EARLY_CLOSES = ("2026-11-27", "2026-12-24", "2027-11-26")
 KEY = "ticker, day, expiry, strike, opt"
 # Weekday NYSE holidays of the years that the data can cover; a missing session stops the run.
 HOLIDAYS = (
@@ -79,6 +81,12 @@ def sessions(con: duckdb.DuckDBPyConnection) -> list[dt.date]:
     expected = int(np.busday_count(days[0], days[-1] + dt.timedelta(days=1), holidays=list(HOLIDAYS)))
     if expected != len(days):
         raise SystemExit(f"{len(days)} sessions stored, {expected} expected from {days[0]} to {days[-1]}")
+    last = con.execute(
+        "select ticker, day, strftime(max(ts), '%H:%M') from prints where day >= ? group by ticker, day order by day", [days[0]]
+    ).fetchall()
+    for ticker, day, time in last:
+        if day in days and time < ("12:30" if str(day) in EARLY_CLOSES else "15:30"):
+            raise SystemExit(f"{ticker} prints of {day} end at {time}; the session is not complete")
     return days
 
 
@@ -342,7 +350,7 @@ def report(con: duckdb.DuckDBPyConnection, days: list[dt.date]) -> str:
         [[s.capitalize(), f"{h} d", str(c), str(d), number(v)] for h in (1, 5) for s, c, d, v in after_result(con, h)]))
     parts.append("## Checks of the open interest data")
     parts.append(data_checks(con))
-    verdict = "too few cases" if not enough else "edge" if edge else "no edge"
+    verdict = "too few cases" if not enough else "edge" if edge else "no edge found"
     parts.append(f"Verdict by the rule of the README: **{verdict}**.")
     return "\n\n".join(parts) + "\n"
 

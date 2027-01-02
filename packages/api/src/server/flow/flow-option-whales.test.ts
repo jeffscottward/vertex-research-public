@@ -173,6 +173,26 @@ describe("readFlowOptionWhales", () => {
     });
   });
 
+  it.each([
+    ["SPY", "2026-12-14T21:14:00.000Z", "waiting"],
+    ["SPY", "2026-12-14T21:15:00.000Z", "no_data"],
+    ["NVDA", "2026-12-14T20:59:00.000Z", "waiting"],
+    ["NVDA", "2026-12-14T21:00:00.000Z", "no_data"],
+  ] as const)(
+    "waits for the option close of %s (%s: %s)",
+    async (ticker, now, state) => {
+      const result = await readFlowOptionWhales(
+        repositories([row({ tradeDay: "2026-12-11" })]),
+        { ticker },
+        new Date(now)
+      );
+      expect(result.whales[0]?.nextDay).toMatchObject({
+        day: "2026-12-14",
+        state,
+      });
+    }
+  );
+
   it("names the trading days with unread print ranges", async () => {
     const gap = (startTime: string, endTime: string): FlowOptionGapRecord => ({
       createdAt: NOW,

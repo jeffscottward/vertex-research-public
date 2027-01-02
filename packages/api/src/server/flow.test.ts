@@ -2520,6 +2520,7 @@ describe("flow.optionWhales", () => {
       whales: [],
     });
     expect(isAgentViewerReadProcedure(["flow", "optionWhales"])).toBe(true);
+    expect(GUEST_ALLOWED_PROCEDURES.has("flow.optionWhales")).toBe(true);
     expect(isAgentApiKeyProcedurePath(["flow", "optionWhales"])).toBe(false);
   });
 });

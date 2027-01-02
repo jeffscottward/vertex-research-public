@@ -194,7 +194,19 @@ describe("flow option whale reads on real Postgres", {
         strike: 801,
         volumeOverOi: null,
       }),
+      // Not asked for: another strike, expiration and symbol.
       print("oi-strike", { strike: 802 }),
+      print("oi-expiry", {
+        expiry: "2027-04-16",
+        openInterest: 7,
+        strike: 800,
+      }),
+      print("oi-symbol", {
+        openInterest: 99_000,
+        strike: 800,
+        symbol: "QQQ",
+        ticker: "QQQ",
+      }),
     ]);
     const query = {
       expiries: ["2027-03-19"],

@@ -114,7 +114,7 @@ evidence. [kb-answers.md](kb-answers.md) has the question and the answers.
 |Open interest between "still open" and "gone"|A separate result with the share that is left|The guide gives no rule. All six answers propose a partial state; no answer has a source for a fixed cut|
 |Do blocks and splits count?|No; their premium is shown apart|Blocks are often negotiated or hedged. Four answers agree, one proposes to test both, one has no view|
 |Horizons of the history test|1, 5 and 20 trading days|All six name them|
-|Control group|Same ticker and day: all other large prints, and sweeps that only fail the open interest rule|The second group has the same premium and time rules, so it is matched on time to expiration. All six answers compare with prints below the rule|
+|Control group|Same ticker and day: all other large prints, and sweeps that only fail the open interest rule|The second group has the same premium limit and the same 30 to 365 day limits. All six answers compare with prints below the rule|
 |Number of cases|No verdict below 100 dates|Our own minimum, at the low end of the answers (about 100 to several hundred)|
 
 ## Alternatives considered

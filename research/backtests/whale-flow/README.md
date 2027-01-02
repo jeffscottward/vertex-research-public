@@ -22,8 +22,10 @@ sweeps more than after the other large option prints of the same day?
   prints and the next-day result are not used.
 - **Exit:** the last stored underlying price up to 16:00 New York time on the trading day 1, 5 and
   20 days later.
-- **Drift:** the mean return of the ticker over the sample is subtracted before the sign is applied.
-  Without this step a rising market favors the group with more bullish cases.
+- **Drift:** the mean return of the ticker, from the signal to the exit of the control 1 cases and one
+  mean per day, is subtracted before the sign is applied. Without this step a rising market favors the
+  group with more bullish cases. The step has a cost: if nearly all whales of a ticker have the same
+  direction, a true edge looks like drift and is partly removed.
 - **Comparison:** the mean return in the trade direction of the whales minus the mean of the control
   on the same ticker and the same day. Ticker days are averaged per date, because the six tickers move
   together.
@@ -34,8 +36,10 @@ sweeps more than after the other large option prints of the same day?
 - **Groups use the whole day.** A contract is in a group by its totals of the full day. The price and
   the direction use only the prints up to the signal.
 - **Verdict:** "edge" needs at least 100 dates and an interval of the day 1 or day 5 difference to
-  control 1 above zero. With fewer dates the verdict is "too few cases", whatever the numbers say.
-- **Sessions:** the run stops when an NYSE session is missing between the first and the last day.
+  control 1 above zero; otherwise it is "no edge found", which does not prove that there is none. With
+  fewer dates the verdict is "too few cases", whatever the numbers say.
+- **Sessions:** the run stops when an NYSE session is missing between the first and the last day, or
+  when the prints of a ticker end long before the close.
 
 ### Changes after the first run
 
@@ -65,6 +69,9 @@ uv run --no-project --python 3.12 --with duckdb==1.4.1 --with numpy==2.3.4 --wit
   python research/backtests/whale-flow/run.py --prints '<folder>/prints-*.csv.gz' \
   --chain <folder>/chain.csv.gz --out research/backtests/whale-flow/results.md
 ```
+
+`test_run.py` checks the drift step, the direction and the session checks with made-up prices. It needs
+no data: run it with the same `uv` line and `research/backtests/whale-flow/test_run.py`.
 
 `--prints` files have the column names of `flow_option_prints`. `chain.csv.gz` has the columns
 `underlying, trading_day, snapshot_at, expiry, strike, right, open_interest`.
