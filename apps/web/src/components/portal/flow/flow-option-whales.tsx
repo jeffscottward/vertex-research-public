@@ -133,7 +133,7 @@ export function FlowOptionWhalesView({
                 <TableBody>
                   {rows.map((row) => (
                     <TableRow
-                      className="border-[var(--vx-viz-grid)]/60 border-b align-top hover:bg-[var(--vx-viz-surface)]/70"
+                      className="border-[var(--vx-viz-grid)]/60 border-b hover:bg-[var(--vx-viz-surface)]/70"
                       key={row.key}
                     >
                       <TableCell className="whitespace-nowrap">
