@@ -2086,7 +2086,7 @@ export const FlowOptionWhalesSchema = z
     ticker: z.enum(FLOW_OPTION_TICKERS),
     /** First New York trade day that the read covers. */
     fromDay: isoDate,
-    /** New York days with prints that the collector has not read yet: totals can be too small. */
+    /** Trading days with prints that the collector has not read yet: totals can be too small. */
     incompleteDays: z.array(isoDate).max(31),
     /** Contract days that meet size and time, but whose sweeps stay within open interest. */
     withinOpenInterest: count,

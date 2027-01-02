@@ -110,7 +110,7 @@ export function FlowOptionWhalesView({
           )}
           {rows.length === 0 ? (
             <p className="text-muted-foreground text-sm">
-              {whaleEmptyLine(ticker)}
+              {whaleEmptyLine(ticker)} {whaleCoverage(current)}
             </p>
           ) : (
             <div className={`overflow-x-auto ${VERTEX_VIZ_CANVAS_CLASS}`}>

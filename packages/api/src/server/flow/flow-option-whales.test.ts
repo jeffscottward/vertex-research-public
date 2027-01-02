@@ -173,7 +173,7 @@ describe("readFlowOptionWhales", () => {
     });
   });
 
-  it("names the New York days with unread print ranges", async () => {
+  it("names the trading days with unread print ranges", async () => {
     const gap = (startTime: string, endTime: string): FlowOptionGapRecord => ({
       createdAt: NOW,
       endTime: new Date(endTime),
@@ -186,7 +186,8 @@ describe("readFlowOptionWhales", () => {
         [],
         [],
         [
-          gap("2026-12-11T15:00:00.000Z", "2026-12-11T16:00:00.000Z"),
+          // Friday to Monday: the weekend has no prints to miss.
+          gap("2026-12-11T15:00:00.000Z", "2026-12-14T14:15:00.000Z"),
           // 23:30 New York on 2026-12-09 to 00:30 on 2026-12-10.
           gap("2026-12-10T04:30:00.000Z", "2026-12-10T05:30:00.000Z"),
           // One starts before the first day of the read, one ends before it.
@@ -202,6 +203,7 @@ describe("readFlowOptionWhales", () => {
       "2026-12-09",
       "2026-12-10",
       "2026-12-11",
+      "2026-12-14",
     ]);
   });
 

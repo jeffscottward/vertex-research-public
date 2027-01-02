@@ -24,7 +24,7 @@ export const WHALE_HEADERS = [
 export const WHALE_RULES_LINE = `Sweeps of ${formatMoney(FLOW_WHALE_RULES.minPremium)} or more in one contract and day, ${FLOW_WHALE_RULES.minDte} to ${FLOW_WHALE_RULES.maxDte} days to expiration, sweep size above open interest. Blocks do not count.`;
 
 export const WHALE_CAUTION =
-  "A whale print can be a hedge or one leg of a spread. Open interest counts all traders, so the result does not prove what this buyer or seller did. Research view, no trade advice.";
+  "A whale print can be a hedge or one leg of a spread. Open interest counts all traders, so the result does not prove what this buyer or seller did. Research view, no trade advice: a test on 24 saved sessions found no proven signal.";
 
 const WHALE_STATE_LABELS: Readonly<Record<FlowWhaleState, string>> = {
   gone: "Gone",
@@ -33,6 +33,9 @@ const WHALE_STATE_LABELS: Readonly<Record<FlowWhaleState, string>> = {
   still_open: "Still open",
   waiting: "Waiting",
 };
+
+/** No base open interest: the last rule and the next day cannot be checked. */
+const NOT_CHECKED = "Not checked";
 
 export type WhaleTone = "neutral" | "success" | "warning";
 const STATE_TONES: Readonly<Record<FlowWhaleState, WhaleTone>> = {
@@ -90,7 +93,10 @@ export const whaleRows = (data: FlowOptionWhales): readonly WhaleRow[] =>
     key: `${whale.tradeDay}-${whale.contract}`,
     premium: formatMoney(whale.sweepPremium),
     premiumDetail: `${formatWhole(whale.sweeps)} ${whale.sweeps === 1 ? "sweep" : "sweeps"}${whale.otherPremium > 0 ? `, ${formatMoney(whale.otherPremium)} not sweeps` : ""}`,
-    result: WHALE_STATE_LABELS[whale.nextDay.state],
+    result:
+      whale.openInterest === null
+        ? NOT_CHECKED
+        : WHALE_STATE_LABELS[whale.nextDay.state],
     resultDetail: resultDetail(whale),
     resultTone: STATE_TONES[whale.nextDay.state],
     sentiment: whale.sentiment,
@@ -117,7 +123,7 @@ export const whaleMetrics = (
       ),
     })),
     {
-      label: "Not checked",
+      label: NOT_CHECKED,
       value: formatCount(data.whales.length - checked.length),
     },
   ];

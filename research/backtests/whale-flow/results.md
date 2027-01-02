@@ -6,7 +6,7 @@ Rules: `flow-whale-rules.v1`. Sessions: 24, 2026-11-27 to 2026-12-31. Prints: 87
 
 ## Cases
 
-| Ticker | Whales | Open interest not reported | Control 2: size within open interest | Control 1: other large |
+| Ticker | Whales | Open interest not reported | Size within open interest (control 2) | Other large prints |
 | --- | --- | --- | --- | --- |
 | SPY | 158 | 22 | 606 | 4470 |
 | SPX | 0 | 0 | 0 | 23474 |
@@ -30,18 +30,20 @@ Rules: `flow-whale-rules.v1`. Sessions: 24, 2026-11-27 to 2026-12-31. Prints: 87
 
 Source of the next-day open interest: option prints 70, chain snapshots 13.
 
-## Move of the underlying in the trade direction
+## Move of the underlying in the trade direction, without the drift of the ticker
 
 | Horizon | Control | Whale cases | Control cases | Dates | Whale mean | Whale hit rate | Control mean | Difference per date | 95% interval |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 d | all other large prints | 304 | 11,996 | 23 | -0.07% | 48% | +0.02% | -0.15% | -0.60% to +0.29% |
-| 1 d | size within open interest | 302 | 1,248 | 23 | -0.07% | 47% | -0.03% | -0.11% | -0.63% to +0.41% |
-| 5 d | all other large prints | 275 | 10,973 | 19 | -0.13% | 49% | +0.06% | -0.59% | -1.61% to +0.29% |
-| 5 d | size within open interest | 273 | 1,110 | 19 | -0.11% | 49% | -0.11% | -0.43% | -1.62% to +0.61% |
-| 20 d | all other large prints | 40 | 1,970 | 4 | +0.19% | 60% | +0.09% | -1.01% | -2.78% to +0.76% |
-| 20 d | size within open interest | 38 | 213 | 4 | +0.23% | 63% | +0.59% | -1.31% | -2.82% to +0.21% |
+| 1 d | all other large prints | 304 | 12,006 | 23 | -0.09% | 46% | +0.03% | -0.15% | -0.60% to +0.30% |
+| 1 d | size within open interest | 302 | 1,248 | 23 | -0.10% | 46% | -0.04% | -0.11% | -0.60% to +0.41% |
+| 5 d | all other large prints | 275 | 10,982 | 19 | -0.23% | 46% | +0.05% | -0.60% | -1.55% to +0.30% |
+| 5 d | size within open interest | 273 | 1,110 | 19 | -0.21% | 46% | -0.16% | -0.40% | -1.55% to +0.65% |
+| 20 d | all other large prints | 40 | 1,972 | 4 | -0.70% | 45% | +0.06% | -1.45% | -2.54% to -0.58% |
+| 20 d | size within open interest | 38 | 213 | 4 | -0.59% | 47% | -0.11% | -1.11% | -2.07% to -0.28% |
 
-## After the next-day result
+Control 1 (all other large prints) joins the last three columns of the table of cases.
+
+## After the next-day result (drift included)
 
 | Result | Horizon | Cases | Dates | Mean move in trade direction |
 | --- | --- | --- | --- | --- |

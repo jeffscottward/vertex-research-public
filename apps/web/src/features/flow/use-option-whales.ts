@@ -15,7 +15,7 @@ export const useOptionWhales = (
   const [data, setData] = useState<FlowOptionWhales | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `refresh` only asks for a new read.
+  // `refresh` is a dependency only to read again.
   useEffect(() => {
     let active = true;
     setError(null);

@@ -22,26 +22,34 @@ sweeps more than after the other large option prints of the same day?
   prints and the next-day result are not used.
 - **Exit:** the last stored underlying price up to 16:00 New York time on the trading day 1, 5 and
   20 days later.
+- **Drift:** the mean return of the ticker over the sample is subtracted before the sign is applied.
+  Without this step a rising market favors the group with more bullish cases.
 - **Comparison:** the mean return in the trade direction of the whales minus the mean of the control
-  on the same ticker and the same day. This removes the move of the market on that day. Ticker days
-  are averaged per date, because the six tickers move together.
+  on the same ticker and the same day. Ticker days are averaged per date, because the six tickers move
+  together.
 - **Interval:** 95% bootstrap over dates (10,000 draws, fixed seed). Windows of 5 and 20 days
   overlap, so those intervals are too narrow.
 - **Next-day result:** the same return, measured from the close of the next day, split by still
-  open, partly open and gone. This is a description; the groups are too small for a test.
+  open, partly open, gone and no data. This is a description; the groups are too small for a test.
 - **Groups use the whole day.** A contract is in a group by its totals of the full day. The price and
   the direction use only the prints up to the signal.
-- **Verdict:** "edge" needs at least 100 dates and an interval of the day 1 or day 5 difference
-  above zero. With fewer dates the verdict is "too few cases", whatever the numbers say.
+- **Verdict:** "edge" needs at least 100 dates and an interval of the day 1 or day 5 difference to
+  control 1 above zero. With fewer dates the verdict is "too few cases", whatever the numbers say.
+- **Sessions:** the run stops when an NYSE session is missing between the first and the last day.
 
 ### Changes after the first run
 
-On 2027-01-01 a design review found two faults in the first version of `run.py`. Both are fixed, and
-`results.md` is the run after the fix. The verdict did not change.
+Two reviews on 2027-01-01 found four faults in the first version. All are fixed, and `results.md` is
+the run after the fixes. The verdict did not change.
 
 - The direction used all prints of the day, also those after the signal. It now stops at the signal.
 - The chain was used when it only differed from the base. It must now also hold the base on the trade
   day, which removes values that are two days old.
+- The comparison did not remove the market drift: with made-up prices that rise 1% a day, whales that
+  are all bullish showed an edge. The drift of the ticker is now subtracted. A control with the same
+  direction was also tried. It gave -0.09% after 1 day (interval -0.16% to -0.02%), but cases of the
+  same ticker, day and direction have the same exit price, so it only measures the time of entry.
+- Control 1 used only the sweeps for some contracts. It now uses all prints of every contract.
 
 ## Data
 

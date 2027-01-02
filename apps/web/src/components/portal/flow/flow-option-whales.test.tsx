@@ -43,7 +43,7 @@ const response = (
   whales: strikes.map((strike) => ({
     contract: `${ticker} 2027-06-18 ${strike}C`,
     dte: 190,
-    early: true,
+    early: strike !== 710,
     expiry: "2027-06-18",
     nextDay: {
       day: "2026-12-11",
@@ -79,6 +79,7 @@ describe("FlowOptionWhalesView", () => {
     expect(rows[0]?.textContent).toContain("Partly open");
     expect(rows[0]?.textContent).toContain("5,000 → 9,000, 40% left");
     expect(rows[0]?.textContent).toContain("can lose before it gains");
+    expect(rows[1]?.textContent).not.toContain("can lose before it gains");
     expect(container.textContent).toContain("3 more with enough premium");
     expect(container.querySelector('[role="status"]')?.textContent).toContain(
       "Dec 10"
@@ -93,6 +94,7 @@ describe("FlowOptionWhalesView", () => {
       <FlowOptionWhalesView loadWhales={loadWhales} refresh={0} ticker="SPY" />
     );
     expect(container.textContent).toContain("No SPY contract met");
+    expect(container.textContent).toContain("3 more with enough premium");
     await show(
       <FlowOptionWhalesView loadWhales={loadWhales} refresh={0} ticker="SPX" />
     );

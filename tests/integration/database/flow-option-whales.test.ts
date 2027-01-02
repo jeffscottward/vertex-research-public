@@ -134,6 +134,13 @@ describe("flow option whale reads on real Postgres", {
       }),
       print("other-symbol", { symbol: "QQQ", ticker: "QQQ" }),
       print("at-end", { strike: 704, tradedAt: TO }),
+      // A larger contract of the same day, and a small one of a later day.
+      print("large", { expiry: "2027-06-18", premium: 9_000_000 }),
+      print("later", {
+        premium: 1_000_001,
+        strike: 650,
+        tradedAt: new Date("2026-12-11T18:00:00.000Z"),
+      }),
     ]);
 
     const query = {
@@ -146,7 +153,7 @@ describe("flow option whale reads on real Postgres", {
       to: TO,
     };
     const rows = await flow.readWhaleCandidates(query);
-    expect(rows).toHaveLength(4);
+    expect(rows).toHaveLength(6);
     expect(rows).toContainEqual({
       bearishPremium: 400_000,
       bullishPremium: 600_000,
@@ -163,6 +170,9 @@ describe("flow option whale reads on real Postgres", {
     expect(
       rows.map((row) => [row.expiry, row.strike, row.right, row.openInterest])
     ).toEqual([
+      // Newest trade day first, then the largest sweep premium.
+      ["2027-03-19", 650, "call", 5000],
+      ["2027-06-18", 700, "call", 5000],
       ["2027-01-09", 703, "call", 5000],
       ["2027-03-19", 700, "call", 5000],
       ["2027-03-19", 700, "put", null],
@@ -209,9 +219,18 @@ describe("flow option whale reads on real Postgres", {
 
   it("takes the newest chain snapshot of the day that reports open interest", async () => {
     const chain = createOptionChainSnapshotsRepository(databaseResource.db);
-    const snapshot = async (time: string, openInterest: number | null) =>
+    const snapshot = async (
+      day: string,
+      time: string,
+      openInterest: number | null,
+      contract: {
+        expiry?: string;
+        right?: "call" | "put";
+        strike?: number;
+      } = {}
+    ) =>
       await chain.ingestSnapshot({
-        expiry: "2027-03-19",
+        expiry: contract.expiry ?? "2027-03-19",
         quotes: [
           {
             ask: 1,
@@ -220,35 +239,46 @@ describe("flow option whale reads on real Postgres", {
             last: 1,
             openInterest,
             quoteSource: "yahoo",
-            right: "call",
+            right: contract.right ?? "call",
             source: "yahoo",
-            strike: 700,
+            strike: contract.strike ?? 700,
             volume: 1,
           },
         ],
-        snapshotAt: new Date(`2026-12-11T${time}:00.000Z`),
+        snapshotAt: new Date(`${day}T${time}:00.000Z`),
         source: "yahoo",
         spot: 690,
-        tradingDay: "2026-12-11",
+        tradingDay: day,
         underlying: "SPY",
       });
-    await snapshot("15:20", 5000);
-    await snapshot("17:30", 9000);
-    await snapshot("20:30", 0);
+    await snapshot("2026-12-10", "20:30", 4000);
+    await snapshot("2026-12-11", "15:20", 5000);
+    await snapshot("2026-12-11", "17:30", 9000);
+    await snapshot("2026-12-11", "20:30", 0);
+    await snapshot("2026-12-11", "18:00", 70, { right: "put" });
+    // Not asked for: another day, expiration and strike.
+    await snapshot("2026-12-09", "20:30", 1);
+    await snapshot("2026-12-11", "20:31", 2, { expiry: "2027-04-16" });
+    await snapshot("2026-12-11", "20:32", 3, { strike: 701 });
     const query = {
       expiries: ["2027-03-19"],
       strikes: [700],
-      tradingDays: ["2026-12-11"],
+      tradingDays: ["2026-12-10", "2026-12-11"],
       underlying: "SPY",
     };
-    await expect(chain.readOpenInterest(query)).resolves.toEqual([
-      {
-        expiry: "2027-03-19",
-        openInterest: 9000,
-        right: "call",
-        strike: 700,
-        tradingDay: "2026-12-11",
-      },
+    const rows = await chain.readOpenInterest(query);
+    expect(
+      rows.map((row) => [
+        row.tradingDay,
+        row.expiry,
+        row.strike,
+        row.right,
+        row.openInterest,
+      ])
+    ).toEqual([
+      ["2026-12-10", "2027-03-19", 700, "call", 4000],
+      ["2026-12-11", "2027-03-19", 700, "call", 9000],
+      ["2026-12-11", "2027-03-19", 700, "put", 70],
     ]);
     await expect(
       chain.readOpenInterest({ ...query, underlying: "QQQ" })

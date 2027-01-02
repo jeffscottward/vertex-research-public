@@ -28,7 +28,11 @@ import {
   whaleDte,
   whaleNextDay,
 } from "../../flow/flow-whale-rules.ts";
-import { isoDayOf, utcDayOfIso } from "../../nyse-calendar.ts";
+import {
+  isNyseTradingDay,
+  isoDayOf,
+  utcDayOfIso,
+} from "../../nyse-calendar.ts";
 import { newYorkClock } from "../../signal-alerts.ts";
 import { FLOW_RETENTION_DAYS } from "../flow-collect/shared.ts";
 import { newYorkTime } from "../merged-bars.ts";
@@ -52,7 +56,7 @@ const keyOf = (contract: ContractKey): string =>
 
 const unique = <T>(values: readonly T[]): T[] => [...new Set(values)];
 
-/** New York days from `fromDay` on that overlap a print range the collector has not read yet. */
+/** NYSE trading days from `fromDay` on that overlap a print range the collector has not read yet. */
 const daysWithGaps = (
   gaps: readonly FlowOptionGapRecord[],
   fromDay: string
@@ -64,7 +68,8 @@ const daysWithGaps = (
       utcDayOfIso(newYorkClock(gap.startTime).day),
       utcDayOfIso(fromDay)
     );
-    for (let day = first; day <= last; day += 1) days.add(isoDayOf(day));
+    for (let day = first; day <= last; day += 1)
+      if (isNyseTradingDay(day)) days.add(isoDayOf(day));
   }
   return [...days].sort();
 };

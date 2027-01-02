@@ -62,6 +62,7 @@ describe("whale view-model", () => {
     expect(WHALE_RULES_LINE).toContain("$1");
     expect(WHALE_CAUTION).toContain("can be a hedge");
     expect(WHALE_CAUTION).toContain("no trade advice");
+    expect(WHALE_CAUTION).toContain("no proven signal");
   });
 
   it.each([
@@ -136,6 +137,7 @@ describe("whale view-model", () => {
       direction: "Mixed",
       expirationDetail: "6 months or more: can lose before it gains",
       premiumDetail: "1 sweep, $300K not sweeps",
+      result: "Not checked",
       resultDetail: "Open interest not reported",
       sizeDetail: "open interest not reported",
     });

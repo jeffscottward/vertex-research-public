@@ -18,7 +18,8 @@ The option tape on `/flow` lists stored prints, one row per print. It cannot ans
 - The tape gets a **Whale** choice. It lists the contract days that pass the rules below.
 - Each row shows the next-day open interest result **where that open interest is known**. In the saved
   history it was known for 83 of 316 finished cases (see Limits).
-- The normal tape filters get `$1M+` and `30–365D`. They test single prints, not day totals.
+- The normal tape filters get `$1M+` and `30–365D`. They test single prints among the newest 200 that
+  the tape loads, not day totals.
 
 ## Non-goals
 
@@ -29,10 +30,11 @@ the view is no trade advice.
 ## Existing system
 
 The flow collector reads option prints from Quant Data during option hours and stores them in
-`flow_option_prints` for 14 days ([flow-pipeline.md](../../flow-pipeline.md)). It covers SPY, SPX, QQQ,
-NDX, IWM and NVDA, and prints of $10,000 or more. A second collector on the research machine stores
-chain snapshots three times a day for SPY, QQQ, IWM and NVDA, with about four expirations each
-(`option_chain_snapshots`).
+`flow_option_prints` for 14 days
+([live option-print tickers](../../flow-pipeline.md#live-option-print-tickers-migration-0095)). It covers SPY, SPX, QQQ,
+NDX, IWM and NVDA, and prints of $10,000 or more. A second collector stores chain snapshots with open
+interest (`option_chain_snapshots`): three times a day for SPY, QQQ and IWM, twice a day for NVDA. It
+reads up to three monthly expirations at a time: the next ones, and one of about a year.
 
 Quant Data's own flags `opening` and `volume_over_oi` describe one print. The unusual activity list
 groups flagged prints over a rolling window. Neither gives a sweep total per trade day, and neither
@@ -56,7 +58,9 @@ looks at the next day.
 
 ## Rules
 
-The rules are pure functions in `packages/api/src/flow/flow-whale-rules.ts`.
+The limits and the next-day result are pure functions in `packages/api/src/flow/flow-whale-rules.ts`.
+The SQL read adds up the sweeps and applies the same premium and time limits first. A unit test checks
+that the history test uses the same limits.
 
 |Rule|Condition|First failing value|
 |---|---|---|
@@ -85,7 +89,7 @@ From 180 days to expiration (6 months) the row says that the position can lose b
 |No data|`no_data`|`N` is not known after that close|
 |Still open|`still_open`|`N >= B + S`|
 |Gone|`gone`|`N <= B`|
-|Partly open|`partly_open`|Every value between; the row shows `(N - B) / S`|
+|Partly open|`partly_open`|Every value between; the row shows `(N - B) / S` as a whole percent from 1% to 99%|
 
 These names describe total open interest. They do not prove what the original buyer or seller did.
 
@@ -97,7 +101,7 @@ not known.
 The condition is necessary because the chain snapshots often hold an old value. Where the prints show
 a change, the chain still held the value of the day before on 659 of 4,595 contract days, and on 140 of
 206 on 2026-12-24. Such a value would read as "Gone". The condition costs little: open interest stayed
-the same on 924 of 32,774 traded contract days (2.8%). Both counts are in `results.md`.
+the same on 924 of 32,774 contract days with more than 100 stored contracts traded (2.8%). Both counts are in `results.md`.
 
 ## Method decisions
 
@@ -107,10 +111,10 @@ evidence. [kb-answers.md](kb-answers.md) has the question and the answers.
 
 |Question|Decision|Reason|
 |---|---|---|
-|Open interest between "still open" and "gone"|A separate result with the share that is left|The guide gives no rule. All six answers propose a partial state; every fixed cut was called arbitrary|
+|Open interest between "still open" and "gone"|A separate result with the share that is left|The guide gives no rule. All six answers propose a partial state; no answer has a source for a fixed cut|
 |Do blocks and splits count?|No; their premium is shown apart|Blocks are often negotiated or hedged. Four answers agree, one proposes to test both, one has no view|
 |Horizons of the history test|1, 5 and 20 trading days|All six name them|
-|Control group|Same ticker and day: all other large prints, and sweeps that only fail the open interest rule|The second group has the same premium and time rules, so it is matched on time to expiration|
+|Control group|Same ticker and day: all other large prints, and sweeps that only fail the open interest rule|The second group has the same premium and time rules, so it is matched on time to expiration. All six answers compare with prints below the rule|
 |Number of cases|No verdict below 100 dates|Our own minimum, at the low end of the answers (about 100 to several hundred)|
 
 ## Alternatives considered
@@ -119,14 +123,15 @@ evidence. [kb-answers.md](kb-answers.md) has the question and the answers.
 |---|---|
 |Filter the loaded tape in the browser|The tape loads the newest 200 prints, so day totals and the next day are missing|
 |Store graded whale rows in a table|It needs a migration and a daily job. Reading on demand is enough for 14 days; storage is part of the follow-up card|
-|Use prints only for the next day|Loses 13 of 83 known results. The task also asks to reuse the chain snapshots|
+|Use prints only for the next day|Loses 13 of 83 known results. The task asks to reuse the chain snapshots. Look at this again when the follow-up card lands|
 |Ask a vendor for open interest on each page view|Limited to saved data by the task|
 |A premium limit per ticker instead of $1,000,000|The guide gives a fixed limit; a second limit has no source|
 
 ## Interface
 
-`flow.optionWhales` (`GET /flow/option-whales`, schema `flow-option-whales.v1`). Signed-in operators and
-the read-only viewer account can call it, like `flow.optionBubbles`. API keys cannot.
+`flow.optionWhales` (`GET /flow/option-whales`, schema `flow-option-whales.v1`). Signed-in operators, the
+read-only viewer account and active guest accounts can call it, like `flow.optionBubbles`. Guests
+already read the prints that it is made of (`flow.optionPrints`). API keys cannot call it.
 
 Input: `ticker`, one of SPY, SPX, QQQ, NDX, IWM, NVDA (default SPY). `FlowOptionWhalesSchema` in
 `packages/api/src/contracts/flow.ts` is the full output contract. The fields that need an explanation:
@@ -134,7 +139,7 @@ Input: `ticker`, one of SPY, SPX, QQQ, NDX, IWM, NVDA (default SPY). `FlowOption
 |Field|Meaning|
 |---|---|
 |`fromDay`|First trade day of the read: today minus 13 calendar days. The store deletes prints after 14 days, so an older day would be incomplete|
-|`incompleteDays`|New York days with print ranges that the collector has not read yet (`flow_option_gaps`). Totals of these days can be too small, and the page says so|
+|`incompleteDays`|Trading days with print ranges that the collector has not read yet (`flow_option_gaps`). Totals of these days can be too small, and the page says so|
 |`withinOpenInterest`|Number of contract days that only failed the open interest rule|
 |`truncated`|More than 200 rows matched, or the read reached 5,000 candidates|
 |`whales[].openInterest`|`B`, or null when it is not reported|
@@ -147,8 +152,8 @@ error of the flow procedures. Without a chain repository the result uses prints 
 
 |Part|Files|
 |---|---|
-|Rules|`packages/api/src/flow/flow-whale-rules.ts`, `packages/api/src/nyse-calendar.ts` (`nextNyseTradingDay`)|
-|Reads|`packages/db/src/server/flow/options.ts` (`readWhaleCandidates`, `readOptionDayOpenInterest`), `packages/db/src/server/option-chain-snapshots.ts` (`readOpenInterest`)|
+|Rules|`packages/api/src/flow/flow-whale-rules.ts`, `packages/api/src/nyse-calendar.ts` (`nextNyseTradingDay`), `packages/api/src/flow/flow-options.ts` (`dominantSentiment`, moved from the smart money code)|
+|Reads|`packages/db/src/server/flow.ts` (types), `packages/db/src/server/flow/options.ts` (`readWhaleCandidates`, `readOptionDayOpenInterest`), `packages/db/src/server/option-chain-snapshots.ts` (`readOpenInterest`)|
 |API|`packages/api/src/contracts/flow.ts`, `packages/api/src/server/flow/flow-option-whales.ts`, `packages/api/src/server/flow.ts`, `packages/api/src/server/guest-access.ts`|
 |Page|`apps/web/src/components/portal/flow/flow-option-whales.tsx`, `apps/web/src/components/portal/flow/flow-option-tape-panel.tsx`, `apps/web/src/features/flow/option-whales-view-model.ts`, `apps/web/src/features/flow/use-option-whales.ts`, `apps/web/src/features/flow/option-tape-view-model.ts`|
 |History test|`research/backtests/whale-flow/run.py`. It repeats the rules in SQL and prints the rules version|
@@ -159,13 +164,14 @@ There is no migration and no new vendor request.
 
 - **Next-day coverage.** 233 of 316 finished whale cases have no next-day value, and 97 more contract
   days have no base. Together that is 330 of 413 (80%). The known results are no random sample, so
-  their shares are no rates for all whales. The stored GEX read cannot close this gap: it has open
-  interest per strike, summed over all expirations. Card `vertex-whale-oi-store` is the next step: read
-  the open interest per contract for the expirations of the last day's whales, and keep graded rows
-  for a later history test.
+  their shares are no rates for all whales. The cause: a whale contract often does not print again the
+  next day, and the chain collector stores a few monthly expirations only, no weekly ones, and no SPX
+  or NDX. The GEX read cannot help, because it has open interest per strike, summed over all
+  expirations. Card `vertex-whale-oi-store` is the next step: let the chain collector also read the
+  expirations of the last day's whales, and keep the raw prints that the history test needs.
 - **Small prints.** The collector stores prints of $10,000 or more. Smaller fills of a sweep are not in
   the totals.
-- **No SPX whales in the stored data.** None of the 278,020 stored SPX prints is a sweep, because SPX
+- **No SPX whales in the stored data.** None of the 278,020 SPX prints from 2026-11-06 to 2026-12-31 is a sweep, because SPX
   options trade only at Cboe. The page says so.
 - **Net number.** Open interest joins the trades of everyone. Contracts that open and close on the same
   day never show in it.
@@ -179,26 +185,30 @@ There is no migration and no new vendor request.
 
 ![Next-day results, and the difference to all other large prints](history.svg)
 
-Method, fixed before the first run:
-[README.md](../../../../research/backtests/whale-flow/README.md). All numbers:
+Method, written before the first run:
+[README.md](../../../../research/backtests/whale-flow/README.md). Two reviews found faults in the first
+version; the README lists each fix. All numbers:
 [results.md](../../../../research/backtests/whale-flow/results.md).
 
 The test covers 24 sessions from 2026-11-27 to 2026-12-31, 875,652 prints and 332 whale contracts.
 Older prints came from saved database backups. The table gives the return of the underlying in the
-trade direction, whales minus control on the same ticker and day, averaged per date.
+trade direction without the average drift of the ticker, whales minus control on the same ticker and
+day, averaged per date. Here the direction uses only the sweeps up to the print that completed the
+rules; the page uses the whole day.
 
 |Horizon|Control|Whale cases|Dates|Difference|95% interval|
 |---|---|---|---|---|---|
-|1 day|All other large prints|304|23|-0.15%|-0.60% to +0.29%|
-|1 day|Size within open interest|302|23|-0.11%|-0.63% to +0.41%|
-|5 days|All other large prints|275|19|-0.59%|-1.61% to +0.29%|
-|5 days|Size within open interest|273|19|-0.43%|-1.62% to +0.61%|
-|20 days|All other large prints|40|4|-1.01%|-2.78% to +0.76%|
-|20 days|Size within open interest|38|4|-1.31%|-2.82% to +0.21%|
+|1 day|All other large prints|304|23|-0.15%|-0.60% to +0.30%|
+|1 day|Size within open interest|302|23|-0.11%|-0.60% to +0.41%|
+|5 days|All other large prints|275|19|-0.60%|-1.55% to +0.30%|
+|5 days|Size within open interest|273|19|-0.40%|-1.55% to +0.65%|
+|20 days|All other large prints|40|4|-1.45%|-2.54% to -0.58%|
+|20 days|Size within open interest|38|4|-1.11%|-2.07% to -0.28%|
 
-One day after the signal the underlying had moved in the trade direction in 48% of the cases. Every
-interval includes zero. The verdict is **too few cases**: 23 dates, and the rule needs 100. The view
-shows no proven signal. The test can run again when the follow-up card has stored 100 dates.
+One day after the signal the underlying was ahead of its drift in the trade direction in 46% of the
+cases. Every 1-day and 5-day interval includes zero. The 20-day rows are below zero, but they rest on
+4 dates with almost the same 20 days, so they prove nothing. The verdict is **too few cases**: 23
+dates, and the rule needs 100. The view shows no proven signal, and the page says so.
 
 ## Acceptance check
 
@@ -217,8 +227,8 @@ The pull request is merged with green CI. This card deploys nothing.
 
 |Risk|Mitigation|
 |---|---|
-|The view reads like a trade signal|The caution is above the list, and the history result is in this document|
-|Slow read|The largest ticker (SPY, 240,000 stored prints in the table) takes 45 ms for the SQL totals on the production database, measured read-only on 2027-01-01|
+|The view reads like a trade signal|The caution above the list says that the history test found no proven signal|
+|Slow read|With 240,919 prints of all tickers stored, the SQL totals of SPY take 45 ms on the production database (`EXPLAIN ANALYZE`, read-only, 2027-01-01)|
 |An old chain value reads as "Gone"|The chain condition above, with tests|
 |A missing print range hides a whale|`incompleteDays` on the page|
 

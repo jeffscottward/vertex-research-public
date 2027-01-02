@@ -1,7 +1,11 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
 import {
   classifyWhale,
+  FLOW_WHALE_RULES,
+  FLOW_WHALE_RULES_VERSION,
   type FlowWhaleCandidate,
   type FlowWhaleNextDayInput,
   reportedOpenInterest,
@@ -210,4 +214,24 @@ describe("whaleNextDay", () => {
       });
     }
   );
+});
+
+describe("history test", () => {
+  it("uses the same limits and rules version as the page", () => {
+    const study = readFileSync(
+      new URL(
+        "../../../../research/backtests/whale-flow/run.py",
+        import.meta.url
+      ),
+      "utf8"
+    );
+    const constant = (name: string) =>
+      new RegExp(`^${name} = (.+)$`, "mu")
+        .exec(study)?.[1]
+        ?.replaceAll("_", "");
+    expect(constant("MIN_PREMIUM")).toBe(String(FLOW_WHALE_RULES.minPremium));
+    expect(constant("MIN_DTE")).toBe(String(FLOW_WHALE_RULES.minDte));
+    expect(constant("MAX_DTE")).toBe(String(FLOW_WHALE_RULES.maxDte));
+    expect(constant("RULES_VERSION")).toBe(`"${FLOW_WHALE_RULES_VERSION}"`);
+  });
 });

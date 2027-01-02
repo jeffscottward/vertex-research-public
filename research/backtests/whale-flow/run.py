@@ -22,6 +22,11 @@ RULES_VERSION = "flow-whale-rules.v1"
 MIN_DATES_FOR_VERDICT = 100
 TICKERS = ("SPY", "SPX", "QQQ", "NDX", "IWM", "NVDA")
 KEY = "ticker, day, expiry, strike, opt"
+# Weekday NYSE holidays of the years that the data can cover; a missing session stops the run.
+HOLIDAYS = (
+    "2026-11-26", "2026-12-25", "2027-01-01", "2027-01-18", "2027-02-15", "2027-03-26", "2027-05-31",
+    "2027-06-18", "2027-07-05", "2027-09-06", "2027-11-25", "2027-12-24",
+)
 
 
 def load(prints: str, chain: str) -> duckdb.DuckDBPyConnection:
@@ -65,12 +70,16 @@ def load(prints: str, chain: str) -> duckdb.DuckDBPyConnection:
 
 def sessions(con: duckdb.DuckDBPyConnection) -> list[dt.date]:
     """Days with prints of at least five tickers: no holidays, and no early days that hold SPY and SPX only."""
-    return [
+    days = [
         row[0]
         for row in con.execute(
             "select day from prints group by day having count(distinct ticker) >= 5 and count(*) > 1000 order by day"
         ).fetchall()
     ]
+    expected = int(np.busday_count(days[0], days[-1] + dt.timedelta(days=1), holidays=list(HOLIDAYS)))
+    if expected != len(days):
+        raise SystemExit(f"{len(days)} sessions stored, {expected} expected from {days[0]} to {days[-1]}")
+    return days
 
 
 def build_cases(con: duckdb.DuckDBPyConnection, days: list[dt.date]) -> None:
@@ -116,9 +125,7 @@ def build_cases(con: duckdb.DuckDBPyConnection, days: list[dt.date]) -> None:
               else 'large' end kind
           from graded
         )
-        select *, case kind when 'whale' then whale_signal when 'large' then large_signal
-            else sweep_signal end signal
-        from labelled
+        select * from labelled
         """
     )
     con.execute(
@@ -160,25 +167,38 @@ def next_day(con: duckdb.DuckDBPyConnection) -> None:
 
 
 def returns(con: duckdb.DuckDBPyConnection, horizon: int) -> dict[tuple[str, int, str], list[float]]:
-    """Signed percent returns per (ticker, session, kind), from the signal print to the exit close."""
+    """Signed percent returns per (ticker, session, group), from the signal print to the exit, without drift.
+
+    Groups: `whale` and `within` use the sweeps; `other` is every case that is no whale, with all prints.
+    Drift is the plain mean return of the ticker over the sample (the `other` cases, one mean per day). Without
+    this step a rising market favors the group with more bullish cases.
+    """
     rows = con.execute(
         """
         with signals as (
-          select ticker, n, kind, signal['at'] signal_at, signal['signed'] signed from cases
+          select ticker, n, 'whale' kind, whale_signal signal from cases where kind = 'whale'
+          union all select ticker, n, 'within', sweep_signal from cases where kind = 'within'
+          union all select ticker, n, 'other', large_signal from cases where kind <> 'whale'
         ), priced as (
-          select s.*, p.spot entry from signals s
+          select s.ticker, s.n, s.kind, sign(s.signal['signed']) direction, p.spot entry
+          from (select *, signal['at'] signal_at from signals) s
           asof join (select ticker, ts, spot from prints where spot > 0) p
             on p.ticker = s.ticker and p.ts <= s.signal_at
         )
-        select s.ticker, s.n, s.kind, 100 * sign(s.signed) * (c.px / s.entry - 1)
+        select s.ticker, s.n, s.kind, s.direction, 100 * (c.px / s.entry - 1)
         from priced s join closes c on c.ticker = s.ticker and c.n = s.n + ?
-        where s.signed <> 0
         """,
         [horizon],
     ).fetchall()
+    plain: dict[str, dict[int, list[float]]] = {}
+    for ticker, n, kind, _, move in rows:
+        if kind == "other":
+            plain.setdefault(ticker, {}).setdefault(n, []).append(move)
+    drift = {t: float(np.mean([np.mean(v) for v in by_day.values()])) for t, by_day in plain.items()}
     grouped: dict[tuple[str, int, str], list[float]] = {}
-    for ticker, n, kind, value in rows:
-        grouped.setdefault((ticker, n, kind), []).append(value)
+    for ticker, n, kind, direction, move in rows:
+        if direction != 0:
+            grouped.setdefault((ticker, n, kind), []).append(direction * (move - drift[ticker]))
     return grouped
 
 
@@ -189,15 +209,13 @@ def interval(values: list[float]) -> tuple[float, float]:
     return float(np.percentile(means, 2.5)), float(np.percentile(means, 97.5))
 
 
-def compare(grouped: dict, controls: tuple[str, ...]) -> dict:
+def compare(grouped: dict, control: str) -> dict:
     """Whale minus control on the same ticker and day, averaged per date."""
     by_date: dict[int, list[float]] = {}
     whales, others, control_cases = [], [], 0
     for (ticker, n, kind), values in grouped.items():
-        if kind != "whale":
-            continue
-        pool = [v for c in controls for v in grouped.get((ticker, n, c), [])]
-        if not pool:
+        pool = grouped.get((ticker, n, control), [])
+        if kind != "whale" or not pool:
             continue
         whales.extend(values)
         others.append(float(np.mean(pool)))
@@ -218,10 +236,10 @@ def after_result(con: duckdb.DuckDBPyConnection, horizon: int) -> list[tuple]:
     return con.execute(
         """
         select state, count(*), count(distinct r.n),
-          avg(100 * sign(r.signal['signed']) * (b.px / a.px - 1))
+          avg(100 * sign(r.whale_signal['signed']) * (b.px / a.px - 1))
         from results r join closes a on a.ticker = r.ticker and a.n = r.n + 1
         join closes b on b.ticker = r.ticker and b.n = r.n + 1 + ?
-        where r.signal['signed'] <> 0 and state in ('still open', 'partly open', 'gone', 'no data')
+        where r.whale_signal['signed'] <> 0 and state in ('still open', 'partly open', 'gone', 'no data')
         group by state order by count(*) desc
         """,
         [horizon],
@@ -286,7 +304,7 @@ def report(con: duckdb.DuckDBPyConnection, days: list[dt.date]) -> str:
         f"{con.execute('select count(*) from prints join days using (day)').fetchone()[0]:,}.",
         "## Cases",
         table(
-            ["Ticker", "Whales", "Open interest not reported", "Control 2: size within open interest", "Control 1: other large"],
+            ["Ticker", "Whales", "Open interest not reported", "Size within open interest (control 2)", "Other large prints"],
             [[t, *(str(count.get((t, k), 0)) for k in ("whale", "unknown", "within", "large"))] for t in TICKERS]
             + [["**All**", *(str(sum(count.get((t, k), 0) for t in TICKERS)) for k in ("whale", "unknown", "within", "large"))]],
         ),
@@ -297,19 +315,19 @@ def report(con: duckdb.DuckDBPyConnection, days: list[dt.date]) -> str:
             + [["**All**", *(str(sum(state.get((t, s), 0) for t in TICKERS)) for s in names)]],
         ),
         f"Source of the next-day open interest: option prints {sources[0]}, chain snapshots {sources[1]}.",
-        "## Move of the underlying in the trade direction",
+        "## Move of the underlying in the trade direction, without the drift of the ticker",
     ]
     rows = []
-    enough = False
+    enough, edge = False, False
     for horizon in HORIZONS:
         grouped = returns(con, horizon)
-        # Control 1 is every other large print: control 2 and the unknown group belong to it.
-        for label, controls in (("all other large prints", ("large", "within", "unknown")), ("size within open interest", ("within",))):
-            r = compare(grouped, controls)
+        for label, control in (("all other large prints", "other"), ("size within open interest", "within")):
+            r = compare(grouped, control)
             if r["cases"] == 0:
                 rows.append([f"{horizon} d", label, "0", "0", "0", "-", "-", "-", "-", "-"])
                 continue
-            enough = enough or (horizon < 20 and r["dates"] >= MIN_DATES_FOR_VERDICT)
+            if horizon < 20 and control == "other" and r["dates"] >= MIN_DATES_FOR_VERDICT:
+                enough, edge = True, edge or r["low"] > 0
             rows.append([
                 f"{horizon} d", label, str(r["cases"]), f"{r['control_cases']:,}", str(r["dates"]), number(r["whale"]),
                 f"{r['hit']:.0f}%", number(r["control"]), number(r["diff"]), f"{number(r['low'])} to {number(r['high'])}",
@@ -317,13 +335,15 @@ def report(con: duckdb.DuckDBPyConnection, days: list[dt.date]) -> str:
     parts.append(table(
         ["Horizon", "Control", "Whale cases", "Control cases", "Dates", "Whale mean", "Whale hit rate", "Control mean",
          "Difference per date", "95% interval"], rows))
-    parts.append("## After the next-day result")
+    parts.append("Control 1 (all other large prints) joins the last three columns of the table of cases.")
+    parts.append("## After the next-day result (drift included)")
     parts.append(table(
         ["Result", "Horizon", "Cases", "Dates", "Mean move in trade direction"],
         [[s.capitalize(), f"{h} d", str(c), str(d), number(v)] for h in (1, 5) for s, c, d, v in after_result(con, h)]))
     parts.append("## Checks of the open interest data")
     parts.append(data_checks(con))
-    parts.append(f"Verdict by the rule of the README: **{'read the intervals' if enough else 'too few cases'}**.")
+    verdict = "too few cases" if not enough else "edge" if edge else "no edge"
+    parts.append(f"Verdict by the rule of the README: **{verdict}**.")
     return "\n\n".join(parts) + "\n"
 
 
