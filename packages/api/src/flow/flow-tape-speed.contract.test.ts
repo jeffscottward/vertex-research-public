@@ -188,6 +188,7 @@ describe("flow-tape-speed.v1", () => {
       "offExchangeLevels",
       "optionBubbles",
       "optionPrints",
+      "optionWhales",
       "putCallRatio",
       "snapshot",
       "strikeHeatmap",

@@ -14,7 +14,7 @@ side with the options side (section "Control document").
 | --- | --- | --- | --- |
 | Ticks (time & sales) | SPY: IBKR historical ticks through `vertex-history`. ES and NQ: the streamed tape of `vertex-history` (IBKR tick-by-tick streams) | `flow_minutes` (delta, buy/sell volume, VWAP, OHLC, covered seconds, large and off-exchange prints, stacked imbalances, absorption) and `flow_events` | SPY: one fetch of the newest 1000 prints about every 6 minutes. ES and NQ: one tape read per timer run (due every 50 s), complete minutes only |
 | Depth (L2) | IBKR market depth through `vertex-history` | `flow_book` (best bid/ask, top-10 bid and ask size, book pressure) | about every minute |
-| Options flow | QuantData `order-flow/consolidated` (SPY; SPX for ES) | `flow_option_prints` (aggressor side, sweep/block, moneyness, vol > OI, opening, premium) and option events | about every 2 minutes, paged from the newest stored print; capped ranges resume in `flow_option_gaps` |
+| Options flow | QuantData `order-flow/consolidated` (SPY, QQQ, IWM, NVDA; SPX for ES, NDX for NQ) | `flow_option_prints` (aggressor side, sweep/block, moneyness, vol > OI, opening, premium) and option events | about every 2 minutes, paged from the newest stored print; capped ranges resume in `flow_option_gaps` |
 | Net drift | QuantData `net-drift` (SPY, SPX, QQQ, NDX; parts `total` and `zero_dte`) | `flow_net_drift` (per-minute signed net call and put premium and volume, price) | every 120 s per ticker: sp500 symbols on even minutes, nasdaq100 symbols on odd minutes |
 | Market premium (market-wide) | QuantData `gainers-losers` (trades >= $100,000 each) | `flow_market_premium` (session totals per ticker) and the ledger `flow_market_premium_sessions` | live about every 15 minutes while options trade on NYSE trading days; otherwise one gap-fill request per run (section "Market premium") |
 | GEX | QuantData chain + open interest, same estimate as `/charts` | `flow_gex` (regime, flip, walls, max pain, king node, DEX, 0DTE share, IV regime, basis) | about every 14 minutes |
@@ -1534,6 +1534,10 @@ so they add zero IBKR requests, zero GEX fetches, and zero net-drift fetches.
   newest prints, freshness, unread gap count, source, and per-ticker delay for all 6 tickers. The
   `/flow` page mounts `<FlowOptionTapePanel />`, and MCP exposes read-only `flow_option_prints`
   (deferred from the in-app assistant until semantic-layer evals are re-recorded).
+- **Whale view:** `flow.optionWhales` (`flow-option-whales.v1`) lists contracts with $1,000,000 or more of
+  sweeps in one day, 30 to 365 days to expiration and a sweep size above open interest, with the open
+  interest result of the next trading day. Rules, limits and the history test:
+  [whale-flow/design.md](designs/whale-flow/design.md).
 - **Deploy** (outside the [deploy blackout](../../infra/quant-vps/web/README.md#deploy-blackout)):
   1. Pause the flow timer on QuantVPS: `sudo systemctl stop vertex-flow.timer`.
   2. Apply `packages/db/migrations/0095_flow_option_tickers.sql` alone with

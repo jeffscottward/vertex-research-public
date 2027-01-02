@@ -108,6 +108,9 @@ export const formatShare = (
   missing: string = NO_VALUE
 ): string => (value === null ? missing : `${Math.round(value * 100)}%`);
 
+/** A whole number with thousands separators, e.g. 15,000. */
+export const formatWhole = (value: number): string => wholeCount.format(value);
+
 /** A plain ratio with two decimals, e.g. 0.85; null → the `missing` reason. */
 export const formatRatio = (
   value: number | null,

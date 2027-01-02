@@ -6,6 +6,7 @@ import {
   isNyseTradingDay,
   isoDayOf,
   nyseCloseMinute,
+  nextNyseTradingDay,
   previousNyseTradingDay,
   utcDay,
   weekday,
@@ -79,6 +80,14 @@ describe("isNyseEarlyClose and nyseCloseMinute", () => {
     expect(isNyseEarlyClose(utcDay(2022, 11, 24))).toBe(false);
     expect(isNyseEarlyClose(utcDay(2028, 6, 3))).toBe(true);
     expect(isNyseEarlyClose(utcDay(2026, 11, 24))).toBe(true);
+  });
+});
+
+describe("nextNyseTradingDay", () => {
+  it("skips weekends and holidays", () => {
+    expect(nextNyseTradingDay(utcDay(2026, 10, 25))).toBe("2026-11-27");
+    expect(nextNyseTradingDay(utcDay(2026, 10, 27))).toBe("2026-11-30");
+    expect(nextNyseTradingDay(utcDay(2026, 11, 31))).toBe("2027-01-04");
   });
 });
 

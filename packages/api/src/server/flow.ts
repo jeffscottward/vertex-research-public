@@ -30,6 +30,7 @@ import {
   type FlowOptionBubblesParsedInput,
   type FlowOptionPrintSymbol,
   type FlowOptionPrintsParsedInput,
+  type FlowOptionWhalesParsedInput,
   type FlowPutCallRatioInput,
   type FlowSnapshot,
   type FlowSnapshotParsedInput,
@@ -102,6 +103,7 @@ import {
   buildFlowOptionPrints,
   readFlowOptionPrintsRows,
 } from "./flow/flow-option-prints.ts";
+import { readFlowOptionWhales } from "./flow/flow-option-whales.ts";
 import {
   buildFlowPutCallRatio,
   type FlowPutCallRatioRows,
@@ -1069,6 +1071,21 @@ const optionPrints = api.flow.optionPrints
     return assemble(failures, buildFlowOptionPrints, rows);
   });
 
+const optionWhales = api.flow.optionWhales
+  .use(requireOperator)
+  .handler(async ({ context, input, errors }) => {
+    const failures = errors as unknown as Failures;
+    const flow = repositoryFor(context, failures);
+    const now = clock();
+    return await readRows(failures, () =>
+      readFlowOptionWhales(
+        { chain: context.repositories.optionChainSnapshots, flow },
+        input as FlowOptionWhalesParsedInput,
+        now
+      )
+    );
+  });
+
 const tradeBubbles = api.flow.tradeBubbles
   .use(requireOperator)
   .handler(async ({ context, input, errors }) => {
@@ -1184,6 +1201,7 @@ export const flowRouter = {
   offExchangeLevels,
   optionBubbles,
   optionPrints,
+  optionWhales,
   putCallRatio,
   snapshot,
   strikeHeatmap,

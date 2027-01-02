@@ -201,9 +201,9 @@ describe("option-tape-view-model", () => {
     expect(OPTION_TAPE_KIND_LABELS.golden).toBe("Golden");
     expect(OPTION_TAPE_SIDE_OPTIONS).toHaveLength(7);
     expect(OPTION_TAPE_SIDE_LABELS.above_ask).toBe("Above ask");
-    expect(OPTION_TAPE_MIN_PREMIUM_OPTIONS).toHaveLength(5);
+    expect(OPTION_TAPE_MIN_PREMIUM_OPTIONS).toHaveLength(6);
     expect(OPTION_TAPE_MIN_PREMIUM_LABELS[100_000]).toBe("$100K+");
-    expect(OPTION_TAPE_DTE_OPTIONS).toHaveLength(5);
+    expect(OPTION_TAPE_DTE_OPTIONS).toHaveLength(6);
     expect(OPTION_TAPE_DTE_LABELS.leaps).toBe("LEAPS (≥365D)");
   });
 
@@ -485,6 +485,21 @@ describe("option-tape-view-model", () => {
         dte: "leaps",
       })
     ).toHaveLength(1);
+
+    // 30 to 365 days, both ends included.
+    const dated = ["2026-12-22", "2026-12-23", "2027-11-23", "2027-11-24"].map(
+      (expiry) => ({
+        ...(prints[0] as (typeof prints)[number]),
+        at: "2026-11-23T15:00:00.000Z",
+        expiry,
+      })
+    );
+    expect(
+      filterOptionTapePrints(dated, {
+        ...DEFAULT_OPTION_TAPE_FILTERS,
+        dte: "30d_to_365d",
+      }).map((print) => print.expiry)
+    ).toEqual(["2026-12-23", "2027-11-23"]);
 
     // BEP and DTE formatting on rows (call = strike + price, put = strike - price, null price = "—", bad time DTE = "—").
     const rows = optionTapeRows({ ...base, prints });

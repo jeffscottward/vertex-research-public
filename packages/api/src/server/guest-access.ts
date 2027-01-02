@@ -54,6 +54,7 @@ export const GUEST_ALLOWED_PROCEDURES: ReadonlySet<string> = new Set([
   "flow.offExchangeLevels",
   "flow.optionBubbles",
   "flow.optionPrints",
+  "flow.optionWhales",
   "flow.putCallRatio",
   "flow.snapshot",
   "flow.strikeHeatmap",

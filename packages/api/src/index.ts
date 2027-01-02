@@ -329,6 +329,7 @@ export * from "./flow/flow-strike-heatmap-rules.ts";
 export * from "./flow/flow-tape-speed-rules.ts";
 export * from "./flow/flow-trade-bubbles-rules.ts";
 export * from "./flow/flow-trade-signing.ts";
+export * from "./flow/flow-whale-rules.ts";
 export * from "./generated/public-registry.ts";
 export * from "./gex-wall-drift-rules.ts";
 export {

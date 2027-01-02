@@ -2,6 +2,12 @@ import { eventIterator, oc } from "@orpc/contract";
 import { z } from "zod";
 
 import {
+  FLOW_WHALE_OI_SOURCES,
+  FLOW_WHALE_RULES_VERSION,
+  FLOW_WHALE_STATES,
+} from "../flow/flow-whale-rules.ts";
+
+import {
   FlowFailedBreaksInputSchema,
   FlowFailedBreaksSchema,
 } from "./flow-failed-breaks.ts";
@@ -2033,6 +2039,75 @@ export const FlowOptionPrintsInputSchema = z
   })
   .strict();
 
+export const FLOW_OPTION_WHALES_VERSION = "flow-option-whales.v1" as const;
+export const FLOW_OPTION_WHALES_MAX_ROWS = 200;
+
+export const FlowOptionWhalesInputSchema = z
+  .object({ ticker: z.enum(FLOW_OPTION_TICKERS).default("SPY") })
+  .strict();
+
+export const FlowOptionWhaleSchema = z
+  .object({
+    contract: text(40),
+    tradeDay: isoDate,
+    expiry: isoDate,
+    strike: finite,
+    right: z.enum(["call", "put"]),
+    dte: count,
+    sweeps: count,
+    sweepPremium: nonNegative,
+    sweepSize: count,
+    /** Blocks, splits and single prints of the same contract; they never make a whale. */
+    otherPremium: nonNegative,
+    /** Net direction of the sweep premium (Quant Data sentiment). */
+    sentiment: z.enum(FLOW_OPTION_SENTIMENTS),
+    /** Null: not reported, so the open interest rule could not be checked. */
+    openInterest: nonNegative.nullable(),
+    /** 180 days or more to expiration: the position can lose first. */
+    early: z.boolean(),
+    nextDay: z
+      .object({
+        day: isoDate,
+        state: z.enum(FLOW_WHALE_STATES),
+        openInterest: nonNegative.nullable(),
+        source: z.enum(FLOW_WHALE_OI_SOURCES).nullable(),
+        /** (next-day open interest - open interest) / sweep size. */
+        keptShare: finite.nullable(),
+      })
+      .strict(),
+  })
+  .strict();
+
+export const FlowOptionWhalesSchema = z
+  .object({
+    schemaVersion: z.literal(FLOW_OPTION_WHALES_VERSION),
+    rulesVersion: z.literal(FLOW_WHALE_RULES_VERSION),
+    asOf: timestamp,
+    ticker: z.enum(FLOW_OPTION_TICKERS),
+    /** First New York trade day that the read covers. */
+    fromDay: isoDate,
+    /** Trading days with prints that the collector has not read yet: totals can be too small. */
+    incompleteDays: z.array(isoDate).max(31),
+    /** Contract days that meet size and time, but whose sweeps stay within open interest. */
+    withinOpenInterest: count,
+    /** True when more rows exist than the response holds. */
+    truncated: z.boolean(),
+    whales: z.array(FlowOptionWhaleSchema).max(FLOW_OPTION_WHALES_MAX_ROWS),
+  })
+  .strict();
+
+const optionWhales = flow
+  .route({
+    method: "GET",
+    operationId: "flow.optionWhales",
+    path: "/flow/option-whales",
+    summary:
+      "SPY, SPX, QQQ, NDX, IWM or NVDA: contracts with $1M+ of sweeps above open interest, 30 to 365 days out, with the next day's open interest (research input)",
+    tags,
+  })
+  .input(FlowOptionWhalesInputSchema)
+  .output(FlowOptionWhalesSchema);
+
 export const FlowOptionTapeSummarySchema = z
   .object({
     ticker: z.enum(FLOW_OPTION_TICKERS),
@@ -2556,6 +2631,7 @@ export const flowContract = {
   offExchangeLevels,
   optionBubbles,
   optionPrints,
+  optionWhales,
   putCallRatio,
   snapshot,
   strikeHeatmap,
@@ -2756,3 +2832,8 @@ export type FlowOptionPrintsParsedInput = z.output<
 >;
 export type FlowOptionTapeSummary = z.infer<typeof FlowOptionTapeSummarySchema>;
 export type FlowOptionPrints = z.infer<typeof FlowOptionPrintsSchema>;
+export type FlowOptionWhalesParsedInput = z.output<
+  typeof FlowOptionWhalesInputSchema
+>;
+export type FlowOptionWhale = z.infer<typeof FlowOptionWhaleSchema>;
+export type FlowOptionWhales = z.infer<typeof FlowOptionWhalesSchema>;

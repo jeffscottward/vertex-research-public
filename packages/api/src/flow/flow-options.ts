@@ -185,6 +185,16 @@ export const oiFlags = (
 export const oiFlagsKnown = (print: OiFlagFields): boolean =>
   oiFlags(print).opening !== null;
 
+/** The larger side of bullish and bearish premium; equal sides are neutral. */
+export const dominantSentiment = (
+  bullishPremium: number,
+  bearishPremium: number
+): FlowOptionSentiment => {
+  if (bullishPremium > bearishPremium) return "bullish";
+  if (bearishPremium > bullishPremium) return "bearish";
+  return "neutral";
+};
+
 const optionKind = (print: FlowOptionPrintRow): FlowEventRow["kind"] => {
   if (print.goldenSweep) return "option_golden_sweep";
   if (print.consolidation === "sweep") return "option_sweep";

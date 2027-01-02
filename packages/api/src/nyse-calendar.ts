@@ -126,6 +126,13 @@ export const previousNyseTradingDay = (todayUtcDay: number): string => {
   return isoDayOf(day);
 };
 
+/** First NYSE trading day strictly after `afterUtcDay`, formatted as `YYYY-MM-DD`. */
+export const nextNyseTradingDay = (afterUtcDay: number): string => {
+  let day = afterUtcDay + 1;
+  while (!isNyseTradingDay(day)) day += 1;
+  return isoDayOf(day);
+};
+
 /**
  * NYSE early close (13:00 instead of 16:00 New York) on a trading day: 3 July, 24 December and
  * the day after Thanksgiving. False on a day that is not a trading day.

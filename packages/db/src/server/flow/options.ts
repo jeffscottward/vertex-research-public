@@ -5,6 +5,7 @@ import {
   eq,
   gt,
   gte,
+  inArray,
   isNotNull,
   lt,
   lte,
@@ -28,6 +29,13 @@ import {
   toGroupedDate,
 } from "./helpers.ts";
 
+const NY_PRINT_DAY = sql<string>`to_char(${flowOptionPrints.tradedAt} at time zone 'America/New_York', 'YYYY-MM-DD')`;
+// Open interest 0 means "not reported" (card vertex-flow-print-flags-oi-zero).
+const REPORTED_OPEN_INTEREST = sql<
+  number | string | null
+>`max(${flowOptionPrints.openInterest}) filter (where ${flowOptionPrints.openInterest} > 0)`;
+const IS_SWEEP = sql`(${flowOptionPrints.consolidation} = 'sweep' or ${flowOptionPrints.goldenSweep})`;
+
 export const createFlowOptionMethods = (
   database: DatabaseExecutor
 ): Pick<
@@ -40,6 +48,7 @@ export const createFlowOptionMethods = (
   | "optionGaps"
   | "readHedgingPrints"
   | "readLargeOptionPrints"
+  | "readOptionDayOpenInterest"
   | "readOptionPrintDays"
   | "readOptionPrintMinutes"
   | "readOptionPrintSlotPrices"
@@ -47,6 +56,7 @@ export const createFlowOptionMethods = (
   | "readOptionStrikeTotals"
   | "readOptionTape"
   | "readUnusualOptionActivity"
+  | "readWhaleCandidates"
 > => {
   return {
     addOptionGap: async (gap) => {
@@ -143,6 +153,38 @@ export const createFlowOptionMethods = (
           desc(flowOptionPrints.id)
         )
         .limit(limit),
+    readOptionDayOpenInterest: async (query) => {
+      if (query.expiries.length === 0 || query.strikes.length === 0) return [];
+      const rows = await database
+        .select({
+          day: NY_PRINT_DAY,
+          expiry: flowOptionPrints.expiry,
+          openInterest: REPORTED_OPEN_INTEREST,
+          right: flowOptionPrints.right,
+          strike: flowOptionPrints.strike,
+        })
+        .from(flowOptionPrints)
+        .where(
+          and(
+            eq(flowOptionPrints.symbol, query.symbol),
+            gte(flowOptionPrints.tradedAt, query.from),
+            lt(flowOptionPrints.tradedAt, query.to),
+            inArray(flowOptionPrints.expiry, [...query.expiries]),
+            inArray(flowOptionPrints.strike, [...query.strikes]),
+            gt(flowOptionPrints.openInterest, 0)
+          )
+        )
+        .groupBy(
+          NY_PRINT_DAY,
+          flowOptionPrints.expiry,
+          flowOptionPrints.strike,
+          flowOptionPrints.right
+        );
+      return rows.map((row) => ({
+        ...row,
+        openInterest: Number(row.openInterest),
+      }));
+    },
     readOptionPrintDays: async ({ symbol, from, to, limit }) => {
       const nyTimestamp = sql`(${flowOptionPrints.tradedAt} at time zone 'America/New_York')`;
       const sessionDay = sql<string>`to_char(${nyTimestamp}, 'YYYY-MM-DD')`;
@@ -488,9 +530,7 @@ export const createFlowOptionMethods = (
             ),
           expiry: flowOptionPrints.expiry,
           lastTradedAt: lastTraded,
-          openInterest: sql<
-            number | string | null
-          >`max(${flowOptionPrints.openInterest}) filter (where ${flowOptionPrints.openInterest} > 0)`,
+          openInterest: REPORTED_OPEN_INTEREST,
           premium: totalPremium.mapWith(Number),
           right: flowOptionPrints.right,
           strike: flowOptionPrints.strike,
@@ -535,6 +575,65 @@ export const createFlowOptionMethods = (
         windowEnd,
         windowStart,
       };
+    },
+    readWhaleCandidates: async (query) => {
+      const sweepPremium = sql<number>`coalesce(sum(${flowOptionPrints.premium}) filter (where ${IS_SWEEP}), 0)`;
+      const tradeDate = sql`(${flowOptionPrints.tradedAt} at time zone 'America/New_York')::date`;
+      const rows = await database
+        .select({
+          bearishPremium:
+            sql`coalesce(sum(${flowOptionPrints.premium}) filter (where ${IS_SWEEP} and ${flowOptionPrints.sentiment} = 'bearish'), 0)`.mapWith(
+              Number
+            ),
+          bullishPremium:
+            sql`coalesce(sum(${flowOptionPrints.premium}) filter (where ${IS_SWEEP} and ${flowOptionPrints.sentiment} = 'bullish'), 0)`.mapWith(
+              Number
+            ),
+          expiry: flowOptionPrints.expiry,
+          openInterest: REPORTED_OPEN_INTEREST,
+          otherPremium:
+            sql`coalesce(sum(${flowOptionPrints.premium}) filter (where not ${IS_SWEEP}), 0)`.mapWith(
+              Number
+            ),
+          right: flowOptionPrints.right,
+          strike: flowOptionPrints.strike,
+          sweepPremium: sweepPremium.mapWith(Number),
+          sweepSize:
+            sql`coalesce(sum(${flowOptionPrints.size}) filter (where ${IS_SWEEP}), 0)`.mapWith(
+              Number
+            ),
+          sweeps: sql`count(*) filter (where ${IS_SWEEP})`.mapWith(Number),
+          tradeDay: NY_PRINT_DAY,
+        })
+        .from(flowOptionPrints)
+        .where(
+          and(
+            eq(flowOptionPrints.symbol, query.symbol),
+            gte(flowOptionPrints.tradedAt, query.from),
+            lt(flowOptionPrints.tradedAt, query.to),
+            sql`${flowOptionPrints.expiry} - ${tradeDate} between ${query.minDte}::int and ${query.maxDte}::int`
+          )
+        )
+        .groupBy(
+          NY_PRINT_DAY,
+          flowOptionPrints.expiry,
+          flowOptionPrints.strike,
+          flowOptionPrints.right
+        )
+        .having(sql`${sweepPremium} >= ${query.minSweepPremium}`)
+        .orderBy(
+          desc(NY_PRINT_DAY),
+          desc(sweepPremium),
+          asc(flowOptionPrints.expiry),
+          asc(flowOptionPrints.strike),
+          asc(flowOptionPrints.right)
+        )
+        .limit(query.limit);
+      return rows.map((row) => ({
+        ...row,
+        openInterest:
+          row.openInterest === null ? null : Number(row.openInterest),
+      }));
     },
   };
 };

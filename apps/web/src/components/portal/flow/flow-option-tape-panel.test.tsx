@@ -6,6 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 const defaultOptionPrints = vi.fn();
+const defaultOptionWhales = vi.fn();
 
 vi.mock("@darkfactory/api", async () => {
   const actual = await vi.importActual<typeof ApiModule>("@darkfactory/api");
@@ -14,6 +15,7 @@ vi.mock("@darkfactory/api", async () => {
     createApiClient: vi.fn(() => ({
       flow: {
         optionPrints: defaultOptionPrints,
+        optionWhales: defaultOptionWhales,
       },
     })),
   };
@@ -34,6 +36,7 @@ afterEach(async () => {
   for (const root of roots.splice(0)) await act(async () => root.unmount());
   document.body.replaceChildren();
   defaultOptionPrints.mockReset();
+  defaultOptionWhales.mockReset();
 });
 
 const render = async (element: ReactElement) => {
@@ -155,6 +158,7 @@ describe("FlowOptionTapePanel", () => {
           windowMinutes: nextWindow,
         });
       }) as NonNullable<FlowOptionTapePanelProps["client"]>["optionPrints"],
+      optionWhales: vi.fn(),
     };
 
     const container = await render(<FlowOptionTapePanel client={client} />);
@@ -253,6 +257,7 @@ describe("FlowOptionTapePanel", () => {
         }
         return Promise.reject("unexpected-string-error");
       }) as NonNullable<FlowOptionTapePanelProps["client"]>["optionPrints"],
+      optionWhales: vi.fn(),
     };
 
     const container = await render(<FlowOptionTapePanel client={client} />);
@@ -297,6 +302,7 @@ describe("FlowOptionTapePanel", () => {
       optionPrints: optionPrints as NonNullable<
         FlowOptionTapePanelProps["client"]
       >["optionPrints"],
+      optionWhales: vi.fn(),
     };
 
     const container = await render(<FlowOptionTapePanel client={client} />);
@@ -375,7 +381,10 @@ describe("FlowOptionTapePanel", () => {
     };
     const container = await render(
       <FlowOptionTapePanel
-        client={{ optionPrints: vi.fn().mockResolvedValue(response) }}
+        client={{
+          optionPrints: vi.fn().mockResolvedValue(response),
+          optionWhales: vi.fn(),
+        }}
       />
     );
     await vi.waitFor(() => {
@@ -415,7 +424,7 @@ describe("FlowOptionTapePanel", () => {
     };
     const optionPrints = vi.fn().mockResolvedValue(response);
     const container = await render(
-      <FlowOptionTapePanel client={{ optionPrints }} />
+      <FlowOptionTapePanel client={{ optionPrints, optionWhales: vi.fn() }} />
     );
     await vi.waitFor(() => {
       expect(container.querySelectorAll("tbody tr")).toHaveLength(2);
@@ -460,5 +469,44 @@ describe("FlowOptionTapePanel", () => {
     });
     expect(container.querySelectorAll("tbody tr")).toHaveLength(2);
     expect(container.querySelector("[data-option-tape-reset]")).toBeNull();
+  });
+
+  it("switches between all prints and the whale view, and refreshes both", async () => {
+    defaultOptionPrints.mockResolvedValue(makeResponse("SPY"));
+    defaultOptionWhales.mockResolvedValue({
+      asOf: "2026-12-14T15:00:00.000Z",
+      fromDay: "2026-12-01",
+      incompleteDays: [],
+      rulesVersion: "flow-whale-rules.v1",
+      schemaVersion: "flow-option-whales.v1",
+      ticker: "SPY",
+      truncated: false,
+      whales: [],
+      withinOpenInterest: 0,
+    });
+    const container = await render(<FlowOptionTapePanel />);
+    await vi.waitFor(() => {
+      expect(container.textContent).toContain("SPY 2026-12-18 500 C");
+    });
+    expect(button(container, "All prints").getAttribute("aria-pressed")).toBe(
+      "true"
+    );
+    expect(defaultOptionWhales).not.toHaveBeenCalled();
+
+    await act(async () => button(container, "Whale").click());
+    expect(defaultOptionWhales).toHaveBeenCalledWith({ ticker: "SPY" });
+    expect(container.textContent).toContain("can be a hedge");
+    expect(container.querySelector("[data-option-tape-filters]")).toBeNull();
+    expect(
+      container.querySelector('[aria-label="Option print window"]')
+    ).toBeNull();
+
+    await act(async () => button(container, "Refresh").click());
+    expect(defaultOptionWhales).toHaveBeenCalledTimes(2);
+    expect(defaultOptionPrints).toHaveBeenCalledTimes(2);
+
+    await act(async () => button(container, "All prints").click());
+    expect(container.querySelector("[data-option-whales]")).toBeNull();
+    expect(container.textContent).toContain("SPY 2026-12-18 500 C");
   });
 });

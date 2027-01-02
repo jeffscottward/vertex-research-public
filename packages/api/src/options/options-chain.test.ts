@@ -1059,7 +1059,11 @@ describe("optionsChain source fallback", () => {
     };
     const storeFake = (
       read: OptionChainSnapshotsRepository["readSnapshot"]
-    ) => ({ ingestSnapshot: vi.fn(), readSnapshot: vi.fn(read) });
+    ) => ({
+      ingestSnapshot: vi.fn(),
+      readOpenInterest: vi.fn(async () => []),
+      readSnapshot: vi.fn(read),
+    });
     const withStore = (optionChainSnapshots?: OptionChainSnapshotsRepository) =>
       apiFor(session("operator"), {}, {
         optionChainSnapshots,

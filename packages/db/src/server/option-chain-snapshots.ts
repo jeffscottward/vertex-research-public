@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, sql } from "drizzle-orm";
 
 import {
   type OptionChainSnapshotBidAskSource,
@@ -87,10 +87,32 @@ export type OptionChainSnapshotReadResult = Readonly<{
   underlying: string;
 }>;
 
+export type OptionChainOpenInterestQuery = Readonly<{
+  expiries: readonly string[];
+  strikes: readonly number[];
+  tradingDays: readonly string[];
+  underlying: string;
+}>;
+
+export type OptionChainOpenInterestRow = Readonly<{
+  expiry: string;
+  openInterest: number;
+  right: OptionChainSnapshotRight;
+  strike: number;
+  tradingDay: string;
+}>;
+
 export interface OptionChainSnapshotsRepository {
   ingestSnapshot: (
     record: OptionChainSnapshotIngestRecord
   ) => Promise<OptionChainSnapshotIngestResult>;
+  /**
+   * Open interest above 0 of the newest snapshot that reports one, per trading day and contract, for
+   * every combination of the given days, expiries and strikes.
+   */
+  readOpenInterest: (
+    query: OptionChainOpenInterestQuery
+  ) => Promise<OptionChainOpenInterestRow[]>;
   readSnapshot: (
     query: OptionChainSnapshotReadQuery
   ) => Promise<OptionChainSnapshotReadResult>;
@@ -267,6 +289,56 @@ export const createOptionChainSnapshotsRepository = (
         underlying: record.underlying,
       };
     }),
+
+  readOpenInterest: async (query) => {
+    if (
+      query.tradingDays.length === 0 ||
+      query.expiries.length === 0 ||
+      query.strikes.length === 0
+    )
+      return [];
+    const rows = await database
+      .selectDistinctOn(
+        [
+          optionChainSnapshots.tradingDay,
+          optionChainSnapshots.expiry,
+          optionChainSnapshotQuotes.strike,
+          optionChainSnapshotQuotes.right,
+        ],
+        {
+          expiry: optionChainSnapshots.expiry,
+          openInterest: optionChainSnapshotQuotes.openInterest,
+          right: optionChainSnapshotQuotes.right,
+          strike: optionChainSnapshotQuotes.strike,
+          tradingDay: optionChainSnapshots.tradingDay,
+        }
+      )
+      .from(optionChainSnapshots)
+      .innerJoin(
+        optionChainSnapshotQuotes,
+        eq(optionChainSnapshotQuotes.snapshotId, optionChainSnapshots.id)
+      )
+      .where(
+        and(
+          eq(optionChainSnapshots.underlying, query.underlying),
+          inArray(optionChainSnapshots.tradingDay, [...query.tradingDays]),
+          inArray(optionChainSnapshots.expiry, [...query.expiries]),
+          inArray(optionChainSnapshotQuotes.strike, [...query.strikes]),
+          gt(optionChainSnapshotQuotes.openInterest, 0)
+        )
+      )
+      .orderBy(
+        asc(optionChainSnapshots.tradingDay),
+        asc(optionChainSnapshots.expiry),
+        asc(optionChainSnapshotQuotes.strike),
+        asc(optionChainSnapshotQuotes.right),
+        desc(optionChainSnapshots.snapshotAt)
+      );
+    return rows.map((row) => ({
+      ...row,
+      openInterest: Number(row.openInterest),
+    }));
+  },
 
   readSnapshot: async (query) => {
     const recentHeaders = await database

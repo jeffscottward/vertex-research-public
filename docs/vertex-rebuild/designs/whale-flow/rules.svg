@@ -1,0 +1,699 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1200 395"
+  font-family="Manrope, Public Sans, sans-serif"
+  role="img"
+  aria-label="Whale rules: three filters, then the next-day open interest result"
+>
+  <rect width="1200" height="395" rx="18" fill="#0f1216" />
+  <text
+    x="40"
+    y="46"
+    fill="#e8e6df"
+    font-size="24"
+    text-anchor="start"
+    font-weight="700"
+  >
+    From the full tape to one result per contract
+  </text>
+  <g
+    transform="translate(70.68625166586648 111.66486718845032) scale(0.7480291213053405)"
+  >
+    <path
+      d="M0 8 C8 -2 24 -2 32 8 L42 0 L42 16 L32 8 C24 18 8 18 0 8Z"
+      fill="#9aa3ad"
+    />
+  </g>
+  <g
+    transform="translate(60.146395204313336 103.96817009271388) scale(0.7507955072425374)"
+  >
+    <path
+      d="M0 8 C8 -2 24 -2 32 8 L42 0 L42 16 L32 8 C24 18 8 18 0 8Z"
+      fill="#9aa3ad"
+    />
+  </g>
+  <g
+    transform="translate(159.33415560140344 258.0949938141198) scale(0.9325813012527193)"
+  >
+    <path
+      d="M0 8 C8 -2 24 -2 32 8 L42 0 L42 16 L32 8 C24 18 8 18 0 8Z"
+      fill="#9aa3ad"
+    />
+  </g>
+  <g
+    transform="translate(68.85066283974129 202.70280171671084) scale(0.6883413217207252)"
+  >
+    <path
+      d="M0 8 C8 -2 24 -2 32 8 L42 0 L42 16 L32 8 C24 18 8 18 0 8Z"
+      fill="#9aa3ad"
+    />
+  </g>
+  <g
+    transform="translate(62.44638880709796 112.29849141062132) scale(0.6572002162894583)"
+  >
+    <path
+      d="M0 8 C8 -2 24 -2 32 8 L42 0 L42 16 L32 8 C24 18 8 18 0 8Z"
+      fill="#9aa3ad"
+    />
+  </g>
+  <g
+    transform="translate(160.57183208564786 264.0732102434681) scale(0.9533261733511618)"
+  >
+    <path
+      d="M0 8 C8 -2 24 -2 32 8 L42 0 L42 16 L32 8 C24 18 8 18 0 8Z"
+      fill="#9aa3ad"
+    />
+  </g>
+  <g
+    transform="translate(144.05821901058562 130.6214797840404) scale(0.7049249786497678)"
+  >
+    <path
+      d="M0 8 C8 -2 24 -2 32 8 L42 0 L42 16 L32 8 C24 18 8 18 0 8Z"
+      fill="#9aa3ad"
+    />
+  </g>
+  <g
+    transform="translate(121.50682831370692 243.69788886453077) scale(0.9773241789956737)"
+  >
+    <path
+      d="M0 8 C8 -2 24 -2 32 8 L42 0 L42 16 L32 8 C24 18 8 18 0 8Z"
+      fill="#9aa3ad"
+    />
+  </g>
+  <g
+    transform="translate(154.40659767695593 108.21083305333359) scale(0.85292594185994)"
+  >
+    <path
+      d="M0 8 C8 -2 24 -2 32 8 L42 0 L42 16 L32 8 C24 18 8 18 0 8Z"
+      fill="#9aa3ad"
+    />
+  </g>
+  <g
+    transform="translate(127.32118934714153 196.25029289918723) scale(0.6388950871203922)"
+  >
+    <path
+      d="M0 8 C8 -2 24 -2 32 8 L42 0 L42 16 L32 8 C24 18 8 18 0 8Z"
+      fill="#9aa3ad"
+    />
+  </g>
+  <g
+    transform="translate(101.56642538606887 108.76270352573196) scale(1.0172941819499541)"
+  >
+    <path
+      d="M0 8 C8 -2 24 -2 32 8 L42 0 L42 16 L32 8 C24 18 8 18 0 8Z"
+      fill="#9aa3ad"
+    />
+  </g>
+  <g
+    transform="translate(152.51294212406083 205.00416261328132) scale(0.7001228697866624)"
+  >
+    <path
+      d="M0 8 C8 -2 24 -2 32 8 L42 0 L42 16 L32 8 C24 18 8 18 0 8Z"
+      fill="#9aa3ad"
+    />
+  </g>
+  <g
+    transform="translate(158.15313762390923 210.19702835403723) scale(0.991158619939395)"
+  >
+    <path
+      d="M0 8 C8 -2 24 -2 32 8 L42 0 L42 16 L32 8 C24 18 8 18 0 8Z"
+      fill="#9aa3ad"
+    />
+  </g>
+  <g
+    transform="translate(150.2457314690725 196.75819881987783) scale(0.7569730215658661)"
+  >
+    <path
+      d="M0 8 C8 -2 24 -2 32 8 L42 0 L42 16 L32 8 C24 18 8 18 0 8Z"
+      fill="#9aa3ad"
+    />
+  </g>
+  <g
+    transform="translate(117.85862138469862 180.51903363159448) scale(0.6306603030608042)"
+  >
+    <path
+      d="M0 8 C8 -2 24 -2 32 8 L42 0 L42 16 L32 8 C24 18 8 18 0 8Z"
+      fill="#9aa3ad"
+    />
+  </g>
+  <g
+    transform="translate(79.66450753625607 260.64438691327035) scale(0.5716192345361243)"
+  >
+    <path
+      d="M0 8 C8 -2 24 -2 32 8 L42 0 L42 16 L32 8 C24 18 8 18 0 8Z"
+      fill="#9aa3ad"
+    />
+  </g>
+  <g
+    transform="translate(46.021859870456645 221.53365656337974) scale(0.6902166058081094)"
+  >
+    <path
+      d="M0 8 C8 -2 24 -2 32 8 L42 0 L42 16 L32 8 C24 18 8 18 0 8Z"
+      fill="#9aa3ad"
+    />
+  </g>
+  <g
+    transform="translate(109.50083333432488 188.96041808414853) scale(0.7214216327110781)"
+  >
+    <path
+      d="M0 8 C8 -2 24 -2 32 8 L42 0 L42 16 L32 8 C24 18 8 18 0 8Z"
+      fill="#9aa3ad"
+    />
+  </g>
+  <g
+    transform="translate(169.6462536423746 131.07043380999625) scale(0.7563973282036626)"
+  >
+    <path
+      d="M0 8 C8 -2 24 -2 32 8 L42 0 L42 16 L32 8 C24 18 8 18 0 8Z"
+      fill="#9aa3ad"
+    />
+  </g>
+  <g
+    transform="translate(66.34718010241153 222.859646176114) scale(0.6881524174798417)"
+  >
+    <path
+      d="M0 8 C8 -2 24 -2 32 8 L42 0 L42 16 L32 8 C24 18 8 18 0 8Z"
+      fill="#9aa3ad"
+    />
+  </g>
+  <g
+    transform="translate(86.25799809895577 246.85796300799714) scale(0.7103344516248711)"
+  >
+    <path
+      d="M0 8 C8 -2 24 -2 32 8 L42 0 L42 16 L32 8 C24 18 8 18 0 8Z"
+      fill="#9aa3ad"
+    />
+  </g>
+  <g
+    transform="translate(112.60876786584097 279.90617132143814) scale(0.6004897193589298)"
+  >
+    <path
+      d="M0 8 C8 -2 24 -2 32 8 L42 0 L42 16 L32 8 C24 18 8 18 0 8Z"
+      fill="#9aa3ad"
+    />
+  </g>
+  <g
+    transform="translate(48.00933146522286 138.0625824501406) scale(0.932581120663138)"
+  >
+    <path
+      d="M0 8 C8 -2 24 -2 32 8 L42 0 L42 16 L32 8 C24 18 8 18 0 8Z"
+      fill="#9aa3ad"
+    />
+  </g>
+  <g
+    transform="translate(120.00616976673062 139.85760566331845) scale(0.7155334976858674)"
+  >
+    <path
+      d="M0 8 C8 -2 24 -2 32 8 L42 0 L42 16 L32 8 C24 18 8 18 0 8Z"
+      fill="#9aa3ad"
+    />
+  </g>
+  <g
+    transform="translate(63.0801601545524 186.39393795573693) scale(0.5714055938910099)"
+  >
+    <path
+      d="M0 8 C8 -2 24 -2 32 8 L42 0 L42 16 L32 8 C24 18 8 18 0 8Z"
+      fill="#9aa3ad"
+    />
+  </g>
+  <g
+    transform="translate(130.6479445899974 278.1448336134828) scale(1.0273687991711726)"
+  >
+    <path
+      d="M0 8 C8 -2 24 -2 32 8 L42 0 L42 16 L32 8 C24 18 8 18 0 8Z"
+      fill="#9aa3ad"
+    />
+  </g>
+  <g transform="translate(52 160) scale(0.8)" opacity="1">
+    <path
+      d="M0 40 C10 5 70 -8 112 14 C132 24 142 26 152 12 C154 2 148 -6 142 -12 C156 -12 164 -6 166 4 C172 -6 182 -8 192 -4 C184 2 180 12 172 20 C160 48 128 66 78 66 C36 66 4 58 0 40Z"
+      fill="#6aa5d8"
+    />
+    <circle cx="30" cy="30" r="4" fill="#0f1216" />
+    <path
+      d="M6 46 C30 54 56 52 74 46"
+      stroke="#0f1216"
+      stroke-width="3"
+      fill="none"
+    />
+  </g>
+  <ellipse
+    cx="250"
+    cy="195"
+    rx="26"
+    ry="112"
+    fill="none"
+    stroke="#d9b44a"
+    stroke-width="5"
+  />
+  <line
+    x1="226"
+    x2="274"
+    y1="111"
+    y2="111"
+    stroke="#d9b44a"
+    stroke-width="1"
+    opacity=".5"
+  />
+  <line
+    x1="226"
+    x2="274"
+    y1="139"
+    y2="139"
+    stroke="#d9b44a"
+    stroke-width="1"
+    opacity=".5"
+  />
+  <line
+    x1="226"
+    x2="274"
+    y1="167"
+    y2="167"
+    stroke="#d9b44a"
+    stroke-width="1"
+    opacity=".5"
+  />
+  <line
+    x1="226"
+    x2="274"
+    y1="195"
+    y2="195"
+    stroke="#d9b44a"
+    stroke-width="1"
+    opacity=".5"
+  />
+  <line
+    x1="226"
+    x2="274"
+    y1="223"
+    y2="223"
+    stroke="#d9b44a"
+    stroke-width="1"
+    opacity=".5"
+  />
+  <line
+    x1="226"
+    x2="274"
+    y1="251"
+    y2="251"
+    stroke="#d9b44a"
+    stroke-width="1"
+    opacity=".5"
+  />
+  <line
+    x1="226"
+    x2="274"
+    y1="279"
+    y2="279"
+    stroke="#d9b44a"
+    stroke-width="1"
+    opacity=".5"
+  />
+  <text
+    x="250"
+    y="340"
+    fill="#d9b44a"
+    font-size="19"
+    text-anchor="middle"
+    font-weight="700"
+  >
+    $1M+
+  </text>
+  <text
+    x="250"
+    y="364"
+    fill="#9aa3ad"
+    font-size="15"
+    text-anchor="middle"
+    font-weight="500"
+  >
+    sweeps, one day
+  </text>
+  <ellipse
+    cx="420"
+    cy="195"
+    rx="26"
+    ry="112"
+    fill="none"
+    stroke="#d9b44a"
+    stroke-width="5"
+  />
+  <line
+    x1="396"
+    x2="444"
+    y1="111"
+    y2="111"
+    stroke="#d9b44a"
+    stroke-width="1"
+    opacity=".5"
+  />
+  <line
+    x1="396"
+    x2="444"
+    y1="139"
+    y2="139"
+    stroke="#d9b44a"
+    stroke-width="1"
+    opacity=".5"
+  />
+  <line
+    x1="396"
+    x2="444"
+    y1="167"
+    y2="167"
+    stroke="#d9b44a"
+    stroke-width="1"
+    opacity=".5"
+  />
+  <line
+    x1="396"
+    x2="444"
+    y1="195"
+    y2="195"
+    stroke="#d9b44a"
+    stroke-width="1"
+    opacity=".5"
+  />
+  <line
+    x1="396"
+    x2="444"
+    y1="223"
+    y2="223"
+    stroke="#d9b44a"
+    stroke-width="1"
+    opacity=".5"
+  />
+  <line
+    x1="396"
+    x2="444"
+    y1="251"
+    y2="251"
+    stroke="#d9b44a"
+    stroke-width="1"
+    opacity=".5"
+  />
+  <line
+    x1="396"
+    x2="444"
+    y1="279"
+    y2="279"
+    stroke="#d9b44a"
+    stroke-width="1"
+    opacity=".5"
+  />
+  <text
+    x="420"
+    y="340"
+    fill="#d9b44a"
+    font-size="19"
+    text-anchor="middle"
+    font-weight="700"
+  >
+    30–365
+  </text>
+  <text
+    x="420"
+    y="364"
+    fill="#9aa3ad"
+    font-size="15"
+    text-anchor="middle"
+    font-weight="500"
+  >
+    days to expiration
+  </text>
+  <ellipse
+    cx="590"
+    cy="195"
+    rx="26"
+    ry="112"
+    fill="none"
+    stroke="#d9b44a"
+    stroke-width="5"
+  />
+  <line
+    x1="566"
+    x2="614"
+    y1="111"
+    y2="111"
+    stroke="#d9b44a"
+    stroke-width="1"
+    opacity=".5"
+  />
+  <line
+    x1="566"
+    x2="614"
+    y1="139"
+    y2="139"
+    stroke="#d9b44a"
+    stroke-width="1"
+    opacity=".5"
+  />
+  <line
+    x1="566"
+    x2="614"
+    y1="167"
+    y2="167"
+    stroke="#d9b44a"
+    stroke-width="1"
+    opacity=".5"
+  />
+  <line
+    x1="566"
+    x2="614"
+    y1="195"
+    y2="195"
+    stroke="#d9b44a"
+    stroke-width="1"
+    opacity=".5"
+  />
+  <line
+    x1="566"
+    x2="614"
+    y1="223"
+    y2="223"
+    stroke="#d9b44a"
+    stroke-width="1"
+    opacity=".5"
+  />
+  <line
+    x1="566"
+    x2="614"
+    y1="251"
+    y2="251"
+    stroke="#d9b44a"
+    stroke-width="1"
+    opacity=".5"
+  />
+  <line
+    x1="566"
+    x2="614"
+    y1="279"
+    y2="279"
+    stroke="#d9b44a"
+    stroke-width="1"
+    opacity=".5"
+  />
+  <text
+    x="590"
+    y="340"
+    fill="#d9b44a"
+    font-size="19"
+    text-anchor="middle"
+    font-weight="700"
+  >
+    size &gt; OI
+  </text>
+  <text
+    x="590"
+    y="364"
+    fill="#9aa3ad"
+    font-size="15"
+    text-anchor="middle"
+    font-weight="500"
+  >
+    above open interest
+  </text>
+  <g transform="translate(349.09267738843556 263.5788146580722) scale(0.6)">
+    <path
+      d="M0 8 C8 -2 24 -2 32 8 L42 0 L42 16 L32 8 C24 18 8 18 0 8Z"
+      fill="#9aa3ad"
+    />
+  </g>
+  <g transform="translate(306.09125151759844 156.23943486413492) scale(0.6)">
+    <path
+      d="M0 8 C8 -2 24 -2 32 8 L42 0 L42 16 L32 8 C24 18 8 18 0 8Z"
+      fill="#9aa3ad"
+    />
+  </g>
+  <g transform="translate(362.96040541808736 234.03830963602377) scale(0.6)">
+    <path
+      d="M0 8 C8 -2 24 -2 32 8 L42 0 L42 16 L32 8 C24 18 8 18 0 8Z"
+      fill="#9aa3ad"
+    />
+  </g>
+  <g transform="translate(329.62566086413256 260.92933877647704) scale(0.6)">
+    <path
+      d="M0 8 C8 -2 24 -2 32 8 L42 0 L42 16 L32 8 C24 18 8 18 0 8Z"
+      fill="#9aa3ad"
+    />
+  </g>
+  <g transform="translate(342.2306282878117 240.86844811172043) scale(0.6)">
+    <path
+      d="M0 8 C8 -2 24 -2 32 8 L42 0 L42 16 L32 8 C24 18 8 18 0 8Z"
+      fill="#9aa3ad"
+    />
+  </g>
+  <g transform="translate(322.6046152194126 140.6264327693983) scale(0.6)">
+    <path
+      d="M0 8 C8 -2 24 -2 32 8 L42 0 L42 16 L32 8 C24 18 8 18 0 8Z"
+      fill="#9aa3ad"
+    />
+  </g>
+  <g transform="translate(331.64853436887057 131.8300202489464) scale(0.6)">
+    <path
+      d="M0 8 C8 -2 24 -2 32 8 L42 0 L42 16 L32 8 C24 18 8 18 0 8Z"
+      fill="#9aa3ad"
+    />
+  </g>
+  <g transform="translate(327.8980780834599 263.89017958510476) scale(0.6)">
+    <path
+      d="M0 8 C8 -2 24 -2 32 8 L42 0 L42 16 L32 8 C24 18 8 18 0 8Z"
+      fill="#9aa3ad"
+    />
+  </g>
+  <g transform="translate(497.8784337519512 111.50343461433033) scale(0.6)">
+    <path
+      d="M0 8 C8 -2 24 -2 32 8 L42 0 L42 16 L32 8 C24 18 8 18 0 8Z"
+      fill="#9aa3ad"
+    />
+  </g>
+  <g transform="translate(480.6878315753275 137.13072701119282) scale(0.6)">
+    <path
+      d="M0 8 C8 -2 24 -2 32 8 L42 0 L42 16 L32 8 C24 18 8 18 0 8Z"
+      fill="#9aa3ad"
+    />
+  </g>
+  <g transform="translate(525.0247404892813 168.03588270805508) scale(0.6)">
+    <path
+      d="M0 8 C8 -2 24 -2 32 8 L42 0 L42 16 L32 8 C24 18 8 18 0 8Z"
+      fill="#9aa3ad"
+    />
+  </g>
+  <g transform="translate(650 165) scale(0.85)" opacity="1">
+    <path
+      d="M0 40 C10 5 70 -8 112 14 C132 24 142 26 152 12 C154 2 148 -6 142 -12 C156 -12 164 -6 166 4 C172 -6 182 -8 192 -4 C184 2 180 12 172 20 C160 48 128 66 78 66 C36 66 4 58 0 40Z"
+      fill="#6aa5d8"
+    />
+    <circle cx="30" cy="30" r="4" fill="#0f1216" />
+    <path
+      d="M6 46 C30 54 56 52 74 46"
+      stroke="#0f1216"
+      stroke-width="3"
+      fill="none"
+    />
+  </g>
+  <path d="M830 195 h60" stroke="#e8e6df" stroke-width="3" />
+  <path d="M890 185 l16 10 l-16 10Z" fill="#e8e6df" />
+  <text
+    x="866"
+    y="176"
+    fill="#9aa3ad"
+    font-size="15"
+    text-anchor="middle"
+    font-weight="500"
+  >
+    next day
+  </text>
+  <rect
+    x="950"
+    y="80"
+    width="54"
+    height="230"
+    rx="10"
+    fill="#1a2027"
+    stroke="#2a313a"
+  />
+  <rect x="950" y="80" width="54" height="62" rx="10" fill="#4fb286" />
+  <rect x="950" y="142" width="54" height="106" fill="#d9b44a" opacity=".85" />
+  <rect x="950" y="248" width="54" height="62" rx="10" fill="#d0655f" />
+  <text
+    x="1020"
+    y="118"
+    fill="#4fb286"
+    font-size="19"
+    text-anchor="start"
+    font-weight="700"
+  >
+    Still open
+  </text>
+  <text
+    x="1020"
+    y="138"
+    fill="#9aa3ad"
+    font-size="14"
+    text-anchor="start"
+    font-weight="500"
+  >
+    15,000 or more
+  </text>
+  <text
+    x="1020"
+    y="190"
+    fill="#d9b44a"
+    font-size="19"
+    text-anchor="start"
+    font-weight="700"
+  >
+    Partly open
+  </text>
+  <text
+    x="1020"
+    y="210"
+    fill="#9aa3ad"
+    font-size="14"
+    text-anchor="start"
+    font-weight="500"
+  >
+    9,000 = 40% left
+  </text>
+  <text
+    x="1020"
+    y="280"
+    fill="#d0655f"
+    font-size="19"
+    text-anchor="start"
+    font-weight="700"
+  >
+    Gone
+  </text>
+  <text
+    x="1020"
+    y="300"
+    fill="#9aa3ad"
+    font-size="14"
+    text-anchor="start"
+    font-weight="500"
+  >
+    5,000 or less
+  </text>
+  <text
+    x="940"
+    y="340"
+    fill="#9aa3ad"
+    font-size="15"
+    text-anchor="start"
+    font-weight="500"
+  >
+    Open interest 5,000,
+  </text>
+  <text
+    x="940"
+    y="360"
+    fill="#9aa3ad"
+    font-size="15"
+    text-anchor="start"
+    font-weight="500"
+  >
+    sweep size 10,000
+  </text>
+</svg>

@@ -77,6 +77,7 @@ const createDouble = (
         operation.groupBy = columns;
         return chain;
       },
+      having: () => chain,
       limit: (count: number) => {
         operation.limit = count;
         return chain;
@@ -2261,6 +2262,73 @@ describe("createFlowRepository.readUnusualOptionActivity", () => {
       volume: null,
       volumeOverOi: null,
     });
+  });
+});
+
+describe("createFlowRepository whale reads", () => {
+  const window = {
+    from: new Date("2026-12-01T05:00:00.000Z"),
+    symbol: "SPY" as const,
+    to: new Date("2026-12-15T00:00:00.000Z"),
+  };
+
+  it("maps candidate rows and keeps a missing open interest as null", async () => {
+    const candidate = {
+      bearishPremium: 0,
+      bullishPremium: 2_000_000,
+      expiry: "2027-03-19",
+      openInterest: "5000",
+      otherPremium: 0,
+      right: "call",
+      strike: 700,
+      sweepPremium: 2_000_000,
+      sweepSize: 10_000,
+      sweeps: 1,
+      tradeDay: "2026-12-10",
+    };
+    const double = createDouble([
+      [candidate, { ...candidate, openInterest: null, strike: 701 }],
+    ]);
+    const result = await createFlowRepository(
+      double.database
+    ).readWhaleCandidates({
+      ...window,
+      limit: 7,
+      maxDte: 365,
+      minDte: 30,
+      minSweepPremium: 1_000_000,
+    });
+    expect(result.map((row) => row.openInterest)).toEqual([5000, null]);
+    expect(double.operations[0]?.limit).toBe(7);
+    expect(whereOf(double.operations[0]).params).toEqual(
+      expect.arrayContaining(["SPY", 30, 365])
+    );
+  });
+
+  it("reads open interest per day and sends no query without contracts", async () => {
+    const double = createDouble([
+      [
+        {
+          day: "2026-12-11",
+          expiry: "2027-03-19",
+          openInterest: "15000",
+          right: "call",
+          strike: 700,
+        },
+      ],
+    ]);
+    const repository = createFlowRepository(double.database);
+    const query = { ...window, expiries: ["2027-03-19"], strikes: [700] };
+    await expect(
+      repository.readOptionDayOpenInterest({ ...query, expiries: [] })
+    ).resolves.toEqual([]);
+    await expect(
+      repository.readOptionDayOpenInterest({ ...query, strikes: [] })
+    ).resolves.toEqual([]);
+    expect(double.operations).toHaveLength(0);
+    await expect(
+      repository.readOptionDayOpenInterest(query)
+    ).resolves.toMatchObject([{ day: "2026-12-11", openInterest: 15_000 }]);
   });
 });
 
