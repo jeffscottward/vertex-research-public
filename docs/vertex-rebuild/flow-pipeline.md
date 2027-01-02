@@ -939,9 +939,10 @@ recorded under SPY in `flow_samples`, like `market_premium`. Code:
 
 1. **Find.** For each NYSE trading day of the last 13 calendar days before today that holds no row,
    it applies the whale rules (`flow-whale-rules.v1`) to the stored prints and adds the whale
-   contracts to `flow_whale_contracts` as `waiting`. A day with unread print ranges
-   (`flow_option_gaps`) waits for them at most 5 days. Contracts without a reported open interest on
-   the trade day are not stored.
+   contracts to `flow_whale_contracts` as `waiting`. The collector reads the last prints of a day at the
+   start of the next session. So a day counts as finished when every ticker has a print of a later day
+   and no unread range of that day (`flow_option_gaps`), or after 5 days. Contracts without a reported
+   open interest on the trade day are not stored.
 2. **Grade.** It takes up to 4 waiting contracts whose check day is here (from 09:30 New York on the
    check day itself) and sends one `open-interest-over-time` request for each: ticker, expiration and
    strike. The answer holds the count of every session, so a late run loses nothing. The result comes
@@ -950,9 +951,9 @@ recorded under SPY in `flow_samples`, like `market_premium`. Code:
 |Case|What happens|
 |---|---|
 |The history count of the trade day differs from the open interest on the prints|The history is not used; the row keeps both numbers|
-|The check-day count equals the trade-day count|It counts only after the history holds a later session, because the vendor can still show the old number|
-|The check day is missing or 0|The contract is asked again after 3 hours; from 10 days after the check day the row ends as `no_data`, or with the count of the prints|
-|The request fails (timeout, HTTP 5xx, 401, 403, 429, unknown shape)|The sample is `unavailable`, and the contract goes to the end of the line. A failure never ends the wait|
+|The check-day count equals the trade-day count, or the trade day has no count|It counts only after the history holds a later session, because the vendor can still show the old number|
+|The check day is missing or 0, or QuantData answers HTTP 422 (no data)|The contract is asked again after 3 hours; from 10 days after the check day the row ends as `no_data`, or with the count of the prints|
+|The request fails (timeout, every HTTP error except 422, unknown shape)|The sample is `unavailable`, and the contract goes to the end of the line. A failure never ends the wait|
 |The QuantData budget or a cooldown holds the request back|The run stops; nothing is counted as an attempt|
 
 `flow_whale_contracts` has one row per ticker, trade day, expiration, strike and right: the sweep sums,
@@ -1607,8 +1608,9 @@ table.
    it, and that `flow_samples_check` lists `whale_oi`.
 4. Deploy the app with `infra/quant-vps/web/restart-when-idle.sh`.
 5. Run one dry-run tick. The line `SPY whale_oi` must report contracts that were found, asked and
-   graded. This is the first live answer of `open-interest-over-time`; "unexpected shape" means that
-   the answer differs from the QuantData reference, and then nothing is stored.
+   graded, and the counts of one contract: the history count of the trade day must equal the count of
+   the prints. This is the first live answer of `open-interest-over-time`; HTTP 400 or "unexpected
+   shape" means that the endpoint differs from the QuantData reference, and then nothing is graded.
 6. Start the timer: `systemctl start vertex-flow.timer`. The first runs store and grade the last 13
    days (about 130 contracts, about 3 hours). Run the query of the section "Whale open interest".
 7. Rollback: deploy the previous app; it runs on the migrated database and leaves the table alone.

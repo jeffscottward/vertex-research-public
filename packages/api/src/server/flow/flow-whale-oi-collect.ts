@@ -1,7 +1,7 @@
-// What: the whale_oi source of flow.collect. After a trading day ends it stores the whale contracts
-// of that day (flow_whale_contracts), and from the next session on it reads the open interest of
-// each one from the daily history of Quant Data and stores the result. One request holds every
-// session of a contract, so a late run loses nothing.
+// What: the whale_oi source of flow.collect. When the prints of a trading day are complete, at the
+// start of the next session, it stores the whale contracts of that day (flow_whale_contracts). Then
+// it reads the open interest of each one from the daily history of Quant Data and stores the
+// result. One request holds every session of a contract, so a late run loses nothing.
 // Research only: nothing here places, changes or cancels orders. Doc: docs/vertex-rebuild/flow-pipeline.md.
 import type {
   FlowRepository,
@@ -10,7 +10,10 @@ import type {
   FlowWhaleContractRecord,
 } from "@darkfactory/db/server";
 
-import { FLOW_OPTION_PRINT_SYMBOLS } from "../../contracts/flow.ts";
+import {
+  FLOW_OPTION_PRINT_SYMBOLS,
+  type FlowOptionPrintSymbol,
+} from "../../contracts/flow.ts";
 import {
   type ContractOpenInterestHistory,
   contractOpenInterestRequest,
@@ -55,8 +58,8 @@ const WHALE_OI_FROM_MINUTE = 9 * 60 + 30;
 export const WHALE_OI_RETRY_SECONDS = 3 * 3600;
 /** From this many days after the check day an answer without a count is the final result. */
 export const WHALE_OI_GIVE_UP_DAYS = 10;
-/** A day with print ranges still to read waits at most this many days for them. */
-export const WHALE_GAP_WAIT_DAYS = 5;
+/** A day whose prints are not read to the end waits at most this many days for them. */
+export const WHALE_PRINT_WAIT_DAYS = 5;
 const CACHE_TTL_MS = 60_000;
 
 export type WhaleOpenInterestDeps = Readonly<{
@@ -73,6 +76,24 @@ type Clock = ReturnType<typeof newYorkClock>;
 const daysBetween = (from: string, to: string): number =>
   utcDayOfIso(to) - utcDayOfIso(from);
 
+/**
+ * The days on which prints of a symbol can still be missing. The last prints of a day are read at the
+ * start of the next session, so a day is complete when a print of a later day is stored and no range
+ * is left to read.
+ */
+const unreadDays = async (
+  repository: FlowRepository,
+  symbol: FlowOptionPrintSymbol,
+  days: Iterable<string>
+): Promise<string[]> => {
+  const newest = await repository.newestOptionPrintAt(symbol);
+  const newestDay = newest === null ? "" : newYorkClock(newest).day;
+  const gaps = await repository.optionGaps(symbol);
+  return [...days].filter(
+    (day) => day >= newestDay || daysWithGaps(gaps, day).includes(day)
+  );
+};
+
 /** The whale contracts of every finished trading day that holds no stored contract yet. */
 const findWhales = async (
   { now, repository }: WhaleOpenInterestDeps,
@@ -86,12 +107,12 @@ const findWhales = async (
     if (isNyseTradingDay(day) && !stored.has(isoDayOf(day)))
       missing.add(isoDayOf(day));
   const [first] = missing;
-  // A day without one whale contract stays missing and is read again: six short queries per run.
+  // A day without one whale contract stays missing and is read again: a few short queries per run.
   if (first === undefined) return [];
   const whales: FlowWhaleContractRecord[] = [];
   for (const symbol of FLOW_OPTION_PRINT_SYMBOLS) {
-    for (const day of daysWithGaps(await repository.optionGaps(symbol), first))
-      if (daysBetween(day, today) < WHALE_GAP_WAIT_DAYS) missing.delete(day);
+    for (const day of await unreadDays(repository, symbol, missing))
+      if (daysBetween(day, today) < WHALE_PRINT_WAIT_DAYS) missing.delete(day);
     const candidates = await repository.readWhaleCandidates({
       from: newYorkTime(first, 0),
       limit: FLOW_WHALE_CANDIDATE_LIMIT,
@@ -163,12 +184,14 @@ const gradeWhale = (
   clock: Clock,
   now: Date
 ): FlowWhaleAttemptRecord => {
-  const read = whaleHistoryCounts(history, row.tradeDay);
-  // An answer without a session does not remove a count that an earlier answer gave.
-  const counts = {
-    nextOpenInterest: read.nextOpenInterest ?? row.historyNextOpenInterest,
-    tradeDayOpenInterest: read.tradeDayOpenInterest ?? row.historyOpenInterest,
-  };
+  // An answer without any session does not remove the counts of an earlier answer.
+  const counts =
+    history.size === 0
+      ? {
+          nextOpenInterest: row.historyNextOpenInterest,
+          tradeDayOpenInterest: row.historyOpenInterest,
+        }
+      : whaleHistoryCounts(history, row.tradeDay);
   const next = whaleNextDay({
     chainOpenInterest: null,
     chainTradeDayOpenInterest: null,
@@ -206,13 +229,9 @@ const gradeWhale = (
   };
 };
 
-/** A refused request (4xx) is an answer without data; HTTP 422 is "data-unavailable". */
+/** HTTP 422 is "data-unavailable". Every other refusal is a failure, also a request that is wrong. */
 const answeredWithoutData = (result: QuantDataResult): boolean =>
-  !result.ok &&
-  result.reason === "http" &&
-  result.httpStatus !== undefined &&
-  result.httpStatus >= 400 &&
-  result.httpStatus < 500;
+  !result.ok && result.httpStatus === 422;
 
 /** Requests that left no mark at Quant Data: held back by the budget, a cooldown or the quota. */
 const notSent = (result: QuantDataResult): boolean =>

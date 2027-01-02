@@ -60,15 +60,15 @@ Other choices:
   only the stored whale rows.
 - **0 means not reported**, as in the Whale view. A contract that was closed completely ends as
   "No data".
-- **A day without whale contracts** is read again on each run until it is 13 days old. That costs six
-  short queries.
+- **A day without whale contracts** is read again on each run until it is 13 days old. That costs a
+  few short queries per ticker.
 
 ## Acceptance check
 
 |Check|Evidence|
 |---|---|
 |Prints become stored whales, the history grades them, the view shows the result, a graded row does not change, wrong rows are refused, the rollback works|`tests/integration/database/flow-whale-contracts.test.ts` on real Postgres|
-|Other base, unchanged count, missing count, give-up, each kind of failure, budget, dry run, unread print ranges|`packages/api/src/server/flow/flow-whale-oi-collect.test.ts`|
+|Other base, unchanged count, missing count, give-up, each kind of failure, budget, dry run, prints of a day that are not complete|`packages/api/src/server/flow/flow-whale-oi-collect.test.ts`|
 |Order of prints, history and chain|`packages/api/src/flow/flow-whale-rules.test.ts`|
 |Request and answer as in the vendor's reference|`packages/api/src/flow/flow-contract-open-interest.test.ts`|
 |The history test uses the stored counts|`research/backtests/whale-flow/test_run.py`|

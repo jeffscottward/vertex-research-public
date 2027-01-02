@@ -288,6 +288,33 @@ describe("whaleHistoryCounts", () => {
     expect(counts([...same, ["2026-12-14", 5000]]).nextOpenInterest).toBe(5000);
   });
 
+  it.each([
+    ["is missing", []],
+    ["is 0", [["2026-12-10", 0]]],
+  ] as [string, [string, number][]][])(
+    "waits for a later session when the trade-day count %s",
+    (_what, tradeDay) => {
+      const entries: [string, number][] = [...tradeDay, ["2026-12-11", 5000]];
+      expect(counts(entries)).toEqual({
+        nextOpenInterest: null,
+        tradeDayOpenInterest: null,
+      });
+      expect(counts([...entries, ["2026-12-14", 6000]]).nextOpenInterest).toBe(
+        5000
+      );
+    }
+  );
+
+  it("reads a check-day count of 0 as not reported", () => {
+    expect(
+      counts([
+        ["2026-12-10", 5000],
+        ["2026-12-11", 0],
+        ["2026-12-14", 0],
+      ]).nextOpenInterest
+    ).toBeNull();
+  });
+
   it("has no counts without the sessions", () => {
     expect(counts([["2026-12-09", 1]])).toEqual({
       nextOpenInterest: null,

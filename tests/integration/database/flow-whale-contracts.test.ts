@@ -99,6 +99,28 @@ const clientWith = (
   };
 };
 
+/** A small print of every option ticker: the day before it is then complete. */
+const sessionStart = (at: Date): FlowOptionPrintRecord[] =>
+  (
+    [
+      ["SPY", "SPY"],
+      ["ES", "SPX"],
+      ["QQQ", "QQQ"],
+      ["NQ", "NDX"],
+      ["IWM", "IWM"],
+      ["NVDA", "NVDA"],
+    ] as const
+  ).map(([symbol, ticker]) =>
+    sweep(`${ticker}-${at.getTime()}`, {
+      premium: 10_000,
+      size: 10,
+      strike: 1,
+      symbol,
+      ticker,
+      tradedAt: at,
+    })
+  );
+
 describe("flow whale contracts on real Postgres", { concurrent: false }, () => {
   beforeAll(async () => {
     testDatabase = await createPostgresTestDatabase();
@@ -143,6 +165,11 @@ describe("flow whale contracts on real Postgres", { concurrent: false }, () => {
     const collect = (client: QuantDataClient, now: Date) =>
       collectWhaleOpenInterest({ client, dryRun: false, now, repository });
 
+    // Five tickers have no print of Friday yet, so the last prints of Thursday can be missing.
+    await expect(collect(friday, FRIDAY)).resolves.toMatchObject({
+      message: "0 whale contracts found, 0 asked, 0 graded",
+    });
+    await repository.insertOptionPrints(sessionStart(FRIDAY));
     await expect(collect(friday, FRIDAY)).resolves.toMatchObject({
       message: "4 whale contracts found, 4 asked, 2 graded",
       status: "ok",
@@ -177,6 +204,9 @@ describe("flow whale contracts on real Postgres", { concurrent: false }, () => {
       710: { "2026-12-10": 500, "2026-12-11": 500, "2026-12-14": 500 },
       740: { "2026-12-11": 500, "2026-12-14": 700 },
     });
+    await repository.insertOptionPrints(
+      sessionStart(new Date(MONDAY.getTime() - 60_000))
+    );
     // The whale of Friday was never asked, so it comes first.
     await expect(collect(monday, MONDAY)).resolves.toMatchObject({
       message: "1 whale contracts found, 3 asked, 2 graded",

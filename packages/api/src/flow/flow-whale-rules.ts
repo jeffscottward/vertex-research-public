@@ -170,19 +170,20 @@ export type FlowWhaleHistoryCounts = Readonly<{
 }>;
 
 /**
- * The trade-day and check-day counts of one contract from its daily open interest history. A
- * check-day count equal to the trade-day count is left out until the history holds a later session:
- * the vendor can still show the old count on the morning of the check day.
+ * The trade-day and check-day counts of one contract from its daily open interest history; 0 is not
+ * reported. The vendor can still show the old count on the morning of the check day. So a check-day
+ * count is left out until the history holds a later session, unless the trade day has a count and
+ * the two differ.
  */
 export const whaleHistoryCounts = (
   history: ReadonlyMap<string, number>,
   tradeDay: string
 ): FlowWhaleHistoryCounts => {
   const checkDay = whaleCheckDay(tradeDay);
-  const tradeDayOpenInterest = history.get(tradeDay) ?? null;
-  const next = history.get(checkDay) ?? null;
+  const tradeDayOpenInterest = reportedOpenInterest(history.get(tradeDay));
+  const next = reportedOpenInterest(history.get(checkDay));
   const settled =
-    next !== tradeDayOpenInterest ||
+    (tradeDayOpenInterest !== null && next !== tradeDayOpenInterest) ||
     [...history.keys()].some((session) => session > checkDay);
   return { nextOpenInterest: settled ? next : null, tradeDayOpenInterest };
 };

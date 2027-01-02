@@ -9,7 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { QuantDataClient, QuantDataResult } from "../quantdata-client.ts";
 import {
   collectWhaleOpenInterest,
-  WHALE_GAP_WAIT_DAYS,
+  WHALE_PRINT_WAIT_DAYS,
   WHALE_OI_GIVE_UP_DAYS,
   WHALE_OI_RETRY_SECONDS,
   type WhaleOpenInterestDeps,
@@ -83,17 +83,32 @@ const setup = (
     candidates?: FlowWhaleCandidateRecord[];
     days?: string[];
     gaps?: FlowOptionGapRecord[];
+    /** The newest stored NVDA print; the other tickers always have a print of the present day. */
+    newestNvda?: Date | null;
     print?: number;
     result?: QuantDataResult;
     waiting?: FlowWhaleContractRecord[];
   } = {}
 ) => {
-  const { candidates, days, gaps, print, result, waiting, ...overrides } =
-    options;
+  const {
+    candidates,
+    days,
+    gaps,
+    newestNvda,
+    print,
+    result,
+    waiting,
+    ...overrides
+  } = options;
+  const now = overrides.now ?? FRI_1000;
   const request = vi.fn<QuantDataClient["request"]>(async () => result ?? GOOD);
   const repository = {
     insertWhaleContracts: vi.fn<FlowRepository["insertWhaleContracts"]>(
       async (rows) => rows.length
+    ),
+    newestOptionPrintAt: vi.fn<FlowRepository["newestOptionPrintAt"]>(
+      async (symbol) =>
+        symbol === "NVDA" && newestNvda !== undefined ? newestNvda : now
     ),
     optionGaps: vi.fn<FlowRepository["optionGaps"]>(async (symbol) =>
       symbol === "SPY" ? (gaps ?? []) : []
@@ -196,24 +211,30 @@ describe("collectWhaleOpenInterest: finding whales", () => {
     expect(repository.readWhaleCandidates).not.toHaveBeenCalled();
   });
 
-  it("waits for unread print ranges of a day, but not for ever", async () => {
-    const gaps: FlowOptionGapRecord[] = [
-      {
-        createdAt: FRI_1000,
-        endTime: new Date("2026-12-10T19:00:00.000Z"),
-        startTime: new Date("2026-12-10T18:00:00.000Z"),
-        symbol: "SPY",
-      },
-    ];
-    const held = setup({ candidates: [candidate()], gaps });
+  // The last prints of Thursday are read at the start of the Friday session.
+  const range: FlowOptionGapRecord = {
+    createdAt: FRI_1000,
+    endTime: new Date("2026-12-10T19:00:00.000Z"),
+    startTime: new Date("2026-12-10T18:00:00.000Z"),
+    symbol: "SPY",
+  };
+  it.each([
+    ["a print range is unread", { gaps: [range] }],
+    [
+      "one ticker has no later print yet",
+      { newestNvda: new Date("2026-12-10T20:58:00.000Z") },
+    ],
+    ["one ticker has no print at all", { newestNvda: null }],
+  ])("holds a day back while %s, but not for ever", async (_why, state) => {
+    const held = setup({ candidates: [candidate()], ...state });
     await held.run();
     expect(held.repository.insertWhaleContracts).toHaveBeenCalledWith([]);
     const late = setup({
       candidates: [candidate()],
-      gaps,
+      ...state,
       now: new Date(
         Date.parse("2026-12-10T17:00:00.000Z") +
-          WHALE_GAP_WAIT_DAYS * 86_400_000
+          WHALE_PRINT_WAIT_DAYS * 86_400_000
       ),
     });
     await late.run();
@@ -312,6 +333,42 @@ describe("collectWhaleOpenInterest: next-day open interest", () => {
     });
   });
 
+  it("does not take back a count that it held back before", async () => {
+    // First answer: no trade-day count, and the check day can still show the old one.
+    const first = setup({
+      result: answer({ "2026-12-10": 0, "2026-12-11": 5000 }),
+      waiting: [waitingRow()],
+    });
+    await first.run();
+    const stored = first.attempt();
+    expect(stored).toMatchObject({
+      historyNextOpenInterest: null,
+      state: "waiting",
+    });
+    const second = setup({
+      result: answer({ "2026-12-10": 5000, "2026-12-11": 5000 }),
+      waiting: [waitingRow(stored)],
+    });
+    await second.run();
+    expect(second.attempt()).toMatchObject({
+      historyNextOpenInterest: null,
+      state: "waiting",
+    });
+  });
+
+  it("does not end the wait on a history count of 0", async () => {
+    const { attempt, run } = setup({
+      print: 15_000,
+      result: answer({ "2026-12-10": 5000, "2026-12-11": 0 }),
+      waiting: [waitingRow()],
+    });
+    await run();
+    expect(attempt()).toMatchObject({
+      historyNextOpenInterest: null,
+      state: "waiting",
+    });
+  });
+
   it("keeps waiting while the history counts another base", async () => {
     const { attempt, run } = setup({
       result: answer({ "2026-12-10": 4000, "2026-12-11": 14_000 }),
@@ -350,6 +407,8 @@ describe("collectWhaleOpenInterest: next-day open interest", () => {
 
 describe("collectWhaleOpenInterest: failures", () => {
   it.each([
+    ["a request that is wrong", failure("http", 400)],
+    ["an unknown address", failure("http", 404)],
     ["a server error", failure("http", 503)],
     ["a lost connection", failure("http")],
     ["a refused key", failure("auth_failed", 401)],
