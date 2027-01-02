@@ -1534,6 +1534,10 @@ so they add zero IBKR requests, zero GEX fetches, and zero net-drift fetches.
   newest prints, freshness, unread gap count, source, and per-ticker delay for all 6 tickers. The
   `/flow` page mounts `<FlowOptionTapePanel />`, and MCP exposes read-only `flow_option_prints`
   (deferred from the in-app assistant until semantic-layer evals are re-recorded).
+- **Whale view:** `flow.optionWhales` (`flow-option-whales.v1`) lists contracts with $1,000,000 or more of
+  sweeps in one day, 30 to 365 days to expiration and a sweep size above open interest, with the open
+  interest result of the next trading day. Rules, limits and the history test:
+  [whale-flow/design.md](designs/whale-flow/design.md).
 - **Deploy** (outside the [deploy blackout](../../infra/quant-vps/web/README.md#deploy-blackout)):
   1. Pause the flow timer on QuantVPS: `sudo systemctl stop vertex-flow.timer`.
   2. Apply `packages/db/migrations/0095_flow_option_tickers.sql` alone with

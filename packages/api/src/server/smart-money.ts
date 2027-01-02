@@ -16,6 +16,7 @@ import {
   MARKET_PREMIUM_FILTER_PROFILE,
   MARKET_PREMIUM_MIN_SESSION_TICKERS,
 } from "../flow/flow-market-premium.ts";
+import { dominantSentiment } from "../flow/flow-options.ts";
 import { isMarketPremiumSessionOpen } from "../openbb-overdue.ts";
 import type { ApiContext } from "./context.ts";
 import { MARKET_PREMIUM_HISTORY_DAYS } from "./flow/flow-market-premium-collect.ts";
@@ -188,15 +189,6 @@ const UNUSUAL_SOURCE =
   "QuantData order-flow/consolidated (stored option prints for SPY, SPX, QQQ, NDX, IWM, NVDA): contracts flagged unusual or with volume above open interest, sorted by total premium";
 const UNUSUAL_DELAY =
   "QuantData, intraday: stored by flow.collect during options hours; window anchors to the newest stored print";
-
-const dominantSentiment = (
-  bullishPremium: number,
-  bearishPremium: number
-): "bullish" | "bearish" | "neutral" => {
-  if (bullishPremium > bearishPremium) return "bullish";
-  if (bearishPremium > bullishPremium) return "bearish";
-  return "neutral";
-};
 
 const unusualActivity = api.smartMoney.unusualActivity
   .use(requireOperator)

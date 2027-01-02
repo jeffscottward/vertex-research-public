@@ -90,6 +90,7 @@ const createMemoryRepository = (): OptionChainSnapshotsRepository => {
       };
     }),
 
+    readOpenInterest: vi.fn(async () => []),
     readSnapshot: vi.fn(async (query: OptionChainSnapshotReadQuery) => {
       const allForSymbol = [...snapshots.values()]
         .filter((row) => row.underlying === query.underlying)
@@ -426,6 +427,7 @@ describe("optionsChain snapshot procedures", () => {
       ingestSnapshot: vi.fn(async () => {
         throw new Error("connection terminated");
       }),
+      readOpenInterest: vi.fn(async () => []),
       readSnapshot: vi.fn(async () => {
         throw new Error("connection terminated");
       }),

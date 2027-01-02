@@ -439,6 +439,12 @@ const fakeRepository = (
     readTapeAudits: vi.fn<FlowRepository["readTapeAudits"]>(async () => []),
     readTapeSecondBubbles: vi.fn(async () => []),
     readTapeSeconds: vi.fn(async () => []),
+    readOptionDayOpenInterest: vi.fn<
+      FlowRepository["readOptionDayOpenInterest"]
+    >(async () => []),
+    readWhaleCandidates: vi.fn<FlowRepository["readWhaleCandidates"]>(
+      async () => []
+    ),
     readUnusualOptionActivity: vi.fn<
       FlowRepository["readUnusualOptionActivity"]
     >(async () => ({ rows: [], windowEnd: null, windowStart: null })),

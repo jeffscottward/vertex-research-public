@@ -303,6 +303,7 @@ const REVIEWED_READS: readonly string[] = [
   "flow.offExchangeLevels",
   "flow.optionBubbles",
   "flow.optionPrints",
+  "flow.optionWhales",
   "flow.putCallRatio",
   "flow.snapshot",
   "flow.strikeHeatmap",

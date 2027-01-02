@@ -157,6 +157,12 @@ const fakeRepository = (overrides: Partial<FlowRepository> = {}) =>
     readTapeAudits: vi.fn(async () => []),
     readTapeSecondBubbles: vi.fn(async () => []),
     readTapeSeconds: vi.fn(async () => []),
+    readOptionDayOpenInterest: vi.fn<
+      FlowRepository["readOptionDayOpenInterest"]
+    >(async () => []),
+    readWhaleCandidates: vi.fn<FlowRepository["readWhaleCandidates"]>(
+      async () => []
+    ),
     readUnusualOptionActivity: vi.fn<
       FlowRepository["readUnusualOptionActivity"]
     >(async () => ({ rows: [], windowEnd: null, windowStart: null })),
@@ -2500,6 +2506,21 @@ describe("flow.optionPrints", () => {
     expect(isAgentApiKeyProcedurePath(["flow", "optionPrints"])).toBe(true);
     expect(AGENT_API_KEY_READ_PROCEDURES.has("flow.optionPrints")).toBe(true);
     expect(isAgentViewerReadProcedure(["flow", "optionPrints"])).toBe(true);
+  });
+});
+
+describe("flow.optionWhales", () => {
+  it("returns flow-option-whales.v1 to a signed-in viewer, not to API keys", async () => {
+    const out = await clientFor(fakeRepository()).optionWhales({
+      ticker: "QQQ",
+    });
+    expect(out).toMatchObject({
+      schemaVersion: "flow-option-whales.v1",
+      ticker: "QQQ",
+      whales: [],
+    });
+    expect(isAgentViewerReadProcedure(["flow", "optionWhales"])).toBe(true);
+    expect(isAgentApiKeyProcedurePath(["flow", "optionWhales"])).toBe(false);
   });
 });
 

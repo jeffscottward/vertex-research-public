@@ -27,6 +27,12 @@ export const OPTION_TAPE_TICKERS: readonly FlowOptionTicker[] =
 export const OPTION_TAPE_WINDOWS = [15, 60, 390] as const;
 export type OptionTapeWindowMinutes = (typeof OPTION_TAPE_WINDOWS)[number];
 
+/** The tape shows every stored print, or the whale contracts (flow.optionWhales). */
+export const OPTION_TAPE_VIEWS = ["prints", "whale"] as const;
+export type OptionTapeView = (typeof OPTION_TAPE_VIEWS)[number];
+export const OPTION_TAPE_VIEW_LABELS: Readonly<Record<OptionTapeView, string>> =
+  { prints: "All prints", whale: "Whale" };
+
 export const OPTION_TAPE_HEADERS = [
   "Time (ET)",
   "Contract",
@@ -75,7 +81,7 @@ export const OPTION_TAPE_SIDE_OPTIONS = [
 export type OptionTapeSideFilter = (typeof OPTION_TAPE_SIDE_OPTIONS)[number];
 
 export const OPTION_TAPE_MIN_PREMIUM_OPTIONS = [
-  0, 50_000, 100_000, 250_000, 500_000,
+  0, 50_000, 100_000, 250_000, 500_000, 1_000_000,
 ] as const;
 export type OptionTapeMinPremium =
   (typeof OPTION_TAPE_MIN_PREMIUM_OPTIONS)[number];
@@ -85,6 +91,7 @@ export const OPTION_TAPE_DTE_OPTIONS = [
   "0dte",
   "7d",
   "30d",
+  "30d_to_365d",
   "leaps",
 ] as const;
 export type OptionTapeDteFilter = (typeof OPTION_TAPE_DTE_OPTIONS)[number];
@@ -156,6 +163,7 @@ export const OPTION_TAPE_MIN_PREMIUM_LABELS: Readonly<
   100000: "$100K+",
   250000: "$250K+",
   500000: "$500K+",
+  1000000: "$1M+",
 };
 
 export const OPTION_TAPE_DTE_LABELS: Readonly<
@@ -164,6 +172,7 @@ export const OPTION_TAPE_DTE_LABELS: Readonly<
   "0dte": "0DTE",
   "7d": "≤7D",
   "30d": "≤30D",
+  "30d_to_365d": "30–365D",
   all: "All DTE",
   leaps: "LEAPS (≥365D)",
 };
@@ -320,6 +329,7 @@ const matchesDte = (
   if (filter === "0dte") return dte === 0;
   if (filter === "7d") return dte <= 7;
   if (filter === "30d") return dte <= 30;
+  if (filter === "30d_to_365d") return dte >= 30 && dte <= 365;
   return dte >= 365;
 };
 

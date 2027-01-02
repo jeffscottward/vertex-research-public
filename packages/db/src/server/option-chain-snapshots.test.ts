@@ -37,6 +37,7 @@ const createDouble = (outcomes: Array<readonly Record<string, unknown>[]>) => {
         operation.table = table;
         return chain;
       },
+      innerJoin: () => chain,
       limit: (limit: number) => {
         operation.limit = limit;
         return chain;
@@ -67,12 +68,14 @@ const createDouble = (outcomes: Array<readonly Record<string, unknown>[]>) => {
     delete: (table: unknown) => Record<string, unknown>;
     insert: (table: unknown) => Record<string, unknown>;
     select: () => Record<string, unknown>;
+    selectDistinctOn: () => Record<string, unknown>;
     transaction: <T>(fn: (tx: MockClient) => Promise<T>) => Promise<T>;
   }
   const client: MockClient = {
     delete: (table: unknown) => builder({ kind: "delete", table }),
     insert: (table: unknown) => builder({ kind: "insert", table }),
     select: () => builder({ kind: "select" }),
+    selectDistinctOn: () => builder({ kind: "select" }),
     transaction: async <T>(fn: (tx: MockClient) => Promise<T>) => fn(client),
   };
 
@@ -372,5 +375,34 @@ describe("optionChainSnapshots repository", () => {
       underlying: "QQQ",
     });
     expect(atResult.snapshotAt).toEqual(SNAPSHOT_AT);
+  });
+
+  it("reads open interest per contract and sends no query without contracts", async () => {
+    const query = {
+      expiries: ["2027-01-15"],
+      strikes: [500],
+      tradingDays: ["2026-11-20"],
+      underlying: "QQQ",
+    };
+    const double = createDouble([
+      [
+        {
+          expiry: "2027-01-15",
+          openInterest: 9000,
+          right: "call",
+          strike: 500,
+          tradingDay: "2026-11-20",
+        },
+      ],
+    ]);
+    const repository = createOptionChainSnapshotsRepository(double.db);
+    for (const empty of ["expiries", "strikes", "tradingDays"] as const)
+      await expect(
+        repository.readOpenInterest({ ...query, [empty]: [] })
+      ).resolves.toEqual([]);
+    expect(double.operations).toHaveLength(0);
+    await expect(repository.readOpenInterest(query)).resolves.toMatchObject([
+      { openInterest: 9000, tradingDay: "2026-11-20" },
+    ]);
   });
 });

@@ -295,6 +295,52 @@ export type FlowOptionStrikeTotalsQuery = Readonly<{
   /** ISO date (YYYY-MM-DD), inclusive. */
   minExpiry: string;
 }>;
+export type FlowWhaleCandidatesQuery = Readonly<{
+  symbol: FlowOptionPrintSymbolValue;
+  /** Inclusive. */
+  from: Date;
+  /** Exclusive. */
+  to: Date;
+  /** Smallest sum of sweep premium of one contract on one New York day, inclusive. */
+  minSweepPremium: number;
+  /** Calendar days from the New York trade day to the expiration, both inclusive. */
+  minDte: number;
+  maxDte: number;
+  limit: number;
+}>;
+/** One contract on one New York trade day; `sweep*` fields cover sweeps and golden sweeps only. */
+export type FlowWhaleCandidateRecord = Readonly<{
+  tradeDay: string;
+  expiry: string;
+  strike: number;
+  right: "call" | "put";
+  sweeps: number;
+  sweepPremium: number;
+  sweepSize: number;
+  bullishPremium: number;
+  bearishPremium: number;
+  /** Premium of blocks, splits and single prints. */
+  otherPremium: number;
+  /** Largest open interest above 0 on the prints of that day; null when none reports one. */
+  openInterest: number | null;
+}>;
+export type FlowOptionDayOpenInterestQuery = Readonly<{
+  symbol: FlowOptionPrintSymbolValue;
+  /** Inclusive. */
+  from: Date;
+  /** Exclusive. */
+  to: Date;
+  expiries: readonly string[];
+  strikes: readonly number[];
+}>;
+/** Largest open interest above 0 per contract and New York day. */
+export type FlowOptionDayOpenInterestRecord = Readonly<{
+  day: string;
+  expiry: string;
+  strike: number;
+  right: "call" | "put";
+  openInterest: number;
+}>;
 export type FlowPruneTable =
   | "flow_samples"
   | "flow_minutes"
@@ -489,6 +535,17 @@ export type FlowRepository = Readonly<{
   readOptionStrikeTotals: (
     query: FlowOptionStrikeTotalsQuery
   ) => Promise<FlowOptionStrikeTotalRecord[]>;
+  /**
+   * Contract days whose sweeps reach a premium within an expiration range, newest trade day first,
+   * then largest sweep premium (candidates of the whale rules; the open interest rule is not applied).
+   */
+  readWhaleCandidates: (
+    query: FlowWhaleCandidatesQuery
+  ) => Promise<FlowWhaleCandidateRecord[]>;
+  /** Open interest per contract and New York day, for every pair of the given expiries and strikes. */
+  readOptionDayOpenInterest: (
+    query: FlowOptionDayOpenInterestQuery
+  ) => Promise<FlowOptionDayOpenInterestRecord[]>;
   /** Full-window aggregates plus up to `limit` newest option prints for a symbol in [from, to]. */
   readOptionTape: (
     query: FlowOptionTapeQuery
