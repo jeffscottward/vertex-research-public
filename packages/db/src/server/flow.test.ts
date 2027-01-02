@@ -18,6 +18,7 @@ import {
   flowTapeGaps,
   flowTapeSecondBubbles,
   flowTapeSeconds,
+  flowWhaleContracts,
 } from "../schema/index.ts";
 import type { DatabaseExecutor } from "./client.ts";
 import { isUndefinedTableError } from "./flow/helpers.ts";
@@ -123,6 +124,7 @@ const createDouble = (
     delete: (table: unknown) => builder({ kind: "delete", table }),
     insert: (table: unknown) => builder({ kind: "insert", table }),
     select: (columns?: unknown) => builder({ columns, kind: "select" }),
+    selectDistinct: (columns?: unknown) => builder({ columns, kind: "select" }),
     selectDistinctOn: (on: unknown[], columns?: unknown) =>
       builder({ columns, groupBy: on, kind: "select" }),
     update: (table: unknown) => builder({ kind: "update", table }),
@@ -147,6 +149,7 @@ describe("createFlowRepository insert-once writers", () => {
     ["insertEvents", flowEvents],
     ["insertGex", flowGex],
     ["insertOptionPrints", flowOptionPrints],
+    ["insertWhaleContracts", flowWhaleContracts],
   ] as const;
 
   for (const [method, table] of cases) {
@@ -1105,18 +1108,13 @@ describe("createFlowRepository.latestSamples", () => {
       [],
       [],
       [gexLast],
-      [],
-      [],
-      [],
-      [],
-      [],
     ]);
     const repository = createFlowRepository(double.database);
     await expect(repository.latestSamples("SPY")).resolves.toEqual({
       latest: [tickLast, gexLast],
       latestOk: [tickOk],
     });
-    expect(double.operations).toHaveLength(12);
+    expect(double.operations).toHaveLength(14);
     const params = double.operations.map(
       (operation) => whereOf(operation).params
     );
@@ -1133,6 +1131,8 @@ describe("createFlowRepository.latestSamples", () => {
       ["SPY", "net_drift", "ok"],
       ["SPY", "market_premium"],
       ["SPY", "market_premium", "ok"],
+      ["SPY", "whale_oi"],
+      ["SPY", "whale_oi", "ok"],
     ]);
     for (const operation of double.operations) {
       expect(operation.table).toBe(flowSamples);
@@ -2329,6 +2329,76 @@ describe("createFlowRepository whale reads", () => {
     await expect(
       repository.readOptionDayOpenInterest(query)
     ).resolves.toMatchObject([{ day: "2026-12-11", openInterest: 15_000 }]);
+  });
+});
+
+describe("createFlowRepository stored whale contracts", () => {
+  const key = {
+    expiry: "2027-03-19",
+    right: "call" as const,
+    strike: 700,
+    ticker: "SPY" as const,
+    tradeDay: "2026-12-10",
+  };
+
+  it("lists the stored trade days", async () => {
+    const double = createDouble([
+      [{ tradeDay: "2026-12-09" }, { tradeDay: "2026-12-10" }],
+    ]);
+    await expect(
+      createFlowRepository(double.database).whaleContractDays("2026-12-01")
+    ).resolves.toEqual(["2026-12-09", "2026-12-10"]);
+    expect(whereOf(double.operations[0]).params).toEqual(["2026-12-01"]);
+  });
+
+  it("reads the rows of a ticker and the waiting rows", async () => {
+    const double = createDouble([[key], [key]]);
+    const repository = createFlowRepository(double.database);
+    await expect(
+      repository.readWhaleContracts({ from: "2026-12-01", ticker: "SPY" })
+    ).resolves.toEqual([key]);
+    await expect(
+      repository.waitingWhaleContracts({
+        checkDayTo: "2026-12-11",
+        limit: 4,
+        triedBefore: TO,
+      })
+    ).resolves.toEqual([key]);
+    expect(whereOf(double.operations[0]).params).toEqual(["SPY", "2026-12-01"]);
+    expect(whereOf(double.operations[1]).params).toEqual([
+      "waiting",
+      "2026-12-11",
+      TO.toISOString(),
+    ]);
+    expect(double.operations[1]?.limit).toBe(4);
+  });
+
+  it("writes an attempt to the waiting row only and counts it", async () => {
+    const double = createDouble([[]]);
+    const values = {
+      gradedAt: TO,
+      historyNextOpenInterest: 15_000,
+      historyOpenInterest: 5000,
+      lastAttemptAt: TO,
+      lastMessage: "history",
+      nextOpenInterest: 15_000,
+      nextSource: "history" as const,
+      state: "still_open" as const,
+    };
+    await createFlowRepository(double.database).recordWhaleAttempt({
+      ...key,
+      ...values,
+    });
+    const [operation] = double.operations;
+    expect(operation).toMatchObject({ kind: "update", set: values });
+    expect(whereOf(operation).params).toEqual([
+      "SPY",
+      "2026-12-10",
+      "2027-03-19",
+      700,
+      "call",
+      "waiting",
+    ]);
   });
 });
 

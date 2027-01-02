@@ -19,8 +19,8 @@ export const FLOW_WHALE_RULES = {
   minPremium: 1_000_000,
 } as const;
 
-/** Where the next-day open interest was read; prints win over the chain. */
-export const FLOW_WHALE_OI_SOURCES = ["prints", "chain"] as const;
+/** Where the next-day open interest was read, best first: prints, daily history, chain. */
+export const FLOW_WHALE_OI_SOURCES = ["prints", "history", "chain"] as const;
 export type FlowWhaleOiSource = (typeof FLOW_WHALE_OI_SOURCES)[number];
 
 export const FLOW_WHALE_STATES = [
@@ -86,6 +86,12 @@ export type FlowWhaleNextDayInput = Readonly<{
   clock: Readonly<{ day: string; minute: number }>;
   /** Regular close of the option session in New York minutes (16:15 = 975). */
   closeMinute: number;
+  /**
+   * The stored counts of the daily open interest history (flow_whale_contracts) for the next
+   * trading day and for the trade day.
+   */
+  historyOpenInterest: number | null;
+  historyTradeDayOpenInterest: number | null;
   openInterest: number | null;
   /** Open interest on the contract's own prints of the next trading day. */
   printOpenInterest: number | null;
@@ -106,9 +112,11 @@ export type FlowWhaleNextDay = Readonly<{
  * Result of the next trading day. At base + size or more the position is still open; at the base or
  * less it is gone; between the two it is partly open and `keptShare` says how much is left.
  *
- * The chain is used only when its trade-day value equals the base and its next-day value differs.
- * On many days a chain snapshot still holds the open interest of an earlier day, and such a value
- * would read as "gone".
+ * The daily history and the chain are used only when their trade-day value equals the base: that
+ * proves that both count the same day. The next-day value of the chain must also differ from the
+ * base. On many days a chain snapshot still holds the open interest of an earlier day, and such a
+ * value would read as "gone". The history needs no such rule here, because an unchanged count is
+ * stored only after a later session arrived (`whaleHistoryCounts`).
  */
 export const whaleNextDay = (
   input: FlowWhaleNextDayInput
@@ -119,7 +127,11 @@ export const whaleNextDay = (
   const chain = reportedOpenInterest(input.chainOpenInterest);
   const chainIsCurrent =
     base !== null && input.chainTradeDayOpenInterest === base && chain !== base;
-  const next = print ?? (chainIsCurrent ? chain : null);
+  const history =
+    base !== null && input.historyTradeDayOpenInterest === base
+      ? reportedOpenInterest(input.historyOpenInterest)
+      : null;
+  const next = print ?? history ?? (chainIsCurrent ? chain : null);
   if (base === null || next === null) {
     const closed =
       input.clock.day > day ||
@@ -130,7 +142,7 @@ export const whaleNextDay = (
       day,
       keptShare: null,
       openInterest: next,
-      // The chain counts only against a base, so a value without one came from the prints.
+      // History and chain count only against a base, so a value without one came from the prints.
       source: next === null ? null : "prints",
       // Without a base no later value can answer the question, so the row does not wait.
       state: base !== null && !closed ? "waiting" : "no_data",
@@ -141,7 +153,8 @@ export const whaleNextDay = (
     day,
     keptShare,
     openInterest: next,
-    source: print === null ? "chain" : "prints",
+    source:
+      print === null ? (history === null ? "chain" : "history") : "prints",
     state:
       next >= base + input.sweepSize
         ? "still_open"
@@ -149,4 +162,28 @@ export const whaleNextDay = (
           ? "gone"
           : "partly_open",
   };
+};
+
+export type FlowWhaleHistoryCounts = Readonly<{
+  nextOpenInterest: number | null;
+  tradeDayOpenInterest: number | null;
+}>;
+
+/**
+ * The trade-day and check-day counts of one contract from its daily open interest history; 0 is not
+ * reported. The vendor can still show the old count on the morning of the check day. So a check-day
+ * count is left out until the history holds a later session, unless the trade day has a count and
+ * the two differ.
+ */
+export const whaleHistoryCounts = (
+  history: ReadonlyMap<string, number>,
+  tradeDay: string
+): FlowWhaleHistoryCounts => {
+  const checkDay = whaleCheckDay(tradeDay);
+  const tradeDayOpenInterest = reportedOpenInterest(history.get(tradeDay));
+  const next = reportedOpenInterest(history.get(checkDay));
+  const settled =
+    (tradeDayOpenInterest !== null && next !== tradeDayOpenInterest) ||
+    [...history.keys()].some((session) => session > checkDay);
+  return { nextOpenInterest: settled ? next : null, tradeDayOpenInterest };
 };

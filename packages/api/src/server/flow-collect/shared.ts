@@ -47,6 +47,8 @@ export const FLOW_DUE_SECONDS: Readonly<Record<FlowSource, number>> = {
    * limit (410 s).
    */
   ticks: 350,
+  /** About every 5 minutes: FLOW_WHALE_OI_REQUESTS contracts per run grade a day in an hour. */
+  whale_oi: 290,
 };
 /**
  * The streamed tape of a symbol is due again this many seconds after its last read. The timer runs
@@ -142,6 +144,8 @@ export const FLOW_QUANTDATA_CALLER_RESERVE = 6;
 export const FLOW_GEX_REQUESTS_PER_RUN = 3;
 /** One net drift read per symbol sends two requests: total and zero_dte. */
 export const FLOW_NET_DRIFT_REQUESTS_PER_SYMBOL = 2;
+/** Whale contracts of one run (one request each); the largest stored day has about 40. */
+export const FLOW_WHALE_OI_REQUESTS = 4;
 /** QuantData worst case of one source for one symbol; a source with less free starts is skipped. */
 export const FLOW_QUANTDATA_SOURCE_MAX: Readonly<
   Partial<Record<FlowSource, number>>
@@ -150,6 +154,7 @@ export const FLOW_QUANTDATA_SOURCE_MAX: Readonly<
   market_premium: 1,
   net_drift: FLOW_NET_DRIFT_REQUESTS_PER_SYMBOL,
   options: FLOW_OPTION_RUN_PAGES_MAX,
+  whale_oi: FLOW_WHALE_OI_REQUESTS,
 };
 
 /** The IBKR history window of vertex-history: 6 requests per 120 s. */

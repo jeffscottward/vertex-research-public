@@ -15,6 +15,7 @@ import {
   type FlowIndexOptionTicker,
   type FlowOptionPrintSymbol,
   type FlowSampleStatus,
+  type FlowSessionSource,
   type FlowSnapshot,
   type FlowSnapshotSource,
   type FlowSource,
@@ -51,7 +52,7 @@ import { newYorkParts } from "../gex-context.ts";
  * calendar, or null for ES and NQ ticks and depth (CME Globex hours).
  */
 const nyseWindowOf = (
-  source: Exclude<FlowSource, "market_premium">,
+  source: FlowSessionSource,
   symbol: FlowOptionPrintSymbol
 ): readonly [number, number] | null => {
   if (source === "net_drift") return [9 * 60 + 30, 16 * 60 + 20];
@@ -82,8 +83,8 @@ export const flowSessionOpen = (
   symbol: FlowOptionPrintSymbol,
   now: Date
 ): boolean => {
-  // Market premium keeps its own live window and gap fill (flow-market-premium-collect.ts).
-  if (source === "market_premium") return true;
+  // These sources keep their own windows (flow-market-premium-collect.ts, flow-whale-oi-collect.ts).
+  if (source === "market_premium" || source === "whale_oi") return true;
   const parts = newYorkParts(now);
   const weekdayName = parts["weekday"];
   const minutes = Number(parts["hour"]) * 60 + Number(parts["minute"]);
@@ -112,6 +113,7 @@ export const FLOW_STALE_SECONDS: Readonly<Record<FlowSource, number>> = {
   net_drift: FLOW_SOURCE_METADATA.net_drift.maxAgeSeconds,
   options: FLOW_SOURCE_METADATA.options.maxAgeSeconds,
   ticks: FLOW_SOURCE_METADATA.ticks.maxAgeSeconds,
+  whale_oi: FLOW_SOURCE_METADATA.whale_oi.maxAgeSeconds,
 };
 /**
  * Stale limit of the streamed tape: the collector reads it every minute, so three missed reads

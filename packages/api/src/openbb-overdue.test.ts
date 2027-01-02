@@ -15,10 +15,10 @@ import {
   formatOverdueAlertMessage,
   formatOverdueRecoveryMessage,
   isMarketPremiumSessionOpen,
-  NON_PREMIUM_FLOW_SOURCES,
   nyWallTimeUtcMs,
   OPENBB_MONITORED_OVERDUE_KEYS,
   type OverdueJobRunInput,
+  SESSION_FLOW_SOURCES,
   sourceKeyOf,
   tradingDayDeadline,
 } from "./openbb-overdue.ts";
@@ -292,13 +292,13 @@ describe("evaluateOpenbbSources", () => {
           },
         ],
         samples: {
-          latest: NON_PREMIUM_FLOW_SOURCES.map((source) => ({
+          latest: SESSION_FLOW_SOURCES.map((source) => ({
             at: new Date("2026-11-23T15:59:00.000Z"),
             message: null,
             source,
             status: "ok",
           })),
-          latestOk: NON_PREMIUM_FLOW_SOURCES.map((source) => ({
+          latestOk: SESSION_FLOW_SOURCES.map((source) => ({
             at: new Date("2026-11-23T15:59:00.000Z"),
             message: null,
             source,

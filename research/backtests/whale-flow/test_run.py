@@ -51,6 +51,30 @@ def study(folder: Path, daily: float, skip: dt.date | None = None, cut: dt.date 
     return con
 
 
+def check_history(folder: Path) -> None:
+    """The stored history fills whales without a next-day print, when its trade-day count is the base."""
+    study(folder, 0.01)
+    history = folder / "history.csv"
+    history.write_text(
+        "ticker,trade_day,expiry,strike,right,history_open_interest,history_next_open_interest\n"
+        "NDX,2026-12-01,2027-03-19,0,call,100,2110\n"
+        "NDX,2026-12-01,2027-03-19,1,call,100,100\n"
+        # Another base, and a count that was never reported.
+        "NDX,2026-12-01,2027-03-19,2,call,99,2110\n"
+        "NDX,2026-12-01,2027-03-19,3,call,100,\n")
+    con = run.load(str(folder / "prints.csv"), str(folder / "chain.csv"), str(history))
+    # Keep the whales of the first day only; without this the next day prints them again.
+    con.execute("delete from prints where day > '2026-12-01' and strike < 5")
+    days = run.sessions(con)
+    run.build_cases(con, days)
+    run.next_day(con)
+    found = con.execute("select strike, state, history_oi from results where ticker = 'NDX' order by strike").fetchall()
+    assert found == [(0, "still open", 2110), (1, "gone", 100), (2, "no data", None), (3, "no data", None),
+                     (4, "no data", None)], found
+    text = run.history_check(con)
+    assert "stored for 4 whales" in text and "differs from the prints on 1." in text, text
+
+
 def stops(folder: Path, **options) -> bool:
     try:
         study(folder, 0.0, **options)
@@ -68,6 +92,7 @@ def main() -> None:
         for horizon in (1, 5):
             result = run.compare(run.returns(con, horizon), "other")
             assert result["cases"] > 0 and abs(result["diff"]) < 1e-9, result
+        check_history(folder)
         assert stops(folder, skip=dt.date(2026, 12, 9))
         assert stops(folder, cut=dt.date(2026, 12, 9))
         assert stops(folder, missing=dt.date(2026, 12, 9))

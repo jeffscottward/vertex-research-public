@@ -52,7 +52,13 @@ export const FLOW_SOURCES = [
   "gex",
   "net_drift",
   "market_premium",
+  "whale_oi",
 ] as const;
+/**
+ * Market-wide sources with their own ledger and cadence. Their attempts are recorded under SPY, and
+ * the market hours and age rules of the SPY sources do not apply to them.
+ */
+export const FLOW_LEDGER_SOURCES = ["market_premium", "whale_oi"] as const;
 /** Maximum age metadata for every QuantVPS flow collector source (single source of truth). */
 export type FlowSourceMetadata = Readonly<{
   label: string;
@@ -93,10 +99,17 @@ export const FLOW_SOURCE_METADATA: Readonly<
     maxAgeSeconds: 600,
     smartMoney: false,
   },
+  // A run without work is recorded too, so a sample arrives about every 5 minutes at all hours.
+  whale_oi: {
+    label: "Whale next-day open interest",
+    maxAgeSeconds: 1800,
+    smartMoney: false,
+  },
 };
 /**
- * The sources of flow-snapshot.v1 freshness; net_drift freshness is in flow.control only, and
- * market_premium (market-wide, recorded under SPY) is in smartMoney.ranking only.
+ * The sources of flow-snapshot.v1 freshness; net_drift freshness is in flow.control only,
+ * market_premium (market-wide, recorded under SPY) is in smartMoney.ranking only, and whale_oi
+ * (also recorded under SPY) has none: flow.optionWhales shows each contract's own result.
  */
 export const FLOW_SNAPSHOT_SOURCES = [
   "ticks",
@@ -195,6 +208,11 @@ export type FlowExtraOptionTicker = (typeof FLOW_EXTRA_OPTION_TICKERS)[number];
 export type FlowOptionTicker = (typeof FLOW_OPTION_TICKERS)[number];
 export type FlowOptionPrintSymbol = (typeof FLOW_OPTION_PRINT_SYMBOLS)[number];
 export type FlowSource = (typeof FLOW_SOURCES)[number];
+/** A source that follows the session of its symbol. */
+export type FlowSessionSource = Exclude<
+  FlowSource,
+  (typeof FLOW_LEDGER_SOURCES)[number]
+>;
 export type FlowSnapshotSource = (typeof FLOW_SNAPSHOT_SOURCES)[number];
 export type FlowExpiryPart = (typeof FLOW_EXPIRY_PARTS)[number];
 export type FlowSampleStatus = (typeof FLOW_SAMPLE_STATUSES)[number];

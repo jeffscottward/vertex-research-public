@@ -121,7 +121,8 @@ export const FLOW_INSTRUMENTS: Readonly<Record<FlowSymbol, FlowInstrument>> = {
     optionsTicker: "SPY",
     secType: "STK",
     session: "stock",
-    // market_premium is market-wide; its attempts are recorded under SPY (flow_samples.symbol).
+    // market_premium and whale_oi cover every ticker; their attempts are recorded under SPY
+    // (flow_samples.symbol).
     sources: [
       "ticks",
       "depth",
@@ -129,6 +130,7 @@ export const FLOW_INSTRUMENTS: Readonly<Record<FlowSymbol, FlowInstrument>> = {
       "gex",
       "net_drift",
       "market_premium",
+      "whale_oi",
     ],
     symbol: "SPY",
     ticks: "trades_and_quotes",

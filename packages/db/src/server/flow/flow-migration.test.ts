@@ -11,6 +11,7 @@ import {
   FLOW_OPTION_TICKER_VALUES,
   FLOW_SOURCE_VALUES,
   FLOW_SYMBOL_VALUES,
+  FLOW_WHALE_STATE_VALUES,
   flowBook,
   flowEvents,
   flowGex,
@@ -227,9 +228,9 @@ describe("0077_flow_net_drift migration", () => {
       expect(addText("flow_gex_check")).toContain(`'${ticker}'`);
       expect(addText("flow_option_prints_check")).toContain(`'${ticker}'`);
     }
-    // market_premium came later, with 0088_flow_market_premium.
+    // market_premium and whale_oi came later, with 0088 and 0134.
     for (const source of FLOW_SOURCE_VALUES.filter(
-      (value) => value !== "market_premium"
+      (value) => value !== "market_premium" && value !== "whale_oi"
     ))
       expect(addText("flow_samples_check")).toContain(`'${source}'`);
   });
@@ -439,9 +440,12 @@ describe("0088_flow_market_premium migration", () => {
     expect(migration).toContain('"session_date" date PRIMARY KEY NOT NULL');
   });
 
-  it("permits every schema source in the new flow_samples check", () => {
+  it("permits every schema source of its time in the new flow_samples check", () => {
     const check = samplesCheck(migration) ?? "";
-    for (const source of FLOW_SOURCE_VALUES)
+    // whale_oi came later, with 0134_flow_whale_contracts.
+    for (const source of FLOW_SOURCE_VALUES.filter(
+      (value) => value !== "whale_oi"
+    ))
       expect(check).toContain(`'${source}'`);
   });
 
@@ -632,5 +636,43 @@ describe("0099_flow_option_prints_oi_flags migration", () => {
       "ADD CONSTRAINT \"flow_option_prints_check\" CHECK (\"flow_option_prints\".\"symbol\" in ('SPY', 'ES', 'QQQ', 'NQ', 'IWM', 'NVDA')"
     );
     expect(rollback).not.toContain('"opening" is null');
+  });
+});
+
+describe("0134_flow_whale_contracts migration", () => {
+  const read = (path: string) =>
+    readFileSync(new URL(path, import.meta.url), "utf8");
+  const migration = read("../../../migrations/0134_flow_whale_contracts.sql");
+  const rollback = read("../../../rollback/0134_flow_whale_contracts.down.sql");
+  const previous = read("../../../migrations/0095_flow_option_tickers.sql");
+  const samplesCheck = (text: string) =>
+    /ADD CONSTRAINT "flow_samples_check" CHECK \((.+)\);/u.exec(text)?.[1];
+
+  it("adds the table, lets the app role read, add and grade rows, and deletes nothing", () => {
+    expect(migration).not.toMatch(/^\s*(TRUNCATE|UPDATE|DELETE|INSERT)\s/imu);
+    expect(migration).not.toContain("DROP TABLE");
+    expect(migration).toContain(
+      'GRANT SELECT, INSERT, UPDATE ON TABLE "flow_whale_contracts" TO "vertex_research";'
+    );
+  });
+
+  it("permits every schema source, ticker and state", () => {
+    for (const source of FLOW_SOURCE_VALUES)
+      expect(samplesCheck(migration)).toContain(`'${source}'`);
+    for (const value of [
+      ...FLOW_OPTION_TICKER_VALUES,
+      ...FLOW_WHALE_STATE_VALUES,
+    ])
+      expect(migration).toContain(`'${value}'`);
+  });
+
+  it("the rollback restores the sample check before it and drops only the new table", () => {
+    expect(rollback).not.toMatch(/CASCADE|TRUNCATE|IF EXISTS|DELETE /u);
+    expect(samplesCheck(rollback)).toBe(samplesCheck(previous));
+    expect(
+      [...rollback.matchAll(/^DROP TABLE "public"\."(\w+)";$/gmu)].map(
+        (match) => match[1]
+      )
+    ).toEqual(["flow_whale_contracts"]);
   });
 });

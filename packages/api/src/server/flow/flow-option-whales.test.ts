@@ -2,6 +2,7 @@ import type {
   FlowOptionDayOpenInterestRecord,
   FlowOptionGapRecord,
   FlowWhaleCandidateRecord,
+  FlowWhaleContractRecord,
   OptionChainOpenInterestRow,
 } from "@darkfactory/db/server";
 import { describe, expect, it, vi } from "vitest";
@@ -40,17 +41,63 @@ const repositories = (
   candidates: readonly FlowWhaleCandidateRecord[],
   prints: readonly FlowOptionDayOpenInterestRecord[] = [],
   chain: readonly OptionChainOpenInterestRow[] = [],
-  gaps: readonly FlowOptionGapRecord[] = []
+  gaps: readonly FlowOptionGapRecord[] = [],
+  stored: readonly FlowWhaleContractRecord[] = []
 ) => ({
   chain: { readOpenInterest: vi.fn(async () => [...chain]) },
   flow: {
     optionGaps: vi.fn(async () => [...gaps]),
     readOptionDayOpenInterest: vi.fn(async () => [...prints]),
     readWhaleCandidates: vi.fn(async () => [...candidates]),
+    readWhaleContracts: vi.fn(async () => [...stored]),
   },
 });
 
 describe("readFlowOptionWhales", () => {
+  it("fills a missing next day from the stored daily history of the same contract", async () => {
+    const { openInterest: _base, ...sums } = row();
+    const stored = (
+      overrides: Partial<FlowWhaleContractRecord> = {}
+    ): FlowWhaleContractRecord => ({
+      ...sums,
+      attempts: 1,
+      checkDay: "2026-12-11",
+      foundAt: NOW,
+      gradedAt: NOW,
+      historyNextOpenInterest: 9000,
+      historyOpenInterest: 5000,
+      lastAttemptAt: NOW,
+      lastMessage: null,
+      nextOpenInterest: 9000,
+      nextSource: "history",
+      openInterest: 5000,
+      rulesVersion: "flow-whale-rules.v1",
+      state: "partly_open",
+      ticker: "SPY",
+      ...overrides,
+    });
+    const double = repositories(
+      [row(), row({ strike: 710 }), row({ strike: 720 })],
+      [],
+      [],
+      [],
+      // The row of 720 counts another base, and no row belongs to 710.
+      [stored(), stored({ historyOpenInterest: 4999, strike: 720 })]
+    );
+    const result = await readFlowOptionWhales(double, { ticker: "SPY" }, NOW);
+
+    expect(FlowOptionWhalesSchema.parse(result)).toEqual(result);
+    expect(result.whales.map((whale) => whale.nextDay)).toMatchObject([
+      { keptShare: 0.4, source: "history", state: "partly_open" },
+      { source: null, state: "no_data" },
+      { source: null, state: "no_data" },
+    ]);
+    expect(double.flow.readWhaleContracts).toHaveBeenCalledWith({
+      from: "2026-12-01",
+      ticker: "SPY",
+    });
+  });
+
   it("lists whales with the next-day result from the prints, else the chain", async () => {
     const contract = { expiry: "2027-03-19", right: "call" as const };
     const double = repositories(
@@ -68,7 +115,7 @@ describe("readFlowOptionWhales", () => {
           right: "put",
           strike: 650,
         }),
-        row({ sweepSize: 5000, strike: 720 }),
+        row({ strike: 720, sweepSize: 5000 }),
         row({ expiry: "2027-06-08", strike: 730 }),
       ],
       // The value of the trade day itself and of another right must not be used.

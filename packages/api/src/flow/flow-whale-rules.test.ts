@@ -11,6 +11,7 @@ import {
   reportedOpenInterest,
   whaleCheckDay,
   whaleDte,
+  whaleHistoryCounts,
   whaleNextDay,
 } from "./flow-whale-rules.ts";
 
@@ -97,6 +98,8 @@ describe("whaleNextDay", () => {
     chainTradeDayOpenInterest: 5000,
     clock: { day: "2026-12-14", minute: 600 },
     closeMinute: 975,
+    historyOpenInterest: null,
+    historyTradeDayOpenInterest: null,
     openInterest: 5000,
     printOpenInterest: null,
     sweepSize: 10_000,
@@ -152,6 +155,52 @@ describe("whaleNextDay", () => {
         source: null,
         state: "no_data",
       });
+    }
+  );
+
+  it("uses the daily history after the prints and before the chain", () => {
+    const history = {
+      chainOpenInterest: 4000,
+      historyOpenInterest: 9000,
+      historyTradeDayOpenInterest: 5000,
+    };
+    expect(whaleNextDay(input(history))).toEqual({
+      day: "2026-12-11",
+      keptShare: 0.4,
+      openInterest: 9000,
+      source: "history",
+      state: "partly_open",
+    });
+    expect(
+      whaleNextDay(input({ ...history, printOpenInterest: 15_000 }))
+    ).toMatchObject({ source: "prints", state: "still_open" });
+  });
+
+  it("accepts a history count equal to the base as gone", () => {
+    expect(
+      whaleNextDay(
+        input({ historyOpenInterest: 5000, historyTradeDayOpenInterest: 5000 })
+      )
+    ).toMatchObject({ source: "history", state: "gone" });
+  });
+
+  it.each([
+    ["counts another base on the trade day", 9000, 4000, 5000],
+    ["has no trade-day count", 9000, null, 5000],
+    ["reports 0", 0, 5000, 5000],
+    ["has no base to compare", 9000, 5000, null],
+  ])(
+    "does not use a history that %s",
+    (_why, historyOpenInterest, historyTradeDayOpenInterest, openInterest) => {
+      expect(
+        whaleNextDay(
+          input({
+            historyOpenInterest,
+            historyTradeDayOpenInterest,
+            openInterest,
+          })
+        )
+      ).toMatchObject({ openInterest: null, source: null, state: "no_data" });
     }
   );
 
@@ -214,6 +263,64 @@ describe("whaleNextDay", () => {
       });
     }
   );
+});
+
+describe("whaleHistoryCounts", () => {
+  const counts = (entries: readonly [string, number][]) =>
+    whaleHistoryCounts(new Map(entries), "2026-12-10");
+
+  it("takes the trade day and the next trading day", () => {
+    expect(
+      counts([
+        ["2026-12-09", 1],
+        ["2026-12-10", 5000],
+        ["2026-12-11", 9000],
+      ])
+    ).toEqual({ nextOpenInterest: 9000, tradeDayOpenInterest: 5000 });
+  });
+
+  it("waits for a later session before it believes an unchanged count", () => {
+    const same: [string, number][] = [
+      ["2026-12-10", 5000],
+      ["2026-12-11", 5000],
+    ];
+    expect(counts(same).nextOpenInterest).toBeNull();
+    expect(counts([...same, ["2026-12-14", 5000]]).nextOpenInterest).toBe(5000);
+  });
+
+  it.each([
+    ["is missing", []],
+    ["is 0", [["2026-12-10", 0]]],
+  ] as [string, [string, number][]][])(
+    "waits for a later session when the trade-day count %s",
+    (_what, tradeDay) => {
+      const entries: [string, number][] = [...tradeDay, ["2026-12-11", 5000]];
+      expect(counts(entries)).toEqual({
+        nextOpenInterest: null,
+        tradeDayOpenInterest: null,
+      });
+      expect(counts([...entries, ["2026-12-14", 6000]]).nextOpenInterest).toBe(
+        5000
+      );
+    }
+  );
+
+  it("reads a check-day count of 0 as not reported", () => {
+    expect(
+      counts([
+        ["2026-12-10", 5000],
+        ["2026-12-11", 0],
+        ["2026-12-14", 0],
+      ]).nextOpenInterest
+    ).toBeNull();
+  });
+
+  it("has no counts without the sessions", () => {
+    expect(counts([["2026-12-09", 1]])).toEqual({
+      nextOpenInterest: null,
+      tradeDayOpenInterest: null,
+    });
+  });
 });
 
 describe("history test", () => {
