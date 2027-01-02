@@ -15,9 +15,9 @@ sweeps more than after the other large option prints of the same day?
   in total, of any kind and any expiration.
 - **Control 2, missed the open interest rule only:** sweeps of $1,000,000 or more, 30 to 365 days,
   but a sweep size at or below the reported open interest.
-- **Direction:** the sign of bullish minus bearish premium (Quant Data sentiment). Whales and
-  control 2 use the sweeps; control 1 uses all prints of the contract. A case with a net of zero has
-  no direction and leaves the test.
+- **Direction:** the sign of bullish minus bearish premium (Quant Data sentiment) of the prints up to
+  the signal print. Whales and control 2 use the sweeps; control 1 uses all prints of the contract. A
+  case with a net of zero has no direction and leaves the test.
 - **Entry:** the last stored underlying price at or before the print that completed the rules. Later
   prints and the next-day result are not used.
 - **Exit:** the last stored underlying price up to 16:00 New York time on the trading day 1, 5 and
@@ -29,8 +29,19 @@ sweeps more than after the other large option prints of the same day?
   overlap, so those intervals are too narrow.
 - **Next-day result:** the same return, measured from the close of the next day, split by still
   open, partly open and gone. This is a description; the groups are too small for a test.
+- **Groups use the whole day.** A contract is in a group by its totals of the full day. The price and
+  the direction use only the prints up to the signal.
 - **Verdict:** "edge" needs at least 100 dates and an interval of the day 1 or day 5 difference
   above zero. With fewer dates the verdict is "too few cases", whatever the numbers say.
+
+### Changes after the first run
+
+On 2027-01-01 a design review found two faults in the first version of `run.py`. Both are fixed, and
+`results.md` is the run after the fix. The verdict did not change.
+
+- The direction used all prints of the day, also those after the signal. It now stops at the signal.
+- The chain was used when it only differed from the base. It must now also hold the base on the trade
+  day, which removes values that are two days old.
 
 ## Data
 
