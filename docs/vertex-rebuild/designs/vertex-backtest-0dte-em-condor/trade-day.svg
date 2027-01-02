@@ -1,0 +1,218 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1200 630"
+  font-family="Public Sans, Segoe UI, sans-serif"
+  role="img"
+  aria-label="One trading day of the iron condor rule"
+>
+  <rect width="1200" height="630" fill="#0e1116" />
+  <text
+    x="40"
+    y="52"
+    fill="#f2efe6"
+    font-size="32"
+    text-anchor="start"
+    font-weight="700"
+  >
+    One trading day of the rule
+  </text>
+  <text
+    x="40"
+    y="86"
+    fill="#9aa3ad"
+    font-size="18"
+    text-anchor="start"
+    font-weight="400"
+  >
+    Drawing, not real prices
+  </text>
+  <rect
+    x="163.84615384615387"
+    y="250"
+    width="849.2307692307693"
+    height="200"
+    fill="#4cc38a"
+    opacity=".13"
+  />
+  <line
+    x1="163.84615384615387"
+    x2="1013.0769230769231"
+    y1="250"
+    y2="250"
+    stroke="#4cc38a"
+    stroke-width="3"
+  />
+  <text
+    x="1160"
+    y="257"
+    fill="#4cc38a"
+    font-size="20"
+    text-anchor="end"
+    font-weight="400"
+  >
+    short call: sold
+  </text>
+  <line
+    x1="163.84615384615387"
+    x2="1013.0769230769231"
+    y1="450"
+    y2="450"
+    stroke="#4cc38a"
+    stroke-width="3"
+  />
+  <text
+    x="1160"
+    y="457"
+    fill="#4cc38a"
+    font-size="20"
+    text-anchor="end"
+    font-weight="400"
+  >
+    short put: sold
+  </text>
+  <line
+    x1="163.84615384615387"
+    x2="1013.0769230769231"
+    y1="180"
+    y2="180"
+    stroke="#6aa9ff"
+    stroke-width="2"
+    stroke-dasharray="8 7"
+  />
+  <text
+    x="1160"
+    y="187"
+    fill="#6aa9ff"
+    font-size="20"
+    text-anchor="end"
+    font-weight="400"
+  >
+    bought call
+  </text>
+  <line
+    x1="163.84615384615387"
+    x2="1013.0769230769231"
+    y1="520"
+    y2="520"
+    stroke="#6aa9ff"
+    stroke-width="2"
+    stroke-dasharray="8 7"
+  />
+  <text
+    x="1160"
+    y="527"
+    fill="#6aa9ff"
+    font-size="20"
+    text-anchor="end"
+    font-weight="400"
+  >
+    bought put
+  </text>
+  <polyline
+    points="164,345 176,333 188,329 201,326 213,313 225,306 238,305 250,299 262,298 275,287 287,278 299,266 312,261 324,264 336,260 348,260 361,253 373,253 385,241 398,232 410,230 422,230 435,223 447,211 459,202 472,192 484,183 496,184 508,173 521,175 533,177 545,164 558,157 570,152 582,139 595,132 607,135 619,123 632,120 644,108 656,105 668,107 681,97"
+    fill="none"
+    stroke="#e5635d"
+    stroke-width="4"
+    stroke-linejoin="round"
+  />
+  <polyline
+    points="164,364 176,361 188,363 201,365 213,367 225,361 238,360 250,359 262,363 275,372 287,381 299,382 312,381 324,377 336,369 348,361 361,361 373,358 385,356"
+    fill="none"
+    stroke="#f2efe6"
+    stroke-width="4"
+    stroke-linejoin="round"
+  />
+  <circle cx="385" cy="356" r="11" fill="#d9b44a" />
+  <text
+    x="403"
+    y="340"
+    fill="#d9b44a"
+    font-size="22"
+    text-anchor="start"
+    font-weight="700"
+  >
+    profit of 15 to 30%: close
+  </text>
+  <circle cx="681" cy="97" r="11" fill="#e5635d" />
+  <text
+    x="701"
+    y="75"
+    fill="#e5635d"
+    font-size="22"
+    text-anchor="start"
+    font-weight="700"
+  >
+    cost reaches 2x the credit: close
+  </text>
+  <line
+    x1="163.84615384615387"
+    x2="163.84615384615387"
+    y1="150"
+    y2="560"
+    stroke="#9aa3ad"
+    stroke-width="2"
+  />
+  <text
+    x="163.84615384615387"
+    y="595"
+    fill="#f2efe6"
+    font-size="20"
+    text-anchor="middle"
+    font-weight="400"
+  >
+    10:00 open
+  </text>
+  <line
+    x1="1013.0769230769231"
+    x2="1013.0769230769231"
+    y1="150"
+    y2="560"
+    stroke="#9aa3ad"
+    stroke-width="2"
+  />
+  <text
+    x="1013.0769230769231"
+    y="595"
+    fill="#f2efe6"
+    font-size="20"
+    text-anchor="middle"
+    font-weight="400"
+  >
+    15:45 last exit
+  </text>
+  <path
+    d="M147.84615384615387 350 V252 M147.84615384615387 350 V448"
+    stroke="#d9b44a"
+    stroke-width="3"
+  />
+  <text
+    x="137.84615384615387"
+    y="330"
+    fill="#d9b44a"
+    font-size="18"
+    text-anchor="end"
+    font-weight="400"
+  >
+    one
+  </text>
+  <text
+    x="137.84615384615387"
+    y="352"
+    fill="#d9b44a"
+    font-size="18"
+    text-anchor="end"
+    font-weight="400"
+  >
+    expected
+  </text>
+  <text
+    x="137.84615384615387"
+    y="374"
+    fill="#d9b44a"
+    font-size="18"
+    text-anchor="end"
+    font-weight="400"
+  >
+    move
+  </text>
+</svg>
